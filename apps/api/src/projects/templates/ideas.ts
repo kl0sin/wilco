@@ -31,7 +31,7 @@ export type TemplateField = {
 
 const plain = (labels: readonly string[]) =>
   labels.map((label) => ({ label, color: 'st-todo' as const }));
-const SCALE = plain(['very low', 'low', 'medium', 'high', 'very high']);
+const SCALE = plain(['Very low', 'Low', 'Medium', 'High', 'Very high']);
 
 // In the organisation's order, which is the rail's order too. The options of Area and Customer segments are a start the board changes.
 export const IDEA_FIELDS: readonly TemplateField[] = [

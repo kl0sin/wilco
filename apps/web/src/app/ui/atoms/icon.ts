@@ -157,11 +157,8 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
       'M2.5 13.5V4.2L7 2.5v11M7 5.5h5.2c.7 0 1.3.6 1.3 1.3v6.7M1.5 13.5h13M4.6 5.6v.1M4.6 8.2v.1M4.6 10.8v.1M9.6 8.2h1.4M9.6 10.8h1.4',
     ),
   ],
-  // The Ideas board's glyph, the type icon's idea (the prototype's i-idea).
-  idea: [
-    c(8, 8, 1.6),
-    p('M5.2 5.2a4 4 0 0 0 0 5.6M10.8 5.2a4 4 0 0 1 0 5.6M3 3a7 7 0 0 0 0 10M13 3a7 7 0 0 1 0 10'),
-  ],
+  // The Ideas board's glyph, the type icon's idea: a light bulb, its own mark beside Connect's beacon (polish 2, point 4).
+  idea: [p('M6 11.5c0-1.7-2.5-2.6-2.5-5.5a4.5 4.5 0 0 1 9 0c0 2.9-2.5 3.8-2.5 5.5ZM6.5 14h3')],
   beacon: [
     p('M8 8h.01', 2.8),
     p(

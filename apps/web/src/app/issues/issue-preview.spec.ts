@@ -1070,3 +1070,89 @@ describe('IssuePreview on the Ideas list (issue preview plan, task 4b.3)', () =>
     ]).toEqual(['Preview of the idea', 'Open the idea', '500px', true, null, false, true, true]);
   });
 });
+
+// Polish 2, point 2: one "⋯" in a frame. The key line draws none; the issue's own items stand in the head's menu after the click setting, under a separator, with the page's words and behaviour.
+describe('IssuePreview, one “More” in a frame (polish 2, point 2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+  const dialogButton = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (button) => button.textContent?.trim() === name,
+    );
+  const confirm = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((each) =>
+      each.querySelector('h2')?.textContent?.includes('Delete'),
+    ) ?? null;
+  /** The head's "More for the preview" in the frame `root`, opened: its menu's parts in order. */
+  async function openMenu(root: () => HTMLElement | null) {
+    const more = root()!.querySelector<HTMLButtonElement>(
+      'app-preview-head button[aria-label="More for the preview"]',
+    )!;
+    more.click();
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    const parts = [
+      ...menu.querySelectorAll<HTMLElement>(
+        '[role="menuitemradio"], [role="separator"], [role="menuitem"]',
+      ),
+    ].map((part) => (part.getAttribute('role') === 'separator' ? '—' : part.textContent!.trim()));
+    return { more, menu, parts };
+  }
+
+  for (const frame of ['pane', 'modal'] as const) {
+    it(`in the ${frame}, draws no “⋯” on the key line and holds Delete issue… in the head’s menu after the setting, under a separator`, async () => {
+      const { pane, tick } = await render({}, { frame });
+      await tick(200);
+      const root = () =>
+        frame === 'pane'
+          ? pane()
+          : document.querySelector<HTMLElement>('.wl-issue-modal section.modal');
+      expect(root()!.querySelector('app-issue-header .keyline button.more')).toBeNull();
+      expect(root()!.querySelectorAll('button[aria-label^="More for"]').length).toBe(1);
+      const { parts } = await openMenu(root);
+      expect(parts).toEqual(['Shows a preview', 'Opens the page', '—', 'Delete issue…']);
+    });
+  }
+
+  it('asks the page’s confirm from the head’s Delete issue…; Cancel gives focus back to the head’s “⋯”; Delete deletes, closes the frame and says it with Undo', async () => {
+    const { pane, tick, gesture, server, fixture } = await render({
+      'DELETE /issues/FLT-450': { status: 204 },
+    });
+    document.body.append(fixture.nativeElement);
+    await tick(200);
+    const { more } = await openMenu(pane);
+    document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton('Cancel')));
+    expect(confirm()?.querySelector('h2')?.textContent?.trim()).toBe('Delete FLT-450?');
+    dialogButton('Cancel')!.click();
+    await vi.waitFor(() => expect(confirm()).toBeNull());
+    await fixture.whenStable();
+    expect([
+      document.activeElement === more,
+      server.calls.some((c) => c.method === 'DELETE'),
+    ]).toEqual([true, false]);
+
+    await openMenu(pane);
+    document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    await vi.waitFor(() => expect(dialogButton('Delete issue')).toBeTruthy());
+    dialogButton('Delete issue')!.click();
+    await vi.waitFor(() => expect(confirm()).toBeNull());
+    await tick(0);
+    await fixture.whenStable();
+    const current = TestBed.inject(ToastService).current();
+    expect([
+      server.calls.filter((c) => c.method === 'DELETE').map((c) => c.path),
+      gesture.close.mock.calls.length,
+      current && [current.text, current.action?.label],
+    ]).toEqual([['/issues/FLT-450'], 1, ['FLT-450 deleted.', 'Undo']]);
+  });
+
+  it('offers no Delete issue… and no separator to a Member: the head’s menu is the setting alone', async () => {
+    const { pane, tick } = await render({ 'GET /projects/FLT': ok({ ...FLEET, role: 'Member' }) });
+    await tick(200);
+    const { parts } = await openMenu(pane);
+    expect(parts).toEqual(['Shows a preview', 'Opens the page']);
+  });
+});

@@ -129,13 +129,17 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
     >
       @if (frame() === 'pane' && shownKey(); as shown) {
         <app-preview-head
+          #head
           [key]="shown"
           [walk]="walk()"
           [idea]="idea()"
           [open]="!work()?.missing()"
           [click]="choice.value()"
+          [canDelete]="!!work()?.frameDelete()"
+          [deleteHeld]="!!work()?.frameDelete()?.held"
           (toPage)="toPage()"
           (chosen)="choice.change($event)"
+          (remove)="removeFromHead(head)"
           (dismissed)="close()"
         />
         <div class="body">
@@ -184,13 +188,17 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
         <span class="tw:sr-only" [id]="modalIds.hint" i18n>J and K walk, Escape closes it.</span>
         @if (shownKey(); as shown) {
           <app-preview-head
+            #head
             [key]="shown"
             [walk]="walk()"
             [lanes]="true"
             [open]="!work()?.missing()"
             [click]="choice.value()"
+            [canDelete]="!!work()?.frameDelete()"
+            [deleteHeld]="!!work()?.frameDelete()?.held"
             (toPage)="toPage()"
             (chosen)="choice.change($event)"
+            (remove)="removeFromHead(head)"
             (dismissed)="close()"
           />
           <div class="modal-body">
@@ -578,6 +586,11 @@ export class IssuePreview {
   private async page(...to: [key: string, fragment?: string]): Promise<void> {
     await this.work()?.drain();
     await this.gesture.toPage(...to);
+  }
+
+  /** Delete issue… from the head's menu (polish 2, point 2): the container's own delete, its confirm handing focus back to the head's "⋯". */
+  protected removeFromHead(head: PreviewHead): void {
+    void this.work()?.removeIssue('menu', () => head.moreElement());
   }
 
   /** Deleted from the frame (design call 20): the frame closes, the view reads again on close, then the toast with Undo, which restores the issue and opens the frame on it again. */

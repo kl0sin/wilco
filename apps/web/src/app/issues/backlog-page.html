@@ -202,6 +202,12 @@
               (moved)="moved($event)"
               (more)="more(each.id)"
             />
+            @if (each.runEnds) {
+              <!-- Under a run of groups the filter left empty, folded to their heads: said once (polish 2, point 6). -->
+              <div class="epics-failed run">
+                <p>{{ nothing }}</p>
+              </div>
+            }
           }
         </div>
       } @else if (ready) {

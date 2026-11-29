@@ -125,7 +125,7 @@
                 (startMove)="editor.startMove($event)"
                 [next]="top.next"
                 (send)="send($event)"
-                [canDelete]="top.admin"
+                [canDelete]="top.admin && holder() === 'page'"
                 [deleting]="removing()"
                 (remove)="removeIssue('menu')"
                 [idea]="isIdea()"

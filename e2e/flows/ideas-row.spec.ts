@@ -544,10 +544,16 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     const level = (row: Row) =>
       impact.options.find((option) => option.id === row.customValues[impact.id])?.label;
     const was = level(shift)!;
-    // Levels picked from what the board says now, each unlike the ones before it (no label inside another, as "high" in "very high"), so a run stopped half-way leaves the next one a pick that sends a PATCH.
+    // Levels picked from what the board says now, each unlike the ones before it (no label inside another, as "High" in "Very high", whatever the case), so a run stopped half-way leaves the next one a pick that sends a PATCH. The row draws a level's word in lower case (the board's options are written "Very high").
     const labels = impact.options.map((option) => option.label);
+    const drawn = (label: string) => label.toLocaleLowerCase();
     const unlike = (...taken: string[]) =>
-      labels.find((label) => !taken.some((each) => each.includes(label) || label.includes(each)))!;
+      labels.find(
+        (label) =>
+          !taken.some(
+            (each) => drawn(each).includes(drawn(label)) || drawn(label).includes(drawn(each)),
+          ),
+      )!;
     const mine = unlike(was);
     const second = unlike(was, mine);
     const refused = unlike(mine, second);
@@ -576,10 +582,10 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     saved = patched();
     await page.getByRole('option', { name: mine, exact: true }).click();
     expect((await saved).ok()).toBe(true);
-    await expect(impactSlot).toContainText(mine);
+    await expect(impactSlot).toContainText(drawn(mine));
     await expect(page.locator('app-toasts .toast')).toHaveCount(0);
     await openList(page);
-    await expect(impactSlot).toContainText(mine);
+    await expect(impactSlot).toContainText(drawn(mine));
 
     // A 409: a second page changes Impact first; this page's save is refused, says so, and draws their change.
     const other = await ctx.newPage();
@@ -597,7 +603,7 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     await expect(
       page.getByText('Someone changed this idea meanwhile; it shows their change now.'),
     ).toBeVisible();
-    await expect(impactSlot).toContainText(second);
+    await expect(impactSlot).toContainText(drawn(second));
     await impactSlot.locator('button').first().click();
     saved = patched();
     await page.getByRole('option', { name: was, exact: true }).click();

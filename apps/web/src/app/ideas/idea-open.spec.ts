@@ -9,7 +9,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IdeaOpen } from './idea-open';
-import { IdeasPage, ideaPaneWidth } from './ideas-page';
+import { IdeasPage, briefPaneWidth, ideaPaneWidth } from './ideas-page';
 import { By } from '@angular/platform-browser';
 import { IssuePreview } from '../issues/issue-preview';
 import { IdeasStore } from './ideas.store';
@@ -183,6 +183,16 @@ describe('openIdea', () => {
       ideaPaneWidth({ left: 92, right: 1064 }, 1092),
       ideaPaneWidth({ left: 0, right: 1800 }, 2640),
     ]).toEqual([null, 500, 467, null]);
+  });
+  it('measures the pane beside Briefing over the room right of its 800 px column only, never narrowing it: that room up to 760, none under 420 (polish 2, point 1)', () => {
+    // Briefing's panel at windows of 1440 and 1280 with the sidebar open (no room: the page opens), 1920 open (room enough), and a panel narrower than the column.
+    expect([
+      briefPaneWidth({ left: 274, right: 1404 }, 1432),
+      briefPaneWidth({ left: 274, right: 1244 }, 1272),
+      briefPaneWidth({ left: 274, right: 1884 }, 1912),
+      briefPaneWidth({ left: 0, right: 3000 }, 3028),
+      briefPaneWidth({ left: 274, right: 900 }, 1600),
+    ]).toEqual([null, null, 433, 760, 700]);
   });
   // Review of delivery 4b: what only the flow pinned, or nothing did.
   const plain = () => new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });

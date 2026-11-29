@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Icon, type IconName } from './icon';
+import { TypeIcon } from './type-icon';
 
 describe('Icon', () => {
   it.each([
@@ -63,19 +64,28 @@ describe('Icon', () => {
     ]);
   });
 
-  it('draws the Ideas board’s glyph on the shell’s 16 px grid, as the type icon draws it', async () => {
-    const fixture = TestBed.createComponent(Icon);
-    fixture.componentRef.setInput('name', 'idea');
-    await fixture.whenStable();
-    const svg = (fixture.nativeElement as HTMLElement).querySelector('svg');
+  it('draws the Ideas board’s glyph, a light bulb, on the shell’s 16 px grid, as the type icon draws it, unlike Connect’s beacon', async () => {
+    const draw = async (name: 'idea' | 'beacon') => {
+      const fixture = TestBed.createComponent(Icon);
+      fixture.componentRef.setInput('name', name);
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('svg')!;
+    };
+    const svg = await draw('idea');
+    const bulb = 'M6 11.5c0-1.7-2.5-2.6-2.5-5.5a4.5 4.5 0 0 1 9 0c0 2.9-2.5 3.8-2.5 5.5ZM6.5 14h3';
     expect([
-      svg?.getAttribute('viewBox'),
-      svg?.querySelector('circle')?.getAttribute('r'),
-      svg?.querySelector('path')?.getAttribute('d'),
-    ]).toEqual([
-      '0 0 16 16',
-      '1.6',
-      'M5.2 5.2a4 4 0 0 0 0 5.6M10.8 5.2a4 4 0 0 1 0 5.6M3 3a7 7 0 0 0 0 10M13 3a7 7 0 0 1 0 10',
-    ]);
+      svg.getAttribute('viewBox'),
+      svg.querySelectorAll('circle').length,
+      [...svg.querySelectorAll('path')].map((path) => path.getAttribute('d')),
+    ]).toEqual(['0 0 16 16', 0, [bulb]]);
+    const typeIcon = TestBed.createComponent(TypeIcon);
+    typeIcon.componentRef.setInput('icon', 'idea');
+    typeIcon.componentRef.setInput('name', 'Idea');
+    await typeIcon.whenStable();
+    expect((typeIcon.nativeElement as HTMLElement).querySelector('path')?.getAttribute('d')).toBe(
+      bulb,
+    );
+    const beacon = await draw('beacon');
+    expect(beacon.innerHTML).not.toBe(svg.innerHTML);
   });
 });

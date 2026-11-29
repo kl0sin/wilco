@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page, type Response } from '@playwrigh
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
-// Issue preview plan, tasks 4b.1 and 4b.4: the pane on the Ideas list, on the seeded board (the demo seed fills this stack; a second run skips what is there). First the threshold, measured: with the sidebar open and folded, at windows of 1100, 1180, 1240, 1280, 1366 and 1440, the state zone's left edge, the gutter before it and the sheet's right edge give the width the pane takes (its left edge in the middle of the gutter, its right edge the sheet's); from 420 to 760 it fits; the figures are attached to the run and written to its output. Then, at 1440 in both themes, as Jan S. on the board: a click on the idea's title opens the pane over the state zone, under the header and the Showing line with none of their controls under it and nothing above the rows moved, the idea drawn by the page's own container; an update posted in it with the toast and Undo, an epic of the run attached with A and Undo, the owner changed (the row patched at once) and put back; J and K across the titles with the edge said; the row's own keys (↑ ↓, U, Enter) unchanged while it is open; Escape, Back and a reload; the board read again on close; axe. At 1280 (it fits) the page scrolled with the pane following the header, the sidebar folded with the pane open, its edge following the gutter, and a Briefing title opening the pane beside Briefing's column, none of its lines under the pane; at 1000 (it does not fit) a click and a pasted address going to the idea's page; at 390 with touch a tap going there; Ewa N., off the board, reading in the pane with nothing that invites an edit; reduced motion. What the flow changes on the seeded idea it puts back (Undo, the owner), its epics carry the run's mark, and ideas are found by title through the board's answer, so it is safe when retried on the same database.
+// Issue preview plan, tasks 4b.1 and 4b.4: the pane on the Ideas list, on the seeded board (the demo seed fills this stack; a second run skips what is there). First the threshold, measured: with the sidebar open and folded, at windows of 1100, 1180, 1240, 1280, 1366 and 1440, the state zone's left edge, the gutter before it and the sheet's right edge give the width the pane takes (its left edge in the middle of the gutter, its right edge the sheet's); from 420 to 760 it fits; the figures are attached to the run and written to its output. Then, at 1440 in both themes, as Jan S. on the board: a click on the idea's title opens the pane over the state zone, under the header and the Showing line with none of their controls under it and nothing above the rows moved, the idea drawn by the page's own container; an update posted in it with the toast and Undo, an epic of the run attached with A and Undo, the owner changed (the row patched at once) and put back; J and K across the titles with the edge said; the row's own keys (↑ ↓, U, Enter) unchanged while it is open; Escape, Back and a reload; the board read again on close; axe. At 1280 (it fits) the page scrolled with the pane following the header, the sidebar folded with the pane open, its edge following the gutter, and a Briefing title going to the idea's page (no room beside Briefing's column at 1280); at 1920 a Briefing title opening the pane over the room beside the column only, the column and the clicked title standing still (polish 2, point 1); at 1000 (it does not fit) a click and a pasted address going to the idea's page; at 390 with touch a tap going there; Ewa N., off the board, reading in the pane with nothing that invites an edit; reduced motion. What the flow changes on the seeded idea it puts back (Undo, the owner), its epics carry the run's mark, and ideas are found by title through the board's answer, so it is safe when retried on the same database.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const RUN = Date.now().toString(36);
 const JAN = { email: 'jan@example.com', name: 'Jan S.' };
@@ -327,7 +327,7 @@ for (const colorScheme of ['light', 'dark'] as const)
     }
   });
 
-test('at 1280 the pane fits and follows the sidebar folded, and a Briefing title opens it beside Briefing’s column', async ({
+test('at 1280 the pane fits and follows the sidebar folded; a Briefing title, with no room beside Briefing’s column, goes to the idea’s page', async ({
   browser,
 }) => {
   const { context, page } = await as(browser, JAN, 1280, { colorScheme: 'dark' });
@@ -360,27 +360,44 @@ test('at 1280 the pane fits and follows the sidebar folded, and a Briefing title
     await titleOf(page, shift.key).focus();
     await page.keyboard.press('Escape');
     await expect(pane(page)).toBeHidden();
+    // Briefing (polish 2, point 1): the pane would lie only over the room beside the reading column, which keeps its measure; at 1280 that room is under the pane's least width, so the click goes to the idea's page, as on the list where the pane does not fit.
     await page.getByRole('tab', { name: 'Briefing' }).click();
     const brief = page.locator(`app-briefing a[data-peek="${shift.key}"]`);
+    await brief.click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${shift.key}$`));
+    await expect(page.getByRole('heading', { level: 1, name: SHIFT })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test('at 1920 a Briefing title opens the pane over the room beside Briefing’s column: the column keeps its measure and the clicked title holds still', async ({
+  browser,
+}) => {
+  const { context, page } = await as(browser, JAN, 1920, { colorScheme: 'dark' });
+  try {
+    const shift = await shiftOf(page);
+    await openList(page);
+    await page.getByRole('tab', { name: 'Briefing' }).click();
+    const brief = page.locator(`app-briefing a[data-peek="${shift.key}"]`);
+    await expect(brief).toBeVisible();
+    const column = page.locator('app-briefing');
+    const before = { title: (await brief.boundingBox())!, column: (await column.boundingBox())! };
     await brief.click();
     await expect(pane(page).locator('app-idea-head.shown')).toBeVisible();
     expect(peekOf(page)).toBe(shift.key);
     expect(new URL(page.url()).searchParams.get('tab')).toBe('brief');
     await expect(brief).toHaveAttribute('aria-current', 'true');
-    // Briefing's column is laid out in what the pane leaves: no line of it runs under the pane.
     await pane(page).evaluate((el) => Promise.all(el.getAnimations().map((each) => each.finished)));
-    // Under Briefing's header and Showing line too, none of their controls under it.
+    // Nothing of Briefing moved or rewrapped: the clicked title and the column stand where they stood.
+    const after = { title: (await brief.boundingBox())!, column: (await column.boundingBox())! };
+    expect(after).toEqual(before);
+    // Under Briefing's header and Showing line, none of their controls under it; its left edge at or past the column's right edge, so no line of Briefing runs under it.
     expect(await docking(page, shift.key)).toMatchObject({ top: 0, covered: 0 });
-    const edge = (await pane(page).boundingBox())!.x;
-    const under = await page.evaluate(
-      (x) =>
-        [...document.querySelectorAll('app-briefing *')].filter(
-          (each) => each.childElementCount === 0 && each.getBoundingClientRect().right > x + 0.5,
-        ).length,
-      edge,
-    );
-    expect(under).toBe(0);
-    await checkAccessibility(page, 'Briefing with the pane, dark at 1280');
+    const box = (await pane(page).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(after.column.x + after.column.width - 0.5);
+    expect(box.width).toBeGreaterThanOrEqual(420);
+    await checkAccessibility(page, 'Briefing with the pane, dark at 1920');
   } finally {
     await context.close();
   }

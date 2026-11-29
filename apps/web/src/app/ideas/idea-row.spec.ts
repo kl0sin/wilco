@@ -170,25 +170,34 @@ describe('IdeaRow', () => {
     ]).toEqual(['Started', 'inline-size: 0%;']);
   });
 
-  it('draws a shipped idea with its mark, its share as it is and its note signed by whoever moved it', async () => {
+  it('draws a shipped idea with its one mark (no second check for “Delivered”, which says no more than Shipped) and its note signed by whoever moved it', async () => {
     const { el, words } = await render(ideaNumbered(5));
     expect([
       words('.state app-health'),
-      words('.state .share'),
-      el.querySelector('.state .bar'),
+      el.querySelector('.state .share'),
+      el.querySelectorAll('.state app-status-glyph').length,
       words('.state .who'),
       words('.state .day'),
       words('.state .say'),
       el.querySelector('.idea .stage'),
     ]).toEqual([
       'Shipped',
-      'Delivered',
       null,
+      1,
       'Tom R.',
       'Thu 12 Nov',
       'Live at every depot since 12 November; the spreadsheet is retired.',
       null,
     ]);
+    expect(el.querySelector('a.title')?.getAttribute('aria-label')).not.toContain('Delivered');
+  });
+
+  it('keeps a shipped idea’s share where it says more than Shipped: work attached and not all done', async () => {
+    const { words } = await render({
+      ...ideaNumbered(5),
+      delivery: { attached: true, empty: false, done: 80, inProgress: 20, doneWeekAgo: 0 },
+    });
+    expect([words('.state app-health'), words('.state .pct')]).toEqual(['Shipped', '80% done']);
   });
 
   it('draws a declined idea as “Not doing” with no share and the reason signed', async () => {

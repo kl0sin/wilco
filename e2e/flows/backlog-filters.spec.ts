@@ -259,7 +259,22 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   await expect(page.getByRole('button', { name: 'Type: Bug' })).toBeVisible();
   await expect(showing(page)).toContainText('Showing issues matching your filters.');
   await expect.poll(() => keysOf(group(page, DRIVER))).toEqual([d1, d6]);
+  // The filtered-empty group folds to its head (name, key, share); its run says the sentence once, under the run's last group (polish 2, point 6).
+  await expect(group(page, BILLING).locator('button.fold')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(group(page, BILLING).locator('.share')).toBeVisible();
+  await expect(group(page, BILLING)).not.toContainText(NOTHING);
+  await expect(page.locator('.groups > .run').first()).toHaveText(NOTHING);
+  // Unfolded by its fold it says the sentence itself; folded again it is the head alone.
+  await group(page, BILLING).locator('button.fold').click();
   await expect(group(page, BILLING)).toContainText(NOTHING);
+  await group(page, BILLING).locator('button.fold').click();
+  await expect(group(page, BILLING).locator('button.fold')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await expect(sprintCard(page, s.first.name)).toContainText(NOTHING);
   await expect(page.getByRole('button', { name: 'Status', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sprint', exact: true })).toHaveCount(0);

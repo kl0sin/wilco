@@ -76,9 +76,11 @@ function shareView(idea: IdeaRow): ShareView | null {
 export function stateView(idea: IdeaRow, shipped: boolean, now: Date, locale: string): StateView {
   if (idea.status.category === 'done') {
     const words = idea.doneWords;
+    // A Shipped idea's "Delivered" says no more than Shipped's own done mark beside it: left out, one mark on the row; a share short of all done still says something, and stays (polish 2, point 5).
+    const share = shipped ? shareView(idea) : null;
     return {
       mark: shipped ? 'shipped' : 'not_doing',
-      share: shipped ? shareView(idea) : null,
+      share: share?.kind === 'delivered' ? null : share,
       signer: words && { person: words.by, day: dayWords(words.at, now, locale), edited: false },
       raised: null,
       say: words?.note ? { text: words.note, bare: false } : null,

@@ -99,7 +99,7 @@ describe('Sidebar', () => {
       words(ideas),
       ideas?.getAttribute('href'),
       ideas?.getAttribute('aria-current'),
-      ideas?.querySelector('app-icon svg [d^="M5.2 5.2"]') ? 'idea glyph' : 'other',
+      ideas?.querySelector('app-icon svg [d^="M6 11.5c"]') ? 'idea glyph' : 'other',
     ]).toEqual(['Ideas', '/ideas', 'page', 'idea glyph']);
     const ideasMark = (path: string, key: string | null = 'IDEA') =>
       organisationLinks(path, key)[0]?.current;

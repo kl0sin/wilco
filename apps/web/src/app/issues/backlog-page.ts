@@ -11,6 +11,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -272,6 +273,11 @@ export class BacklogPage {
   protected readonly chosen = signal<BacklogView>(readView());
   /** The closed folds of this project, remembered in this browser. */
   private readonly closed = signal<ReadonlySet<GroupId>>(new Set());
+  /** The groups a filter left empty that the person unfolded under it: forgotten when the filters change, and never one of their own folds (polish 2, point 6). */
+  private readonly unfolded = linkedSignal<string, ReadonlySet<GroupId>>({
+    source: () => filtersKey(this.store.shown()),
+    computation: () => new Set(),
+  });
   protected readonly views = VIEWS;
   /** Each group as Move to offers it, in the groups' order (epics design). */
   protected readonly groupChoices = computed<readonly GroupChoice[] | null>(() =>
@@ -306,24 +312,40 @@ export class BacklogPage {
       ? LEAD_NO_EPICS
       : LEAD_GROUPED;
   });
-  /** Each epic's group in the epics' order, then "No epic": its rows (null while not here), its fold, whether it failed and has more. */
+  /** Each epic's group in the epics' order, then "No epic": its rows (null while not here), its fold, whether it failed and has more. Under a filter (polish 2, point 6) a group the filter left empty is drawn folded, its head alone (`left`), unless the person unfolded it; a run of them says "Nothing matches these filters." once, under its last (`runEnds`). */
   protected readonly groups = computed(() => {
     const lists = this.store.lists();
     const cursors = this.store.cursors();
     const failed = this.store.failedGroups();
     const closed = this.closed();
+    const unfolded = this.unfolded();
+    const folding = this.filtered() && !this.epicsOnly();
     const epics = this.store.epics()?.items ?? [];
     // Under an Epic filter the groups are its epics, and "No epic" only when it asks for none (filters design).
     const asked = this.store.shown().epic;
     const none = !asked.length || asked.includes('none') ? [{ id: NO_EPIC, epic: null }] : [];
-    return [...epics.map((epic) => ({ id: groupOf(epic), epic })), ...none].map(({ id, epic }) => ({
-      id,
-      epic,
-      items: lists.get(id) ?? null,
-      open: !closed.has(id),
-      failed: failed.has(id),
-      hasMore: (cursors.get(id) ?? null) !== null,
-    }));
+    const groups = [...epics.map((epic) => ({ id: groupOf(epic), epic })), ...none].map(
+      ({ id, epic }) => {
+        const items = lists.get(id) ?? null;
+        const hasMore = (cursors.get(id) ?? null) !== null;
+        const left =
+          folding && !closed.has(id) && items?.length === 0 && !hasMore && !failed.has(id);
+        const quiet = left && !unfolded.has(id);
+        return {
+          id,
+          epic,
+          items,
+          open: !closed.has(id) && !quiet,
+          failed: failed.has(id),
+          hasMore,
+          left,
+          quiet,
+          runEnds: false,
+        };
+      },
+    );
+    groups.forEach((group, at) => (group.runEnds = group.quiet && !groups[at + 1]?.quiet));
+    return groups;
   });
   private readonly dialog = inject(Dialog);
   private readonly confirmDialog = inject(ConfirmDialog);
@@ -1343,10 +1365,17 @@ export class BacklogPage {
     void this.store.switchView(this.chosen());
   }
 
-  /** A fold opened or closed, remembered for this project; an opened group's rows are read unless it has them. */
+  /** A fold opened or closed, remembered for this project; an opened group's rows are read unless it has them. A group a filter left empty folds and unfolds for that filter only, the person's own folds untouched; one they open under a filter stays open though it holds nothing. */
   protected toggleFold(id: GroupId): void {
+    const unfolded = new Set(this.unfolded());
+    if (this.groups().find((group) => group.id === id)?.left) {
+      if (!unfolded.delete(id)) unfolded.add(id);
+      this.unfolded.set(unfolded);
+      return;
+    }
     const closed = new Set(this.closed());
     const opening = closed.delete(id);
+    if (opening && this.filtered()) this.unfolded.set(unfolded.add(id));
     if (!opening) closed.add(id);
     this.closed.set(closed);
     rememberClosed(this.key(), closed);

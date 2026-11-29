@@ -169,8 +169,8 @@ describe('the Ideas template', () => {
     );
     expect(labels).toEqual({
       'Horizon (Ideas)': ['Now', 'Next', 'Later'],
-      Impact: ['very low', 'low', 'medium', 'high', 'very high'],
-      Effort: ['very low', 'low', 'medium', 'high', 'very high'],
+      Impact: ['Very low', 'Low', 'Medium', 'High', 'Very high'],
+      Effort: ['Very low', 'Low', 'Medium', 'High', 'Very high'],
       Category: ['Quick win', 'New feature', 'Large bet', 'Unblocks the team'],
       Confidence: ['Low', 'Medium', 'High'],
       'Area (Ideas)': ['Driver app', 'Customer portal', 'Planning', 'Billing', 'Depot'],

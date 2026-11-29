@@ -2368,20 +2368,90 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('One list'));
     });
 
-    it('says the filter sentence in a filtered-empty group, keeping its head and share', async () => {
-      const { el, text } = await render(
-        {
-          'GET /projects/FLT/epics?limit=20': ok(EPICS),
-          [groupOf('FLT-180', '&assignee=me')]: page([backlogItem('FLT-1', { parent: OFFLINE })]),
-          [groupOf('FLT-212', '&assignee=me')]: page([]),
-          [groupOf('none', '&assignee=me', 50)]: page([]),
-          [MINE_15]: page([]),
-        },
-        { url: '/?assignee=me' },
+    // Polish 2, point 6: a run of filtered-empty groups folds to their heads, with the sentence once under the run (it was one sentence in each group).
+    const FILTERED_RUN = {
+      'GET /projects/FLT/epics?limit=20': ok(EPICS),
+      [groupOf('FLT-180', '&assignee=me')]: page([backlogItem('FLT-1', { parent: OFFLINE })]),
+      [groupOf('FLT-212', '&assignee=me')]: page([]),
+      [groupOf('none', '&assignee=me', 50)]: page([]),
+      [MINE_15]: page([]),
+      [groupOf('FLT-180', '')]: page([backlogItem('FLT-1', { parent: OFFLINE })]),
+      [groupOf('FLT-212', '')]: page([]),
+      [groupOf('none', '', 50)]: page([]),
+    };
+    const expanded = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-backlog-group h3 button.fold')].map((each) =>
+        each.getAttribute('aria-expanded'),
       );
+    const fold = (el: HTMLElement, group: string) =>
+      el.querySelector<HTMLButtonElement>(`app-backlog-group[data-group="${group}"] button.fold`)!;
+    /** The quiet lines between and after the groups, each with the group it stands under. */
+    const runs = (el: HTMLElement) =>
+      [...el.querySelectorAll('.groups > .run')].map((line) => [
+        line.previousElementSibling?.getAttribute('data-group'),
+        line.textContent?.trim(),
+      ]);
+
+    it('folds a run of filtered-empty groups, each keeping its head and share on one line, and says the filter sentence once under the run', async () => {
+      const { el } = await render(FILTERED_RUN, { url: '/?assignee=me' });
       const handover = el.querySelector('app-backlog-group[data-group="epic:FLT-212"]');
-      expect(text(handover?.querySelector('.drop'))).toBe('Nothing matches these filters.');
-      expect(handover?.querySelector('.share .bar')).not.toBeNull();
+      expect([
+        folds(el),
+        expanded(el),
+        runs(el),
+        el.querySelectorAll('app-backlog-group .drop').length,
+        !!handover?.querySelector('.share .bar'),
+        !!handover?.querySelector('.key'),
+      ]).toEqual([
+        ['Driver app works offline in tunnels and car parks', 'Depot handover', 'No epic'],
+        ['true', 'false', 'false'],
+        [['epic:none', 'Nothing matches these filters.']],
+        0,
+        true,
+        true,
+      ]);
+    });
+
+    it('unfolds a group of the run on its fold and folds it again, leaving the person’s own folds as they were; with the filter cleared each group is as it was', async () => {
+      const { el, fixture, go, text } = await render(FILTERED_RUN, { url: '/?assignee=me' });
+      fold(el, 'epic:FLT-212').click();
+      await fixture.whenStable();
+      const handover = el.querySelector('app-backlog-group[data-group="epic:FLT-212"]');
+      expect([expanded(el), text(handover?.querySelector('.drop')), runs(el)]).toEqual([
+        ['true', 'true', 'false'],
+        'Nothing matches these filters.',
+        [['epic:none', 'Nothing matches these filters.']],
+      ]);
+      fold(el, 'epic:FLT-212').click();
+      await fixture.whenStable();
+      expect([expanded(el), runs(el)]).toEqual([
+        ['true', 'false', 'false'],
+        [['epic:none', 'Nothing matches these filters.']],
+      ]);
+      expect(localStorage.getItem('wilco:backlog:FLT:closed') ?? '[]').toBe('[]');
+      await go('/');
+      expect([expanded(el), runs(el)]).toEqual([['true', 'true', 'true'], []]);
+    });
+
+    it('keeps a group the person folded out of the run (its rows unread), and gives it back folded with the filter cleared', async () => {
+      localStorage.setItem('wilco:backlog:FLT:closed', JSON.stringify(['none']));
+      const { el, go } = await render(FILTERED_RUN, { url: '/?assignee=me' });
+      expect([expanded(el), runs(el)]).toEqual([
+        ['true', 'false', 'false'],
+        [['epic:FLT-212', 'Nothing matches these filters.']],
+      ]);
+      await go('/');
+      expect([expanded(el), runs(el)]).toEqual([['true', 'true', 'false'], []]);
+      localStorage.removeItem('wilco:backlog:FLT:closed');
+    });
+
+    it('with no filter, draws an empty group open with its own sentence, as before', async () => {
+      const { el, text } = await render(FILTERED_RUN);
+      expect([
+        expanded(el),
+        runs(el),
+        text(el.querySelector('app-backlog-group[data-group="epic:FLT-212"] .drop')),
+      ]).toEqual([['true', 'true', 'true'], [], 'Everything open of this epic is in a sprint.']);
     });
   });
 

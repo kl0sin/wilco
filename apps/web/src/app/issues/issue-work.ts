@@ -482,6 +482,11 @@ export class IssueWork {
   private readonly deleting = signal<string | null>(null);
   /** The issue's own delete is on its way (the key line's "⋯" is held meanwhile). */
   protected readonly removing = signal(false);
+  /** In a frame the key line draws no "⋯": its Delete issue… stands in the frame head's menu, after the click setting (polish 2, point 2). Offered by the page's rule (`top.admin`); `held` while the seed stands or a delete runs. Null on the page, or where it is not offered. */
+  readonly frameDelete = computed(() => {
+    const top = this.top();
+    return this.holder() !== 'page' && top?.admin ? { held: top.held || this.removing() } : null;
+  });
   /** The kept edit draft has been opened again (or let be): only then does a link land, so the two never read the stream at once. */
   private readonly settled = signal(false);
   /** The composer row (comments plan Task 3.8): the person's face and "Write a comment", the open form, or why this person cannot comment. An open form stays whatever the role becomes, read-only with Close (plan decision 27). */
@@ -742,8 +747,11 @@ export class IssueWork {
       this.toasts.show($localize`The line could not be copied. Copy it from the issue's header.`);
   }
 
-  /** Delete issue…, from "More for DSP-221" on the key line (`menu`) or the command menu's typed verb (`command`), asked in the app's confirm with Cancel focused, the delete running while the dialog waits (deleted issues design, "Delete on the issue page"). Deleted: `gone`, and the holder goes on (the page: out of Recent, the issue list, then the toast with Undo); the issue stays held meanwhile, so it never looks ready for a moment. Not deleted: the page stays, a refusal is said; focus goes back to the "⋯" when it opened the confirm and is still drawn (Cancel, Escape, a 404, a failure), else to the heading (the command menu, or a 403 or an archive that took the "⋯" away with the reread project). */
-  protected async removeIssue(from: 'menu' | 'command'): Promise<void> {
+  /** Delete issue…, from "More for DSP-221" on the key line, or in a frame from the head's "More for the preview" (`menu`, with `more` the "⋯" that opened it) or the command menu's typed verb (`command`), asked in the app's confirm with Cancel focused, the delete running while the dialog waits (deleted issues design, "Delete on the issue page"). Deleted: `gone`, and the holder goes on (the page: out of Recent, the issue list, then the toast with Undo); the issue stays held meanwhile, so it never looks ready for a moment. Not deleted: the page stays, a refusal is said; focus goes back to the "⋯" when it opened the confirm and is still drawn (Cancel, Escape, a 404, a failure), else to the heading (the command menu, or a 403 or an archive that took the "⋯" away with the reread project). */
+  async removeIssue(
+    from: 'menu' | 'command',
+    more: () => HTMLElement | undefined = () => this.header()?.moreElement(),
+  ): Promise<void> {
     const issue = this.store.issue();
     const project = this.store.project();
     if (!issue || !project || this.store.state() !== 'ready') return;
@@ -760,7 +768,7 @@ export class IssueWork {
       tone: 'danger',
       busyLabel: $localize`Deleting the issue…`,
       // The menu's item that opened it is gone by then: the confirm hands focus straight back to the "⋯".
-      returnTo: from === 'menu' ? this.header()?.moreElement() : undefined,
+      returnTo: from === 'menu' ? more() : undefined,
       run: async () => {
         this.removing.set(true);
         outcome = await this.store.deleteIssue();
@@ -781,7 +789,7 @@ export class IssueWork {
         this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
     }
     // Only when focus fell to the body (the "⋯" went with a 403 or an archive): after a Cancel it is on the "⋯" already, and a menu opened again since keeps its item.
-    this.refocus(() => (from === 'menu' ? (this.header()?.moreElement() ?? null) : null));
+    this.refocus(() => (from === 'menu' ? (more() ?? null) : null));
   }
 
   /** The deleted page's Restore (deleted issues design): the live page read in its place, focus on its h1, and the toast with Undo. Refused, the banner stays and the toast says why; focus goes to the h1 when Restore went with the reread project. */

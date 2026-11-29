@@ -58,7 +58,7 @@ const HORIZON = field(1, 'Horizon', 'select', {
   options: [NOW, NEXT, SOMEDAY, LATER],
   optionRoles: { [NOW.id]: 'now', [NEXT.id]: 'next', [LATER.id]: 'later' },
 });
-const LEVELS = ['very low', 'low', 'medium', 'high', 'very high'].map((label, i) =>
+const LEVELS = ['Very low', 'Low', 'Medium', 'High', 'Very high'].map((label, i) =>
   option(10 + i, label),
 );
 const IMPACT = field(2, 'Impact', 'select', { role: 'impact', look: 'scale', options: LEVELS });

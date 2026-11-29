@@ -83,8 +83,18 @@ export function ideaPaneWidth(
   return fitted(width);
 }
 
-/** Briefing's column beside the pane is at least this wide, its padding included; narrower, the idea's page opens instead. */
-const BRIEF_LEAST = 520;
+/** Briefing's reading column, its padding included (briefing.ts `--brief-width`), centred in its panel. */
+const BRIEF_WIDTH = 800;
+
+/** The pane's width beside Briefing (polish 2, point 1): it lies over the room right of the reading column only, never narrowing it, so the column keeps its measure and place and a clicked title holds still; that room up to 760, or null under 420, where the idea's page opens instead. `panel` is Briefing's tab panel. */
+export function briefPaneWidth(
+  panel: { left: number; right: number },
+  sheetRight: number,
+): number | null {
+  const width = panel.right - panel.left;
+  const column = panel.left + (width + Math.min(BRIEF_WIDTH, width)) / 2;
+  return fitted(Math.min(Math.round(sheetRight - column), 760));
+}
 
 /** The pane fits from 420 to 760 px; otherwise the idea's page opens instead. */
 const fitted = (width: number): number | null => (width >= 420 && width <= 760 ? width : null);
@@ -300,7 +310,6 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
           [id]="tabs()?.tabPanelId('brief')"
           [attr.aria-labelledby]="tabs()?.tabId('brief')"
           [hidden]="!brief()"
-          [class.reserve]="brief() && !!peek() && paneWidth() !== null"
         >
           @if (brief()) {
             @if (state === 'failed' && !board) {
@@ -437,10 +446,6 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-8);
-    }
-    /* Briefing beside the pane (review of delivery 4b, a call for the owner): its column is laid out at once in what the pane leaves, as the issue list's card ends at the pane's edge, so no line runs under it. */
-    [role='tabpanel'].reserve {
-      padding-inline-end: calc(var(--preview-at) - var(--sheet-pad));
     }
     /* The pane's empty surface while its chunk is on its way (issue preview design call 45): docked as the pane will be, with its Close. */
     .pane-waiting {
@@ -814,14 +819,7 @@ export class IdeasPage {
       width = fitted(Math.round(sheet.right - (left + idea.getBoundingClientRect().right) / 2));
     } else if (panel && sheet) {
       const box = panel.getBoundingClientRect();
-      width = ideaPaneWidth(box, sheet.right);
-      // Briefing's column takes what the pane leaves of the panel.
-      if (
-        width !== null &&
-        panel.querySelector('app-briefing') &&
-        sheet.right - width - box.left < BRIEF_LEAST
-      )
-        width = null;
+      width = this.brief() ? briefPaneWidth(box, sheet.right) : ideaPaneWidth(box, sheet.right);
     }
     this.paneWidth.set(width);
     this.paneAt.set(paneTop(this.host.closest('main'), PANE_UNDER));

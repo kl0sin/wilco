@@ -574,9 +574,9 @@ test.describe('the pane on the issue list', () => {
     const key = keys[TITLES[0]]!;
     await openList(page);
     await peek(page, key, TITLES[0]);
-    await pane(page)
-      .getByRole('button', { name: `More for ${key}` })
-      .click();
+    // One "⋯" in a frame (polish 2, point 2): the key line draws none; Delete issue… stands in the head's More for the preview, after the click setting.
+    await expect(pane(page).getByRole('button', { name: `More for ${key}` })).toHaveCount(0);
+    await pane(page).getByRole('button', { name: 'More for the preview' }).click();
     await page.getByRole('menuitem', { name: 'Delete issue…' }).click();
     const confirm = page.getByRole('dialog', { name: `Delete ${key}?` });
     await confirm.getByRole('button', { name: 'Delete issue' }).click();
