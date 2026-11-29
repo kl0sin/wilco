@@ -320,8 +320,8 @@ describe('settings that change how Better Auth behaves', () => {
     expect((await auditRows('sign_in'))[0]?.ip).toBe('198.51.100.7');
     await app.close();
   });
-  it('limits sign-in starts per address outside tests', async () => {
-    // The application stays under NODE_ENV=test. Only its Better Auth instance is built as outside tests.
+  // The application stays under NODE_ENV=test. Only its Better Auth instance is built as outside tests.
+  const startLimitedApp = async (): Promise<INestApplication> => {
     const config = loadConfig(testEnv());
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
       .overrideProvider(AUTH)
@@ -340,6 +340,10 @@ describe('settings that change how Better Auth behaves', () => {
     configureApp(app, config);
     // Loopback only, as startApp: on all addresses the spare port can be one another process holds on 127.0.0.1, and the requests would land there.
     await app.listen(0, '127.0.0.1');
+    return app;
+  };
+  it('limits sign-in starts per address outside tests', async () => {
+    const app = await startLimitedApp();
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 21; attempt++) {
       const response = await request(app.getHttpServer())
@@ -350,6 +354,19 @@ describe('settings that change how Better Auth behaves', () => {
     }
     // Better Auth's own rule allows 3 per 10 s, too few for an office behind one address: the start allows 20.
     expect(statuses).toEqual([...Array.from({ length: 20 }, () => 200), 429]);
+    await app.close();
+  });
+  it('lets a flows run sign in through the development sign-in far past the general 100 in a row', async () => {
+    const app = await startLimitedApp();
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 150; attempt++) {
+      const response = await request(app.getHttpServer())
+        .post('/api/auth/dev/sign-in')
+        .send({ email: `p${attempt % 7}@example.com`, name: 'Person' });
+      statuses.push(response.status);
+    }
+    // Under the general limit the 101st in a row was refused for 10 s, which stopped the demo seed and page sign-ins in the flows.
+    expect(statuses).toEqual(Array.from({ length: 150 }, () => 200));
     await app.close();
   });
   it('marks the cookie Secure when the base URL is https', async () => {

@@ -1377,12 +1377,25 @@ async function api(person, method, path, body) {
   return parsed;
 }
 
-async function signIn(person) {
-  const response = await fetch(`${BASE}/api/auth/dev/sign-in`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin },
-    body: JSON.stringify({ email: person.email, name: person.name }),
-  });
+/** A 429 is waited out for the seconds the answer names (Better Auth sends X-Retry-After), a few times, before the seed stops. */
+export async function signIn(person, tries = 4) {
+  let response;
+  for (let attempt = 1; ; attempt++) {
+    response = await fetch(`${BASE}/api/auth/dev/sign-in`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin },
+      body: JSON.stringify({ email: person.email, name: person.name }),
+    });
+    const seconds = Number(
+      response.headers.get('x-retry-after') ?? response.headers.get('retry-after') ?? NaN,
+    );
+    if (response.status !== 429 || attempt === tries || !(seconds >= 0)) break;
+    console.log(
+      `  The development sign-in refused ${person.email} for too many requests: waiting ${seconds} s as it asks, then trying again (${attempt} of ${tries - 1}).`,
+    );
+    await response.text();
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  }
   if (!response.ok)
     throw new Error(
       `The development sign-in refused ${person.email}: ${response.status} ${await response.text()}`,

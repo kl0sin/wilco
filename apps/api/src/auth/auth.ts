@@ -227,11 +227,14 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         },
       },
     },
-    // The built-in rule allows 3 sign-in attempts per 10 s per address, too few for an office behind one address, so the Google start allows 20. The development sign-in keeps the general limit of 100. The memory store is one map per process.
+    // Each path has its own count per address, and a count falls back to zero only after a whole window passes with no request on it: the limit is how many come in a row without such a pause, not a rate. The built-in rule allows 3 sign-in attempts in a row for paths that start with /sign-in, too few for an office behind one address, so the Google start allows 20. Every other path, /dev/sign-in among them, falls under the general 100. A flows run signs in through /dev/sign-in from one address over and over for many minutes, past 100 with no 10 s pause, so the development sign-in, which exists only in development, gets a count no run reaches; a production install has no such rule. The memory store is one map per process.
     rateLimit: {
       enabled: config.nodeEnv !== 'test',
       storage: 'memory',
-      customRules: { '/sign-in/social': { window: 10, max: 20 } },
+      customRules: {
+        '/sign-in/social': { window: 10, max: 20 },
+        ...(config.devSignIn ? { '/dev/sign-in': { window: 10, max: 10_000 } } : {}),
+      },
     },
     plugins: [allowlist(open), ...(config.devSignIn ? [devSignIn({ config, audit })] : [])],
   });

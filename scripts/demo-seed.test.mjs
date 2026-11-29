@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import {
   CUSTOMERS,
   DEPOT,
@@ -11,6 +11,7 @@ import {
   IDEA_MEMBERS,
   PEOPLE,
   followsWorkflow,
+  signIn,
 } from './demo-seed.mjs';
 import { IDEA_FIELDS, ideas } from '../apps/api/src/projects/templates/ideas.ts';
 
@@ -231,4 +232,52 @@ test('IDEA: nothing is dated back, so “from … a week ago” never shows on s
   for (const idea of IDEAS)
     for (const key of Object.keys(idea))
       assert.ok(!/^(at|date|day)$|At$|Date$|Day$|resolved/.test(key), `${idea.title}: ${key}`);
+});
+
+test('signIn waits out a 429 for the seconds the answer names, then signs in, saying so', async (t) => {
+  const calls = [];
+  const said = [];
+  t.mock.method(console, 'log', (line) => said.push(line));
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(String(url));
+    if (calls.length === 1)
+      return new Response('{"message":"Too many requests."}', {
+        status: 429,
+        headers: { 'x-retry-after': '5' },
+      });
+    if (String(url).endsWith('/dev/sign-in'))
+      return new Response('{}', { headers: { 'set-cookie': 'session_token=s; Path=/' } });
+    return Response.json({ user: { id: 'u1' }, organisationRole: 'Member' });
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const person = { email: 'olek@example.com', name: 'Olek' };
+  const done = signIn(person);
+  for (let turn = 0; turn < 50 && said.length === 0; turn++) await flush();
+  assert.equal(said.length, 1, 'the wait is said on the output');
+  t.mock.timers.tick(4999);
+  await flush();
+  assert.equal(calls.length, 1, 'not again before the 5 s the answer named');
+  t.mock.timers.tick(1);
+  await done;
+  assert.deepEqual(
+    calls.map((url) => new URL(url).pathname),
+    ['/api/auth/dev/sign-in', '/api/auth/dev/sign-in', '/api/v1/me'],
+  );
+  assert.equal(person.id, 'u1');
+  assert.match(said[0], /olek@example\.com .*waiting 5 s/);
+});
+
+test('signIn stops after its last try still answers 429', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () => new Response('{}', { status: 429, headers: { 'x-retry-after': '0' } }),
+  );
+  await assert.rejects(
+    signIn({ email: 'anna@example.com', name: 'Anna' }),
+    /refused anna@example\.com: 429/,
+  );
+  assert.equal(globalThis.fetch.mock.callCount(), 4);
 });
