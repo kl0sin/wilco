@@ -25,6 +25,7 @@ import { IDEAS_LIST } from './idea-words';
               [statuses]="statuses()"
               [onBoard]="onBoard()"
               [now]="now()"
+              [current]="row.key === openKey()"
               (opened)="opened.emit($event)"
             />
           </li>
@@ -204,6 +205,8 @@ export class IdeaList {
   readonly now = input<Date>(new Date(0));
   /** Rows that come into sight by an act (a fold opened, Show more, an idea put in): they fade in, opacity only, at once under reduced motion. */
   readonly fresh = input<ReadonlySet<string>>(new Set());
+  /** The idea the preview shows. */
+  readonly openKey = input<string | null>(null);
   readonly opened = output<string>();
   /** A move in our order runs: the rows carry their names so the view transition slides them (`withReorderMotion`). */
   protected readonly sliding = computed(() => reordering().has(IDEAS_LIST));

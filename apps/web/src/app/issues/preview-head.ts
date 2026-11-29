@@ -40,9 +40,14 @@ let heads = 0;
           size="sm"
           [attr.aria-keyshortcuts]="'Enter'"
           (click)="toPage.emit()"
-          i18n
         >
-          Open <span class="key">{{ key() }}</span>
+          @if (idea()) {
+            <ng-container i18n>Open the idea</ng-container>
+          } @else {
+            <ng-container i18n
+              >Open <span class="key">{{ key() }}</span></ng-container
+            >
+          }
         </button>
         <app-key-cap [key]="'↵'" />
       </span>
@@ -176,6 +181,8 @@ export class PreviewHead {
   readonly walk = input(false);
   /** The board's modal: ← → cross the lanes, said beside J K (design, "The modal on the board"). */
   readonly lanes = input(false);
+  /** An idea (Ideas' pane): Open reads "Open the idea", the Ideas list speaking in words (design call 13). */
+  readonly idea = input(false);
   /** Open is offered (not in the missing state, where there is no page to open). */
   readonly open = input(true);
   /** The person's "A click on an issue" now. */

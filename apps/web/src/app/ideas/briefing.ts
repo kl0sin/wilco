@@ -52,7 +52,13 @@ interface Said {
           @for (row of section.items; track row.key) {
             @let said = say(row, section.form);
             <div class="short" [attr.data-key]="row.key">
-              <a [href]="'/issues/' + row.key" (click)="open($event, row.key)">{{ row.title }}</a>
+              <a
+                [href]="'/issues/' + row.key"
+                [attr.data-peek]="row.key"
+                [attr.aria-current]="row.key === openKey() ? 'true' : null"
+                (click)="open($event, row.key)"
+                >{{ row.title }}</a
+              >
               <span class="r">
                 @switch (section.form) {
                   @case ('next') {
@@ -97,7 +103,13 @@ interface Said {
       @let said = say(row, 'full');
       <article class="full" [attr.data-key]="row.key">
         <h4>
-          <a [href]="'/issues/' + row.key" (click)="open($event, row.key)">{{ row.title }}</a>
+          <a
+            [href]="'/issues/' + row.key"
+            [attr.data-peek]="row.key"
+            [attr.aria-current]="row.key === openKey() ? 'true' : null"
+            (click)="open($event, row.key)"
+            >{{ row.title }}</a
+          >
         </h4>
         <div class="meta">
           <app-health [health]="said.view.mark" />
@@ -206,7 +218,9 @@ interface Said {
       font-weight: var(--fw-strong);
       text-wrap: balance;
     }
-    a:hover {
+    /* The idea the preview shows: its title in the hover's look while open, as the list's row keeps its hover fill. */
+    a:hover,
+    a[aria-current='true'] {
       text-decoration: underline;
       text-decoration-color: var(--control-ring);
       text-underline-offset: var(--space-4);
@@ -353,6 +367,8 @@ export class Briefing {
   /** The board as the list shows it: the same read, through the same filters. */
   readonly board = input.required<IdeasBoard>();
   readonly now = input<Date>(new Date(0));
+  /** The idea the preview shows, said as the current one. */
+  readonly openKey = input<string | null>(null);
   /** A title opened by a plain click: the page's `openIdea`. */
   readonly opened = output<string>();
   /** "The rest of Later is in the list": the group to open on the list. */

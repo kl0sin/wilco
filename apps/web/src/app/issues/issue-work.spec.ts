@@ -13,6 +13,7 @@ import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
 import { keepDraft } from '../session/drafts';
 import { refocusAfterRender } from '../ui/atoms/refocus';
+import { ToastService } from '../toasts/toast.service';
 import { IssueStore } from './issue.store';
 import { IssueEditor } from './issue-editor';
 import { IssueWork, type IssueHolder } from './issue-work';
@@ -373,6 +374,89 @@ describe('IssueWork in a frame (issue preview plan, task 2a.2)', () => {
       asked(),
       pane().querySelector('h2')?.textContent?.trim(),
     ]).toEqual([[`FLT-450 ${saved.title}`], 1, NEXT.title]);
+  });
+
+  // Review of delivery 4b: an idea's own writes (an update posted, work attached) are kept by its page state, so a walk waits for them, their toast and Undo included.
+  it('on a new key waits for an idea’s update on its way, its toast with Undo, then reads the next idea whole', async () => {
+    const posted = {
+      id: '019aa0c0-0000-7000-8000-000000007009',
+      issueKey: 'IDEA-3',
+      author: IDEA_PEOPLE.olek,
+      occurredAt: '2026-11-27T09:00:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Car park two has no signal at all.',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: 'at_risk',
+    };
+    const { fixture, instances, pane, server } = await render({
+      me: OLEK,
+      second: 'IDEA-3',
+      routes: {
+        ...idea(3),
+        ...idea(21),
+        ...IDEA_BOARD,
+        'POST /issues/IDEA-3/updates': { status: 201, body: posted },
+      },
+    });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(pane().querySelector('app-update-composer textarea')).not.toBeNull();
+    });
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return server.fetch(input, init);
+    });
+    const field = pane().querySelector<HTMLTextAreaElement>('app-update-composer textarea')!;
+    field.value = posted.body;
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const state = instances()[1]!.injector.get(IdeaPageState);
+    expect(state.busy()).toBe(true);
+    fixture.componentInstance.second.set('IDEA-21');
+    await new Promise((done) => setTimeout(done));
+    const asked = (path: string) => server.calls.filter((call) => call.path === path).length;
+    expect(asked('/issues/IDEA-21')).toBe(0);
+    release();
+    const toasts = TestBed.inject(ToastService);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(state.stateOf('IDEA-21')).toBeDefined();
+    });
+    expect([toasts.current()?.text, toasts.current()?.action?.label, state.busy()]).toEqual([
+      `Posted on “${ideaIssue(3).title}”`,
+      'Undo',
+      false,
+    ]);
+    expect(pane().querySelector('h2')?.textContent?.trim()).toBe(ideaIssue(21).title);
+  });
+
+  it('reads an idea again only while it is the one opened, so a late read for the last one never drops the next one’s', async () => {
+    const { fixture, instances, server } = await render({
+      me: OLEK,
+      second: 'IDEA-3',
+      routes: { ...idea(3), ...idea(21), ...IDEA_BOARD },
+    });
+    const state = () => instances()[1]!.injector.get(IdeaPageState);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(state().stateOf('IDEA-3')).toBeDefined();
+    });
+    fixture.componentInstance.second.set('IDEA-21');
+    await vi.waitFor(() =>
+      expect(server.calls.some((call) => call.path === '/ideas/IDEA-21')).toBe(true),
+    );
+    const before = server.calls.filter((call) => call.path === '/ideas/IDEA-3').length;
+    await state().refresh('IDEA-3');
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(state().stateOf('IDEA-21')).toBeTruthy();
+    });
+    expect(server.calls.filter((call) => call.path === '/ideas/IDEA-3').length).toBe(before);
   });
 
   it('says a field is open while the title or the link picker is open', async () => {

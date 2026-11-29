@@ -328,4 +328,21 @@ describe('IdeaRow', () => {
     const { words } = await render(renamed);
     expect(words('.idea .stage')).toBe('Inbox');
   });
+
+  it('marks its title as the preview’s opener, and the idea the preview shows as the current one in the list’s hover fill (issue preview plan 4b.3)', async () => {
+    const { fixture, el } = await render(ideaNumbered(3));
+    const title = el.querySelector<HTMLAnchorElement>('a.title')!;
+    const before = [
+      title.dataset['peek'],
+      title.getAttribute('aria-current'),
+      el.classList.contains('open'),
+    ];
+    fixture.componentRef.setInput('current', true);
+    await fixture.whenStable();
+    expect([before, title.getAttribute('aria-current'), el.classList.contains('open')]).toEqual([
+      ['IDEA-3', null, false],
+      'true',
+      true,
+    ]);
+  });
 });

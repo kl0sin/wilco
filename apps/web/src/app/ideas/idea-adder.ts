@@ -69,7 +69,11 @@ let adders = 0;
         } @else if (just(); as just) {
           <p class="said just">
             {{ justWords().before
-            }}<a [href]="'/issues/' + just.key" (click)="open($event, just.key)">{{ just.title }}</a
+            }}<a
+              [href]="'/issues/' + just.key"
+              [attr.data-peek]="just.key"
+              (click)="open($event, just.key)"
+              >{{ just.title }}</a
             >{{ justWords().after }}
           </p>
         }

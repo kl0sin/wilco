@@ -29,6 +29,8 @@ import { PANE_WIDTH, PreviewGesture, fitWidth, storeWidth, storedWidth } from '.
 class View implements AfterViewInit {
   /** A reading place's install (issue preview plan, call 5): Space and Alt-click only. */
   static plain = true;
+  /** An opener that decides for itself (Ideas' `openIdea`): what it answers, and what it was asked. */
+  static decide: ((link: HTMLElement, how: string) => boolean) | undefined = undefined;
   readonly gesture = inject(PreviewGesture);
   private readonly router = inject(Router);
   readonly root = viewChild.required<ElementRef<HTMLElement>>('root');
@@ -44,6 +46,7 @@ class View implements AfterViewInit {
       () => this.peek(),
       (link) => this.origins.push(link.dataset['peek'] ?? ''),
       View.plain,
+      View.decide,
     );
   }
 }
@@ -358,5 +361,31 @@ describe('PreviewGesture, the backlog and the reading places (issue preview plan
     expect(router.url).toBe('/projects/DSP?peek=DSP-221#comment-1');
     await view().gesture.close();
     expect(router.url).toBe('/projects/DSP#comment-1');
+  });
+});
+
+describe('PreviewGesture with an opener that decides (issue preview plan, task 4b.2)', () => {
+  afterEach(() => (View.decide = undefined));
+
+  it('asks before an opening, with the gesture: a yes opens, a no leaves the event taken and the address as it was; a walk is not asked', async () => {
+    const asked: string[] = [];
+    let answer = false;
+    View.decide = (link, how) => {
+      asked.push(`${link.dataset['peek']} ${how}`);
+      return answer;
+    };
+    const { view, router, link, click, space } = await setup();
+    const refused = await click(link('DSP-221'));
+    const after = [router.url, refused.defaultPrevented, view().followed];
+    answer = true;
+    await click(link('DSP-221'), { altKey: true });
+    const opened = router.url;
+    await space(link('DSP-224'));
+    expect([after, opened, router.url, asked]).toEqual([
+      ['/projects/DSP', true, []],
+      '/projects/DSP?peek=DSP-221',
+      '/projects/DSP?peek=DSP-224',
+      ['DSP-221 click', 'DSP-221 alt'],
+    ]);
   });
 });

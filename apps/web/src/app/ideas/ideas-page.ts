@@ -1,5 +1,6 @@
 import { Dialog } from '@angular/cdk/dialog';
 import {
+  ApplicationRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -9,14 +10,18 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ideaMatches, type BoardField, type IdeaFilters } from '@wilco/contracts';
+import { ideaMatches, type BoardField, type IdeaFilters, type Issue } from '@wilco/contracts';
 import type { Refusal } from '../api/api-client';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
 import { opensOnKey } from '../commands/page-keys';
+import { PreviewGesture, narrowWindow, walkKey } from '../commands/preview-gesture';
+import { IssuePreview } from '../issues/issue-preview';
+import { announcePolitely } from '../ui/atoms/announce';
 import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -35,7 +40,7 @@ import { IdeaActs } from './idea-acts';
 import { IdeaAdder, type JustPut, type NewIdea } from './idea-adder';
 import { filterParams, hasFilters, readFilters, showingSentence } from './idea-filters';
 import { IdeaGroups } from './idea-groups';
-import { IdeaOpen } from './idea-open';
+import { IdeaOpen, type IdeaFrom } from './idea-open';
 import { IdeasFilterBar, type IdeaFilterChange } from './ideas-filter-bar';
 import { IdeasShowing } from './ideas-showing';
 import { IdeasStore } from './ideas.store';
@@ -62,13 +67,39 @@ function addRefusal(error: Refusal): string {
   return $localize`The idea was not put in. Try again.`;
 }
 
+/** The row's inline padding and the shares its state zone and gutter take (idea-row.ts: 20; the zone 42 % between 340 and 420, the gutter 6 % between 32 and 64), for the pane's fit. */
+const ROW = { pad: 20, zone: [0.42, 340, 420], gutter: [0.06, 32, 64] } as const;
+const clamp = ([share, least, most]: readonly [number, number, number], of: number) =>
+  Math.min(most, Math.max(least, share * of));
+
+/** The width the issue preview's pane takes over the Ideas rows' state zone (issue preview design, "On the Ideas list"): its left edge in the middle of the gutter before the zone, its right edge the sheet's; null when that is under 420 or over 760, where the idea's page opens instead. `list` is the box the rows span (the list's card, or Briefing's panel, whose rows would span the same). */
+export function ideaPaneWidth(
+  list: { left: number; right: number },
+  sheetRight: number,
+): number | null {
+  const inner = list.right - list.left - 2 * ROW.pad;
+  const zoneLeft = list.right - ROW.pad - clamp(ROW.zone, inner);
+  const width = Math.round(sheetRight - zoneLeft + clamp(ROW.gutter, inner) / 2);
+  return fitted(width);
+}
+
+/** Briefing's column beside the pane is at least this wide, its padding included; narrower, the idea's page opens instead. */
+const BRIEF_LEAST = 520;
+
+/** The pane fits from 420 to 760 px; otherwise the idea's page opens instead. */
+const fitted = (width: number): number | null => (width >= 420 && width <= 760 ? width : null);
+
 /**
  * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the truncated line under it. Under the header, the filter bar (`app-ideas-filter-bar`) and the Showing line (`app-ideas-showing`, the not-on-board line on it) come with the page; the filters live in the address and are applied here to the one read (`ideaMatches`), nothing sent, so an emptied group is not drawn and nothing matching says so with Clear filters. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it. The session already says whether there is a board, whether it is archived and whether the person is on it, so the page takes its form at once and the answer changes only the rows: nothing offered to a reader, no card for a person with no board. Back from an idea puts the scroll and the focused row back (`openIdea`).
  */
 @Component({
   selector: 'app-ideas-page',
-  host: { class: 'wl-ideas-page', '(document:keydown)': 'key($event)' },
-  providers: [IdeaActs, IdeaViews],
+  host: {
+    class: 'wl-ideas-page',
+    '(document:keydown)': 'key($event)',
+    '[style.--preview-at.px]': 'paneWidth()',
+  },
+  providers: [IdeaActs, IdeaViews, PreviewGesture],
   imports: [
     RouterLink,
     ButtonDirective,
@@ -86,6 +117,7 @@ function addRefusal(error: Refusal): string {
     Segmented,
     Briefing,
     ViewMenus,
+    IssuePreview,
   ],
   template: `
     @let board = store.board();
@@ -242,7 +274,12 @@ function addRefusal(error: Refusal): string {
                 @if (!board) {
                   <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
                 }
-                <app-idea-groups [board]="shownBoard()" [now]="now" (opened)="open($event)" />
+                <app-idea-groups
+                  [board]="shownBoard()"
+                  [now]="now"
+                  [openKey]="peek()"
+                  (opened)="open($event)"
+                />
               }
             </div>
             @if (board?.truncated) {
@@ -259,6 +296,7 @@ function addRefusal(error: Refusal): string {
           [id]="tabs()?.tabPanelId('brief')"
           [attr.aria-labelledby]="tabs()?.tabId('brief')"
           [hidden]="!brief()"
+          [class.reserve]="brief() && !!peek() && paneWidth() !== null"
         >
           @if (brief()) {
             @if (state === 'failed' && !board) {
@@ -276,6 +314,7 @@ function addRefusal(error: Refusal): string {
                 <app-briefing
                   [board]="shown"
                   [now]="now"
+                  [openKey]="peek()"
                   (opened)="openBriefed($event)"
                   (rest)="rest($event)"
                 >
@@ -308,6 +347,33 @@ function addRefusal(error: Refusal): string {
               <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
             }
           }
+        </div>
+      }
+      <!-- The issue preview's pane over the rows' state zone (issue preview design, "On the Ideas list"), after both tabs so the list and Briefing share it: its chunk asked for once the page is idle, kept once drawn, so it runs its own close. -->
+      @defer (when peek(); prefetch on idle) {
+        <app-issue-preview
+          [key]="peek()"
+          [frame]="'pane'"
+          [idea]="peekIsIdea()"
+          [fitted]="paneWidth()"
+          [walk]="walkable()"
+          [origin]="origin()"
+          [originRow]="originRow()"
+          (changed)="patch($event)"
+          (closed)="closedPane()"
+        />
+      } @loading (minimum 0) {
+        <div class="pane-waiting">
+          <button
+            type="button"
+            appButton="ghost"
+            size="md"
+            aria-label="Close the preview"
+            i18n-aria-label
+            (click)="closePane()"
+          >
+            <app-icon name="close" [size]="16" />
+          </button>
         </div>
       }
     </app-page>
@@ -366,6 +432,32 @@ function addRefusal(error: Refusal): string {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-8);
+    }
+    /* Briefing beside the pane (review of delivery 4b, a call for the owner): its column is laid out at once in what the pane leaves, as the issue list's card ends at the pane's edge, so no line runs under it. */
+    [role='tabpanel'].reserve {
+      padding-inline-end: calc(var(--preview-at) - var(--sheet-pad));
+    }
+    /* The pane's empty surface while its chunk is on its way (issue preview design call 45): docked as the pane will be, with its Close. */
+    .pane-waiting {
+      --preview-edge: inset 1px 0 0 var(--hairline);
+      position: fixed;
+      z-index: var(--z-sticky);
+      inset-block: var(--sheet-inset);
+      inset-inline-end: var(--sheet-inset);
+      inline-size: var(--preview-at);
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      box-sizing: border-box;
+      padding: var(--space-10);
+      border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+      background: var(--canvas);
+      box-shadow: var(--preview-edge);
+    }
+    .pane-waiting button {
+      --button-width: var(--button-height);
+      --button-pad: 0;
+      color: var(--text2);
     }
     @media (width < 640px) {
       /* Its own line, the ghost's padding pulled back so "Settings" starts on the gutter as the controls above it do. */
@@ -495,6 +587,28 @@ export class IdeasPage {
   private readonly adder = viewChild(IdeaAdder);
   private readonly groups = viewChild(IdeaGroups);
   private readonly dialogs = inject(Dialog);
+  private readonly gesture = inject(PreviewGesture);
+  private readonly app = inject(ApplicationRef);
+  /** The idea the preview shows (`?peek`, issue preview design, "The address"). */
+  protected readonly peek = computed(() => this.params().get('peek'));
+  /** The pane shows an idea of the board (not an issue followed inside it from Delivered by): its head says "Open the idea". */
+  protected readonly peekIsIdea = computed(() => {
+    const board = this.store.board()?.project.key ?? this.session.ideasBoard()?.key;
+    return !!board && !!this.peek()?.startsWith(`${board}-`);
+  });
+  /** The pane's width over the state zone, measured at opening and whenever the sheet's size changes; null where it does not fit. */
+  protected readonly paneWidth = signal<number | null>(null);
+  /** The title focus goes back to, and its row (Tab from any of its controls goes into the pane). */
+  protected readonly origin = signal<HTMLElement | null>(null);
+  protected readonly originRow = computed(
+    () => this.origin()?.closest<HTMLElement>('li[data-key]') ?? null,
+  );
+  /** The titles as drawn when the pane opened, across groups and in Briefing's reading order: the walk's order until it closes (design, "Walking"). */
+  private readonly order = signal<string[]>([]);
+  protected readonly walkable = computed(() => {
+    const peek = this.peek();
+    return peek !== null && this.order().includes(peek);
+  });
   /** Puts an idea in, then brings its row into sight in its group; answers the refusal's sentence, or null. */
   protected readonly submit = async (idea: NewIdea): Promise<string | null> => {
     const result = await this.store.add(idea);
@@ -520,6 +634,52 @@ export class IdeasPage {
       });
     } else this.store.pages.set({});
     void this.store.load();
+    // The issue preview (issue preview design, "On the Ideas list"): a click, Space or Alt-click on a title asks `openIdea`, which previews while the pane fits; below 900 px, or where it does not fit, a `?peek` leads to the idea's page with the list under it.
+    this.opener.fits = () => this.fit() !== null;
+    inject(DestroyRef).onDestroy(() => (this.opener.fits = () => false));
+    // The sheet changes with the window and the sidebar: the pane follows the zone, or closes where it no longer fits.
+    const watch =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.resized());
+    afterNextRender(() => watch?.observe(this.host.closest('main') ?? this.host), {
+      injector: this.injector,
+    });
+    inject(DestroyRef).onDestroy(() => watch?.disconnect());
+    const remove = this.gesture.install(
+      this.host,
+      () => this.peek(),
+      (link) => this.origin.set(link),
+      true,
+      (link, how) => this.opener.openIdea(link.dataset['peek']!, fromOf(link), how),
+    );
+    inject(DestroyRef).onDestroy(remove);
+    effect(() => {
+      const peek = this.peek();
+      const shown = this.store.board() !== null;
+      untracked(() => {
+        if (!peek) {
+          this.order.set([]);
+          return;
+        }
+        if (!shown) return;
+        afterNextRender(
+          () => {
+            if (this.peek() !== peek) return;
+            if (narrowWindow() || !this.opener.fits()) {
+              void this.gesture.narrowed(peek);
+              return;
+            }
+            if (this.order().length === 0)
+              this.order.set(this.titles().map((each) => each.dataset['peek']!));
+            // The opener a gesture used stays the origin (the adder's "Just put in" or a row's title); a reload or a pasted address takes the row's title.
+            const title = this.titleOf(peek);
+            if (title && this.origin()?.dataset['peek'] !== peek) this.origin.set(title);
+            const at = document.activeElement;
+            if (title && (!at || at === document.body)) title.focus();
+          },
+          { injector: this.injector },
+        );
+      });
+    });
     // New idea in the command menu, exactly while the page offers it: it puts focus in the adder, as C does.
     const verb: CommandVerb = {
       id: 'new-idea',
@@ -566,6 +726,7 @@ export class IdeasPage {
   }
 
   protected key(event: KeyboardEvent): void {
+    if (this.previewKeys(event)) return;
     if (!this.mayAdd() || !opensOnKey(event, this.dialogs.openDialogs.length)) return;
     event.preventDefault();
     this.focusAdder();
@@ -608,6 +769,126 @@ export class IdeasPage {
     this.host.querySelector<HTMLElement>(`section[data-group="${key}"] .fold`)?.focus();
   }
 
+  /** The pane's width for the list as it is drawn now, kept for the frame; null where it does not fit. */
+  private fit(): number | null {
+    const panel = this.host.querySelector('[role="tabpanel"]:not([hidden])');
+    const sheet = this.host.closest('main')?.getBoundingClientRect();
+    // The zone as the list draws it (the gutter from the idea's column to it); in Briefing, or with no zone drawn, as the rows would draw it across the panel.
+    const zone = panel?.querySelector('app-idea-row:not(.no-state) app-idea-state');
+    const idea = zone?.parentElement?.querySelector('.idea');
+    let width: number | null = null;
+    if (zone && idea && sheet) {
+      const left = zone.getBoundingClientRect().left;
+      width = fitted(Math.round(sheet.right - (left + idea.getBoundingClientRect().right) / 2));
+    } else if (panel && sheet) {
+      const box = panel.getBoundingClientRect();
+      width = ideaPaneWidth(box, sheet.right);
+      // Briefing's column takes what the pane leaves of the panel.
+      if (
+        width !== null &&
+        panel.querySelector('app-briefing') &&
+        sheet.right - width - box.left < BRIEF_LEAST
+      )
+        width = null;
+    }
+    this.paneWidth.set(width);
+    return width;
+  }
+
+  /** The openers drawn now, in reading order: the rows' titles across open groups, or Briefing's titles, and the adder's "Just put in". */
+  private titles(): HTMLElement[] {
+    const seen = new Set<string>();
+    return [
+      ...this.host.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) a[data-peek]'),
+    ].filter((each) => !seen.has(each.dataset['peek']!) && !!seen.add(each.dataset['peek']!));
+  }
+
+  /** The opener of `key` focus goes back to: its row's title, else Briefing's or the adder's link. */
+  private titleOf(key: string): HTMLElement | null {
+    const links = [
+      ...this.host.querySelectorAll<HTMLElement>(
+        `[role="tabpanel"]:not([hidden]) a[data-peek="${CSS.escape(key)}"]`,
+      ),
+    ];
+    return links.find((each) => each.matches('a.title')) ?? links[0] ?? null;
+  }
+
+  /** J and K walk the ideas while the pane is open, with focus on a row or in the pane; Escape on a row closes it (design, "Keyboard"). The rows' own keys (the arrows, U, Enter) are left as they are. */
+  private previewKeys(event: KeyboardEvent): boolean {
+    const peek = this.peek();
+    const target = event.target as Element | null;
+    if (
+      !peek ||
+      !target?.closest?.('a[data-peek], app-issue-preview, li[data-key]') ||
+      !this.host.contains(target)
+    )
+      return false;
+    const step = walkKey(event, this.dialogs.openDialogs.length);
+    if (step !== 0) {
+      event.preventDefault();
+      void this.walk(peek, step);
+      return true;
+    }
+    // On a row, its title or one of its own controls (Update, the health, a field's closed select); a row's composer takes its own Escape.
+    const onRow =
+      target.matches('a[data-peek]') ||
+      (target.matches('li[data-key] button') && !target.closest('app-update-composer'));
+    if (event.key === 'Escape' && onRow) {
+      event.preventDefault();
+      void this.gesture.close();
+      return true;
+    }
+    return false;
+  }
+
+  private async walk(from: string, step: 1 | -1): Promise<void> {
+    const order = this.order();
+    const at = order.indexOf(from);
+    if (at < 0) return;
+    const next = order[at + step];
+    if (next === undefined) {
+      announcePolitely(
+        this.injector,
+        step === 1
+          ? $localize`That is the last idea here.`
+          : $localize`That is the first idea here.`,
+      );
+      return;
+    }
+    const onTitle = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
+    await this.gesture.walk(next);
+    afterNextRender(
+      () => {
+        const title = this.titleOf(next);
+        if (title) this.origin.set(title);
+        if (title && onTitle) title.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** A change made in the pane: the row's title, owner and fields at once (design call 41). */
+  protected patch(issue: Issue): void {
+    this.store.patch(issue);
+  }
+
+  /** The pane closed, its writes answered: once every request of the page has its answer too (an update posted, work attached), the board is read again, so the state zones under the pane say what changed. */
+  protected async closedPane(): Promise<void> {
+    await this.app.whenStable();
+    if (this.peek() === null) await this.store.load();
+  }
+
+  protected closePane(): void {
+    void this.gesture.close();
+  }
+
+  /** The sheet changed with the pane open (the window, the sidebar): it follows the zone, and closes by the close rule under 900 px or where it no longer fits. */
+  protected resized(): void {
+    // Only once the pane opened (its walk's order taken): a pasted address that does not fit goes to the idea's page by the opening's own rule.
+    if (!this.peek() || this.order().length === 0) return;
+    if (narrowWindow() || !this.opener.fits()) void this.gesture.close();
+  }
+
   protected openBriefed(key: string): void {
     void this.opener.openIdea(key, 'briefing');
   }
@@ -641,4 +922,10 @@ export class IdeasPage {
   private title(key: string): HTMLElement | null {
     return this.host.querySelector<HTMLElement>(`li[data-key="${key}"] a.title`);
   }
+}
+
+/** Where a title stands: Briefing, the adder's "Just put in", or a row of the list. */
+function fromOf(link: HTMLElement): IdeaFrom {
+  if (link.closest('app-briefing')) return 'briefing';
+  return link.closest('app-idea-adder') ? 'added' : 'list';
 }

@@ -652,9 +652,9 @@ export class IssueWork {
   /** Nothing to open for this key (not found, or hidden): a frame's head offers no Open. */
   readonly missing = computed(() => this.store.state() === 'missing');
 
-  /** Resolves once every write on the issue has its answer (a frame's close waits for it before it says `closed`). */
-  drain(): Promise<void> {
-    return this.store.drain();
+  /** Resolves once every write on the issue has its answer, an idea's own writes (an update, an attach) done with it (a frame's close waits for it before it says `closed`). */
+  async drain(): Promise<void> {
+    await Promise.all([this.store.drain(), this.ideaPage.drain()]);
   }
 
   private readonly ideaPage = inject(IdeaPageState);
@@ -831,8 +831,8 @@ export class IssueWork {
   private async open(key: string): Promise<void> {
     this.settled.set(false);
     // A frame's walk waits for the saves on the issue it leaves (issue preview design, call 29); only when one is on its way, so a first open loads in the same task. The page moves on as it always has.
-    if (this.holder() !== 'page' && this.store.busy()) {
-      await this.store.drain();
+    if (this.holder() !== 'page' && (this.store.busy() || this.ideaPage.busy())) {
+      await this.drain();
       if (key !== this.key()) return;
     }
     // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.

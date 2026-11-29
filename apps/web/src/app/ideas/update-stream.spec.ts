@@ -276,6 +276,8 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     await fixture.whenStable();
     await type(field()!, 'Car park two has no signal at all.');
     press(field()!, 'Enter');
+    // Kept by the page state until its toast, so a preview's walk or close waits for it (review of issue preview delivery 4b).
+    expect(TestBed.inject(IdeaPageState).busy()).toBe(true);
     await vi.waitFor(() => expect(rows()).toHaveLength(5));
     const post = server.calls.find((call) => call.method === 'POST')!;
     expect(post.path).toBe('/issues/IDEA-3/updates');
@@ -293,6 +295,7 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect(field()!.value).toBe('');
     expect(toasts.current()?.text).toBe(`Posted on “${TITLE}”`);
     expect(toasts.current()?.action?.label).toBe('Undo');
+    expect(TestBed.inject(IdeaPageState).busy()).toBe(false);
     toasts.current()!.action!.run();
     // Undo goes as it runs, so it cannot be pressed twice (ideas review 4).
     expect(toasts.current()?.action).toBeUndefined();

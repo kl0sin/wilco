@@ -9,6 +9,7 @@ import { PreviewHead } from './preview-head';
     [walk]="walk()"
     [lanes]="lanes()"
     [open]="open()"
+    [idea]="idea()"
     (toPage)="said.push('page')"
     (dismissed)="said.push('close')"
     [click]="click()"
@@ -19,6 +20,7 @@ class Host {
   readonly walk = signal(true);
   readonly lanes = signal(false);
   readonly open = signal(true);
+  readonly idea = signal(false);
   readonly click = signal<'preview' | 'page'>('preview');
   readonly said: string[] = [];
 }
@@ -114,5 +116,18 @@ describe('PreviewHead, More for the preview (issue preview plan, task 2b.2)', ()
     fixture.componentInstance.walk.set(false);
     fixture.detectChanges();
     expect([lanes, hint()]).toEqual(['JKwalk←→lanes', undefined]);
+  });
+
+  it('on Ideas reads “Open the idea”, keeping its ↵ cap beside it and the walk hint (design call 13)', () => {
+    const { fixture, el, button } = render();
+    fixture.componentInstance.idea.set(true);
+    fixture.detectChanges();
+    const open = button('Open the idea')!;
+    expect([
+      open.getAttribute('aria-keyshortcuts'),
+      open.nextElementSibling?.textContent,
+      el.querySelector('.walk')?.textContent?.replace(/\s+/g, ' ').trim(),
+      button('Open DSP-221'),
+    ]).toEqual(['Enter', '↵', 'JKwalk', undefined]);
   });
 });

@@ -112,6 +112,8 @@ const FEATURE_DOORS = [
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
   // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
+  // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
+  { from: 'ideas/ideas-page.ts', to: 'issues/issue-preview.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {
@@ -218,6 +220,7 @@ test('allows what the table of section 6.4 allows', () => {
         "import { P } from '../issues/link-picker';\nimport { L } from '../issues/link-search';\nimport { I } from '../issues/id-prefix';",
       'ideas/columns-panel.ts': "import { F } from '../settings/field-form';",
       'ideas/idea-sections.ts': "import { I } from '../issues/id-prefix';",
+      'ideas/ideas-page.ts': "import { P } from '../issues/issue-preview';",
     }),
     [],
   );
@@ -292,6 +295,11 @@ test('refuses each import the table forbids', () => {
     ],
     'ideas/delivered-by.ts': [
       "import { S } from '../issues/issue.store';",
+      'a feature never imports another feature',
+    ],
+    // Only the Ideas page defers the preview: its opener decides and writes the address, never imports the frame (design, "Constraints", rule (d)).
+    'ideas/idea-open.ts': [
+      "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],

@@ -252,6 +252,8 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
       [expect.stringContaining('DSP-214')],
     );
     await find(el, fixture, 'DSP-214');
+    // Kept by the page state until its toast, so a preview's walk or close waits for it (review of issue preview delivery 4b).
+    const kept = vi.spyOn(TestBed.inject(IdeaPageState), 'write');
     key('Enter', field);
     await vi.waitFor(() =>
       expect(server.calls.filter((call) => call.method === 'POST')).toEqual([
@@ -265,6 +267,7 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     await vi.waitFor(() => expect(toasts.current()?.text).toBe('DSP-214 now delivers this idea.'));
     expect(toasts.current()?.action?.label).toBe('Undo');
     await fixture.whenStable();
+    expect([kept.mock.calls.length, TestBed.inject(IdeaPageState).busy()]).toEqual([1, false]);
     // The header's share and the rows read again.
     expect(server.calls.filter((call) => call.path === '/ideas/IDEA-3')).toHaveLength(2);
     expect(el.querySelectorAll('ul.items > li')).toHaveLength(3);

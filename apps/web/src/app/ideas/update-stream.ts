@@ -88,7 +88,7 @@ interface Row {
             [current]="latest()?.health ?? null"
             [busy]="posting()"
             [refusal]="refusal()"
-            (posted)="post($event)"
+            (posted)="page.write(post($event))"
           />
         }
       </div>
@@ -398,7 +398,7 @@ export class UpdateStream {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly ideas = inject(IdeasStore);
-  private readonly page = inject(IdeaPageState);
+  protected readonly page = inject(IdeaPageState);
   private readonly toasts = inject(ToastService);
   private readonly confirm = inject(ConfirmDialog);
   private readonly clipboard = inject(Clipboard);
@@ -585,7 +585,7 @@ export class UpdateStream {
     }
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
-    void this.save(update);
+    void this.page.write(this.save(update));
   }
 
   private closeEdit(id: string): void {

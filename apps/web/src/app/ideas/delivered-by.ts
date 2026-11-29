@@ -225,7 +225,7 @@ function refusedWords(key: string, error: Refusal): string | null {
                   verb="attach"
                   i18n-verb="key hint in the attach picker"
                   (query)="query($event)"
-                  (pick)="attach($event.key)"
+                  (pick)="page.write(attach($event.key))"
                   (dismiss)="close()"
                 />
               </div>
@@ -250,7 +250,13 @@ function refusedWords(key: string, error: Refusal): string | null {
     </section>
     <ng-template #menu let-row="row">
       <div cdkMenu appMenuPanel>
-        <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="detach(row)" i18n>
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          (cdkMenuItemTriggered)="page.write(detach(row))"
+          i18n
+        >
           Detach
         </button>
       </div>
@@ -473,7 +479,7 @@ export class DeliveredBy {
   readonly issue = input.required<Issue>();
   /** On the board (the page's `mayWork` of Ideas): Attach, and Detach where the delivery end allows it. */
   readonly onBoard = input(false);
-  private readonly page = inject(IdeaPageState);
+  protected readonly page = inject(IdeaPageState);
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly toasts = inject(ToastService);

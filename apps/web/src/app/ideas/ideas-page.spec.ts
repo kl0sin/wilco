@@ -383,7 +383,7 @@ describe('IdeasPage', () => {
         },
       },
     });
-    const opened = vi.spyOn(TestBed.inject(IdeaOpen), 'openIdea').mockResolvedValue(true);
+    const opened = vi.spyOn(TestBed.inject(IdeaOpen), 'openIdea').mockReturnValue(false);
     const field = el.querySelector<HTMLInputElement>('app-idea-adder input')!;
     field.focus();
     field.value = 'Weekly delivery summary for each customer. Customers ask for it.';
@@ -414,6 +414,11 @@ describe('IdeasPage', () => {
     ]);
     el.querySelector<HTMLAnchorElement>('.just a')?.click();
     expect(opened).toHaveBeenCalledWith('IDEA-40', 'added');
+    // A plain click (the browser counts it) asks openIdea with the gesture, the adder as its opener (issue preview plan 4b.2).
+    el.querySelector<HTMLAnchorElement>('.just a')!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }),
+    );
+    expect(opened).toHaveBeenLastCalledWith('IDEA-40', 'added', 'click');
   });
 
   it('keeps the text and says why when the board refuses an idea', async () => {
@@ -630,7 +635,7 @@ describe('IdeasPage: Briefing', () => {
 
   it('opens a title through openIdea', async () => {
     const { el, fixture } = await render(board(), { url: '/?tab=brief' });
-    const open = vi.spyOn(TestBed.inject(IdeaOpen), 'openIdea').mockResolvedValue(true);
+    const open = vi.spyOn(TestBed.inject(IdeaOpen), 'openIdea').mockReturnValue(false);
     await briefing(fixture, el);
     el.querySelector<HTMLAnchorElement>('app-briefing [data-key="IDEA-3"] h4 a')!.click();
     expect(open).toHaveBeenCalledWith('IDEA-3', 'briefing');

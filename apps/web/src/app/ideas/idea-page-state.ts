@@ -17,6 +17,10 @@ export class IdeaPageState {
   } | null>(null);
   readonly board = this.ideas.board;
   private run = 0;
+  /** The idea last opened: a read again for another (an Undo answered after a walk) is not made, so it never takes the place of the one shown. */
+  private opened: string | null = null;
+  /** Every write on the idea on its way (an update posted or edited, work attached or detached), with what follows its answer (the read again, the toast and its Undo), until it is done, failures included: a frame's walk and close wait for them (issue preview design, call 29). */
+  private readonly writes = new Set<Promise<unknown>>();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.focusWait?.abort());
@@ -26,6 +30,7 @@ export class IdeaPageState {
   open(key: string, stage?: Issue['status']): Promise<void> {
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
+      this.opened = key;
       this.answer.set(null);
       const [result] = await Promise.all([
         this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema),
@@ -37,6 +42,7 @@ export class IdeaPageState {
 
   /** Reads the idea's state again after an attach, a detach or their Undo, keeping the one shown until the answer comes (the header and Delivered by never blank, nothing replays its fade); a failed read keeps it too. `stage`: the new stage after a move answered on the page, which the answer then goes with; without it the stage stays. A failed read after a saved move does not keep it: the state shown is the old stage's (an open form under a done pill), so the idea's part says it could not be read, with Try again, and the state is read once more when the page is next focused. */
   refresh(key: string, stage?: Issue['status']): Promise<void> {
+    if (key !== this.opened) return Promise.resolve();
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const result = await this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema);
@@ -48,6 +54,24 @@ export class IdeaPageState {
         this.againOnFocus(key);
       }
     });
+  }
+
+  /** Keeps `work`, a write on the idea and what follows its answer, until it is done (`drain`). */
+  write<T>(work: Promise<T>): Promise<T> {
+    this.writes.add(work);
+    const done = () => this.writes.delete(work);
+    work.then(done, done);
+    return work;
+  }
+
+  /** A write on the idea is on its way. */
+  busy(): boolean {
+    return this.writes.size > 0;
+  }
+
+  /** Resolves once every write kept so far, and any kept meanwhile, is done. */
+  async drain(): Promise<void> {
+    while (this.writes.size > 0) await Promise.allSettled([...this.writes]);
   }
 
   /** One read more when the window is next focused, while the idea's state is still not read; one such wait at a time, gone with the app. */

@@ -97,7 +97,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
       [attr.aria-label]="label()"
       [class.out]="!key() || frame() === 'modal'"
       [class.still]="still()"
-      [style.inline-size.px]="width()"
+      [style.inline-size.px]="fitted() ?? width()"
       [attr.inert]="key() ? null : ''"
       [style.--pane-top.px]="dock().top"
       [style.--pane-bottom.px]="dock().bottom"
@@ -109,6 +109,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
         <app-preview-head
           [key]="shown"
           [walk]="walk()"
+          [idea]="idea()"
           [open]="!work()?.missing()"
           [click]="choice.value()"
           (toPage)="toPage()"
@@ -126,7 +127,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
           />
         </div>
       }
-      @if (!narrow() && frame() === 'pane') {
+      @if (!narrow() && frame() === 'pane' && fitted() === null) {
         <!-- The pane's width (design, "The pane"): last in the frame's order, as the prototype's; its handle shows on hover and keyboard focus. -->
         <div
           class="grip"
@@ -344,6 +345,12 @@ export class IssuePreview {
   readonly under = input<string | null>(null);
   /** The board drew the modal's waiting surface: the modal replaces it without motion. */
   readonly waited = input(false);
+  /** An idea on the Ideas list (issue preview design, "On the Ideas list"): the head says "Open the idea" and the region "Preview of the idea". */
+  readonly idea = input(false);
+  /** The width the view fits the pane to (Ideas: over the state zone), in place of the person's own; no grip then. */
+  readonly fitted = input<number | null>(null);
+  /** The row the origin stands in, when it holds more controls than its link (an Ideas row): Tab from any of its roving controls goes into the pane (design call 42). */
+  readonly originRow = input<HTMLElement | null>(null);
 
   private readonly gesture = inject(PreviewGesture);
   private readonly injector = inject(Injector);
@@ -437,7 +444,9 @@ export class IssuePreview {
     const pane = this.pane()?.nativeElement;
     if (!opening && pane?.querySelector('.body')?.contains(document.activeElement)) pane.focus();
     if (this.frame() === 'modal') this.openModal(opening);
-    this.label.set($localize`Preview of ${key}:key:`);
+    this.label.set(
+      this.idea() ? $localize`Preview of the idea` : $localize`Preview of ${key}:key:`,
+    );
     this.shownKey.set(key);
   }
 
@@ -582,8 +591,14 @@ export class IssuePreview {
 
   /** Tab on the row that opened the frame goes into it, to its first control (design call 42). */
   protected tabIn(event: KeyboardEvent): void {
-    if (event.key !== 'Tab' || event.shiftKey || !this.key() || event.target !== this.origin())
-      return;
+    // The origin itself, or one of its row's own controls out of the Tab order (an Ideas row's roving owner, fields, health, Update), never a field the row opened (its composer).
+    const target = event.target;
+    const door =
+      target === this.origin() ||
+      (target instanceof HTMLElement &&
+        target.tabIndex < 0 &&
+        !!this.originRow()?.contains(target));
+    if (event.key !== 'Tab' || event.shiftKey || !this.key() || !door) return;
     const first = this.tabbables()[0];
     if (!first) return;
     event.preventDefault();

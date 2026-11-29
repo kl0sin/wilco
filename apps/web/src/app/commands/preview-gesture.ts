@@ -182,13 +182,19 @@ export class PreviewGesture {
     opened: (link: HTMLElement) => void = () => undefined,
     /** False on a reading place (plan call 5): Space and Alt-click only. */
     plain = true,
+    /** An opener that decides for itself whether the frame opens (Ideas' `openIdea`, issue preview plan 4b.2), asked before an opening: false when it went to the page instead, the event already taken. */
+    decide?: (link: HTMLElement, how: 'click' | 'space' | 'alt') => boolean,
   ): () => void {
     // A marked link inside a frame is the frame's (its follow rule), never an opener of the view's.
     const openerOf = (event: Event): HTMLElement | null => {
       const link = (event.target as Element | null)?.closest?.<HTMLElement>('a[data-peek]');
       return link && root.contains(link) && !link.closest('[data-key-holder]') ? link : null;
     };
-    const take = (link: HTMLElement, closeOnOpen: boolean): boolean => {
+    const take = (
+      link: HTMLElement,
+      closeOnOpen: boolean,
+      how: 'click' | 'space' | 'alt' = 'click',
+    ): boolean => {
       const key = link.dataset['peek'];
       if (!key) return false;
       const now = shown();
@@ -196,6 +202,7 @@ export class PreviewGesture {
         if (closeOnOpen) void this.close();
         return true;
       }
+      if (now === null && decide && !decide(link, how)) return false;
       opened(link);
       void (now === null ? this.open(key) : this.walk(key));
       return true;
@@ -211,7 +218,7 @@ export class PreviewGesture {
       const opening = shown() === null;
       event.preventDefault();
       event.stopPropagation();
-      if (!take(link, false)) return;
+      if (!take(link, false, event.altKey ? 'alt' : 'click')) return;
       if (opening && !event.altKey) this.arm(link.dataset['peek'] ?? '');
     };
     const key = (event: KeyboardEvent) => {
@@ -221,7 +228,7 @@ export class PreviewGesture {
       if (!link || event.target !== link || narrowWindow()) return;
       event.preventDefault();
       event.stopPropagation();
-      take(link, true);
+      take(link, true, 'space');
     };
     root.addEventListener('click', click, true);
     root.addEventListener('keydown', key, true);

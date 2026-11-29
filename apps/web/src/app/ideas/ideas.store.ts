@@ -264,6 +264,17 @@ export class IdeasStore {
     });
   }
 
+  /** A change made in the issue preview's pane (issue preview design call 41): the row takes the idea's title, owner, fields and version as the server answered them, at once; the state zone waits for the board's read on close. */
+  patch(issue: Issue): void {
+    this.patchRow(issue.key, () => ({
+      title: issue.title,
+      owner: issue.assignee,
+      customValues: issue.customValues,
+      version: issue.version,
+      updatedAt: issue.updatedAt,
+    }));
+  }
+
   /** The person's view or the board's default as drawn or as a view command answered it (`IdeaViews`). */
   patchBoard(change: Partial<Pick<IdeasBoard, 'view' | 'boardView'>>): void {
     this.answer.update((answer) =>

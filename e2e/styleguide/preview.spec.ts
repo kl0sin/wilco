@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
 // The issue preview's head in the styleguide (issue preview plan, task 2a.3): 52 px with its hairline under it, the key caps beside the buttons and never inside a ringed one, at 1440 and 390, light and dark.
-const head = (page: Page, which: 'pane' | 'modal' | 'missing') =>
+const head = (page: Page, which: 'pane' | 'modal' | 'idea' | 'missing') =>
   page.locator(`app-preview-parts [data-head="${which}"] app-preview-head`);
 
 for (const width of [1440, 390]) {
@@ -102,6 +102,23 @@ for (const width of [1440, 390]) {
         expect((await modal.boundingBox())?.height).toBe(52);
         await expect(modal.locator('.walk')).toHaveText(/^\s*J\s*K\s*walk\s*←\s*→\s*lanes\s*$/);
         await expect(modal.getByRole('button')).toHaveText([/Open DSP-221/, '', '']);
+      });
+
+      // Issue preview plan, task 4b.3: the Ideas pane's head is the pane's, Open reading "Open the idea" with its ↵ cap beside it, the walk hint kept.
+      test('the Ideas head is the pane’s, 52 px, with “Open the idea” and its cap outside the button', async ({
+        page,
+      }) => {
+        const idea = head(page, 'idea');
+        expect((await idea.boundingBox())?.height).toBe(52);
+        await expect(idea.locator('.walk')).toHaveText(/^\s*J\s*K\s*walk\s*$/);
+        const open = idea.getByRole('button', { name: 'Open the idea' });
+        await expect(open).toHaveAttribute('aria-keyshortcuts', 'Enter');
+        expect(await open.locator('app-key-cap').count()).toBe(0);
+        const [openBox, capBox] = [
+          await open.boundingBox(),
+          await idea.locator('.open > app-key-cap').boundingBox(),
+        ];
+        expect(capBox!.x).toBeGreaterThanOrEqual(openBox!.x + openBox!.width);
       });
 
       test('the missing state’s head has Close and no Open', async ({ page }) => {

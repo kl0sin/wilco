@@ -40,6 +40,10 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
     <app-page>
       <h1 i18n>Issues</h1>
       <a class="row" href="/issues/FLT-450" i18n>FLT-450</a>
+      <div class="idea-row">
+        <button type="button" class="update" tabindex="-1" i18n>Update</button>
+        <input class="say" type="text" aria-label="What changed" i18n-aria-label />
+      </div>
       <app-issue-preview
         [key]="key()"
         [frame]="frame"
@@ -49,6 +53,9 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
         [waited]="waited"
         [hostKey]="hostKey()"
         [under]="under()"
+        [idea]="idea()"
+        [fitted]="fitted()"
+        [originRow]="originRow"
         (changed)="changed.push($event.title)"
         (resized)="widths.push($event)"
         (closed)="closed.push($event)"
@@ -67,6 +74,9 @@ class View {
   readonly seed = signal<IssueSeed | null>(null);
   readonly hostKey = signal<string | null>(null);
   readonly under = signal<string | null>(null);
+  readonly idea = signal(false);
+  readonly fitted = signal<number | null>(null);
+  originRow: HTMLElement | null = null;
 }
 
 async function render(
@@ -953,5 +963,51 @@ describe('IssuePreview, the pane under the view’s header (issue preview, integ
       ['140px', '0'],
       ['8px', 'var(--radius-sheet)'],
     ]);
+  });
+});
+
+describe('IssuePreview on the Ideas list (issue preview plan, task 4b.3)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('names the region and the head’s Open for the idea, takes the width it is fitted to with no grip, and takes Tab from the row’s roving controls into it, never from a field the row opened', async () => {
+    // A sheet of 1169 beside the sidebar, as at a 1440 window, so the person's own width has its grip.
+    const box = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.tagName === 'MAIN'
+        ? DOMRect.fromRect({ x: 271, y: 0, width: 1169, height: 900 })
+        : box.call(this);
+    });
+    const { fixture, el, pane, tick } = await render();
+    // The person's own width has its grip; a fitted one has none (review of delivery 4b).
+    const gripped = pane().querySelector('.grip') !== null;
+    fixture.componentInstance.idea.set(true);
+    fixture.componentInstance.fitted.set(500);
+    fixture.componentInstance.originRow = el.querySelector<HTMLElement>('.idea-row');
+    fixture.componentInstance.key.set(null);
+    await tick(400);
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(200);
+    await fixture.whenStable();
+    // A field the row opened (its composer) keeps its own Tab.
+    const say = el.querySelector<HTMLElement>('.idea-row .say')!;
+    say.focus();
+    const typing = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    say.dispatchEvent(typing);
+    const update = el.querySelector<HTMLElement>('.idea-row .update')!;
+    update.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    update.dispatchEvent(tab);
+    expect([
+      pane().getAttribute('aria-label'),
+      pane().querySelector('app-preview-head .open button')?.textContent?.trim(),
+      pane().style.inlineSize,
+      gripped,
+      pane().querySelector('.grip'),
+      typing.defaultPrevented,
+      tab.defaultPrevented,
+      pane().contains(document.activeElement),
+    ]).toEqual(['Preview of the idea', 'Open the idea', '500px', true, null, false, true, true]);
   });
 });

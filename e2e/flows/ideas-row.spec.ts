@@ -518,7 +518,12 @@ for (const width of [1440, 390] as const)
         expect(briefed).not.toMatch(/\d/);
         await noSideScroll(page);
         await checkAccessibility(page, `Briefing at ${width}`);
-        await section.getByRole('link', { name: SHIFT }).click();
+        // A plain click previews the idea beside Briefing from 900 px (issue preview plan 4b.2); Enter on the title goes to its page, as a tap does at 390.
+        if (width < 900) await section.getByRole('link', { name: SHIFT }).click();
+        else {
+          await section.getByRole('link', { name: SHIFT }).focus();
+          await page.keyboard.press('Enter');
+        }
         await expect(page).toHaveURL(new RegExp(`/issues/${shift.key}$`));
       } finally {
         await ctx.close();

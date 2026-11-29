@@ -309,4 +309,29 @@ describe('IdeasStore', () => {
       ]);
     });
   });
+
+  it('patches a row from an issue the preview’s pane saved: its title, owner, fields and version, nothing else (issue preview plan 4b.3)', async () => {
+    const { store } = await start({ 'GET /ideas': { status: 200, body: ideasBoard() } });
+    await store.load();
+    const before = store.board()!.items.find((row) => row.key === 'IDEA-3')!;
+    store.patch(
+      fleetIssue({
+        key: 'IDEA-3',
+        title: 'Drivers keep working without signal',
+        assignee: IDEA_PEOPLE.maja,
+        customValues: { [IDEA_FIELDS.impact.id]: IDEA_FIELDS.impact.options![0]!.id },
+        version: before.version + 1,
+        updatedAt: '2026-11-27T10:00:00.000Z',
+      }),
+    );
+    const after = store.board()!.items.find((row) => row.key === 'IDEA-3')!;
+    expect(after).toEqual({
+      ...before,
+      title: 'Drivers keep working without signal',
+      owner: IDEA_PEOPLE.maja,
+      customValues: { [IDEA_FIELDS.impact.id]: IDEA_FIELDS.impact.options![0]!.id },
+      version: before.version + 1,
+      updatedAt: '2026-11-27T10:00:00.000Z',
+    });
+  });
 });
