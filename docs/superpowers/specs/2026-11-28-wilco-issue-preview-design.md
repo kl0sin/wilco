@@ -588,3 +588,54 @@ About 15,700 lines in all; the first estimate of 14,200 left out the seeded head
 - The issue page arriving without its skeleton when opened from a frame, from the frame's loaded issue.
 - Live updates in an open frame (today a change by someone else is met on save).
 - A preview below 900 px, if phones ever need one.
+
+## As built
+
+Written after the eight deliveries (1a to 4b, then the review of all views and its fixes in delivery 5). Each point is a difference between this design and what was built, with the reason; the design above is left as it was written.
+
+**The pane and the modal**
+
+- **The pane starts under the view's header, not flush with the sheet's top.** On the issue list, the backlog, the Ideas list and Briefing the pane's top is the bottom of the view's header (its title, view switch, New issue and filter line; on Ideas Group, Sort and Columns) and of its Showing line, so it covers none of the view's controls and nothing above the rows moves when it opens; it follows the header when the document scrolls, square at its top there. Where the view's card is the first thing under those lines (the issue list's card, the Ideas list's card, marked `data-pane-onto`), the pane starts on the card's top, so the two start on one line (review of all views, point 6: before, the list's pane stood 12 px above its card, 168 against 180 at 1440). The backlog shows its "Backlog" heading between the Showing line and its card, so its pane starts at the Showing line. A reserve on the header would have wrapped its filter line and pushed the clicked row down by 40 to 124 px. "The pane" above wrote it flush with the sheet's top, as the prototype drew it.
+- **The modal's box keeps its top 12 px under the lane heads whenever that leaves it 400 px tall** (`window height − top − 16 ≥ 400`), and only on a shorter window falls back to `clamp(16, lane heads' bottom + 12, 30 %)`. The 400 is the builder's number, not the owner's (at 1280 × 720 the 30 % cap had cut the lane names). Pinned in `commands/preview-ref.ts` (line 13) and `preview-ref.spec.ts` (line 25).
+- **The modal draws the app's toast again inside the dialog while it is open.** The app's own toast lies under the veil, inside the part of the page CDK hides from screen readers while a modal dialog is open, and out of the dialog's Tab order, so a change's Undo in the modal ("Removed the link to DSP-14.", a parent change) and a refusal were out of sight and out of reach (review of all views). The copy is drawn beside the modal's surface, stands above the veil, is in the dialog's tree and its Tab order, and goes when the modal starts to close.
+- **The dialog is named "Preview of KEY"** (the pane's region's name), with "J and K walk, Escape closes it." as its description; the design named it by the frame's title.
+- **Activity's filter in a frame is the page's group of toggles** (`aria-pressed` in a named group, comments design "The filter"), not a tab list; "Walking" and call 37 call it `[role=tablist]`. ← and → do not cross the lanes from it all the same.
+- **Three feature doors beyond the design's list**, each one file to one file in `scripts/ui-boundaries.test.mjs`, beside `ideas/ideas-page.ts → issues/issue-preview.ts` and `issues/issue-work.ts → ideas/idea-sections.ts`: `issues/issue-work.ts → ideas/idea-page-state.ts` (the container provides an idea's page state per instance, call 15), and `ideas/delivered-by.ts → issues/id-prefix.ts` and `ideas/idea-sections.ts → issues/id-prefix.ts` (an idea's two fixed ids take the container's prefix, call 35).
+- **The Ideas threshold, measured in 4b.1**: with the sidebar open the pane fits on the Ideas list from a window of about 1180 px (466 px at 1280, 498 at 1366, 500 at 1440); between 900 and about 1175 px a click goes to the idea's page; with the sidebar folded it fits at every measured width. So 1280 and 1366 preview, and the 420 px alternative over the zone was not built (open question 4 stands as recommended).
+- **Briefing's column takes what the pane leaves of the panel**, and under 520 px of column the idea's page opens instead, so no line of Briefing runs under the pane.
+
+**Drafts**
+
+- **An edit's draft is kept per comment**, not one edit draft per issue: opening another comment's edit no longer loses the first one's kept draft (review of 1a and 1b). The key is the issue and the comment.
+- **"Draft kept" for a comment's edit stands in the comment's meta row**, not in its foot, so it moves no row; and **on an idea under 640 px it is the clock alone, in the E cap's box**, its words for screen readers only, because the idea's long heading leaves no room beside Edit (the line would have wrapped the card's head at 390).
+
+**Width rules**
+
+- **The 640 px rules stay media rules, each with a container twin.** Every part's `@media (width < 640px)` block of the corrected list is kept, and a copy of it under `@container frame (width < 640px)` gives a frame the same look by its own width; the frame's surface is the `frame` container (beside `sheet`). Turning the media rules into `@container sheet` rules, as "Width by container" wrote, would have switched the page at another window width, since the app's sheet is narrower than the window wherever the sidebar stands (review of 1a and 1b). `scripts/frame-copies.test.mjs` keeps every copy equal to its media block, file by file and in order.
+
+**The bundle**
+
+- **The idle prefetch costs `main` 2,318 bytes**: `@defer (prefetch on idle)` needs Angular's idle scheduler, which lands in `main` (339,835 → 342,153 bytes in 2a), so the first click on a row opens the pane without waiting for its chunk. Accepted by the controller. Before delivery 1a `main-*.js` stood at 339,821 bytes and the initial total at 389.35 kB; after delivery 5, `main-*.js` stands at 342,117 bytes and the initial total at 391.86 kB (the global styles 69 bytes larger, for the reading place's open link). The frame, the page's container, the gesture code's frame half and the click setting are all lazy; `wl-issue-preview` is out of `main`.
+
+**Fixes of the review of all views (delivery 5)**
+
+- A frame has no C: with focus inside the pane, C no longer opens the issue list's New issue dialog or puts focus in the Ideas adder (`opensOnKey` is asked with the part's host, so the holder rule applies).
+- After a reload or a pasted address, focus goes to the issue's row or link wherever the view draws it (the grouped backlog, Briefing, Linked issues, an epic's issues, Delivered by), once the view's own reads have answered; only where the view draws no row does it go to the pane's heading. A reading place finds its opening link when the page draws it, and takes its list as the walk's order; Briefing waits for its titles before taking the walk's order, so J and K walk after a reload too.
+- A reading place's open link has the views' press fill and `aria-current="true"`, as the open row has on the list, the backlog, the board and Ideas.
+- Deleting the previewed issue from a pane over an issue page sends focus down the views' chain: the next link of its list as drawn, then the list's heading, then the page's h1, never the body.
+- On the backlog, Alt+Arrow on an epic's fold closes the pane first, as every other move by hand does.
+- A walk's sentence that comes after a later sentence (an edge's) is not said, so the later one stands.
+- Edit's and Link an issue's focus rings are drawn inside the button, so the key cap at the button's edge is never under the ring (the two still meet at 0 px, as before).
+- In the Ideas Columns panel the grouping says "the group" beside a column's name, on one line (the prototype's words); "Shown as the groups" stays under the name below 640 px.
+- An idea's Details shows a scale's word as the option is written; the list's rows keep their lower case. The Ideas template writes Impact's and Effort's options in lower case, so on the seeded board nothing changes to the eye (see the notes for the owner).
+- The grouped backlog at a window of about 1000 px gives an epic group's head the narrow look by the head's own width (under 400 px): the key and the share's words go and the bar is the shorter one, so the epic's name keeps its room and nothing is drawn over the key. At 390 the head was already in that look.
+- `e2e/flows/ideas-list.spec.ts` reaches the run's own database (`WILCO_E2E_DB`, `wilco_e2e_b` on slot b) through the shared `db` container's project, so it runs on a second stack.
+
+**Notes for the owner, nothing changed**
+
+- In Briefing the clicked title moves when the pane opens, because Briefing's column narrows and the text above it wraps again: measured on IDEA-2, 26 px at a window of 1440 and 52 px at 1280. Keeping it still means the pane lying over the column's free room only, or the idea's page at those widths: the owner decides.
+- The modal's least height of 400 px before the 30 % cap is the builder's number (above).
+- An epic's row carries no seed, so a preview opened from an epic row shows the whole skeleton while it reads (`rowSeed` answers null for the level `epic`, `issues/issue-row.ts` line 20); a delivery issue's "Delivers the idea" line is not in the seed either, so it arrives with the issue.
+- The development sign-in refused once when four preview flows ran twice in one run; its rate limit is the likely cause, unproven. A later run of the five preview flow files in one run passed 57 of 57.
+- The Ideas template's scale options are written in lower case ("very high"), beside Confidence's capitalised options ("High"). Capitals in the template would show in an idea's Details on new boards; existing boards keep the words they have.
+- Two ⋯ buttons stand one above the other in a frame, 55 px apart and not in line: the head's "More for the preview" (before Close, at the head's end) and the key line's "More for DSP-221" (at the body's padding). Lining them up would move Close or the page's own key line; left as it is.
