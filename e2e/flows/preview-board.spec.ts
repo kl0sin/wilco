@@ -357,6 +357,31 @@ test.describe('the board’s modal', () => {
     const { context, page } = await as(browser, TOM);
     await openBoard(page);
     await peek(page, keys[0]!, 'click');
+    // A link removed in the modal: its toast stands above the veil, inside the dialog, and its Undo is pressed with the pointer and reached by Tab (review 5).
+    const removed = answered(page, 'DELETE', `/issues/${keys[0]}/links/`);
+    await modal(page)
+      .getByRole('button', { name: `Remove the link to ${keys[1]}` })
+      .click();
+    expect((await removed).ok()).toBe(true);
+    const dialog = page.getByRole('dialog', { name: `Preview of ${keys[0]}` });
+    const toast = dialog.getByRole('status').filter({ hasText: `Removed the link to ${keys[1]}.` });
+    await expect(toast).toBeVisible();
+    const undo = toast.getByRole('button', { name: 'Undo' });
+    const hit = await undo.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return (
+        document
+          .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          ?.closest('button') === button
+      );
+    });
+    expect(hit).toBe(true);
+    for (let i = 0; i < 80 && !(await undo.evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(undo).toBeFocused();
+    const restored = answered(page, 'POST', `/issues/${keys[0]}/links`);
+    await undo.click();
+    expect((await restored).ok()).toBe(true);
     await modal(page)
       .getByRole('link', { name: new RegExp(TITLES[1]) })
       .click();

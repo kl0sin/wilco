@@ -28,6 +28,7 @@ import {
   walkKey,
 } from '../commands/preview-gesture';
 import { announcePolitely } from '../ui/atoms/announce';
+import { focusHeading } from '../ui/atoms/retry';
 import { ButtonDirective } from '../ui/atoms/button';
 import { IssuePreview } from './issue-preview';
 import { forgetIssue, rememberIssue } from '../commands/recent-issues';
@@ -38,6 +39,16 @@ import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { Page } from '../ui/layout/page';
 import { IssueWork } from './issue-work';
+
+/** The heading of the section a reading place's list stands in: its own (an epic's issues), else the nearest around it (Linked issues, Delivered by). */
+function listHeading(link: HTMLElement): HTMLElement | null {
+  const list = link.closest('[data-peek-list]');
+  for (let up = list; up && !up.matches('app-issue-work'); up = up.parentElement) {
+    const heading = up.querySelector<HTMLElement>('h2');
+    if (heading) return heading;
+  }
+  return null;
+}
 
 /** A link to one comment: `#comment-<uuid>`. */
 const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
@@ -213,6 +224,11 @@ export class IssuePage {
     return peek !== null && this.order().includes(peek);
   });
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** The link and the walk's order the last pane was closed from. */
+  private left: { origin: HTMLElement | null; order: readonly string[] } = {
+    origin: null,
+    order: [],
+  };
 
   constructor() {
     // The page's reading places (plan call 5): Space and Alt-click on a marked link open the pane; a plain click stays the link.
@@ -233,12 +249,36 @@ export class IssuePage {
         // The page's own key, previewed: the address without it.
         if (asked && !peek) void this.gesture.close();
         else if (peek && narrowWindow()) void this.gesture.narrowed(peek);
-        else if (!peek) this.order.set([]);
-        else {
+        else if (!peek) {
+          // What the close's fallback needs once the page has read again (`paneClosed`).
+          this.left = { origin: this.origin(), order: this.order() };
+          this.order.set([]);
+        } else {
           this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
           afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
         }
       });
+    });
+    // The page's links, an epic's issues and Delivered by come with their own reads: while the pane shows an issue whose link is not found yet, each change of the page's DOM looks for it once more (one query), until it is found or the pane closes. A DOM observer, so nothing of Angular's render hooks joins `main`.
+    const late =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            const peek = this.peek();
+            if (peek && !this.origin()?.isConnected) this.findOrigin(peek);
+            if (!peek || this.origin()?.isConnected) late?.disconnect();
+          });
+    effect(() => {
+      if (this.peek() && !this.origin()?.isConnected)
+        late?.observe(this.host, { childList: true, subtree: true });
+    });
+    inject(DestroyRef).onDestroy(() => late?.disconnect());
+    // The link the pane shows is the current one, in the views' press fill (list.css), while it is open (review 5, point 14).
+    effect((cleanup) => {
+      const link = this.peek() ? this.origin() : null;
+      if (!link) return;
+      link.setAttribute('aria-current', 'true');
+      cleanup(() => link.removeAttribute('aria-current'));
     });
     // The command menu's verbs for the issue on screen; "Loading DSP-14…" until the container is drawn.
     inject(CommandRegistry).provide(
@@ -303,10 +343,13 @@ export class IssuePage {
     );
   }
 
-  /** The opening link is where focus goes back to. */
+  /** The opening link is where focus goes back to; after a reload or a pasted address it is looked for again on each render until the page draws it (its links, an epic's issues and Delivered by come with their own reads), and its list gives the walk's order (review 5, point 3). */
   private findOrigin(key: string): void {
+    if (this.peek() !== key) return;
     const link = this.origin()?.dataset['peek'] === key ? this.origin() : this.link(key);
-    if (link) this.origin.set(link);
+    if (!link) return;
+    if (link !== this.origin()) this.origin.set(link);
+    if (this.order().length === 0) this.freeze(link);
   }
 
   /** J and K walk the opener's list while the pane is open, with focus on a marked link or in the pane; Escape on the link closes it (design, "Keyboard"). */
@@ -359,9 +402,25 @@ export class IssuePage {
     return this.work()?.readAgain();
   }
 
-  /** A pane that changed something closed (a delete in it sends no change of its own): read again once more. */
-  protected paneClosed(changed: boolean): void {
-    if (changed) void this.paneChanged();
+  /** A pane that changed something closed (a delete in it sends no change of its own): read again once more. When its link went with that read (the previewed issue deleted) and focus with it, focus goes down the views' chain: the next link of its list as drawn, then the list's heading, then the page's h1, never the body (review 5). */
+  protected async paneClosed(changed: boolean): Promise<void> {
+    if (!changed) return;
+    const { origin, order } = this.peek()
+      ? { origin: this.origin(), order: this.order() }
+      : this.left;
+    const key = origin?.dataset['peek'];
+    const heading = origin && listHeading(origin);
+    await this.paneChanged();
+    await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
+    const at = document.activeElement;
+    if (this.peek() || origin?.isConnected || (at && at !== document.body)) return;
+    const from = key ? order.indexOf(key) : -1;
+    const next = [...order.slice(from + 1), ...order.slice(0, Math.max(0, from)).reverse()]
+      .map((each) => this.link(each))
+      .find((each) => !!each);
+    if (next) next.focus();
+    else if (heading?.isConnected) focusHeading(heading, () => heading);
+    else focusHeading(this.host.querySelector<HTMLElement>('app-page') ?? this.host);
   }
 
   protected closePane(): void {

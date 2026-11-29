@@ -73,6 +73,11 @@
     background: var(--canvas);
   }
 
+  /* The row whose issue the preview shows (issue preview design, "The pane"): the press fill while it is open, also under the pointer, as the views draw their open row; a reading place's link is marked so by the issue page (review 5). */
+  .wl-row:has(.wl-row-link[aria-current='true']) {
+    background: var(--press);
+  }
+
   /* The ring goes round the row, inside the card, not round the name. */
   .wl-row-link:focus-visible {
     outline: none;

@@ -242,7 +242,7 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
           [hidden]="brief()"
         >
           @if (!brief()) {
-            <div class="wl-card list">
+            <div class="wl-card list" data-pane-onto>
               @if (mayAdd()) {
                 <app-idea-adder [submit]="submit" [just]="just()" (opened)="openJust($event)" />
               }
@@ -614,6 +614,8 @@ export class IdeasPage {
   );
   /** The titles as drawn when the pane opened, across groups and in Briefing's reading order: the walk's order until it closes (design, "Walking"). */
   private readonly order = signal<string[]>([]);
+  /** The pane's opening, waiting for Briefing's titles to be drawn. */
+  private settling: (() => void) | null = null;
   protected readonly walkable = computed(() => {
     const peek = this.peek();
     return peek !== null && this.order().includes(peek);
@@ -665,30 +667,49 @@ export class IdeasPage {
       const peek = this.peek();
       const shown = this.store.board() !== null;
       untracked(() => {
+        this.settling = null;
         if (!peek) {
           this.order.set([]);
           return;
         }
         if (!shown) return;
-        afterNextRender(
-          () => {
-            if (this.peek() !== peek) return;
-            if (narrowWindow() || !this.opener.fits()) {
-              void this.gesture.narrowed(peek);
-              return;
-            }
-            if (this.order().length === 0)
-              this.order.set(this.titles().map((each) => each.dataset['peek']!));
-            // The opener a gesture used stays the origin (the adder's "Just put in" or a row's title); a reload or a pasted address takes the row's title.
-            const title = this.titleOf(peek);
-            if (title && this.origin()?.dataset['peek'] !== peek) this.origin.set(title);
-            const at = document.activeElement;
-            if (title && (!at || at === document.body)) title.focus();
-          },
-          { injector: this.injector },
-        );
+        const settle = () => {
+          if (this.peek() !== peek) return;
+          if (narrowWindow() || !this.opener.fits()) {
+            void this.gesture.narrowed(peek);
+            return;
+          }
+          // Briefing's chunk lands after the board (a reload, a pasted address): its titles give the walk's order once drawn, on a later render (review 5).
+          this.settling = null;
+          if (this.brief() && !this.host.querySelector('app-briefing a[data-peek]')) {
+            this.settling = settle;
+            return;
+          }
+          if (this.order().length === 0)
+            this.order.set(this.titles().map((each) => each.dataset['peek']!));
+          // The opener a gesture used stays the origin (the adder's "Just put in" or a row's title); a reload or a pasted address takes the row's title.
+          const title = this.titleOf(peek);
+          if (title && this.origin()?.dataset['peek'] !== peek) this.origin.set(title);
+          const at = document.activeElement;
+          if (title && (!at || at === document.body)) title.focus();
+        };
+        afterNextRender(settle, { injector: this.injector });
       });
     });
+    // Briefing's titles drawn after the board (a DOM observer, so nothing of Angular's render hooks joins `main`).
+    const drawn =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            if (!this.settling || !this.host.querySelector('app-briefing a[data-peek]')) return;
+            drawn?.disconnect();
+            this.settling?.();
+          });
+    effect(() => {
+      if (this.peek()) drawn?.observe(this.host, { childList: true, subtree: true });
+      else drawn?.disconnect();
+    });
+    inject(DestroyRef).onDestroy(() => drawn?.disconnect());
     // New idea in the command menu, exactly while the page offers it: it puts focus in the adder, as C does.
     const verb: CommandVerb = {
       id: 'new-idea',
@@ -736,7 +757,9 @@ export class IdeasPage {
 
   protected key(event: KeyboardEvent): void {
     if (this.previewKeys(event)) return;
-    if (!this.mayAdd() || !opensOnKey(event, this.dialogs.openDialogs.length)) return;
+    // A preview's frame has no C (issue preview design, "Keyboard"): asked as a part outside every frame.
+    if (!this.mayAdd() || !opensOnKey(event, this.dialogs.openDialogs.length, 'c', this.host))
+      return;
     event.preventDefault();
     this.focusAdder();
   }

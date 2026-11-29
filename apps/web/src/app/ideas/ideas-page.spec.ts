@@ -354,6 +354,21 @@ describe('IdeasPage', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('leaves C to a preview’s frame: with focus inside one, the adder takes nothing (review 5, point 2)', async () => {
+    const { fixture } = await render(board());
+    const frame = document.body.appendChild(document.createElement('section'));
+    frame.setAttribute('data-key-holder', '');
+    const inside = frame.appendChild(document.createElement('button'));
+    inside.focus();
+    inside.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    const at = document.activeElement;
+    frame.remove();
+    expect(at).toBe(inside);
+  });
+
   it('gives a reader not on the board no adder, no New idea and no C', async () => {
     const { el } = await render(board({ you: { onBoard: false, admin: false } }), {
       me: () => READER,

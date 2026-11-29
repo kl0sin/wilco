@@ -285,6 +285,39 @@ describe('openIdea', () => {
     await vi.waitFor(() => expect(reads()).toBe(before + 1));
     expect(patched).toBe('Drivers work the whole shift offline');
   });
+  it('walks Briefing’s titles after a pasted address, once Briefing has drawn them (review 5)', async () => {
+    const { harness, el } = await start();
+    TestBed.inject(IdeaOpen).fits = () => true;
+    await harness.navigateByUrl('/ideas?tab=brief&peek=IDEA-3');
+    const titles = await vi.waitFor(() => {
+      const found = [
+        ...new Set(
+          [...el.querySelectorAll<HTMLElement>('app-briefing a[data-peek]')].map(
+            (a) => a.dataset['peek']!,
+          ),
+        ),
+      ];
+      expect(found).toContain('IDEA-3');
+      return found;
+    });
+    await harness.fixture.whenStable();
+    await new Promise((done) => setTimeout(done));
+    const at = titles.indexOf('IDEA-3');
+    const next = titles[at + 1] ?? titles[at - 1];
+    const from = el.querySelector<HTMLElement>('app-briefing a[data-peek="IDEA-3"]')!;
+    from.focus();
+    from.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: at + 1 < titles.length ? 'j' : 'k',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await harness.fixture.whenStable();
+    await new Promise((done) => setTimeout(done));
+    expect(peekOf()).toBe(next);
+  });
+
   it('says Briefing’s title of the idea the pane shows as the current one', async () => {
     const { harness, el } = await start();
     TestBed.inject(IdeaOpen).fits = () => true;

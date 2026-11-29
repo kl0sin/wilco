@@ -4403,6 +4403,75 @@ describe('IssuePage, the reading places and the pane over the page', () => {
     expect([walked, said()]).toEqual([`/?peek=${drawn[1]}`, `${drawn[1]} is the last issue here.`]);
   });
 
+  it('says the link the pane shows as the current one, with the views’ press fill, and drops it on close (review 5, point 14)', async () => {
+    const { fixture, el } = await render(LINKS);
+    click(link(el, 'FLT-212'), { altKey: true });
+    await fixture.whenStable();
+    const open = [
+      link(el, 'FLT-212').getAttribute('aria-current'),
+      link(el, 'FLT-230').getAttribute('aria-current'),
+    ];
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    expect([open, link(el, 'FLT-212').getAttribute('aria-current')]).toEqual([
+      ['true', null],
+      null,
+    ]);
+  });
+
+  it('opened by a pasted address, finds the link once the page draws it: the current one, and the walk’s order (review 5, point 3)', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, el } = await render(LINKS, {
+      held: { 'GET /issues/FLT-449/links': gate },
+      settle: false,
+    });
+    const opening = TestBed.inject(Router).navigateByUrl('/?peek=FLT-212');
+    fixture.detectChanges();
+    const before = link(el, 'FLT-212');
+    release();
+    await opening;
+    await fixture.whenStable();
+    const page = fixture.componentInstance as unknown as { walkable(): boolean };
+    expect([before, link(el, 'FLT-212')?.getAttribute('aria-current'), page.walkable()]).toEqual([
+      null,
+      'true',
+      true,
+    ]);
+  });
+
+  it('when the previewed issue goes with the pane (a delete), sends focus to the next link of its list, else the list’s heading, never the body (review 5)', async () => {
+    const { fixture, el } = await render({
+      'GET /issues/FLT-449/links': [
+        ok({ items: [issueLink('FLT-212', 'blocked_by'), issueLink('FLT-230', 'blocks')] }),
+        ok({ items: [issueLink('FLT-230', 'blocks')] }),
+        ok({ items: [] }),
+      ],
+    });
+    const page = fixture.componentInstance as unknown as {
+      paneClosed(changed: boolean): Promise<void>;
+    };
+    click(link(el, 'FLT-212'), { altKey: true });
+    await fixture.whenStable();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    link(el, 'FLT-212').focus();
+    await page.paneClosed(true);
+    await fixture.whenStable();
+    const next = document.activeElement?.getAttribute('data-peek');
+    click(link(el, 'FLT-230'), { altKey: true });
+    await fixture.whenStable();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    link(el, 'FLT-230').focus();
+    await page.paneClosed(true);
+    await fixture.whenStable();
+    expect([next, document.activeElement?.textContent?.trim()]).toEqual([
+      'FLT-230',
+      'Linked issues',
+    ]);
+  });
+
   it('never holds its own issue in the pane: an address that previews the page’s own key drops it', async () => {
     const { fixture } = await render(LINKS);
     await TestBed.inject(Router).navigateByUrl('/?peek=FLT-449');

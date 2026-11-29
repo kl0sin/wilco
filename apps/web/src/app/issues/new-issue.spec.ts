@@ -684,6 +684,21 @@ describe('NewIssueButton and its dialog', () => {
     expect(host.sent.map((body) => body.title)).toEqual(['Gate log']);
   });
 
+  it('leaves C to a preview’s frame: with focus inside one, New issue does not open (review 5, point 2)', async () => {
+    const { fixture } = await render();
+    const frame = document.body.appendChild(document.createElement('section'));
+    frame.setAttribute('data-key-holder', '');
+    const inside = frame.appendChild(document.createElement('button'));
+    const event = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    inside.dispatchEvent(event);
+    await fixture.whenStable();
+    frame.remove();
+    expect([event.defaultPrevented, document.querySelector('app-new-issue-dialog')]).toEqual([
+      false,
+      null,
+    ]);
+  });
+
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {
     const { host, fixture } = await render();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));

@@ -1,6 +1,7 @@
 import { Dialog, type DialogRef } from '@angular/cdk/dialog';
 import { createGlobalPositionStrategy } from '@angular/cdk/overlay';
 import {
+  ApplicationRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -32,13 +33,34 @@ import { modalBox, previewDialog } from '../commands/preview-ref';
 import { ClickChoice } from '../session/click-choice';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
-import { announcePolitely } from '../ui/atoms/announce';
+import { ANNOUNCER_ID, announcePolitely } from '../ui/atoms/announce';
 import { focusHeading } from '../ui/atoms/retry';
 import { openDialog } from '../ui/molecules/confirm-dialog';
+import { Toasts } from '../toasts/toasts';
 import { IssueWork } from './issue-work';
 import { PreviewHead } from './preview-head';
 
 let modals = 0;
+
+/** Counts the sentences the app's polite live region shows from now on (the region fills a sentence in after a short empty wait); `allowed` is one when a sentence was already on its way (the region empty), else none. */
+function listen(): { said: () => boolean; stop: () => void } {
+  const region = document.getElementById(ANNOUNCER_ID);
+  if (!region || typeof MutationObserver === 'undefined')
+    return { said: () => false, stop: () => undefined };
+  const allowed = region.textContent === '' ? 1 : 0;
+  let heard = 0;
+  const watch = new MutationObserver(() => {
+    if (region.textContent) heard++;
+  });
+  watch.observe(region, { childList: true, characterData: true, subtree: true });
+  return {
+    said: () => {
+      if (watch.takeRecords().length && region.textContent) heard++;
+      return heard > allowed;
+    },
+    stop: () => watch.disconnect(),
+  };
+}
 
 /** What a person can Tab to inside the frame. */
 const TABBABLE =
@@ -80,7 +102,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
  */
 @Component({
   selector: 'app-issue-preview',
-  imports: [IssueWork, PreviewHead],
+  imports: [IssueWork, PreviewHead, Toasts],
   host: {
     class: 'wl-issue-preview',
     '(window:resize)': 'dockSoon()',
@@ -183,6 +205,10 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
           </div>
         }
       </section>
+      <!-- The app's toast, drawn again inside the dialog while it is open (review 5): the one in the app lies under the veil and is hidden from screen readers, so a change's Undo would be out of reach; here it stands above the veil, in the dialog's own tree and its Tab order. Beside the surface, whose container would hold a fixed box. -->
+      @if (!leaving()) {
+        <app-toasts />
+      }
     </ng-template>
   `,
   styles: `
@@ -354,6 +380,7 @@ export class IssuePreview {
 
   private readonly gesture = inject(PreviewGesture);
   private readonly injector = inject(Injector);
+  private readonly app = inject(ApplicationRef);
   private readonly toasts = inject(ToastService);
   private readonly deletedIssues = inject(DeletedIssues);
   private readonly router = inject(Router);
@@ -379,8 +406,11 @@ export class IssuePreview {
   protected readonly label = signal('');
   /** Something changed during this visit: the view reads again on close. */
   private dirty = false;
-  /** The sentence for the next issue shown: the opening's, or a walk's. */
+  /** The sentence for the next issue shown: the opening's, or a walk's; and the sentences the app's live region shows from then on, so a sentence said since (an edge's) is never replaced by it (review 5, point 5). */
   private say: 'open' | 'walk' | null = null;
+  private sayAfter: ReturnType<typeof listen> | null = null;
+  /** Gone with its view: a landing awaited past it does nothing. */
+  private destroyed = false;
   /** Opened without a gesture, its focus not yet placed (`land`). */
   private landing = false;
   private docking = 0;
@@ -423,6 +453,8 @@ export class IssuePreview {
       pane?.addEventListener('click', (event) => this.links(event), true);
     });
     inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.sayAfter?.stop();
       cancelAnimationFrame(this.docking);
       this.sheetWatch?.disconnect();
     });
@@ -439,6 +471,8 @@ export class IssuePreview {
       if (sheet) this.sheetWatch?.observe(sheet);
     }
     this.say = opening ? 'open' : 'walk';
+    this.sayAfter?.stop();
+    this.sayAfter = listen();
     if (opening) this.landing = this.still();
     // A walk swaps the issue's parts: focus on one of them goes to the frame itself, never to the body; on the head or a row it stays.
     const pane = this.pane()?.nativeElement;
@@ -473,24 +507,50 @@ export class IssuePreview {
     this.closed.emit(dirty);
   }
 
-  /** Opened by a reload or a pasted address (design, "The address"): once the issue or its missing state is drawn, focus goes to the pane's heading when the view draws no row for it and focus is nowhere. */
-  private land(): void {
+  /** Opened by a reload or a pasted address (design, "The address"): once the issue or its missing state is drawn and focus is nowhere, focus goes to the issue's row or link when the view draws it, else to the pane's heading. */
+  private async land(): Promise<void> {
     if (!this.landing) return;
     this.landing = false;
+    // The view's own reads first (its links, its groups, Briefing's chunk), so a row it draws is found.
+    await this.app.whenStable();
+    if (this.destroyed) return;
     afterNextRender(
       () => {
         const at = document.activeElement;
         const work = this.work();
-        if (this.origin()?.isConnected || (at && at !== document.body) || !work) return;
-        focusHeading(this.pane()!.nativeElement, work.heading);
+        if ((at && at !== document.body) || !work || !this.key()) return;
+        const opener = this.opener();
+        if (opener) opener.focus();
+        else focusHeading(this.pane()!.nativeElement, work.heading);
       },
       { injector: this.injector },
     );
   }
 
+  /** Where focus lands after a reload: the view's origin, else the issue's opener as the view draws it now (`a[data-peek]`, a title first), which a view reading its list, its groups or its links after a reload may not have named yet (review 5, point 3). */
+  private opener(): HTMLElement | null {
+    const origin = this.origin();
+    if (origin?.isConnected) return origin;
+    const key = this.shownKey();
+    if (!key) return null;
+    const links = [
+      ...(this.host.closest('main') ?? document).querySelectorAll<HTMLElement>(
+        `a[data-peek="${CSS.escape(key)}"]`,
+      ),
+    ].filter((each) => !each.closest('[data-key-holder], [hidden], [inert]'));
+    return links.find((each) => each.matches('.title')) ?? links[0] ?? null;
+  }
+
   protected said(issue: Issue): void {
     if (issue.key === this.shownKey()) this.land();
     if (this.say === null || issue.key !== this.shownKey()) return;
+    const since = this.sayAfter?.said() ?? false;
+    this.sayAfter?.stop();
+    this.sayAfter = null;
+    if (since) {
+      this.say = null;
+      return;
+    }
     const text =
       this.say === 'open'
         ? $localize`Preview of ${issue.key}:key:, ${issue.title}:title:. Tab moves into it, Escape closes it.`

@@ -117,6 +117,7 @@ export class NewIssueButton {
   /** Told after a refusal closed the dialog, when the button itself may be gone with the rights: a function, not an output. */
   readonly refused = input.required<(message: string) => void>();
   private readonly dialog = inject(Dialog);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');
   protected readonly opening = signal(false);
   private readonly toasts = inject(ToastService);
@@ -138,7 +139,8 @@ export class NewIssueButton {
   }
 
   protected key(event: KeyboardEvent): void {
-    if (!opensOnKey(event, this.dialog.openDialogs.length)) return;
+    // A preview's frame has no C (issue preview design, "Keyboard"): asked as a part outside every frame.
+    if (!opensOnKey(event, this.dialog.openDialogs.length, 'c', this.host)) return;
     event.preventDefault();
     void this.open();
   }

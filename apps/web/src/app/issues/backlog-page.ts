@@ -796,7 +796,7 @@ export class BacklogPage {
   }
 
   /** Alt+ArrowUp or Alt+ArrowDown on an epic's fold: before the epic above it or after the one below; at an end nothing is sent and that is said. */
-  protected stepEpic(id: GroupId, step: -1 | 1): void {
+  protected async stepEpic(id: GroupId, step: -1 | 1): Promise<void> {
     const items = this.store.epics()?.items ?? [];
     const at = items.findIndex((epic) => groupOf(epic) === id);
     const epic = items[at];
@@ -814,6 +814,9 @@ export class BacklogPage {
       );
       return;
     }
+    // A group moved by hand closes the pane first, as a row's move does (design call 43).
+    this.pickUp();
+    if (this.closing) await this.closing;
     void this.moveEpic(key, step < 0 ? { before: other.key } : { after: other.key });
   }
 

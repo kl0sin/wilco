@@ -1,5 +1,5 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
-import { CUSTOM_ELEMENTS_SCHEMA, Component, getDebugNode, signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, Injector, getDebugNode, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -10,6 +10,7 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { NOW } from '../ui/format/now';
 import { fakeClock } from '../ui/atoms/testing';
+import { announcePolitely } from '../ui/atoms/announce';
 import { IssueEditor } from './issue-editor';
 import { IssuePreview } from './issue-preview';
 import { IssueStore } from './issue.store';
@@ -40,6 +41,9 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
     <app-page>
       <h1 i18n>Issues</h1>
       <a class="row" href="/issues/FLT-450" i18n>FLT-450</a>
+      @if (late()) {
+        <a class="late" [attr.data-peek]="'FLT-450'" href="/issues/FLT-450" i18n>FLT-450</a>
+      }
       <div class="idea-row">
         <button type="button" class="update" tabindex="-1" i18n>Update</button>
         <input class="say" type="text" aria-label="What changed" i18n-aria-label />
@@ -77,6 +81,8 @@ class View {
   readonly idea = signal(false);
   readonly fitted = signal<number | null>(null);
   originRow: HTMLElement | null = null;
+  /** The view draws the issue's link, though it gave the frame no origin (a reload, before the view found it). */
+  readonly late = signal(false);
 }
 
 async function render(
@@ -87,6 +93,7 @@ async function render(
     frame = 'pane' as 'pane' | 'modal',
     waited = false,
     under = null as string | null,
+    late = false,
   } = {},
 ) {
   const server = fakeServer({
@@ -121,6 +128,7 @@ async function render(
   fixture.componentInstance.frame = frame;
   fixture.componentInstance.waited = waited;
   fixture.componentInstance.under.set(under);
+  fixture.componentInstance.late.set(late);
   const tick = fakeClock(fixture);
   await tick(0);
   await fixture.whenStable();
@@ -424,10 +432,36 @@ describe('IssuePreview, focus and the keys the review found (issue preview, revi
     expect(document.activeElement).toBe(pane().querySelector('app-page-state h2'));
   });
 
-  it('opened by a reload with the row drawn, leaves focus to the view', async () => {
-    const { tick } = await render({}, { gestured: false });
+  it('opened by a reload, puts focus on the issue’s link the view draws though it named no origin yet, never the pane’s heading (review 5, point 3)', async () => {
+    const { el, tick } = await render({}, { gestured: false, row: false, late: true });
     await tick(0);
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(el.querySelector('a.late'));
+  });
+
+  it('opened by a reload with the row drawn and focus nowhere, puts focus on the row (design, "The address")', async () => {
+    const { el, tick } = await render({}, { gestured: false });
+    await tick(0);
+    expect(document.activeElement).toBe(el.querySelector('a.row'));
+  });
+
+  it('says no walk’s sentence for an issue that landed after a later sentence was said (an edge’s), so the later one stands (review 5, point 5)', async () => {
+    const { fixture, said, tick, server } = await render();
+    await tick(200);
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/issues/FLT-451')) await gate;
+      return server.fetch(input, init);
+    });
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(0);
+    announcePolitely(TestBed.inject(Injector), 'That is the first idea here.');
+    await tick(200);
+    release();
+    await tick(0);
+    await fixture.whenStable();
+    await tick(200);
+    expect(said()).toBe('That is the first idea here.');
   });
 
   it('leaves Escape to a text field holding typed text, or a combobox with its list open, and closes from an empty one', async () => {
@@ -633,6 +667,31 @@ describe('IssuePreview, the board’s modal (issue preview plan, task 3.1)', () 
       !!dialogOf(),
       fixture.componentInstance.closed,
     ]).toEqual([['Token expiry later'], false, [true]]);
+  });
+
+  it('draws the app’s toast inside the modal while it is open, so its Undo is seen, pressed and reached by Tab; not while it closes (review 5)', async () => {
+    const { fixture, tick } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const run = vi.fn();
+    TestBed.inject(ToastService).show('Removed the link to FLT-451.', 'done', undefined, {
+      label: 'Undo',
+      run,
+    });
+    await tick(0);
+    const toast = document.querySelector<HTMLElement>('.wl-issue-modal app-toasts .toast');
+    const undo = [...(toast?.querySelectorAll('button') ?? [])].find(
+      (each) => each.textContent?.trim() === 'Undo',
+    );
+    undo?.click();
+    const inDialog = !!toast?.closest('[role="dialog"]');
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    expect([
+      toast?.querySelector('p')?.textContent,
+      inDialog,
+      run.mock.calls.length,
+      !!document.querySelector('.wl-issue-modal app-toasts'),
+    ]).toEqual(['Removed the link to FLT-451.', true, 1, false]);
   });
 
   it('goes to the page on Enter on the dialog element', async () => {

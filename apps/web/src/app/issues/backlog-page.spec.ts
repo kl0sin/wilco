@@ -1932,6 +1932,20 @@ describe('BacklogPage, grouped by epic', () => {
       await vi.waitFor(() => expect(announced()).toBe('FLT-212 is already at the top.'));
     });
 
+    it('closes the pane before moving an epic’s group with Alt+Arrow, as a row’s move does (review 5, point 4)', async () => {
+      const { fixture, el, server, router } = await render(
+        { ...GROUPED, 'POST /projects/FLT/order': PLACED },
+        { url: '/?peek=FLT-3' },
+      );
+      fold(el, 1)?.focus();
+      fold(el, 1)?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+      );
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(orders(server)).toHaveLength(1));
+      expect(new URL(router.url, 'http://x').searchParams.get('peek')).toBeNull();
+    });
+
     it('moves an epic’s group dropped between heads, after the last epic', async () => {
       const { fixture, el, server } = await render({
         ...GROUPED,
