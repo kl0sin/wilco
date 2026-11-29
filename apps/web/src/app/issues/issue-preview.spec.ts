@@ -1,5 +1,5 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
-import { CUSTOM_ELEMENTS_SCHEMA, Component, signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, getDebugNode, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -42,7 +42,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
       <a class="row" href="/issues/FLT-450" i18n>FLT-450</a>
       <app-issue-preview
         [key]="key()"
-        [frame]="'pane'"
+        [frame]="frame"
         [walk]="true"
         [seed]="seed()"
         [origin]="origin"
@@ -55,6 +55,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
 })
 class View {
   readonly key = signal<string | null>('FLT-450');
+  frame: 'pane' | 'modal' = 'pane';
   origin: HTMLElement | null = null;
   readonly changed: string[] = [];
   readonly closed: boolean[] = [];
@@ -64,7 +65,7 @@ class View {
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { gestured = true, row = true } = {},
+  { gestured = true, row = true, frame = 'pane' as 'pane' | 'modal' } = {},
 ) {
   const server = fakeServer({
     ...routesOf('FLT-450', ONE),
@@ -94,6 +95,7 @@ async function render(
   const fixture = TestBed.createComponent(View);
   const el = fixture.nativeElement as HTMLElement;
   if (row) fixture.componentInstance.origin = el.querySelector<HTMLElement>('a.row');
+  fixture.componentInstance.frame = frame;
   const tick = fakeClock(fixture);
   await tick(0);
   await fixture.whenStable();
@@ -444,5 +446,138 @@ describe('IssuePreview, focus and the keys the review found (issue preview, revi
     await saving;
     await tick(0);
     expect([before, gesture.toPage.mock.calls]).toEqual([0, [['FLT-450']]]);
+  });
+});
+
+// Issue preview plan, task 3.1: the board's modal, the same head and container in a CDK dialog over the veil.
+describe('IssuePreview, the board’s modal (issue preview plan, task 3.1)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+  const modal = () => document.querySelector<HTMLElement>('.wl-issue-modal section.modal');
+  const dialogOf = () => document.querySelector<HTMLElement>('.wl-issue-modal [role="dialog"]');
+  const byId = (id: string | null | undefined) => (id ? document.getElementById(id) : null);
+
+  it('opens a modal dialog over the veil, named and described, focus on the dialog element, the issue drawn by the page’s container', async () => {
+    const { pane, tick, said } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const dialog = dialogOf()!;
+    expect([
+      dialog.getAttribute('aria-modal'),
+      byId(dialog.getAttribute('aria-labelledby'))?.textContent,
+      byId(dialog.getAttribute('aria-describedby'))?.textContent,
+      document.activeElement === modal(),
+      modal()?.hasAttribute('data-key-holder'),
+      modal()?.querySelector('app-issue-work h2.title')?.textContent?.trim(),
+      modal()?.querySelector('app-preview-head .walk')?.textContent?.replace(/\s+/g, ''),
+      !!document.querySelector('.cdk-overlay-backdrop.wl-veil'),
+      pane().querySelector('app-issue-work'),
+      said(),
+    ]).toEqual([
+      'true',
+      'Preview of FLT-450',
+      'J and K walk, Escape closes it.',
+      true,
+      true,
+      ONE.title,
+      'JKwalk←→lanes',
+      true,
+      null,
+      '',
+    ]);
+  });
+
+  it('walks in the same dialog and the same container, saying the walk', async () => {
+    const { fixture, tick, said } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const before = modal()!.querySelector('app-issue-work');
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(0);
+    await fixture.whenStable();
+    await tick(200);
+    expect([
+      document.querySelectorAll('.wl-issue-modal').length,
+      modal()!.querySelector('app-issue-work') === before,
+      modal()!.querySelector('h2.title')?.textContent?.trim(),
+      said(),
+    ]).toEqual([1, true, TWO.title, `Preview of FLT-451, ${TWO.title}.`]);
+  });
+
+  it('closes on Escape only when no field is open, on the veil’s click, and not on a press that travelled', async () => {
+    const { tick, escape, gesture, fixture } = await render({}, { frame: 'modal' });
+    await tick(200);
+    void fixture;
+    const editor = getDebugNode(modal()!.querySelector('app-issue-work'))!.injector.get(
+      IssueEditor,
+    );
+    editor.editTitle(ONE.title);
+    escape(modal()!);
+    expect(gesture.close).not.toHaveBeenCalled();
+    editor.closeTitle();
+    escape(modal()!);
+    expect(gesture.close).toHaveBeenCalledTimes(1);
+    const veil = document.querySelector<HTMLElement>('.cdk-overlay-backdrop')!;
+    const press = (x: number) => {
+      veil.dispatchEvent(
+        new PointerEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true }),
+      );
+      veil.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: 10, bubbles: true }));
+    };
+    press(40);
+    expect(gesture.close).toHaveBeenCalledTimes(1);
+    press(12);
+    expect(gesture.close).toHaveBeenCalledTimes(2);
+  });
+
+  it('on close sinks out with focus on the origin, keeps its container until its writes answer, then the dialog goes', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, el, tick, server } = await render(
+      {
+        'PATCH /issues/FLT-450': ok({
+          ...ONE,
+          version: ONE.version + 1,
+          title: 'Token expiry later',
+        }),
+      },
+      { frame: 'modal' },
+    );
+    await tick(200);
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const saving = getDebugNode(modal()!.querySelector('app-issue-work'))!
+      .injector.get(IssueStore)
+      .update({ title: 'Token expiry later' });
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    expect([
+      modal()?.classList.contains('out'),
+      modal()?.hasAttribute('inert'),
+      document.activeElement === el.querySelector('a.row'),
+      !!dialogOf(),
+      fixture.componentInstance.closed,
+    ]).toEqual([true, true, true, true, []]);
+    release();
+    await saving;
+    await tick(200);
+    await fixture.whenStable();
+    expect([
+      fixture.componentInstance.changed,
+      !!dialogOf(),
+      fixture.componentInstance.closed,
+    ]).toEqual([['Token expiry later'], false, [true]]);
+  });
+
+  it('goes to the page on Enter on the dialog element', async () => {
+    const { tick, gesture } = await render({}, { frame: 'modal' });
+    await tick(200);
+    modal()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await tick(0);
+    expect(gesture.toPage).toHaveBeenCalledWith('FLT-450');
   });
 });

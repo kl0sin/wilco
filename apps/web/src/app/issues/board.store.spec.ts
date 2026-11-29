@@ -9,7 +9,7 @@ import { ANNA, PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { BoardStore, type BoardLoad } from './board.store';
 import { NO_FILTERS, type Filters } from './filters';
-import { BOARD, boardCard, FLEET, PEOPLE, status } from './testing';
+import { BOARD, boardCard, FLEET, fleetIssue, PEOPLE, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refused = (code: number, word: string): Reply => ({
@@ -1012,6 +1012,59 @@ describe('BoardStore', () => {
       await store.move('FLT-504', status('Code review'), {});
       await settled();
       expect([chips(store), gets().length]).toEqual([before, reads]);
+    });
+  });
+
+  // Issue preview plan, task 3.2: a change made in the board's modal patches its card (design call 41).
+  describe('a patch from the preview', () => {
+    const card = () => BOARD.cards.find((each) => each.key === 'FLT-501')!;
+    const issueOf = (overrides: Parameters<typeof fleetIssue>[0]) =>
+      fleetIssue({
+        id: card().id,
+        key: 'FLT-501',
+        status: card().status,
+        sprint: { number: 14, name: 'Sprint 14' },
+        ...overrides,
+      });
+
+    it('draws the issue’s fields into its card and keeps the board’s own marks', async () => {
+      const { store } = await setup();
+      await store.load('FLT', LOAD);
+      store.patch(issueOf({ title: 'Queue for photos', priority: 'low', assignee: PEOPLE.piotr }));
+      const after = store.board()!.cards.find((each) => each.key === 'FLT-501')!;
+      expect([
+        after.title,
+        after.priority,
+        after.assignee?.name,
+        after.ticks,
+        after.changed,
+      ]).toEqual(['Queue for photos', 'low', PEOPLE.piotr.name, card().ticks, card().changed]);
+    });
+
+    it('moves a card whose status changed into its lane, and into Done', async () => {
+      const { store } = await setup();
+      await store.load('FLT', LOAD);
+      store.patch(issueOf({ status: status('Code review') }));
+      const review = store.board()!.cards.find((each) => each.key === 'FLT-501')?.status.name;
+      store.patch(issueOf({ status: status('Done'), resolution: null }));
+      expect([
+        review,
+        store.board()!.cards.some((each) => each.key === 'FLT-501'),
+        store.board()!.done.find((each) => each.key === 'FLT-501')?.status.name,
+      ]).toEqual(['Code review', false, 'Done']);
+    });
+
+    it('takes off a card whose sprint left the board, and leaves a card not on the board alone', async () => {
+      const { store } = await setup();
+      await store.load('FLT', LOAD);
+      const before = store.board();
+      store.patch(fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-999' }));
+      const same = store.board() === before;
+      store.patch(issueOf({ sprint: null }));
+      expect([same, store.board()!.cards.some((each) => each.key === 'FLT-501')]).toEqual([
+        true,
+        false,
+      ]);
     });
   });
 });

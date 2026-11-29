@@ -281,4 +281,13 @@ describe('BoardDonePanel', () => {
       'Alt+ArrowLeft Alt+ArrowRight',
     );
   });
+  // Issue preview plan, task 3.2: a done row's link opens the preview as a card's does.
+  it('marks each row’s link as the opener of its issue’s preview', async () => {
+    const { el } = await render();
+    expect([...el.querySelectorAll<HTMLElement>('li a')].map((a) => a.dataset['peek'])).toEqual([
+      'FLT-503',
+      'FLT-516',
+      'FLT-517',
+    ]);
+  });
 });

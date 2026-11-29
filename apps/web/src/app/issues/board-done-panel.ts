@@ -119,6 +119,7 @@ let panels = 0;
                   [draggable]="false"
                   [details]="detailsOf(card)"
                   [routerLink]="['/issues', card.key]"
+                  [attr.data-peek]="card.key"
                   [attr.title]="card.title"
                   [attr.aria-keyshortcuts]="canMove() && !pending ? shortcuts : null"
                   >{{ card.title }}</a

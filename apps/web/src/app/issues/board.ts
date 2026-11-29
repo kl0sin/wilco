@@ -277,3 +277,62 @@ export function windowDays(board: Pick<Board, 'scope' | 'sprint' | 'today'>): st
     return workingDays(board.sprint.startDate, board.sprint.endDate);
   return Array.from({ length: BOARD_DAYS }, (_, i) => addDays(board.today, i - (BOARD_DAYS - 1)));
 }
+
+/** One lane of the preview's walk on the board (issue preview design, "Walking"): an open status and its cards' keys as drawn, or the done panel's rows (`status` null) when it is shown. */
+export interface WalkLane {
+  status: Status | null;
+  keys: readonly string[];
+}
+/** Where the open card stands in the walk: its lane and place; `gone` when it has left the board, which keeps its place so J and K go on from its neighbours. */
+export interface WalkAt {
+  lane: number;
+  index: number;
+  gone?: boolean;
+}
+
+/** The lanes of the walk as the board stands now: the open lanes, then the done panel as the last lane when it is shown. */
+export function walkLanes(
+  project: ProjectDetail,
+  board: Pick<Board, 'cards' | 'done'>,
+  withDone: boolean,
+): WalkLane[] {
+  const { open, done } = lanesOf(project);
+  return [
+    ...open.map((status) => ({ status, keys: cardsIn(board.cards, status.id).map((c) => c.key) })),
+    ...(withDone && done.length
+      ? [{ status: null, keys: done.flatMap((s) => cardsIn(board.done, s.id).map((c) => c.key)) }]
+      : []),
+  ];
+}
+
+/** Where `key` stands in the walk, or where it stood (`last`) when it has left the board. */
+export function walkFrom(
+  lanes: readonly WalkLane[],
+  key: string,
+  last: WalkAt | null,
+): WalkAt | null {
+  for (const [lane, { keys }] of lanes.entries()) {
+    const index = keys.indexOf(key);
+    if (index >= 0) return { lane, index };
+  }
+  return last && last.lane < lanes.length ? { ...last, gone: true } : null;
+}
+
+/** The next card of the walk: down (J) and up (K) the lane; right (→) and left (←) to the card at the same place in the next lane with cards, or its last; null at an edge. */
+export function walkTo(
+  lanes: readonly WalkLane[],
+  from: WalkAt,
+  step: 'down' | 'up' | 'right' | 'left',
+): WalkAt | null {
+  if (step === 'down' || step === 'up') {
+    const keys = lanes[from.lane]?.keys ?? [];
+    const index = step === 'up' ? from.index - 1 : from.gone ? from.index : from.index + 1;
+    return index >= 0 && index < keys.length ? { lane: from.lane, index } : null;
+  }
+  const by = step === 'right' ? 1 : -1;
+  for (let lane = from.lane + by; lane >= 0 && lane < lanes.length; lane += by) {
+    const count = lanes[lane]!.keys.length;
+    if (count) return { lane, index: Math.min(from.index, count - 1) };
+  }
+  return null;
+}

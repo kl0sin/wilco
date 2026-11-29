@@ -7,3 +7,12 @@
 .cdk-overlay-pane.wl-dialog-pane {
   max-inline-size: calc(100% - 2 * var(--gutter-narrow));
 }
+
+/* The board's issue preview veil (issue preview design, "Motion"): it fades out on --dur-fast and --curve-in, and does not fade at all when the modal opened without motion (a reload or a pasted address). */
+.wl-issue-veil:not(.cdk-overlay-backdrop-showing) {
+  transition: opacity var(--dur-fast) var(--curve-in);
+}
+
+.wl-issue-veil.still {
+  transition: none;
+}

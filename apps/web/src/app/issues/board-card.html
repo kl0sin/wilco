@@ -29,6 +29,7 @@
   [draggable]="false"
   [details]="details()"
   [routerLink]="['/issues', card.key]"
+  [attr.data-peek]="card.key"
   [attr.aria-keyshortcuts]="canMove() ? shortcuts : null"
   >{{ card.title }}</a
 >

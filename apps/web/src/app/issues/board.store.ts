@@ -1,5 +1,6 @@
 import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
+  type Issue,
   boardMovedSchema,
   boardSchema,
   placedIssuesSchema,
@@ -18,6 +19,7 @@ import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
 import { filterPairs, hasFilters, type Filters } from './filters';
+import { listItemOf } from './issue-list.store';
 import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -342,6 +344,41 @@ export class BoardStore {
       // The card left the board: nothing of it to patch.
       () => ({}),
     );
+  }
+
+  /** The card of `issue` as the server answered a change made in the preview (issue preview design, call 41): its fields as the issue has them, into the lane of its status when that changed, off the board when its sprint left the board's sprint; its marks, ticks, stuck and blockers stay the board's. A card not on the board is left out. */
+  patch(issue: Issue): void {
+    const base = this.base;
+    const card = base && [...base.cards, ...base.done].find((each) => each.key === issue.key);
+    if (!base || !card) return;
+    if (
+      base.scope === 'sprint' &&
+      base.sprint &&
+      issue.sprint !== undefined &&
+      issue.sprint?.number !== base.sprint.number
+    ) {
+      this.paint({
+        ...base,
+        cards: base.cards.filter((each) => each.key !== issue.key),
+        done: base.done.filter((each) => each.key !== issue.key),
+      });
+      return;
+    }
+    const moved =
+      card.status.id === issue.status.id
+        ? base
+        : moveOnBoard(base, issue.key, issue.status, {}, issue.resolution ?? undefined);
+    const done = issue.status.category === 'done';
+    const fields = (each: BoardCard): BoardCard =>
+      each.key === issue.key
+        ? {
+            ...each,
+            ...listItemOf(issue),
+            resolution: issue.resolution,
+            ...(done ? { blockedBy: [] } : {}),
+          }
+        : each;
+    this.paint({ ...moved, cards: moved.cards.map(fields), done: moved.done.map(fields) });
   }
 
   loadPeople(): Promise<void> {

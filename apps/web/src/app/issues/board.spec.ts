@@ -13,6 +13,9 @@ import {
   targetsOf,
   undoOf,
   visualOrder,
+  walkFrom,
+  walkLanes,
+  walkTo,
   windowDays,
 } from './board';
 import { BOARD, boardCard, FLEET, status } from './testing';
@@ -326,5 +329,56 @@ describe('undoOf', () => {
     expect(undoOf(oneWay, BOARD, reopened, status('Ready for QA'))).toBeNull();
     // Within the column there is no way back to ask for.
     expect(undoOf(oneWay, BOARD, reopened, status('Reopened'))?.to).toEqual(status('Reopened'));
+  });
+});
+
+// Issue preview plan, task 3.2: the modal's walk on the board, J and K down and up the lane, ← → across.
+describe('the preview’s walk on the board (issue preview design, "Walking")', () => {
+  const board = {
+    cards: [
+      boardCard('FLT-1'),
+      boardCard('FLT-2'),
+      boardCard('FLT-3'),
+      boardCard('FLT-4', { status: status('Code review') }),
+    ],
+    done: [boardCard('FLT-5', { status: status('Done') })],
+  };
+  const lanes = walkLanes(FLEET, board, true);
+  const keysAt = (at: { lane: number; index: number } | null) =>
+    at ? lanes[at.lane]!.keys[at.index] : null;
+
+  it('takes the open lanes with their cards as drawn, and the done panel last only when it is shown', () => {
+    const shown = lanes.filter((lane) => lane.keys.length);
+    expect([
+      shown.map((lane) => lane.keys),
+      lanes.at(-1)?.status,
+      walkLanes(FLEET, board, false).some((lane) => lane.status === null),
+    ]).toEqual([[['FLT-1', 'FLT-2', 'FLT-3'], ['FLT-4'], ['FLT-5']], null, false]);
+  });
+
+  it('walks down and up the lane, stops at its edges, and crosses to the same place in the next lane with cards or its last', () => {
+    const from = walkFrom(lanes, 'FLT-3', null)!;
+    expect([
+      keysAt(walkTo(lanes, from, 'up')),
+      walkTo(lanes, from, 'down'),
+      keysAt(walkTo(lanes, from, 'right')),
+      keysAt(walkTo(lanes, walkFrom(lanes, 'FLT-4', null)!, 'right')),
+      walkTo(lanes, walkFrom(lanes, 'FLT-1', null)!, 'left'),
+      walkTo(lanes, walkFrom(lanes, 'FLT-5', null)!, 'right'),
+    ]).toEqual(['FLT-2', null, 'FLT-4', 'FLT-5', null, null]);
+  });
+
+  it('keeps a card that left the board in its place, so J and K go on from its neighbours', () => {
+    const after = walkLanes(
+      FLEET,
+      { ...board, cards: board.cards.filter((c) => c.key !== 'FLT-2') },
+      true,
+    );
+    const gone = walkFrom(after, 'FLT-2', walkFrom(lanes, 'FLT-2', null))!;
+    expect([
+      gone.gone,
+      after[gone.lane]!.keys[walkTo(after, gone, 'down')!.index],
+      after[gone.lane]!.keys[walkTo(after, gone, 'up')!.index],
+    ]).toEqual([true, 'FLT-3', 'FLT-1']);
   });
 });

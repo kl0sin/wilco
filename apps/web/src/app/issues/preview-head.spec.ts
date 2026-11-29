@@ -7,6 +7,7 @@ import { PreviewHead } from './preview-head';
   template: `<app-preview-head
     [key]="'DSP-221'"
     [walk]="walk()"
+    [lanes]="lanes()"
     [open]="open()"
     (toPage)="said.push('page')"
     (dismissed)="said.push('close')"
@@ -16,6 +17,7 @@ import { PreviewHead } from './preview-head';
 })
 class Host {
   readonly walk = signal(true);
+  readonly lanes = signal(false);
   readonly open = signal(true);
   readonly click = signal<'preview' | 'page'>('preview');
   readonly said: string[] = [];
@@ -100,5 +102,17 @@ describe('PreviewHead, More for the preview (issue preview plan, task 2b.2)', ()
     ]);
     (radios[1] as HTMLElement).click();
     expect(fixture.componentInstance.said).toEqual(['page']);
+  });
+
+  // Issue preview plan, task 3.1: the board's modal adds "← → lanes" to the hint, and nothing else.
+  it('adds ← → lanes after J K walk on the board’s modal, and leaves both out without a walk', () => {
+    const { fixture, el } = render();
+    fixture.componentInstance.lanes.set(true);
+    fixture.detectChanges();
+    const hint = () => el.querySelector('.walk')?.textContent?.replace(/\s+/g, '');
+    const lanes = hint();
+    fixture.componentInstance.walk.set(false);
+    fixture.detectChanges();
+    expect([lanes, hint()]).toEqual(['JKwalk←→lanes', undefined]);
   });
 });

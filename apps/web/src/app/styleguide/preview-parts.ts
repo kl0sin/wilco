@@ -24,6 +24,10 @@ const next: Status = FLEET.statuses[2]!;
     <div class="strip" [attr.data-head]="'pane'">
       <app-preview-head [key]="'DSP-221'" [walk]="true" />
     </div>
+    <h3 i18n>Preview: the head of the board's modal</h3>
+    <div class="strip" [attr.data-head]="'modal'">
+      <app-preview-head [key]="'DSP-221'" [walk]="true" [lanes]="true" />
+    </div>
     <h3 i18n>Preview: the head of an issue not found</h3>
     <div class="strip" [attr.data-head]="'missing'">
       <app-preview-head [key]="'DSP-999'" [open]="false" />

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
 // The issue preview's head in the styleguide (issue preview plan, task 2a.3): 52 px with its hairline under it, the key caps beside the buttons and never inside a ringed one, at 1440 and 390, light and dark.
-const head = (page: Page, which: 'pane' | 'missing') =>
+const head = (page: Page, which: 'pane' | 'modal' | 'missing') =>
   page.locator(`app-preview-parts [data-head="${which}"] app-preview-head`);
 
 for (const width of [1440, 390]) {
@@ -92,6 +92,16 @@ for (const width of [1440, 390]) {
           for (const control of ['.send', '[id$="status-button"]', 'app-copy-button button'])
             await expect(at('seeded').locator(control)).toHaveAttribute('aria-disabled', 'true');
         }
+      });
+
+      // Issue preview plan, task 3.1: the board's modal has the pane's head with "← → lanes" after "J K walk", and nothing else.
+      test('the modal’s head is the pane’s, 52 px, with ← → lanes after J K walk', async ({
+        page,
+      }) => {
+        const modal = head(page, 'modal');
+        expect((await modal.boundingBox())?.height).toBe(52);
+        await expect(modal.locator('.walk')).toHaveText(/^\s*J\s*K\s*walk\s*←\s*→\s*lanes\s*$/);
+        await expect(modal.getByRole('button')).toHaveText([/Open DSP-221/, '', '']);
       });
 
       test('the missing state’s head has Close and no Open', async ({ page }) => {

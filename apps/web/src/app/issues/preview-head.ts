@@ -26,8 +26,11 @@ let heads = 0;
     @if (walk()) {
       <!-- What J and K do, for the eye: the frame's keys are said by its opening sentence and the keys' own names. -->
       <span class="walk" aria-hidden="true"
-        ><app-key-cap [key]="'J'" /><app-key-cap [key]="'K'" /><span i18n>walk</span></span
-      >
+        ><app-key-cap [key]="'J'" /><app-key-cap [key]="'K'" /><span i18n>walk</span>
+        @if (lanes()) {
+          <app-key-cap [key]="'←'" /><app-key-cap [key]="'→'" /><span i18n>lanes</span>
+        }
+      </span>
     }
     @if (open()) {
       <span class="open">
@@ -110,6 +113,9 @@ let heads = 0;
       gap: var(--space-4);
       margin-inline-end: auto;
       white-space: nowrap;
+      /* A hint for the eye only: on a narrow head it clips before a button gives up its room. */
+      min-inline-size: 0;
+      overflow: hidden;
       font-size: var(--fs-small);
       color: var(--text3);
     }
@@ -123,6 +129,7 @@ let heads = 0;
       }
     }
     .open {
+      flex-shrink: 0;
       display: inline-flex;
       align-items: center;
       gap: var(--space-6);
@@ -133,6 +140,7 @@ let heads = 0;
       font-size: var(--fs-mono-xs);
     }
     .icon {
+      flex-shrink: 0;
       --button-width: var(--button-height);
       --button-pad: 0;
       color: var(--text2);
@@ -166,6 +174,8 @@ export class PreviewHead {
   readonly key = input.required<string>();
   /** The view walks while the frame is open: the J K hint is drawn. */
   readonly walk = input(false);
+  /** The board's modal: ← → cross the lanes, said beside J K (design, "The modal on the board"). */
+  readonly lanes = input(false);
   /** Open is offered (not in the missing state, where there is no page to open). */
   readonly open = input(true);
   /** The person's "A click on an issue" now. */

@@ -389,3 +389,38 @@
     />
   }
 </ng-template>
+<!-- The issue preview's modal (issue preview design, "The modal on the board"): its chunk asked for once the board is idle, drawn when an issue is previewed and kept, so it runs its own close. Before the chunk lands, the veil and the box with Close answer the click at once (call 45). -->
+@defer (when peek(); prefetch on idle) {
+  <app-issue-preview
+    [key]="peek()"
+    [frame]="'modal'"
+    [seed]="seed()"
+    [walk]="walkable()"
+    [origin]="origin()"
+    [under]="laneHeads"
+    (changed)="patchCard($event)"
+    (closed)="closedPreview($event)"
+  />
+} @loading (minimum 0) {
+  @if (waitingBox(); as box) {
+    <div class="preview-veil"></div>
+    <div
+      class="preview-waiting"
+      [style.left.px]="box.left"
+      [style.top.px]="box.top"
+      [style.width.px]="box.width"
+      [style.height.px]="box.height"
+    >
+      <button
+        type="button"
+        appButton="ghost"
+        size="md"
+        aria-label="Close the preview"
+        i18n-aria-label
+        (click)="closePreview()"
+      >
+        <app-icon name="close" [size]="16" />
+      </button>
+    </div>
+  }
+}

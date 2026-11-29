@@ -1,3 +1,5 @@
+import { Dialog, type DialogRef } from '@angular/cdk/dialog';
+import { createGlobalPositionStrategy } from '@angular/cdk/overlay';
 import {
   Component,
   DestroyRef,
@@ -11,6 +13,7 @@ import {
   signal,
   untracked,
   viewChild,
+  type TemplateRef,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Issue } from '@wilco/contracts';
@@ -24,13 +27,17 @@ import {
   storeWidth,
   storedWidth,
 } from '../commands/preview-gesture';
+import { modalBox, previewDialog } from '../commands/preview-ref';
 import { ClickChoice } from '../session/click-choice';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
 import { focusHeading } from '../ui/atoms/retry';
+import { openDialog } from '../ui/molecules/confirm-dialog';
 import { IssueWork } from './issue-work';
 import { PreviewHead } from './preview-head';
+
+let modals = 0;
 
 /** What a person can Tab to inside the frame. */
 const TABBABLE =
@@ -68,7 +75,7 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
       tabindex="-1"
       data-key-holder
       [attr.aria-label]="label()"
-      [class.out]="!key()"
+      [class.out]="!key() || frame() === 'modal'"
       [class.still]="still()"
       [style.inline-size.px]="width()"
       [attr.inert]="key() ? null : ''"
@@ -78,7 +85,7 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
       [style.--pane-corner-top]="dock().top > 0 ? 'var(--radius-sheet)' : '0'"
       [style.--pane-corner-bottom]="dock().bottom > 0 ? 'var(--radius-sheet)' : '0'"
     >
-      @if (shownKey(); as shown) {
+      @if (frame() === 'pane' && shownKey(); as shown) {
         <app-preview-head
           [key]="shown"
           [walk]="walk()"
@@ -99,7 +106,7 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
           />
         </div>
       }
-      @if (!narrow()) {
+      @if (!narrow() && frame() === 'pane') {
         <!-- The pane's width (design, "The pane"): last in the frame's order, as the prototype's; its handle shows on hover and keyboard focus. -->
         <div
           class="grip"
@@ -120,6 +127,42 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
         ></div>
       }
     </section>
+    <!-- The board's modal (design, "The modal on the board"): the same head and the same container in a CDK dialog over the veil; the dialog element itself takes focus and holds the keys. -->
+    <ng-template #modal>
+      <section
+        class="modal"
+        tabindex="-1"
+        data-key-holder
+        [class.out]="leaving()"
+        [class.still]="still()"
+        [attr.inert]="leaving() ? '' : null"
+      >
+        <span class="tw:sr-only" [id]="modalIds.label">{{ label() }}</span>
+        <span class="tw:sr-only" [id]="modalIds.hint" i18n>J and K walk, Escape closes it.</span>
+        @if (shownKey(); as shown) {
+          <app-preview-head
+            [key]="shown"
+            [walk]="walk()"
+            [lanes]="true"
+            [open]="!work()?.missing()"
+            [click]="choice.value()"
+            (toPage)="toPage()"
+            (chosen)="choice.change($event)"
+            (dismissed)="close()"
+          />
+          <div class="modal-body">
+            <app-issue-work
+              [key]="shown"
+              [holder]="'modal'"
+              [seed]="seed()"
+              (shown)="said($event)"
+              (changed)="change($event)"
+              (gone)="removed($event)"
+            />
+          </div>
+        }
+      </section>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -206,6 +249,54 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
       overscroll-behavior: contain;
       padding: var(--space-20) var(--space-20) var(--space-32);
     }
+    /* The modal's surface: the sheet's canvas and radius, the dialog card's lift; its body scrolls inside a sheet container, padded 24/28/40. It rises in and sinks out on opacity and a transform only. */
+    .modal {
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      block-size: 100%;
+      overflow: hidden;
+      border-radius: var(--radius-sheet);
+      background: var(--canvas);
+      box-shadow: var(--card-shadow), var(--toast-shadow);
+      container: sheet frame / inline-size;
+      animation: wl-modal-in var(--dur-base) var(--curve-out);
+    }
+    .modal:focus {
+      outline: none;
+    }
+    .modal.still {
+      animation: none;
+    }
+    .modal.out {
+      opacity: 0;
+      transform: translateY(var(--shift-md));
+      animation: none;
+      transition:
+        opacity var(--dur-fast) var(--curve-in),
+        transform var(--dur-fast) var(--curve-in);
+    }
+    @keyframes wl-modal-in {
+      from {
+        opacity: 0;
+        transform: translateY(var(--shift-md));
+      }
+    }
+    .modal-body {
+      flex: 1;
+      min-block-size: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: var(--space-24) var(--space-28) var(--space-40);
+    }
+    /* Windows contrast themes drop box-shadow: the modal keeps an edge as an outline, as the dialog card does. */
+    @media (forced-colors: active) {
+      .modal {
+        --forced-edge: 1px;
+        outline: var(--forced-edge) solid;
+        outline-offset: calc(-1 * var(--forced-edge));
+      }
+    }
   `,
 })
 export class IssuePreview {
@@ -223,6 +314,8 @@ export class IssuePreview {
   readonly closed = output<boolean>();
   /** The person moved the grip: the pane's width now, for the view's reserve. */
   readonly resized = output<number>();
+  /** The board's modal: the elements, in the view's sheet, whose bottom its top stands 12 px under (the lane heads). */
+  readonly under = input<string | null>(null);
 
   private readonly gesture = inject(PreviewGesture);
   private readonly injector = inject(Injector);
@@ -259,6 +352,18 @@ export class IssuePreview {
   /** Docks again whenever the sheet's box changes (a scroll bar coming or going, the sidebar folding), while the frame is open. */
   private readonly sheetWatch =
     typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.dockSoon());
+  private readonly dialog = inject(Dialog);
+  private readonly modalTemplate = viewChild.required<TemplateRef<unknown>>('modal');
+  /** The board's modal while it is open, and its place in the window. */
+  private modalRef: DialogRef<unknown, unknown> | null = null;
+  private modalPlace: ReturnType<typeof createGlobalPositionStrategy> | null = null;
+  /** The modal's closing: it sinks out, the veil goes, its container waits for its writes. */
+  protected readonly leaving = signal(false);
+  protected readonly modalIds = {
+    label: `wl-modal-${++modals}-label`,
+    hint: `wl-modal-${modals}-hint`,
+  };
+  private readonly closeModalOnDestroy = inject(DestroyRef).onDestroy(() => this.modalRef?.close());
 
   constructor() {
     effect(() => {
@@ -294,12 +399,14 @@ export class IssuePreview {
     // A walk swaps the issue's parts: focus on one of them goes to the frame itself, never to the body; on the head or a row it stays.
     const pane = this.pane()?.nativeElement;
     if (!opening && pane?.querySelector('.body')?.contains(document.activeElement)) pane.focus();
+    if (this.frame() === 'modal') this.openModal(opening);
     this.label.set($localize`Preview of ${key}:key:`);
     this.shownKey.set(key);
   }
 
   /** The frame leaves at once, focus on its origin (whose blur saves an open title); its container stays until every write has its answer. */
   private async leave(): Promise<void> {
+    if (this.frame() === 'modal') return this.leaveModal();
     const key = this.shownKey();
     if (key === null) return;
     this.sheetWatch?.disconnect();
@@ -452,6 +559,7 @@ export class IssuePreview {
 
   /** Into the sheet's right edge, measured: flush with its top and bottom, or the window's where the sheet runs past them. */
   private place(): void {
+    this.placeModal();
     const sheet = this.host.closest('main')?.getBoundingClientRect();
     if (!sheet) return;
     const top = Math.max(0, sheet.top);
@@ -506,5 +614,147 @@ export class IssuePreview {
     if (width === this.width()) return;
     this.width.set(width);
     this.resized.emit(width);
+  }
+
+  /** The board's modal (design, "The modal on the board", call 21): opened as the app's CDK dialog with the preview's template, the box placed by the rule, focus on the dialog element, the veil's click and the frame's keys taken here; a walk only swaps the issue, focus on one of its parts going to the dialog element and the body back to its top. */
+  private openModal(opening: boolean): void {
+    if (!opening && this.modalRef) {
+      const box = this.modalElement();
+      const body = box?.querySelector('.modal-body');
+      if (body?.contains(document.activeElement)) box?.focus();
+      if (body) body.scrollTop = 0;
+      return;
+    }
+    // Reopened while the last one was still closing: that one goes now.
+    this.dropModal();
+    this.leaving.set(false);
+    // The modal takes focus: its name and description say it, not the pane's sentence.
+    this.say = null;
+    const box = this.box();
+    const place = createGlobalPositionStrategy(this.injector)
+      .left(`${box.left}px`)
+      .top(`${box.top}px`);
+    const ref = openDialog(this.dialog, this.modalTemplate(), {
+      role: 'dialog',
+      ariaModal: true,
+      ariaLabelledBy: this.modalIds.label,
+      ariaDescribedBy: this.modalIds.hint,
+      autoFocus: '.modal',
+      restoreFocus: false,
+      hasBackdrop: true,
+      backdropClass: ['wl-veil', 'wl-issue-veil', ...(this.still() ? ['still'] : [])],
+      disableClose: true,
+      closeOnNavigation: false,
+      panelClass: 'wl-issue-modal',
+      positionStrategy: place,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      injector: this.injector,
+    });
+    this.modalRef = ref;
+    this.modalPlace = place;
+    previewDialog.set(ref);
+    ref.closed.subscribe(() => {
+      if (previewDialog() === ref) previewDialog.set(null);
+    });
+    const pane = ref.overlayRef.overlayElement;
+    pane.addEventListener('keydown', (event) => this.modalKeys(event), true);
+    pane.addEventListener('click', (event) => this.links(event), true);
+    // The scrim: a click pressed and released on it with under 5 px of travel closes; a press that travels does nothing (design, "The modal on the board").
+    let down: { x: number; y: number } | null = null;
+    ref.overlayRef.backdropElement?.addEventListener('pointerdown', (event) => {
+      down = { x: event.clientX, y: event.clientY };
+    });
+    ref.backdropClick.subscribe((event) => {
+      const from = down;
+      down = null;
+      if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) < 5) this.close();
+    });
+  }
+
+  /** The modal leaves at once: it sinks out, the veil fades, focus goes back to the origin (or the view's heading), and its container stays, hidden and inert, until every write has its answer; then the dialog goes and `closed` says whether anything changed. */
+  private async leaveModal(): Promise<void> {
+    const ref = this.modalRef;
+    if (this.shownKey() === null || !ref) return;
+    this.leaving.set(true);
+    ref.overlayRef.detachBackdrop();
+    const origin = this.origin();
+    if (origin?.isConnected) origin.focus();
+    else
+      focusHeading(
+        this.host.closest<HTMLElement>('app-page') ?? this.host.parentElement ?? this.host,
+      );
+    const box = this.modalElement();
+    await Promise.all([
+      this.work()?.drain(),
+      new Promise<void>((done) =>
+        afterNextRender(
+          () =>
+            void Promise.all((box?.getAnimations?.() ?? []).map((each) => each.finished)).then(
+              () => done(),
+              () => done(),
+            ),
+          { injector: this.injector },
+        ),
+      ),
+    ]);
+    if (this.key() !== null || this.modalRef !== ref) return;
+    this.dropModal();
+  }
+
+  /** The dialog goes, and `closed` with it. */
+  private dropModal(): void {
+    const ref = this.modalRef;
+    if (!ref) return;
+    this.modalRef = null;
+    this.modalPlace = null;
+    ref.close();
+    this.shownKey.set(null);
+    const dirty = this.dirty;
+    this.dirty = false;
+    this.closed.emit(dirty);
+  }
+
+  private modalElement(): HTMLElement | null {
+    return (
+      this.modalRef?.overlayRef.overlayElement.querySelector<HTMLElement>('section.modal') ?? null
+    );
+  }
+
+  /** The box by the rule, against the sheet and the lane heads as they stand now. */
+  private box() {
+    const sheet = this.host.closest('main')?.getBoundingClientRect() ?? {
+      left: 0,
+      width: document.documentElement.clientWidth,
+    };
+    const under = this.under();
+    const heads = under
+      ? [...(this.host.closest('main') ?? document).querySelectorAll(under)].map(
+          (each) => each.getBoundingClientRect().bottom,
+        )
+      : [];
+    return modalBox(sheet, heads.length ? Math.max(...heads) : null, window.innerHeight);
+  }
+
+  /** Placed again by the rule when the window or the sheet changes, in the next frame, never animated. */
+  private placeModal(): void {
+    const ref = this.modalRef;
+    if (!ref || !this.modalPlace || this.leaving()) return;
+    const box = this.box();
+    this.modalPlace.left(`${box.left}px`).top(`${box.top}px`);
+    ref.updateSize(`${box.width}px`, `${box.height}px`);
+    ref.updatePosition();
+  }
+
+  /** The modal's own keys (design calls 28): Escape when no field of the issue is open, and Enter on the dialog element itself. */
+  private modalKeys(event: KeyboardEvent): void {
+    if (!this.key() || this.leaving()) return;
+    if (event.key === 'Escape' && !this.work()?.fieldOpen() && !fieldTakesEscape(event.target)) {
+      event.preventDefault();
+      this.close();
+    } else if (event.key === 'Enter' && event.target === this.modalElement()) {
+      event.preventDefault();
+      void this.toPage();
+    }
   }
 }

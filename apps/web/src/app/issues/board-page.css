@@ -221,3 +221,28 @@ app-board-done-panel {
     flex-basis: 100%;
   }
 }
+
+/* The board's modal while its chunk is on its way (issue preview design, call 45): the veil and the box by the rule, with Close. */
+.preview-veil {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-sticky) + 1);
+  background: var(--veil);
+}
+.preview-waiting {
+  position: fixed;
+  z-index: calc(var(--z-sticky) + 1);
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: var(--space-10);
+  border-radius: var(--radius-sheet);
+  background: var(--canvas);
+  box-shadow: var(--card-shadow), var(--toast-shadow);
+}
+.preview-waiting button {
+  --button-width: var(--button-height);
+  --button-pad: 0;
+  color: var(--text2);
+}

@@ -623,4 +623,9 @@ describe('BoardCardView', () => {
       expect(words(line.querySelector('app-blocked-chip'))).toBe('Blocked by DPF-41');
     });
   });
+  // Issue preview plan, task 3.2: the card's link is the preview's opener, which the board's gesture takes.
+  it('marks its link as the opener of its issue’s preview', async () => {
+    const { link } = await render();
+    expect(link().dataset['peek']).toBe(BOARD.cards[1]!.key);
+  });
 });

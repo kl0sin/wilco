@@ -29,6 +29,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   issueSchema,
   type BoardCard,
+  type Issue,
   type BoardScope,
   type EpicRef,
   type Place,
@@ -38,6 +39,12 @@ import {
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
+import { opensOnKey } from '../commands/page-keys';
+import { PreviewGesture, narrowWindow } from '../commands/preview-gesture';
+import { inPreviewDialog, modalBox, type ModalBox } from '../commands/preview-ref';
+import { IssuePreview } from './issue-preview';
+import { rowSeed } from './issue-row';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { LinkDirective } from '../ui/atoms/link';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -80,9 +87,13 @@ import {
   undoOf,
   undoStands,
   visualOrder,
+  walkFrom,
+  walkLanes,
+  walkTo,
   windowDays,
   type CardMove,
   type UndoMove,
+  type WalkAt,
 } from './board';
 import { BoardSince } from './board-since';
 import { BoardColumn, laneMotion } from './board-column';
@@ -196,9 +207,12 @@ const UNDO = $localize`Undo`;
     BoardSince,
     FilterPill,
     ChangedMark,
+    Icon,
+    IssuePreview,
   ],
   providers: [
     BoardStore,
+    PreviewGesture,
     {
       provide: LABEL_FILTER,
       useFactory: (): LabelFilter => {
@@ -220,6 +234,8 @@ const UNDO = $localize`Undo`;
     '[style.--board-top.px]': 'top()',
     '(animationstart)': 'sawWait($event)',
     '(keydown)': 'keydown($event)',
+    '(document:keydown)': 'previewKeys($event)',
+    '(window:resize)': 'previewResized()',
   },
   templateUrl: './board-page.html',
   styleUrl: './board-page.css',
@@ -443,6 +459,44 @@ export class BoardPage {
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   private readonly newIssue = viewChild(NewIssueButton);
 
+  private readonly gesture = inject(PreviewGesture);
+  /** The issue the board's modal shows (`?peek`, issue preview design, "The address"); below 900 px a link leads to the page. */
+  protected readonly peek = computed(() => this.params().get('peek'));
+  /** Where focus goes back to on close: the open card's link, the card that took its place in its lane, or that lane's heading (design, "The modal on the board"). */
+  protected readonly origin = signal<HTMLElement | null>(null);
+  /** The card a gesture or a walk just opened: only then does the modal get its seed, never for a reload, a pasted address or a followed link (design call 34). */
+  private readonly seeded = signal<string | null>(null);
+  protected readonly seed = computed(() => {
+    const key = this.peek();
+    const project = this.store.project();
+    const board = this.board();
+    const card =
+      key && key === this.seeded() && board
+        ? [...board.cards, ...board.done].find((each) => each.key === key)
+        : null;
+    return card && project ? rowSeed(card, project) : null;
+  });
+  /** The lanes the modal walks as the board stands now, the done panel last while it is shown (design, "Walking"). */
+  private readonly lanesToWalk = computed(() => {
+    const project = this.store.project();
+    const board = this.board();
+    return project && board ? walkLanes(project, board, !this.doneFolded()) : [];
+  });
+  /** Where the open card stands, or stood once it left the board, so J and K go on from its neighbours. */
+  private readonly walking = signal<{ key: string; at: WalkAt } | null>(null);
+  protected readonly walkable = computed(() => {
+    const key = this.peek();
+    return !!key && this.walking()?.key === key;
+  });
+  /** The elements the modal's top stands under: the lane heads. */
+  protected readonly laneHeads = 'app-board-column h2.head';
+  /** Where the card stood when the modal closed: focus goes to its successor when the read on close takes it away. */
+  private lastWalk: WalkAt | null = null;
+  /** The open card last brought into view in the strip. */
+  private inView: string | null = null;
+  /** The modal's box while its chunk is on its way (design call 45). */
+  protected readonly waitingBox = signal<ModalBox | null>(null);
+
   constructor() {
     // The command menu offers New issue exactly while the page shows its button.
     inject(CommandRegistry).provide(
@@ -498,6 +552,39 @@ export class BoardPage {
     document.addEventListener('visibilitychange', visible);
     destroy.onDestroy(() => document.removeEventListener('visibilitychange', visible));
     this.followTop(destroy);
+    // The preview's modal: below 900 px a `?peek` leads to the issue's page with the board under it; otherwise the open card keeps its place in the walk, is brought into view, and is where focus goes back to.
+    effect(() => {
+      const peek = this.peek();
+      const lanes = this.lanesToWalk();
+      untracked(() => {
+        if (peek && narrowWindow()) {
+          void this.gesture.narrowed(peek);
+          return;
+        }
+        if (!peek) {
+          this.lastWalk = this.walking()?.at ?? this.lastWalk;
+          this.walking.set(null);
+          this.waitingBox.set(null);
+          this.inView = null;
+          return;
+        }
+        const last = this.walking();
+        const at = walkFrom(lanes, peek, last?.key === peek ? last.at : null);
+        this.walking.set(at ? { key: peek, at } : null);
+        if (!this.waitingBox()) this.waitingBox.set(this.modalBoxNow());
+        afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
+      });
+    });
+    destroy.onDestroy(
+      this.gesture.install(
+        this.host,
+        () => this.peek(),
+        (link) => {
+          this.origin.set(link);
+          this.seeded.set(link.dataset['peek'] ?? null);
+        },
+      ),
+    );
     // A read that shows the card changed since the drop (somebody moved or edited it, even away and back) takes the toast's Undo back and says so: the server would refuse it. Focus on the button goes to the card.
     effect(() => {
       this.store.board();
@@ -844,7 +931,8 @@ export class BoardPage {
       status: (id: string) => this.store.project()?.statuses.find((status) => status.id === id),
       accepts: (card: BoardCard, to: Status) =>
         to.id === card.status.id || this.accepts()(card, to),
-      enabled: () => this.canMove() && !this.split() && !this.waiting() && !this.dialogOpen,
+      enabled: () =>
+        this.canMove() && !this.split() && !this.waiting() && !this.dialogOpen && !this.peek(),
       reduced: reducedMotion,
       lifted: (card: BoardCard) => this.lifted(card),
       dropped: (drop: BoardDrop) => this.dropped(drop),
@@ -1196,5 +1284,124 @@ export class BoardPage {
       observer.observe(document.body);
       destroy.onDestroy(() => observer.disconnect());
     }
+  }
+
+  /** The open card's link, its successor in its lane once it has left the board, or that lane's heading: where the modal puts focus back (design, "The modal on the board"); the card is brought into view in the strip as it becomes the open one. */
+  private findOrigin(key: string): void {
+    if (this.gone || this.peek() !== key) return;
+    const link = this.cardLink(key);
+    if (link) {
+      this.origin.set(link);
+      // Once per card it becomes the open one: a card moved by a change in the modal stays where the strip shows it.
+      if (this.inView !== key)
+        link.closest('li')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      this.inView = key;
+      return;
+    }
+    const at = this.walking()?.at;
+    const lane = at ? this.lanesToWalk()[at.lane] : undefined;
+    const next = lane && at ? (lane.keys[at.index] ?? lane.keys.at(-1)) : undefined;
+    this.origin.set(
+      (next ? this.cardLink(next) : null) ?? (lane?.status ? this.laneHeading(lane.status) : null),
+    );
+  }
+
+  private cardLink(key: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"] a[data-peek]`);
+  }
+
+  /** The modal's box by the rule, for its waiting surface. */
+  private modalBoxNow(): ModalBox {
+    const sheet = this.host.closest('main')?.getBoundingClientRect() ?? {
+      left: 0,
+      width: document.documentElement.clientWidth,
+    };
+    const heads = [...this.host.querySelectorAll(this.laneHeads)].map(
+      (each) => each.getBoundingClientRect().bottom,
+    );
+    return modalBox(sheet, heads.length ? Math.max(...heads) : null, window.innerHeight);
+  }
+
+  /** J and K walk the open card's lane, ← → cross the lanes, with focus inside the modal and outside its fields (design, "Walking", call 37); the board's own keys never see these, focus being in the modal. */
+  protected previewKeys(event: KeyboardEvent): void {
+    const peek = this.peek();
+    const target = event.target as Element | null;
+    if (!peek || !target || !inPreviewDialog(target)) return;
+    const open = this.dialog.openDialogs.length;
+    const across = (key: string) =>
+      opensOnKey(event, open, key, target) &&
+      !target.closest(
+        '[role="tablist"], [role="toolbar"], [role="separator"], [role="radiogroup"]',
+      );
+    const step = opensOnKey(event, open, 'j', target)
+      ? 'down'
+      : opensOnKey(event, open, 'k', target)
+        ? 'up'
+        : across('arrowright')
+          ? 'right'
+          : across('arrowleft')
+            ? 'left'
+            : null;
+    if (!step) return;
+    event.preventDefault();
+    this.walkPreview(peek, step);
+  }
+
+  /** The next card of the walk, said at the edges; a walk replaces the address's step (design, "The address"). */
+  private walkPreview(from: string, step: 'down' | 'up' | 'right' | 'left'): void {
+    const lanes = this.lanesToWalk();
+    const last = this.walking();
+    const at = walkFrom(lanes, from, last?.key === from ? last.at : null);
+    if (!at) return;
+    const to = walkTo(lanes, at, step);
+    const next = to ? lanes[to.lane]?.keys[to.index] : undefined;
+    if (!to || !next) {
+      const card = this.stored(from);
+      const status = lanes[at.lane]?.status?.name ?? card?.status.name ?? '';
+      this.say(
+        step === 'down'
+          ? $localize`${from}:key: is the last card in ${status}:status:.`
+          : step === 'up'
+            ? $localize`${from}:key: is the first card in ${status}:status:.`
+            : step === 'right'
+              ? $localize`No lane further right.`
+              : $localize`No lane further left.`,
+      );
+      return;
+    }
+    this.walking.set({ key: next, at: to });
+    this.seeded.set(next);
+    void this.gesture.walk(next);
+  }
+
+  /** A change made in the modal, drawn into its card at once (design call 41): a status change moves it behind the veil. */
+  protected patchCard(issue: Issue): void {
+    this.store.patch(issue);
+  }
+
+  /** The modal closed with every write answered: when anything changed, the board is read again. */
+  protected async closedPreview(changed: boolean): Promise<void> {
+    if (!changed || this.peek()) return;
+    const at = this.lastWalk;
+    await this.store.reload();
+    // A card the read took away (deleted, moved out of the sprint): focus to its successor in its lane, else the lane's heading, never the body.
+    refocusAfterRender(this.injector, this.host, () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected) return now as HTMLElement;
+      const lane = at ? this.lanesToWalk()[at.lane] : undefined;
+      const next = lane && at ? (lane.keys[at.index] ?? lane.keys.at(-1)) : undefined;
+      return (
+        (next ? this.cardLink(next) : null) ?? (lane?.status ? this.laneHeading(lane.status) : null)
+      );
+    });
+  }
+
+  protected closePreview(): void {
+    void this.gesture.close();
+  }
+
+  /** The window narrowed under 900 px with the modal open: it closes by the close rule. */
+  protected previewResized(): void {
+    if (this.peek() && narrowWindow()) void this.gesture.close();
   }
 }

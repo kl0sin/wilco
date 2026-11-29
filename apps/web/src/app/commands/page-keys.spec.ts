@@ -1,4 +1,5 @@
 import { opensOnKey } from './page-keys';
+import { previewDialog } from './preview-ref';
 
 /** A screen with an issue page and a frame over it (issue preview design, call 36): the page's part, the frame's part, a list row outside both. */
 function screen() {
@@ -87,5 +88,56 @@ describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
       opensOnKey(key(find('.open'), 'e'), 0, 'e', find('.frame-part')),
       opensOnKey(key(find('.pane'), 'e'), 0, 'e', find('.page-part')),
     ]).toEqual([true, true, false]);
+  });
+
+  // Issue preview plan, task 3.1: inside the board's modal E, L and A answer for its parts; any other dialog, a menu over it, and C (which names no holder) still refuse.
+  describe('inside the board’s modal', () => {
+    afterEach(() => previewDialog.set(null));
+
+    function modal() {
+      document.body.innerHTML = `
+        <main><button class="board">Board</button></main>
+        <div class="cdk-overlay-container">
+          <div class="cdk-overlay-pane modal-pane">
+            <div role="dialog" aria-modal="true">
+              <section class="modal" data-key-holder tabindex="-1">
+                <button class="open">Open</button>
+                <div data-key-holder><section class="part"><button class="edit">Edit</button></section></div>
+              </section>
+            </div>
+          </div>
+          <div class="cdk-overlay-pane menu-pane"><div role="menu"><button class="item">Item</button></div></div>
+        </div>`;
+      const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+      previewDialog.set({ overlayRef: { overlayElement: find('.modal-pane') } } as never);
+      return find;
+    }
+
+    it('answers E, L and A for its parts with focus on the dialog element, its head or its parts', () => {
+      const find = modal();
+      expect(
+        ['e', 'l', 'a'].flatMap((letter) => [
+          opensOnKey(key(find('.modal'), letter), 1, letter, find('.part')),
+          opensOnKey(key(find('.open'), letter), 1, letter, find('.part')),
+          opensOnKey(key(find('.edit'), letter), 1, letter, find('.part')),
+        ]),
+      ).toEqual(Array(9).fill(true));
+    });
+
+    it('refuses with another dialog over it, in a menu over it, for a part outside it, and for C', () => {
+      const find = modal();
+      expect([
+        opensOnKey(key(find('.modal'), 'e'), 2, 'e', find('.part')),
+        opensOnKey(key(find('.item'), 'e'), 1, 'e', find('.part')),
+        opensOnKey(key(find('.modal'), 'e'), 1, 'e', find('.board')),
+        opensOnKey(key(find('.modal'), 'c'), 1),
+      ]).toEqual([false, false, false, false]);
+    });
+
+    it('refuses every key once the modal has closed', () => {
+      const find = modal();
+      previewDialog.set(null);
+      expect(opensOnKey(key(find('.modal'), 'e'), 0, 'e', find('.part'))).toBe(false);
+    });
   });
 });

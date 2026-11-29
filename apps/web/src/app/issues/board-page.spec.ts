@@ -1,5 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -10,12 +10,15 @@ import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
+import { previewDialog } from '../commands/preview-ref';
 import { BoardPage } from './board-page';
+import { walkLanes } from './board';
 import type { BoardDrop } from './board-drag';
 import {
   BOARD,
   boardCard,
   FLEET,
+  fleetIssue,
   NEW_ISSUE_VERB,
   offeredNewIssue,
   PEOPLE,
@@ -2442,5 +2445,132 @@ describe('BoardPage, on the Ideas board', () => {
     fixture.componentRef.setInput('key', 'IDEA');
     await fixture.whenStable();
     expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
+  });
+});
+
+// Issue preview plan, task 3.2: the board's openers, the modal's walk down and across the lanes, its patches.
+describe('BoardPage, the issue preview’s modal', () => {
+  beforeEach(() => {
+    media();
+    // The frame's own chunk is IssuePreview's spec's: here the board's half alone.
+    TestBed.configureTestingModule({ deferBlockBehavior: DeferBlockBehavior.Manual });
+  });
+  afterEach(() => {
+    previewDialog.set(null);
+    document.querySelector('.fake-modal')?.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const peekOf = (router: Router) =>
+    new URL(router.url, 'http://wilco.test').searchParams.get('peek');
+  const click = (target: Element, init: MouseEventInit = {}) =>
+    target.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1, ...init }),
+    );
+  /** A stand-in for the open modal: an overlay pane the preview's ref names, with a dialog element and a tab list in it. */
+  function modal(): { box: HTMLElement; tabs: HTMLElement } {
+    const pane = document.createElement('div');
+    pane.className = 'fake-modal';
+    pane.innerHTML = `<section class="modal" tabindex="-1" data-key-holder><div role="tablist"><button role="tab">Comments</button></div></section>`;
+    document.body.append(pane);
+    previewDialog.set({ overlayRef: { overlayElement: pane } } as never);
+    return { box: pane.querySelector('section')!, tabs: pane.querySelector('[role="tab"]')! };
+  }
+  const press = (target: Element, key: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const lanes = walkLanes(FLEET, BOARD, true).filter((lane) => lane.keys.length);
+
+  it('previews a card and a done row on a plain click or Alt-click, and leaves Enter and a modified click to the link', async () => {
+    const { el, router, fixture } = await render();
+    click(el.querySelector('li[data-key="FLT-501"] a.title')!);
+    await fixture.whenStable();
+    const card = peekOf(router);
+    await router.navigateByUrl('/');
+    click(el.querySelector('app-board-done-panel li[data-key="FLT-503"] a')!, { altKey: true });
+    await fixture.whenStable();
+    const row = peekOf(router);
+    await router.navigateByUrl('/');
+    const modified = !click(el.querySelector('li[data-key="FLT-501"] a.title')!, { metaKey: true });
+    click(el.querySelector('li[data-key="FLT-501"] a.title')!, { detail: 0 });
+    await fixture.whenStable();
+    expect([card, row, modified, router.url]).toEqual([
+      'FLT-501',
+      'FLT-503',
+      false,
+      '/issues/FLT-501',
+    ]);
+  });
+
+  it('walks the card’s lane with J and K and crosses the lanes with → and ←, with focus inside the modal', async () => {
+    const first = lanes[0]!;
+    const { router, fixture } = await render({}, { url: `/?peek=${first.keys[0]}` });
+    const { box } = modal();
+    press(box, 'j');
+    await fixture.whenStable();
+    const down = peekOf(router);
+    press(box, 'ArrowRight');
+    await fixture.whenStable();
+    const right = peekOf(router);
+    press(box, 'k');
+    await fixture.whenStable();
+    expect([down, right, peekOf(router)]).toEqual([
+      first.keys[1],
+      lanes[1]!.keys[Math.min(1, lanes[1]!.keys.length - 1)],
+      lanes[1]!.keys[0],
+    ]);
+  });
+
+  it('says the edges, and leaves the arrows to a tab list, and every key outside the modal, alone', async () => {
+    const first = lanes[0]!;
+    const { router, fixture } = await render({}, { url: `/?peek=${first.keys[0]}` });
+    const { box, tabs } = modal();
+    press(box, 'k');
+    await vi.waitFor(() =>
+      expect(announced()).toBe(`${first.keys[0]} is the first card in ${first.status?.name}.`),
+    );
+    press(box, 'ArrowLeft');
+    await vi.waitFor(() => expect(announced()).toBe('No lane further left.'));
+    press(tabs, 'ArrowRight');
+    press(document.body, 'j');
+    await fixture.whenStable();
+    expect(peekOf(router)).toBe(first.keys[0]);
+  });
+
+  it('starts no drag while the modal is open', async () => {
+    const { fixture } = await render({}, { url: '/?peek=FLT-501' });
+    const page = fixture.componentInstance as unknown as {
+      dragHooks: () => { enabled: () => boolean };
+    };
+    expect(page.dragHooks().enabled()).toBe(false);
+  });
+
+  it('moves a card whose status the modal changed into its new lane behind the veil', async () => {
+    const { el, fixture } = await render({}, { url: '/?peek=FLT-501' });
+    const card = BOARD.cards.find((each) => each.key === 'FLT-501')!;
+    (fixture.componentInstance as unknown as { patchCard: (issue: unknown) => void }).patchCard(
+      fleetIssue({
+        id: card.id,
+        key: card.key,
+        title: card.title,
+        status: status('Code review'),
+        sprint: { number: 14, name: 'Sprint 14' },
+      }),
+    );
+    await fixture.whenStable();
+    expect(
+      words(
+        el
+          .querySelector('li[data-key="FLT-501"]')
+          ?.closest('app-board-column')
+          ?.querySelector('h2'),
+      ),
+    ).toBe('Code review');
+  });
+
+  it('below 900 px, sends a ?peek to the issue’s page with the board under it', async () => {
+    media({ split: true });
+    const { router, fixture } = await render({}, { url: '/?peek=FLT-501' });
+    await fixture.whenStable();
+    expect(router.url).toBe('/issues/FLT-501');
   });
 });
