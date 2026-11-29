@@ -37,7 +37,12 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await expect(page.getByText('No issues yet. Create the first one with New issue.')).toBeVisible();
   await checkAccessibility(page, 'the issue list');
   await createIssue(page, 'Sign-in loop with single sign-on');
+  // A click on the row previews the issue in the pane beside the list; "Open" in its head goes to the page.
   await page.getByRole('link', { name: new RegExp(`${KEY}-1`) }).click();
+  const pane = page.getByRole('region', { name: `Preview of ${KEY}-1` });
+  await expect(pane).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}\\?peek=${KEY}-1$`));
+  await pane.getByRole('button', { name: `Open ${KEY}-1` }).click();
 
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

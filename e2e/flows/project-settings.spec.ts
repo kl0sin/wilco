@@ -45,7 +45,9 @@ async function section(page: Page, name: string): Promise<void> {
 async function addIssue(page: Page, key: string, title: string): Promise<void> {
   await page.goto(`/projects/${key}`);
   await createIssue(page, title);
-  await page.getByRole('link', { name: new RegExp(`${key}-1 `) }).click();
+  // Enter on the row's link goes to the issue's page (a plain click only previews it beside the list).
+  await page.getByRole('link', { name: new RegExp(`${key}-1 `) }).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 }
 

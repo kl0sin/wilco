@@ -124,7 +124,10 @@ test('a field from its definition to the issue page: required for Bug, refused w
     // A Bug: Customer and Due in its rail.
     await page.goto(`/projects/${KEY}`);
     await createIssue(page, 'Crane permit missing for berth 4');
-    await page.getByRole('link', { name: new RegExp(`${KEY}-1 `) }).click();
+    // Enter on the row's link goes to the issue's page (a plain click only previews it beside the list).
+    await page.getByRole('link', { name: new RegExp(`${KEY}-1 `) }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));
     const issue = `/api/v1/issues/${KEY}-1`;
     await expect(page.getByRole('button', { name: new RegExp(`^${DUE}:`) })).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`^${CUSTOMER}:`) })).toHaveCount(0);

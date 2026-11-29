@@ -15,7 +15,13 @@ async function signIn(page: Page, email = 'anna@example.com', name = 'Anna K.'):
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Name', { exact: true }).fill(name);
+  // The server's answer first, then the page: on a busy machine the first sign-in of a run has taken more than the five seconds an expect waits.
+  const signedIn = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith('/api/auth/dev/sign-in'),
+  );
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  expect((await signedIn).ok()).toBe(true);
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
@@ -27,8 +33,9 @@ async function post(page: Page, path: string, data: object): Promise<Record<stri
   return answer.json() as Promise<Record<string, unknown>>;
 }
 
+// maxRetries: the app closes a socket idle for 5 s (Node's keep-alive), and a request sent on it at about 6 s idle meets a reset (ECONNRESET, measured on the e2e stack: 2 or 3 in 5 at 6 s, none at 5.5 or 7). Playwright sends again on a new socket only for that error; GETs alone, which are safe to send twice.
 async function get<T>(page: Page, path: string): Promise<T> {
-  const answer = await page.request.get(`/api/v1${path}`);
+  const answer = await page.request.get(`/api/v1${path}`, { maxRetries: 1 });
   expect(answer.ok(), `${path} answered ${answer.status()}`).toBe(true);
   return answer.json() as Promise<T>;
 }

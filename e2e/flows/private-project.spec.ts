@@ -63,7 +63,9 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     // C opens nothing for a reader.
     await piotr.keyboard.press('c');
     await expect(piotr.getByRole('dialog')).toHaveCount(0);
-    await piotr.getByRole('link', { name: new RegExp(`${KEY}-1 Contract renewal`) }).click();
+    // Enter on the row's link goes to the issue's page (a plain click only previews it beside the list).
+    await piotr.getByRole('link', { name: new RegExp(`${KEY}-1 Contract renewal`) }).focus();
+    await piotr.keyboard.press('Enter');
     await expect(piotr.getByRole('heading', { level: 1 })).toHaveText(
       'Contract renewal for the depot lease',
     );

@@ -429,8 +429,18 @@ for (const width of [1440, 390] as const)
         const find = page.getByRole('combobox', { name: 'Find an epic or issue to attach' });
         const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
         await find.fill('works offline in tunnels');
-        await searched;
-        await expect(page.getByRole('option', { name: new RegExp(OFFLINE_EPIC) })).toBeVisible();
+        // The seeded epic by its key: other flows make epics of this title in projects of their own (backlog-filters, preview-list, epics-*, issue-delete), which the search lists too while they are not archived (a run of theirs that failed before its archive leaves one). The arrows bring the seeded one under Enter.
+        const found = (await (await searched).json()) as {
+          items: { key: string; title: string; project: { key: string } }[];
+        };
+        const seeded = found.items.find(
+          (item) => item.project.key === 'DSP' && item.title === OFFLINE_EPIC,
+        )!;
+        const option = page.getByRole('option', { name: new RegExp(`^${seeded.key} `) });
+        await expect(option).toContainText(OFFLINE_EPIC);
+        const place = Number(await option.getAttribute('data-option'));
+        for (let step = 0; step < place; step++) await find.press('ArrowDown');
+        await expect(option).toHaveAttribute('aria-selected', 'true');
         const refused = answerTo(page, 'POST', new RegExp(`/issues/${other.key}/links$`));
         await find.press('Enter');
         expect((await refused).status()).toBe(409);
