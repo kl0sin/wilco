@@ -9,6 +9,7 @@ import {
 } from '../commands/command-registry';
 import { RECENT_SHOWN, type RecentIssue } from '../commands/recent-issues';
 import { mayWork } from '../session/project-role';
+import type { ClickChoiceValue } from '../session/click-choice';
 import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
 import type { CommandRowView } from '../ui/molecules/command-panel';
@@ -22,6 +23,8 @@ export type RowRun =
   | { kind: 'navigate'; url: string }
   | { kind: 'close' }
   | { kind: 'theme'; to: ThemeChoice }
+  /** A click on an issue (issue preview design, "The click setting"). */
+  | { kind: 'click'; to: ClickChoiceValue }
   /** `title`: New issue “…” on a miss passes the typed words. */
   | { kind: 'verb'; verb: CommandVerb; title?: string }
   /** The menu's own New issue: the Issues page of the project opens the dialog. */
@@ -49,6 +52,8 @@ export interface RootSources {
   page: PageCommands | null;
   can: { defineFields: boolean; createProject: boolean };
   theme: { resolved: 'light' | 'dark'; choice: ThemeChoice };
+  /** The person's "A click on an issue" (`ClickChoice`). */
+  click: ClickChoiceValue;
   /** `readRecentIssues(person)`: newest first. */
   recentIssues: readonly RecentIssue[];
 }
@@ -415,6 +420,19 @@ export function rootRows(sources: RootSources): RootRow[] {
       { typedOnly: true, phrases: [label, ...localList($localize`auto theme, system theme`)] },
     );
   }
+  // A click on an issue (issue preview design, "The click setting"): the one value not in force, found by typing only.
+  const toPage = sources.click === 'preview';
+  const clickLabel = toPage
+    ? $localize`A click on an issue opens its page`
+    : $localize`A click on an issue shows a preview`;
+  add(
+    'click-setting',
+    'general',
+    'general',
+    { kind: 'action', start: { kind: 'icon', name: 'more' }, label: clickLabel },
+    { kind: 'click', to: toPage ? 'page' : 'preview' },
+    { typedOnly: true, synonyms: localList($localize`click, preview, page, open`) },
+  );
   // Sign out drops unsaved drafts, so it is typed only and asks first, in a step of its own.
   const signOut = $localize`Sign out`;
   add(

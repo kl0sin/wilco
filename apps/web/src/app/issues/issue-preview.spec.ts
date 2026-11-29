@@ -15,6 +15,9 @@ import { IssuePreview } from './issue-preview';
 import { IssueStore } from './issue.store';
 import { IssueWork } from './issue-work';
 import { FLEET, fleetIssue } from './testing';
+import type { IssueSeed } from '../commands/issue-seed';
+import { ClickChoice } from '../session/click-choice';
+import { ToastService } from '../toasts/toast.service';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const ONE = fleetIssue({ key: 'FLT-450', title: 'Token expiry on a cold start' });
@@ -38,8 +41,10 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
       [key]="key()"
       [frame]="'pane'"
       [walk]="true"
+      [seed]="seed()"
       [origin]="origin"
       (changed)="changed.push($event.title)"
+      (resized)="widths.push($event)"
       (closed)="closed.push($event)"
     />
   </main>`,
@@ -49,6 +54,8 @@ class View {
   origin: HTMLElement | null = null;
   readonly changed: string[] = [];
   readonly closed: boolean[] = [];
+  readonly widths: number[] = [];
+  readonly seed = signal<IssueSeed | null>(null);
 }
 
 async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
@@ -197,7 +204,7 @@ describe('IssuePreview, the pane (issue preview plan, task 2a.3)', () => {
       (button) => button.getAttribute('aria-label') ?? button.textContent?.trim(),
     );
     expect([names, pane().querySelector('app-page-state h2')?.textContent?.trim()]).toEqual([
-      ['Close the preview'],
+      ['More for the preview', 'Close the preview'],
       'Issue not found',
     ]);
   });
@@ -239,5 +246,108 @@ describe('IssuePreview, the pane (issue preview plan, task 2a.3)', () => {
         ['FLT-12', undefined],
       ],
     ]);
+  });
+});
+
+describe('IssuePreview, the seed, the setting and the grip (issue preview plan, tasks 2b.1 to 2b.3)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('with a seed, draws the header at once, held, over the body’s skeleton, until the issue lands', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, pane, tick, server } = await render();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/issues/FLT-451')) await gate;
+      return server.fetch(input, init);
+    });
+    const row = TWO;
+    fixture.componentInstance.seed.set({
+      key: row.key,
+      title: row.title,
+      status: row.status,
+      type: row.type,
+      assignee: row.assignee,
+      parent: row.parent,
+      epicColor: row.epicColor,
+      project: FLEET,
+    });
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(0);
+    const seeded = [
+      pane().querySelector('h2.title')?.textContent?.trim(),
+      pane().querySelector('[id$="status-button"]')?.getAttribute('aria-disabled'),
+      !!pane().querySelector('app-issue-skeleton.body-only'),
+    ];
+    release();
+    await tick(0);
+    expect([...seeded, pane().querySelector('app-issue-skeleton')]).toEqual([
+      TWO.title,
+      'true',
+      true,
+      null,
+    ]);
+  });
+
+  it('keeps a click setting chosen in the head’s menu for the person, says it with Undo, and stays open', async () => {
+    const { fixture, gesture, tick } = await render();
+    const head = fixture.debugElement.query(By.css('app-preview-head'));
+    head.componentInstance.chosen.emit('page');
+    await tick(0);
+    expect([
+      TestBed.inject(ClickChoice).value(),
+      TestBed.inject(ToastService).message(),
+      gesture.close,
+    ]).toEqual([
+      'page',
+      'A click on an issue now opens its page. Space or Alt-click still shows the preview.',
+      expect.objectContaining({ mock: expect.objectContaining({ calls: [] }) }),
+    ]);
+  });
+
+  it('draws the grip as a separator named for the width, moved by ← → 16, Home and End within its limits, remembered for the person', async () => {
+    // A sheet of 1169 beside the sidebar, as at a 1440 window (jsdom lays nothing out).
+    const box = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return this.tagName === 'MAIN'
+        ? DOMRect.fromRect({ x: 271, y: 0, width: 1169, height: 900 })
+        : box.call(this);
+    });
+    const { fixture, pane, tick } = await render();
+    const grip = pane().querySelector<HTMLElement>('.grip')!;
+    const press = async (key: string) => {
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await tick(0);
+    };
+    const now = () => [grip.getAttribute('aria-valuenow'), pane().style.inlineSize];
+    const at = [
+      grip.getAttribute('role'),
+      grip.getAttribute('aria-orientation'),
+      grip.getAttribute('aria-label'),
+      grip.getAttribute('aria-valuemin'),
+      grip.tabIndex,
+      ...now(),
+    ];
+    await press('ArrowLeft');
+    const wider = now();
+    await press('ArrowRight');
+    await press('ArrowRight');
+    const narrower = now();
+    await press('End');
+    const widest = grip.getAttribute('aria-valuenow');
+    await press('Home');
+    expect([at, wider, narrower, widest, now(), fixture.componentInstance.widths]).toEqual([
+      ['separator', 'vertical', 'Width of the preview', '400', 0, '420', '420px'],
+      ['436', '436px'],
+      ['404', '404px'],
+      grip.getAttribute('aria-valuemax'),
+      ['400', '400px'],
+      [436, 420, 404, Number(widest), 400],
+    ]);
+    expect(localStorage.getItem(`wilco.preview-width:${ANNA.user.id}`)).toBe('400');
   });
 });

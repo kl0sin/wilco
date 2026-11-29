@@ -2,13 +2,21 @@ import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
 import { IssueSkeleton } from './issue-skeleton';
 
-async function render() {
+async function render(part: 'all' | 'body' = 'all') {
   const fixture = TestBed.createComponent(IssueSkeleton);
+  fixture.componentRef.setInput('part', part);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
 
 describe('IssueSkeleton', () => {
+  it('draws only what stands under the header with part body, its cards waiting out the busy delay themselves (issue preview plan, task 2b.1)', async () => {
+    const el = await render('body');
+    expect([
+      [...el.children].map((part) => part.classList[0]),
+      el.classList.contains('body-only'),
+    ]).toEqual([['rail', 'body'], true]);
+  });
   it('draws the header, the eight rail rows, the description and two activity rows on the page’s areas, with no text', async () => {
     const el = await render();
     expect([

@@ -1,5 +1,6 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { ActivityItem, ActivityShow, Comment } from '@wilco/contracts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
@@ -528,5 +529,95 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     entry(id).edit.emit(id);
     entry(id).remove.emit(id);
     expect([entry(id).deleting(), asked]).toEqual([true, [`edit ${id}`, `remove ${id}`]]);
+  });
+});
+
+describe('ActivitySection in a frame: the newest three (issue preview plan, task 2b.4)', () => {
+  const five = [1, 2, 3, 4, 5].map((n) => comment(n, `2026-11-2${9 - n}T09:00:00.000Z`));
+
+  async function three(entries: ActivityItem[], hasMore = false, editing: string | null = null) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        PLAIN_DESCRIPTION,
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivitySection);
+    fixture.componentRef.setInput('items', entries);
+    fixture.componentRef.setInput('show', 'everything');
+    fixture.componentRef.setInput('statuses', FLEET.statuses);
+    fixture.componentRef.setInput('hasMore', hasMore);
+    fixture.componentRef.setInput('limit', 3);
+    fixture.componentRef.setInput('foot', { key: 'DSP-14' });
+    if (editing)
+      fixture.componentRef.setInput('writing', {
+        me: created.actor!.id,
+        mayWork: true,
+        admin: false,
+        editing,
+        editText: 'x',
+        editBusy: false,
+        editStatus: null,
+        editReadOnly: false,
+        editRestored: false,
+        deleting: null,
+      } satisfies CommentWriting);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const foot = () => el.querySelector<HTMLAnchorElement>('.to-page a');
+    return { el, foot, rows: () => el.querySelectorAll('ol.wl-entries > li').length };
+  }
+
+  it('draws the newest three and, with more in the stream, the sentence that leads to the page in place of Show earlier, with no number', async () => {
+    const { el, foot, rows } = await three(five);
+    expect([
+      rows(),
+      foot()?.textContent?.trim(),
+      foot()?.getAttribute('href'),
+      foot()?.hasAttribute('data-to-page'),
+      el.querySelector('app-entries-foot'),
+      /\d/.test(foot()?.textContent?.replace('DSP-14', '') ?? ''),
+    ]).toEqual([3, "Earlier entries are on DSP-14's page.", '/issues/DSP-14', true, null, false]);
+  });
+
+  it('leads to the page when the server has more, though three or fewer are read; no sentence when all are in sight', async () => {
+    expect((await three(five.slice(0, 2), true)).foot() !== null).toBe(true);
+    const all = await three(five.slice(0, 3));
+    expect([all.rows(), all.foot()]).toEqual([3, null]);
+  });
+
+  it('counts a run of order moves as the one row it folds into', async () => {
+    const move = (n: number): ActivityItem => ({
+      ...created,
+      requestId: `019aa0c0-0000-7000-8000-00000000070${n}`,
+      occurredAt: `2026-11-27T08:0${n}:00.000Z`,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'rank',
+          oldId: null,
+          newId: null,
+          oldDisplay: null,
+          newDisplay: 'after DSP-2',
+        },
+      ],
+    });
+    const { rows } = await three([
+      five[0]!,
+      move(3),
+      move(2),
+      move(1),
+      five[1]!,
+      five[2]!,
+      five[3]!,
+    ]);
+    expect(rows()).toBe(3);
+  });
+
+  it('keeps an edit left open further down in sight, so its field is never hidden', async () => {
+    const { rows } = await three(five, false, five[4]!.type === 'comment' ? five[4]!.id : null);
+    expect(rows()).toBe(5);
   });
 });

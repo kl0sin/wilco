@@ -29,6 +29,7 @@ function sources(url: string, more: Partial<RootSources> = {}): RootSources {
     page: null,
     can: { defineFields: false, createProject: true },
     theme: { resolved: 'light', choice: 'light' },
+    click: 'preview',
     recentIssues: [],
     ...more,
   };
@@ -454,6 +455,29 @@ describe('rootRows', () => {
     expect(
       rank('system theme', light).flatMap((group) => group.rows.map(({ row }) => row.id)),
     ).toEqual([auto?.id]);
+  });
+});
+
+describe('rootRows, the click setting (issue preview plan, task 2b.2)', () => {
+  const ids = (query: string, rows: RootRow[]) =>
+    rank(query, rows).flatMap((group) => group.rows.map(({ row }) => row.id));
+
+  it('offers the one value not in force, by typing only, found by its words and synonyms', () => {
+    const preview = rootRows(sources('/projects/DSP'));
+    const row = find(preview, 'A click on an issue opens its page');
+    expect([
+      row?.typedOnly,
+      row?.run,
+      find(preview, 'A click on an issue shows a preview'),
+      ids('', preview).includes('click-setting'),
+      ids('click', preview)[0],
+      ids('preview', preview).includes('click-setting'),
+    ]).toEqual([true, { kind: 'click', to: 'page' }, undefined, false, 'click-setting', true]);
+    const page = rootRows(sources('/projects/DSP', { click: 'page' }));
+    expect([
+      find(page, 'A click on an issue shows a preview')?.run,
+      find(page, 'A click on an issue opens its page'),
+    ]).toEqual([{ kind: 'click', to: 'preview' }, undefined]);
   });
 });
 

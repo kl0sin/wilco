@@ -15,8 +15,17 @@ import {
 import { Router } from '@angular/router';
 import type { Issue } from '@wilco/contracts';
 import { DeletedIssues } from '../api/deleted-issues';
-import type { PreviewFrame } from '../commands/issue-seed';
-import { PreviewGesture, SHEET_FOR_RESERVE } from '../commands/preview-gesture';
+import type { IssueSeed, PreviewFrame } from '../commands/issue-seed';
+import {
+  PANE_WIDTH,
+  PreviewGesture,
+  SHEET_FOR_RESERVE,
+  fitWidth,
+  storeWidth,
+  storedWidth,
+} from '../commands/preview-gesture';
+import { ClickChoice } from '../session/click-choice';
+import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
 import { IssueWork } from './issue-work';
@@ -50,7 +59,7 @@ const TABBABLE =
       [attr.aria-label]="label()"
       [class.out]="!key()"
       [class.still]="still()"
-      [class.narrow]="narrow()"
+      [style.inline-size.px]="width()"
       [attr.inert]="key() ? null : ''"
       [style.--pane-top.px]="dock().top"
       [style.--pane-bottom.px]="dock().bottom"
@@ -63,33 +72,54 @@ const TABBABLE =
           [key]="shown"
           [walk]="walk()"
           [open]="!work()?.missing()"
+          [click]="choice.value()"
           (toPage)="toPage()"
+          (chosen)="choice.change($event)"
           (dismissed)="close()"
         />
         <div class="body">
           <app-issue-work
             [key]="shown"
             [holder]="'pane'"
+            [seed]="seed()"
             (shown)="said($event)"
             (changed)="change($event)"
             (gone)="removed($event)"
           />
         </div>
       }
+      @if (!narrow()) {
+        <!-- The pane's width (design, "The pane"): last in the frame's order, as the prototype's; its handle shows on hover and keyboard focus. -->
+        <div
+          class="grip"
+          role="separator"
+          tabindex="0"
+          [attr.aria-orientation]="'vertical'"
+          aria-label="Width of the preview"
+          i18n-aria-label
+          [attr.aria-valuemin]="limits.min"
+          [attr.aria-valuemax]="most()"
+          [attr.aria-valuenow]="width()"
+          [class.drag]="dragging()"
+          (pointerdown)="grab($event)"
+          (pointermove)="drag($event)"
+          (pointerup)="drop()"
+          (pointercancel)="drop()"
+          (keydown)="step($event)"
+        ></div>
+      }
     </section>
   `,
   styles: `
     :host {
-      --preview-width: calc(var(--side-panel) + var(--space-40));
-      --preview-width-narrow: calc(var(--side-panel) + var(--space-20));
       --preview-edge: inset 1px 0 0 var(--hairline);
+      --grip-head: calc(var(--control-xxl) + var(--space-8));
     }
     .pane {
       position: fixed;
       z-index: var(--z-sticky);
       inset-block: var(--pane-top, 0) var(--pane-bottom, 0);
       inset-inline-end: var(--pane-right, 0);
-      inline-size: var(--preview-width);
       display: flex;
       flex-direction: column;
       box-sizing: border-box;
@@ -102,9 +132,6 @@ const TABBABLE =
     }
     .pane:focus {
       outline: none;
-    }
-    .pane.narrow {
-      inline-size: var(--preview-width-narrow);
     }
     .pane.still {
       animation: none;
@@ -119,6 +146,38 @@ const TABBABLE =
         opacity var(--dur-fast) var(--curve-in),
         transform var(--dur-fast) var(--curve-in),
         visibility var(--dur-fast) step-end;
+    }
+    /* The grip (the prototype's .grip): 10 wide on the left edge under the head, its 4 × 36 handle shown on hover, keyboard focus and while dragged; the width changes at once, never animated. */
+    .grip {
+      position: absolute;
+      inset-block: var(--grip-head) var(--space-14);
+      inset-inline-start: 0;
+      inline-size: var(--space-10);
+      cursor: col-resize;
+      touch-action: none;
+    }
+    .grip::after {
+      content: '';
+      position: absolute;
+      inset-block-start: calc(50% - var(--space-18));
+      inset-inline-start: calc((var(--space-10) - var(--space-4)) / 2);
+      inline-size: var(--space-4);
+      block-size: var(--space-36);
+      border-radius: var(--space-2);
+      background: var(--hairline2);
+      opacity: 0;
+      transition: opacity var(--dur-fast);
+    }
+    .pane:hover .grip::after,
+    .grip.drag::after,
+    .grip:focus-visible::after {
+      opacity: 1;
+    }
+    .grip:focus-visible {
+      outline: none;
+    }
+    .grip:focus-visible::after {
+      background: var(--text);
     }
     @keyframes wl-pane-in {
       from {
@@ -142,6 +201,8 @@ export class IssuePreview {
   readonly key = input<string | null>(null);
   /** Only the pane is drawn in this delivery. */
   readonly frame = input<PreviewFrame>('pane');
+  /** What the opener's row knows of the issue: its header is drawn at once, held, while the issue is read (design call 34). None for a reload, a pasted address or a followed link. */
+  readonly seed = input<IssueSeed | null>(null);
   /** The view walks its issues while the frame is open (the head's J K hint). */
   readonly walk = input(false);
   /** Where focus goes back to: the row that opened the frame, or the one a walk moved to. */
@@ -149,6 +210,8 @@ export class IssuePreview {
   readonly changed = output<Issue>();
   /** The frame has closed and every write on its issue has its answer; true when anything changed meanwhile. */
   readonly closed = output<boolean>();
+  /** The person moved the grip: the pane's width now, for the view's reserve. */
+  readonly resized = output<number>();
 
   private readonly gesture = inject(PreviewGesture);
   private readonly injector = inject(Injector);
@@ -163,6 +226,16 @@ export class IssuePreview {
   /** Opened by a reload or a pasted address: no opening motion. */
   protected readonly still = signal(false);
   protected readonly narrow = signal(false);
+  protected readonly choice = inject(ClickChoice);
+  private readonly session = inject(SessionStore);
+  protected readonly limits = PANE_WIDTH;
+  /** The width the person asked for (kept in this browser), and the width it takes on this sheet. */
+  private wanted: number = PANE_WIDTH.start;
+  protected readonly width = signal<number>(PANE_WIDTH.start);
+  /** The widest this sheet allows (760, or the sheet less 300). */
+  protected readonly most = signal<number>(PANE_WIDTH.max);
+  protected readonly dragging = signal(false);
+  private sheetWidth = 0;
   protected readonly dock = signal({ top: 0, bottom: 0, right: 0 });
   protected readonly label = signal('');
   /** Something changed during this visit: the view reads again on close. */
@@ -194,6 +267,7 @@ export class IssuePreview {
     const opening = this.shownKey() === null || !!this.pane()?.nativeElement.hasAttribute('inert');
     if (opening) {
       this.still.set(!this.gesture.takeGestured());
+      this.wanted = storedWidth(this.session.person()?.id);
       // Measured now, from the frame's own place in the sheet, before the render that shows it: its first frame already stands docked.
       this.place();
       const sheet = this.host.closest('main');
@@ -347,5 +421,52 @@ export class IssuePreview {
     const right = Math.max(0, document.documentElement.clientWidth - sheet.right);
     this.dock.set({ top, bottom, right });
     this.narrow.set(sheet.width < SHEET_FOR_RESERVE);
+    this.sheetWidth = sheet.width;
+    this.most.set(fitWidth(PANE_WIDTH.max, sheet.width));
+    this.width.set(fitWidth(this.wanted, sheet.width));
+  }
+
+  protected grab(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    this.dragging.set(true);
+  }
+
+  protected drag(event: PointerEvent): void {
+    const pane = this.pane()?.nativeElement;
+    if (this.dragging() && pane) this.resize(pane.getBoundingClientRect().right - event.clientX);
+  }
+
+  protected drop(): void {
+    if (!this.dragging()) return;
+    this.dragging.set(false);
+    storeWidth(this.session.person()?.id, this.width());
+  }
+
+  /** ← and → move the edge by 16 (← widens: the edge goes left), Home to the narrowest, End to the widest. */
+  protected step(event: KeyboardEvent): void {
+    const to =
+      event.key === 'ArrowLeft'
+        ? this.width() + PANE_WIDTH.step
+        : event.key === 'ArrowRight'
+          ? this.width() - PANE_WIDTH.step
+          : event.key === 'Home'
+            ? PANE_WIDTH.min
+            : event.key === 'End'
+              ? PANE_WIDTH.max
+              : null;
+    if (to === null) return;
+    event.preventDefault();
+    this.resize(to);
+    storeWidth(this.session.person()?.id, this.width());
+  }
+
+  private resize(wanted: number): void {
+    const width = fitWidth(wanted, this.sheetWidth);
+    this.wanted = width;
+    if (width === this.width()) return;
+    this.width.set(width);
+    this.resized.emit(width);
   }
 }

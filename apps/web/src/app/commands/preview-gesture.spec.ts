@@ -5,7 +5,8 @@ import { SpyLocation, provideLocationMocks } from '@angular/common/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeClock } from '../ui/atoms/testing';
-import { PreviewGesture } from './preview-gesture';
+import { ClickChoice, type ClickChoiceValue } from '../session/click-choice';
+import { PANE_WIDTH, PreviewGesture, fitWidth, storeWidth, storedWidth } from './preview-gesture';
 
 /** A view with two openers, the gesture installed on its root as a view does; `peek` read back from the address. */
 @Component({
@@ -42,9 +43,10 @@ class View implements AfterViewInit {
 @Component({ template: '' })
 class Blank {}
 
-async function setup(url = '/projects/DSP') {
+async function setup(url = '/projects/DSP', choice: ClickChoiceValue = 'preview') {
   TestBed.configureTestingModule({
     providers: [
+      { provide: ClickChoice, useValue: { value: () => choice } },
       // The history as a test double, so Back and a step back over several entries run in the spec's own time.
       provideLocationMocks(),
       provideRouter([
@@ -233,5 +235,59 @@ describe('PreviewGesture (issue preview plan, task 2a.4)', () => {
       '/issues/DSP-221',
       ['replace: /projects/DSP', '/issues/DSP-221'],
     ]);
+  });
+});
+
+describe('PreviewGesture, the click setting (issue preview plan, task 2b.2)', () => {
+  it('“Opens the page”: a plain click is the link’s, with no frame open and with one open; Alt-click and Space still preview', async () => {
+    const { view, router, link, click, space } = await setup('/projects/DSP', 'page');
+    const plain = await click(link('DSP-221'));
+    expect([plain.defaultPrevented, router.url, view().followed]).toEqual([
+      false,
+      '/projects/DSP',
+      ['DSP-221'],
+    ]);
+    await click(link('DSP-224'), { altKey: true });
+    expect(router.url).toBe('/projects/DSP?peek=DSP-224');
+    const again = await click(link('DSP-221'));
+    expect([again.defaultPrevented, router.url]).toEqual([false, '/projects/DSP?peek=DSP-224']);
+    await space(link('DSP-221'));
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221');
+  });
+
+  it('“Shows a preview”: a plain click previews, as before', async () => {
+    const { router, link, click } = await setup('/projects/DSP', 'preview');
+    expect((await click(link('DSP-221'))).defaultPrevented).toBe(true);
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221');
+  });
+});
+
+describe('The pane’s width (issue preview plan, task 2b.3)', () => {
+  afterEach(() => localStorage.clear());
+
+  it('fits the asked width between 400 and 760, never past the sheet less 300, and 400 on a sheet under 700', () => {
+    expect([
+      fitWidth(420, 1169),
+      fitWidth(300, 1169),
+      fitWidth(900, 1169),
+      fitWidth(760, 1000),
+      fitWidth(760, 699),
+      fitWidth(500, 700),
+    ]).toEqual([420, 400, 760, 700, 400, 400]);
+  });
+
+  it('remembers a width per person in this browser, the default for anyone else or a value out of bounds, and nothing when storage throws', () => {
+    storeWidth('p-1', 560);
+    localStorage.setItem('wilco.preview-width:p-2', '9000');
+    const kept = [storedWidth('p-1'), storedWidth('p-2'), storedWidth('p-3'), storedWidth(null)];
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    expect(() => storeWidth('p-1', 600)).not.toThrow();
+    expect([...kept, storedWidth('p-1')]).toEqual([560, 420, 420, 420, PANE_WIDTH.start]);
+    vi.restoreAllMocks();
   });
 });

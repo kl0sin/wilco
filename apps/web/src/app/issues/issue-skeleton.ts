@@ -1,18 +1,21 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 
 /** The issue page while it loads (issue-c-states frames 01 and 05): the key line, the title, the status pill, the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: "Assigned to" on its own line and the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
   selector: 'app-issue-skeleton',
+  host: { '[class.body-only]': "part() === 'body'" },
   template: `
-    <div class="head">
-      <div class="key">
-        <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
+    @if (part() === 'all') {
+      <div class="head">
+        <div class="key">
+          <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
+        </div>
+        <span class="wl-skeleton title"></span>
+        <div class="status">
+          <span class="wl-skeleton pill"></span><span class="wl-skeleton assignee"></span>
+        </div>
       </div>
-      <span class="wl-skeleton title"></span>
-      <div class="status">
-        <span class="wl-skeleton pill"></span><span class="wl-skeleton assignee"></span>
-      </div>
-    </div>
+    }
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
       <div class="summary">
@@ -67,6 +70,10 @@ import { Component } from '@angular/core';
     .head {
       grid-area: head;
       min-inline-size: 0;
+    }
+    /* Under a header drawn from a seed (issue preview design, "States"): no page state fades this in, so its cards wait out the busy delay themselves and flash nothing on a quick answer. */
+    :host(.body-only) :is(.rail, .body) {
+      animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
     }
     .rail {
       grid-area: rail;
@@ -278,6 +285,8 @@ import { Component } from '@angular/core';
   `,
 })
 export class IssueSkeleton {
+  /** The whole page, or only what stands under the header (`'body'`): Details, the description and Activity, under a header drawn from a seed (issue preview design, call 34). */
+  readonly part = input<'all' | 'body'>('all');
   /** The widths of the values in the rail's eight rows, the description's lines and the two activity rows, as frame 01 draws them. */
   protected readonly rows = ['40%', '46%', '38%', '30%', '38%', '17%', '50%', '30%'];
   protected readonly lines = ['92%', '84%', '60%'];

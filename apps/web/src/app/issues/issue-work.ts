@@ -52,7 +52,8 @@ import { DescriptionCard } from './description-card';
 import { DetailsRail, narrowWindow } from './details-rail';
 import { ID_PREFIX } from './id-prefix';
 import { IssueEditor, type EditResult } from './issue-editor';
-import { IssueHeader } from './issue-header';
+import { IssueHeader, type HeaderIssue } from './issue-header';
+import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
 import {
   IssueStore,
@@ -69,7 +70,7 @@ import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
-import { orderTargets } from './move-order';
+import { orderTargets, transitionsFrom } from './move-order';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
@@ -229,6 +230,13 @@ let frames = 0;
     .layout.arrived {
       animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
     }
+    /* Under a header drawn from a seed, the header stays as it stood: only what the skeleton held fades in (issue preview design, "States"). */
+    .layout.arrived.kept-head {
+      animation: none;
+    }
+    .layout.arrived.kept-head > :not(.head) {
+      animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
+    }
     app-details-rail {
       grid-area: rail;
       min-inline-size: 0;
@@ -313,6 +321,52 @@ export class IssueWork {
   readonly holder = input<IssueHolder>('page');
   /** A comment to land on (`#comment-<uuid>` on the page's address). */
   readonly land = input<string | null>(null);
+  /** What a frame's opener row knows of the issue (issue preview design, call 34): its header is drawn from it at once, held, while the issue is read. Taken when the key changes, for that key only, so one arriving later never swaps a skeleton for a header. */
+  readonly seed = input<IssueSeed | null>(null);
+  private readonly seedNow = signal<IssueSeed | null>(null);
+  /** The seed's header while the store holds no confirmed issue for its key (a first read, or a walk waiting for the last issue's writes); null once the issue is read, missing or failed. */
+  protected readonly held = computed(() => {
+    const seed = this.seedNow();
+    const state = this.store.state();
+    if (!seed || state === 'missing' || state === 'failed') return null;
+    if ((state === 'ready' || state === 'deleted') && this.store.issue()?.key === seed.key)
+      return null;
+    return seed;
+  });
+  /** What the one header draws: the seed's shape, held, until the issue is read, then the issue; one header throughout, so nothing in it is drawn anew when the issue lands. */
+  protected readonly top = computed(() => {
+    const seed = this.held();
+    if (!seed) {
+      const issue = this.store.issue();
+      return (
+        issue && {
+          issue: issue as HeaderIssue,
+          held: false,
+          may: this.canUpdate(),
+          admin: this.canDelete(),
+          project: this.store.project(),
+          next: this.isIdea() ? null : this.next(),
+        }
+      );
+    }
+    const { project, ...row } = seed;
+    const issue: HeaderIssue = {
+      ...row,
+      transitions: transitionsFrom(project, row.status),
+      delivers: null,
+      children: null,
+    };
+    const may = mayWork(project);
+    const targets = may ? orderTargets(project, issue) : null;
+    return {
+      issue,
+      held: true,
+      may,
+      admin: may && project.role === 'Admin',
+      project,
+      next: targets?.allowed.find((each) => each.status.id === targets.preselect)?.status ?? null,
+    };
+  });
   readonly shown = output<Issue>();
   /** Every issue the server confirmed for a save, an Undo or a read again after one, as answered, even after the frame moved on (issue preview design, call 29): the view patches its row from it. */
   readonly changed = output<Issue>();
@@ -590,6 +644,11 @@ export class IssueWork {
       this.linking(),
   );
 
+  /** In a frame, Activity's foot leads to the issue's page for the rest (issue preview design, "Activity in a frame"); none on the page. */
+  protected readonly activityFoot = computed(() =>
+    this.holder() === 'page' ? null : { key: this.store.issue()?.key ?? this.key() },
+  );
+
   /** Nothing to open for this key (not found, or hidden): a frame's head offers no Open. */
   readonly missing = computed(() => this.store.state() === 'missing');
 
@@ -603,6 +662,8 @@ export class IssueWork {
     effect(() => {
       const key = this.key();
       untracked(() => {
+        const seed = this.seed();
+        this.seedNow.set(seed?.key === key ? seed : null);
         // Another issue: a Try again still on its way for the last one no longer holds the failed state up.
         this.retry.forget();
         this.conflict.set(null);

@@ -12,7 +12,13 @@ const LINE = 'Start FLT-449 in wilco: call start_issue with key FLT-449, then wo
 
 async function render(
   issue: Issue,
-  { canCopy = false, copies = true, next = null as Status | null, canDelete = false } = {},
+  {
+    canCopy = false,
+    copies = true,
+    next = null as Status | null,
+    canDelete = false,
+    held = false,
+  } = {},
 ) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
   TestBed.configureTestingModule({
@@ -26,6 +32,7 @@ async function render(
   fixture.componentRef.setInput('canMove', true);
   fixture.componentRef.setInput('next', next);
   fixture.componentRef.setInput('canDelete', canDelete);
+  fixture.componentRef.setInput('held', held);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
@@ -33,6 +40,43 @@ async function render(
 }
 
 describe('IssueHeader', () => {
+  it('held (issue preview plan, task 2b.1): every control in its live box, unavailable, and nothing sent', async () => {
+    const issue = fleetIssue();
+    const next = FLEET.statuses[1]!;
+    const live = await render(issue, { next, canDelete: true, canCopy: true });
+    const shape = (el: HTMLElement) =>
+      [...el.querySelectorAll('button')].map((button) => button.className.split(' ')[0]);
+    const liveShape = shape(live.el);
+    TestBed.resetTestingModule();
+    const { el, fixture } = await render(issue, {
+      next,
+      canDelete: true,
+      canCopy: true,
+      held: true,
+    });
+    const sent: string[] = [];
+    fixture.componentInstance.editTitle.subscribe(() => sent.push('edit'));
+    fixture.componentInstance.send.subscribe(() => sent.push('send'));
+    fixture.componentInstance.startMove.subscribe(() => sent.push('move'));
+    const pill = el.querySelector<HTMLButtonElement>('#status-button')!;
+    const send = el.querySelector<HTMLButtonElement>('.send')!;
+    el.querySelector<HTMLButtonElement>('.title-button')!.click();
+    send.click();
+    pill.click();
+    el.querySelector<HTMLButtonElement>('.more')!.click();
+    await fixture.whenStable();
+    expect([
+      shape(el),
+      pill.getAttribute('aria-disabled'),
+      send.getAttribute('aria-disabled'),
+      el.querySelector('.more')?.getAttribute('aria-disabled'),
+      el.querySelector('app-copy-button button')?.getAttribute('aria-disabled'),
+      pill.getAttribute('aria-expanded'),
+      document.querySelector('.cdk-overlay-container [role="menu"]'),
+      sent,
+    ]).toEqual([liveShape, 'true', 'true', 'true', 'true', 'false', null, []]);
+  });
+
   it('shows the type icon, the key at sm with its quiet prefix, the title, the status and who it is assigned to', async () => {
     const { el, text } = await render(fleetIssue({ assignee: PIOTR }));
     const key = el.querySelector('app-issue-key');

@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { ClickChoice } from '../session/click-choice';
 import { opensOnKey } from './page-keys';
 
 /** Below this window the preview does not exist: every opener is a link to the page (issue preview design, "Below 900 px"). */
@@ -9,6 +10,38 @@ export const NARROW = '(width < 900px)';
 export const DOUBLE_MS = 500;
 /** Under this sheet the pane takes its narrow width and lies over the rows, which keep their width (design call 32). */
 export const SHEET_FOR_RESERVE = 700;
+
+/** The pane's width (design, "The pane"): 420 by default, a person's own from 400 to 760 by its grip, never more than the sheet less 300; on a sheet under 700 it is 400 and has no grip (call 32). */
+export const PANE_WIDTH = { start: 420, min: 400, max: 760, room: 300, step: 16 } as const;
+
+/** The pane's width for `wanted` on a sheet this wide. */
+export function fitWidth(wanted: number, sheet: number): number {
+  if (sheet < SHEET_FOR_RESERVE) return PANE_WIDTH.min;
+  const most = Math.max(PANE_WIDTH.min, Math.min(PANE_WIDTH.max, sheet - PANE_WIDTH.room));
+  return Math.round(Math.min(most, Math.max(PANE_WIDTH.min, wanted)));
+}
+
+const WIDTH_KEY = 'wilco.preview-width:';
+
+/** The width this person last gave the pane in this browser (`wilco.preview-width:<person id>`), else the default; a blocked storage reads the default. */
+export function storedWidth(person: string | null | undefined): number {
+  try {
+    const kept = person ? Number(localStorage.getItem(WIDTH_KEY + person)) : 0;
+    return kept >= PANE_WIDTH.min && kept <= PANE_WIDTH.max ? kept : PANE_WIDTH.start;
+  } catch {
+    return PANE_WIDTH.start;
+  }
+}
+
+/** Keeps the width this person gave the pane; a blocked storage keeps nothing. */
+export function storeWidth(person: string | null | undefined, width: number): void {
+  if (!person) return;
+  try {
+    localStorage.setItem(WIDTH_KEY + person, String(width));
+  } catch {
+    // Blocked storage: the width lasts until the pane closes.
+  }
+}
 
 /** The window is under 900 px. */
 export const narrowWindow = (): boolean => !!globalThis.matchMedia?.(NARROW).matches;
@@ -30,6 +63,7 @@ export class PreviewGesture {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
+  private readonly choice = inject(ClickChoice);
   /** The frame's key while the double click's time runs after the click that opened it. */
   private armed: string | null = null;
   private disarm: (() => void) | null = null;
@@ -106,7 +140,7 @@ export class PreviewGesture {
   }
 
   /**
-   * Takes the openers' gestures on `root`, a view's own element, in the capture phase (design, "What each gesture does"): a plain primary click (`detail ≥ 1`) or an Alt-click on a link marked `data-peek="<key>"` opens the frame, or walks it when one is open (a plain click on the open row keeps it); Space on a focused opener opens it, or closes the frame on the open row. Only then is the event stopped, so the link never sees it; Enter (`detail === 0`), a modified or middle click, and anything below 900 px are left to the link. `shown` is the frame's key now; `opened` is told of the opener a gesture used. Answers the remover.
+   * Takes the openers' gestures on `root`, a view's own element, in the capture phase (design, "What each gesture does"): unless the person's setting is "Opens the page" (`ClickChoice`), a plain primary click (`detail ≥ 1`) or an Alt-click on a link marked `data-peek="<key>"` opens the frame, or walks it when one is open (a plain click on the open row keeps it); Space on a focused opener opens it, or closes the frame on the open row. Only then is the event stopped, so the link never sees it; Enter (`detail === 0`), a modified or middle click, and anything below 900 px are left to the link. `shown` is the frame's key now; `opened` is told of the opener a gesture used. Answers the remover.
    */
   install(
     root: HTMLElement,
@@ -134,6 +168,8 @@ export class PreviewGesture {
       if (!link || narrowWindow()) return;
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.detail === 0 && !event.altKey) return;
+      // "Opens the page" (design, "The click setting"): a plain click is the link's, also on another row while a frame is open; Alt-click and Space still preview.
+      if (!event.altKey && this.choice.value() === 'page') return;
       const opening = shown() === null;
       event.preventDefault();
       event.stopPropagation();

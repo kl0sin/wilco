@@ -12,7 +12,9 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ActivityItem, ActivityShow, PersonRef, ProjectField, Status } from '@wilco/contracts';
+import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
+import { LinkDirective } from '../ui/atoms/link';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { foldOrderMoves } from './activity-fold';
@@ -85,7 +87,7 @@ function release(card: HTMLElement, shrunk: number): void {
 /** The issue's Activity (issue-c frames 01 and 08; comments design "The page", variant A newest first): a heading row with the h2 and the filter (Everything, Comments, Changes: toggles in a group named "Show", in the segmented look, wrapping under the heading below 640), a lead that says the history is kept, and the page card (`.wl-card`, clipping its corners without being a scroll container) holding the one stream of comments and changes with "Show earlier …" in its foot, worded by the filter, while there are more (no number: no totals). While another filter's first page is on its way the list stays and the card says it is busy; focus stays on the pressed button. While a page is on its way the foot (`app-entries-foot`, shared with a project's settings changes) keeps its place, shows it is busy and, when the wait lasts, says so politely. Sends nothing itself. With a composer (comments plan Task 3.8) the card is always drawn and its first row is the composer, or the read-only line for a person who may not comment; the rows offer Edit and Delete… by the rules the page passes, and the one open edit stands in its row. Without one (delivery 2's samples) the card is left out under a filter with nothing in it. */
 @Component({
   selector: 'app-activity-section',
-  imports: [ButtonDirective, EntriesFoot, ActivityList, CommentComposer],
+  imports: [ButtonDirective, LinkDirective, RouterLink, EntriesFoot, ActivityList, CommentComposer],
   template: `
     <div class="head">
       @if (idea()) {
@@ -137,7 +139,7 @@ function release(card: HTMLElement, shrunk: number): void {
         <!-- The rows and the foot, led as one when the composer opens or closes. -->
         <div class="rows">
           <app-activity-list
-            [items]="items()"
+            [items]="drawn()"
             [statuses]="statuses()"
             [fields]="fields()"
             [link]="link()"
@@ -151,15 +153,22 @@ function release(card: HTMLElement, shrunk: number): void {
             (editCancel)="editCancel.emit()"
             (editEscape)="editEscape.emit()"
           />
-          @if (hasMore()) {
-            <app-entries-foot [busy]="loading()" [busyLabel]="foot().busy" (more)="more.emit()">{{
-              foot().more
+          @if (toPage(); as to) {
+            <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
+            <p class="to-page">
+              <a appLink data-to-page [routerLink]="['/issues', to.key]" i18n
+                >Earlier entries are on {{ to.key }}'s page.</a
+              >
+            </p>
+          } @else if (hasMore()) {
+            <app-entries-foot [busy]="loading()" [busyLabel]="words().busy" (more)="more.emit()">{{
+              words().more
             }}</app-entries-foot>
           }
           @if (idea()) {
             <app-entries-foot
               [busy]="switching()"
-              [busyLabel]="foot().busy"
+              [busyLabel]="words().busy"
               (more)="choose(show() === 'comments' ? 'everything' : 'comments')"
               >{{ show() === 'comments' ? showHistory : hideHistory }}</app-entries-foot
             >
@@ -212,10 +221,18 @@ function release(card: HTMLElement, shrunk: number): void {
       border-end-end-radius: var(--radius-card);
       box-shadow: 0 var(--rows-edge) 0 var(--hairline);
     }
+    /* As the entries' foot stands: under the last row, at the row's inset. */
+    .to-page {
+      margin: 0;
+      padding: var(--space-4) var(--space-20) var(--space-14);
+    }
     @media (width < 640px) {
       .head {
         flex-direction: column;
         align-items: start;
+      }
+      .to-page {
+        padding-inline: var(--space-16);
       }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
@@ -223,6 +240,9 @@ function release(card: HTMLElement, shrunk: number): void {
       .head {
         flex-direction: column;
         align-items: start;
+      }
+      .to-page {
+        padding-inline: var(--space-16);
       }
     }
   `,
@@ -267,7 +287,28 @@ export class ActivitySection {
   private readonly list = viewChild(ActivityList);
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;
-  protected readonly foot = computed(() => FOOT[this.show()]);
+  protected readonly words = computed(() => FOOT[this.show()]);
+  /** In a frame (issue preview design, call 38): the newest `limit` entries as drawn (a run of order moves counts as the one row it folds into), and an edit left open further down kept in sight with what stands above it, so Escape still finds its field; null draws the whole stream, as the page. */
+  readonly limit = input<number | null>(null);
+  /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */
+  readonly foot = input<{ key: string } | null>(null);
+  protected readonly drawn = computed(() => {
+    const items = this.items();
+    const limit = this.limit();
+    if (limit === null) return items;
+    const shown = foldOrderMoves(items);
+    const next = shown[limit];
+    const editing = this.writing()?.editing;
+    const edited = editing
+      ? items.findIndex((item) => item.type === 'comment' && item.id === editing)
+      : -1;
+    const cut = Math.max(next ? items.indexOf(next) : items.length, edited + 1);
+    return items.slice(0, cut);
+  });
+  protected readonly toPage = computed(() => {
+    const foot = this.foot();
+    return foot && (this.drawn().length < this.items().length || this.hasMore()) ? foot : null;
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   /** The person opened the composer here (a draft restored on load opens it without motion). */

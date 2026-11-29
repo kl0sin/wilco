@@ -88,7 +88,19 @@ async function peek(
   }
   await expect(page).toHaveURL(new RegExp(`[?&]peek=${key}$`));
   await expect(paneTitle(page)).toHaveText(title);
+  // The header stands at once from the row's seed (task 2b.1); the issue has landed once its Details are drawn.
+  await expect(pane(page).locator('app-details-rail')).toBeVisible();
 }
+
+/** Animations running on the pane itself (its opening or closing), not the skeleton's shimmer inside it. */
+const paneMoving = (page: Page) =>
+  page.evaluate(
+    () =>
+      document
+        .querySelector('.wl-issue-preview section')!
+        .getAnimations()
+        .filter((animation) => animation.playState === 'running').length,
+  );
 
 /** The pane's box against the sheet's (`main`): flush with its right edge, its top or the window's, its bottom or the window's. */
 const docking = (page: Page) =>
@@ -592,6 +604,20 @@ test.describe('the pane on the issue list', () => {
         await checkAccessibility(page, `the pane loading at ${width}, ${colorScheme}`);
         release();
         await expect(paneTitle(page)).toHaveText(TITLES[3]);
+        // The header stood from the seed; what the skeleton held fades in, and axe reads it once it stands.
+        await expect(pane(page).locator('app-details-rail')).toBeVisible();
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () =>
+                document
+                  .querySelector('.wl-issue-preview .layout')!
+                  .getAnimations({ subtree: true })
+                  .filter((animation) => (animation as CSSAnimation).animationName === 'wl-fade-in')
+                  .filter((animation) => animation.playState === 'running').length,
+            ),
+          )
+          .toBe(0);
         // At 1000 with the sidebar the sheet is 744, over the 700 the reserve needs; the pane is 420.
         await expect
           .poll(() => docking(page))
@@ -664,6 +690,197 @@ test.describe('the pane on the issue list', () => {
     await expect(page.locator('.wl-issue-preview > section.out')).toBeAttached();
     for (const share of [0.25, 0.6])
       expect(midway(await still(share)), `closing at ${share}`).toBe(true);
+    await context.close();
+  });
+
+  // Delivery 2b (issue preview plan, task 2b.5): the header painted at once from the row, the click setting, the grip, Activity's three.
+  test('the header paints at once from the row while the issue is read, its controls held, and nothing in it moves when the issue lands', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    // Its own issue, stamped, so no earlier test's title change meets it.
+    const title = `Scanner battery drains on the dock ${run}`;
+    const created = await page.request.post(`/api/v1/projects/${DSP}/issues`, {
+      data: { title },
+      headers: origin(page),
+    });
+    expect(created.ok()).toBe(true);
+    const { key } = (await created.json()) as { key: string };
+    await openList(page);
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    await page.route(
+      (url) => url.pathname === `/api/v1/issues/${key}`,
+      async (route) => {
+        await gate;
+        await route.continue();
+      },
+    );
+    await row(page, key).click();
+    await expect(paneTitle(page)).toHaveText(title);
+    const header = pane(page).locator('app-issue-header');
+    await expect(header.locator('[id$="status-button"]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(pane(page).locator('app-issue-skeleton.body-only')).toBeAttached();
+    await expect(pane(page).locator('app-details-rail')).toHaveCount(0);
+    const boxes = () =>
+      header.evaluate((el) =>
+        [...el.querySelectorAll('.keyline, app-issue-title, .row, .row *')]
+          .map((part) => part.getBoundingClientRect())
+          .filter((box) => box.width > 0)
+          .map((box) => [box.x, box.y, box.width, box.height].map(Math.round)),
+      );
+    // Past the opening's own slide (opacity and a transform), the header as it stands while the issue is read.
+    await expect.poll(() => paneMoving(page)).toBe(0);
+    const held = await boxes();
+    const read = answered(page, 'GET', `/issues/${key}`);
+    release();
+    expect((await read).ok()).toBe(true);
+    await expect(pane(page).locator('app-details-rail')).toBeVisible();
+    await expect(header.locator('[id$="status-button"]')).not.toHaveAttribute('aria-disabled');
+    expect(await boxes()).toEqual(held);
+    await context.close();
+  });
+
+  test('the click setting: “Opens the page” from the head’s menu sends a plain click to the page, Space and Alt-click still preview; the command menu sets it back', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    const [first, second] = [keys[TITLES[3]]!, keys[TITLES[2]]!];
+    await openList(page);
+    await peek(page, first, TITLES[3]);
+    await pane(page).getByRole('button', { name: 'More for the preview' }).click();
+    const menu = page.locator('.cdk-overlay-container .choice');
+    await expect(menu.getByText('A click on an issue')).toBeVisible();
+    await expect(menu.getByText('Space and Alt-click always preview.')).toBeVisible();
+    await checkAccessibility(page, 'the preview with its menu open');
+    await menu.getByRole('menuitemradio', { name: 'Opens the page' }).click();
+    await expect(
+      page.getByText(
+        'A click on an issue now opens its page. Space or Alt-click still shows the preview.',
+      ),
+    ).toBeVisible();
+    // The frame stays open on its issue.
+    expect(peekOf(page)).toBe(first);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await pane(page).getByRole('button', { name: 'More for the preview' }).click();
+    await expect(menu.getByRole('menuitemradio', { name: 'Shows a preview' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await menu.getByRole('menuitemradio', { name: 'Opens the page' }).click();
+    await pane(page).getByRole('button', { name: 'Close the preview' }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await row(page, second).click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${second}$`));
+    await page.goBack();
+    await expect(row(page, second)).toBeVisible();
+    await row(page, second).click({ modifiers: ['Alt'] });
+    await expect(page).toHaveURL(new RegExp(`peek=${second}$`));
+    await expect(pane(page)).toHaveAttribute('aria-label', `Preview of ${second}`);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    // The close's own step back has landed: focus back on the row.
+    await expect(row(page, second)).toBeFocused();
+    await peek(page, first, TITLES[3]);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    // Back through the command menu, by typing only.
+    await page.keyboard.press('ControlOrMeta+k');
+    const field = page.getByRole('dialog', { name: 'Search or jump to' }).getByRole('combobox');
+    await expect(field).toBeFocused();
+    await page.keyboard.type('click');
+    await expect(page.locator('[role="option"][aria-selected="true"]')).toContainText(
+      'A click on an issue shows a preview',
+    );
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('A click on an issue now shows a preview.')).toBeVisible();
+    await row(page, second).click();
+    await expect(page).toHaveURL(new RegExp(`peek=${second}$`));
+    await context.close();
+  });
+
+  test('the grip: dragged wider and by its keys within 400 and the sheet less 300, the list’s card following at once, the width kept after a reload', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    const key = keys[TITLES[1]]!;
+    await openList(page);
+    await peek(page, key, TITLES[1]);
+    const grip = pane(page).getByRole('separator', { name: 'Width of the preview' });
+    await expect(grip).toHaveAttribute('aria-valuenow', '420');
+    await expect(grip).toHaveAttribute('aria-valuemin', '400');
+    const handle = () => grip.evaluate((el) => Number(getComputedStyle(el, '::after').opacity));
+    await page.mouse.move(10, 10);
+    expect(await handle()).toBe(0);
+    const box = (await pane(page).boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 400);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 136, box.y + 400, { steps: 6 });
+    await page.mouse.up();
+    // The edge follows the pointer: about 140 wider, wherever in the 10 px grip it was taken.
+    const dragged = Number(await grip.getAttribute('aria-valuenow'));
+    expect(dragged).toBeGreaterThan(540);
+    expect(dragged).toBeLessThan(580);
+    expect((await docking(page)).width).toBe(dragged);
+    expect((await docking(page)).cardEnd).toBe(0);
+    // The width changes at once: nothing animates on the pane.
+    expect(await paneMoving(page)).toBe(0);
+    await grip.focus();
+    await page.keyboard.press('ArrowLeft');
+    // Shown on keyboard focus.
+    await expect.poll(handle).toBe(1);
+    await expect(grip).toHaveAttribute('aria-valuenow', String(dragged + 16));
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(grip).toHaveAttribute('aria-valuenow', String(dragged - 16));
+    await page.keyboard.press('Home');
+    await expect(grip).toHaveAttribute('aria-valuenow', '400');
+    await page.keyboard.press('End');
+    const most = await grip.getAttribute('aria-valuemax');
+    await expect(grip).toHaveAttribute('aria-valuenow', most!);
+    const sheet = await page.locator('main').evaluate((el) => el.getBoundingClientRect().width);
+    expect(Number(most)).toBe(Math.min(760, Math.round(sheet - 300)));
+    expect((await docking(page)).cardEnd).toBe(0);
+    await page.reload();
+    await expect(paneTitle(page)).toHaveText(TITLES[1]);
+    expect((await docking(page)).width).toBe(Number(most));
+    await context.close();
+  });
+
+  test('Activity in the pane is the newest three with the sentence that leads to the page, which it opens', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    const key = keys[TITLES[0]]!;
+    await openList(page);
+    for (const body of [
+      'Seen at the north depot.',
+      'Seen at the south depot.',
+      'Pick list printed twice.',
+      'Fixed by the night shift.',
+    ]) {
+      const response = await page.request.post(`/api/v1/issues/${key}/comments`, {
+        data: { body },
+        headers: origin(page),
+      });
+      expect(response.ok()).toBe(true);
+    }
+    await peek(page, key, TITLES[0]);
+    const activity = pane(page).locator('app-activity-section');
+    await expect(activity.locator('ol.wl-entries > li')).toHaveCount(3);
+    await expect(activity.locator('ol.wl-entries > li').first()).toContainText(
+      'Fixed by the night shift.',
+    );
+    const foot = activity.getByRole('link', { name: `Earlier entries are on ${key}'s page.` });
+    await expect(foot).toBeVisible();
+    await expect(activity.getByRole('button', { name: /^Show earlier/ })).toHaveCount(0);
+    await checkAccessibility(page, 'the pane with Activity’s three');
+    await foot.click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${key}$`));
+    await expect(page.getByRole('heading', { level: 1, name: TITLES[0] })).toBeVisible();
+    await expect(page.locator('app-activity-section ol.wl-entries > li')).not.toHaveCount(3);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
     await context.close();
   });
 });

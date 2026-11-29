@@ -1,12 +1,27 @@
+import { CdkMenu, CdkMenuGroup, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, input, output } from '@angular/core';
+import type { ClickChoiceValue } from '../session/click-choice';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 
-/** The preview's head (issue preview design, "The pane", "The modal on the board"): outside the body's scroll, 52 px with a hairline under it. At its start the walk hint, J K "walk" in `--text3` with the app's key caps, left out without hover or without a walk; at its end "Open DSP-221" as a line button with the ↵ cap beside it, outside its ring (as Edit stands with E), left out in the missing state; then Close, a ghost icon button named "Close the preview" with Escape as its shortcut. Presentational: it sends `toPage` and `dismissed`. */
+let heads = 0;
+
+/** The preview's head (issue preview design, "The pane", "The modal on the board"): outside the body's scroll, 52 px with a hairline under it. At its start the walk hint, J K "walk" in `--text3` with the app's key caps, left out without hover or without a walk; at its end "Open DSP-221" as a line button with the ↵ cap beside it, outside its ring (as Edit stands with E), left out in the missing state; then "More for the preview" (a ghost icon button, the `more` glyph), whose menu holds the person's click setting: the heading "A click on an issue", the radio group "Shows a preview" / "Opens the page" and, on the panel outside the menu role, "Space and Alt-click always preview." (design, "The click setting"); then Close, a ghost icon button named "Close the preview" with Escape as its shortcut. Presentational: it sends `toPage`, `chosen` and `dismissed`. */
 @Component({
   selector: 'app-preview-head',
-  imports: [ButtonDirective, Icon, KeyCap],
+  imports: [
+    ButtonDirective,
+    Icon,
+    KeyCap,
+    CdkMenu,
+    CdkMenuGroup,
+    CdkMenuItemRadio,
+    CdkMenuTrigger,
+    MenuItem,
+    MenuPanel,
+  ],
   template: `
     @if (walk()) {
       <!-- What J and K do, for the eye: the frame's keys are said by its opening sentence and the keys' own names. -->
@@ -31,7 +46,41 @@ import { KeyCap } from '../ui/atoms/key-cap';
     }
     <button
       type="button"
-      class="close"
+      class="icon"
+      appButton="ghost"
+      size="md"
+      aria-label="More for the preview"
+      i18n-aria-label
+      [cdkMenuTriggerFor]="menu"
+      [cdkMenuPosition]="positions"
+    >
+      <app-icon name="more" [size]="16" />
+    </button>
+    <ng-template #menu>
+      <!-- The heading and the note sit on the panel, outside the menu role: a menu holds only items and groups. -->
+      <div appMenuPanel class="choice">
+        <p class="heading" [id]="headingId" i18n>A click on an issue</p>
+        <div cdkMenu>
+          <div class="items" cdkMenuGroup [attr.aria-labelledby]="headingId">
+            @for (option of options; track option.value) {
+              <button
+                type="button"
+                appMenuItem
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="click() === option.value"
+                (cdkMenuItemTriggered)="chosen.emit(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <p class="note" i18n>Space and Alt-click always preview.</p>
+      </div>
+    </ng-template>
+    <button
+      type="button"
+      class="icon"
       appButton="ghost"
       size="md"
       aria-label="Close the preview"
@@ -83,10 +132,33 @@ import { KeyCap } from '../ui/atoms/key-cap';
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-xs);
     }
-    .close {
+    .icon {
       --button-width: var(--button-height);
       --button-pad: 0;
       color: var(--text2);
+    }
+    /* As the status's "Move to" panel: as wide as the panel's least width, its heading in the caption's quiet type. */
+    .choice {
+      max-inline-size: var(--menu-min-width);
+    }
+    .heading,
+    .note {
+      margin: 0;
+      padding: var(--space-4) var(--space-10) var(--space-6);
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+      color: var(--text3);
+    }
+    .heading {
+      font-weight: var(--fw-semibold);
+    }
+    .note {
+      padding-block: var(--space-6) var(--space-4);
+    }
+    .items {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
     }
   `,
 })
@@ -96,6 +168,16 @@ export class PreviewHead {
   readonly walk = input(false);
   /** Open is offered (not in the missing state, where there is no page to open). */
   readonly open = input(true);
+  /** The person's "A click on an issue" now. */
+  readonly click = input<ClickChoiceValue>('preview');
   readonly toPage = output<void>();
+  /** The person chose a value in the menu (the frame keeps it and says so). */
+  readonly chosen = output<ClickChoiceValue>();
   readonly dismissed = output<void>();
+  protected readonly positions = MENU_POSITIONS;
+  protected readonly headingId = `preview-click-${++heads}`;
+  protected readonly options: readonly { value: ClickChoiceValue; label: string }[] = [
+    { value: 'preview', label: $localize`Shows a preview` },
+    { value: 'page', label: $localize`Opens the page` },
+  ];
 }

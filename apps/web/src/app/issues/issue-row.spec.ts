@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
-import { IssueRow } from './issue-row';
-import { fleetIssue, listItem, status } from './testing';
+import { IssueRow, rowSeed } from './issue-row';
+import { FLEET, fleetIssue, listItem, status } from './testing';
 
 const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
 
@@ -304,5 +304,24 @@ describe('IssueRow', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+});
+
+describe('rowSeed (issue preview plan, task 2b.1)', () => {
+  it('hands the preview what the row knows, with the view’s project; none for an epic, whose share bar the row cannot draw', () => {
+    const issue = fleetIssue({ assignee: PIOTR });
+    const { key, title, status: shown, type, assignee, parent, epicColor } = issue;
+    expect(rowSeed(listItem(issue), FLEET)).toEqual({
+      key,
+      title,
+      status: shown,
+      type,
+      assignee,
+      parent,
+      epicColor,
+      project: FLEET,
+    });
+    const epic = listItem(fleetIssue({ type: { ...issue.type, level: 'epic' } }));
+    expect(rowSeed(epic, FLEET)).toBeNull();
   });
 });

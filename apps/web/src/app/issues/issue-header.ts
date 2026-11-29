@@ -10,6 +10,21 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
+
+/** What the header draws of an issue: the whole issue once it is read, or the same shape built from a row's seed while it is read (issue preview design, call 34). */
+export type HeaderIssue = Pick<
+  Issue,
+  | 'key'
+  | 'title'
+  | 'status'
+  | 'transitions'
+  | 'type'
+  | 'epicColor'
+  | 'assignee'
+  | 'parent'
+  | 'delivers'
+  | 'children'
+>;
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
@@ -60,7 +75,8 @@ import { StatusControl } from './status-control';
             [transitions]="issue().transitions"
             [statuses]="statuses()"
             [canMove]="canMove()"
-            (picked)="startMove.emit($event)"
+            [held]="held()"
+            (picked)="held() || startMove.emit($event)"
         /></span>
         @if (kicker(); as words) {
           <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
@@ -90,8 +106,8 @@ import { StatusControl } from './status-control';
           size="sm"
           [cdkMenuTriggerFor]="menu"
           [cdkMenuPosition]="positions"
-          [appMenuHeld]="deleting()"
-          [unavailable]="deleting()"
+          [appMenuHeld]="deleting() || held()"
+          [unavailable]="deleting() || held()"
           [attr.aria-label]="moreLabel()"
         >
           <app-icon name="more" />
@@ -119,7 +135,7 @@ import { StatusControl } from './status-control';
       [editing]="editingTitle()"
       [draft]="titleDraft()"
       [level]="level()"
-      (edit)="editTitle.emit()"
+      (edit)="held() || editTitle.emit()"
       (save)="saveTitle.emit($event)"
       (closeEditor)="closeTitle.emit($event)"
     />
@@ -141,7 +157,8 @@ import { StatusControl } from './status-control';
           [transitions]="issue().transitions"
           [statuses]="statuses()"
           [canMove]="canMove()"
-          (picked)="startMove.emit($event)"
+          [held]="held()"
+          (picked)="held() || startMove.emit($event)"
         />
         @if (epicShare(); as shown) {
           <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
@@ -161,7 +178,14 @@ import { StatusControl } from './status-control';
           }
         }
         @if (next(); as target) {
-          <button type="button" class="send" appButton="line" size="md" (click)="send.emit(target)">
+          <button
+            type="button"
+            class="send"
+            appButton="line"
+            size="md"
+            [unavailable]="held()"
+            (click)="held() || send.emit(target)"
+          >
             <app-status-glyph [color]="target.color" /><ng-container i18n
               >Send to {{ target.name }}</ng-container
             >
@@ -172,6 +196,7 @@ import { StatusControl } from './status-control';
             kind="named"
             size="md"
             quiet
+            [unavailable]="held()"
             label="Copy line for assistant"
             i18n-label
             [text]="line()"
@@ -396,7 +421,9 @@ import { StatusControl } from './status-control';
   `,
 })
 export class IssueHeader {
-  readonly issue = input.required<Issue>();
+  readonly issue = input.required<HeaderIssue>();
+  /** Drawn from a seed while the issue is read (issue preview design, "States"): every control in the boxes it will have, in the unavailable look, refusing input; nothing is sent. */
+  readonly held = input(false);
   readonly canUpdate = input(false);
   readonly canMove = input(false);
   /** The person may work in the project (`mayWork`): an open issue offers the copy line (plan P2B decision 22's one rule). */

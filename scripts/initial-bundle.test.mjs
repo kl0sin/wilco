@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  CLICK_MARKER,
   checkInitialBundle,
   COMMAND_MARKER,
   EDITOR_MARKER,
@@ -24,6 +25,7 @@ function build(files) {
     'chunk-I.js': IDEAS_MARKER,
     'chunk-S.js': IDEA_SECTIONS_MARKER,
     'chunk-P.js': PREVIEW_MARKER,
+    'chunk-C.js': CLICK_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -176,4 +178,9 @@ test('fails when the issue preview is in main, so a view that names it outside i
 test('fails when the issue preview is in no chunk, so its marker cannot pass vacuously', () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-P.js': 'other' });
   assert.match(checkInitialBundle(dir), /wl-issue-preview is in no chunk/);
+});
+
+test('fails when the click setting is in main, so the shell never reads it', () => {
+  const dir = build({ 'main-A.js': `shell${CLICK_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /click setting is in the initial bundle/);
 });

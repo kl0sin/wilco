@@ -823,6 +823,7 @@ describe('IssuePage, its commands for the command menu', () => {
         page: commands(),
         can: { defineFields: false, createProject: false },
         theme: { resolved: 'light', choice: 'light' },
+        click: 'preview',
         recentIssues: [],
       });
       const found = (query: string) =>

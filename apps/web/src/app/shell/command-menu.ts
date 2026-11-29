@@ -25,6 +25,7 @@ import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
+import { ClickChoice } from '../session/click-choice';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely, announcerId } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
@@ -184,6 +185,7 @@ export class CommandMenu {
   private readonly projects = inject(ProjectsStore);
   private readonly session = inject(SessionStore);
   private readonly theme = inject(ThemeService);
+  private readonly click = inject(ClickChoice);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
@@ -282,6 +284,7 @@ export class CommandMenu {
         createProject: this.session.can('create', 'Project'),
       },
       theme: { resolved: this.theme.resolved(), choice: this.theme.choice() },
+      click: this.click.value(),
       recentIssues: readRecentIssues(this.session.person()?.id),
     }),
   );
@@ -897,6 +900,10 @@ export class CommandMenu {
       case 'theme':
         this.close();
         this.theme.set(run.to);
+        return;
+      case 'click':
+        this.close();
+        this.click.change(run.to);
         return;
       case 'navigate':
         void this.jump(run.url);

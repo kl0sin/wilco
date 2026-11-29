@@ -1,6 +1,7 @@
 import { Component, booleanAttribute, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { EpicRef, IssueListItem } from '@wilco/contracts';
+import type { EpicRef, IssueListItem, ProjectDetail } from '@wilco/contracts';
+import type { IssueSeed } from '../commands/issue-seed';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -14,6 +15,13 @@ import { LabelChips, labelSentence } from './label-chips';
 import { isDone } from './placement';
 
 let rows = 0;
+
+/** What a row hands the preview for its header (issue preview design, call 34): its key, title, status, type, assignee and epic, with the view's project. None for an epic, whose share bar its row cannot draw, so the header would grow when the epic lands: an epic opens on the whole skeleton. */
+export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed | null {
+  if (item.type.level === 'epic') return null;
+  const { key, title, status, type, assignee, parent, epicColor } = item;
+  return { key, title, status, type, assignee, parent, epicColor, project };
+}
 
 /** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. It lays out nothing itself: its cells take the columns of the list's grid (`IssueList`), so every row lines up. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
 @Component({

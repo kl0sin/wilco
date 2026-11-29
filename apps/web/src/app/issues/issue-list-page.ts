@@ -18,14 +18,18 @@ import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/rout
 import { Dialog } from '@angular/cdk/dialog';
 import type { Issue } from '@wilco/contracts';
 import {
+  PANE_WIDTH,
   PreviewGesture,
   SHEET_FOR_RESERVE,
+  fitWidth,
   narrowWindow,
+  storedWidth,
   walkKey,
 } from '../commands/preview-gesture';
 import { announcePolitely } from '../ui/atoms/announce';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { IssuePreview } from './issue-preview';
+import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
@@ -111,6 +115,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     '(animationstart)': 'sawWait($event)',
     '(document:keydown)': 'previewKeys($event)',
     '(window:resize)': 'resized()',
+    '[style.--preview-at.px]': 'paneWidth()',
   },
   templateUrl: './issue-list-page.html',
   styles: `
@@ -154,7 +159,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     }
     /* While the preview is open the list's card ends at the pane's edge (420 less the page's side padding), set at once, so no row runs under it (issue preview design, "On the issue list"); none on a sheet under 700, where the pane lies over the rows (call 32). */
     app-issue-list.reserve {
-      margin-inline-end: calc(var(--side-panel) + var(--space-40) - var(--sheet-pad));
+      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad));
     }
     /* The pane's empty surface while its chunk is on its way (design call 45): docked as the pane will be, with its Close. */
     .pane-waiting {
@@ -163,7 +168,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       z-index: var(--z-sticky);
       inset-block: var(--sheet-inset);
       inset-inline-end: var(--sheet-inset);
-      inline-size: calc(var(--side-panel) + var(--space-40));
+      inline-size: var(--preview-at);
       display: flex;
       justify-content: flex-end;
       align-items: flex-start;
@@ -267,6 +272,17 @@ export class IssueListPage {
   });
   /** The list's card keeps clear of the pane (none on a sheet under 700). */
   protected readonly reserve = signal(false);
+  /** The pane's width, the person's own on this sheet (design, "The pane"): the card's clearance and the waiting pane read it, and the grip moves it. */
+  protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** The row a gesture or a walk just opened: only then does the preview get its seed, never for a reload, a pasted address or a followed link (design call 34). */
+  private readonly seeded = signal<string | null>(null);
+  /** The opened row's seed, for the preview's header at once. */
+  protected readonly seed = computed(() => {
+    const key = this.peek();
+    const project = this.store.project();
+    const item = key === this.seeded() ? this.store.items().find((each) => each.key === key) : null;
+    return item && project ? rowSeed(item, project) : null;
+  });
 
   constructor() {
     const commands = inject(CommandRegistry);
@@ -321,7 +337,7 @@ export class IssueListPage {
           return;
         }
         if (ready && this.order().length === 0) this.order.set(items.map((item) => item.key));
-        this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
+        this.fit();
         afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
       });
     });
@@ -329,7 +345,10 @@ export class IssueListPage {
     const remove = this.gesture.install(
       this.host,
       () => this.peek(),
-      (link) => this.origin.set(link),
+      (link) => {
+        this.origin.set(link);
+        this.seeded.set(link.dataset['peek'] ?? null);
+      },
     );
     inject(DestroyRef).onDestroy(remove);
     // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
@@ -433,6 +452,7 @@ export class IssueListPage {
       return;
     }
     const onRow = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
+    this.seeded.set(next);
     await this.gesture.walk(next);
     afterNextRender(
       () => {
@@ -478,7 +498,14 @@ export class IssueListPage {
   protected resized(): void {
     if (!this.peek()) return;
     if (narrowWindow()) void this.gesture.close();
-    else this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
+    else this.fit();
+  }
+
+  /** The card's clearance and the pane's width for the sheet as it is now. */
+  private fit(): void {
+    const sheet = this.sheetWidth();
+    this.reserve.set(sheet >= SHEET_FOR_RESERVE);
+    this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), sheet));
   }
 
   /** True when the answer replaced the rows, false when it failed, null when a newer request took over. */

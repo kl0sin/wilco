@@ -16,6 +16,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { IssueStore } from './issue.store';
 import { IssueEditor } from './issue-editor';
 import { IssueWork, type IssueHolder } from './issue-work';
+import type { IssueSeed } from '../commands/issue-seed';
 import { FLEET, fleetIssue } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -52,6 +53,7 @@ const routesOf = (issue: Issue): Record<string, Reply | readonly Reply[]> => ({
           class="second"
           [key]="key"
           [holder]="holder()"
+          [seed]="seed()"
           (changed)="changed.push($event.key + ' ' + $event.title)"
         />
       }
@@ -62,6 +64,7 @@ class Host {
   readonly first = signal('FLT-449');
   readonly second = signal<string | null>('FLT-450');
   readonly holder = signal<IssueHolder>('pane');
+  readonly seed = signal<IssueSeed | null>(null);
   readonly shown: string[] = [];
   readonly changed: string[] = [];
 }
@@ -399,5 +402,90 @@ describe('IssueWork in a frame (issue preview plan, task 2a.2)', () => {
       pane().querySelectorAll('app-page-state a').length,
       page().querySelector('h1')?.textContent?.trim(),
     ]).toEqual(['Issue not found', 0, PAGE.title]);
+  });
+});
+
+describe('IssueWork, the seed (issue preview plan, task 2b.1)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const NEXT = fleetIssue({
+    id: '019aa0c0-0000-7000-8000-000000000502',
+    key: 'FLT-451',
+    title: 'Offline banner never leaves',
+  });
+  const seedOf = (issue: Issue): IssueSeed => ({
+    key: issue.key,
+    title: issue.title,
+    status: issue.status,
+    type: issue.type,
+    assignee: issue.assignee,
+    parent: issue.parent,
+    epicColor: issue.epicColor,
+    project: FLEET,
+  });
+
+  async function held() {
+    const rendered = await render({ routes: routesOf(NEXT) });
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/issues/FLT-451')) await gate;
+      return rendered.server.fetch(input, init);
+    });
+    return { ...rendered, release };
+  }
+
+  it('draws the header from the seed at once, held, over the body’s skeleton; when the issue lands the same header shows it, nothing drawn anew', async () => {
+    const { fixture, pane, release } = await held();
+    fixture.componentInstance.seed.set(seedOf(NEXT));
+    fixture.componentInstance.second.set('FLT-451');
+    await new Promise((done) => setTimeout(done));
+    fixture.detectChanges();
+    const header = pane().querySelector('app-issue-header');
+    const pill = () => pane().querySelector('[id$="status-button"]');
+    expect([
+      pane().querySelector('h2')?.textContent?.trim(),
+      pill()?.getAttribute('aria-disabled'),
+      pane().querySelector('app-issue-skeleton.body-only') !== null,
+      pane().querySelector('app-issue-skeleton .head'),
+      pane().querySelector('app-details-rail'),
+      pane().querySelector('[role="status"]')?.textContent?.trim(),
+    ]).toEqual([NEXT.title, 'true', true, null, null, 'Loading the issue…']);
+    release();
+    await fixture.whenStable();
+    expect([
+      pane().querySelector('app-issue-header') === header,
+      pane().querySelector('h2')?.textContent?.trim(),
+      pill()?.getAttribute('aria-disabled'),
+      pane().querySelector('app-issue-skeleton'),
+      pane().querySelector('app-details-rail') !== null,
+      pane().querySelector('.layout')?.classList.contains('kept-head'),
+    ]).toEqual([true, NEXT.title, null, null, true, true]);
+  });
+
+  it('with no seed, or one for another key, draws the page’s whole skeleton; a seed that comes after the key is not taken', async () => {
+    const { fixture, pane, release } = await held();
+    fixture.componentInstance.seed.set(seedOf(PANE));
+    fixture.componentInstance.second.set('FLT-451');
+    await new Promise((done) => setTimeout(done));
+    fixture.detectChanges();
+    const whole = () => pane().querySelector('app-page-state app-issue-skeleton:not(.body-only)');
+    expect([whole() !== null, pane().querySelector('app-issue-header')]).toEqual([true, null]);
+    fixture.componentInstance.seed.set(seedOf(NEXT));
+    fixture.detectChanges();
+    expect([whole() !== null, pane().querySelector('app-issue-header')]).toEqual([true, null]);
+    release();
+    await fixture.whenStable();
+  });
+
+  it('builds the seed’s status row from the project’s workflow: the moves from its status, and Send to the first forward one', async () => {
+    const { fixture, pane, release } = await held();
+    fixture.componentInstance.seed.set(seedOf(NEXT));
+    fixture.componentInstance.second.set('FLT-451');
+    await new Promise((done) => setTimeout(done));
+    fixture.detectChanges();
+    const seeded = pane().querySelector('.send')?.textContent?.replace(/\s+/g, ' ').trim();
+    release();
+    await fixture.whenStable();
+    expect(seeded).toBe(pane().querySelector('.send')?.textContent?.replace(/\s+/g, ' ').trim());
   });
 });

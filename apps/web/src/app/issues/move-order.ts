@@ -15,6 +15,21 @@ export interface MoveTargets {
   preselect: string | null;
 }
 
+/** The moves from `status` as the API reads them for an issue (`issue.service.ts`): from any status or from this one, never to itself, to a status the project still has, by the target's place in the project then by id. For a header drawn from a row's seed, which carries no transitions. */
+export function transitionsFrom(project: ProjectDetail, status: Status): Transition[] {
+  const place = new Map(project.statuses.map((each, at) => [each.id, at]));
+  return project.transitions
+    .filter(
+      (each) =>
+        (each.fromStatusId === null || each.fromStatusId === status.id) &&
+        each.toStatusId !== status.id &&
+        place.has(each.toStatusId),
+    )
+    .sort(
+      (a, b) => place.get(a.toStatusId)! - place.get(b.toStatusId)! || a.id.localeCompare(b.id),
+    );
+}
+
 /** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. */
 export function orderTargets(
   project: ProjectDetail,

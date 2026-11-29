@@ -25,6 +25,7 @@ export type CopyButtonSize = 'sm' | 'md' | 'xl';
       type="button"
       [appButton]="quiet() ? 'ghost' : 'line'"
       [size]="size()"
+      [unavailable]="unavailable()"
       [attr.aria-label]="kind() === 'named' ? null : label()"
       (click)="copy()"
     >
@@ -81,6 +82,8 @@ export class CopyButton {
   readonly kind = input<'copy' | 'link' | 'named'>('copy');
   /** The ghost look, for a quiet action beside others (the issue page's copy line: never the accent, plan P2B decision 22). */
   readonly quiet = input(false, { transform: booleanAttribute });
+  /** Not to be pressed now (the button atom's `unavailable`: faded, its click swallowed, focus kept). */
+  readonly unavailable = input(false);
   readonly failed = output<void>();
   /** A copy worked: the part around it takes its failure line away. */
   readonly copied = output<void>();

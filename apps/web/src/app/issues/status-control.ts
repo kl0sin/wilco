@@ -3,7 +3,7 @@ import { Component, ElementRef, inject, input, output, viewChild } from '@angula
 import type { Status, Transition } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { MENU_POSITIONS_START, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { ID_PREFIX } from './id-prefix';
@@ -19,6 +19,7 @@ let controls = 0;
     CdkMenuItem,
     ButtonDirective,
     Icon,
+    MenuHeld,
     MenuItem,
     MenuPanel,
     StatusGlyph,
@@ -35,6 +36,8 @@ let controls = 0;
         size="md"
         [cdkMenuTriggerFor]="statusMenu"
         [cdkMenuPosition]="positions"
+        [appMenuHeld]="held()"
+        [unavailable]="held()"
       >
         <app-status-glyph [color]="status().color" />{{ status().name }}
         <app-icon name="chevron-down" [size]="10" />
@@ -130,6 +133,8 @@ export class StatusControl {
   /** The project's statuses: where each transition leads. */
   readonly statuses = input.required<readonly Status[]>();
   readonly canMove = input(false);
+  /** The header is drawn from a seed while the issue is read: the pill keeps its box, unavailable, and opens nothing. */
+  readonly held = input(false);
   readonly picked = output<Status>();
   protected readonly positions = MENU_POSITIONS_START;
   protected readonly headingId = `status-moves-${++controls}`;

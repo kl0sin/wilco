@@ -46,6 +46,54 @@ for (const width of [1440, 390]) {
         await expect(pane.locator('.walk')).toBeVisible();
       });
 
+      test('More for the preview opens its menu inside the pane with 8 px to spare: the heading, the two values, the note', async ({
+        page,
+      }) => {
+        test.skip(width < 900, 'there is no preview below 900 px');
+        const pane = head(page, 'pane');
+        await pane.getByRole('button', { name: 'More for the preview' }).click();
+        const menu = page.locator('.cdk-overlay-container .choice');
+        await expect(menu.getByRole('menuitemradio')).toHaveText([
+          'Shows a preview',
+          'Opens the page',
+        ]);
+        await expect(menu.getByRole('menuitemradio', { name: 'Shows a preview' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        );
+        await expect(menu.locator('.note')).toHaveText('Space and Alt-click always preview.');
+        const [strip, panel] = [await pane.boundingBox(), await menu.boundingBox()];
+        expect(panel!.x).toBeGreaterThanOrEqual(strip!.x + 8);
+        expect(panel!.x + panel!.width).toBeLessThanOrEqual(strip!.x + strip!.width - 8);
+        await checkAccessibility(page, `the preview's menu at ${width}, ${colorScheme}`);
+        await page.keyboard.press('Escape');
+      });
+
+      test('the header drawn from a seed stands in the live header’s boxes, its controls held', async ({
+        page,
+      }) => {
+        for (const frame of ['pane', 'wide']) {
+          const at = (state: string) =>
+            page.locator(
+              `app-preview-parts [data-frame="${frame}"] [data-state="${state}"] app-issue-header`,
+            );
+          const boxes = (header: ReturnType<typeof at>) =>
+            header.evaluate((el) => {
+              const top = el.getBoundingClientRect();
+              // A part drawn as display: contents has no box of its own.
+              return [...el.querySelectorAll('.keyline, app-issue-title, .row, .row *')]
+                .map((part) => part.getBoundingClientRect())
+                .filter((box) => box.width > 0)
+                .map((box) =>
+                  [box.x - top.x, box.y - top.y, box.width, box.height].map(Math.round),
+                );
+            });
+          expect(await boxes(at('seeded'))).toEqual(await boxes(at('live')));
+          for (const control of ['.send', '[id$="status-button"]', 'app-copy-button button'])
+            await expect(at('seeded').locator(control)).toHaveAttribute('aria-disabled', 'true');
+        }
+      });
+
       test('the missing state’s head has Close and no Open', async ({ page }) => {
         const missing = head(page, 'missing');
         await expect(missing.getByRole('button', { name: /^Open/ })).toHaveCount(0);

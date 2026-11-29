@@ -10,11 +10,14 @@ import { PreviewHead } from './preview-head';
     [open]="open()"
     (toPage)="said.push('page')"
     (dismissed)="said.push('close')"
+    [click]="click()"
+    (chosen)="said.push($event)"
   />`,
 })
 class Host {
   readonly walk = signal(true);
   readonly open = signal(true);
+  readonly click = signal<'preview' | 'page'>('preview');
   readonly said: string[] = [];
 }
 
@@ -62,5 +65,40 @@ describe('PreviewHead (issue preview plan, task 2a.3)', () => {
     button('Open DSP-221')!.click();
     button('Close the preview')!.click();
     expect(fixture.componentInstance.said).toEqual(['page', 'close']);
+  });
+});
+
+describe('PreviewHead, More for the preview (issue preview plan, task 2b.2)', () => {
+  it('opens the menu: “A click on an issue” naming a radio group of the two values, the note outside the menu role, and sends the value picked', async () => {
+    const { fixture, button } = render();
+    const more = button('More for the preview')!;
+    const order = [...fixture.nativeElement.querySelectorAll('button')].map(
+      (each: Element) =>
+        each.getAttribute('aria-label') ?? each.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    more.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const panel = document.querySelector('.cdk-overlay-container .choice')!;
+    const group = panel.querySelector('[role="group"]')!;
+    const radios = [...group.querySelectorAll('[role="menuitemradio"]')];
+    expect([
+      order,
+      document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent?.trim(),
+      radios.map((radio) => [radio.textContent?.trim(), radio.getAttribute('aria-checked')]),
+      panel.querySelector('.note')?.textContent?.trim(),
+      panel.querySelector('.note')?.closest('[role="menu"]'),
+    ]).toEqual([
+      ['Open DSP-221', 'More for the preview', 'Close the preview'],
+      'A click on an issue',
+      [
+        ['Shows a preview', 'true'],
+        ['Opens the page', 'false'],
+      ],
+      'Space and Alt-click always preview.',
+      null,
+    ]);
+    (radios[1] as HTMLElement).click();
+    expect(fixture.componentInstance.said).toEqual(['page']);
   });
 });

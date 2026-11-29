@@ -1,10 +1,24 @@
 import { Component } from '@angular/core';
+import type { Status } from '@wilco/contracts';
+import { IssueHeader, type HeaderIssue } from '../issues/issue-header';
+import { IssueSkeleton } from '../issues/issue-skeleton';
 import { PreviewHead } from '../issues/preview-head';
+import { FLEET, fleetIssue } from '../issues/testing';
+import { PageState } from '../ui/molecules/page-state';
 
-/** The issue preview's head (issue preview design, "The pane"): the pane's head with the walk hint, Open and its ↵ cap, and Close; the missing state's head, with Close alone. Each in a 420 px strip of the pane's surface. Invented data only. */
+const live = fleetIssue({
+  key: 'FLT-221',
+  title: 'Retry queue stalls after 200 photos',
+  status: FLEET.statuses[1]!,
+});
+/** The same issue as a row's seed draws it (issue preview design, call 34): what the row knows, with the moves from its status. */
+const seeded: HeaderIssue = { ...live, delivers: null, children: null };
+const next: Status = FLEET.statuses[2]!;
+
+/** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, and the page's missing and failed states. Invented data only. */
 @Component({
   selector: 'app-preview-parts',
-  imports: [PreviewHead],
+  imports: [PreviewHead, IssueHeader, IssueSkeleton, PageState],
   template: `
     <h3 i18n>Preview: the head of the pane</h3>
     <div class="strip" [attr.data-head]="'pane'">
@@ -14,6 +28,53 @@ import { PreviewHead } from '../issues/preview-head';
     <div class="strip" [attr.data-head]="'missing'">
       <app-preview-head [key]="'DSP-999'" [open]="false" />
     </div>
+    <h3 i18n>Preview: the states</h3>
+    @for (frame of frames; track frame) {
+      <div class="frame" [class.wide]="frame === 'wide'" [attr.data-frame]="frame">
+        <div class="state" [attr.data-state]="'seeded'">
+          <app-issue-header
+            [issue]="seeded"
+            [held]="true"
+            [statuses]="statuses"
+            [canUpdate]="true"
+            [canMove]="true"
+            [canCopy]="true"
+            [next]="next"
+            [level]="2"
+          />
+        </div>
+        <div class="state" [attr.data-state]="'live'">
+          <app-issue-header
+            [issue]="live"
+            [statuses]="statuses"
+            [canUpdate]="true"
+            [canMove]="true"
+            [canCopy]="true"
+            [next]="next"
+            [level]="2"
+          />
+        </div>
+        <div class="state skeleton" [attr.data-state]="'skeleton'" aria-hidden="true">
+          <app-issue-skeleton [part]="'body'" />
+        </div>
+        <app-page-state
+          [attr.data-state]="'missing'"
+          kind="missing"
+          heading="Issue not found"
+          i18n-heading
+          [level]="2"
+          message="There is no issue with this key, or you cannot see it."
+          i18n-message
+        />
+        <app-page-state
+          [attr.data-state]="'failed'"
+          kind="failed"
+          look="framed"
+          message="The issue could not be loaded."
+          i18n-message
+        />
+      </div>
+    }
   `,
   styles: `
     .strip {
@@ -21,6 +82,37 @@ import { PreviewHead } from '../issues/preview-head';
       margin-block-end: var(--space-24);
       background: var(--canvas);
     }
+    /* The pane's surface and padding (20/20/32) as a sheet container, as the frames are; the wide one as the board's modal stands at a 1440 window. */
+    .frame {
+      container: sheet frame / inline-size;
+      box-sizing: border-box;
+      inline-size: min(100%, calc(var(--side-panel) + var(--space-40)));
+      margin-block-end: var(--space-24);
+      padding: var(--space-20) var(--space-20) var(--space-32);
+      background: var(--canvas);
+    }
+    .frame.wide {
+      inline-size: min(100%, calc(var(--side-panel) * 3 - var(--space-20)));
+    }
+    .frame > * + * {
+      margin-block-start: var(--space-28);
+    }
+    /* The pane's body sets the missing title to the section size, as a page under 640 does (issue-preview.ts). */
+    .frame:not(.wide) {
+      --page-title-size: var(--fs-display-section);
+      --page-title-line: var(--lh-display-section);
+    }
+    .skeleton {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-24);
+    }
   `,
 })
-export class PreviewParts {}
+export class PreviewParts {
+  protected readonly frames = ['pane', 'wide'] as const;
+  protected readonly live = live;
+  protected readonly seeded = seeded;
+  protected readonly next = next;
+  protected readonly statuses = FLEET.statuses;
+}

@@ -143,10 +143,12 @@
     <app-issue-preview
       [key]="peek()"
       [frame]="'pane'"
+      [seed]="seed()"
       [walk]="walkable()"
       [origin]="origin()"
       (changed)="patch($event)"
       (closed)="closedPane($event)"
+      (resized)="paneWidth.set($event)"
     />
   } @loading (minimum 0) {
     <div class="pane-waiting">
