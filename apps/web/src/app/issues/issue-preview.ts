@@ -28,12 +28,23 @@ import { ClickChoice } from '../session/click-choice';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
+import { focusHeading } from '../ui/atoms/retry';
 import { IssueWork } from './issue-work';
 import { PreviewHead } from './preview-head';
 
 /** What a person can Tab to inside the frame. */
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/** A text field holding typed text, or a combobox with its list open (the epic's adder, a status update): its Escape clears or closes it first, a step of the ladder `IssueEditor` does not know (design, "Keyboard"). */
+function fieldTakesEscape(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.matches('[role="combobox"][aria-expanded="true"]')) return true;
+  return (
+    target.matches('textarea, input:not([type]), input[type="text"], input[type="search"]') &&
+    (target as HTMLInputElement).value !== ''
+  );
+}
 
 /**
  * The issue preview's frame (issue preview design, "One renderer", "The pane"): the issue drawn by the page's own container, `app-issue-work` with `holder="pane"`, under the preview's head. The docked pane: fixed into the sheet's right edge, flush with its top (or the window's), right and bottom (or the window's), the sheet's radius on the outer corners that meet the sheet's, a hairline on its left, no shadow, on `--canvas`; 420 px, 400 on a sheet under 700; its body scrolls inside a `sheet` and `frame` container, so the parts take the page's narrow look by the pane's width. A region named "Preview of DSP-221", not modal: focus stays where the gesture left it.
@@ -242,6 +253,8 @@ export class IssuePreview {
   private dirty = false;
   /** The sentence for the next issue shown: the opening's, or a walk's. */
   private say: 'open' | 'walk' | null = null;
+  /** Opened without a gesture, its focus not yet placed (`land`). */
+  private landing = false;
   private docking = 0;
   /** Docks again whenever the sheet's box changes (a scroll bar coming or going, the sidebar folding), while the frame is open. */
   private readonly sheetWatch =
@@ -251,6 +264,9 @@ export class IssuePreview {
     effect(() => {
       const key = this.key();
       untracked(() => (key ? this.show(key) : this.leave()));
+    });
+    effect(() => {
+      if (this.work()?.missing()) untracked(() => this.land());
     });
     afterNextRender(() => {
       const pane = this.pane()?.nativeElement;
@@ -274,6 +290,7 @@ export class IssuePreview {
       if (sheet) this.sheetWatch?.observe(sheet);
     }
     this.say = opening ? 'open' : 'walk';
+    if (opening) this.landing = this.still();
     // A walk swaps the issue's parts: focus on one of them goes to the frame itself, never to the body; on the head or a row it stays.
     const pane = this.pane()?.nativeElement;
     if (!opening && pane?.querySelector('.body')?.contains(document.activeElement)) pane.focus();
@@ -288,7 +305,12 @@ export class IssuePreview {
     this.sheetWatch?.disconnect();
     const pane = this.pane()?.nativeElement;
     const at = document.activeElement;
-    if (!at || at === document.body || pane?.contains(at)) this.origin()?.focus();
+    if (!at || at === document.body || pane?.contains(at)) {
+      const origin = this.origin();
+      // No row to go back to (a pasted address, an issue the list does not draw): the view's h1, never the body.
+      if (origin?.isConnected) origin.focus();
+      else focusHeading(this.host.closest<HTMLElement>('app-page') ?? this.host);
+    }
     await this.work()?.drain();
     if (this.key() !== null) return;
     this.shownKey.set(null);
@@ -297,7 +319,23 @@ export class IssuePreview {
     this.closed.emit(dirty);
   }
 
+  /** Opened by a reload or a pasted address (design, "The address"): once the issue or its missing state is drawn, focus goes to the pane's heading when the view draws no row for it and focus is nowhere. */
+  private land(): void {
+    if (!this.landing) return;
+    this.landing = false;
+    afterNextRender(
+      () => {
+        const at = document.activeElement;
+        const work = this.work();
+        if (this.origin()?.isConnected || (at && at !== document.body) || !work) return;
+        focusHeading(this.pane()!.nativeElement, work.heading);
+      },
+      { injector: this.injector },
+    );
+  }
+
   protected said(issue: Issue): void {
+    if (issue.key === this.shownKey()) this.land();
     if (this.say === null || issue.key !== this.shownKey()) return;
     const text =
       this.say === 'open'
@@ -368,7 +406,7 @@ export class IssuePreview {
   private keys(event: KeyboardEvent): void {
     const pane = this.pane()?.nativeElement;
     if (!this.key() || !pane) return;
-    if (event.key === 'Escape' && !this.work()?.fieldOpen()) {
+    if (event.key === 'Escape' && !this.work()?.fieldOpen() && !fieldTakesEscape(event.target)) {
       event.preventDefault();
       this.close();
     } else if (event.key === 'Enter' && event.target === pane) {

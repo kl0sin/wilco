@@ -522,6 +522,32 @@ describe('IssuePage', () => {
     await fixture.whenStable();
     expect([save(), text(el.querySelector('.prose p'))]).toEqual([undefined, 'Mine']);
   });
+  it('leaves focus where the person moved it while the description was on its way', async () => {
+    const late = gate();
+    const { fixture, el, text } = await render(
+      {
+        'PATCH /issues/FLT-449': ok({ ...issue, version: 4, description: 'Mine' }),
+        'GET /projects/FLT/people': ok([]),
+      },
+      { held: { 'PATCH /issues/FLT-449': late.promise } },
+    );
+    const button = (name: string) =>
+      [...el.querySelectorAll('button')].find((each) => text(each) === name);
+    button('Edit')?.click();
+    await fixture.whenStable();
+    const area = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]')!;
+    area.value = 'Mine';
+    area.dispatchEvent(new Event('input'));
+    button('Save')?.click();
+    const elsewhere = button('Write a comment')!;
+    elsewhere.focus();
+    late.open();
+    await fixture.whenStable();
+    expect([text(el.querySelector('.prose p')), document.activeElement === elsewhere]).toEqual([
+      'Mine',
+      true,
+    ]);
+  });
   it('asks for earlier changes once, however often the button is pressed', async () => {
     const { fixture, server, earlier } = await render();
     earlier()?.click();

@@ -1,5 +1,5 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
-import { Component, signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -35,18 +35,22 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
 /** A view with the frame, as the issue list draws it after its list. */
 @Component({
   imports: [IssuePreview],
+  schemas: [CUSTOM_ELEMENTS_SCHEMA],
   template: `<main>
-    <a class="row" href="/issues/FLT-450" i18n>FLT-450</a>
-    <app-issue-preview
-      [key]="key()"
-      [frame]="'pane'"
-      [walk]="true"
-      [seed]="seed()"
-      [origin]="origin"
-      (changed)="changed.push($event.title)"
-      (resized)="widths.push($event)"
-      (closed)="closed.push($event)"
-    />
+    <app-page>
+      <h1 i18n>Issues</h1>
+      <a class="row" href="/issues/FLT-450" i18n>FLT-450</a>
+      <app-issue-preview
+        [key]="key()"
+        [frame]="'pane'"
+        [walk]="true"
+        [seed]="seed()"
+        [origin]="origin"
+        (changed)="changed.push($event.title)"
+        (resized)="widths.push($event)"
+        (closed)="closed.push($event)"
+      />
+    </app-page>
   </main>`,
 })
 class View {
@@ -58,7 +62,10 @@ class View {
   readonly seed = signal<IssueSeed | null>(null);
 }
 
-async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
+async function render(
+  routes: Record<string, Reply | readonly Reply[]> = {},
+  { gestured = true, row = true } = {},
+) {
   const server = fakeServer({
     ...routesOf('FLT-450', ONE),
     ...routesOf('FLT-451', TWO),
@@ -72,7 +79,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
     open: vi.fn(() => Promise.resolve(true)),
     toPage: vi.fn(() => Promise.resolve(true)),
     follow: vi.fn(() => Promise.resolve(true)),
-    takeGestured: () => true,
+    takeGestured: () => gestured,
   };
   TestBed.configureTestingModule({
     providers: [
@@ -86,7 +93,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(View);
   const el = fixture.nativeElement as HTMLElement;
-  fixture.componentInstance.origin = el.querySelector<HTMLElement>('a.row');
+  if (row) fixture.componentInstance.origin = el.querySelector<HTMLElement>('a.row');
   const tick = fakeClock(fixture);
   await tick(0);
   await fixture.whenStable();
@@ -349,5 +356,93 @@ describe('IssuePreview, the seed, the setting and the grip (issue preview plan, 
       [436, 420, 404, Number(widest), 400],
     ]);
     expect(localStorage.getItem(`wilco.preview-width:${ANNA.user.id}`)).toBe('400');
+  });
+});
+
+describe('IssuePreview, focus and the keys the review found (issue preview, review 2)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const press = (target: Element, key: string, shiftKey = false) => {
+    const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('on close with no row to go back to, puts focus on the view’s h1, never the body', async () => {
+    const { fixture, el, pane, tick } = await render({}, { row: false });
+    pane().querySelector<HTMLElement>('app-preview-head button')!.focus();
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    expect(document.activeElement).toBe(el.querySelector('h1'));
+  });
+
+  it('opened by a reload with no row, puts focus on the pane’s heading once the issue is drawn', async () => {
+    const { pane, tick } = await render({}, { gestured: false, row: false });
+    await tick(0);
+    expect(document.activeElement).toBe(pane().querySelector('h2.title'));
+  });
+
+  it('opened by a reload of a key that is missing, puts focus on the missing state’s heading', async () => {
+    const { pane, tick } = await render(
+      {
+        'GET /issues/FLT-450': {
+          status: 404,
+          body: { statusCode: 404, code: 'issue_not_found', message: 'Not found.' },
+        },
+      },
+      { gestured: false, row: false },
+    );
+    await tick(0);
+    expect(document.activeElement).toBe(pane().querySelector('app-page-state h2'));
+  });
+
+  it('opened by a reload with the row drawn, leaves focus to the view', async () => {
+    const { tick } = await render({}, { gestured: false });
+    await tick(0);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves Escape to a text field holding typed text, or a combobox with its list open, and closes from an empty one', async () => {
+    const { pane, gesture } = await render();
+    const field = document.createElement('input');
+    field.setAttribute('role', 'combobox');
+    pane().querySelector('.body')!.append(field);
+    field.value = 'map';
+    press(field, 'Escape');
+    field.value = '';
+    field.setAttribute('aria-expanded', 'true');
+    press(field, 'Escape');
+    expect(gesture.close).not.toHaveBeenCalled();
+    field.setAttribute('aria-expanded', 'false');
+    press(field, 'Escape');
+    expect(gesture.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes Tab past its last control back to the row, and leaves Tab on its first alone', async () => {
+    const { el, pane } = await render();
+    const all = [...pane().querySelectorAll<HTMLElement>('button, a[href], [tabindex="0"]')].filter(
+      (each) => !each.closest('[inert], [hidden]') && each.tabIndex >= 0,
+    );
+    expect([press(all[0]!, 'Tab'), press(all.at(-1)!, 'Tab')]).toEqual([false, true]);
+    expect(document.activeElement).toBe(el.querySelector('a.row'));
+  });
+
+  it('goes to the page only once every write on its issue has its answer', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { pane, work, gesture, tick, server } = await render({
+      'PATCH /issues/FLT-450': ok({ ...ONE, version: ONE.version + 1, title: 'Token expiry' }),
+    });
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const saving = work().injector.get(IssueStore).update({ title: 'Token expiry' });
+    pane().querySelector<HTMLButtonElement>('app-preview-head button')!.click();
+    await tick(0);
+    const before = gesture.toPage.mock.calls.length;
+    release();
+    await saving;
+    await tick(0);
+    expect([before, gesture.toPage.mock.calls]).toEqual([0, [['FLT-450']]]);
   });
 });

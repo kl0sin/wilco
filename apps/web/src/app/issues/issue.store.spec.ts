@@ -434,10 +434,12 @@ describe('IssueStore', () => {
       ]);
     });
 
-    it('plans the issue into a sprint and reads its history again', async () => {
+    it('plans the issue into a sprint, hands the confirmed issue over and reads its history again', async () => {
       const { store, writes } = await setup(
         planRoutes({ 'POST /projects/FLT/order': placed({ number: 15, name: 'Sprint 15' }) }),
       );
+      const handed: unknown[] = [];
+      store.onConfirmed = (issue) => handed.push(issue.sprint);
       const planning = store.plan(15);
       // Shown at once, as every change of the page is.
       const shown = store.issue()?.sprint;
@@ -456,6 +458,8 @@ describe('IssueStore', () => {
         [{ method: 'POST', path: '/projects/FLT/order', body: { keys: ['FLT-449'], sprint: 15 } }],
         [MOVED],
       ]);
+      // The view's row takes the sprint the server confirmed (issue preview design, call 41).
+      expect(handed).toEqual([{ number: 15, name: 'Sprint 15' }]);
     });
 
     it('sends the backlog as null and waits for the change before it', async () => {

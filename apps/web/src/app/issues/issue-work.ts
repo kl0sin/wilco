@@ -1021,7 +1021,12 @@ export class IssueWork {
   protected async saveDescription(): Promise<void> {
     const result = await this.editor.saveDescription();
     if (result === null) return;
-    if (result.ok) this.soon(() => this.card()?.focus());
+    // The save ends after Activity is read again: focus the person moved elsewhere meanwhile stays there.
+    if (result.ok)
+      this.soon(() => {
+        const at = document.activeElement;
+        if (!at || at === document.body || at.closest('app-description-card')) this.card()?.focus();
+      });
     this.settle(result);
   }
 

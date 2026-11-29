@@ -1197,6 +1197,20 @@ describe('IssueListPage with the issue preview', () => {
     ]);
   });
 
+  it('gives the preview no seed on a reload, and the row’s seed on a walk (design call 34)', async () => {
+    const { fixture, el } = await render(ROWS, { url: '/?peek=FLT-449' });
+    const tick = fakeClock(fixture);
+    const seed = () =>
+      (fixture.componentInstance as unknown as { seed(): { key: string } | null }).seed()?.key ??
+      null;
+    const reloaded = seed();
+    const row = el.querySelector<HTMLAnchorElement>('a[data-peek="FLT-449"]')!;
+    row.focus();
+    key(row, 'j');
+    await tick(0);
+    expect([reloaded, seed()]).toEqual([null, 'FLT-450']);
+  });
+
   it('walks with J and K from a row, the order as drawn, and says the edge', async () => {
     const { fixture, el } = await render(ROWS, { url: '/?peek=FLT-449' });
     const tick = fakeClock(fixture);

@@ -262,6 +262,9 @@ test.describe('the pane on the issue list', () => {
     save = answered(page, 'PATCH', `/issues/${key}`);
     await page.keyboard.press('ControlOrMeta+Enter');
     expect((await save).ok()).toBe(true);
+    // The save ends after Activity is read again: the read view, with Edit, before the next key.
+    await expect(pane(page).getByRole('button', { name: 'Edit description' })).toBeFocused();
+    await expect(editor).toHaveCount(0);
     await expect(pane(page).locator('app-description-card')).toContainText(
       'Stops at 203 queued photos',
     );
@@ -485,15 +488,17 @@ test.describe('the pane on the issue list', () => {
   }) => {
     const { context, page } = await as(browser, PIOTR);
     await page.goto(`/projects/${DSP}?peek=${hiddenKey}`);
+    // No row for it: focus on the pane's heading, then on the list's h1 after Close, never the body.
     await expect(
       pane(page).getByRole('heading', { level: 2, name: 'Issue not found' }),
-    ).toBeVisible();
+    ).toBeFocused();
     await expect(pane(page)).toContainText(
       'There is no issue with this key, or you cannot see it.',
     );
     await expect(pane(page).getByRole('button', { name: /^Open / })).toHaveCount(0);
     await pane(page).getByRole('button', { name: 'Close the preview' }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await context.close();
   });
 
@@ -532,6 +537,7 @@ test.describe('the pane on the issue list', () => {
     save = answered(page, 'PATCH', `/issues/${key}`);
     await pane(page).getByRole('button', { name: 'Save', exact: true }).click();
     expect((await save).ok()).toBe(true);
+    await expect(pane(page).getByRole('button', { name: 'Edit description' })).toBeVisible();
     await expect(pane(page).locator('app-description-card')).toContainText('Mine: after a call');
     await context.close();
   });
