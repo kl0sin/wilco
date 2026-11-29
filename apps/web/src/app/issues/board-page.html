@@ -397,6 +397,7 @@
     [seed]="seed()"
     [walk]="walkable()"
     [origin]="origin()"
+    [waited]="previewWaited()"
     [under]="laneHeads"
     (changed)="patchCard($event)"
     (closed)="closedPreview($event)"
@@ -404,6 +405,7 @@
 } @loading (minimum 0) {
   @if (waitingBox(); as box) {
     <div class="preview-veil"></div>
+    <!-- Focus waits on Close, and Tab stays there, until the modal takes it. -->
     <div
       class="preview-waiting"
       [style.left.px]="box.left"
@@ -412,7 +414,10 @@
       [style.height.px]="box.height"
     >
       <button
+        #waitingClose
         type="button"
+        (keydown.tab)="$event.preventDefault()"
+        (keydown.shift.tab)="$event.preventDefault()"
         appButton="ghost"
         size="md"
         aria-label="Close the preview"

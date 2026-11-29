@@ -366,6 +366,11 @@ describe('the preview’s walk on the board (issue preview design, "Walking")', 
       walkTo(lanes, walkFrom(lanes, 'FLT-1', null)!, 'left'),
       walkTo(lanes, walkFrom(lanes, 'FLT-5', null)!, 'right'),
     ]).toEqual(['FLT-2', null, 'FLT-4', 'FLT-5', null, null]);
+    const wide = [
+      { status: null, keys: ['FLT-1', 'FLT-2'] },
+      { status: null, keys: ['FLT-3', 'FLT-4', 'FLT-5'] },
+    ];
+    expect(walkTo(wide, { lane: 0, index: 1 }, 'right')).toEqual({ lane: 1, index: 1 });
   });
 
   it('keeps a card that left the board in its place, so J and K go on from its neighbours', () => {

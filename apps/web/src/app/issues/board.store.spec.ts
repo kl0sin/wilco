@@ -1054,6 +1054,28 @@ describe('BoardStore', () => {
       ]).toEqual(['Code review', false, 'Done']);
     });
 
+    it('drops the blockers of a card moved into Done', async () => {
+      const waits: Blocker = {
+        key: 'DPF-41',
+        title: 'Depot tablets',
+        status: status('To do'),
+        assignee: null,
+      };
+      const blocked: Board = {
+        ...BOARD,
+        cards: BOARD.cards.map((each) =>
+          each.key === 'FLT-501' ? { ...each, blockedBy: [waits] } : each,
+        ),
+      };
+      const { store } = await setup({
+        [BOARD_PATH]: ok(blocked),
+        [`${BOARD_PATH}${SINCE}`]: ok(blocked),
+      });
+      await store.load('FLT', LOAD);
+      store.patch(issueOf({ status: status('Done'), resolution: null }));
+      expect(store.board()!.done.find((each) => each.key === 'FLT-501')?.blockedBy).toEqual([]);
+    });
+
     it('takes off a card whose sprint left the board, and leaves a card not on the board alone', async () => {
       const { store } = await setup();
       await store.load('FLT', LOAD);

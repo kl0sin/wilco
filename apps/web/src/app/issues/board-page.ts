@@ -496,6 +496,9 @@ export class BoardPage {
   private inView: string | null = null;
   /** The modal's box while its chunk is on its way (design call 45). */
   protected readonly waitingBox = signal<ModalBox | null>(null);
+  /** The waiting surface was drawn for this visit: the modal then takes its place without motion, so the veil and the box never blink (call 45). */
+  protected readonly previewWaited = signal(false);
+  private readonly waitingClose = viewChild('waitingClose', { read: ElementRef });
 
   constructor() {
     // The command menu offers New issue exactly while the page shows its button.
@@ -565,6 +568,7 @@ export class BoardPage {
           this.lastWalk = this.walking()?.at ?? this.lastWalk;
           this.walking.set(null);
           this.waitingBox.set(null);
+          this.previewWaited.set(false);
           this.inView = null;
           return;
         }
@@ -574,6 +578,13 @@ export class BoardPage {
         if (!this.waitingBox()) this.waitingBox.set(this.modalBoxNow());
         afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
       });
+    });
+    // The waiting surface drawn: focus on its Close, off the card under the veil.
+    effect(() => {
+      const close = this.waitingClose()?.nativeElement as HTMLElement | undefined;
+      if (!close) return;
+      untracked(() => this.previewWaited.set(true));
+      close.focus();
     });
     destroy.onDestroy(
       this.gesture.install(
@@ -1398,6 +1409,8 @@ export class BoardPage {
   }
 
   protected closePreview(): void {
+    // Closed before the modal came: focus goes back to the card, not with the waiting Close to the body.
+    if (document.activeElement === this.waitingClose()?.nativeElement) this.origin()?.focus();
     void this.gesture.close();
   }
 

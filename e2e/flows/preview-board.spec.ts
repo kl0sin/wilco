@@ -221,6 +221,22 @@ test.describe('the board’s modal', () => {
         true,
       );
       await checkAccessibility(page, `the modal open, ${colorScheme}`);
+      // Page Down and Home on the dialog element scroll the modal's body (design, "Keyboard").
+      await page.setViewportSize({ width: 1440, height: 600 });
+      await modal(page).focus();
+      const scrolled = () =>
+        modal(page)
+          .locator('.modal-body')
+          .evaluate((body) => ({
+            top: body.scrollTop,
+            room: body.scrollHeight - body.clientHeight,
+          }));
+      await expect.poll(async () => (await scrolled()).room).toBeGreaterThan(0);
+      await page.keyboard.press('PageDown');
+      await expect.poll(async () => (await scrolled()).top).toBeGreaterThan(0);
+      await page.keyboard.press('Home');
+      await expect.poll(async () => (await scrolled()).top).toBe(0);
+      expect(await focused(page)).toBe('modal');
       await context.close();
     });
 

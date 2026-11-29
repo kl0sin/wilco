@@ -46,6 +46,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
         [walk]="true"
         [seed]="seed()"
         [origin]="origin"
+        [waited]="waited"
         (changed)="changed.push($event.title)"
         (resized)="widths.push($event)"
         (closed)="closed.push($event)"
@@ -56,6 +57,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
 class View {
   readonly key = signal<string | null>('FLT-450');
   frame: 'pane' | 'modal' = 'pane';
+  waited = false;
   origin: HTMLElement | null = null;
   readonly changed: string[] = [];
   readonly closed: boolean[] = [];
@@ -65,7 +67,7 @@ class View {
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { gestured = true, row = true, frame = 'pane' as 'pane' | 'modal' } = {},
+  { gestured = true, row = true, frame = 'pane' as 'pane' | 'modal', waited = false } = {},
 ) {
   const server = fakeServer({
     ...routesOf('FLT-450', ONE),
@@ -96,6 +98,7 @@ async function render(
   const el = fixture.nativeElement as HTMLElement;
   if (row) fixture.componentInstance.origin = el.querySelector<HTMLElement>('a.row');
   fixture.componentInstance.frame = frame;
+  fixture.componentInstance.waited = waited;
   const tick = fakeClock(fixture);
   await tick(0);
   await fixture.whenStable();
@@ -580,5 +583,177 @@ describe('IssuePreview, the board’s modal (issue preview plan, task 3.1)', () 
     );
     await tick(0);
     expect(gesture.toPage).toHaveBeenCalledWith('FLT-450');
+  });
+});
+
+describe('IssuePreview, the board’s modal (issue preview, review 3)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+  const modal = () => document.querySelector<HTMLElement>('.wl-issue-modal section.modal');
+  const dialogOf = () => document.querySelector<HTMLElement>('.wl-issue-modal [role="dialog"]');
+  const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+    );
+  /** A held save on FLT-450's title: `release` lets its answer through. */
+  async function holding() {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const view = await render(
+      {
+        'PATCH /issues/FLT-450': ok({
+          ...ONE,
+          version: ONE.version + 1,
+          title: 'Token expiry later',
+        }),
+      },
+      { frame: 'modal' },
+    );
+    await view.tick(200);
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return view.server.fetch(input, init);
+    });
+    const saving = getDebugNode(modal()!.querySelector('app-issue-work'))!
+      .injector.get(IssueStore)
+      .update({ title: 'Token expiry later' });
+    return { ...view, saving, release: () => release() };
+  }
+
+  it('scrolls its body with ↑ ↓, Page Up/Down, Space and Home/End on the dialog element, as the browser would', async () => {
+    const { tick } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const body = modal()!.querySelector<HTMLElement>('.modal-body')!;
+    let top = 0;
+    Object.defineProperties(body, {
+      clientHeight: { value: 400 },
+      scrollHeight: { value: 2000 },
+      scrollTop: { get: () => top, set: (value: number) => (top = value) },
+    });
+    const after = (key: string, init?: KeyboardEventInit) => {
+      const taken = !press(modal()!, key, init);
+      return [taken, top];
+    };
+    expect([
+      after('PageDown'),
+      after('ArrowDown'),
+      after(' '),
+      after('ArrowUp'),
+      after(' ', { shiftKey: true }),
+      after('PageUp'),
+      after('End'),
+      after('Home'),
+    ]).toEqual([
+      [true, 360],
+      [true, 400],
+      [true, 760],
+      [true, 720],
+      [true, 360],
+      [true, 0],
+      [true, 2000],
+      [true, 0],
+    ]);
+  });
+
+  it('reopened while closing with a save in flight, keeps the same dialog and container: the answer is handed on, and the next close says it changed', async () => {
+    const errors = vi.spyOn(console, 'error');
+    const { fixture, tick, saving, release } = await holding();
+    const before = modal()!.querySelector('app-issue-work');
+    fixture.componentInstance.key.set(null);
+    await tick(100);
+    // jsdom: CDK dropped the dialog element's tabindex on blur (see the walk's case below).
+    modal()!.tabIndex = -1;
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(0);
+    release();
+    await saving;
+    await tick(200);
+    await fixture.whenStable();
+    await tick(200);
+    const shown = [
+      fixture.componentInstance.changed,
+      document.querySelectorAll('.wl-issue-modal').length,
+      modal()!.querySelector('app-issue-work') === before,
+      modal()!.classList.contains('out'),
+      document.querySelector<HTMLElement>('.wl-issue-modal')!.inert,
+      document.activeElement === modal(),
+      document
+        .querySelector('.cdk-overlay-backdrop')
+        ?.classList.contains('cdk-overlay-backdrop-showing'),
+      modal()!.querySelector('h2.title')?.textContent?.trim(),
+      [...fixture.componentInstance.closed],
+    ];
+    fixture.componentInstance.key.set(null);
+    await tick(400);
+    await fixture.whenStable();
+    expect([...shown, fixture.componentInstance.closed, !!dialogOf()]).toEqual([
+      ['Token expiry later'],
+      1,
+      true,
+      false,
+      false,
+      true,
+      true,
+      TWO.title,
+      [],
+      [true],
+      false,
+    ]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('gives the app back to screen readers as it starts to close, and hides it again when reopened', async () => {
+    const { fixture, tick, saving, release } = await holding();
+    const hidden = () =>
+      [...document.body.children].filter((each) => each.getAttribute('aria-hidden') === 'true')
+        .length;
+    const open = hidden();
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    const closing = hidden();
+    fixture.componentInstance.key.set('FLT-450');
+    await tick(0);
+    const reopened = hidden();
+    release();
+    await saving;
+    await tick(200);
+    expect([open > 0, closing, reopened]).toEqual([true, 0, open]);
+  });
+
+  it('on a walk, moves focus on one of the issue’s parts to the dialog element, never the body', async () => {
+    const { fixture, tick } = await render({}, { frame: 'modal' });
+    await tick(200);
+    modal()!.querySelector<HTMLElement>('.modal-body button')!.focus();
+    // jsdom lays nothing out, so CDK took the dialog element for unfocusable and dropped its tabindex on blur; a browser keeps it.
+    modal()!.tabIndex = -1;
+    fixture.componentInstance.key.set('FLT-451');
+    await tick(0);
+    await fixture.whenStable();
+    await tick(200);
+    expect(document.activeElement === modal()).toBe(true);
+  });
+
+  it('replaces the board’s waiting surface without motion: the box and the veil stand at once', async () => {
+    const { tick } = await render({}, { frame: 'modal', waited: true });
+    await tick(0);
+    const veil = document.querySelector('.cdk-overlay-backdrop')!;
+    expect([
+      modal()!.classList.contains('still'),
+      veil.classList.contains('still'),
+      veil.classList.contains('cdk-overlay-backdrop-showing'),
+    ]).toEqual([true, true, true]);
+  });
+
+  it('is placed again by the rule when the window changes', async () => {
+    const { tick } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const panel = document.querySelector<HTMLElement>('.wl-issue-modal')!;
+    const before = panel.style.height;
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(500);
+    window.dispatchEvent(new Event('resize'));
+    await tick(50);
+    expect([before === '468px', panel.style.height]).toEqual([false, '468px']);
   });
 });

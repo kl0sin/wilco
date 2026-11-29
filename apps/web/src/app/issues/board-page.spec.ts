@@ -1,5 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -11,6 +11,7 @@ import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
+import { PreviewGesture } from '../commands/preview-gesture';
 import { BoardPage } from './board-page';
 import { walkLanes } from './board';
 import type { BoardDrop } from './board-drag';
@@ -2572,5 +2573,121 @@ describe('BoardPage, the issue preview’s modal', () => {
     const { router, fixture } = await render({}, { url: '/?peek=FLT-501' });
     await fixture.whenStable();
     expect(router.url).toBe('/issues/FLT-501');
+  });
+
+  // Issue preview, review 3.
+  interface Inside {
+    seed: () => unknown;
+    previewWaited: () => boolean;
+    closedPreview: (changed: boolean) => Promise<void>;
+    previewResized: () => void;
+  }
+  const inside = (fixture: { componentInstance: unknown }) =>
+    fixture.componentInstance as unknown as Inside;
+
+  it('leaves the arrows to the editor’s toolbar, a separator and a radio group in the modal', async () => {
+    const first = lanes[0]!;
+    const { router, fixture } = await render({}, { url: `/?peek=${first.keys[0]}` });
+    const { box } = modal();
+    box.insertAdjacentHTML(
+      'beforeend',
+      `<div role="toolbar"><button type="button">Bold</button></div><div role="separator" tabindex="0"></div><div role="radiogroup"><input type="radio" /></div>`,
+    );
+    for (const owner of [
+      '[role="toolbar"] button',
+      '[role="separator"]',
+      '[role="radiogroup"] input',
+    ])
+      press(box.querySelector(owner)!, 'ArrowRight');
+    await fixture.whenStable();
+    expect(peekOf(router)).toBe(first.keys[0]);
+  });
+
+  it('seeds the modal only for a card a gesture opened, never for a pasted address or a reload', async () => {
+    const { el, router, fixture } = await render({}, { url: '/?peek=FLT-501' });
+    const pasted = inside(fixture).seed();
+    await router.navigateByUrl('/');
+    click(el.querySelector('li[data-key="FLT-501"] a.title')!);
+    await fixture.whenStable();
+    expect([pasted, (inside(fixture).seed() as { key?: string } | null)?.key]).toEqual([
+      null,
+      'FLT-501',
+    ]);
+  });
+
+  it('reads the board again when the modal closed after a change, focus going to the successor of a card the read took away', async () => {
+    const without = { ...BOARD, cards: BOARD.cards.filter((each) => each.key !== 'FLT-501') };
+    const { el, router, fixture, boardGets } = await render(
+      { [`${BOARD_GET}?${SINCE}`]: ok(without) },
+      { url: '/?peek=FLT-501' },
+    );
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const before = boardGets().length;
+    await inside(fixture).closedPreview(false);
+    const unchanged = boardGets().length;
+    await inside(fixture).closedPreview(true);
+    await fixture.whenStable();
+    expect([
+      unchanged - before,
+      boardGets().length - before,
+      document.activeElement === el.querySelector('li[data-key="FLT-508"] a[data-peek]'),
+    ]).toEqual([0, 1, true]);
+  });
+
+  it('gives focus back to the successor in its lane when the open card left the board', async () => {
+    const { el, fixture } = await render({}, { url: '/?peek=FLT-501' });
+    const card = BOARD.cards.find((each) => each.key === 'FLT-501')!;
+    (fixture.componentInstance as unknown as { patchCard: (issue: unknown) => void }).patchCard(
+      fleetIssue({
+        id: card.id,
+        key: card.key,
+        title: card.title,
+        status: card.status,
+        sprint: null,
+      }),
+    );
+    await fixture.whenStable();
+    const origin = (
+      fixture.componentInstance as unknown as { origin: () => HTMLElement | null }
+    ).origin();
+    expect(origin).toBe(el.querySelector('li[data-key="FLT-508"] a[data-peek]'));
+  });
+
+  it('closes the modal when the window narrows under 900 px', async () => {
+    const { router, fixture } = await render({}, { url: '/?peek=FLT-501' });
+    media({ split: true });
+    inside(fixture).previewResized();
+    await fixture.whenStable();
+    expect([peekOf(router), router.url.startsWith('/issues/')]).toEqual([null, false]);
+  });
+
+  it('while its chunk is on its way, draws the waiting surface with focus on its Close, Tab kept there; Close gives focus back to the card', async () => {
+    const { el, router, fixture } = await render();
+    const blocks = await fixture.getDeferBlocks();
+    await blocks.at(-1)!.render(DeferBlockState.Loading);
+    const card = el.querySelector<HTMLElement>('li[data-key="FLT-501"] a.title')!;
+    card.focus();
+    click(card);
+    await fixture.whenStable();
+    const close = el.querySelector<HTMLElement>('.preview-waiting button')!;
+    const focused = document.activeElement === close;
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    close.dispatchEvent(tab);
+    const waited = inside(fixture).previewWaited();
+    const closing = vi.spyOn(fixture.debugElement.injector.get(PreviewGesture), 'close');
+    close.click();
+    const back = document.activeElement === el.querySelector('li[data-key="FLT-501"] a[data-peek]');
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    expect([
+      focused,
+      tab.defaultPrevented,
+      waited,
+      closing.mock.calls.length,
+      back,
+      inside(fixture).previewWaited(),
+    ]).toEqual([true, true, true, 1, true, false]);
   });
 });

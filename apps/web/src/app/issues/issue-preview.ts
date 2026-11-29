@@ -53,6 +53,25 @@ function fieldTakesEscape(target: EventTarget | null): boolean {
   );
 }
 
+/** ↑ ↓, Page Up/Down, Space and Home/End on the frame element itself (design, "Keyboard"): the frame element holding focus does not scroll, so its body is scrolled by the browser's own steps, 40 px a line and a page less 40 (at least 87.5 % of it). Instant, where Chrome eases its own. */
+function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined): boolean {
+  if (!body || event.altKey || event.ctrlKey || event.metaKey) return false;
+  const page = Math.max(body.clientHeight * 0.875, body.clientHeight - 40);
+  const steps: Record<string, number> = {
+    ArrowDown: 40,
+    ArrowUp: -40,
+    PageDown: page,
+    PageUp: -page,
+    ' ': event.shiftKey ? -page : page,
+    End: body.scrollHeight,
+    Home: -body.scrollHeight,
+  };
+  const step = steps[event.key];
+  if (step === undefined) return false;
+  body.scrollTop = Math.min(body.scrollHeight, Math.max(0, body.scrollTop + step));
+  return true;
+}
+
 /**
  * The issue preview's frame (issue preview design, "One renderer", "The pane"): the issue drawn by the page's own container, `app-issue-work` with `holder="pane"`, under the preview's head. The docked pane: fixed into the sheet's right edge, flush with its top (or the window's), right and bottom (or the window's), the sheet's radius on the outer corners that meet the sheet's, a hairline on its left, no shadow, on `--canvas`; 420 px, 400 on a sheet under 700; its body scrolls inside a `sheet` and `frame` container, so the parts take the page's narrow look by the pane's width. A region named "Preview of DSP-221", not modal: focus stays where the gesture left it.
  *
@@ -316,6 +335,8 @@ export class IssuePreview {
   readonly resized = output<number>();
   /** The board's modal: the elements, in the view's sheet, whose bottom its top stands 12 px under (the lane heads). */
   readonly under = input<string | null>(null);
+  /** The board drew the modal's waiting surface: the modal replaces it without motion. */
+  readonly waited = input(false);
 
   private readonly gesture = inject(PreviewGesture);
   private readonly injector = inject(Injector);
@@ -363,6 +384,10 @@ export class IssuePreview {
     label: `wl-modal-${++modals}-label`,
     hint: `wl-modal-${modals}-hint`,
   };
+  /** The app's parts the dialog hides from screen readers (CDK hides them once its focus trap is up): those not hidden before it opened, then those it hid, shown again as the modal starts to close and hidden again if it reopens. */
+  private hiddenForModal: Element[] = [];
+  /** Counts closes and reopens: a close's wait that a reopen overtook drops nothing. */
+  private leaves = 0;
   private readonly closeModalOnDestroy = inject(DestroyRef).onDestroy(() => this.modalRef?.close());
 
   constructor() {
@@ -387,7 +412,7 @@ export class IssuePreview {
   private show(key: string): void {
     const opening = this.shownKey() === null || !!this.pane()?.nativeElement.hasAttribute('inert');
     if (opening) {
-      this.still.set(!this.gesture.takeGestured());
+      this.still.set(!this.gesture.takeGestured() || this.waited());
       this.wanted = storedWidth(this.session.person()?.id);
       // Measured now, from the frame's own place in the sheet, before the render that shows it: its first frame already stands docked.
       this.place();
@@ -519,6 +544,11 @@ export class IssuePreview {
     } else if (event.key === 'Enter' && event.target === pane) {
       event.preventDefault();
       void this.toPage();
+    } else if (
+      event.target === pane &&
+      scrollBody(event, pane.querySelector<HTMLElement>('.body'))
+    ) {
+      event.preventDefault();
     } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
       const origin = this.origin();
       const all = this.tabbables();
@@ -625,8 +655,8 @@ export class IssuePreview {
       if (body) body.scrollTop = 0;
       return;
     }
-    // Reopened while the last one was still closing: that one goes now.
-    this.dropModal();
+    // Reopened while the last one was still closing: the same dialog and container come back, so its writes still reach their card (invariant 3).
+    if (this.modalRef && this.leaving()) return this.reviveModal();
     this.leaving.set(false);
     // The modal takes focus: its name and description say it, not the pane's sentence.
     this.say = null;
@@ -634,6 +664,7 @@ export class IssuePreview {
     const place = createGlobalPositionStrategy(this.injector)
       .left(`${box.left}px`)
       .top(`${box.top}px`);
+    const shown = [...document.body.children].filter((each) => !each.hasAttribute('aria-hidden'));
     const ref = openDialog(this.dialog, this.modalTemplate(), {
       role: 'dialog',
       ariaModal: true,
@@ -642,7 +673,12 @@ export class IssuePreview {
       autoFocus: '.modal',
       restoreFocus: false,
       hasBackdrop: true,
-      backdropClass: ['wl-veil', 'wl-issue-veil', ...(this.still() ? ['still'] : [])],
+      // Still: the veil stands at once, never a frame without it.
+      backdropClass: [
+        'wl-veil',
+        'wl-issue-veil',
+        ...(this.still() ? ['still', 'cdk-overlay-backdrop-showing'] : []),
+      ],
       disableClose: true,
       closeOnNavigation: false,
       panelClass: 'wl-issue-modal',
@@ -651,6 +687,7 @@ export class IssuePreview {
       height: `${box.height}px`,
       injector: this.injector,
     });
+    this.hiddenForModal = shown;
     this.modalRef = ref;
     this.modalPlace = place;
     previewDialog.set(ref);
@@ -676,10 +713,19 @@ export class IssuePreview {
   private async leaveModal(): Promise<void> {
     const ref = this.modalRef;
     if (this.shownKey() === null || !ref) return;
+    const leave = ++this.leaves;
     this.leaving.set(true);
-    ref.overlayRef.detachBackdrop();
+    // The veil fades and takes no press; it stays attached, so a reopen can bring it back.
+    const veil = ref.overlayRef.backdropElement;
+    veil?.classList.remove('cdk-overlay-backdrop-showing');
+    veil?.style.setProperty('pointer-events', 'none');
     // Out of the way at once, so a press on the board under where the box stood reaches the board.
     ref.overlayRef.overlayElement.inert = true;
+    // The board is the app again for screen readers before focus goes back to it.
+    this.hiddenForModal = this.hiddenForModal.filter(
+      (each) => each.getAttribute('aria-hidden') === 'true',
+    );
+    for (const each of this.hiddenForModal) each.removeAttribute('aria-hidden');
     const origin = this.origin();
     if (origin?.isConnected) origin.focus();
     else
@@ -700,8 +746,31 @@ export class IssuePreview {
         ),
       ),
     ]);
-    if (this.key() !== null || this.modalRef !== ref) return;
+    if (this.key() !== null || this.modalRef !== ref || leave !== this.leaves) return;
     this.dropModal();
+  }
+
+  /** Reopened while it was closing: the veil and the box come back, the app hidden again, the box placed by the rule and focused, its body at its top; the closing's wait finds itself overtaken. */
+  private reviveModal(): void {
+    const ref = this.modalRef!;
+    this.leaves++;
+    this.leaving.set(false);
+    this.say = null;
+    const veil = ref.overlayRef.backdropElement;
+    veil?.classList.add('cdk-overlay-backdrop-showing');
+    veil?.style.removeProperty('pointer-events');
+    ref.overlayRef.overlayElement.inert = false;
+    for (const each of this.hiddenForModal) each.setAttribute('aria-hidden', 'true');
+    this.placeModal();
+    afterNextRender(
+      () => {
+        const box = this.modalElement();
+        const body = box?.querySelector('.modal-body');
+        if (body) body.scrollTop = 0;
+        box?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** The dialog goes, and `closed` with it. */
@@ -757,6 +826,11 @@ export class IssuePreview {
     } else if (event.key === 'Enter' && event.target === this.modalElement()) {
       event.preventDefault();
       void this.toPage();
+    } else if (
+      event.target === this.modalElement() &&
+      scrollBody(event, this.modalElement()?.querySelector<HTMLElement>('.modal-body'))
+    ) {
+      event.preventDefault();
     }
   }
 }
