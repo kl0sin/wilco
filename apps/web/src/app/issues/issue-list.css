@@ -71,9 +71,9 @@
   align-items: center;
   min-block-size: var(--control-xxl);
 }
-/* The row whose issue the preview shows: the list's hover fill while it is open (issue preview design, "The pane"), no ring, no colour. */
+/* The row whose issue the preview shows: the press fill while it is open (issue preview design, "The pane"), picked in both themes and apart from a hovered row's fill, also under the pointer; no ring, no colour. */
 .list-row.open {
-  background: var(--canvas);
+  background: var(--press);
 }
 /* The foot under a full-width hairline: the row divider. */
 .foot {

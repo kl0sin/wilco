@@ -48,6 +48,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
         [origin]="origin"
         [waited]="waited"
         [hostKey]="hostKey()"
+        [under]="under()"
         (changed)="changed.push($event.title)"
         (resized)="widths.push($event)"
         (closed)="closed.push($event)"
@@ -65,11 +66,18 @@ class View {
   readonly widths: number[] = [];
   readonly seed = signal<IssueSeed | null>(null);
   readonly hostKey = signal<string | null>(null);
+  readonly under = signal<string | null>(null);
 }
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { gestured = true, row = true, frame = 'pane' as 'pane' | 'modal', waited = false } = {},
+  {
+    gestured = true,
+    row = true,
+    frame = 'pane' as 'pane' | 'modal',
+    waited = false,
+    under = null as string | null,
+  } = {},
 ) {
   const server = fakeServer({
     ...routesOf('FLT-450', ONE),
@@ -102,6 +110,7 @@ async function render(
   if (row) fixture.componentInstance.origin = el.querySelector<HTMLElement>('a.row');
   fixture.componentInstance.frame = frame;
   fixture.componentInstance.waited = waited;
+  fixture.componentInstance.under.set(under);
   const tick = fakeClock(fixture);
   await tick(0);
   await fixture.whenStable();
@@ -236,7 +245,7 @@ describe('IssuePreview, the pane (issue preview plan, task 2a.3)', () => {
   });
 
   it('follows a link to another issue in the frame, and sends its own issue’s and a marked link to the page', async () => {
-    const { pane, gesture } = await render();
+    const { pane, gesture, tick } = await render();
     const body = pane().querySelector('.body')!;
     const click = (href: string, toPage = false) => {
       const link = document.createElement('a');
@@ -254,6 +263,8 @@ describe('IssuePreview, the pane (issue preview plan, task 2a.3)', () => {
       click('/issues/FLT-12', true),
       click('/projects/FLT'),
     ]).toEqual([true, true, true, false]);
+    // To the page once the issue's writes have their answers (none here).
+    await tick(0);
     expect([gesture.follow.mock.calls, gesture.toPage.mock.calls]).toEqual([
       [['FLT-9']],
       [
@@ -452,6 +463,42 @@ describe('IssuePreview, focus and the keys the review found (issue preview, revi
     await saving;
     await tick(0);
     expect([before, gesture.toPage.mock.calls]).toEqual([0, [['FLT-450']]]);
+  });
+
+  it('follows its own issue’s link and a marked link to the page only once every write has its answer, as Open does', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { pane, work, gesture, tick, server } = await render({
+      'PATCH /issues/FLT-450': ok({ ...ONE, version: ONE.version + 1, title: 'Token expiry' }),
+    });
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const saving = work().injector.get(IssueStore).update({ title: 'Token expiry' });
+    for (const [href, marked] of [
+      ['/issues/FLT-450', false],
+      ['/issues/FLT-12', true],
+    ] as const) {
+      const link = document.createElement('a');
+      link.href = href;
+      if (marked) link.setAttribute('data-to-page', '');
+      pane().querySelector('.body')!.append(link);
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      link.remove();
+    }
+    await tick(0);
+    const before = gesture.toPage.mock.calls.length;
+    release();
+    await saving;
+    await tick(0);
+    expect([before, gesture.toPage.mock.calls]).toEqual([
+      0,
+      [
+        ['FLT-450', undefined],
+        ['FLT-12', undefined],
+      ],
+    ]);
   });
 });
 
@@ -777,6 +824,50 @@ describe('IssuePreview, the backlog’s pick-up and a pane over an issue page (i
     expect([abrupt, pane().classList.contains('still')]).toEqual([[true, true], false]);
   });
 
+  it('reopened by a gesture while a pick-up’s close waits for a save, runs its opening again, never left still or out', async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, pane, work, gesture, tick, server } = await render({
+      'PATCH /issues/FLT-450': ok({ ...ONE, version: ONE.version + 1, title: 'Token expiry' }),
+    });
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const saving = work().injector.get(IssueStore).update({ title: 'Token expiry' });
+    gesture.takeAbrupt.mockReturnValueOnce(true);
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    const closing = [pane().classList.contains('out'), pane().classList.contains('still')];
+    fixture.componentInstance.key.set('FLT-450');
+    await tick(0);
+    release();
+    await saving;
+    await tick(0);
+    await fixture.whenStable();
+    expect([
+      closing,
+      pane().classList.contains('out'),
+      pane().classList.contains('still'),
+      pane().hasAttribute('inert'),
+      fixture.componentInstance.closed,
+    ]).toEqual([[true, true], false, false, false, []]);
+  });
+
+  it('leaves a pick-up’s at-once close to the pane: the board’s modal never asks for it and still sinks out', async () => {
+    const { fixture, gesture, tick } = await render({}, { frame: 'modal' });
+    await tick(200);
+    const modal = document.querySelector<HTMLElement>('.wl-issue-modal section.modal')!;
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    expect([
+      gesture.takeAbrupt.mock.calls.length,
+      modal.classList.contains('out'),
+      modal.classList.contains('still'),
+    ]).toEqual([0, true, false]);
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+
   it('sends a link to the issue page it lies over to that page, never into the frame (design call 40)', async () => {
     const { fixture, pane, gesture, tick } = await render();
     fixture.componentInstance.hostKey.set('FLT-300');
@@ -785,9 +876,82 @@ describe('IssuePreview, the backlog’s pick-up and a pane over an issue page (i
     link.href = '/issues/FLT-300';
     pane().querySelector('.body')!.append(link);
     link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await tick(0);
     expect([gesture.follow.mock.calls, gesture.toPage.mock.calls]).toEqual([
       [],
       [['FLT-300', undefined]],
+    ]);
+  });
+});
+
+describe('IssuePreview, the pane under the view’s header (issue preview, integration 3 and 4a)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('docks again when the line it stands under comes or goes while it is open (the backlog’s Showing line)', async () => {
+    const rect = (top: number, bottom: number) =>
+      ({
+        top,
+        bottom,
+        left: 256,
+        right: 1432,
+        width: 1176,
+        height: bottom - top,
+        x: 256,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.tagName === 'MAIN') return rect(8, 892);
+      if (this.tagName === 'H1') return rect(40, 124);
+      if (this.matches('a.row')) return rect(124, 172);
+      return rect(0, 0);
+    });
+    const { fixture, pane, tick } = await render({}, { under: 'h1' });
+    const top = () => pane().style.getPropertyValue('--pane-top');
+    const before = top();
+    fixture.componentInstance.under.set('h1, a.row');
+    await tick(0);
+    await tick(20);
+    const shown = top();
+    fixture.componentInstance.under.set('h1');
+    await tick(0);
+    await tick(20);
+    expect([before, shown, top()]).toEqual(['124px', '172px', '124px']);
+  });
+
+  it('starts under the elements the view names, square at its top there, and flush with the sheet’s top, rounded, without them', async () => {
+    const rect = (top: number, bottom: number) =>
+      ({
+        top,
+        bottom,
+        left: 256,
+        right: 1432,
+        width: 1176,
+        height: bottom - top,
+        x: 256,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.tagName === 'MAIN') return rect(8, 892);
+      if (this.tagName === 'H1') return rect(40, 140);
+      return rect(0, 0);
+    });
+    const docked = (pane: HTMLElement) => [
+      pane.style.getPropertyValue('--pane-top'),
+      pane.style.getPropertyValue('--pane-corner-top'),
+    ];
+    const under = await render({}, { under: 'h1' });
+    const withHeader = docked(under.pane());
+    TestBed.resetTestingModule();
+    const plain = await render();
+    expect([withHeader, docked(plain.pane())]).toEqual([
+      ['140px', '0'],
+      ['8px', 'var(--radius-sheet)'],
     ]);
   });
 });

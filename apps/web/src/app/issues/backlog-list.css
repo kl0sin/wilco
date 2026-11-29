@@ -132,8 +132,15 @@ li.wl-row + li.wl-row::before,
 }
 
 li.wl-row:hover::before,
-li.wl-row:hover + li::before {
+li.wl-row:hover + li::before,
+li.wl-row.open::before,
+li.wl-row.open + li::before {
   opacity: 0;
+}
+
+/* The row the preview shows keeps its press fill (issue-list.css) under the pointer too. */
+li.wl-row.open:hover {
+  background: var(--press);
 }
 
 /* Show more, under the same inset hairline as the rows. */

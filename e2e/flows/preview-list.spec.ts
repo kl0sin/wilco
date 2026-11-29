@@ -102,7 +102,7 @@ const paneMoving = (page: Page) =>
         .filter((animation) => animation.playState === 'running').length,
   );
 
-/** The pane's box against the sheet's (`main`): flush with its right edge, its top or the window's, its bottom or the window's. */
+/** The pane's box against the sheet's (`main`): flush with its right edge, its top under the view's header and Showing line (or the sheet's or the window's), its bottom the sheet's or the window's. */
 const docking = (page: Page) =>
   page.evaluate(() => {
     const box = document.querySelector('.wl-issue-preview section')!.getBoundingClientRect();
@@ -111,7 +111,27 @@ const docking = (page: Page) =>
     return {
       width: Math.round(box.width),
       right: Math.round(sheet.right - box.right),
-      top: Math.round(box.top - Math.max(0, sheet.top)),
+      // Under the view's header, its filter line and its Showing line, none of whose controls it covers.
+      top: Math.round(
+        box.top -
+          Math.max(
+            0,
+            sheet.top,
+            ...[...document.querySelectorAll('app-page-header, .summary')]
+              .filter((each) => !each.closest('[data-key-holder]'))
+              .map((each) => each.getBoundingClientRect().bottom),
+          ),
+      ),
+      covered: [
+        ...document.querySelectorAll(
+          'app-page-header :is(a, button, input), app-page-header ~ :is(.summary, app-backlog-filters) :is(a, button)',
+        ),
+      ].filter((each) => {
+        // The view's own, never the frame's (whose issue draws the same parts).
+        if (each.closest('[data-key-holder]')) return false;
+        const at = each.getBoundingClientRect();
+        return at.width > 0 && at.right > box.left && at.bottom > box.top;
+      }).length,
       bottom: Math.round(Math.min(innerHeight, sheet.bottom) - box.bottom),
       cardEnd: Math.round(box.left - card.right),
       sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -189,6 +209,7 @@ test.describe('the pane on the issue list', () => {
         width: 420,
         right: 0,
         top: 0,
+        covered: 0,
         bottom: 0,
         cardEnd: 0,
         sideways: 0,
@@ -627,7 +648,15 @@ test.describe('the pane on the issue list', () => {
         // At 1000 with the sidebar the sheet is 744, over the 700 the reserve needs; the pane is 420.
         await expect
           .poll(() => docking(page))
-          .toEqual({ width: 420, right: 0, top: 0, bottom: 0, cardEnd: 0, sideways: 0 });
+          .toEqual({
+            width: 420,
+            right: 0,
+            top: 0,
+            covered: 0,
+            bottom: 0,
+            cardEnd: 0,
+            sideways: 0,
+          });
         await checkAccessibility(page, `the pane open at ${width}, ${colorScheme}`);
         await context.close();
       });

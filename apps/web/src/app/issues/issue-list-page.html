@@ -146,6 +146,7 @@
       [seed]="seed()"
       [walk]="walkable()"
       [origin]="origin()"
+      [under]="under"
       (changed)="patch($event)"
       (closed)="closedPane($event)"
       (resized)="paneWidth.set($event)"

@@ -43,6 +43,18 @@ export function storeWidth(person: string | null | undefined, width: number): vo
   }
 }
 
+/** The pane's top in the window (design, "The pane"): the sheet's top, or the window's where the sheet runs past it, or the bottom of the view's own elements it stands under (`under`, a selector inside the sheet: the header with its filter line, the Showing line), so it covers none of the view's controls. */
+export function paneTop(sheet: Element | null | undefined, under: string | null): number {
+  if (!sheet) return 0;
+  const bottoms = under
+    ? [...sheet.querySelectorAll(under)]
+        // Never a part of a frame, which carries the same names.
+        .filter((each) => !each.closest('[data-key-holder]'))
+        .map((each) => each.getBoundingClientRect().bottom)
+    : [];
+  return Math.round(Math.max(0, sheet.getBoundingClientRect().top, ...bottoms));
+}
+
 /** The window is under 900 px. */
 export const narrowWindow = (): boolean => !!globalThis.matchMedia?.(NARROW).matches;
 

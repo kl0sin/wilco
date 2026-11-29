@@ -24,6 +24,7 @@ import {
   fitWidth,
   narrowWindow,
   storedWidth,
+  paneTop,
   walkKey,
 } from '../commands/preview-gesture';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -89,6 +90,9 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
   ) === JSON.stringify(filterPairs(filters));
 
 /** The issue list (issue-list-c frames 02 to 13): one header while loading, failed and ready (the project tile and name, or a waiting tile and the key), the private line and the actions at the heading's top (filters frame 10), then the list, its skeleton, the failure or the empty state. */
+/** What the issue preview's pane stands under on the list (issue preview design, "On the issue list"). */
+const PANE_UNDER = 'app-page-header, .summary';
+
 @Component({
   selector: 'app-issue-list-page',
   imports: [
@@ -116,6 +120,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     '(document:keydown)': 'previewKeys($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
+    '[style.--preview-top.px]': 'paneAt()',
   },
   templateUrl: './issue-list-page.html',
   styles: `
@@ -166,7 +171,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       --preview-edge: inset 1px 0 0 var(--hairline);
       position: fixed;
       z-index: var(--z-sticky);
-      inset-block: var(--sheet-inset);
+      inset-block: var(--preview-top, var(--sheet-inset)) var(--sheet-inset);
       inset-inline-end: var(--sheet-inset);
       inline-size: var(--preview-at);
       display: flex;
@@ -174,7 +179,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       align-items: flex-start;
       box-sizing: border-box;
       padding: var(--space-10);
-      border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+      border-radius: 0 0 var(--radius-sheet) 0;
       background: var(--canvas);
       box-shadow: var(--preview-edge);
     }
@@ -274,6 +279,10 @@ export class IssueListPage {
   protected readonly reserve = signal(false);
   /** The pane's width, the person's own on this sheet (design, "The pane"): the card's clearance and the waiting pane read it, and the grip moves it. */
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** What the pane stands under: the header with its filter line and the Showing line, so it covers none of their controls and nothing above the rows moves when it opens. */
+  protected readonly under = PANE_UNDER;
+  /** The pane's top, for the waiting pane drawn before the frame's chunk lands. */
+  protected readonly paneAt = signal<number | null>(null);
   /** The row a gesture or a walk just opened: only then does the preview get its seed, never for a reload, a pasted address or a followed link (design call 34). */
   private readonly seeded = signal<string | null>(null);
   /** The opened row's seed, for the preview's header at once. */
@@ -506,6 +515,7 @@ export class IssueListPage {
     const sheet = this.sheetWidth();
     this.reserve.set(sheet >= SHEET_FOR_RESERVE);
     this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), sheet));
+    this.paneAt.set(paneTop(this.host.closest('main'), PANE_UNDER));
   }
 
   /** True when the answer replaced the rows, false when it failed, null when a newer request took over. */

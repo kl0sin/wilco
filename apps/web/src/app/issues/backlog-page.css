@@ -218,7 +218,7 @@
   --preview-edge: inset 1px 0 0 var(--hairline);
   position: fixed;
   z-index: var(--z-sticky);
-  inset-block: var(--sheet-inset);
+  inset-block: var(--preview-top, var(--sheet-inset)) var(--sheet-inset);
   inset-inline-end: var(--sheet-inset);
   inline-size: var(--preview-at);
   display: flex;
@@ -226,7 +226,7 @@
   align-items: flex-start;
   box-sizing: border-box;
   padding: var(--space-10);
-  border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+  border-radius: 0 0 var(--radius-sheet) 0;
   background: var(--canvas);
   box-shadow: var(--preview-edge);
 }

@@ -85,7 +85,27 @@ const docking = (page: Page) =>
     return {
       width: Math.round(box.width),
       right: Math.round(sheet.right - box.right),
-      top: Math.round(box.top - Math.max(0, sheet.top)),
+      // Under the view's header, its filter line and its Showing line, none of whose controls it covers.
+      top: Math.round(
+        box.top -
+          Math.max(
+            0,
+            sheet.top,
+            ...[...document.querySelectorAll('app-page-header, app-backlog-filters')]
+              .filter((each) => !each.closest('[data-key-holder]'))
+              .map((each) => each.getBoundingClientRect().bottom),
+          ),
+      ),
+      covered: [
+        ...document.querySelectorAll(
+          'app-page-header :is(a, button, input), app-page-header ~ :is(.summary, app-backlog-filters) :is(a, button)',
+        ),
+      ].filter((each) => {
+        // The view's own, never the frame's (whose issue draws the same parts).
+        if (each.closest('[data-key-holder]')) return false;
+        const at = each.getBoundingClientRect();
+        return at.width > 0 && at.right > box.left && at.bottom > box.top;
+      }).length,
       bottom: Math.round(Math.min(innerHeight, sheet.bottom) - box.bottom),
       overSprints: box.left < sprints.right && box.right > sprints.left,
       sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -178,7 +198,15 @@ test.describe('the pane on the backlog', () => {
     await expect(row(page, k['a1']!)).toBeFocused();
     await expect
       .poll(() => docking(page))
-      .toEqual({ width: 420, right: 0, top: 0, bottom: 0, overSprints: true, sideways: 0 });
+      .toEqual({
+        width: 420,
+        right: 0,
+        top: 0,
+        covered: 0,
+        bottom: 0,
+        overSprints: true,
+        sideways: 0,
+      });
     expect(await backlogWidth(page)).toBe(wide);
     // J walks the rows as drawn across the groups: the driver app's two, then the handover's one.
     await page.keyboard.press('j');
@@ -332,7 +360,15 @@ test.describe('the pane on the backlog', () => {
         await expect(pane(page).locator('app-details-rail')).toBeVisible();
         await expect
           .poll(() => docking(page))
-          .toEqual({ width: 420, right: 0, top: 0, bottom: 0, overSprints: true, sideways: 0 });
+          .toEqual({
+            width: 420,
+            right: 0,
+            top: 0,
+            covered: 0,
+            bottom: 0,
+            overSprints: true,
+            sideways: 0,
+          });
         await expect.poll(() => paneSettling(page)).toBe(0);
         await checkAccessibility(page, `the backlog's pane open at ${width}, ${colorScheme}`);
         await context.close();

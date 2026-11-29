@@ -47,6 +47,7 @@ import {
   fitWidth,
   narrowWindow,
   storedWidth,
+  paneTop,
   walkKey,
 } from '../commands/preview-gesture';
 import { IssuePreview } from './issue-preview';
@@ -170,6 +171,9 @@ const words = (list: string) =>
     .filter(Boolean);
 
 /** The backlog page (`/projects/:key/backlog`, plan Task 12, backlog-c frames 01 to 10): the container. It loads the project's backlog and open sprints through its own `BacklogStore`, shows them in two panes under the one heading, creates issues with the New issue dialog (a new issue goes to the bottom of the backlog: plan decision 9) and turns the store's outcomes into toasts and announcements (design system 7.2). Who may plan follows the role in the project and an archive, as on the issue pages (`mayWork`). */
+/** What the issue preview's pane stands under on the backlog (issue preview design, "On the backlog"): the header, and the Showing line while it is drawn. */
+const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-backlog-filters' };
+
 @Component({
   selector: 'app-backlog-page',
   imports: [
@@ -198,6 +202,7 @@ const words = (list: string) =>
     '(document:keydown)': 'previewKeys($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
+    '[style.--preview-top.px]': 'paneAt()',
   },
   templateUrl: './backlog-page.html',
   styleUrl: './backlog-page.css',
@@ -397,6 +402,12 @@ export class BacklogPage {
   });
   /** The pane's width, the person's own on this sheet: the waiting pane reads it, the grip moves it. The pane lies over the sprints; the backlog keeps its width. */
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** What the pane stands under: the header with its view switch, New issue and filter line, and the Showing line, so it covers none of their controls and nothing above the rows moves when it opens. */
+  protected readonly under = computed(() =>
+    this.showing() ? PANE_UNDER.showing : PANE_UNDER.header,
+  );
+  /** The pane's top, for the waiting pane drawn before the frame's chunk lands. */
+  protected readonly paneAt = signal<number | null>(null);
   /** The row a gesture or a walk just opened: only then the preview gets its seed (design call 34). */
   private readonly seeded = signal<string | null>(null);
   protected readonly seed = computed(() => {
@@ -494,7 +505,7 @@ export class BacklogPage {
           this.pickedUp.set(false);
           return;
         }
-        this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
+        this.fit();
         if (ready) afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
       });
     });
@@ -1492,7 +1503,13 @@ export class BacklogPage {
   protected resized(): void {
     if (!this.peek()) return;
     if (narrowWindow()) void this.gesture.close();
-    else this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
+    else this.fit();
+  }
+
+  /** The pane's width and top for the sheet as it is now. */
+  private fit(): void {
+    this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
+    this.paneAt.set(paneTop(this.host.closest('main'), this.under()));
   }
 
   protected tryAgain(): void {

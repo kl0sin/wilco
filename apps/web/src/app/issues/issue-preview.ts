@@ -24,6 +24,7 @@ import {
   PreviewGesture,
   SHEET_FOR_RESERVE,
   fitWidth,
+  paneTop,
   storeWidth,
   storedWidth,
 } from '../commands/preview-gesture';
@@ -73,7 +74,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
 }
 
 /**
- * The issue preview's frame (issue preview design, "One renderer", "The pane"): the issue drawn by the page's own container, `app-issue-work` with `holder="pane"`, under the preview's head. The docked pane: fixed into the sheet's right edge, flush with its top (or the window's), right and bottom (or the window's), the sheet's radius on the outer corners that meet the sheet's, a hairline on its left, no shadow, on `--canvas`; 420 px, 400 on a sheet under 700; its body scrolls inside a `sheet` and `frame` container, so the parts take the page's narrow look by the pane's width. A region named "Preview of DSP-221", not modal: focus stays where the gesture left it.
+ * The issue preview's frame (issue preview design, "One renderer", "The pane"): the issue drawn by the page's own container, `app-issue-work` with `holder="pane"`, under the preview's head. The docked pane: fixed into the sheet's right edge, flush with its top (or the window's) or under the view's header and its filter line where the view names them (`under`), right and bottom (or the window's), the sheet's radius on the outer corners that meet the sheet's, a hairline on its left, no shadow, on `--canvas`; 420 px, 400 on a sheet under 700; its body scrolls inside a `sheet` and `frame` container, so the parts take the page's narrow look by the pane's width. A region named "Preview of DSP-221", not modal: focus stays where the gesture left it.
  *
  * `key` is null when closed: a view's `@defer` never un-renders, so the frame stays and runs its own closing motion, and its `issue-work` stays mounted, hidden and inert, until every write on the issue has its answer (design call 29); only then `closed` says whether anything changed. Escape is taken in the capture phase and only when no field of the issue is open (design call 28). `changed` hands on every issue the server confirmed, for the view's row. A delete closes the frame, then shows "DSP-221 deleted." with Undo, which opens the frame again on the restored issue. The board's modal (`frame: 'modal'`) is drawn in a later delivery.
  */
@@ -83,7 +84,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
   host: {
     class: 'wl-issue-preview',
     '(window:resize)': 'dockSoon()',
-    '(window:scroll)': 'dockSoon()',
+    '(window:scroll)': 'scrolled()',
     '(document:keydown)': 'tabIn($event)',
   },
   template: `
@@ -101,7 +102,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
       [style.--pane-top.px]="dock().top"
       [style.--pane-bottom.px]="dock().bottom"
       [style.--pane-right.px]="dock().right"
-      [style.--pane-corner-top]="dock().top > 0 ? 'var(--radius-sheet)' : '0'"
+      [style.--pane-corner-top]="dock().round ? 'var(--radius-sheet)' : '0'"
       [style.--pane-corner-bottom]="dock().bottom > 0 ? 'var(--radius-sheet)' : '0'"
     >
       @if (frame() === 'pane' && shownKey(); as shown) {
@@ -339,7 +340,7 @@ export class IssuePreview {
   readonly closed = output<boolean>();
   /** The person moved the grip: the pane's width now, for the view's reserve. */
   readonly resized = output<number>();
-  /** The board's modal: the elements, in the view's sheet, whose bottom its top stands 12 px under (the lane heads). */
+  /** The elements, in the view's sheet, the frame stands under: the board's modal 12 px under their bottom (the lane heads); the pane's top at their bottom (the header and its filter line, the Showing line), so it covers none of the view's own controls. */
   readonly under = input<string | null>(null);
   /** The board drew the modal's waiting surface: the modal replaces it without motion. */
   readonly waited = input(false);
@@ -367,7 +368,7 @@ export class IssuePreview {
   protected readonly most = signal<number>(PANE_WIDTH.max);
   protected readonly dragging = signal(false);
   private sheetWidth = 0;
-  protected readonly dock = signal({ top: 0, bottom: 0, right: 0 });
+  protected readonly dock = signal({ top: 0, bottom: 0, right: 0, round: false });
   protected readonly label = signal('');
   /** Something changed during this visit: the view reads again on close. */
   private dirty = false;
@@ -403,6 +404,11 @@ export class IssuePreview {
     });
     effect(() => {
       if (this.work()?.missing()) untracked(() => this.land());
+    });
+    // A line the pane stands under came or went (the backlog's Showing line): docked again once it is drawn.
+    effect(() => {
+      this.under();
+      untracked(() => this.dockSoon());
     });
     afterNextRender(() => {
       const pane = this.pane()?.nativeElement;
@@ -496,9 +502,13 @@ export class IssuePreview {
   /** Open DSP-221 and Enter: the page, once the issue's writes have their answers, so the page reads what was saved. */
   protected async toPage(): Promise<void> {
     const key = this.shownKey();
-    if (!key) return;
+    if (key) await this.page(key);
+  }
+
+  /** Every way from the frame to a page (Open, Enter, the frame's own issue key, a marked link) waits for the issue's writes. */
+  private async page(...to: [key: string, fragment?: string]): Promise<void> {
     await this.work()?.drain();
-    await this.gesture.toPage(key);
+    await this.gesture.toPage(...to);
   }
 
   /** Deleted from the frame (design call 20): the frame closes, the view reads again on close, then the toast with Undo, which restores the issue and opens the frame on it again. */
@@ -537,7 +547,7 @@ export class IssuePreview {
     event.stopPropagation();
     const target = decodeURIComponent(key);
     if (target === shown || target === this.hostKey() || link.hasAttribute('data-to-page'))
-      void this.gesture.toPage(target, url.hash.slice(1) || undefined);
+      void this.page(target, url.hash.slice(1) || undefined);
     else void this.gesture.follow(target);
   }
 
@@ -594,19 +604,38 @@ export class IssuePreview {
     });
   }
 
-  /** Into the sheet's right edge, measured: flush with its top and bottom, or the window's where the sheet runs past them. */
+  /** A scroll moves what the pane stands under: placed at once, in the scroll's own frame, so its top never trails the header. */
+  protected scrolled(): void {
+    if (this.key()) this.place();
+  }
+
+  /** Into the sheet's right edge, measured: flush with its bottom, or the window's where the sheet runs past it; its top at the sheet's (rounded as the sheet's corner) or the window's, or under what the view names (`under`), square there. */
   private place(): void {
     this.placeModal();
-    const sheet = this.host.closest('main')?.getBoundingClientRect();
+    const main = this.host.closest('main');
+    const sheet = main?.getBoundingClientRect();
     if (!sheet) return;
-    const top = Math.max(0, sheet.top);
+    const edge = Math.round(Math.max(0, sheet.top));
+    const top = paneTop(main, this.frame() === 'pane' ? this.under() : null);
+    // What the pane stands under changes its height with a filter chosen while it is open.
+    if (this.key()) for (const each of this.underElements()) this.sheetWatch?.observe(each);
     const bottom = Math.max(0, window.innerHeight - sheet.bottom);
     const right = Math.max(0, document.documentElement.clientWidth - sheet.right);
-    this.dock.set({ top, bottom, right });
+    this.dock.set({ top, bottom, right, round: top > 0 && top === edge });
     this.narrow.set(sheet.width < SHEET_FOR_RESERVE);
     this.sheetWidth = sheet.width;
     this.most.set(fitWidth(PANE_WIDTH.max, sheet.width));
     this.width.set(fitWidth(this.wanted, sheet.width));
+  }
+
+  /** The view's elements the pane stands under (none on the board, whose modal measures its own). */
+  private underElements(): HTMLElement[] {
+    const under = this.frame() === 'pane' ? this.under() : null;
+    return under
+      ? [...(this.host.closest('main')?.querySelectorAll<HTMLElement>(under) ?? [])].filter(
+          (each) => !each.closest('[data-key-holder]'),
+        )
+      : [];
   }
 
   protected grab(event: PointerEvent): void {

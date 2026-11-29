@@ -130,6 +130,11 @@ describe('routing', () => {
     });
     afterAll(() => app?.close());
 
+    it('keeps an idle socket open past common clients’ and proxies’ idle pools (65 s), headers timed just above it', () => {
+      const server = app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+      expect([server.keepAliveTimeout, server.headersTimeout]).toEqual([65_000, 66_000]);
+    });
+
     it('reaches a route in a feature module listed in a static imports array', async () => {
       await request(app.getHttpServer()).get('/api/v1/feature').expect(200, { feature: true });
       await request(app.getHttpServer()).get('/api/v1/nothing').expect(404, NOT_FOUND);

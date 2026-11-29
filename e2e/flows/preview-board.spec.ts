@@ -106,7 +106,11 @@ const boxAgainstRule = (page: Page) =>
       ),
     );
     const width = Math.min(1160, sheet.width - 48);
-    const top = Math.round(Math.max(16, Math.min(heads + 12, innerHeight * 0.3)));
+    // 12 under the lane heads while that leaves the box 400 tall; on a shorter window no lower than 30 %.
+    const under = Math.max(16, heads + 12);
+    const top = Math.round(
+      innerHeight - under - 16 >= 400 ? under : Math.max(16, Math.min(under, innerHeight * 0.3)),
+    );
     const want = {
       left: Math.round(sheet.left + (sheet.width - width) / 2),
       top,

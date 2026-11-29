@@ -101,6 +101,10 @@ export function configureApp(app: INestApplication, config: Config): void {
     use(path: string, handler: McpHandler['middleware']): void;
   };
   express.disable('x-powered-by');
+  // Node closes an idle kept-alive socket after 5 s, and a client reusing it at that moment gets a reset: the socket outlives common clients' and proxies' idle pools (60 s), and the headers' timeout stands just above it, as Node asks.
+  const server = app.getHttpServer() as { keepAliveTimeout: number; headersTimeout: number };
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   // Registered before anything else, so every response carries these, the 404s included.
   app.use((_request: unknown, response: ServerResponse, next: () => void) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
