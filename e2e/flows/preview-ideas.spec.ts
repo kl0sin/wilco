@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page, type Response } from '@playwrigh
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
-// Issue preview plan, tasks 4b.1 and 4b.4: the pane on the Ideas list, on the seeded board (the demo seed fills this stack; a second run skips what is there). First the threshold, measured: with the sidebar open and folded, at windows of 1100, 1180, 1240, 1280, 1366 and 1440, the state zone's left edge, the gutter before it and the sheet's right edge give the width the pane takes (its left edge in the middle of the gutter, its right edge the sheet's); from 420 to 760 it fits; the figures are attached to the run and written to its output. Then, at 1440 in both themes, as Jan S. on the board: a click on the idea's title opens the pane over the state zone, the idea drawn by the page's own container; an update posted in it with the toast and Undo, an epic of the run attached with A and Undo, the owner changed (the row patched at once) and put back; J and K across the titles with the edge said; the row's own keys (↑ ↓, U, Enter) unchanged while it is open; Escape, Back and a reload; the board read again on close; axe. At 1280 (it fits) the sidebar folded with the pane open, its edge following the gutter, and a Briefing title opening the pane beside Briefing's column, none of its lines under the pane; at 1000 (it does not fit) a click and a pasted address going to the idea's page; at 390 with touch a tap going there; Ewa N., off the board, reading in the pane with nothing that invites an edit; reduced motion. What the flow changes on the seeded idea it puts back (Undo, the owner), its epics carry the run's mark, and ideas are found by title through the board's answer, so it is safe when retried on the same database.
+// Issue preview plan, tasks 4b.1 and 4b.4: the pane on the Ideas list, on the seeded board (the demo seed fills this stack; a second run skips what is there). First the threshold, measured: with the sidebar open and folded, at windows of 1100, 1180, 1240, 1280, 1366 and 1440, the state zone's left edge, the gutter before it and the sheet's right edge give the width the pane takes (its left edge in the middle of the gutter, its right edge the sheet's); from 420 to 760 it fits; the figures are attached to the run and written to its output. Then, at 1440 in both themes, as Jan S. on the board: a click on the idea's title opens the pane over the state zone, under the header and the Showing line with none of their controls under it and nothing above the rows moved, the idea drawn by the page's own container; an update posted in it with the toast and Undo, an epic of the run attached with A and Undo, the owner changed (the row patched at once) and put back; J and K across the titles with the edge said; the row's own keys (↑ ↓, U, Enter) unchanged while it is open; Escape, Back and a reload; the board read again on close; axe. At 1280 (it fits) the page scrolled with the pane following the header, the sidebar folded with the pane open, its edge following the gutter, and a Briefing title opening the pane beside Briefing's column, none of its lines under the pane; at 1000 (it does not fit) a click and a pasted address going to the idea's page; at 390 with touch a tap going there; Ewa N., off the board, reading in the pane with nothing that invites an edit; reduced motion. What the flow changes on the seeded idea it puts back (Undo, the owner), its epics carry the run's mark, and ideas are found by title through the board's answer, so it is safe when retried on the same database.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const RUN = Date.now().toString(36);
 const JAN = { email: 'jan@example.com', name: 'Jan S.' };
@@ -104,9 +104,43 @@ function measure(page: Page) {
   });
 }
 
-/** A plain click on the idea's title opens the pane over the state zone: its left edge in the middle of the gutter, its right edge the sheet's, `?peek` in the address, the row the current one and focus on its title. */
+/** The pane's top against the bottom of the view's header (with its filter bar, Group, Sort and Columns) and its Showing line (or the sheet's or the window's top), the view's controls under it, and where the header and the opener stand. */
+const docking = (page: Page, key: string) =>
+  page.evaluate((key) => {
+    const box = document.querySelector('.wl-issue-preview section.pane')?.getBoundingClientRect();
+    // The view's own, never the frame's (whose idea draws the same parts).
+    const view = (selector: string) =>
+      [...document.querySelectorAll(selector)].filter((each) => !each.closest('[data-key-holder]'));
+    const covered = box
+      ? view(
+          'app-page-header :is(a, button, input, [role="tab"]), app-ideas-showing :is(a, button)',
+        ).filter((each) => {
+          const at = each.getBoundingClientRect();
+          return at.width > 0 && at.right > box.left && at.bottom > box.top;
+        }).length
+      : 0;
+    const under = Math.max(
+      0,
+      document.querySelector('main')!.getBoundingClientRect().top,
+      ...view('app-page-header, app-ideas-showing').map(
+        (each) => each.getBoundingClientRect().bottom,
+      ),
+    );
+    const opener = document.querySelector(
+      `[role="tabpanel"]:not([hidden]) a[data-peek="${CSS.escape(key)}"]`,
+    );
+    return {
+      top: box ? Math.round(box.top - under) : null,
+      covered,
+      header: document.querySelector('app-page-header')!.getBoundingClientRect().top,
+      opener: opener?.getBoundingClientRect().top ?? null,
+    };
+  }, key);
+
+/** A plain click on the idea's title opens the pane over the state zone: its left edge in the middle of the gutter, its right edge the sheet's, under the view's header and Showing line with none of their controls under it, `?peek` in the address, the row the current one and focus on its title; the header and the row stay where they were. */
 async function openPane(page: Page, key: string): Promise<void> {
   const m = await measure(page);
+  const before = await docking(page, key);
   await titleOf(page, key).click();
   await expect(pane(page)).toBeVisible();
   await expect(pane(page).locator('app-idea-head.shown')).toBeVisible();
@@ -118,6 +152,7 @@ async function openPane(page: Page, key: string): Promise<void> {
   const box = (await pane(page).boundingBox())!;
   expect(Math.abs(box.x - m.edge)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.x + box.width - m.sheetRight)).toBeLessThanOrEqual(1);
+  expect(await docking(page, key)).toEqual({ ...before, top: 0, covered: 0 });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -236,6 +271,8 @@ for (const colorScheme of ['light', 'dark'] as const)
       await expect(titleOf(page, keys[at + 1]!)).toBeFocused();
       await page.keyboard.press('k');
       await expect.poll(() => peekOf(page)).toBe(shift.key);
+      // The walk has landed (the pane has said which idea it shows) before the next K, as a person hears it first.
+      await expect.poll(() => said(page)).toBe(`Preview of ${shift.key}, ${SHIFT}.`);
       if (at === 0) {
         await page.keyboard.press('k');
         await expect.poll(() => said(page)).toBe('That is the first idea here.');
@@ -294,6 +331,16 @@ test('at 1280 the pane fits and follows the sidebar folded, and a Briefing title
     const shift = await shiftOf(page);
     await openList(page);
     await openPane(page, shift.key);
+    // The page scrolled: the pane follows the header and the Showing line up to the sheet's top, under none of their controls.
+    await page.mouse.wheel(0, 240);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await expect
+      .poll(async () => {
+        const { top, covered } = await docking(page, shift.key);
+        return { top, covered };
+      })
+      .toEqual({ top: 0, covered: 0 });
+    await page.evaluate(() => scrollTo(0, 0));
     // The sidebar folded with the pane open (no window resize): its left edge goes on standing in the middle of the gutter.
     await page.getByRole('button', { name: 'Fold the sidebar to icons' }).click();
     await expect(page.getByRole('button', { name: 'Unfold the sidebar' })).toBeVisible();
@@ -318,6 +365,8 @@ test('at 1280 the pane fits and follows the sidebar folded, and a Briefing title
     await expect(brief).toHaveAttribute('aria-current', 'true');
     // Briefing's column is laid out in what the pane leaves: no line of it runs under the pane.
     await pane(page).evaluate((el) => Promise.all(el.getAnimations().map((each) => each.finished)));
+    // Under Briefing's header and Showing line too, none of their controls under it.
+    expect(await docking(page, shift.key)).toMatchObject({ top: 0, covered: 0 });
     const edge = (await pane(page).boundingBox())!.x;
     const under = await page.evaluate(
       (x) =>

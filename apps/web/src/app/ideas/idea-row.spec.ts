@@ -329,7 +329,7 @@ describe('IdeaRow', () => {
     expect(words('.idea .stage')).toBe('Inbox');
   });
 
-  it('marks its title as the preview’s opener, and the idea the preview shows as the current one in the list’s hover fill (issue preview plan 4b.3)', async () => {
+  it('marks its title as the preview’s opener, and the idea the preview shows as the current one in the press fill (issue preview plan 4b.3)', async () => {
     const { fixture, el } = await render(ideaNumbered(3));
     const title = el.querySelector<HTMLAnchorElement>('a.title')!;
     const before = [

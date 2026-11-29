@@ -19,7 +19,7 @@ import { ideaMatches, type BoardField, type IdeaFilters, type Issue } from '@wil
 import type { Refusal } from '../api/api-client';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
 import { opensOnKey } from '../commands/page-keys';
-import { PreviewGesture, narrowWindow, walkKey } from '../commands/preview-gesture';
+import { PreviewGesture, narrowWindow, paneTop, walkKey } from '../commands/preview-gesture';
 import { IssuePreview } from '../issues/issue-preview';
 import { announcePolitely } from '../ui/atoms/announce';
 import { SessionStore } from '../session/session.store';
@@ -89,6 +89,9 @@ const BRIEF_LEAST = 520;
 /** The pane fits from 420 to 760 px; otherwise the idea's page opens instead. */
 const fitted = (width: number): number | null => (width >= 420 && width <= 760 ? width : null);
 
+/** What the issue preview's pane stands under on the list and in Briefing (issue preview design, "The pane"): the header with its filter bar, Group, Sort and Columns, and the Showing line with the view's line. */
+const PANE_UNDER = 'app-page-header, app-ideas-showing';
+
 /**
  * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the truncated line under it. Under the header, the filter bar (`app-ideas-filter-bar`) and the Showing line (`app-ideas-showing`, the not-on-board line on it) come with the page; the filters live in the address and are applied here to the one read (`ideaMatches`), nothing sent, so an emptied group is not drawn and nothing matching says so with Clear filters. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it. The session already says whether there is a board, whether it is archived and whether the person is on it, so the page takes its form at once and the answer changes only the rows: nothing offered to a reader, no card for a person with no board. Back from an idea puts the scroll and the focused row back (`openIdea`).
  */
@@ -98,6 +101,7 @@ const fitted = (width: number): number | null => (width >= 420 && width <= 760 ?
     class: 'wl-ideas-page',
     '(document:keydown)': 'key($event)',
     '[style.--preview-at.px]': 'paneWidth()',
+    '[style.--preview-top.px]': 'paneAt()',
   },
   providers: [IdeaActs, IdeaViews, PreviewGesture],
   imports: [
@@ -359,6 +363,7 @@ const fitted = (width: number): number | null => (width >= 420 && width <= 760 ?
           [walk]="walkable()"
           [origin]="origin()"
           [originRow]="originRow()"
+          [under]="under"
           (changed)="patch($event)"
           (closed)="closedPane()"
         />
@@ -442,7 +447,7 @@ const fitted = (width: number): number | null => (width >= 420 && width <= 760 ?
       --preview-edge: inset 1px 0 0 var(--hairline);
       position: fixed;
       z-index: var(--z-sticky);
-      inset-block: var(--sheet-inset);
+      inset-block: var(--preview-top, var(--sheet-inset)) var(--sheet-inset);
       inset-inline-end: var(--sheet-inset);
       inline-size: var(--preview-at);
       display: flex;
@@ -450,7 +455,7 @@ const fitted = (width: number): number | null => (width >= 420 && width <= 760 ?
       align-items: flex-start;
       box-sizing: border-box;
       padding: var(--space-10);
-      border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+      border-radius: 0 0 var(--radius-sheet) 0;
       background: var(--canvas);
       box-shadow: var(--preview-edge);
     }
@@ -598,6 +603,10 @@ export class IdeasPage {
   });
   /** The pane's width over the state zone, measured at opening and whenever the sheet's size changes; null where it does not fit. */
   protected readonly paneWidth = signal<number | null>(null);
+  /** What the pane stands under, so it covers none of the header's and the Showing line's controls and nothing above the rows moves when it opens. */
+  protected readonly under = PANE_UNDER;
+  /** The pane's top, for the waiting pane drawn before the frame's chunk lands. */
+  protected readonly paneAt = signal<number | null>(null);
   /** The title focus goes back to, and its row (Tab from any of its controls goes into the pane). */
   protected readonly origin = signal<HTMLElement | null>(null);
   protected readonly originRow = computed(
@@ -792,6 +801,7 @@ export class IdeasPage {
         width = null;
     }
     this.paneWidth.set(width);
+    this.paneAt.set(paneTop(this.host.closest('main'), PANE_UNDER));
     return width;
   }
 

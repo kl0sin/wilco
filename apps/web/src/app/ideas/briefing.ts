@@ -218,7 +218,7 @@ interface Said {
       font-weight: var(--fw-strong);
       text-wrap: balance;
     }
-    /* The idea the preview shows: its title in the hover's look while open, as the list's row keeps its hover fill. */
+    /* The idea the preview shows: its title in the hover's look while open, its own mark beside the list's press fill. */
     a:hover,
     a[aria-current='true'] {
       text-decoration: underline;

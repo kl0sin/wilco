@@ -230,12 +230,14 @@ test('open, the blocked chip takes its open look with the pointer gone, drawn ap
 
 test('at 390 px with touch a tap just under the blocked chip opens its blockers, not the issue, as a tap under a label chip does', async ({
   browser,
+  baseURL,
 }) => {
+  // The project's own styleguide server, which a slot moves from 4300.
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
-    baseURL: 'http://localhost:4300',
+    baseURL: baseURL!,
   });
   try {
     const page = await context.newPage();

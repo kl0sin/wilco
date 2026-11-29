@@ -180,7 +180,7 @@ export class IdeaGroups {
   /** The board as `GET /ideas` answers it; null while it is on its way. */
   readonly board = input.required<IdeasBoard | null>();
   readonly now = input<Date>(new Date(0));
-  /** The idea the preview shows, its row in the list's hover fill. */
+  /** The idea the preview shows, its row in the press fill. */
   readonly openKey = input<string | null>(null);
   /** A title opened by a plain click: the page's `openIdea`. */
   readonly opened = output<string>();

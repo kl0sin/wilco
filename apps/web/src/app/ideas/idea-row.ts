@@ -402,9 +402,9 @@ function valueWords(
     :host(:hover) {
       background-color: var(--hover);
     }
-    /* The idea the preview shows (issue preview design, "The pane"): the list's hover fill while open, no ring, no colour. */
+    /* The idea the preview shows (issue preview design, "The pane"): the press fill while open, as on the issue list and the backlog, picked in both themes and apart from a hovered row's fill, also under the pointer; no ring, no colour. */
     :host(.open) {
-      background-color: var(--hover);
+      background-color: var(--press);
     }
     .idea {
       display: flex;
@@ -567,7 +567,7 @@ export class IdeaRow {
   /** People on the board see the empty fields they may fill named on hover. */
   readonly onBoard = input(false);
   readonly now = input.required<Date>();
-  /** The idea is the one the preview shows: said as the current one, in the list's hover fill. */
+  /** The idea is the one the preview shows: said as the current one, in the press fill. */
   readonly current = input(false);
   /** A plain click or Enter on the title: the page opens the idea through `openIdea`. */
   readonly opened = output<string>();
