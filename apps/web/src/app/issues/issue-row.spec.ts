@@ -236,14 +236,24 @@ describe('IssueRow', () => {
     ]);
   });
 
-  // Issue preview plan, task 2a.5: the issue list's card beside the pane narrows as a sprint pane's does, so its rows give way too (until then, the compact rows only).
-  it('takes priority and size out of a narrow card, the issue list’s rows as the compact ones', async () => {
+  it('takes priority and size out of a narrow card in the compact rows only', async () => {
     const { el } = await render(listItem(fleetIssue({ size: 'M' })));
     const narrow = (selector: string) =>
       declared(el.querySelector(selector) as Element, 'display', 'issue-list (width < 420px)');
-    expect([narrow('.priority'), narrow('.size')]).toEqual(['none', 'none']);
+    expect([narrow('.priority'), narrow('.size')]).toEqual(['', '']);
     el.querySelector('app-issue-row')?.classList.add('compact');
     expect([narrow('.priority'), narrow('.size')]).toEqual(['none', 'none']);
+  });
+
+  // Issue preview plan, task 2a.5: the issue list's card keeping clear of the pane narrows as a sprint pane's does, so its rows give way too; without the pane the list is as it was.
+  it('takes priority and size out of the issue list’s narrow card only while it keeps clear of the preview', async () => {
+    const { el } = await render(listItem(fleetIssue({ size: 'M' })));
+    const at = (selector: string, width: string) =>
+      declared(el.querySelector(selector) as Element, 'display', `issue-list (width < ${width})`);
+    const shown = () => [at('.priority', '420px'), at('.size', '420px')];
+    expect(shown()).toEqual(['', '']);
+    el.classList.add('reserve');
+    expect(shown()).toEqual(['none', 'none']);
   });
 
   it('puts its cells on the named lines of the list, also in the two-line rows under 640', async () => {

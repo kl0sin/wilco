@@ -1229,4 +1229,22 @@ describe('IssueListPage with the issue preview', () => {
     fixture.detectChanges();
     expect(rows()[0]).toBe('FLT-449 Sign-in loop on tablets In progress M Assigned to Piotr');
   });
+
+  it('walks on with J from the last loaded row by loading the next page first', async () => {
+    const { fixture, el } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop], 'c2'),
+        'GET /projects/FLT/issues?cursor=c2': page([token]),
+      },
+      { url: '/?peek=FLT-449' },
+    );
+    const tick = fakeClock(fixture);
+    const row = el.querySelector<HTMLAnchorElement>('a[data-peek="FLT-449"]')!;
+    row.focus();
+    key(row, 'j');
+    await tick(0);
+    await fixture.whenStable();
+    await tick(0);
+    expect([url(), !!el.querySelector('a[data-peek="FLT-450"]')]).toEqual(['/?peek=FLT-450', true]);
+  });
 });

@@ -52,9 +52,9 @@
       [face-end] var(--issue-list-edge);
   }
 }
-/* The issue list's card beside the preview's pane: priority and size leave, the title keeps their room (the rows' cells follow, issue-row.ts). */
+/* The issue list's card while it keeps clear of the preview's pane (\`reserve\`): priority and size leave, the title keeps their room (the rows' cells follow, issue-row.ts). */
 @container issue-list (width < 420px) {
-  .list-grid:not(.compact) {
+  :host(.reserve) .list-grid:not(.compact) {
     grid-template-columns:
       var(--issue-list-edge)
       [type-start] var(--issue-list-type)

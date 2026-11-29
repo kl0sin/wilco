@@ -416,6 +416,58 @@ test.describe('the pane on the issue list', () => {
     await context.close();
   });
 
+  test('a linked issue clicked in the pane is followed in it, one more step: Back returns to the first, Escape to the list', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    const [from, to] = [keys[TITLES[1]]!, keys[TITLES[5]]!];
+    const linked = await page.request.post(`/api/v1/issues/${from}/links`, {
+      data: { as: 'relates', other: to },
+      headers: origin(page),
+    });
+    expect(linked.ok()).toBe(true);
+    await openList(page);
+    await peek(page, from, TITLES[1]);
+    await pane(page)
+      .locator('app-links-section')
+      .getByRole('link', { name: new RegExp(`^${to} `) })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`peek=${to}$`));
+    await expect(paneTitle(page)).not.toHaveText(TITLES[1]);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`peek=${from}$`));
+    await expect(paneTitle(page)).toHaveText(TITLES[1]);
+    await pane(page).focus();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect.poll(() => focused(page)).toBe(from);
+    await context.close();
+  });
+
+  test('on a sheet under 700 px the pane is 400 and lies over the rows; narrowing under 900 closes it, focus on the row', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR, 920);
+    const key = keys[TITLES[1]]!;
+    await openList(page);
+    await peek(page, key, TITLES[1]);
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          width: Math.round(
+            document.querySelector('.wl-issue-preview > section')!.getBoundingClientRect().width,
+          ),
+          sheet: Math.round(document.querySelector('main')!.getBoundingClientRect().width),
+          reserve: document.querySelector('app-issue-list')!.classList.contains('reserve'),
+        })),
+      )
+      .toMatchObject({ width: 400, reserve: false });
+    await page.setViewportSize({ width: 880, height: 900 });
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect.poll(() => focused(page)).toBe(key);
+    await context.close();
+  });
+
   test('a pasted peek of an issue the person cannot see opens the missing state, with Close and no Open', async ({
     browser,
   }) => {

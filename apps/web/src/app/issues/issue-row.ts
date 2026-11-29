@@ -276,15 +276,15 @@ let rows = 0;
         pointer-events: none;
       }
     }
-    /* The issue list's card beside the preview's pane (issue preview design, "On the issue list"): one line each, the title keeping its room as the card narrows; the Epic column goes first (its name is still said in the link's description), then priority and size, as the list's columns. A phone's two-line rows hide them already. */
+    /* The issue list's card while it keeps clear of the preview's pane (\`reserve\`, issue preview design, "On the issue list"): one line each, the title keeping its room as the card narrows; the Epic column goes first (its name is still said in the link's description), then priority and size, as the list's columns. The list without a pane, and a phone's two-line rows, are as they were. */
     @container issue-list (width < 640px) {
-      :host(:not(.compact)) .epic {
+      :host-context(.reserve) .epic {
         display: none;
       }
     }
     @container issue-list (width < 420px) {
-      :host(:not(.compact)) .priority,
-      :host(:not(.compact)) .size {
+      :host-context(.reserve) .priority,
+      :host-context(.reserve) .size {
         display: none;
       }
     }

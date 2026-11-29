@@ -126,7 +126,10 @@ const TABBABLE =
         transform: translateX(var(--shift-md));
       }
     }
+    /* The page state's title (missing) takes the size app-page gives a page under 640, which the pane always is (420 or 400); a frame is not an app-page. The board's modal sets its own. */
     .body {
+      --page-title-size: var(--fs-display-section);
+      --page-title-line: var(--lh-display-section);
       flex: 1;
       min-block-size: 0;
       overflow: auto;
@@ -152,6 +155,7 @@ export class IssuePreview {
   private readonly toasts = inject(ToastService);
   private readonly deletedIssues = inject(DeletedIssues);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly pane = viewChild<ElementRef<HTMLElement>>('pane');
   protected readonly work = viewChild(IssueWork);
   /** The key the container shows: the frame's, and the last one while a close waits for its writes. */
@@ -190,15 +194,10 @@ export class IssuePreview {
     const opening = this.shownKey() === null || !!this.pane()?.nativeElement.hasAttribute('inert');
     if (opening) {
       this.still.set(!this.gesture.takeGestured());
-      // Measured before the first paint of the frame, so it never stands anywhere but docked.
-      afterNextRender(
-        () => {
-          this.place();
-          const sheet = this.pane()?.nativeElement.closest('main');
-          if (sheet) this.sheetWatch?.observe(sheet);
-        },
-        { injector: this.injector },
-      );
+      // Measured now, from the frame's own place in the sheet, before the render that shows it: its first frame already stands docked.
+      this.place();
+      const sheet = this.host.closest('main');
+      if (sheet) this.sheetWatch?.observe(sheet);
     }
     this.say = opening ? 'open' : 'walk';
     // A walk swaps the issue's parts: focus on one of them goes to the frame itself, never to the body; on the head or a row it stays.
@@ -341,7 +340,7 @@ export class IssuePreview {
 
   /** Into the sheet's right edge, measured: flush with its top and bottom, or the window's where the sheet runs past them. */
   private place(): void {
-    const sheet = this.pane()?.nativeElement.closest('main')?.getBoundingClientRect();
+    const sheet = this.host.closest('main')?.getBoundingClientRect();
     if (!sheet) return;
     const top = Math.max(0, sheet.top);
     const bottom = Math.max(0, window.innerHeight - sheet.bottom);
