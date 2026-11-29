@@ -1,0 +1,237 @@
+import { Component, inject, viewChild, type AfterViewInit, type ElementRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
+import { SpyLocation, provideLocationMocks } from '@angular/common/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { fakeClock } from '../ui/atoms/testing';
+import { PreviewGesture } from './preview-gesture';
+
+/** A view with two openers, the gesture installed on its root as a view does; `peek` read back from the address. */
+@Component({
+  template: `<div #root>
+    <a [attr.data-peek]="'DSP-221'" href="/issues/DSP-221" (click)="followed.push('DSP-221')" i18n
+      >DSP-221</a
+    >
+    <a [attr.data-peek]="'DSP-224'" href="/issues/DSP-224" (click)="followed.push('DSP-224')" i18n
+      >DSP-224</a
+    >
+    <a href="/issues/DSP-9" class="plain" (click)="followed.push('DSP-9')" i18n>DSP-9</a>
+  </div>`,
+  providers: [PreviewGesture],
+})
+class View implements AfterViewInit {
+  readonly gesture = inject(PreviewGesture);
+  private readonly router = inject(Router);
+  readonly root = viewChild.required<ElementRef<HTMLElement>>('root');
+  readonly followed: string[] = [];
+  readonly origins: string[] = [];
+  peek(): string | null {
+    return this.router.parseUrl(this.router.url).queryParams['peek'] ?? null;
+  }
+  remove = () => undefined as void;
+  ngAfterViewInit(): void {
+    this.remove = this.gesture.install(
+      this.root().nativeElement,
+      () => this.peek(),
+      (link) => this.origins.push(link.dataset['peek'] ?? ''),
+    );
+  }
+}
+
+@Component({ template: '' })
+class Blank {}
+
+async function setup(url = '/projects/DSP') {
+  TestBed.configureTestingModule({
+    providers: [
+      // The history as a test double, so Back and a step back over several entries run in the spec's own time.
+      provideLocationMocks(),
+      provideRouter([
+        { path: 'projects/:key', component: View },
+        { path: 'issues/:key', component: Blank },
+      ]),
+    ],
+  });
+  const harness = await RouterTestingHarness.create(url);
+  const tick = fakeClock(harness.fixture);
+  const view = () => harness.routeDebugElement!.componentInstance as View;
+  const router = TestBed.inject(Router);
+  const link = (key: string) =>
+    harness.routeNativeElement!.querySelector<HTMLAnchorElement>(`a[data-peek="${key}"]`)!;
+  const click = async (target: Element, init: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init });
+    target.dispatchEvent(event);
+    await tick(0);
+    return event;
+  };
+  const space = async (target: HTMLElement) => {
+    target.focus();
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    await tick(0);
+    return event;
+  };
+  const location = TestBed.inject(Location) as SpyLocation;
+  const depth = () => (location.getState() as { peekDepth?: number } | null)?.peekDepth ?? 0;
+  /** The address writes since now, a replaced one marked "replace: " (the double's own record). */
+  const writes =
+    (from = location.urlChanges.length) =>
+    () =>
+      location.urlChanges.slice(from);
+  /** The browser's step back over `n` entries, as it lands: on the view without peek. */
+  const steps: number[] = [];
+  vi.spyOn(location, 'historyGo').mockImplementation((n = 0) => {
+    steps.push(n);
+    void router.navigateByUrl(router.url.replace(/[?&]peek=[^&]*/, ''));
+  });
+  return { harness, tick, view, router, link, click, space, depth, writes, steps };
+}
+
+describe('PreviewGesture (issue preview plan, task 2a.4)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens on a plain click: one step with its depth, the link never sees the click, the opener told', async () => {
+    const { view, router, link, click, depth, writes } = await setup();
+    const written = writes();
+    const event = await click(link('DSP-221'));
+    expect([
+      router.url,
+      depth(),
+      written(),
+      event.defaultPrevented,
+      view().followed,
+      view().origins,
+    ]).toEqual([
+      '/projects/DSP?peek=DSP-221',
+      1,
+      ['/projects/DSP?peek=DSP-221'],
+      true,
+      [],
+      ['DSP-221'],
+    ]);
+  });
+
+  it('leaves Enter (detail 0), a modified click and a middle click to the link', async () => {
+    const { view, router, link, click } = await setup();
+    const presses: MouseEventInit[] = [
+      { detail: 0 },
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { button: 1 },
+    ];
+    const taken = [];
+    for (const press of presses) taken.push((await click(link('DSP-221'), press)).defaultPrevented);
+    expect([taken, router.url]).toEqual([[false, false, false, false, false], '/projects/DSP']);
+    expect(view().followed.length).toBe(5);
+  });
+
+  it('opens on Alt-click too, and leaves a link that is not an opener alone', async () => {
+    const { router, harness, link, click } = await setup();
+    const plain = harness.routeNativeElement!.querySelector('a.plain')!;
+    expect((await click(plain)).defaultPrevented).toBe(false);
+    await click(link('DSP-224'), { altKey: true });
+    expect(router.url).toBe('/projects/DSP?peek=DSP-224');
+  });
+
+  it('walks to another row while open, replacing the step and keeping its depth; a click on the open row keeps it', async () => {
+    const { tick, router, link, click, depth, writes } = await setup();
+    await click(link('DSP-221'));
+    await tick(600);
+    const written = writes();
+    await click(link('DSP-224'));
+    expect([router.url, depth(), written()]).toEqual([
+      '/projects/DSP?peek=DSP-224',
+      1,
+      ['replace: /projects/DSP?peek=DSP-224'],
+    ]);
+    await click(link('DSP-224'));
+    expect([router.url, written().length]).toEqual(['/projects/DSP?peek=DSP-224', 1]);
+  });
+
+  it('opens on Space, and Space on the open row closes it', async () => {
+    const { router, link, space, steps } = await setup();
+    expect((await space(link('DSP-221'))).defaultPrevented).toBe(true);
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221');
+    await space(link('DSP-221'));
+    expect([steps, router.url]).toEqual([[-1], '/projects/DSP']);
+  });
+
+  it('goes to the page on a second press within 500 ms, wherever it lands, replacing the step', async () => {
+    const { tick, router, link, click, harness, writes } = await setup();
+    await click(link('DSP-221'));
+    await tick(200);
+    const written = writes();
+    await click(harness.routeNativeElement!.ownerDocument.body, { detail: 2 });
+    await tick(0);
+    expect([router.url, written()]).toEqual(['/issues/DSP-221', ['replace: /issues/DSP-221']]);
+  });
+
+  it('leaves a single click elsewhere within 500 ms alone (a filter, a field)', async () => {
+    const { tick, router, link, click, harness } = await setup();
+    await click(link('DSP-221'));
+    await tick(100);
+    const event = await click(harness.routeNativeElement!.ownerDocument.body);
+    expect([event.defaultPrevented, router.url]).toEqual([false, '/projects/DSP?peek=DSP-221']);
+  });
+
+  it('keeps the frame on a second press after 500 ms', async () => {
+    const { tick, router, link, click } = await setup();
+    await click(link('DSP-221'));
+    await tick(501);
+    await click(link('DSP-221'));
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221');
+  });
+
+  it('takes nothing below 900 px', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(width < 900px)' }));
+    const { router, link, click, space } = await setup();
+    expect((await click(link('DSP-221'))).defaultPrevented).toBe(false);
+    expect((await space(link('DSP-221'))).defaultPrevented).toBe(false);
+    expect(router.url).toBe('/projects/DSP');
+  });
+
+  it('closes by stepping back over its steps: one, and two after a followed issue', async () => {
+    const { tick, view, router, link, click, depth, steps } = await setup();
+    await click(link('DSP-221'));
+    await tick(600);
+    await view().gesture.close();
+    expect(router.url).toBe('/projects/DSP');
+    await click(link('DSP-221'));
+    await tick(600);
+    await view().gesture.follow('DSP-9');
+    await tick(0);
+    expect([router.url, depth()]).toEqual(['/projects/DSP?peek=DSP-9', 2]);
+    await view().gesture.close();
+    expect([steps, router.url]).toEqual([[-1, -2], '/projects/DSP']);
+  });
+
+  it('closes by replacing the address when it has no depth: a pasted address, or a filter changed since', async () => {
+    const { tick, view, router, link, click, steps, writes } = await setup(
+      '/projects/DSP?peek=DSP-221',
+    );
+    const written = writes();
+    await view().gesture.close();
+    expect([router.url, written(), steps]).toEqual([
+      '/projects/DSP',
+      ['replace: /projects/DSP'],
+      [],
+    ]);
+    await click(link('DSP-221'));
+    await tick(600);
+    await router.navigateByUrl('/projects/DSP?status=open&peek=DSP-221');
+    await view().gesture.close();
+    expect([router.url, steps]).toEqual(['/projects/DSP?status=open', []]);
+  });
+
+  it('goes to the page from a link opened below 900 px, the view without peek under it', async () => {
+    const { view, router, writes } = await setup('/projects/DSP?peek=DSP-221');
+    const written = writes();
+    await view().gesture.narrowed('DSP-221');
+    expect([router.url, written()]).toEqual([
+      '/issues/DSP-221',
+      ['replace: /projects/DSP', '/issues/DSP-221'],
+    ]);
+  });
+});

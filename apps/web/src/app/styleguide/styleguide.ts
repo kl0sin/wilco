@@ -39,6 +39,7 @@ import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
 import { EpicParts } from './epic-parts';
+import { PreviewParts } from './preview-parts';
 import {
   IdeasComposerParts,
   IdeasFilterParts,
@@ -103,6 +104,7 @@ class SampleToasts {
     BoardParts,
     CommandParts,
     EpicParts,
+    PreviewParts,
     IdeasParts,
     IdeasRowParts,
     IdeasComposerParts,

@@ -129,10 +129,37 @@
             [busy]="store.refreshing()"
             [batchStart]="batchStart()"
             [epics]="epics()"
+            [peek]="true"
+            [open]="peek()"
+            [class.reserve]="reserve()"
             (more)="more()"
           />
         }
       }
     }
+  }
+  <!-- The issue preview's pane, right after the list (issue preview design, "The pane"): its chunk asked for once the page is idle, drawn when an issue is previewed and kept, so it runs its own close. -->
+  @defer (when peek(); prefetch on idle) {
+    <app-issue-preview
+      [key]="peek()"
+      [frame]="'pane'"
+      [walk]="walkable()"
+      [origin]="origin()"
+      (changed)="patch($event)"
+      (closed)="closedPane($event)"
+    />
+  } @loading (minimum 0) {
+    <div class="pane-waiting">
+      <button
+        type="button"
+        appButton="ghost"
+        size="md"
+        aria-label="Close the preview"
+        i18n-aria-label
+        (click)="closePane()"
+      >
+        <app-icon name="close" [size]="16" />
+      </button>
+    </div>
   }
 </app-page>

@@ -1,0 +1,198 @@
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { Location } from '@angular/common';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { opensOnKey } from './page-keys';
+
+/** Below this window the preview does not exist: every opener is a link to the page (issue preview design, "Below 900 px"). */
+export const NARROW = '(width < 900px)';
+/** A second press within this time of the click that opened a frame goes to the page (design, "What each gesture does"). */
+export const DOUBLE_MS = 500;
+/** Under this sheet the pane takes its narrow width and lies over the rows, which keep their width (design call 32). */
+export const SHEET_FOR_RESERVE = 700;
+
+/** The window is under 900 px. */
+export const narrowWindow = (): boolean => !!globalThis.matchMedia?.(NARROW).matches;
+
+/** J (1) or K (-1) as a walk while a frame is open, outside every field, editor, menu, list box and other dialog; 0 for any other key (design, "Walking"). */
+export function walkKey(event: KeyboardEvent, openDialogs: number): 1 | -1 | 0 {
+  if (opensOnKey(event, openDialogs, 'j')) return 1;
+  if (opensOnKey(event, openDialogs, 'k')) return -1;
+  return 0;
+}
+
+/**
+ * The preview's gestures and its address (issue preview plan, call 4): one small file every view imports, never the frame itself, so nothing of the frame rides in `main` or a view's chunk (design, "Constraints", rule (b)). Provided by the view, so its route is the one `?peek` is written on.
+ *
+ * The address (design, "The address"): opening pushes one step with `peekDepth: 1`, a walk replaces it keeping the depth, a followed issue pushes one more; closing steps back over exactly those (`historyGo(-depth)`), or replaces the address without `peek` when there is no depth (a reload in a fresh tab, a pasted link, a filter changed since); going to the page replaces the frame's step with the issue's page.
+ */
+@Injectable()
+export class PreviewGesture {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  /** The frame's key while the double click's time runs after the click that opened it. */
+  private armed: string | null = null;
+  private disarm: (() => void) | null = null;
+  /** The next frame to open was asked for by a gesture (it runs its opening motion); a reload or a pasted address opens without one. */
+  private gestured = false;
+  /** An opening's navigation on its way: a double click's way to the page waits for it, so it replaces the frame's step, never the view's. */
+  private opening: Promise<boolean> | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.disarm?.());
+  }
+
+  /** Whether the frame now opening was opened by a gesture; asked once by the frame. */
+  takeGestured(): boolean {
+    const was = this.gestured;
+    this.gestured = false;
+    return was;
+  }
+
+  /** Opens the frame on `key`: one step pushed. */
+  open(key: string): Promise<boolean> {
+    this.gestured = true;
+    const opening = this.write(key, false, 1);
+    this.opening = opening;
+    void opening.finally(() => {
+      if (this.opening === opening) this.opening = null;
+    });
+    return opening;
+  }
+
+  /** Another issue in the open frame (J, K, another row): the step replaced, its depth kept. */
+  walk(key: string): Promise<boolean> {
+    return this.write(key, true, this.depth());
+  }
+
+  /** An issue followed inside the frame: one more step, when this visit counts its steps. */
+  follow(key: string): Promise<boolean> {
+    const depth = this.depth();
+    return this.write(key, false, depth > 0 ? depth + 1 : 0);
+  }
+
+  /** Closes the frame by the close rule, resolving once the address no longer names it, so a toast shown after it is not cleared by the close's own navigation. */
+  async close(): Promise<void> {
+    const depth = this.depth();
+    if (depth === 0) {
+      await this.write(null, true, 0);
+      return;
+    }
+    const ended = new Promise<void>((done) => {
+      const each = this.router.events.subscribe((event) => {
+        if (!(event instanceof NavigationEnd)) return;
+        each.unsubscribe();
+        done();
+      });
+    });
+    this.location.historyGo(-depth);
+    await ended;
+  }
+
+  /** To the issue's page (Open, Enter on the frame, a double click, a link to the frame's own issue such as a comment's): the frame's step replaced, so Back returns to the view (design call 16). */
+  async toPage(key: string, fragment?: string): Promise<boolean> {
+    this.disarm?.();
+    await this.opening;
+    return this.router.navigate(['/issues', key], {
+      replaceUrl: true,
+      ...(fragment ? { fragment } : {}),
+    });
+  }
+
+  /** A `?peek` below 900 px (a link sent to a phone): the view's address without it, then the issue's page, so Back returns to the view (design call 8). */
+  async narrowed(key: string): Promise<void> {
+    await this.write(null, true, 0);
+    await this.router.navigate(['/issues', key]);
+  }
+
+  /**
+   * Takes the openers' gestures on `root`, a view's own element, in the capture phase (design, "What each gesture does"): a plain primary click (`detail ≥ 1`) or an Alt-click on a link marked `data-peek="<key>"` opens the frame, or walks it when one is open (a plain click on the open row keeps it); Space on a focused opener opens it, or closes the frame on the open row. Only then is the event stopped, so the link never sees it; Enter (`detail === 0`), a modified or middle click, and anything below 900 px are left to the link. `shown` is the frame's key now; `opened` is told of the opener a gesture used. Answers the remover.
+   */
+  install(
+    root: HTMLElement,
+    shown: () => string | null,
+    opened: (link: HTMLElement) => void = () => undefined,
+  ): () => void {
+    const openerOf = (event: Event): HTMLElement | null => {
+      const link = (event.target as Element | null)?.closest?.<HTMLElement>('a[data-peek]');
+      return link && root.contains(link) ? link : null;
+    };
+    const take = (link: HTMLElement, closeOnOpen: boolean): boolean => {
+      const key = link.dataset['peek'];
+      if (!key) return false;
+      const now = shown();
+      if (now === key) {
+        if (closeOnOpen) void this.close();
+        return true;
+      }
+      opened(link);
+      void (now === null ? this.open(key) : this.walk(key));
+      return true;
+    };
+    const click = (event: MouseEvent) => {
+      const link = openerOf(event);
+      if (!link || narrowWindow()) return;
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.detail === 0 && !event.altKey) return;
+      const opening = shown() === null;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!take(link, false)) return;
+      if (opening && !event.altKey) this.arm(link.dataset['peek'] ?? '');
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+        return;
+      const link = openerOf(event);
+      if (!link || event.target !== link || narrowWindow()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      take(link, true);
+    };
+    root.addEventListener('click', click, true);
+    root.addEventListener('keydown', key, true);
+    return () => {
+      root.removeEventListener('click', click, true);
+      root.removeEventListener('keydown', key, true);
+    };
+  }
+
+  /** For `DOUBLE_MS` after a click opened the frame, the second press of a double click, wherever it lands (the row again, or a control of the frame that has just appeared), goes to the page instead. */
+  private arm(key: string): void {
+    this.disarm?.();
+    this.armed = key;
+    const second = (event: MouseEvent) => {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+        return;
+      // The second press of a double click only (the browser counts it): a click elsewhere in that time, on a filter or a field, is its own.
+      if (event.detail < 2 || this.armed === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void this.toPage(this.armed);
+    };
+    const timer = setTimeout(() => this.disarm?.(), DOUBLE_MS);
+    document.addEventListener('click', second, true);
+    this.disarm = () => {
+      clearTimeout(timer);
+      document.removeEventListener('click', second, true);
+      this.armed = null;
+      this.disarm = null;
+    };
+  }
+
+  /** How deep this visit's own steps go in the history (its state's `peekDepth`): 0 in a fresh tab's pasted address, or after any navigation the preview did not make (a filter, a tab), which writes no depth (design call 24). */
+  private depth(): number {
+    const depth = (this.location.getState() as { peekDepth?: unknown } | null)?.peekDepth;
+    return typeof depth === 'number' && depth > 0 ? depth : 0;
+  }
+
+  private write(peek: string | null, replaceUrl: boolean, depth: number): Promise<boolean> {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { peek },
+      queryParamsHandling: 'merge',
+      replaceUrl,
+      ...(depth > 0 ? { state: { peekDepth: depth } } : {}),
+    });
+  }
+}

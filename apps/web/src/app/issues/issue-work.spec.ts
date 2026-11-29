@@ -14,6 +14,7 @@ import { NOW } from '../ui/format/now';
 import { keepDraft } from '../session/drafts';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { IssueStore } from './issue.store';
+import { IssueEditor } from './issue-editor';
 import { IssueWork, type IssueHolder } from './issue-work';
 import { FLEET, fleetIssue } from './testing';
 
@@ -47,7 +48,12 @@ const routesOf = (issue: Issue): Record<string, Reply | readonly Reply[]> => ({
         >
       </app-issue-work>
       @if (second(); as key) {
-        <app-issue-work class="second" [key]="key" [holder]="holder()" />
+        <app-issue-work
+          class="second"
+          [key]="key"
+          [holder]="holder()"
+          (changed)="changed.push($event.key + ' ' + $event.title)"
+        />
       }
     </main>
   `,
@@ -57,6 +63,7 @@ class Host {
   readonly second = signal<string | null>('FLT-450');
   readonly holder = signal<IssueHolder>('pane');
   readonly shown: string[] = [];
+  readonly changed: string[] = [];
 }
 
 async function render({
@@ -316,5 +323,81 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
         .map((call) => (call.body as { title: string }).title),
       page().querySelector('h1')?.textContent?.trim(),
     ]).toEqual([['Sign in once', 'Sign in once a shift'], 'Sign in once a shift']);
+  });
+});
+
+describe('IssueWork in a frame (issue preview plan, task 2a.2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+  const NEXT = fleetIssue({
+    id: '019aa0c0-0000-7000-8000-000000000502',
+    key: 'FLT-451',
+    title: 'Offline banner never leaves',
+  });
+  const saved = { ...PANE, version: PANE.version + 1, title: 'Token expiry after a cold start' };
+
+  it('says changed with the issue the server answered, never for the first read', async () => {
+    const { fixture, instances } = await render({ routes: { 'PATCH /issues/FLT-450': ok(saved) } });
+    expect(fixture.componentInstance.changed).toEqual([]);
+    await instances()[1]!.injector.get(IssueStore).update({ title: saved.title });
+    await fixture.whenStable();
+    expect(fixture.componentInstance.changed).toEqual([`FLT-450 ${saved.title}`]);
+  });
+
+  it('on a new key waits for the save on its way, says it changed, then loads the next issue', async () => {
+    const { fixture, instances, pane, server } = await render({
+      routes: { 'PATCH /issues/FLT-450': ok(saved), ...routesOf(NEXT) },
+    });
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const saving = instances()[1]!.injector.get(IssueStore).update({ title: saved.title });
+    fixture.componentInstance.second.set('FLT-451');
+    await new Promise((done) => setTimeout(done));
+    fixture.detectChanges();
+    const asked = () => server.calls.filter((call) => call.path === '/issues/FLT-451').length;
+    expect([asked(), pane().querySelector('h2')?.textContent?.trim()]).toEqual([0, saved.title]);
+    release();
+    expect(await saving).toEqual({ ok: true });
+    await fixture.whenStable();
+    expect([
+      fixture.componentInstance.changed,
+      asked(),
+      pane().querySelector('h2')?.textContent?.trim(),
+    ]).toEqual([[`FLT-450 ${saved.title}`], 1, NEXT.title]);
+  });
+
+  it('says a field is open while the title or the link picker is open', async () => {
+    const { fixture, instances } = await render();
+    const work = instances()[1]!.componentInstance as IssueWork;
+    const editor = instances()[1]!.injector.get(IssueEditor);
+    expect(work.fieldOpen()).toBe(false);
+    editor.editTitle(PANE.title);
+    expect(work.fieldOpen()).toBe(true);
+    editor.closeTitle();
+    (work as unknown as { linking: { set(open: boolean): void } }).linking.set(true);
+    expect(work.fieldOpen()).toBe(true);
+    fixture.detectChanges();
+  });
+
+  it('draws the missing state without its way back, which is the frame’s Close', async () => {
+    const { pane, page } = await render({
+      routes: {
+        'GET /issues/FLT-450': {
+          status: 404,
+          body: { statusCode: 404, code: 'issue_not_found', message: 'Not found.' },
+        },
+      },
+    });
+    expect([
+      pane().querySelector('app-page-state h2')?.textContent?.trim(),
+      pane().querySelectorAll('app-page-state a').length,
+      page().querySelector('h1')?.textContent?.trim(),
+    ]).toEqual(['Issue not found', 0, PAGE.title]);
   });
 });

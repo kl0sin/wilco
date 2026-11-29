@@ -1,4 +1,5 @@
 import {
+  ApplicationRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -14,6 +15,18 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { Dialog } from '@angular/cdk/dialog';
+import type { Issue } from '@wilco/contracts';
+import {
+  PreviewGesture,
+  SHEET_FOR_RESERVE,
+  narrowWindow,
+  walkKey,
+} from '../commands/preview-gesture';
+import { announcePolitely } from '../ui/atoms/announce';
+import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
+import { IssuePreview } from './issue-preview';
+import { ISSUES_MOTION } from './issue-list';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
 import { ResultSummary } from '../ui/atoms/result-summary';
@@ -60,10 +73,16 @@ import {
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
 
-/** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included. */
+/** The address's key for the issue the preview shows (issue preview design, "The address"). */
+const PEEK = 'peek';
+
+/** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included; the preview's `peek` is not a filter and is left out. */
 const canonical = (params: ParamMap, filters: Filters): boolean =>
-  JSON.stringify(params.keys.flatMap((key) => params.getAll(key).map((value) => [key, value]))) ===
-  JSON.stringify(filterPairs(filters));
+  JSON.stringify(
+    params.keys
+      .filter((key) => key !== PEEK)
+      .flatMap((key) => params.getAll(key).map((value) => [key, value])),
+  ) === JSON.stringify(filterPairs(filters));
 
 /** The issue list (issue-list-c frames 02 to 13): one header while loading, failed and ready (the project tile and name, or a waiting tile and the key), the private line and the actions at the heading's top (filters frame 10), then the list, its skeleton, the failure or the empty state. */
 @Component({
@@ -85,9 +104,14 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     ResultSummary,
     EpicShown,
     NewIssueButton,
+    IssuePreview,
   ],
-  providers: [IssueListStore],
-  host: { '(animationstart)': 'sawWait($event)' },
+  providers: [IssueListStore, PreviewGesture],
+  host: {
+    '(animationstart)': 'sawWait($event)',
+    '(document:keydown)': 'previewKeys($event)',
+    '(window:resize)': 'resized()',
+  },
   templateUrl: './issue-list-page.html',
   styles: `
     /* The archived banner above the header (settings-issue-fields frame 09). */
@@ -128,6 +152,32 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       flex-wrap: wrap;
       gap: var(--space-4) var(--space-16);
     }
+    /* While the preview is open the list's card ends at the pane's edge (420 less the page's side padding), set at once, so no row runs under it (issue preview design, "On the issue list"); none on a sheet under 700, where the pane lies over the rows (call 32). */
+    app-issue-list.reserve {
+      margin-inline-end: calc(var(--side-panel) + var(--space-40) - var(--sheet-pad));
+    }
+    /* The pane's empty surface while its chunk is on its way (design call 45): docked as the pane will be, with its Close. */
+    .pane-waiting {
+      --preview-edge: inset 1px 0 0 var(--hairline);
+      position: fixed;
+      z-index: var(--z-sticky);
+      inset-block: var(--sheet-inset);
+      inset-inline-end: var(--sheet-inset);
+      inline-size: calc(var(--side-panel) + var(--space-40));
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      box-sizing: border-box;
+      padding: var(--space-10);
+      border-radius: 0 var(--radius-sheet) var(--radius-sheet) 0;
+      background: var(--canvas);
+      box-shadow: var(--preview-edge);
+    }
+    .pane-waiting button {
+      --button-width: var(--button-height);
+      --button-pad: 0;
+      color: var(--text2);
+    }
   `,
 })
 export class IssueListPage {
@@ -135,6 +185,7 @@ export class IssueListPage {
   protected readonly store = inject(IssueListStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
+  private readonly app = inject(ApplicationRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -201,6 +252,22 @@ export class IssueListPage {
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   private readonly newIssue = viewChild(NewIssueButton);
 
+  private readonly gesture = inject(PreviewGesture);
+  private readonly dialogs = inject(Dialog);
+  /** The issue the preview shows (`?peek`), none below 900 px, where a link leads to the page. */
+  protected readonly peek = computed(() => this.params().get(PEEK));
+  /** The row focus goes back to: the one that opened the preview, or the one a walk moved to. */
+  protected readonly origin = signal<HTMLElement | null>(null);
+  /** The rows as drawn when the preview opened, the walk's order until it closes (design, "Walking"). */
+  private readonly order = signal<readonly string[]>([]);
+  /** J and K walk: the issue shown is one of the list's rows. */
+  protected readonly walkable = computed(() => {
+    const peek = this.peek();
+    return peek !== null && this.order().includes(peek);
+  });
+  /** The list's card keeps clear of the pane (none on a sheet under 700). */
+  protected readonly reserve = signal(false);
+
   constructor() {
     const commands = inject(CommandRegistry);
     // The command menu offers New issue exactly while the page shows its button.
@@ -238,6 +305,33 @@ export class IssueListPage {
         void this.store.load(key, filters);
       });
     });
+    // The preview (issue preview design, "The address"): below 900 px a link leads to the issue's page with the list under it; otherwise the walk's order is frozen as the rows stand, the list's card keeps clear of the pane, and focus goes back to the row on close.
+    effect(() => {
+      const peek = this.peek();
+      const items = this.store.items();
+      const ready = this.store.state() === 'ready';
+      untracked(() => {
+        if (peek && narrowWindow()) {
+          void this.gesture.narrowed(peek);
+          return;
+        }
+        if (!peek) {
+          this.order.set([]);
+          this.reserve.set(false);
+          return;
+        }
+        if (ready && this.order().length === 0) this.order.set(items.map((item) => item.key));
+        this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
+        afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
+      });
+    });
+    // The gesture on the list's rows, taken in the capture phase on the page's own element.
+    const remove = this.gesture.install(
+      this.host,
+      () => this.peek(),
+      (link) => this.origin.set(link),
+    );
+    inject(DestroyRef).onDestroy(remove);
     // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
     effect(() => {
       const params = this.params();
@@ -270,12 +364,121 @@ export class IssueListPage {
     if (!this.store.refreshing()) void this.refresh(this.filters());
   }
 
+  /** The filters' address, the preview's `peek` carried along, so a filter change keeps the preview on its issue (design call 24). */
   private navigate(filters: Filters, push: boolean): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: filterParams(filters),
+      queryParams: { ...filterParams(filters), [PEEK]: this.peek() ?? undefined },
       replaceUrl: !push,
     });
+  }
+
+  private sheetWidth(): number {
+    return this.host.closest('main')?.getBoundingClientRect().width ?? 0;
+  }
+
+  /** The row of `key`, when the list draws it. */
+  private row(key: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`);
+  }
+
+  /** The open row is where focus goes back to; opened by a reload or a pasted address, focus goes there now (design, "The address"). */
+  private findOrigin(key: string): void {
+    const row = this.row(key);
+    if (row) this.origin.set(row);
+    const at = document.activeElement;
+    if (row && (!at || at === document.body)) row.focus();
+  }
+
+  /** J and K walk the rows while the preview is open, with focus on a row or in the frame; Escape on a row closes it (design, "Keyboard"). */
+  protected previewKeys(event: KeyboardEvent): void {
+    const peek = this.peek();
+    const target = event.target as Element | null;
+    if (
+      !peek ||
+      !target?.closest?.('a[data-peek], app-issue-preview') ||
+      !this.host.contains(target)
+    )
+      return;
+    const step = walkKey(event, this.dialogs.openDialogs.length);
+    if (step !== 0) {
+      event.preventDefault();
+      void this.walk(peek, step);
+    } else if (event.key === 'Escape' && target.matches('a[data-peek]')) {
+      event.preventDefault();
+      void this.gesture.close();
+    }
+  }
+
+  /** The next or previous row of the frozen order; J at the last loaded row loads the next page first (design call 23); at an edge, said. */
+  private async walk(from: string, step: 1 | -1): Promise<void> {
+    const at = this.order().indexOf(from);
+    if (at < 0) return;
+    if (step === 1 && at === this.order().length - 1 && this.store.nextCursor() !== null) {
+      const before = new Set(this.order());
+      if (await this.store.more())
+        this.order.update((order) => [
+          ...order,
+          ...this.store.items().flatMap((item) => (before.has(item.key) ? [] : [item.key])),
+        ]);
+    }
+    const next = this.order()[at + step];
+    if (next === undefined) {
+      announcePolitely(
+        this.injector,
+        step === 1
+          ? $localize`${from}:key: is the last issue here.`
+          : $localize`${from}:key: is the first issue here.`,
+      );
+      return;
+    }
+    const onRow = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
+    await this.gesture.walk(next);
+    afterNextRender(
+      () => {
+        const row = this.row(next);
+        if (row) this.origin.set(row);
+        if (row && onRow) row.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** A change made in the preview, drawn into its row at once (design call 41). */
+  protected patch(issue: Issue): void {
+    this.store.patch(issue);
+  }
+
+  /** The preview closed with every write answered: when anything changed, the list is read again and its rows slide to their places, focus staying on the row (design, "Walking"). */
+  protected async closedPane(changed: boolean): Promise<void> {
+    if (!changed || this.peek() !== null) return;
+    // Focus is settled in the change itself, so a row that left takes it to the heading at once, never leaving it on the body while the rows slide.
+    const done = await this.store.refresh(this.filters(), (change) =>
+      withReorderMotion(
+        () => {
+          change();
+          refocusAfterRender(this.injector, this.host, () => {
+            const origin = this.origin();
+            return origin?.isConnected ? origin : null;
+          });
+        },
+        this.app,
+        reducedMotion(),
+        [ISSUES_MOTION],
+      ),
+    );
+    if (done === false) this.toasts.show(UPDATE_FAILED);
+  }
+
+  protected closePane(): void {
+    void this.gesture.close();
+  }
+
+  /** The window narrowed under 900 px with the preview open: it closes by the close rule; the card's clearance follows the sheet. */
+  protected resized(): void {
+    if (!this.peek()) return;
+    if (narrowWindow()) void this.gesture.close();
+    else this.reserve.set(this.sheetWidth() >= SHEET_FOR_RESERVE);
   }
 
   /** True when the answer replaced the rows, false when it failed, null when a newer request took over. */

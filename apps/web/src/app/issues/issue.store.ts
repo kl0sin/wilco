@@ -210,6 +210,32 @@ export class IssueStore {
   readonly projects = signal<ProjectListItem[] | null>(null);
   /** The ids of rows an Undo showed back, inert until its answer. */
   readonly pending = signal<ReadonlySet<string>>(new Set());
+  /** Every write on its way (a save, an order, an Undo, a link or a comment call, each with the reads that follow it), until it has its answer, failures included (issue preview design, call 29). */
+  private readonly writes = new Set<Promise<unknown>>();
+  /** Told every issue the server confirmed for a write (a save, an order, an Undo) or a read again after one, with the issue as answered, even when another key has been loaded since: a frame patches its view's row from it (issue preview plan, task 2a.1). Never told by a first load. */
+  onConfirmed: ((issue: Issue) => void) | null = null;
+
+  /** A write is on its way. */
+  busy(): boolean {
+    return this.writes.size > 0;
+  }
+
+  /** Resolves once every write started so far, and any started meanwhile, has its answer. No time limit of its own: a hung request ends at the API client's timeout, as not saved. */
+  async drain(): Promise<void> {
+    while (this.writes.size > 0) await Promise.allSettled([...this.writes]);
+  }
+
+  /** A write run as a pending task and kept until its answer. */
+  private trackWrite<T>(write: () => Promise<T>): Promise<T> {
+    return this.track(trackPending(this.tasks, write));
+  }
+
+  private track<T>(write: Promise<T>): Promise<T> {
+    this.writes.add(write);
+    const done = () => this.writes.delete(write);
+    write.then(done, done);
+    return write;
+  }
 
   /** `quiet`: the page shown stays until the answers are in (a restore, and its Undo, turn a deleted page into the live one and back), instead of the skeleton. */
   load(key: string, quiet = false): Promise<void> {
@@ -375,7 +401,7 @@ export class IssueStore {
   /** Links this issue to `key` as `as`, said from this issue. On success the link is put where the order puts it (in place of a row of the same other end, so a 200 repeat leaves one row) and Activity is read again; the issue is not, a link changes no version. Never rejects. */
   addLink(as: LinkAs, key: string): Promise<LinkOutcome> {
     const { run } = this;
-    return trackPending(this.tasks, async (): Promise<LinkOutcome> => {
+    return this.trackWrite(async (): Promise<LinkOutcome> => {
       const result = await this.api.post(
         `/issues/${encodeURIComponent(this.key)}/links`,
         { as, other: key },
@@ -417,7 +443,7 @@ export class IssueStore {
   /** Removes a link by its id. On success the row leaves and Activity is read again; `link_replaced` puts the live link in place of the row; `link_not_found` drops the row; this issue gone (404 `issue_not_found`) reads the page again, which then shows it missing, and answers `dropped`. Never rejects. */
   removeLink(link: IssueLink, slide: Slide = AT_ONCE): Promise<UnlinkOutcome> {
     const { run } = this;
-    return trackPending(this.tasks, async (): Promise<UnlinkOutcome> => {
+    return this.trackWrite(async (): Promise<UnlinkOutcome> => {
       const result = await this.api.delete(
         `/issues/${encodeURIComponent(this.key)}/links/${encodeURIComponent(link.id)}`,
       );
@@ -457,7 +483,11 @@ export class IssueStore {
   }
 
   /** The toast's Undo of a remove: `link` (as removed, its old id) is shown back at once where a new link goes, inert in `pending`, then linked again with its wording. The answer's link takes its place; on any refusal, `failed` included, the row leaves (the page offers the same Undo again when it was not saved). Never rejects. */
-  async undoRemove(link: IssueLink, slide: Slide = AT_ONCE): Promise<LinkOutcome> {
+  undoRemove(link: IssueLink, slide: Slide = AT_ONCE): Promise<LinkOutcome> {
+    return this.track(this.putBack(link, slide));
+  }
+
+  private async putBack(link: IssueLink, slide: Slide): Promise<LinkOutcome> {
     const { run } = this;
     // The row is back before the request goes, so its answer always lands on it.
     await slide(() => {
@@ -673,6 +703,7 @@ export class IssueStore {
       if (result.ok) {
         const parent = result.data.parent;
         this.confirmed = { ...this.confirmed, parent };
+        this.onConfirmed?.(this.confirmed);
         this.issue.update((issue) => issue && { ...issue, parent });
         await this.reloadActivity(run);
         return { ok: true };
@@ -687,7 +718,7 @@ export class IssueStore {
       return { ok: false, ...why };
     });
     this.queue = step;
-    return trackPending(this.tasks, () => step);
+    return this.track(trackPending(this.tasks, () => step));
   }
 
   /** One `POST /projects/:key/order` on this issue, queued after the changes before it (no version, decision 19): a refusal the server explains (a sprint that ended, an epic that is gone, a done issue, a lost right, an archive) reads the issue and the sprints again. */
@@ -703,12 +734,13 @@ export class IssueStore {
     const step = this.queue.then(async (): Promise<ParentOutcome> => {
       try {
         if (generation !== this.generation || this.confirmed === null) return DROPPED;
-        const projectKey = this.confirmed.projectKey;
+        const sent = this.confirmed;
         const result = await this.api.post(
-          `/projects/${encodeURIComponent(projectKey)}/order`,
-          { keys: [this.confirmed.key], ...body },
+          `/projects/${encodeURIComponent(sent.projectKey)}/order`,
+          { keys: [sent.key], ...body },
           parser,
         );
+        if (result.ok) this.onConfirmed?.({ ...sent, ...keep(result.data.issues[0]) });
         if (this.run !== run) return DROPPED;
         if (result.ok) {
           const placed = keep(result.data.issues[0]);
@@ -742,7 +774,7 @@ export class IssueStore {
       }
     });
     this.queue = step;
-    return trackPending(this.tasks, () => step);
+    return this.track(trackPending(this.tasks, () => step));
   }
 
   private applied(issue: Issue, change: Omit<UpdateIssue, 'version'>): Issue {
@@ -775,6 +807,7 @@ export class IssueStore {
       try {
         if (generation !== this.generation || this.confirmed === null) return DROPPED;
         const result = await send(this.confirmed.version);
+        if (result.ok) this.onConfirmed?.(result.data);
         // The page moved to another issue meanwhile: nothing here is about it.
         if (this.run !== run) return DROPPED;
         if (result.ok) {
@@ -818,7 +851,7 @@ export class IssueStore {
       }
     });
     this.queue = step;
-    return trackPending(this.tasks, () => step);
+    return this.track(trackPending(this.tasks, () => step));
   }
 
   /** Adds a comment with the draft's id, so a second send of a lost answer makes no second comment (the server answers that repeat 200 with the stored one). Patches the list from the answer, never re-reads it: the comment replaces an entry with its id, else goes first where the list's filter shows comments (under Changes the page reads Everything, plan decision 12). Never rejects. */
@@ -905,7 +938,7 @@ export class IssueStore {
     id?: string,
   ): Promise<CommentOutcome> {
     const { run } = this;
-    return trackPending(this.tasks, async (): Promise<CommentOutcome> => {
+    return this.trackWrite(async (): Promise<CommentOutcome> => {
       const result = await send();
       if (this.run !== run) return COMMENT_DROPPED;
       if (result.ok) {
@@ -979,6 +1012,7 @@ export class IssueStore {
     if (this.run !== run || !issue.ok) return false;
     this.confirmed = issue.data;
     this.issue.set(issue.data);
+    this.onConfirmed?.(issue.data);
     await this.reloadActivity(run);
     return this.run === run;
   }

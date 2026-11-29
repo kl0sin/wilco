@@ -43,6 +43,14 @@ async function render(item: IssueListItem) {
 }
 
 describe('IssueRow', () => {
+  // Issue preview plan, task 2a.5: only a list that opens the preview marks its rows.
+  it('marks no opener and no current row unless its list asks', async () => {
+    const { link } = await render(listItem(fleetIssue()));
+    expect([link.hasAttribute('data-peek'), link.hasAttribute('aria-current')]).toEqual([
+      false,
+      false,
+    ]);
+  });
   it("names the row's link by its key and title", async () => {
     const { link } = await render(listItem(fleetIssue()));
     expect([link.textContent?.replace(/\s+/g, ' ').trim(), link.getAttribute('href')]).toEqual([
@@ -228,11 +236,12 @@ describe('IssueRow', () => {
     ]);
   });
 
-  it('takes priority and size out of a narrow card in the compact rows only', async () => {
+  // Issue preview plan, task 2a.5: the issue list's card beside the pane narrows as a sprint pane's does, so its rows give way too (until then, the compact rows only).
+  it('takes priority and size out of a narrow card, the issue list’s rows as the compact ones', async () => {
     const { el } = await render(listItem(fleetIssue({ size: 'M' })));
     const narrow = (selector: string) =>
       declared(el.querySelector(selector) as Element, 'display', 'issue-list (width < 420px)');
-    expect([narrow('.priority'), narrow('.size')]).toEqual(['', '']);
+    expect([narrow('.priority'), narrow('.size')]).toEqual(['none', 'none']);
     el.querySelector('app-issue-row')?.classList.add('compact');
     expect([narrow('.priority'), narrow('.size')]).toEqual(['none', 'none']);
   });

@@ -74,8 +74,8 @@ export class DeletedIssues {
     }
   }
 
-  /** The Undo of "DSP-221 deleted." (deleted issues design, "Undo after a delete"): "Restoring DSP-221…" with no action, so a second press sends nothing; restored, the issue's page opens again when the person is still where the toast was shown (`shownOn`), else they stay and the toast offers Open; refused, the toast says why and the page stays. There is no Undo of it. */
-  async undoDelete(key: string, shownOn: string): Promise<void> {
+  /** The Undo of "DSP-221 deleted." (deleted issues design, "Undo after a delete"): "Restoring DSP-221…" with no action, so a second press sends nothing; restored, the issue's page opens again when the person is still where the toast was shown (`shownOn`), or, for a delete made in a preview's frame, `reopen` opens the frame on it there (issue preview design, call 20), else they stay and the toast offers Open; refused, the toast says why and the page stays. There is no Undo of it. */
+  async undoDelete(key: string, shownOn: string, reopen?: () => Promise<unknown>): Promise<void> {
     if (this.undoing.has(key)) return;
     this.undoing.add(key);
     const toasts = this.injector.get(ToastService);
@@ -89,7 +89,11 @@ export class DeletedIssues {
       return;
     }
     const restored = $localize`${key}:key: restored.`;
-    if (router.url === shownOn && (await router.navigate(['/issues', key])))
+    // Said after the reopen's navigation, which would clear a toast shown before it.
+    if (router.url === shownOn && reopen) {
+      await reopen();
+      toasts.show(restored, 'done');
+    } else if (router.url === shownOn && (await router.navigate(['/issues', key])))
       toasts.show(restored, 'done');
     else toasts.show(restored, 'done', ['/issues', key]);
   }

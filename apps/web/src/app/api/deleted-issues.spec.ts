@@ -180,6 +180,23 @@ describe('DeletedIssues', () => {
       expect(toast()).toEqual(['FLT-449 restored.', 'done', undefined, undefined]);
     });
 
+    // Issue preview design, "Full editing in a frame": a delete from a frame reopens the frame on the restored issue.
+    it('restored with a reopen from a frame: the frame opens again in place of the page, then "FLT-449 restored."', async () => {
+      const { service, router, toast, release } = await onTheList(RESTORED);
+      const reopened: string[] = [];
+      const undo = service.undoDelete('FLT-449', '/projects/FLT', async () => {
+        await router.navigateByUrl('/projects/FLT?peek=FLT-449');
+        reopened.push(router.url);
+      });
+      release();
+      await undo;
+      expect([reopened, router.url, toast()]).toEqual([
+        ['/projects/FLT?peek=FLT-449'],
+        '/projects/FLT?peek=FLT-449',
+        ['FLT-449 restored.', 'done', undefined, undefined],
+      ]);
+    });
+
     it('restored after the person went elsewhere: they stay, and the toast offers Open', async () => {
       const { service, router, toast, release } = await onTheList(RESTORED);
       const undo = service.undoDelete('FLT-449', '/projects/FLT');

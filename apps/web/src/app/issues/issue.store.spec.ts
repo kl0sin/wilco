@@ -1828,3 +1828,155 @@ describe('IssueStore links', () => {
     expect(store.archivedName('DSP-214')).toBe('Fleet');
   });
 });
+
+// Issue preview plan, task 2a.1: a walk or a close never drops a save the server confirmed.
+describe('IssueStore: drain and confirmed', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const OTHER = {
+    'GET /issues/FLT-450': ok(
+      fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000450',
+        key: 'FLT-450',
+        title: 'Map tiles',
+      }),
+    ),
+    'GET /issues/FLT-450/activity': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-450/links': ok({ items: [] }),
+  };
+  const gated = () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    return { gate, release: () => release() };
+  };
+  const posted = {
+    id: '019aa0c0-0000-7000-8000-000000000901',
+    issueKey: 'FLT-449',
+    author: PEOPLE[0]!,
+    occurredAt: '2026-11-27T09:00:00.000Z',
+    via: 'web',
+    clientName: null,
+    body: 'Seen on the depot tablet.',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    health: null,
+  };
+
+  it('resolves at once with nothing in flight, and the first load hands nothing over', async () => {
+    const { store } = await setup({});
+    const handed: string[] = [];
+    store.onConfirmed = (issue) => handed.push(issue.title);
+    expect(store.busy()).toBe(false);
+    await store.drain();
+    expect(handed).toEqual([]);
+  });
+
+  it('waits for a title save, hands its answer over, then the next key loads with the save drawn nowhere else', async () => {
+    const { gate, release } = gated();
+    const { store, writes } = await setup(
+      {
+        'PATCH /issues/FLT-449': ok(fleetIssue({ version: 4, title: 'Sign-in loop on tablets' })),
+        ...OTHER,
+      },
+      gate,
+    );
+    const handed: string[] = [];
+    store.onConfirmed = (issue) => handed.push(`${issue.key} ${issue.title} ${issue.version}`);
+    const saving = store.update({ title: 'Sign-in loop on tablets' });
+    expect(store.busy()).toBe(true);
+    let drained = false;
+    const draining = store.drain().then(() => (drained = true));
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    release();
+    await draining;
+    expect(await saving).toEqual({ ok: true });
+    expect(handed).toEqual(['FLT-449 Sign-in loop on tablets 4']);
+    await store.load('FLT-450');
+    expect([writes().length, store.issue()?.key, store.busy()]).toEqual([1, 'FLT-450', false]);
+  });
+
+  it('sends a queued second change before the drain resolves, each answer handed over in turn', async () => {
+    const { gate, release } = gated();
+    const { store, writes } = await setup(
+      {
+        'PATCH /issues/FLT-449': [
+          ok(fleetIssue({ version: 4, title: 'A' })),
+          ok(fleetIssue({ version: 5, title: 'A', priority: 'high' })),
+        ],
+      },
+      gate,
+    );
+    const handed: number[] = [];
+    store.onConfirmed = (issue) => handed.push(issue.version);
+    void store.update({ title: 'A' });
+    void store.update({ priority: 'high' });
+    const draining = store.drain();
+    release();
+    await draining;
+    expect([writes().length, handed]).toEqual([2, [4, 5]]);
+  });
+
+  it('waits for a link added and a comment posted, and their reads of Activity', async () => {
+    const { gate, release } = gated();
+    const { store, server } = await setup(
+      {
+        'POST /issues/FLT-449/links': ok(issueLink('FLT-9', 'relates')),
+        'POST /issues/FLT-449/comments': { status: 201, body: posted },
+      },
+      gate,
+    );
+    const linking = store.addLink('relates', 'FLT-9');
+    const commenting = store.addComment('Seen on the depot tablet.', posted.id);
+    const draining = store.drain();
+    release();
+    await draining;
+    const reads = server.calls.filter((call) => call.path === '/issues/FLT-449/activity').length;
+    expect([store.busy(), reads >= 2]).toEqual([false, true]);
+    expect((await linking).ok && (await commenting).ok).toBe(true);
+  });
+
+  it('resolves after a refused save too, handing nothing over', async () => {
+    const { gate, release } = gated();
+    const { store } = await setup({ 'PATCH /issues/FLT-449': refused(500, 'internal') }, gate);
+    const handed: unknown[] = [];
+    store.onConfirmed = (issue) => handed.push(issue);
+    const saving = store.update({ title: 'A' });
+    const draining = store.drain();
+    release();
+    await draining;
+    expect([await saving, handed]).toEqual([{ ok: false, reason: 'not_saved' }, []]);
+  });
+
+  it('hands over an answer that arrives after another key was loaded, without drawing it', async () => {
+    const { gate, release } = gated();
+    const { store, held } = await setup(
+      {
+        'PATCH /issues/FLT-449': ok(fleetIssue({ version: 4, title: 'Sign-in loop on tablets' })),
+        ...OTHER,
+      },
+      gate,
+    );
+    const handed: string[] = [];
+    store.onConfirmed = (issue) => handed.push(`${issue.key} ${issue.title}`);
+    const saving = store.update({ title: 'Sign-in loop on tablets' });
+    // On its way to the server before the next key loads.
+    await vi.waitFor(() => expect(held()).toBe(1));
+    const loading = store.load('FLT-450');
+    release();
+    await Promise.all([saving, loading]);
+    expect([await saving, handed, store.issue()?.title]).toEqual([
+      { ok: false, reason: 'dropped' },
+      ['FLT-449 Sign-in loop on tablets'],
+      'Map tiles',
+    ]);
+  });
+
+  it('accepts no write while no issue is confirmed', async () => {
+    const { store, writes } = await setup({ 'GET /issues/FLT-449': refused(500, 'internal') });
+    expect([await store.update({ title: 'A' }), writes()]).toEqual([
+      { ok: false, reason: 'dropped' },
+      [],
+    ]);
+  });
+});

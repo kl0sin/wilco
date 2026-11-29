@@ -1,7 +1,11 @@
 import { Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import type { IssueListItem } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { IssueRow } from './issue-row';
+
+/** The issue list's name in a running reorder (`withReorderMotion`). */
+export const ISSUES_MOTION = 'issues';
 
 /** A project's issues as one page card (issue-list-c frames 02, 06 and 13): a `.wl-list` whose columns every row takes as its subgrid (type, key as wide as the widest key, title, priority, size, face; no status column, the owner's default), and "Show more" in the card's foot while there are more, with no number. `null` draws skeleton rows of the same grid while the list is on its way (inside the page state, which says the words). With `stagger`, rows fade in one after another: the page asks for it only when they arrive after the skeleton (4.2), and a page that Show more brought staggers from its own first row (`batchStart`). Under 640 a row is two lines (frame 13). */
 @Component({
@@ -25,12 +29,19 @@ import { IssueRow } from './issue-row';
             [attr.aria-busy]="busy() || null"
           >
             @for (item of items; track item.id) {
-              <li class="wl-row list-row" [style.--i]="staggerIndex($index)">
+              <li
+                class="wl-row list-row"
+                [class.open]="item.key === open()"
+                [style.--i]="staggerIndex($index)"
+                [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
+              >
                 <app-issue-row
                   [item]="item"
                   [showStatus]="showStatus()"
                   [compact]="compact()"
                   [epic]="epics() ? 'column' : null"
+                  [peek]="peek()"
+                  [open]="item.key === open()"
                 />
               </li>
             }
@@ -78,7 +89,13 @@ export class IssueList {
   readonly labelledBy = input<string | null>(null);
   /** The project has an epic-level type: the rows get the Epic column (epics design). */
   readonly epics = input(false);
+  /** The rows open the issue preview (the issue list). */
+  readonly peek = input(false);
+  /** The key the preview shows: its row in the list's hover fill (issue preview design, "The pane"). */
+  readonly open = input<string | null>(null);
   readonly more = output<void>();
+  /** A close that changed rows reads the list again inside the reorder motion: the rows slide to their places. */
+  protected readonly sliding = computed(() => reordering().has(ISSUES_MOTION));
   protected readonly compact = computed(() => this.density() === 'compact');
   protected readonly name = $localize`Issues`;
   /** Widths of the placeholder titles, so the rows do not look stamped. */

@@ -95,8 +95,17 @@ export class IssueListStore {
     });
   }
 
-  /** Asks the list again for other filters, keeping the rows on screen until the answer: true when it replaced them, false when it failed (the old rows stay), null when a newer request took over. */
-  refresh(filters: Filters): Promise<boolean | null> {
+  /** The row of `issue`, as the server answered it, patched in place (issue preview design, call 41): a change made in the preview. A row not in the list is left out. */
+  patch(issue: Issue): void {
+    const row = listItemOf(issue);
+    this.items.update((items) => items.map((each) => (each.id === row.id ? row : each)));
+  }
+
+  /** Asks the list again for other filters, keeping the rows on screen until the answer: true when it replaced them, false when it failed (the old rows stay), null when a newer request took over. `apply` runs the change of the rows (the reorder motion after a preview's close). */
+  refresh(
+    filters: Filters,
+    apply: (change: () => void) => unknown = (change) => change(),
+  ): Promise<boolean | null> {
     const { key, run } = this;
     const list = ++this.listRun;
     this.loadingMore = false;
@@ -106,9 +115,11 @@ export class IssueListStore {
       if (this.run !== run || this.listRun !== list) return null;
       this.refreshing.set(false);
       if (!page.ok) return false;
-      this.shown.set(filters);
-      this.items.set(page.data.items);
-      this.nextCursor.set(page.data.nextCursor);
+      await apply(() => {
+        this.shown.set(filters);
+        this.items.set(page.data.items);
+        this.nextCursor.set(page.data.nextCursor);
+      });
       return true;
     });
   }

@@ -7,6 +7,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { fakeClock } from '../ui/atoms/testing';
 import { IssueListPage } from './issue-list-page';
 import {
   FLEET,
@@ -1143,5 +1144,89 @@ describe('IssueListPage filters', () => {
     await fixture.whenStable();
     expect(issueGets()).toEqual(['/projects/FLT/issues?type=Bug']);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('TWO-7');
+  });
+});
+
+// Issue preview plan, task 2a.5: the issue list opens the pane.
+describe('IssueListPage with the issue preview', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const ROWS = { 'GET /projects/FLT/issues': page([loop, token]) };
+  const url = () => TestBed.inject(Router).url;
+  const key = (target: Element, letter: string) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: letter, bubbles: true, cancelable: true }),
+    );
+
+  it('marks each row as an opener and the previewed one as current, in the list’s fill', async () => {
+    const { el } = await render(ROWS, { url: '/?peek=FLT-449' });
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('ul[aria-label="Issues"] a.link')];
+    expect([
+      links.map((link) => link.dataset['peek']),
+      links.map((link) => link.getAttribute('aria-current')),
+      [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) =>
+        row.classList.contains('open'),
+      ),
+    ]).toEqual([
+      ['FLT-449', 'FLT-450'],
+      ['true', null],
+      [true, false],
+    ]);
+  });
+
+  it('keeps peek in a canonical address and in a filter change, and reads the list again only for the filter', async () => {
+    const { fixture, issueGets } = await render(
+      { ...ROWS, 'GET /projects/FLT/issues?status=Done': page([token]) },
+      { url: '/?peek=FLT-449' },
+    );
+    expect([url(), issueGets()]).toEqual(['/?peek=FLT-449', ['/projects/FLT/issues']]);
+    await TestBed.inject(Router).navigateByUrl('/?peek=FLT-450');
+    await fixture.whenStable();
+    expect(issueGets()).toEqual(['/projects/FLT/issues']);
+    await (
+      fixture.componentInstance as unknown as {
+        change(change: { filters: unknown; push: boolean }): void;
+      }
+    ).change({
+      filters: { ...(await import('./filters')).NO_FILTERS, status: ['Done'] },
+      push: true,
+    });
+    await fixture.whenStable();
+    expect([url(), issueGets()]).toEqual([
+      '/?status=Done&peek=FLT-450',
+      ['/projects/FLT/issues', '/projects/FLT/issues?status=Done'],
+    ]);
+  });
+
+  it('walks with J and K from a row, the order as drawn, and says the edge', async () => {
+    const { fixture, el } = await render(ROWS, { url: '/?peek=FLT-449' });
+    const tick = fakeClock(fixture);
+    const row = (k: string) => el.querySelector<HTMLAnchorElement>(`a[data-peek="${k}"]`)!;
+    row('FLT-449').focus();
+    key(row('FLT-449'), 'j');
+    await tick(0);
+    expect([url(), document.activeElement === row('FLT-450')]).toEqual(['/?peek=FLT-450', true]);
+    key(row('FLT-450'), 'j');
+    await tick(100);
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+      'FLT-450 is the last issue here.',
+    );
+    key(row('FLT-450'), 'k');
+    await tick(0);
+    expect(url()).toBe('/?peek=FLT-449');
+  });
+
+  it('patches a row from the issue the preview’s save answered', async () => {
+    const { fixture, rows } = await render(ROWS, { url: '/?peek=FLT-449' });
+    (fixture.componentInstance as unknown as { patch(issue: unknown): void }).patch(
+      fleetIssue({
+        title: 'Sign-in loop on tablets',
+        status: status('In progress'),
+        priority: 'high',
+        size: 'M',
+        assignee: PIOTR_REF,
+      }),
+    );
+    fixture.detectChanges();
+    expect(rows()[0]).toBe('FLT-449 Sign-in loop on tablets In progress M Assigned to Piotr');
   });
 });

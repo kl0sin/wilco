@@ -52,12 +52,28 @@
       [face-end] var(--issue-list-edge);
   }
 }
+/* The issue list's card beside the preview's pane: priority and size leave, the title keeps their room (the rows' cells follow, issue-row.ts). */
+@container issue-list (width < 420px) {
+  .list-grid:not(.compact) {
+    grid-template-columns:
+      var(--issue-list-edge)
+      [type-start] var(--issue-list-type)
+      [type-end key-start] max-content
+      [key-end title-start] minmax(0, 1fr)
+      [title-end face-start] var(--issue-list-face)
+      [face-end] var(--issue-list-edge);
+  }
+}
 .list-row {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
   min-block-size: var(--control-xxl);
+}
+/* The row whose issue the preview shows: the list's hover fill while it is open (issue preview design, "The pane"), no ring, no colour. */
+.list-row.open {
+  background: var(--canvas);
 }
 /* The foot under a full-width hairline: the row divider. */
 .foot {

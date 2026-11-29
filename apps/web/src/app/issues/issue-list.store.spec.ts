@@ -244,3 +244,30 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 });
+
+// Issue preview plan, task 2a.5 (design call 41): a change made in the preview patches its row.
+describe('IssueListStore, a row patched from an issue', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('puts the answered issue in its row and leaves the others and a row not in the list alone', async () => {
+    const first = listItem(fleetIssue());
+    const second = listItem(
+      fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000501',
+        key: 'FLT-450',
+        title: 'Token expiry',
+      }),
+    );
+    const { store } = await setup({
+      'GET /projects/FLT/issues': ok({ items: [first, second], nextCursor: null }),
+    });
+    await store.load('FLT');
+    store.patch(
+      fleetIssue({ title: 'Sign-in loop on tablets', status: status('In progress'), version: 9 }),
+    );
+    store.patch(fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-999' }));
+    expect(store.items().map((item) => `${item.key} ${item.title} ${item.status.name}`)).toEqual([
+      'FLT-449 Sign-in loop on tablets In progress',
+      `FLT-450 Token expiry ${second.status.name}`,
+    ]);
+  });
+});

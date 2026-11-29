@@ -70,4 +70,22 @@ describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
     const { frameButton } = screen();
     expect(opensOnKey(key(frameButton, 'c'), 0)).toBe(true);
   });
+
+  // Issue preview plan, task 2a.3: the pane is a holder around the issue's own, so its head and surface share the issue's keys.
+  it('answers a part of the issue in a frame with focus on the frame’s own surface or head, not the page’s', () => {
+    document.body.innerHTML = `
+      <main>
+        <section class="page-part"><button>Edit</button></section>
+        <section class="pane" data-key-holder tabindex="-1">
+          <header><button class="open">Open</button></header>
+          <div class="work" data-key-holder><section class="frame-part"></section></div>
+        </section>
+      </main>`;
+    const find = (selector: string) => document.querySelector<HTMLElement>(selector)!;
+    expect([
+      opensOnKey(key(find('.pane'), 'e'), 0, 'e', find('.frame-part')),
+      opensOnKey(key(find('.open'), 'e'), 0, 'e', find('.frame-part')),
+      opensOnKey(key(find('.pane'), 'e'), 0, 'e', find('.page-part')),
+    ]).toEqual([true, true, false]);
+  });
 });

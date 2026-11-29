@@ -22,7 +22,9 @@
       message="There is no issue with this key, or you cannot see it."
       i18n-message
     >
-      @if (store.project(); as project) {
+      <!-- A frame's way out is its Close (issue preview design, "States"). -->
+      @if (holder() !== 'page') {
+      } @else if (store.project(); as project) {
         <a action appLink [routerLink]="['/projects', project.key]" i18n
           >Issues in {{ project.name }}</a
         >

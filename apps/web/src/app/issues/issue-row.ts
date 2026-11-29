@@ -61,6 +61,8 @@ let rows = 0;
       [details]="ids.details"
       [routerLink]="['/issues', item.key]"
       [attr.aria-keyshortcuts]="keyShortcuts()"
+      [attr.data-peek]="peek() ? item.key : null"
+      [attr.aria-current]="open() ? 'true' : null"
       ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title-cell"
         ><span class="title" [class.quiet]="quiet()">{{ item.title }}</span>
         @if (epic() === 'after' && item.parent; as parent) {
@@ -274,6 +276,18 @@ let rows = 0;
         pointer-events: none;
       }
     }
+    /* The issue list's card beside the preview's pane (issue preview design, "On the issue list"): one line each, the title keeping its room as the card narrows; the Epic column goes first (its name is still said in the link's description), then priority and size, as the list's columns. A phone's two-line rows hide them already. */
+    @container issue-list (width < 640px) {
+      :host(:not(.compact)) .epic {
+        display: none;
+      }
+    }
+    @container issue-list (width < 420px) {
+      :host(:not(.compact)) .priority,
+      :host(:not(.compact)) .size {
+        display: none;
+      }
+    }
     /* A narrow card (a sprint pane at 1024): the title keeps its room, priority and size are in the issue (backlog-c frame 21). Compact rows only, as the list's columns. */
     @container issue-list (width < 420px) {
       :host(.compact) .priority,
@@ -311,6 +325,10 @@ export class IssueRow {
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** The epic page's rows: every row leads with its status glyph (epics design "The web: the epic page"), and draws no priority. */
   readonly statusLead = input(false, { transform: booleanAttribute });
+  /** The link opens the issue preview (`data-peek`, which the view's gesture takes): the issue list's rows only (issue preview design, "Which views open which frame"). */
+  readonly peek = input(false, { transform: booleanAttribute });
+  /** The row's issue is the one the preview shows: said as the current one (no ring, no colour: the list draws its fill). */
+  readonly open = input(false, { transform: booleanAttribute });
   /** A done row of the compact lists, which show no status (its status is said), or any row with `statusLead` (its glyph goes in the lead cell). */
   protected readonly doneLead = computed(
     () => this.compact() && !this.showStatus() && (this.statusLead() || isDone(this.item())),

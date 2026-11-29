@@ -148,7 +148,7 @@ let frames = 0;
 /**
  * The issue's working container (issue preview design, "One renderer: the page's container in three holders"): the store, the editor and the link search it provides, the state switch, the banners, the header, the move panels, Details, the body with the epic's and the idea's deferred sections, and every handler: what a save's outcome says, the conflict banner, where focus goes after an editor closes, toasts and Undo, links, comments, the delete. The issue page draws it in `app-page` with its crumbs; a preview's frame will draw it with `holder` set. What belongs to an address stays on the page: the route's key and fragment, Recent, the command menu's verbs, and what follows a delete.
  *
- * Inputs: `key`; `holder`, `'page'` here (empty ids, the title an h1, Details closing under a 640 px window, keys answering outside every frame); `land`, a comment to land on. A template child is drawn as the crumbs, with a `CrumbContext`. Outputs: `shown(issue)` when it is ready and after each change (the page's Recent), `gone(key)` after its own delete was confirmed, `deletedAgain(key)` after a restore's Undo, `commentLink(id)` when a comment's time is clicked (the page writes its address). `commands` are the command menu's verbs for it.
+ * Inputs: `key`, on whose change a frame first waits for every write on the old issue (`drain()`), so a walk never drops a save; `holder`, `'page'` (empty ids, the title an h1, Details closing under a 640 px window, keys answering outside every frame) or a frame's `'pane'` or `'modal'` (prefixed ids, an h2 title, Details always open, keys answering only with focus inside it, the missing state without its link); `land`, a comment to land on. A template child is drawn as the crumbs, with a `CrumbContext`. Outputs: `shown(issue)` when it is ready and after each change (the page's Recent), `changed(issue)` for every issue the server confirmed for a write (a frame's view patches its row), `gone(key)` after its own delete was confirmed, `deletedAgain(key)` after a restore's Undo, `commentLink(id)` when a comment's time is clicked (the page writes its address). `commands` are the command menu's verbs for it.
  */
 @Component({
   selector: 'app-issue-work',
@@ -314,6 +314,8 @@ export class IssueWork {
   /** A comment to land on (`#comment-<uuid>` on the page's address). */
   readonly land = input<string | null>(null);
   readonly shown = output<Issue>();
+  /** Every issue the server confirmed for a save, an Undo or a read again after one, as answered, even after the frame moved on (issue preview design, call 29): the view patches its row from it. */
+  readonly changed = output<Issue>();
   readonly gone = output<string>();
   readonly deletedAgain = output<string>();
   readonly commentLink = output<string>();
@@ -576,7 +578,28 @@ export class IssueWork {
     ),
   );
 
+  /** A field of the issue is open (the title, labels, a move, the description, the composer, an edit, the link picker): a frame's Escape leaves it to that field (issue preview design, call 28). */
+  readonly fieldOpen = computed(
+    () =>
+      this.editor.editingTitle() ||
+      this.editor.editingLabels() ||
+      this.editor.moving() !== null ||
+      this.editor.editingDescription() ||
+      this.editor.composerOpen() ||
+      this.editor.editing() !== null ||
+      this.linking(),
+  );
+
+  /** Nothing to open for this key (not found, or hidden): a frame's head offers no Open. */
+  readonly missing = computed(() => this.store.state() === 'missing');
+
+  /** Resolves once every write on the issue has its answer (a frame's close waits for it before it says `closed`). */
+  drain(): Promise<void> {
+    return this.store.drain();
+  }
+
   constructor() {
+    this.store.onConfirmed = (issue) => this.changed.emit(issue);
     effect(() => {
       const key = this.key();
       untracked(() => {
@@ -734,6 +757,11 @@ export class IssueWork {
 
   private async open(key: string): Promise<void> {
     this.settled.set(false);
+    // A frame's walk waits for the saves on the issue it leaves (issue preview design, call 29); only when one is on its way, so a first open loads in the same task. The page moves on as it always has.
+    if (this.holder() !== 'page' && this.store.busy()) {
+      await this.store.drain();
+      if (key !== this.key()) return;
+    }
     // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
     const board = this.session.ideasBoard()?.key;
     this.store.show.set(

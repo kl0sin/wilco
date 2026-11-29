@@ -12,16 +12,18 @@ import {
   IDEA_SECTIONS_MARKER,
   LINKS_MARKER,
   MARKER,
+  PREVIEW_MARKER,
   ZOD_MARKER,
 } from './initial-bundle.mjs';
 
-// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }, with the epic section and the Ideas page each in a chunk of its own unless the files name chunk-E.js or chunk-I.js.
+// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }, with the epic section, the Ideas page, the idea's sections and the issue preview each in a chunk of its own unless the files name chunk-E.js, chunk-I.js, chunk-S.js or chunk-P.js.
 function build(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wilco-bundle-'));
   for (const [name, text] of Object.entries({
     'chunk-E.js': EPIC_MARKER,
     'chunk-I.js': IDEAS_MARKER,
     'chunk-S.js': IDEA_SECTIONS_MARKER,
+    'chunk-P.js': PREVIEW_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -164,4 +166,14 @@ test("fails when the idea's sections share the issue page's chunk, so a delivery
 test("fails when the idea's sections are in no chunk, so their marker cannot pass vacuously", () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-S.js': 'nothing' });
   assert.match(checkInitialBundle(dir), /wl-idea-sections is in no chunk/);
+});
+
+test('fails when the issue preview is in main, so a view that names it outside its @defer cannot bring it there', () => {
+  const dir = build({ 'main-A.js': `shell${PREVIEW_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /issue preview is in the initial bundle/);
+});
+
+test('fails when the issue preview is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-P.js': 'other' });
+  assert.match(checkInitialBundle(dir), /wl-issue-preview is in no chunk/);
 });
