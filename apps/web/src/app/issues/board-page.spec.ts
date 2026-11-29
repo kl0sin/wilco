@@ -2467,14 +2467,14 @@ describe('BoardPage, the issue preview’s modal', () => {
     target.dispatchEvent(
       new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1, ...init }),
     );
-  /** A stand-in for the open modal: an overlay pane the preview's ref names, with a dialog element and a tab list in it. */
+  /** A stand-in for the open modal: an overlay pane the preview's ref names, with a dialog element and Activity’s filter (its markup) in it. */
   function modal(): { box: HTMLElement; tabs: HTMLElement } {
     const pane = document.createElement('div');
     pane.className = 'fake-modal';
-    pane.innerHTML = `<section class="modal" tabindex="-1" data-key-holder><div role="tablist"><button role="tab">Comments</button></div></section>`;
+    pane.innerHTML = `<section class="modal" tabindex="-1" data-key-holder><div class="wl-segmented" role="group" aria-label="Show"><button type="button" aria-pressed="false">Comments</button></div></section>`;
     document.body.append(pane);
     previewDialog.set({ overlayRef: { overlayElement: pane } } as never);
-    return { box: pane.querySelector('section')!, tabs: pane.querySelector('[role="tab"]')! };
+    return { box: pane.querySelector('section')!, tabs: pane.querySelector('button')! };
   }
   const press = (target: Element, key: string) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -2520,7 +2520,7 @@ describe('BoardPage, the issue preview’s modal', () => {
     ]);
   });
 
-  it('says the edges, and leaves the arrows to a tab list, and every key outside the modal, alone', async () => {
+  it('says the edges, and leaves the arrows to Activity’s filter, and every key outside the modal, alone', async () => {
     const first = lanes[0]!;
     const { router, fixture } = await render({}, { url: `/?peek=${first.keys[0]}` });
     const { box, tabs } = modal();

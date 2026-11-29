@@ -556,10 +556,11 @@ describe('IssuePreview, the board’s modal (issue preview plan, task 3.1)', () 
     expect([
       modal()?.classList.contains('out'),
       modal()?.hasAttribute('inert'),
+      document.querySelector<HTMLElement>('.wl-issue-modal')?.inert,
       document.activeElement === el.querySelector('a.row'),
       !!dialogOf(),
       fixture.componentInstance.closed,
-    ]).toEqual([true, true, true, true, []]);
+    ]).toEqual([true, true, true, true, true, []]);
     release();
     await saving;
     await tick(200);

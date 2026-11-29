@@ -1331,7 +1331,8 @@ export class BoardPage {
     const across = (key: string) =>
       opensOnKey(event, open, key, target) &&
       !target.closest(
-        '[role="tablist"], [role="toolbar"], [role="separator"], [role="radiogroup"]',
+        // Activity's filter (the segmented look), a tab list, the editor's toolbar, a separator and a radio group own their arrows.
+        '.wl-segmented, [role="tablist"], [role="toolbar"], [role="separator"], [role="radiogroup"]',
       );
     const step = opensOnKey(event, open, 'j', target)
       ? 'down'

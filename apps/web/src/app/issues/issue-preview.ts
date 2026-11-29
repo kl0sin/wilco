@@ -678,6 +678,8 @@ export class IssuePreview {
     if (this.shownKey() === null || !ref) return;
     this.leaving.set(true);
     ref.overlayRef.detachBackdrop();
+    // Out of the way at once, so a press on the board under where the box stood reaches the board.
+    ref.overlayRef.overlayElement.inert = true;
     const origin = this.origin();
     if (origin?.isConnected) origin.focus();
     else

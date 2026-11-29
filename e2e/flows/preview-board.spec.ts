@@ -265,6 +265,12 @@ test.describe('the board’s modal', () => {
     expect(peekOf(page)).toBe(before);
     await page.keyboard.press('Escape');
     await expect(field).toHaveCount(0);
+    // ← → on Activity's filter leave the lane alone.
+    const filter = modal(page).getByRole('button', { name: 'Comments', exact: true });
+    await filter.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    expect(peekOf(page)).toBe(before);
     // Mod+K does nothing while the modal is open.
     await modal(page).focus();
     await page.keyboard.press('ControlOrMeta+k');
@@ -499,11 +505,18 @@ test.describe('the board’s modal', () => {
           width: Math.round(box.getBoundingClientRect().width),
         };
       }, share);
+    // The box's width at rest, by the rule: a motion never changes it.
+    let rest = 0;
     const midway = (shot: { opacity: number; transform: string; width: number }) =>
       (shot.opacity < 1 || !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(shot.transform)) &&
-      shot.width === 1136;
+      shot.width === rest;
     await card(page, keys[0]!).click();
     await expect(modal(page)).toBeAttached();
+    rest = await page.evaluate(() =>
+      Math.round(
+        Math.min(1160, document.querySelector('main')!.getBoundingClientRect().width - 48),
+      ),
+    );
     for (const share of [0.25, 0.6])
       expect(midway(await still(share)), `opening at ${share}`).toBe(true);
     await page.evaluate(() =>
