@@ -211,9 +211,14 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     },
     (_args, ctx) =>
       runTool(async () => {
-        const list = (
-          await projects.list(callAccess(context, ctx), { includeArchived: false })
-        ).map(({ key, name, description }) => ({ key, name, description }));
+        const found = await projects.list(callAccess(context, ctx), { includeArchived: false });
+        // A project's own Ideas holds its project's name: it is listed as that project's ideas.
+        const own = await projects.ownIdeas(found.map((project) => project.id));
+        const list = found.map(({ id, key, name, description }) => ({
+          key,
+          name: own.has(id) ? `${name}'s ideas` : name,
+          description,
+        }));
         return { text: projectLines(list), structured: { projects: list } };
       }, logger),
   );
@@ -337,7 +342,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. On an idea of the Ideas board also its health, its delivery share and the epics and issues that deliver it; on an issue that delivers an idea, that idea. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
+        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. On an idea also its health, its delivery share and the epics and issues that deliver it; on an issue that delivers an idea, that idea. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
@@ -424,9 +429,9 @@ export function registerTools(server: McpServer, context: ToolContext): void {
   server.registerTool(
     'list_ideas',
     {
-      title: 'List the Ideas board',
+      title: 'List ideas',
       description:
-        'The Ideas board: every open idea and those done in the last 90 days, one line each (key, title, health, delivery share, owner) under its group, grouped and sorted as your view of the board unless you say. Filters (optional): text, health (on_track, at_risk, off_track, none), owner ("me", an id from find_users, or none), stage names, and fields as {"Field name": ["Option", "none"]}; OR within one, AND across. group: a field\'s name, or stage, owner, health, none. sort: our order, health, delivery, latest update, title, or a field\'s name. No counts are given, on purpose: the board is read for what each idea is and how far it has come, and a number of hidden work could be worked out from counts. A share is a whole percentage of the work attached, done.',
+        'The ideas of the organisation\'s Ideas, or of a project\'s own: every open idea and those done in the last 90 days, one line each (key, title, health, delivery share, owner) under its group, grouped and sorted as your view of the board unless you say. Filters (optional): text, health (on_track, at_risk, off_track, none), owner ("me", an id from find_users, or none), stage names, and fields as {"Field name": ["Option", "none"]}; OR within one, AND across. project (optional): a project\'s key for its own ideas; without it, the organisation\'s Ideas. group: a field\'s name, or stage, owner, health, none. sort: our order, health, delivery, latest update, title, or a field\'s name. No counts are given, on purpose: the board is read for what each idea is and how far it has come, and a number of hidden work could be worked out from counts. A share is a whole percentage of the work attached, done.',
       inputSchema: withJsonSchema(listIdeasInput),
       outputSchema: withJsonSchema(listIdeasOutput),
       annotations: READ,
@@ -434,7 +439,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     (input, ctx) =>
       runTool(async () => {
         const access = callAccess(context, ctx);
-        const read = await ideas.board(access);
+        const read = await ideas.board(access, input.project);
         const people = await issues.peopleNames(personValues(read));
         const { filters, group, sort } = ideaQuery(read, input, access.caller.userId);
         const groups = groupIdeas(
@@ -783,7 +788,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'post_status_update',
       {
         title: 'Post a status update on an idea',
-        description: `Post a status update on an idea of the Ideas board, as you: its health now (on_track, at_risk or off_track) and, if there is something to say, a sentence or two as plain text (at most 2,000 characters). The newest update is the idea's health everywhere. Pass a new UUIDv7 as id to make a retry safe: the same id, health and text answer the update the first call posted. ${MENTION_HOW}`,
+        description: `Post a status update on an idea, as you: its health now (on_track, at_risk or off_track) and, if there is something to say, a sentence or two as plain text (at most 2,000 characters). The newest update is the idea's health everywhere. Pass a new UUIDv7 as id to make a retry safe: the same id, health and text answer the update the first call posted. ${MENTION_HOW}`,
         inputSchema: withJsonSchema(postStatusUpdateInput),
         outputSchema: withJsonSchema(postStatusUpdateOutput),
         annotations: { ...WRITE, idempotentHint: true },

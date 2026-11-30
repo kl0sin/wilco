@@ -1454,7 +1454,7 @@ describe('ideas in the text', () => {
       'Not placed',
       'IDEA-9 Weekly delivery summary: No update yet',
       '',
-      'The board has more open ideas than this list shows; the plain list of the Ideas project has them all.',
+      'The board has more open ideas than this list shows; the plain list of these ideas has them all.',
     ]);
     expect(ideaListLines([], false)).toBe('No idea matches.');
   });

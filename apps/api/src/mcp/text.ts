@@ -334,7 +334,7 @@ export function ideaListLines(
     ...(truncated
       ? [
           '',
-          'The board has more open ideas than this list shows; the plain list of the Ideas project has them all.',
+          'The board has more open ideas than this list shows; the plain list of these ideas has them all.',
         ]
       : []),
   ].join('\n');

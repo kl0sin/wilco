@@ -23,6 +23,8 @@ export type ConfigProject = {
   archivedAt: Date | null;
   importingSince: Date | null;
   configVersion: number;
+  /** The delivery project a project's own Ideas follows; null for every other project. */
+  parentId: string | null;
 };
 // Writes one success entry of the command in its transaction, by the caller, with the project as target.
 export type RecordChange = (change: AuditChange) => Promise<void>;
@@ -45,6 +47,13 @@ export const settingsError = {
       'This project is being imported and keeps its statuses, issue types and archive state until the import ends.',
     ),
   notArchived: () => apiError(409, 'project_not_archived', 'This project is not archived.'),
+  // A project's own Ideas keeps its parent's people, visibility and name (Ideas per project design, "The access rule"): asked only after the read check, so it never names a project to an outsider.
+  followsProject: (parent: string) =>
+    apiError(
+      409,
+      'ideas_follow_project',
+      `These ideas follow ${parent}'s people: change them on ${parent}.`,
+    ),
   versionConflict: (version: number) =>
     apiError(409, 'version_conflict', 'This configuration has changed since you loaded it.', {
       version,
@@ -92,6 +101,7 @@ export function configCommand(
         archivedAt: row.archived_at,
         importingSince: row.importing_since,
         configVersion: row.config_version,
+        parentId: row.parent_id,
       };
       const live = await liveBindings(trx, access.caller.userId, project.id);
       const ability = defineAbilityFor(access.caller, live);

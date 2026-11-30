@@ -63,6 +63,10 @@ export class ProjectSettingsService {
             ? body.visibility
             : undefined;
         if (fields.length === 0 && visibility === undefined) return false;
+        if (project.parentId !== null && (visibility || fields.includes('name')))
+          throw settingsError.followsProject(await parentName(trx, project.parentId));
+        // Its own Ideas follow in the same statement (0021's trigger); held first, so no comment, update or link on them commits after the project went private (leak 2).
+        if (visibility || fields.includes('name')) await lockChildren(trx, project.id);
         await trx
           .updateTable('project')
           .set({
@@ -235,10 +239,37 @@ export class ProjectSettingsService {
       async (trx, project, _live, record) => {
         // An import writes into the project until it ends (milestone 4): it is not archived under it. Unarchiving is harmless.
         if (archive && project.importingSince !== null) throw settingsError.importing();
+        // A project's own Ideas comes back only with its project.
+        if (!archive && project.parentId !== null) {
+          const parent = await trx
+            .selectFrom('project')
+            .select('archived_at')
+            .where('id', '=', project.parentId)
+            .executeTakeFirstOrThrow();
+          if (parent.archived_at !== null) throw settingsError.archived();
+        }
+        // Its own Ideas goes and comes back with it (Ideas per project design, "Starting"): archived in the same statement, at the same time, and back only when archived with it, its version bumped as this one is. Held first, as for the visibility.
+        await lockChildren(trx, project.id);
+        if (!archive)
+          await trx
+            .updateTable('project')
+            .set((eb) => ({ archived_at: null, config_version: eb('config_version', '+', 1) }))
+            .where('parent_id', '=', project.id)
+            .where('archived_at', '=', (eb) =>
+              eb.selectFrom('project as p').select('p.archived_at').where('p.id', '=', project.id),
+            )
+            .execute();
         await trx
           .updateTable('project')
           .set({ archived_at: archive ? sql<Date>`now()` : null })
-          .where('id', '=', project.id)
+          .where((eb) =>
+            archive
+              ? eb.or([
+                  eb('id', '=', project.id),
+                  eb.and([eb('parent_id', '=', project.id), eb('archived_at', 'is', null)]),
+                ])
+              : eb('id', '=', project.id),
+          )
           .execute();
         await record({ action, details: {} });
         return true;
@@ -380,3 +411,22 @@ async function namesOf(
   `.execute(db);
   return new Map(rows.map((row) => [row.id, row.name]));
 }
+
+// The project's own Ideas, FOR UPDATE, before a change that reaches them: the triggers' and the cascade's own writes take only FOR NO KEY UPDATE, which lets the KEY SHARE of a comment, an update or a link on them through (Ideas per project design, leak 2). Parent first, then child, always.
+async function lockChildren(trx: Kysely<DB>, projectId: string): Promise<void> {
+  await trx
+    .selectFrom('project')
+    .select('id')
+    .where('parent_id', '=', projectId)
+    .forUpdate()
+    .execute();
+}
+
+const parentName = async (trx: Kysely<DB>, parentId: string): Promise<string> =>
+  (
+    await trx
+      .selectFrom('project')
+      .select('name')
+      .where('id', '=', parentId)
+      .executeTakeFirstOrThrow()
+  ).name;

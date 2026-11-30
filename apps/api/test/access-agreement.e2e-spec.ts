@@ -1,4 +1,7 @@
 import { sql, type Kysely } from 'kysely';
+import { subject } from '@casl/ability';
+import { allowed, defineAbilityFor, projectRoleOf } from '../src/access/ability.js';
+import { bindingsWithIdeas } from '../src/access/still-active.js';
 import { readersOf, projectIdIs, visibleProjectIds } from '../src/access/visible-projects.js';
 import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
@@ -64,6 +67,14 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
     people.set('disabled', gone);
     await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
       select o.id, 'user', ${gone}::uuid, 'organisation', o.id, 'Owner' from organisation o`);
+    // Each project's own Ideas (0021): its visibility the parent's, held by the trigger, and no binding of its own.
+    for (const key of ['FLT', 'SEC', 'IDEA'] as const)
+      ids[`${key}I`] = (
+        await one(
+          sql<{ id: string }>`insert into project (org_id, key, name, kind, parent_id, created_by)
+            select o.id, ${`${key}I`}, ${key}, 'ideas', ${ids[key]!}::uuid, ${creator.id}::uuid from organisation o returning id`,
+        )
+      ).id;
     db = createDb<DB>(TEST_APP_URL);
   });
   afterAll(() => db?.destroy());
@@ -102,6 +113,46 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
       expect(readers.has(people.get('disabled')!)).toBe(false);
     },
   );
+  // The Ideas per project rule in every place it lives (design, "The access rule"): the bindings as `bindingsWithIdeas` loads them, then visibleProjectIds, projectRoleOf, defineAbilityFor and readersOf unchanged, give a project's own Ideas exactly its project's answer.
+  const childOf = (visibility: Row['visibility']) =>
+    ({ organisation: ids.FLTI!, organisation_read: ids.IDEAI!, private: ids.SECI! })[visibility];
+  it.each(MATRIX.filter((r) => r.credential === 'session').map((r) => [rowName(r), r] as const))(
+    'a project’s own Ideas reads as its project: %s',
+    async (_name, r) => {
+      const child = childOf(r.visibility);
+      const bindings = await bindingsWithIdeas(db, people.get(personKey(r.org, r.bound))!);
+      const { caller } = accessOf(r);
+      const access = { caller, bindings };
+      const visible = await db
+        .selectFrom('project')
+        .select('id')
+        .where('id', '=', child)
+        .where('id', 'in', visibleProjectIds(db, access))
+        .execute();
+      expect(visible.length === 1).toBe(r.allowed['project read']);
+      expect(projectRoleOf(bindings, { id: child, visibility: r.visibility })).toBe(r.role);
+      const ability = defineAbilityFor(caller, bindings);
+      expect(
+        allowed(ability, 'read', subject('Project', { id: child, visibility: r.visibility })),
+      ).toBe(r.allowed['project read']);
+      expect(
+        allowed(
+          ability,
+          'update',
+          subject('Issue', { id: 'i-1', projectId: child, projectVisibility: r.visibility }),
+        ),
+      ).toBe(r.allowed['issue update']);
+    },
+  );
+  it.each(['organisation', 'organisation_read', 'private'] as const)(
+    'readersOf a %s project’s own Ideas is readersOf the project',
+    async (visibility) => {
+      const ofIds = async (id: string) =>
+        (await readersOf(db, projectIdIs(db, id)).execute()).map((row) => row.id).sort();
+      expect(await ofIds(childOf(visibility))).toEqual(await ofIds(projectOf(visibility)));
+    },
+  );
+
   it('readersOf several projects is the union, and of none is nobody', async () => {
     const union = await readersOf(db, db.selectFrom('project').select('project.id')).execute();
     const flt = await readersOf(db, projectIdIs(db, ids.FLT!)).execute();

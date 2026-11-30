@@ -1,4 +1,4 @@
-import { type Kysely, type SqlBool, sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { forbidden } from '../http/api-error.js';
 import { bindingRank, type CallerBinding, toBinding } from './ability.js';
@@ -16,7 +16,7 @@ export async function liveBindings(
   projects?: Projects,
 ): Promise<CallerBinding[]> {
   if (!(await activeUser(trx, userId))) throw forbidden();
-  return (await bindingRows(trx, userId, asList(projects))).map(toBinding);
+  return bindingRows(trx, userId, asList(projects));
 }
 
 // The person's `user` row while they are not disabled, read `for share`: it waits for a disable that is being written.
@@ -29,24 +29,33 @@ const activeUser = (trx: Kysely<DB>, userId: string) =>
     .forShare()
     .executeTakeFirst();
 
-// The id list is bound as one array, so an empty one matches nothing and never builds `in ()`.
+// The person's bindings, each binding on a project repeated on that project's own Ideas (Ideas per project design, "The access rule": the role on a project is the role on its Ideas). Derived at every read, never stored, by the snapshot (`MembershipService.bindingsOf`) and the live read below alike, so `lostRights` compares like with like. A left join, not a union, because PostgreSQL refuses `for share` on a union. With `projectIds`, the organisation binding and those in or above these projects; the list is bound as one array, so an empty one matches nothing and never builds `in ()`. Change it with ability.ts' four places and 0021's triggers.
+export async function bindingsWithIdeas(
+  db: Kysely<DB>,
+  userId: string,
+  options: { projectIds?: readonly string[]; share?: true } = {},
+): Promise<CallerBinding[]> {
+  const ids = options.projectIds;
+  const { rows } = await sql<{
+    scope_type: string;
+    scope_id: string;
+    role: string;
+    child_id: string | null;
+  }>`
+    select b.scope_type, b.scope_id, b.role, c.id as child_id
+    from role_binding b
+    left join project c on b.scope_type = 'project' and c.parent_id = b.scope_id
+    where b.principal_type = 'user' and b.principal_id = ${userId}::uuid
+      ${ids === undefined ? sql`` : sql`and (b.scope_type = 'organisation' or b.scope_id = any(${[...ids]}::uuid[]) or c.id = any(${[...ids]}::uuid[]))`}
+    ${options.share ? sql`for share of b` : sql``}`.execute(db);
+  return rows.flatMap((row) => [
+    toBinding(row),
+    ...(row.child_id === null ? [] : [toBinding({ ...row, scope_id: row.child_id })]),
+  ]);
+}
+
 const bindingRows = (trx: Kysely<DB>, userId: string, projectIds: readonly string[]) =>
-  trx
-    .selectFrom('role_binding')
-    .select(['scope_type', 'scope_id', 'role'])
-    .where('principal_type', '=', 'user')
-    .where('principal_id', '=', userId)
-    .where((eb) =>
-      eb.or([
-        eb('scope_type', '=', 'organisation'),
-        eb.and([
-          eb('scope_type', '=', 'project'),
-          sql<SqlBool>`scope_id = any(${[...projectIds]}::uuid[])`,
-        ]),
-      ]),
-    )
-    .forShare()
-    .execute();
+  bindingsWithIdeas(trx, userId, { projectIds, share: true });
 
 // Whether a binding of the snapshot that matters here (the organisation one, and those in `projects`) is gone or lower now. A raise, or a change in another project, is no loss: the write then runs on the snapshot's smaller rights.
 export function lostRights(
@@ -83,6 +92,6 @@ export async function stillActive(
     if (!live) throw forbidden();
   }
   const ids = asList(projects);
-  const now = (await bindingRows(trx, caller.userId, ids)).map(toBinding);
+  const now = await bindingRows(trx, caller.userId, ids);
   if (lostRights(access.bindings, now, ids)) throw forbidden();
 }

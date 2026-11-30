@@ -8,9 +8,9 @@ import {
   type AppAbility,
   type CallerBinding,
   defineAbilityFor,
-  toBinding,
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { bindingsWithIdeas } from '../access/still-active.js';
 import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
@@ -87,15 +87,9 @@ export class MembershipService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // The person's organisation and project bindings. A role the contract does not know throws, so the guard never builds an ability from it.
-  async bindingsOf(userId: string): Promise<CallerBinding[]> {
-    const bindings = await this.db
-      .selectFrom('role_binding')
-      .select(['scope_type', 'scope_id', 'role'])
-      .where('principal_type', '=', 'user')
-      .where('principal_id', '=', userId)
-      .execute();
-    return bindings.map(toBinding);
+  // The person's organisation and project bindings, each project's repeated on its own Ideas (`bindingsWithIdeas`). A role the contract does not know throws, so the guard never builds an ability from it.
+  bindingsOf(userId: string): Promise<CallerBinding[]> {
+    return bindingsWithIdeas(this.db, userId);
   }
 
   // Gives a person their organisation role when a session is about to be created: Member at their first sign-in, and nothing changes for a person who already has a role, with one exception: the named owner becomes Owner whenever the organisation has no active Owner. That makes them Owner on a new organisation, lets a deliberate demotion stand while another Owner exists, and lets a locked-out organisation recover.

@@ -8,10 +8,12 @@ import {
   one,
   rows,
   TEST_MIGRATION_URL,
+  untilWaiting,
   WRITE_WAITING,
 } from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
-import { client } from './support/http.js';
+import { signInAs } from './support/auth.js';
+import { client, type Person } from './support/http.js';
 import { mcpPost, tokenFor } from './support/mcp.js';
 
 // Decision 21: a binding lost while a write waits stops the write; decision 30: in an MCP batch, every write after the loss is refused too.
@@ -247,5 +249,64 @@ describe('configuration changes under an issue command', () => {
       expect(answers.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([201, 422]);
       expect(answers.find((r) => r.status === 422)?.body.fields).toEqual({ name: 'taken' });
     }
+  });
+});
+
+// Ideas per project, leak 2: the project's visibility, name and archive commands hold its own Ideas FOR UPDATE before their update, so a comment, an update or a link on the Ideas in flight (KEY SHARE on it) commits before the project goes private, never after; and one that waits is refused once it can read the project no more.
+describe('a project’s own Ideas under its project’s settings', () => {
+  let f: Fleet;
+  let ewa: Person;
+  let ideaKey: string;
+  const versionOf = async () =>
+    (await one(sql<{ v: number }>`select config_version as v from project where key = 'DSP'`)).v;
+
+  beforeAll(async () => {
+    f = await startFleet();
+    ewa = await signInAs(f.app, 'ewa@example.com', 'Ewa N.');
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'software' })
+      .expect(201);
+    await client(f.app, f.anna).post('/projects/DSP/ideas').expect(201);
+    ideaKey = (
+      await client(f.app, ewa)
+        .post('/projects/DSPI/issues', { title: 'Drivers swap rounds in the app' })
+        .expect(201)
+    ).body.key as string;
+  });
+  afterAll(() => f?.app.close());
+
+  it('waits for a write in flight on the Ideas before making the project private', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    const trx = await db.startTransaction().execute();
+    try {
+      // A comment on DSPI-1 in flight holds its project KEY SHARE.
+      await sql`select id from project where key = 'DSPI' for key share`.execute(trx);
+      const change = Promise.resolve(
+        client(f.app, f.anna).patch('/projects/DSP', {
+          version: await versionOf(),
+          visibility: 'private',
+        }),
+      );
+      await untilWaiting(1);
+      await trx.commit().execute();
+      expect((await change).status).toBe(200);
+    } finally {
+      await db.destroy();
+    }
+    await client(f.app, ewa)
+      .post(`/issues/${ideaKey}/comments`, { body: 'Can the depot see it too?' })
+      .expect(404);
+  });
+
+  it('refuses a comment that waited while the project went private', async () => {
+    await client(f.app, f.anna)
+      .patch('/projects/DSP', { version: await versionOf(), visibility: 'organisation' })
+      .expect(200);
+    const answer = await holdingProject(
+      (trx) => sql`update project set visibility = 'private' where key = 'DSP'`.execute(trx),
+      () => client(f.app, ewa).post(`/issues/${ideaKey}/comments`, { body: 'Seen at the gate.' }),
+      'DSPI',
+    );
+    expect(answer.status).toBe(404);
   });
 });

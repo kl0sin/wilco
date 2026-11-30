@@ -22,7 +22,13 @@ import type { DB } from '../db/db.types.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { validationFailed } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
-import { ideasBoardNotFound, lockBoardFor, onTheBoard } from '../projects/ideas-board.js';
+import {
+  boardIs,
+  ideasBoardAt,
+  ideasBoardNotFound,
+  lockBoardFor,
+  onTheBoard,
+} from '../projects/ideas-board.js';
 import { boardDefaultOf, deleteOwnView, NO_VIEW, putView } from './board-views.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { settingsError } from '../projects/config-command.js';
@@ -52,14 +58,17 @@ export class IdeasService {
   ) {}
 
   /** The board the caller reads, with every open idea (at most 1,000 by rank) and the done ones of the last 90 days, each with its state and share, and the caller's view or the board's. Six statements whatever the board's size, and a seventh for the people when a person field holds a value. */
-  board(access: Access): Promise<IdeasBoard> {
+  board(access: Access, key?: string): Promise<IdeasBoard> {
     return snapshot(this.db, async (db) => {
-      const project = await db
-        .selectFrom('project')
-        .select(['id', 'key', 'name', 'visibility', 'archived_at'])
-        .where('kind', '=', 'ideas')
-        .where('id', 'in', visibleProjectIds(db, access))
-        .executeTakeFirst();
+      const at = key === undefined ? undefined : await ideasBoardAt(db, access, key);
+      const project = await boardIs(
+        db
+          .selectFrom('project')
+          .select(['id', 'key', 'name', 'visibility', 'archived_at'])
+          .where('kind', '=', 'ideas')
+          .where('id', 'in', visibleProjectIds(db, access)),
+        at,
+      ).executeTakeFirst();
       if (!project) throw ideasBoardNotFound();
       const visibility = project.visibility as Visibility;
       const role = projectRoleOf(access.bindings, { id: project.id, visibility });
@@ -178,9 +187,9 @@ export class IdeasService {
   }
 
   /** PUT /ideas/view: the caller's own view, whether or not they are on the board (a reader's view is theirs too), answered as kept; 409 `project_archived` on an archived board. */
-  saveView(access: Access, view: PutBoardView): Promise<ShownView> {
+  saveView(access: Access, view: PutBoardView, key?: string): Promise<ShownView> {
     return this.db.transaction().execute(async (trx) => {
-      const board = await readBoard(trx, access);
+      const board = await readBoard(trx, access, key);
       const kept = await keptView(trx, board.id, view);
       await putView(trx, board.id, access.caller.userId, kept, access.caller.userId);
       return { ...kept, mine: true };
@@ -188,23 +197,26 @@ export class IdeasService {
   }
 
   /** DELETE /ideas/view: back to the board's view; with no own view, the same answer; 409 `project_archived` on an archived board. */
-  resetView(access: Access): Promise<ShownView> {
+  resetView(access: Access, key?: string): Promise<ShownView> {
     return this.db.transaction().execute(async (trx) => {
-      const board = await readBoard(trx, access);
+      const board = await readBoard(trx, access, key);
       await deleteOwnView(trx, board.id, access.caller.userId);
       return { ...(await boardDefaultOf(trx, board.id)), mine: false };
     });
   }
 
   /** PUT /ideas/view/default: anyone on the board makes the view sent the board's (`plan`; Ideas design, "The owner's decisions" 6), recorded with its column, group and sort ids. The last write wins and nobody's own row changes. */
-  makeDefault(access: Access, view: PutBoardView): Promise<BoardView> {
+  makeDefault(access: Access, view: PutBoardView, key?: string): Promise<BoardView> {
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
         await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
-        const board = await lockBoardFor(trx, access, 'key share', {
-          action: 'board_view_default_changed',
-          details: {},
-        });
+        const board = await lockBoardFor(
+          trx,
+          access,
+          'key share',
+          { action: 'board_view_default_changed', details: {} },
+          key === undefined ? undefined : await ideasBoardAt(trx, access, key),
+        );
         const kept = await keptView(trx, board.id, view);
         await putView(trx, board.id, null, kept, access.caller.userId);
         await this.audit.record(
@@ -248,12 +260,16 @@ async function namedPeople(
 }
 
 /** The Ideas board the caller reads, held for key share so an archive waits for the command (or the command for it), else 404 `ideas_board_not_found`; 409 `project_archived` on an archived board, which changes no view (Ideas design, "Permissions and visibility"). */
-async function readBoard(db: Kysely<DB>, access: Access): Promise<{ id: string }> {
-  const board = await db
-    .selectFrom('project')
-    .select(['id', 'visibility', 'archived_at'])
-    .where('kind', '=', 'ideas')
-    .where('id', 'in', visibleProjectIds(db, access))
+async function readBoard(db: Kysely<DB>, access: Access, key?: string): Promise<{ id: string }> {
+  const at = key === undefined ? undefined : await ideasBoardAt(db, access, key);
+  const board = await boardIs(
+    db
+      .selectFrom('project')
+      .select(['id', 'visibility', 'archived_at'])
+      .where('kind', '=', 'ideas')
+      .where('id', 'in', visibleProjectIds(db, access)),
+    at,
+  )
     .forKeyShare()
     .executeTakeFirst();
   if (

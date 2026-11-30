@@ -53,3 +53,11 @@ export async function deliveryIssue(
     ).body,
   );
 }
+
+/** Starts the project's own Ideas as Anna (or `who`): 201 when made, 200 when brought back; answers its key. */
+export async function startIdeasOf(f: Fleet, key: string, who: Person = f.anna): Promise<string> {
+  const answer = await client(f.app, who).post(`/projects/${key}/ideas`);
+  if (answer.status !== 201 && answer.status !== 200)
+    throw new Error(`Starting ${key}'s ideas answered ${answer.status}.`);
+  return (answer.body as { key: string }).key;
+}

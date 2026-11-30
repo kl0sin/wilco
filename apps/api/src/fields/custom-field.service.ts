@@ -20,7 +20,7 @@ import { isUniqueViolation } from '../db/unique-violation.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { addToOwnView } from '../ideas/board-views.js';
 import { boardFieldsOf } from '../ideas/ideas-rows.js';
-import { lockBoardFor } from '../projects/ideas-board.js';
+import { ideasBoardAt, lockBoardFor } from '../projects/ideas-board.js';
 import { fieldNotFound, toCustomField } from './custom-values.js';
 
 const FIELD_COLUMNS = ['id', 'name', 'type', 'options', 'version', 'retired_at'] as const;
@@ -35,11 +35,13 @@ type FieldWork = (
 // Who runs a field command: the organisation's Owners and Admins (`defineFields`), or, from the Ideas board, anyone on it (`plan` on its project), for the board's own fields only (Ideas design, "Fields and options").
 type Scope = 'organisation' | 'board';
 
-const fieldShared = () =>
+const fieldShared = (organisationsIdeas = false) =>
   apiError(
     409,
     'field_shared',
-    'This field is shown in another project: an Admin changes it in the organisation’s settings.',
+    organisationsIdeas
+      ? 'The organisation’s ideas use this field too; change it there.'
+      : 'This field is shown in another project: an Admin changes it in the organisation’s settings.',
   );
 
 const SELECTS: ReadonlySet<string> = new Set(['select', 'multi_select']);
@@ -78,7 +80,7 @@ export class CustomFieldService {
   }
 
   /** POST /ideas/fields: anyone on the board adds a field (Ideas design, "Fields and options"), made as `create` makes one, then switched on in Ideas for its default type (the type an idea is put in with), recorded as the switch Settings › Changes reads, and added as the last column of its adder's view. */
-  createOnBoard(access: Access, body: CreateBoardField): Promise<BoardField> {
+  createOnBoard(access: Access, body: CreateBoardField, key?: string): Promise<BoardField> {
     const make = creating(body, access.caller.userId);
     return this.command(
       access,
@@ -139,6 +141,7 @@ export class CustomFieldService {
         return { field: done.field, change: null };
       },
       'board',
+      key,
     );
   }
 
@@ -147,8 +150,13 @@ export class CustomFieldService {
   }
 
   /** PATCH /ideas/fields/:fieldId: anyone on the board renames a board field and edits its options, as `change` does; a field not shown in Ideas is 404, one shown in another project too is an Admin's (409 `field_shared`). */
-  changeOnBoard(access: Access, fieldId: string, body: ChangeField): Promise<BoardField> {
-    return this.changing(access, fieldId, body, 'board');
+  changeOnBoard(
+    access: Access,
+    fieldId: string,
+    body: ChangeField,
+    key?: string,
+  ): Promise<BoardField> {
+    return this.changing(access, fieldId, body, 'board', key);
   }
 
   private changing<S extends Scope>(
@@ -156,6 +164,7 @@ export class CustomFieldService {
     fieldId: string,
     body: ChangeField,
     scope: S,
+    key?: string,
   ): Promise<S extends 'board' ? BoardField : CustomField> {
     const refused: AuditChange = { action: 'custom_field_changed', details: {} };
     return this.command(
@@ -234,6 +243,7 @@ export class CustomFieldService {
         };
       },
       scope,
+      key,
     );
   }
 
@@ -285,6 +295,7 @@ export class CustomFieldService {
       board: { id: string } | null,
     ) => Promise<Done>,
     scope?: S,
+    key?: string,
   ): Promise<S extends 'board' ? BoardField : CustomField> {
     return this.audit
       .refusals(() =>
@@ -296,7 +307,15 @@ export class CustomFieldService {
             .forShare()
             .executeTakeFirstOrThrow();
           const board =
-            scope === 'board' ? await lockBoardFor(trx, access, 'update', refused) : null;
+            scope === 'board'
+              ? await lockBoardFor(
+                  trx,
+                  access,
+                  'update',
+                  refused,
+                  key === undefined ? undefined : await ideasBoardAt(trx, access, key),
+                )
+              : null;
           if (
             !board &&
             !allowed(
@@ -335,19 +354,27 @@ export class CustomFieldService {
                   .executeTakeFirst();
           if (fieldId !== null && !field) throw fieldNotFound();
           if (board && field) {
+            // The organisation's own Ideas shares its template fields with every project's Ideas and keeps changing them; a project's own Ideas leaves them to it (Ideas per project design, "Fields"; leak 4: the organisation's people never learn that some project's Ideas uses a field).
+            const ownIdeas = sql<boolean>`o.project_id in (select id from project where kind = 'ideas' and parent_id is not null)`;
             const shown = await trx
               .selectFrom('custom_field_project as s')
-              .select(
+              .select([
                 sql<boolean>`exists (select from custom_field_project o
-                  where o.field_id = s.field_id and o.project_id <> s.project_id)`.as('shared'),
-              )
+                  where o.field_id = s.field_id and o.project_id <> s.project_id
+                    ${board.parentId === null ? sql`and not ${ownIdeas}` : sql``})`.as('shared'),
+                sql<boolean>`exists (select from custom_field_project o
+                  where o.field_id = s.field_id
+                    and o.project_id in (select id from project where kind = 'ideas' and parent_id is null))`.as(
+                  'organisations',
+                ),
+              ])
               .where('s.project_id', '=', board.id)
               .where('s.field_id', '=', field.id)
               .where('s.enabled', '=', true)
               .executeTakeFirst();
             if (!shown || field.retired_at !== null) throw fieldNotFound();
             // ponytail: an Admin switching the field on elsewhere at this moment locks that project, not this field, so the two can both commit; lock the field in setField if that ever matters.
-            if (shown.shared) throw fieldShared();
+            if (shown.shared) throw fieldShared(board.parentId !== null && shown.organisations);
           }
           if (field && version !== null && version !== field.version)
             throw apiError(409, 'version_conflict', 'This field has changed since you loaded it.', {

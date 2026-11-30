@@ -71,6 +71,25 @@ describe('For you leaks nowhere', () => {
     expect(shown.status).toBe(404);
   });
 
+  it('reaches a reader of a private project with an idea of its own Ideas, and drops it with the project (Ideas per project)', async () => {
+    await as(f.anna).put(`/projects/DSP/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    await as(f.anna)
+      .post('/projects/DSP/ideas')
+      .expect((answer) => expect([200, 201]).toContain(answer.status));
+    const title = 'Drivers swap night rounds in the app';
+    const idea = (await as(f.anna).post('/projects/DSPI/issues', { title }).expect(201))
+      .body as Issue;
+    hidden.push(idea.key, title);
+    await as(f.anna)
+      .patch(`/issues/${idea.key}`, { version: idea.version, assigneeId: tom.userId })
+      .expect(200);
+    await comment(f.app, f.anna, idea.key, 'Can the night shift try it first?');
+    expect(rowOf(await forYou(f.app, tom), idea.key)?.part).toBe('needs');
+    expectNoLeak(await forYou(f.app, jan));
+    await as(f.anna).delete(`/projects/DSP/members/${tom.userId}`).expect(204);
+    expectNoLeak(await forYou(f.app, tom));
+  });
+
   it('never announces a blocker in a project the reader cannot read', async () => {
     const work = await createIssue(f, { title: 'Load plan for dock 4', assigneeId: tom.userId });
     await opened(f.app, tom, work.key);

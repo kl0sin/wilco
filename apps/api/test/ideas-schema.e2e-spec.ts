@@ -204,3 +204,76 @@ describe('migration 0016_ideas', () => {
     });
   });
 });
+
+// What the database guarantees about a project's own Ideas (migration 0021_ideas_per_project), whatever the code does: a child of kind ideas under a delivery project, one per project, its visibility and name the parent's in the same statement, its parent never changed by the application role; the organisation's Ideas as it was.
+describe('migration 0021_ideas_per_project', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f?.app.close());
+
+  const insert = (key: string, values: { kind?: string; parent?: string; visibility?: string }) =>
+    rows(
+      sql`insert into project (org_id, key, name, kind, visibility, parent_id, created_by)
+        select o.id, ${key}, ${'Named ' + key}, ${values.kind ?? 'ideas'}, ${values.visibility ?? 'organisation'},
+          (select id from project where key = ${values.parent ?? null}), ${f.anna.userId}::uuid
+        from organisation o`,
+      TEST_APP_URL,
+    );
+  const row = (key: string) =>
+    one(
+      sql<{
+        name: string;
+        visibility: string;
+        parent: string | null;
+      }>`select p.name, p.visibility, c.key as parent from project p left join project c on c.id = p.parent_id where p.key = ${key}`,
+    );
+
+  it('gives a delivery project one Ideas of its own, beside the organisation’s', async () => {
+    await insert('DSP', { kind: 'delivery', visibility: 'private' });
+    await insert('IDEA', { visibility: 'organisation_read' });
+    await insert('DSPI', { parent: 'DSP', visibility: 'organisation' });
+    expect(await row('DSPI')).toEqual({ name: 'Named DSP', visibility: 'private', parent: 'DSP' });
+    expect(await row('IDEA')).toEqual({
+      name: 'Named IDEA',
+      visibility: 'organisation_read',
+      parent: null,
+    });
+    await expect(insert('DSPI2', { parent: 'DSP' })).rejects.toThrow(
+      /project_one_ideas_of_project/,
+    );
+    await expect(insert('IDEAS', {})).rejects.toThrow(/project_one_ideas"/);
+  });
+
+  it('refuses a parent that is not a delivery project, and a child that is not Ideas', async () => {
+    await expect(insert('NEST', { parent: 'DSPI' })).rejects.toThrow(/delivery project/);
+    await expect(insert('NEST', { parent: 'IDEA' })).rejects.toThrow(/delivery project/);
+    await expect(insert('DPF', { kind: 'delivery', parent: 'DSP' })).rejects.toThrow(
+      /project_parent_ideas/,
+    );
+  });
+
+  it('keeps the child’s visibility and name the parent’s: the role cannot set them apart, and the parent’s change reaches it in the same statement', async () => {
+    await rows(
+      sql`update project set visibility = 'organisation', name = 'Elsewhere' where key = 'DSPI'`,
+      TEST_APP_URL,
+    );
+    expect(await row('DSPI')).toMatchObject({ name: 'Named DSP', visibility: 'private' });
+    await rows(
+      sql`update project set visibility = 'organisation_read', name = 'Dispatch' where key = 'DSP'`,
+      TEST_APP_URL,
+    );
+    expect(await row('DSPI')).toMatchObject({ name: 'Dispatch', visibility: 'organisation_read' });
+  });
+
+  it('never lets the application role change a parent', async () => {
+    await insert('DPF', { kind: 'delivery' });
+    await expect(
+      rows(
+        sql`update project set parent_id = (select id from project where key = 'DPF') where key = 'DSPI'`,
+        TEST_APP_URL,
+      ),
+    ).rejects.toThrow(/permission denied/);
+  });
+});

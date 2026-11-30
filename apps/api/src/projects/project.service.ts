@@ -4,24 +4,28 @@ import {
   ACTIVITY_DAYS,
   ASSIGNED_CAP,
   type CreateProject,
+  PROJECT_KEY,
   type PersonRef,
   type Project,
   type ProjectDetail,
   type ProjectKind,
   type ProjectListItem,
+  type TemplateName,
   type Visibility,
 } from '@wilco/contracts';
-import { type Kysely, sql } from 'kysely';
-import { allowed } from '../access/ability.js';
+import { type Kysely, type SqlBool, sql } from 'kysely';
+import { allowed, defineAbilityFor } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { stillActive } from '../access/still-active.js';
+import { liveBindings, stillActive } from '../access/still-active.js';
 import {
+  lockVisibleProject,
   projectIdIs,
+  projectNotFound,
   readableProject,
   readersOf,
   visibleProjectIds,
 } from '../access/visible-projects.js';
-import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
@@ -31,6 +35,7 @@ import { freeFieldName, insertField } from '../fields/custom-field.service.js';
 import { apiError, forbidden } from '../http/api-error.js';
 import { writeBoardDefault } from '../ideas/board-views.js';
 import { httpsImage } from '../people/https-image.js';
+import { settingsError } from './config-command.js';
 import { detailOf, readRole, snapshot } from './project-detail.js';
 import { IDEA_FIELDS, ideasDefaultView, TEMPLATES } from './templates/index.js';
 
@@ -40,7 +45,15 @@ const refuse = {
     apiError(409, 'project_key_taken', 'This key is already used by another project.'),
   boardExists: () =>
     apiError(409, 'ideas_board_exists', 'This organisation already has an Ideas board.'),
+  ideasKeyTaken: (project: string) =>
+    apiError(409, 'ideas_key_taken', `No key is free for ${project}'s ideas.`),
 };
+
+// The keys a project's own Ideas may take, in order: the project's key with I, then I2 to I9, the project's key cut so the whole fits ten characters (Ideas per project design, "Keys").
+export const ideasKeys = (key: string): string[] =>
+  ['I', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I9'].map(
+    (end) => key.slice(0, 10 - end.length) + end,
+  );
 
 @Injectable()
 export class ProjectService {
@@ -64,7 +77,6 @@ export class ProjectService {
       });
       throw refuse.forbidden();
     }
-    const template = TEMPLATES[input.template];
     return this.db
       .transaction()
       .execute(async (trx) => {
@@ -85,6 +97,7 @@ export class ProjectService {
             .select('id')
             .where('org_id', '=', orgId)
             .where('kind', '=', 'ideas')
+            .where('parent_id', 'is', null)
             .executeTakeFirst();
           if (board) throw refuse.boardExists();
         }
@@ -117,39 +130,6 @@ export class ProjectService {
           })
           .execute();
 
-        const types = await trx
-          .insertInto('issue_type')
-          .values(
-            template.types.map((type, position) => ({ ...type, project_id: project.id, position })),
-          )
-          .returning('id')
-          .execute();
-        const statuses = await trx
-          .insertInto('status')
-          .values(
-            template.statuses.map((status, position) => ({
-              project_id: project.id,
-              name: status.name,
-              category: status.category,
-              color: status.color,
-              resolutions: [...(status.resolutions ?? [])],
-              position,
-            })),
-          )
-          .returning(['id', 'name'])
-          .execute();
-        // 'any': one transition per status, from any status.
-        await trx
-          .insertInto('workflow_transition')
-          .values(
-            statuses.map((status) => ({
-              project_id: project.id,
-              from_status_id: null,
-              to_status_id: status.id,
-              name: status.name,
-            })),
-          )
-          .execute();
         await this.audit.record(
           {
             action: 'project_created',
@@ -160,7 +140,7 @@ export class ProjectService {
           },
           trx,
         );
-        if (kind === 'ideas') await this.ideasFields(trx, access, orgId, project.id, types[0]!.id);
+        await this.templateRows(trx, access, orgId, project.id, input.template);
         return project;
       })
       .catch((error: unknown) => {
@@ -169,7 +149,158 @@ export class ProjectService {
       });
   }
 
-  // The Ideas template's eleven fields, made as the organisation's fields and switched on in Ideas alone for its one type, each with its role, look and option roles; then the board's default view (Ideas design, "The idea's own fields", "Data"). Each field is named freely ("Names") and recorded as a field made by the creator.
+  /** POST /projects/:key/ideas (Ideas per project design, "Starting"): a project Admin starts the project's own Ideas, a settings command on the project, held FOR SHARE so its visibility, name and archive wait. 201 with a new Ideas under the first free key (no binding written: its people are the project's); 200 with one archived by Undo brought back (its version bumped), or with a live one unchanged; a start that loses a race to another answers 200 with the winner. On an Ideas itself, that Ideas. 404 for a project the caller cannot read, a recorded 403 without `administer`, 409 `project_archived`, 409 `ideas_key_taken`. */
+  async startIdeas(
+    access: Access,
+    key: string,
+  ): Promise<{ created: boolean; ideas: { key: string; version: number } }> {
+    if (!PROJECT_KEY.test(key)) throw projectNotFound();
+    const winner = async () => {
+      const found = await readableProject(this.db, access, key);
+      const child = await this.db
+        .selectFrom('project')
+        .select(['key', 'config_version'])
+        .where('parent_id', '=', found.id)
+        .executeTakeFirstOrThrow();
+      return { created: false, ideas: { key: child.key, version: child.config_version } };
+    };
+    return this.audit
+      .refusals(() =>
+        this.db.transaction().execute(async (trx) => {
+          await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
+          const parent = await lockVisibleProject(trx, access, key, 'share');
+          if (!parent) throw projectNotFound();
+          const live = await liveBindings(trx, access.caller.userId, parent.id);
+          const ability = defineAbilityFor(access.caller, live);
+          const tagged = () => subject('Project', { id: parent.id, visibility: parent.visibility });
+          if (!allowed(ability, 'read', tagged())) throw projectNotFound();
+          if (!allowed(ability, 'administer', tagged()))
+            throw new Denied({
+              action: 'ideas_started',
+              details: {},
+              outcome: 'denied',
+              ...byCaller(access.caller),
+              target: { type: 'project', id: parent.id },
+            });
+          if (parent.kind === 'ideas')
+            return { created: false, ideas: { key: parent.key, version: parent.config_version } };
+          if (parent.archived_at !== null) throw settingsError.archived();
+          const started = (ideasKey: string) =>
+            this.audit.record(
+              {
+                action: 'ideas_started',
+                outcome: 'success',
+                ...byCaller(access.caller),
+                target: { type: 'project', id: parent.id },
+                details: { key: ideasKey },
+              },
+              trx,
+            );
+          const existing = await trx
+            .selectFrom('project')
+            .select(['id', 'key', 'archived_at', 'config_version'])
+            .where('parent_id', '=', parent.id)
+            .forUpdate()
+            .executeTakeFirst();
+          if (existing && existing.archived_at === null)
+            return {
+              created: false,
+              ideas: { key: existing.key, version: existing.config_version },
+            };
+          if (existing) {
+            const back = await trx
+              .updateTable('project')
+              .set((eb) => ({ archived_at: null, config_version: eb('config_version', '+', 1) }))
+              .where('id', '=', existing.id)
+              .returning('config_version')
+              .executeTakeFirstOrThrow();
+            await started(existing.key);
+            return { created: false, ideas: { key: existing.key, version: back.config_version } };
+          }
+          const name = (
+            await trx
+              .selectFrom('project')
+              .select('name')
+              .where('id', '=', parent.id)
+              .executeTakeFirstOrThrow()
+          ).name;
+          for (const candidate of ideasKeys(parent.key)) {
+            // Its visibility and name are written by 0021's trigger from the parent's; the values here only fill the row.
+            const made = await trx
+              .insertInto('project')
+              .values({
+                org_id: await organisationId(trx),
+                key: candidate,
+                name,
+                visibility: parent.visibility,
+                kind: 'ideas',
+                parent_id: parent.id,
+                created_by: access.caller.userId,
+              })
+              .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
+              .returning(['id', 'config_version'])
+              .executeTakeFirst();
+            if (!made) continue;
+            await this.templateRows(trx, access, await organisationId(trx), made.id, 'ideas');
+            await started(candidate);
+            return { created: true, ideas: { key: candidate, version: made.config_version } };
+          }
+          throw refuse.ideasKeyTaken(name);
+        }),
+      )
+      .catch((error: unknown) => {
+        // Two starts at once: the second meets the first's row under the one-per-project index, and answers with it.
+        if (isUniqueViolation(error, 'project_one_ideas_of_project')) return winner();
+        throw error;
+      });
+  }
+
+  // A template's rows in a new project, written in one place for `create` and for starting a project's own Ideas: its types, statuses and transitions, and for Ideas its fields and default view.
+  private async templateRows(
+    trx: Kysely<DB>,
+    access: Access,
+    orgId: string,
+    projectId: string,
+    name: TemplateName,
+  ): Promise<void> {
+    const template = TEMPLATES[name];
+    const types = await trx
+      .insertInto('issue_type')
+      .values(
+        template.types.map((type, position) => ({ ...type, project_id: projectId, position })),
+      )
+      .returning('id')
+      .execute();
+    const statuses = await trx
+      .insertInto('status')
+      .values(
+        template.statuses.map((status, position) => ({
+          project_id: projectId,
+          name: status.name,
+          category: status.category,
+          color: status.color,
+          resolutions: [...(status.resolutions ?? [])],
+          position,
+        })),
+      )
+      .returning(['id', 'name'])
+      .execute();
+    // 'any': one transition per status, from any status.
+    await trx
+      .insertInto('workflow_transition')
+      .values(
+        statuses.map((status) => ({
+          project_id: projectId,
+          from_status_id: null,
+          to_status_id: status.id,
+          name: status.name,
+        })),
+      )
+      .execute();
+    if (name === 'ideas') await this.ideasFields(trx, access, orgId, projectId, types[0]!.id);
+  }
+
+  // The Ideas template's eleven fields, made as the organisation's fields (or shared, below) and switched on in this Ideas for its one type, each with its role, look and option roles; then the board's default view (Ideas design, "The idea's own fields", "Data"). Each field is named freely ("Names") and recorded as a field made by the creator.
   private async ideasFields(
     trx: Kysely<DB>,
     access: Access,
@@ -178,7 +309,38 @@ export class ProjectService {
     typeId: string,
   ): Promise<void> {
     const ids = new Map<string, string>();
+    // Every Ideas shares one Horizon, one Impact and so on (Ideas per project design, "Fields"): a role another Ideas already has is switched on here as it is there, the organisation's own first; only a role none has is made.
+    const { rows: existing } = await sql<{
+      role: string;
+      field_id: string;
+      look: string | null;
+      option_roles: unknown;
+    }>`
+      select distinct on (s.role) s.role, s.field_id, s.look, s.option_roles
+      from custom_field_project s
+      join project p on p.id = s.project_id
+      join custom_field f on f.id = s.field_id
+      where p.org_id = ${orgId}::uuid and p.kind = 'ideas' and s.role is not null and f.retired_at is null
+      order by s.role, p.parent_id is null desc, p.created_at, p.id`.execute(trx);
     for (const field of IDEA_FIELDS) {
+      const shared = existing.find((row) => row.role === field.role);
+      if (shared) {
+        await trx
+          .insertInto('custom_field_project')
+          .values({
+            project_id: projectId,
+            field_id: shared.field_id,
+            enabled: true,
+            required: false,
+            type_ids: [typeId],
+            look: shared.look,
+            role: field.role,
+            option_roles: shared.option_roles === null ? null : JSON.stringify(shared.option_roles),
+          })
+          .execute();
+        ids.set(field.role, shared.field_id);
+        continue;
+      }
       const options = field.options ?? [];
       const made = await insertField(
         trx,
@@ -296,6 +458,17 @@ export class ProjectService {
         image: httpsImage(person.image),
       })),
     }));
+  }
+
+  /** Which of `ids` are a project's own Ideas (a project of kind ideas with a parent). */
+  async ownIdeas(ids: readonly string[]): Promise<Set<string>> {
+    const rows = await this.db
+      .selectFrom('project')
+      .select('id')
+      .where(sql<SqlBool>`id = any(${[...ids]}::uuid[])`)
+      .where('parent_id', 'is not', null)
+      .execute();
+    return new Set(rows.map((row) => row.id));
   }
 
   // The people who can read a readable project (decision 20), by name, for its assignee picker and filter: who the server would accept as assignee. `query` keeps those whose name contains it. No email. ponytail: unpaged, like the people list (about 2,000 people).

@@ -84,3 +84,64 @@ export class IdeasController {
     return this.ideas.idea(access, key);
   }
 }
+
+// The same reads and commands on the board a key names (Ideas per project design, "The API"): `:key`'s own Ideas when it is a delivery project, the key itself when it is an Ideas (`IDEA` or `DSPI`). An unreadable project is 404 `project_not_found`; a readable one without live Ideas 404 `ideas_board_not_found`.
+@Controller('projects/:key/ideas')
+export class ProjectIdeasController {
+  constructor(
+    private readonly ideas: IdeasService,
+    private readonly fields: CustomFieldService,
+  ) {}
+
+  @Get()
+  board(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<IdeasBoard> {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.ideas.board(access, key);
+  }
+
+  @Put('view')
+  saveView(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(putBoardViewSchema)) body: PutBoardView,
+  ): Promise<ShownView> {
+    return this.ideas.saveView(access, body, key);
+  }
+
+  @Delete('view')
+  resetView(@CurrentAccess() access: Access, @Param('key') key: string): Promise<ShownView> {
+    return this.ideas.resetView(access, key);
+  }
+
+  @Put('view/default')
+  makeDefault(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(putBoardViewSchema)) body: PutBoardView,
+  ): Promise<BoardView> {
+    return this.ideas.makeDefault(access, body, key);
+  }
+
+  @Post('fields')
+  addField(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(createBoardFieldSchema)) body: CreateBoardField,
+  ): Promise<BoardField> {
+    return this.fields.createOnBoard(access, body, key);
+  }
+
+  @Patch('fields/:fieldId')
+  changeField(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('fieldId', uuidParam) fieldId: string,
+    @Body(new ZodPipe(changeFieldSchema)) body: ChangeField,
+  ): Promise<BoardField> {
+    return this.fields.changeOnBoard(access, fieldId, body, key);
+  }
+}

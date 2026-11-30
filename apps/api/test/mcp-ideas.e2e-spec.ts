@@ -310,5 +310,31 @@ describe('the Ideas board over MCP', () => {
       const epicAnswer = await callTool(mcp, 'get_issue', { key: epic.key });
       expect(epicAnswer.text).not.toContain('Delivers the idea');
     });
+
+    it('lists a project’s own ideas with project, the organisation’s without, and list_projects names them as the project’s ideas', async () => {
+      await as(f.anna).post('/projects/DSP/ideas').expect(201);
+      await as(jan)
+        .post('/projects/DSPI/issues', { title: 'Drivers swap rounds in the app' })
+        .expect(201);
+      const mcp = await connect(jan, 'issues:read');
+      for (const project of ['DSP', 'DSPI', 'dspi']) {
+        const answer = await callTool(mcp, 'list_ideas', { project });
+        expect(answer.isError).toBe(false);
+        expect(answer.text).toContain('DSPI-1 Drivers swap rounds in the app');
+        expect(answer.text).not.toContain(idea.key);
+      }
+      const own = await callTool(mcp, 'list_ideas', {});
+      expect(own.text).toContain(idea.key);
+      expect(own.text).not.toContain('DSPI-1');
+      expect(errorCode(await callTool(mcp, 'list_ideas', { project: 'NOPE' }))).toBe(
+        'project_not_found',
+      );
+      expect(errorCode(await callTool(mcp, 'list_ideas', { project: 'FLT' }))).toBe(
+        'ideas_board_not_found',
+      );
+      const projects = await callTool(mcp, 'list_projects', {});
+      expect(projects.text).toContain("DSPI  Dispatch's ideas");
+      expect(projects.text).toContain('DSP  Dispatch');
+    });
   });
 });

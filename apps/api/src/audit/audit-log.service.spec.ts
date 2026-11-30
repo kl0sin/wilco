@@ -52,6 +52,7 @@ describe('audit details', () => {
       project_visibility_changed: ['from', 'to'],
       project_archived: [],
       project_unarchived: [],
+      ideas_started: ['key'],
       issue_type_added: ['typeId'],
       issue_type_changed: ['typeId', 'fields'],
       issue_type_retired: ['typeId', 'movedTo', 'issuesMoved'],

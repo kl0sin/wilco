@@ -49,11 +49,20 @@ export function lockVisibleProject(
   db: Kysely<DB>,
   access: Pick<Access, 'caller' | 'bindings'>,
   key: string,
-  lock: 'update' | 'no key update' | 'key share',
+  lock: 'update' | 'no key update' | 'share' | 'key share',
 ) {
   const query = db
     .selectFrom('project')
-    .select(['id', 'key', 'visibility', 'kind', 'archived_at', 'importing_since', 'config_version'])
+    .select([
+      'id',
+      'key',
+      'visibility',
+      'kind',
+      'parent_id',
+      'archived_at',
+      'importing_since',
+      'config_version',
+    ])
     .where('key', '=', key)
     .where('id', 'in', visibleProjectIds(db, access));
   const locked =
@@ -61,7 +70,9 @@ export function lockVisibleProject(
       ? query.forUpdate()
       : lock === 'no key update'
         ? query.forNoKeyUpdate()
-        : query.forKeyShare();
+        : lock === 'share'
+          ? query.forShare()
+          : query.forKeyShare();
   return locked
     .executeTakeFirst()
     .then((row) => row && { ...row, visibility: row.visibility as Visibility });
@@ -75,11 +86,17 @@ export async function readableProject(
   db: Kysely<DB>,
   access: Access,
   key: string,
-): Promise<{ id: string; key: string; name: string; visibility: Visibility }> {
+): Promise<{
+  id: string;
+  key: string;
+  name: string;
+  visibility: Visibility;
+  parentId: string | null;
+}> {
   if (!PROJECT_KEY.test(key)) throw projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
   const project = await db
     .selectFrom('project')
-    .select(['id', 'key', 'name', 'visibility'])
+    .select(['id', 'key', 'name', 'visibility', 'parent_id'])
     .where('key', '=', key)
     .where('id', 'in', visibleProjectIds(db, access))
     .executeTakeFirst();
@@ -90,10 +107,11 @@ export async function readableProject(
     !allowed(access.ability, 'read', subject('Project', { id: project.id, visibility }))
   )
     throw projectNotFound();
-  return { ...project, visibility };
+  const { parent_id: parentId, ...rest } = project;
+  return { ...rest, visibility, parentId };
 }
 
-// The active internal people with an organisation role who can read at least one of `projects` (decision 19): Owners and Admins; Members when one of them is read by the whole organisation (`organisation` or `organisation_read`); anyone with a binding in one. The same rule as `projectRoleOf`, in SQL. Serves the assignee check, a project's people and `find_users`. Callers add their own filter, order and limit.
+// The active internal people with an organisation role who can read at least one of `projects` (decision 19): Owners and Admins; Members when one of them is read by the whole organisation (`organisation` or `organisation_read`); anyone with a binding in one. The same rule as `projectRoleOf`, in SQL, a project's own Ideas read through its parent's bindings. Serves the assignee check, a project's people and `find_users`. Callers add their own filter, order and limit.
 export function readersOf(db: Kysely<DB>, projects: ProjectIds) {
   return db
     .selectFrom('user')
@@ -129,7 +147,15 @@ export function readersOf(db: Kysely<DB>, projects: ProjectIds) {
             .whereRef('bound.principal_id', '=', 'user.id')
             .where('bound.principal_type', '=', 'user')
             .where('bound.scope_type', '=', 'project')
-            .where('bound.scope_id', 'in', projects),
+            // A project's own Ideas holds no binding: its parent's people are its people (Ideas per project design, "The access rule").
+            .where(
+              'bound.scope_id',
+              'in',
+              eb
+                .selectFrom('project as p')
+                .select(sql<string>`coalesce(p.parent_id, p.id)`.as('id'))
+                .where('p.id', 'in', projects),
+            ),
         ),
       ]),
     );

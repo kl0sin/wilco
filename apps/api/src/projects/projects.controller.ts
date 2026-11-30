@@ -9,7 +9,9 @@ import {
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
 import {
   type AddStatus,
   addStatusSchema,
@@ -68,6 +70,18 @@ export class ProjectsController {
     private readonly projectSettings: ProjectSettingsService,
     private readonly workflow: ProjectWorkflowService,
   ) {}
+
+  // A project's own Ideas started, or brought back: 201 when made, 200 otherwise (Ideas per project design, "Starting").
+  @Post(':key/ideas')
+  async startIdeas(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<{ key: string; version: number }> {
+    const { created, ideas } = await this.projects.startIdeas(access, key);
+    if (!created) response.statusCode = 200;
+    return ideas;
+  }
 
   @Get()
   list(@CurrentAccess() access: Access): Promise<ProjectListItem[]> {

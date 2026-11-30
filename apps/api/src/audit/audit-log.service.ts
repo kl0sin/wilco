@@ -67,6 +67,8 @@ export type AuditDetails = {
   project_visibility_changed: { from?: Visibility; to?: Visibility };
   project_archived: Record<string, never>;
   project_unarchived: Record<string, never>;
+  // A project's own Ideas started, or brought back from an Undo, recorded on the project (Ideas per project design, "Starting"): the Ideas' key. Absent on a refusal.
+  ideas_started: { key?: string };
   issue_type_added: { typeId?: string };
   issue_type_changed: { typeId?: string; fields?: ChangedFields };
   issue_type_retired: { typeId?: string; movedTo?: string | null; issuesMoved?: number };
@@ -154,6 +156,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   project_visibility_changed: ['from', 'to'],
   project_archived: [],
   project_unarchived: [],
+  ideas_started: ['key'],
   issue_type_added: ['typeId'],
   issue_type_changed: ['typeId', 'fields'],
   issue_type_retired: ['typeId', 'movedTo', 'issuesMoved'],

@@ -102,7 +102,7 @@ const OPEN_ROLE: Readonly<Record<Visibility, ProjectRole | null>> = {
 // The visibilities every organisation Member reads.
 export const READ_BY_ALL: readonly Visibility[] = ['organisation', 'organisation_read'];
 
-// The caller's one effective role in a project: the highest of what the organisation role gives and the explicit binding (spec section 9, decision 3), or null when they cannot read it. `defineAbilityFor` says the same in rules, `visibleProjectIds` and `readersOf` in SQL: change all four together.
+// The caller's one effective role in a project: the highest of what the organisation role gives and the explicit binding (spec section 9, decision 3), or null when they cannot read it. `defineAbilityFor` says the same in rules, `visibleProjectIds` and `readersOf` in SQL: change all four together, with `bindingsWithIdeas` (still-active.ts), which repeats a project's bindings on its own Ideas, and migration 0021's triggers, which keep an Ideas' visibility its parent's.
 export function projectRoleOf(
   bindings: readonly CallerBinding[],
   project: ProjectSubject,

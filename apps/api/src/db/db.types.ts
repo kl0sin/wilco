@@ -250,6 +250,7 @@ export interface Project {
   name: string;
   next_issue_number: Generated<number>;
   org_id: string;
+  parent_id: string | null;
   visibility: Generated<string>;
 }
 

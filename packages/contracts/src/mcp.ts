@@ -345,6 +345,7 @@ export const postStatusUpdateInput = z.strictObject({
 });
 // Filters by name, as people say them; a group or sort by a field's name or a built-in word. No limit and no count: the board is one read.
 export const listIdeasInput = z.strictObject({
+  project: z.optional(projectInput), // a project's key for its own ideas; without it, the organisation's Ideas
   text: z.optional(textInput),
   health: z.optional(
     z.array(z.union([ideaHealthSchema, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),

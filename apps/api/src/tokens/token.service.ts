@@ -84,7 +84,15 @@ export class TokenService {
           .on('org.principal_type', '=', 'user')
           .on('org.scope_type', '=', 'organisation'),
       )
-      .select(['api_token.id', 'api_token.user_id', 'api_token.scope', 'api_token.project_ids'])
+      .select(['api_token.id', 'api_token.user_id', 'api_token.scope'])
+      // A limited project reaches its own Ideas too (Ideas per project design, "Tokens"): the limit as read here is what `narrowForToken`, `visibleProjectIds` and MCP use.
+      .select(
+        sql<
+          string[] | null
+        >`case when api_token.project_ids is null then null else api_token.project_ids || array(select p.id from project p where p.parent_id = any(api_token.project_ids)) end`.as(
+          'project_ids',
+        ),
+      )
       .where('api_token.secret_hash', '=', hashToken(secret))
       .where('api_token.revoked_at', 'is', null)
       .where('api_token.expires_at', '>', sql<Date>`now()`)
@@ -164,7 +172,8 @@ export class TokenService {
       // Never says which one: a project the person cannot see answers like one that does not exist.
       if (
         projectIds &&
-        (await this.visibleProjects(trx, access, projectIds)).length !== projectIds.length
+        (await this.visibleProjects(trx, access, projectIds, { ownIdeas: false })).length !==
+          projectIds.length
       )
         throw validationFailed({ projectIds: 'not_found' });
       const { active } = await trx
@@ -297,11 +306,18 @@ export class TokenService {
   }
 
   // The projects among `ids` the caller can see, through `visibleProjectIds` and the ability on each row, as every service finds a project.
-  private async visibleProjects(db: Kysely<DB>, access: Access, ids: readonly string[]) {
+  // With `ownIdeas: false`, a project's own Ideas is left out: a limit names the project, and reaches its Ideas through it, so naming the Ideas answers as an unknown id.
+  private async visibleProjects(
+    db: Kysely<DB>,
+    access: Access,
+    ids: readonly string[],
+    { ownIdeas } = { ownIdeas: true },
+  ) {
     const rows = await db
       .selectFrom('project')
       .select(['id', 'key', 'name', 'visibility'])
       .where('id', 'in', [...ids])
+      .$if(!ownIdeas, (q) => q.where('parent_id', 'is', null))
       .where('id', 'in', visibleProjectIds(db, access))
       .execute();
     return rows.filter((project) =>

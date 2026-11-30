@@ -10,7 +10,13 @@ import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
-import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
+import {
+  deliveryIssue,
+  putIdea,
+  startBoard,
+  startDelivery,
+  startIdeasOf,
+} from './support/ideas.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // The transparency exception, exactly (Ideas design; plan task 1.7, merge bar line 2). Dispatch (DSP) is private to Anna K. and Tom R.; Depot floor (DPF) is read by everyone. IDEA-1 is delivered by a hidden Dispatch epic of 13 issues (7 done), a hidden Dispatch task, and a visible Depot floor epic of 2 issues (1 done). Piotr is on the board, Jan S. is not; neither reads Dispatch. A reader without Dispatch learns the share, the hidden epic's title and that other hidden work exists, nothing more, by REST and by MCP.
@@ -401,5 +407,197 @@ describe('the delivers refusals name the other idea only to its readers', () => 
       .expect((answer) =>
         expect(answer.body.idea).toEqual({ key: hidden[1]!.key, title: HIDDEN[1] }),
       );
+  });
+});
+
+// A private project's own Ideas answers exactly as a missing one to everyone who cannot read the project (Ideas per project design, "The access rule"; plan invariant 2): every route under /projects/:key/ideas and the Ideas' own key, its ideas, its members, the start route, MCP's list_ideas, and the delivers refusals. Dispatch (DSP) is private to Anna K. and Jan S. (bound Member); Ewa N. holds no binding; Tom R. administers Depot floor (DPF) alone.
+describe('a private project’s own Ideas', () => {
+  let f: Fleet;
+  let jan: Person;
+  let ewa: Person;
+  let tom: Person;
+  let idea: Issue;
+  let fieldId: string;
+  const as = (who: Person) => client(f.app, who);
+  const hidden: string[] = ['DSP', 'Dispatch', 'Drivers swap rounds in the app'];
+  const expectNoLeak = (answer: unknown) => expect(leaksIn(answer, hidden, [])).toEqual([]);
+  // Each route as Ewa on the hidden key and on a key that does not exist: the same status and body.
+  const ROUTES = (
+    key: string,
+    ideaKey: string,
+  ): [string, (who: Person) => ReturnType<ReturnType<typeof client>['get']>][] => [
+    ['GET ideas', (who) => as(who).get(`/projects/${key}/ideas`)],
+    [
+      'PUT view',
+      (who) =>
+        as(who).put(`/projects/${key}/ideas/view`, { columns: [], group: 'stage', sort: 'rank' }),
+    ],
+    ['DELETE view', (who) => as(who).delete(`/projects/${key}/ideas/view`)],
+    [
+      'PUT default',
+      (who) =>
+        as(who).put(`/projects/${key}/ideas/view/default`, {
+          columns: [],
+          group: 'stage',
+          sort: 'rank',
+        }),
+    ],
+    [
+      'POST fields',
+      (who) => as(who).post(`/projects/${key}/ideas/fields`, { name: 'Desk', type: 'text' }),
+    ],
+    [
+      'PATCH field',
+      (who) =>
+        as(who).patch(`/projects/${key}/ideas/fields/${fieldId}`, { version: 1, name: 'Desk' }),
+    ],
+    ['POST start', (who) => as(who).post(`/projects/${key}/ideas`)],
+    ['GET project', (who) => as(who).get(`/projects/${key}`)],
+    [
+      'PATCH project',
+      (who) => as(who).patch(`/projects/${key}`, { version: 1, name: 'Elsewhere' }),
+    ],
+    ['POST unarchive', (who) => as(who).post(`/projects/${key}/unarchive`, { version: 1 })],
+    ['GET members', (who) => as(who).get(`/projects/${key}/members`)],
+    [
+      'PUT member',
+      (who) => as(who).put(`/projects/${key}/members/${who.userId}`, { role: 'Member' }),
+    ],
+    ['DELETE member', (who) => as(who).delete(`/projects/${key}/members/${jan.userId}`)],
+    ['GET issue', (who) => as(who).get(`/issues/${ideaKey}`)],
+    ['GET idea', (who) => as(who).get(`/ideas/${ideaKey}`)],
+  ];
+
+  beforeAll(async () => {
+    f = await startFleet();
+    jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    ewa = await signInAs(f.app, 'ewa@example.com', 'Ewa N.');
+    tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    await startBoard(f);
+    await as(f.anna).put(`/projects/IDEA/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    await startDelivery(f, 'DSP', 'Dispatch', 'private');
+    await as(f.anna).put(`/projects/DSP/members/${jan.userId}`, { role: 'Member' }).expect(200);
+    await startIdeasOf(f, 'DSP');
+    await startDelivery(f, 'DPF', 'Depot floor');
+    await as(f.anna).put(`/projects/DPF/members/${tom.userId}`, { role: 'Admin' }).expect(200);
+    idea = issueSchema.parse(
+      (await as(jan).post('/projects/DSPI/issues', { title: hidden[2] }).expect(201)).body,
+    );
+    fieldId = (
+      (
+        await as(jan)
+          .post('/projects/DSP/ideas/fields', { name: 'Dispatch desk', type: 'text' })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    const ids = await rows(
+      sql<{
+        id: string;
+      }>`select id from project where key in ('DSP', 'DSPI') union all select ${idea.id}::uuid`,
+    );
+    hidden.push(...ids.map((row) => row.id));
+  });
+  afterAll(() => f?.app.close());
+
+  for (const [key, missing] of [
+    ['DSP', 'NOPE'],
+    ['DSPI', 'NOPEI'],
+  ] as const)
+    it(`answers Ewa N. on ${key} as on a key that does not exist`, async () => {
+      const real = ROUTES(key, idea.key);
+      const none = ROUTES(missing, `${missing}-1`);
+      for (const [i, [name, send]] of real.entries()) {
+        const got = await send(ewa);
+        const expected = await none[i]![1](ewa);
+        expect([name, got.status, got.body]).toEqual([name, expected.status, expected.body]);
+        expectNoLeak(got.body);
+      }
+    });
+
+  it('serves Jan S., who reads Dispatch, the same routes', async () => {
+    await as(jan).get('/projects/DSP/ideas').expect(200);
+    await as(jan).get(`/ideas/${idea.key}`).expect(200);
+    await as(jan).get('/projects/DSPI/members').expect(200);
+  });
+
+  it('leaves nothing of it in what Ewa N. lists', async () => {
+    for (const path of ['/projects', '/ideas', '/me', '/issues?text=Drivers'])
+      expectNoLeak((await as(ewa).get(path)).body);
+  });
+
+  it('is gone for Jan S. at the next read once his binding on Dispatch is removed, and back when it is given again', async () => {
+    await as(f.anna).delete(`/projects/DSP/members/${jan.userId}`).expect(204);
+    for (const path of ['/projects/DSP/ideas', '/projects/DSPI/ideas'])
+      await as(jan).get(path).expect(404).expect({
+        statusCode: 404,
+        code: 'project_not_found',
+        message: 'Project not found',
+      });
+    await as(jan).get(`/issues/${idea.key}`).expect(404);
+    await as(f.anna).put(`/projects/DSP/members/${jan.userId}`, { role: 'Member' }).expect(200);
+    await as(jan).get('/projects/DSPI/ideas').expect(200);
+  });
+
+  it('is gone for Ewa N. in the same commit that makes an open Dispatch private', async () => {
+    const version = async () =>
+      (
+        (await as(f.anna).get('/projects/DSP/settings').expect(200)).body as {
+          project: { configVersion: number };
+        }
+      ).project.configVersion;
+    await as(f.anna)
+      .patch('/projects/DSP', { version: await version(), visibility: 'organisation' })
+      .expect(200);
+    await as(ewa).get('/projects/DSPI/ideas').expect(200);
+    await as(f.anna)
+      .patch('/projects/DSP', { version: await version(), visibility: 'private' })
+      .expect(200);
+    await as(ewa).get('/projects/DSPI/ideas').expect(404);
+    await as(ewa).get(`/ideas/${idea.key}`).expect(404);
+  });
+
+  it('refuses Tom R. a delivers link without naming the hidden idea it already delivers', async () => {
+    const work = await deliveryIssue(f, 'DPF', 'Van rota board at the gate');
+    await as(f.anna)
+      .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: work.key })
+      .expect(201);
+    const target = await putIdea(f, 'Depot floor counts vans at the gate');
+    const answer = await as(tom)
+      .post(`/issues/${target.key}/links`, { as: 'delivered_by', other: work.key })
+      .expect(409);
+    expect(answer.body).toEqual({
+      statusCode: 409,
+      code: 'delivers_another',
+      message: 'This work already delivers another idea.',
+    });
+    expectNoLeak(answer.body);
+  });
+
+  it('pins the one known signal: a project Admin starting Ideas learns that a key exists, never its project', async () => {
+    // DPFI is private to Anna K.; Tom R. cannot read it.
+    await startDelivery(f, 'DPFI', 'Depot floor inbound', 'private');
+    const answer = await as(tom).post('/projects/DPF/ideas').expect(201);
+    expect(answer.body).toEqual({ key: 'DPFI2', version: expect.any(Number) });
+    expect(leaksIn(answer.body, ['Depot floor inbound'], [])).toEqual([]);
+  });
+
+  describe('over MCP', () => {
+    let mcp: Client;
+    beforeAll(async () => {
+      const token = await tokenFor(f.app, ewa);
+      mcp = await mcpClient(f.app, token.secret, 'modern');
+    });
+    afterAll(() => mcp?.close());
+
+    it('answers list_ideas on Dispatch as on a project that does not exist, and lists nothing of it', async () => {
+      for (const key of ['DSP', 'DSPI']) {
+        const got = await callTool(mcp, 'list_ideas', { project: key });
+        const none = await callTool(mcp, 'list_ideas', { project: 'NOPE' });
+        expect(got).toEqual(none);
+        expect(got.isError).toBe(true);
+      }
+      const projects = await callTool(mcp, 'list_projects', {});
+      expect(leaksIn(projects.text, hidden, [])).toEqual([]);
+    });
   });
 });

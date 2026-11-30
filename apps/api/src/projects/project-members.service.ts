@@ -27,6 +27,7 @@ import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
+import { settingsError } from './config-command.js';
 import { TokenService } from '../tokens/token.service.js';
 
 type LockedProject = { id: string; key: string; visibility: Visibility; kind: string };
@@ -72,7 +73,8 @@ export class ProjectMembersService {
   // By name. ponytail: unpaged; a project has tens of explicit members, not thousands.
   async list(access: Access, key: string): Promise<ProjectMember[]> {
     const project = await readableProject(this.db, access, key);
-    const rows = await members(this.db, project.id)
+    // A project's own Ideas holds no members: its project's are its people.
+    const rows = await members(this.db, project.parentId ?? project.id)
       .orderBy('user.name')
       .orderBy('user.id')
       .execute();
@@ -233,6 +235,17 @@ export class ProjectMembersService {
         const ability = defineAbilityFor(access.caller, live);
         const tagged = () => subject('Project', { id: project.id, visibility: project.visibility });
         if (!allowed(ability, 'read', tagged())) throw projectNotFound();
+        // After the read check, so it names the project to its readers only.
+        if (row.parent_id !== null)
+          throw settingsError.followsProject(
+            (
+              await trx
+                .selectFrom('project')
+                .select('name')
+                .where('id', '=', row.parent_id)
+                .executeTakeFirstOrThrow()
+            ).name,
+          );
         const current = await trx
           .selectFrom('role_binding')
           .select('role')
