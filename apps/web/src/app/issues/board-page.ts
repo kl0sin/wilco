@@ -63,7 +63,7 @@ import { openDialog } from '../ui/molecules/confirm-dialog';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
-import { PageHeader } from '../ui/molecules/page-header';
+import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
 import {
@@ -121,6 +121,8 @@ import {
   filterParams,
   filtersKey,
   folded,
+  goneSummary,
+  goneValues,
   hasFilters,
   nameIn,
   NO_FILTERS,
@@ -128,7 +130,12 @@ import {
   parseFilters,
   summary,
   type Filters,
+  viewQueryOf,
+  withoutGone,
 } from './filters';
+import { ViewCrumb, ViewLine, sameView, viewTitle, type OpenView } from './view-line';
+import { VIEW_WORDS } from './view-words';
+import { ViewsStore } from './views.store';
 import { MovePanel } from './move-panel';
 import { placeForStep } from './placement';
 import { mayWork } from '../session/project-role';
@@ -193,6 +200,7 @@ const UNDO = $localize`Undo`;
     EmptyState,
     FormField,
     PageHeader,
+    TitleCrumb,
     PageState,
     Select,
     SelectOptionTemplate,
@@ -209,6 +217,8 @@ const UNDO = $localize`Undo`;
     ChangedMark,
     Icon,
     IssuePreview,
+    ViewLine,
+    ViewCrumb,
   ],
   providers: [
     BoardStore,
@@ -265,6 +275,53 @@ export class BoardPage {
     const scope = this.params().get('scope');
     return scope === 'sprint' || scope === 'open' ? scope : null;
   });
+  private readonly views = inject(ViewsStore);
+  protected readonly viewWords = VIEW_WORDS;
+  /** The saved view the address has open (views design, "Opening a view"): undefined while the project's list is on its way, 'removed' when it does not hold the id. */
+  protected readonly openView = computed((): OpenView => {
+    const id = this.params().get('view');
+    if (id === null) return null;
+    const list = this.views.views(this.key());
+    // A list that could not be read: the page as with no view, never "removed".
+    if (list === null) return this.views.failed(this.key()) ? null : undefined;
+    return list.find((view) => view.id === id && view.page === 'board') ?? 'removed';
+  });
+  protected readonly viewOpen = computed(() => {
+    const view = this.openView();
+    return view && view !== 'removed' ? view : null;
+  });
+  /** The view's name, the heading while it is open; none while the list is on its way, so a pasted view link never shows "Board" and then jumps. */
+  protected readonly title = computed(() => {
+    const view = this.openView();
+    return view === undefined ? '' : view && view !== 'removed' ? view.name : $localize`Board`;
+  });
+  /** The filters and the scope as a view keeps them. */
+  protected readonly viewQuery = computed(() => viewQueryOf(this.filters(), this.scopeParam()));
+  protected readonly goneValues = computed(() => {
+    const project = this.store.project();
+    if (!project) return [];
+    return goneValues(this.filters(), {
+      statuses: project.statuses.map((status) => status.name),
+      types: project.types.map((type) => type.name),
+      labels: this.store.labels(),
+      epics: this.store.epicsComplete()
+        ? (this.store.epics()?.map((epic) => epic.key) ?? null)
+        : null,
+      people: this.store.people()?.map((person) => person.id) ?? null,
+    });
+  });
+  protected readonly keptQuery = computed(() =>
+    viewQueryOf(withoutGone(this.filters(), this.goneValues()), this.scopeParam()),
+  );
+  /** A view open and as saved: its empty lanes say so in words, and the since-line says when changes lie outside it. */
+  protected readonly viewAsSaved = computed(() => {
+    const view = this.viewOpen();
+    return !!view && view.query !== '' && sameView(view.query, this.viewQuery());
+  });
+  /** The whole board's link, while a view is open and someone else changed what it leaves out. */
+  protected readonly outside = computed(() =>
+    this.viewOpen() && this.board()?.changedOutside ? ['/projects', this.key(), 'board'] : null,
+  );
   /** "Changed since my last visit" (`changed=1`, plan decision 19): a filter of the loaded cards, applied here, never sent. */
   protected readonly changedOnly = computed(() => this.params().get('changed') === '1');
   protected readonly filtered = computed(() => hasFilters(this.filters()) || this.changedOnly());
@@ -403,6 +460,8 @@ export class BoardPage {
   protected readonly mayAdd = computed(() => mayWork(this.store.project()));
   /** What the cards on screen show; while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). The changed filter has its own sentence alone, and is one of "your filters" with others. */
   protected readonly summary = computed(() => {
+    if (this.viewOpen() && this.goneValues().length > 0 && !this.changedOnly())
+      return goneSummary(this.shownFilters(), this.goneValues());
     if (!this.changedOnly())
       return summary(
         this.shownFilters(),
@@ -419,7 +478,9 @@ export class BoardPage {
   protected readonly summaryLine = computed(
     () =>
       this.updateFailed() ||
-      (!this.noSprint() && (this.filtered() || this.shownFiltered()) && !this.emptyResult()),
+      (!this.noSprint() &&
+        (this.filtered() || this.shownFiltered() || this.params().get('view') !== null) &&
+        !this.emptyResult()),
   );
   /** The changed filter emptied the loaded cards while more are left: the empty state says so and offers Show more (it cannot say nothing matches). */
   protected readonly changedUnloaded = computed(
@@ -501,6 +562,16 @@ export class BoardPage {
   private readonly waitingClose = viewChild('waitingClose', { read: ElementRef });
 
   constructor() {
+    viewTitle(() => {
+      const view = this.viewOpen();
+      return view ? $localize`${view.name}:name: · ${this.key()}:key: board – wilco` : null;
+    });
+    // With a view in the address the page asks for the project's views itself: it does not wait on the sidebar.
+    effect(() => {
+      const key = this.key();
+      const asked = this.params().get('view') !== null;
+      untracked(() => (asked ? void this.views.ensure(key) : undefined));
+    });
     // The command menu offers New issue exactly while the page shows its button.
     inject(CommandRegistry).provide(
       computed(() => ({ verbs: this.canMove() ? [newIssueVerb(this.newIssue)] : [] })),
@@ -640,7 +711,7 @@ export class BoardPage {
 
   /** Clear filters, a gesture of its own (the changed filter too); focus goes to the filter field, which outlives the change. */
   protected async clear(): Promise<void> {
-    await this.navigate(NO_FILTERS, true, { changed: null });
+    await this.navigate(NO_FILTERS, true, { changed: null, view: null });
     afterNextRender(
       () => {
         const field = this.host.querySelector<HTMLInputElement>('app-filter-bar input');

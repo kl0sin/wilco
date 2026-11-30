@@ -1,4 +1,5 @@
-import type { EpicRef, PersonRef, ProjectListItem, Status } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectListItem, ProjectView, Status } from '@wilco/contracts';
+import { VIEW_WORDS } from '../issues/views.store';
 import {
   newIssueWords,
   type CommandOption,
@@ -14,7 +15,7 @@ import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
 import type { CommandRowView } from '../ui/molecules/command-panel';
 import type { GroupId, RankRow } from './command-rank';
-import { projectViews } from './project-views';
+import { projectViews, savedViews } from './project-views';
 import { switchTarget, switcherRows } from './recent-projects';
 import { organisationLinks } from './sidebar';
 
@@ -56,6 +57,10 @@ export interface RootSources {
   click: ClickChoiceValue;
   /** `readRecentIssues(person)`: newest first. */
   recentIssues: readonly RecentIssue[];
+  /** The current project's saved views (`ViewsStore`), null until read. */
+  views?: readonly ProjectView[] | null;
+  /** The organisation's Ideas: its key and its saved views, null until read. */
+  ideas?: { key: string; views: readonly ProjectView[] | null } | null;
 }
 
 /** An issue as a row draws it: a recent (no assignee; its project's name from the project list), a search hit (with both), or the lookup's answer. */
@@ -248,8 +253,29 @@ export function rootRows(sources: RootSources): RootRow[] {
         { ofCurrentProject: true, synonyms: words.synonyms, newIssue: true },
       );
     }
-    for (const view of projectPages(key, true))
+    // The project's saved views, after its pages (views design, "Command menu"): the page's glyph, the name, "Board view in Dispatch", current while open, and then its page is not.
+    const open = new URLSearchParams(sources.url.split('?')[1] ?? '').get('view');
+    const viewOpen = (sources.views ?? []).some((view) => view.id === open);
+    for (const view of projectPages(key, !viewOpen))
       pageRow(null, view, 'project', { ofCurrentProject: true });
+    for (const row of savedViews(key, sources.views ?? [])) {
+      const query = new URLSearchParams(row.view.query);
+      query.append('view', row.view.id);
+      add(
+        `page-${key}-${row.id}`,
+        'project',
+        'page',
+        {
+          kind: 'page',
+          start: { kind: 'icon', name: row.icon },
+          label: row.label,
+          sub: VIEW_WORDS.sub(row.view.page, item?.name ?? key),
+          ...(open === row.view.id ? { current: true } : {}),
+        },
+        { kind: 'navigate', url: `${row.link.join('/')}?${query.toString()}` },
+        { ofCurrentProject: true },
+      );
+    }
     // The settings' sections (command menu design, "Later"), by typing, for everyone who reads the project, Deleted issues for its Admins only; General is the Settings row.
     for (const section of settingsSections(key, item?.role === 'Admin'))
       add(
@@ -348,6 +374,10 @@ export function rootRows(sources: RootSources): RootRow[] {
     },
   );
   const workspace = organisationLinks(path, null);
+  // An organisation's Ideas view open is the current row; Ideas then is not.
+  const ideasOpen = new URLSearchParams(sources.url.split('?')[1] ?? '').get('view');
+  const ideasViewOpen =
+    path === '/ideas' && (sources.ideas?.views ?? []).some((view) => view.id === ideasOpen);
   for (const link of workspace) {
     const connect = link.path === '/connect';
     // With a project, the workspace pages are found by typing, and Connect your assistant sits in General.
@@ -359,11 +389,32 @@ export function rootRows(sources: RootSources): RootRow[] {
         // The organisation's settings are not the current project's Settings (`page-settings`).
         id: link.path === '/settings' ? 'organisation' : link.path.slice(1) || 'projects',
         link: link.path,
-        current: link.current === 'page',
+        current: link.current === 'page' && !(link.path === '/ideas' && ideasViewOpen),
       },
       'workspace',
       key === null ? {} : { typedOnly: true },
     );
+    // The organisation's Ideas' saved views after Ideas (views design, delivery B): "Ideas view", current while open.
+    if (link.path === '/ideas' && sources.ideas)
+      for (const row of savedViews(sources.ideas.key, sources.ideas.views ?? [])) {
+        const query = new URLSearchParams(row.view.query);
+        query.append('view', row.view.id);
+        const open = path === '/ideas' && ideasOpen === row.view.id;
+        add(
+          `page-ideas-${row.id}`,
+          'workspace',
+          'page',
+          {
+            kind: 'page',
+            start: { kind: 'icon', name: row.icon },
+            label: row.label,
+            sub: VIEW_WORDS.sub('ideas', ''),
+            ...(open ? { current: true } : {}),
+          },
+          { kind: 'navigate', url: `/ideas?${query.toString()}` },
+          key === null ? {} : { typedOnly: true },
+        );
+      }
   }
   // Custom fields is a section of the organisation's settings; those who define fields still find it by typing.
   if (sources.can.defineFields)

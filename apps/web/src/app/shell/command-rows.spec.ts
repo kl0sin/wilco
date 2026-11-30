@@ -52,6 +52,56 @@ const DSP_PAGES = ['Issues', 'Backlog', 'Board', 'Members', 'Settings'];
 const marked = (current: string) =>
   DSP_PAGES.map((page) => (page === current ? `${page} (Current)` : page));
 
+describe('rootRows, saved views', () => {
+  const view = (id: string, page: 'board' | 'issues', name: string) => ({
+    id,
+    page,
+    name,
+    query: 'type=Bug',
+    position: 0,
+    version: 1,
+    createdBy: { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null },
+    updatedBy: { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null },
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  });
+  const BUGS = view('019aa0c0-0000-7000-8000-000000000201', 'board', 'Customer bugs');
+  const TABLET = view('019aa0c0-0000-7000-8000-000000000202', 'issues', 'Tablet work');
+
+  it('lists the open project’s views after its pages, with the page’s kind and the project, and marks the open one instead of its page', () => {
+    const rows = rootRows(
+      sources(`/projects/DSP/board?type=Bug&view=${BUGS.id}`, { views: [BUGS, TABLET] }),
+    );
+    const project = empty(rows).find(([group]) => group === 'project')?.[1] as string[];
+    expect(project.slice(-2)).toEqual([
+      'Customer bugs Board view in Dispatch (Current)',
+      'Tablet work Issues view in Dispatch',
+    ]);
+    expect(project).toContain('Board');
+    expect(find(rows, 'Tablet work')?.run).toEqual({
+      kind: 'navigate',
+      url: `/projects/DSP?type=Bug&view=${TABLET.id}`,
+    });
+  });
+
+  it('lists the organisation’s Ideas’ views after Ideas, as "Ideas view", the open one current', () => {
+    const sales = {
+      ...view('019aa0c0-0000-7000-8000-000000000204', 'board', 'Sales'),
+      page: 'ideas' as const,
+      query: 'health=at_risk',
+    };
+    const rows = rootRows(
+      sources(`/ideas?health=at_risk&view=${sales.id}`, { ideas: { key: 'IDEA', views: [sales] } }),
+    );
+    const workspace = empty(rows).find(([group]) => group === 'workspace')?.[1] as string[];
+    expect(workspace.slice(0, 2)).toEqual(['Ideas', 'Sales Ideas view (Current)']);
+    const elsewhere = rootRows(sources('/people', { ideas: { key: 'IDEA', views: [sales] } }));
+    expect(find(elsewhere, 'Sales')?.run).toEqual({
+      kind: 'navigate',
+      url: `/ideas?health=at_risk&view=${sales.id}`,
+    });
+  });
+});
+
 describe('rootRows', () => {
   it.each([
     ['/projects/DSP/board', 'Board', false],

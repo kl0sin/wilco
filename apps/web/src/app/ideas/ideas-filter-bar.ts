@@ -162,6 +162,8 @@ export class IdeasFilterBar {
   readonly board = input.required<IdeasBoard | null>();
   /** The board's people, null until read: the Owner menu's and the person fields' choices. */
   readonly people = input<readonly PersonRef[] | null>(null);
+  /** A saved view is open: a retired or unknown option it keeps reads "(not found)" (views design, "The saved query"); otherwise a retired option reads as it is written. */
+  readonly keep = input(false);
   readonly changed = output<IdeaFilterChange>();
   readonly wanted = output<'people'>();
   protected readonly findPerson = $localize`Find a person`;
@@ -340,10 +342,23 @@ export class IdeasFilterBar {
         true,
       );
     const chosen = new Set(valuesOf(this.filters(), key));
+    const keep = this.keep();
     const options = [
-      ...field.options.filter((option) => !option.retired),
-      ...field.options.filter((option) => option.retired && chosen.has(option.id)),
-    ].map((option): FilterOption => ({ value: option.id, label: option.label }));
+      ...field.options
+        .filter((option) => !option.retired)
+        .map((option): FilterOption => ({ value: option.id, label: option.label })),
+      ...field.options
+        .filter((option) => option.retired && chosen.has(option.id))
+        .map((option): FilterOption => ({
+          value: option.id,
+          label: keep ? notFound(option.label) : option.label,
+        })),
+      ...[...chosen]
+        .filter(
+          (value) => keep && value !== 'none' && !field.options.some((each) => each.id === value),
+        )
+        .map((value): FilterOption => ({ value, label: notFound($localize`Unknown option`) })),
+    ];
     return this.pill(key, field.name, [...options, { value: 'none', label: none }]);
   }
 

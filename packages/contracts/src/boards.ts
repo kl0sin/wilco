@@ -60,6 +60,7 @@ export const boardSchema = z.object({
   today: isoDateSchema,
   lastVisit: z.nullable(z.iso.datetime()), // the stored visit; the web keeps it as `since` for the whole page entry (decision 18)
   readAt: z.iso.datetime(), // the database's now() before the cards were read: the web sends it back as the visit's stamp (decision 18)
+  changedOutside: z.boolean(), // filters were asked for and an issue of the scope they leave out changed by someone else since the visit (views design); never a count
   cards: z.array(boardCardSchema), // open issues in the one order
   nextCursor: z.nullable(z.string()),
   done: z.array(boardCardSchema), // the panel, first page only; empty on later pages

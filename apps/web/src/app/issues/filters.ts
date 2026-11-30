@@ -204,3 +204,68 @@ export function summary(
   }
   return $localize`Showing issues matching your filters.`;
 }
+
+/** What the page knows exists, to tell a value that names nothing (views design, "The saved query"): null while a list is not read, so nothing of it counts as gone. */
+export interface Known {
+  readonly statuses: readonly string[];
+  readonly types: readonly string[];
+  readonly labels: readonly string[] | null;
+  /** The epics' keys, only once every epic is read. */
+  readonly epics: readonly string[] | null;
+  readonly people: readonly string[] | null;
+}
+export type GoneKey = 'status' | 'type' | 'label' | 'epic' | 'assignee';
+export interface Gone {
+  readonly key: GoneKey;
+  readonly value: string;
+}
+
+/** The values of the filters that name something that no longer exists (a deleted status, type, label, epic or person), as the filter bar marks them "(not found)". */
+export function goneValues(filters: Filters, known: Known): readonly Gone[] {
+  const has = (names: readonly string[] | null, value: string) =>
+    names === null || names.some((name) => folded(name) === folded(value));
+  const lists: Record<GoneKey, readonly string[] | null> = {
+    status: known.statuses,
+    type: known.types,
+    label: known.labels,
+    epic: known.epics === null ? null : [...known.epics, 'none'],
+    assignee: known.people === null ? null : [...known.people, 'me', 'none'],
+  };
+  return (Object.keys(lists) as GoneKey[]).flatMap((key) =>
+    filters[key].filter((value) => !has(lists[key], value)).map((value) => ({ key, value })),
+  );
+}
+
+/** The filters without the values that no longer exist: what "Drop what no longer exists" saves. */
+export function withoutGone(filters: Filters, gone: readonly Gone[]): Filters {
+  const out: Record<string, unknown> = { ...filters };
+  for (const { key, value } of gone)
+    out[key] = (out[key] as readonly string[]).filter((each) => each !== value);
+  return out as unknown as Filters;
+}
+
+/** The Showing line with a view open whose filters name something gone: one whole sentence, never a count. */
+export function goneSummary(filters: Filters, gone: readonly Gone[]): string {
+  const values = FILTER_KEYS.reduce((sum, key) => sum + filters[key].length, 0);
+  const [only] = gone;
+  if (gone.length === 1 && values === 1 && only && filters.text === null) {
+    const value = only.value;
+    if (only.key === 'label')
+      return $localize`Showing issues labelled ${value}:label:, which no longer exists.`;
+    if (only.key === 'status')
+      return $localize`Showing issues in the status ${value}:status:, which no longer exists.`;
+    if (only.key === 'type')
+      return $localize`Showing issues of the type ${value}:type:, which no longer exists.`;
+    if (only.key === 'epic')
+      return $localize`Showing the issues of ${value}:epic:, which no longer exists.`;
+    return $localize`Showing issues assigned to someone who no longer exists.`;
+  }
+  return $localize`Showing issues matching your filters. Some of them name something that no longer exists.`;
+}
+
+/** The filters as a view keeps them, in the address's order: never the text; on the board its scope after them. */
+export function viewQueryOf(filters: Filters, scope: string | null = null): string {
+  const pairs = filterPairs({ ...filters, text: null });
+  if (scope !== null) pairs.push(['scope', scope]);
+  return new URLSearchParams(pairs).toString();
+}

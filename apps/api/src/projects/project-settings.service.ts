@@ -124,8 +124,8 @@ export class ProjectSettingsService {
       });
     const movedTo = (action: ConfigAction) => (row: ChangeRow) =>
       row.action === action ? row.details.movedTo : undefined;
-    // Three lookups for the whole page: statuses and types of this project, fields of the organisation.
-    const [statuses, types, fields] = await Promise.all([
+    // Four lookups for the whole page: statuses, types and saved views (removed ones too) of this project, fields of the organisation.
+    const [statuses, types, fields, views] = await Promise.all([
       namesOf(this.db, 'status', 'project_id', project.id, [
         ...ids((row) => row.details.statusId),
         ...ids(movedTo('status_retired')),
@@ -137,11 +137,14 @@ export class ProjectSettingsService {
       namesOf(this.db, 'custom_field', 'org_id', await organisationId(this.db), [
         ...ids((row) => row.details.fieldId),
       ]),
+      namesOf(this.db, 'project_view', 'project_id', project.id, [
+        ...ids((row) => row.details.viewId),
+      ]),
     ]);
     const viewFields = await viewFieldsOf(this.db, project.id, page);
     const last = page.at(-1);
     return {
-      items: page.map((row) => toChange(row, { statuses, types, fields }, viewFields)),
+      items: page.map((row) => toChange(row, { statuses, types, fields, views }, viewFields)),
       nextCursor: rows.length > CHANGES_PAGE && last ? encodeCursor([last.id]) : null,
     };
   }
@@ -289,6 +292,7 @@ type Details = {
   statusId?: string;
   typeId?: string;
   fieldId?: string;
+  viewId?: string;
   movedTo?: string | null;
   fields?: string[];
   from?: Visibility;
@@ -308,7 +312,7 @@ type ChangeRow = {
   actor_name: string | null;
   actor_image: string | null;
 };
-type Names = Record<'statuses' | 'types' | 'fields', ReadonlyMap<string, string>>;
+type Names = Record<'statuses' | 'types' | 'fields' | 'views', ReadonlyMap<string, string>>;
 
 const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null =>
   typeof id === 'string' ? (names.get(id) ?? null) : null;
@@ -316,7 +320,7 @@ const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null 
 // One entry of the changes list: its subject and movedTo by the names looked up now; from, to and enabled only on the actions that hold them.
 function toChange(
   row: ChangeRow,
-  { statuses, types, fields }: Names,
+  { statuses, types, fields, views }: Names,
   viewFields: ViewFields,
 ): ConfigChange {
   const { action, details } = row;
@@ -331,7 +335,8 @@ function toChange(
     subject:
       nameIn(statuses, details.statusId) ??
       nameIn(types, details.typeId) ??
-      nameIn(fields, details.fieldId),
+      nameIn(fields, details.fieldId) ??
+      nameIn(views, details.viewId),
     movedTo:
       action === 'status_retired'
         ? nameIn(statuses, details.movedTo)
@@ -399,7 +404,7 @@ async function viewFieldsOf(
 // The names of rows by id, retired ones included, of one project or of the organisation: an id of anything else reads no name. The ids are one array, so an empty list matches nothing.
 async function namesOf(
   db: Kysely<DB>,
-  table: 'status' | 'issue_type' | 'custom_field',
+  table: 'status' | 'issue_type' | 'custom_field' | 'project_view',
   owner: 'project_id' | 'org_id',
   ownerId: string,
   ids: readonly string[],

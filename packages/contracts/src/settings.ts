@@ -190,6 +190,11 @@ export const CONFIG_ACTIONS = [
   'workflow_changed',
   'project_field_changed',
   'board_view_default_changed',
+  'view_created',
+  'view_changed',
+  'views_reordered',
+  'view_removed',
+  'view_restored',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;

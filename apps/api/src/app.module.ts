@@ -39,6 +39,8 @@ import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TokenService } from './tokens/token.service.js';
 import { TokensController } from './tokens/tokens.controller.js';
+import { ViewsController } from './views/views.controller.js';
+import { ViewsService } from './views/views.service.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
@@ -58,6 +60,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     TokensController,
     FieldsController,
     OrganisationController,
+    ViewsController,
   ],
   providers: [
     ReadinessService,
@@ -77,6 +80,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     TokenService,
     CustomFieldService,
     OrganisationService,
+    ViewsService,
     McpHandler,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },

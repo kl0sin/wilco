@@ -32,6 +32,7 @@ import { PeopleControls } from './people-controls';
 import { SettingsControls } from './settings-controls';
 import { ConfigParts } from './config-parts';
 import { DeletedParts } from './deleted-parts';
+import { ViewsParts } from './views-parts';
 import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
 import { LinkParts } from './link-parts';
@@ -98,6 +99,7 @@ class SampleToasts {
     SettingsControls,
     ConfigParts,
     DeletedParts,
+    ViewsParts,
     PropertyControls,
     IssueParts,
     LinkParts,

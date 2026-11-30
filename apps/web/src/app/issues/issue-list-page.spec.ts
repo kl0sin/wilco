@@ -1262,3 +1262,106 @@ describe('IssueListPage with the issue preview', () => {
     expect([url(), !!el.querySelector('a[data-peek="FLT-450"]')]).toEqual(['/?peek=FLT-450', true]);
   });
 });
+
+describe('IssueListPage, a saved view open', () => {
+  const maja = { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null };
+  const TABLET = {
+    id: '019aa0c0-0000-7000-8000-000000000202',
+    page: 'issues',
+    name: 'Tablet work',
+    query: 'type=Bug',
+    position: 0,
+    version: 1,
+    createdBy: maja,
+    updatedBy: maja,
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  };
+  const views = { 'GET /projects/FLT/views': { status: 200, body: [TABLET] } };
+  const heading = (el: HTMLElement) =>
+    el.querySelector('app-page-header .row')?.textContent?.replace(/\s+/g, ' ').trim();
+  afterEach(() => vi.restoreAllMocks());
+
+  it('names the view as the heading after its page, a link to the page with no filters', async () => {
+    const { el } = await render(
+      { ...views, 'GET /projects/FLT/issues?type=Bug': page([loop]) },
+      { url: `/?type=Bug&view=${TABLET.id}` },
+    );
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Tablet work');
+    expect(heading(el)).toMatch(/^Issues›Tablet work/);
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe('/projects/FLT');
+    expect(el.querySelector('app-page-header .crumb')?.children.length).toBe(0);
+  });
+
+  it('keeps the view in the address when a filter changes, and then says it changed', async () => {
+    const { el, fixture } = await render(
+      {
+        ...views,
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+        'GET /projects/FLT/issues?type=Bug&type=Task': page([loop]),
+      },
+      { url: `/?type=Bug&view=${TABLET.id}` },
+    );
+    await TestBed.inject(Router).navigateByUrl(`/?type=Bug&type=Task&view=${TABLET.id}`);
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toContain(`view=${TABLET.id}`);
+    expect(el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Tablet work changed, for you until it is saved. Save for everyone Save as a new view Reset',
+    );
+  });
+
+  it('reads as the page with the address kept when the view was removed, and says so', async () => {
+    const { el } = await render(
+      {
+        'GET /projects/FLT/views': { status: 200, body: [] },
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+      },
+      { url: `/?type=Bug&view=${TABLET.id}` },
+    );
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Issues');
+    expect(el.querySelector('[appTitleCrumb]')).toBeNull();
+    expect(TestBed.inject(Router).url).toContain(`view=${TABLET.id}`);
+    expect(el.querySelector('app-view-line')?.textContent).toContain('This view was removed.');
+  });
+
+  it('says in a whole sentence that a saved label no longer exists', async () => {
+    const OLD = { ...TABLET, query: 'label=old-android' };
+    const { el } = await render(
+      {
+        'GET /projects/FLT/views': { status: 200, body: [OLD] },
+        'GET /projects/FLT/issues?label=old-android': page([loop]),
+        'GET /projects/FLT/labels': { status: 200, body: ['tablet'] },
+      },
+      { url: `/?label=old-android&view=${TABLET.id}` },
+    );
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-result-summary')?.textContent?.trim()).toBe(
+        'Showing issues labelled old-android, which no longer exists.',
+      ),
+    );
+    expect(el.querySelector('app-view-line')?.textContent?.trim()).toBe(
+      'Drop what no longer exists',
+    );
+  });
+
+  it('offers no view on the Ideas board’s plain list: its views are the Ideas list’s', async () => {
+    const { el } = await render(
+      {
+        'GET /projects/FLT': { status: 200, body: { ...FLEET, kind: 'ideas' } },
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+      },
+      { url: '/?type=Bug' },
+    );
+    expect(el.querySelector('app-view-line')).toBeNull();
+  });
+
+  it('changes nothing on a page with no view but the one act with filters on', async () => {
+    const { el } = await render(
+      { ...views, 'GET /projects/FLT/issues?type=Bug': page([loop]) },
+      { url: '/?type=Bug' },
+    );
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Issues');
+    expect(el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Save as a viewV',
+    );
+  });
+});

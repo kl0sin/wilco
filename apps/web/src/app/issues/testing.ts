@@ -340,6 +340,7 @@ export const BOARD: Board = {
   nextSprint: null,
   today: '2026-11-23',
   lastVisit: '2026-11-23T05:00:00.000Z',
+  changedOutside: false,
   readAt: '2026-11-23T09:00:00.000Z',
   cards: [
     boardCard('FLT-527', {

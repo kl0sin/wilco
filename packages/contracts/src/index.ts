@@ -424,3 +424,22 @@ export {
   withMentions,
   type MentionSource,
 } from './mentions.js';
+export {
+  VIEW_KEYS,
+  VIEW_PAGES,
+  changeViewSchema,
+  createViewSchema,
+  projectViewListSchema,
+  projectViewSchema,
+  reorderViewsSchema,
+  restoreViewSchema,
+  viewNameSchema,
+  viewPageSchema,
+  viewQuerySchema,
+  type ChangeView,
+  type CreateView,
+  type ProjectView,
+  type ReorderViews,
+  type RestoreView,
+  type ViewPage,
+} from './views.js';

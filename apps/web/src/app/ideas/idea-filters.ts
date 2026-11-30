@@ -17,9 +17,14 @@ const filterable = (field: BoardField) =>
 const unique = <T>(values: readonly T[]) => [...new Set(values)];
 
 /**
- * The list's filters as the address holds them (ideas design, "Filters"): `text`, `health` (`on_track`, `at_risk`, `off_track`, `none`), `owner` (person ids, `none`), `stage` (status names) and `f-<field id>` (option ids, person ids, `none`), each a repeated key. Unknown keys and values are dropped, against the board once it has arrived; until then the address is read as it is, so a link keeps its filters while the board is on its way. The address itself is never rewritten.
+ * The list's filters as the address holds them (ideas design, "Filters"): `text`, `health` (`on_track`, `at_risk`, `off_track`, `none`), `owner` (person ids, `none`), `stage` (status names) and `f-<field id>` (option ids, person ids, `none`), each a repeated key. Unknown keys and values are dropped, against the board once it has arrived; until then the address is read as it is, so a link keeps its filters while the board is on its way. With `keep` (a saved view open, views design, "The saved query") a well-formed stage, field or option the board does not know is kept, so a view never widens. The address itself is never rewritten.
  */
-export function readFilters(params: QueryValues, board: IdeasBoard | null): IdeaFilters {
+export function readFilters(
+  params: QueryValues,
+  board: IdeasBoard | null,
+  keep = false,
+): IdeaFilters {
+  const known = keep ? null : board;
   const filters: { -readonly [K in keyof IdeaFilters]: IdeaFilters[K] } = {};
   const text = params.getAll('text')[0]?.trim();
   if (text) filters.text = text;
@@ -30,7 +35,7 @@ export function readFilters(params: QueryValues, board: IdeasBoard | null): Idea
   const owner = unique(params.getAll('owner')).filter((v) => v === 'none' || UUID.test(v));
   if (owner.length) filters.owner = owner;
   const stage = unique(params.getAll('stage')).filter(
-    (name) => !board || board.statuses.some((status) => status.name === name),
+    (name) => !known || known.statuses.some((status) => status.name === name),
   );
   if (stage.length) filters.stage = stage;
   const fields: Record<string, string[]> = {};
@@ -38,9 +43,9 @@ export function readFilters(params: QueryValues, board: IdeasBoard | null): Idea
     const id = FIELD_KEY.exec(key)?.[1];
     if (!id) continue;
     const field = board?.fields.find((each) => each.id === id);
-    if (board && (!field || !filterable(field))) continue;
+    if (known && (!field || !filterable(field))) continue;
     const values = unique(params.getAll(key)).filter((value) => {
-      if (value === 'none' || !field) return true;
+      if (value === 'none' || !field || keep) return true;
       if (field.type === 'user') return UUID.test(value);
       return field.options.some((each) => each.id === value);
     });
@@ -162,4 +167,72 @@ export function showingSentence(
   if (field.role === 'area') return $localize`Showing ideas in ${label}:option:.`;
   if (field.role === 'segments') return $localize`Showing ideas for ${label}:option:.`;
   return $localize`Showing ideas where ${fieldName}:field: is ${label}:option:.`;
+}
+
+/** A value of the filters that names something the board no longer has: a stage, a field, or an option (gone or retired). */
+export interface IdeaGone {
+  readonly key: string;
+  readonly value: string;
+}
+
+/** The values a saved view keeps that the board no longer has (views design, "The saved query"), as the bar marks them "(not found)"; none until the board has arrived. People are ids and are not judged here. */
+export function ideaGone(filters: IdeaFilters, board: IdeasBoard | null): readonly IdeaGone[] {
+  if (!board) return [];
+  const stages = (filters.stage ?? [])
+    .filter((name) => !board.statuses.some((status) => status.name === name))
+    .map((value) => ({ key: 'stage', value }));
+  const fields = Object.entries(filters.fields ?? {}).flatMap(([id, values]) => {
+    const field = board.fields.find((each) => each.id === id);
+    return values
+      .filter((value) => {
+        if (!field || field.retiredAt !== null) return true;
+        if (value === 'none' || field.type === 'user') return false;
+        return !field.options.some((option) => option.id === value && !option.retired);
+      })
+      .map((value) => ({ key: `f-${id}`, value }));
+  });
+  return [...stages, ...fields];
+}
+
+/** The filters without the values the board no longer has: what "Drop what no longer exists" saves. */
+export function withoutIdeaGone(filters: IdeaFilters, gone: readonly IdeaGone[]): IdeaFilters {
+  const drop = (key: string, values: readonly string[] | undefined) =>
+    (values ?? []).filter(
+      (value) => !gone.some((each) => each.key === key && each.value === value),
+    );
+  const fields = Object.fromEntries(
+    Object.entries(filters.fields ?? {})
+      .map(([id, values]) => [id, drop(`f-${id}`, values)] as const)
+      .filter(([, values]) => values.length > 0),
+  );
+  const stage = drop('stage', filters.stage);
+  const rest: { -readonly [K in keyof IdeaFilters]: IdeaFilters[K] } = { ...filters };
+  delete rest.stage;
+  delete rest.fields;
+  if (stage.length) rest.stage = stage;
+  if (Object.keys(fields).length) rest.fields = fields;
+  return rest;
+}
+
+/** The filters as a view keeps them (`health, owner, stage, f-<field id>`), never the text. */
+export function ideaViewQuery(filters: IdeaFilters): string {
+  const pairs: [string, string][] = [];
+  for (const key of ['health', 'owner', 'stage'] as const)
+    for (const value of filters[key] ?? []) pairs.push([key, value]);
+  for (const [id, values] of Object.entries(filters.fields ?? {}))
+    for (const value of values) pairs.push([`f-${id}`, value]);
+  return new URLSearchParams(pairs).toString();
+}
+
+/** The Showing line with a view open whose filters name something gone: one whole sentence, never a count. */
+export function ideaGoneSentence(filters: IdeaFilters, gone: readonly IdeaGone[]): string {
+  const values =
+    (filters.health?.length ?? 0) +
+    (filters.owner?.length ?? 0) +
+    (filters.stage?.length ?? 0) +
+    Object.values(filters.fields ?? {}).reduce((sum, each) => sum + each.length, 0);
+  const [only] = gone;
+  if (gone.length === 1 && values === 1 && only?.key === 'stage' && !filters.text?.trim())
+    return $localize`Showing ideas where the stage is ${only.value}:stage:, which no longer exists.`;
+  return $localize`Showing ideas matching your filters. Some of them name something that no longer exists.`;
 }

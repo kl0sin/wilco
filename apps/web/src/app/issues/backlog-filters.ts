@@ -7,7 +7,7 @@ import { EpicShown } from './epic-shown';
 
 const UPDATE_FAILED = $localize`The backlog could not be updated.`;
 
-/** The backlog's Showing line (filters design, "The web: the page"), under the header and above the panes: the board's line and its rules, never a count. The sentence through `app-result-summary` ("Updating…" once a change has waited, each answer said once); with one epic alone its tag, Show all and Open the epic, else Clear filters; after a failed change "The backlog could not be updated." with Try again. Presentational: it emits `clear` (Clear filters, Show all) and `again` (Try again). */
+/** The backlog's Showing line (filters design, "The web: the page"), under the header and above the panes: the board's line and its rules, never a count. The sentence through `app-result-summary` ("Updating…" once a change has waited, each answer said once); with one epic alone its tag, Show all and Open the epic, else Clear filters; after a failed change "The backlog could not be updated." with Try again. Presentational: it emits `clear` (Clear filters, Show all) and `again` (Try again); the page projects the saved view's part at the line's end. */
 @Component({
   selector: 'app-backlog-filters',
   imports: [ResultSummary, EpicShown, LinkDirective, RouterLink],
@@ -34,6 +34,8 @@ const UPDATE_FAILED = $localize`The backlog could not be updated.`;
       } @else if (clearable()) {
         <button type="button" appLink (click)="clear.emit()" i18n>Clear filters</button>
       }
+      <!-- The saved view's part of the line (views design, "The Showing line's view part"), at its end. -->
+      <ng-content />
     </p>
   `,
   // The board's .summary rules (board-page.css), with their tokens.

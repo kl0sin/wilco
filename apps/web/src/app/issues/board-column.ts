@@ -1,4 +1,5 @@
 import { Component, booleanAttribute, computed, input, output } from '@angular/core';
+import { VIEW_WORDS } from './view-words';
 import type { BoardCard, Status } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
 import { reordering } from '../ui/atoms/reorder-motion';
@@ -41,7 +42,11 @@ let columns = 0;
     </h2>
     <div class="drop">
       @if (!cards().length) {
-        <p class="none" i18n>No cards.</p>
+        @if (inView()) {
+          <p class="none">{{ emptyInView() }}</p>
+        } @else {
+          <p class="none" i18n>No cards.</p>
+        }
       }
       <ol
         class="cards"
@@ -194,6 +199,9 @@ export class BoardColumn {
   readonly held = input(false);
   /** Below 640 px: Move to opens as a sheet. */
   readonly sheet = input(false);
+  /** A saved view is open and unchanged: an empty lane says so in words (views design, "The board"). */
+  readonly inView = input(false);
+  protected readonly emptyInView = computed(() => VIEW_WORDS.emptyLane(this.status().name));
   protected readonly headId = `wl-board-column-${++columns}`;
   protected readonly sliding = computed(() => reordering().has(laneMotion(this.status())));
   /** The dragged card came from this column: its place is the dashed ghost (moves frame 03). */

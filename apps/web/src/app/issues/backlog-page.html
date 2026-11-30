@@ -28,7 +28,15 @@
     <!-- One header in every state, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, New issue at the end once the project is known and the person may plan. -->
     <!-- The lead says how the order works, after the title (d-beacon-signal: the board puts its sprint there). -->
     <!-- The lead says how the order is read: by epic, One list with epics, or today's (epics design, the two leads). -->
-    <app-page-header heading="Backlog" i18n-heading [lead]="lead()">
+    <app-page-header [lead]="lead()">
+      @if (viewOpen()) {
+        <app-view-crumb
+          appTitleCrumb
+          [label]="viewWords.page('backlog')"
+          [link]="['/projects', key(), 'backlog']"
+        />
+      }
+      <h1 heading class="wl-page-title">{{ title() }}</h1>
       @if (project && epics()) {
         <!-- The view switch beside New issue (epics design): toggles in a named group, the Activity filter's look; disabled while the epics did not load. -->
         <div actions class="wl-segmented" role="group" aria-label="Backlog view" i18n-aria-label>
@@ -86,7 +94,21 @@
         [clearable]="filtered()"
         (clear)="clear()"
         (again)="againUpdate()"
-      />
+      >
+        @if (project) {
+          <app-view-line
+            [page]="'backlog'"
+            [projectKey]="project.key"
+            [projectName]="project.name"
+            [mayPlan]="mayPlan()"
+            [view]="openView()"
+            [filtered]="viewQuery() !== ''"
+            [gone]="gone().length > 0"
+            [query]="viewQuery()"
+            [kept]="keptQuery()"
+          />
+        }
+      </app-backlog-filters>
     }
     @switch (state) {
       @case ('loading') {

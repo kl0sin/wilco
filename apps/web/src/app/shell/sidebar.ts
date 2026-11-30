@@ -27,6 +27,7 @@ import {
 } from './command-launcher';
 import { currentUrl, projectKeyOf } from './current-url';
 import { ForYouMark } from './for-you-mark';
+import { OrgViews } from './org-views';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
@@ -80,6 +81,7 @@ export function organisationLinks(
     RouterLink,
     ProjectSwitcher,
     ProjectNav,
+    OrgViews,
     UserMenu,
     ButtonDirective,
     ForYouMark,

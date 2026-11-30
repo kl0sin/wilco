@@ -123,7 +123,14 @@ export class BoardService {
     };
     // No sprint runs: nothing to show on the Scrum view (decision 5).
     if (scope === 'sprint' && !active)
-      return { ...head, cards: [], nextCursor: null, done: [], doneMore: false };
+      return {
+        ...head,
+        changedOutside: false,
+        cards: [],
+        nextCursor: null,
+        done: [],
+        doneMore: false,
+      };
 
     const filter: IssueFilter = {
       projectKey: project.key,
@@ -180,11 +187,66 @@ export class BoardService {
     };
     return {
       ...head,
+      changedOutside: await this.changedOutside(db, access, project.id, query, filter, {
+        since: query.since ?? lastVisit,
+        window: scope === 'open' ? window : undefined,
+      }),
       cards: cards.items.map(withSignals),
       nextCursor: cards.nextCursor,
       done: done.items.map(withSignals),
       doneMore: done.nextCursor !== null,
     };
+  }
+
+  // Whether filters were asked for and an issue of the scope that they leave out was changed by someone else since the visit (views design): a yes or no, never a count. The issues changed since are found first (the probe of cardSignals' `changed`), then held against the scope alone and against the filters; only issues of the project already read are looked at.
+  private async changedOutside(
+    db: Kysely<DB>,
+    access: Access,
+    projectId: string,
+    query: BoardQuery,
+    filter: IssueFilter,
+    { since, window }: { since: string | null; window: string | undefined },
+  ): Promise<boolean> {
+    const filtered = [
+      query.text,
+      query.type,
+      query.assignee,
+      query.priority,
+      query.label,
+      query.epic,
+    ];
+    if (since === null || filtered.every((value) => value === undefined)) return false;
+    // ponytail: at most 200 changed issues are looked at; a busier board since the visit says false for the rest.
+    const { rows } = await sql<{ id: string }>`
+      select i.id from issue i
+      where i.project_id = ${projectId}::uuid and i.deleted_at is null and exists (
+        select from issue_event e
+        where e.issue_id = i.id and e.occurred_at > ${since}::timestamptz
+          and e.field_key is distinct from 'rank' and e.actor_id is distinct from ${access.caller.userId}::uuid
+          and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null)
+      limit 200`.execute(db);
+    if (rows.length === 0) return false;
+    const ids = rows.map((row) => row.id);
+    const inScope = async (wanted: IssueFilter): Promise<Set<string>> => {
+      const found = await Promise.all([
+        this.issues.search(access, { ...wanted, ids, open: true }, 'rank', undefined, 200, db),
+        this.issues.search(
+          access,
+          { ...wanted, ids, open: false, ...(window ? { resolvedSince: window } : {}) },
+          'rank',
+          undefined,
+          200,
+          db,
+        ),
+      ]);
+      return new Set(found.flatMap((list) => list.items.map((item) => item.id)));
+    };
+    const scope = {
+      projectKey: filter.projectKey,
+      ...(filter.sprint !== undefined ? { sprint: filter.sprint } : {}),
+    };
+    const [all, shown] = [await inScope(scope), await inScope(filter)];
+    return [...all].some((id) => !shown.has(id));
   }
 
   // Stamps the caller's visit with the time the board was read (decision 18): the answer's readAt, never later than the database's now() and never before the stored stamp. Anyone who reads the project; not history, not audited.

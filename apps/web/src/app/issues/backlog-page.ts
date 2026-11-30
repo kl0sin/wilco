@@ -38,7 +38,7 @@ import { addDays, daysBetween, daysLeft, formatDay } from '../ui/atoms/sprint-me
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
-import { PageHeader } from '../ui/molecules/page-header';
+import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
@@ -100,6 +100,8 @@ import {
   filterParams,
   filtersKey,
   folded,
+  goneSummary,
+  goneValues,
   hasFilters,
   nameIn,
   NO_FILTERS,
@@ -108,7 +110,12 @@ import {
   parseFilters,
   summary,
   type Filters,
+  viewQueryOf,
+  withoutGone,
 } from './filters';
+import { ViewCrumb, ViewLine, viewTitle, type OpenView } from './view-line';
+import { VIEW_WORDS } from './view-words';
+import { ViewsStore } from './views.store';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';
@@ -134,6 +141,8 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UNDO = $localize`Undo`;
 /** The address's key for the issue the preview shows (issue preview design, "The address"). */
 const PEEK = 'peek';
+/** The address's key for the saved view open (views design, "Opening a view"). */
+const VIEW = 'view';
 /** The leads (epics design): today's in a project with no epic-level type; One list's and the grouped view's where there is one; and the grouped view's when the project has no epic yet. */
 const LEAD = $localize`Your order: what is on top is worked on next.`;
 const LEAD_ONE = $localize`Your order: the first issue is worked on next; epics set the order of the groups.`;
@@ -184,6 +193,9 @@ const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-b
     Icon,
     Page,
     PageHeader,
+    TitleCrumb,
+    ViewLine,
+    ViewCrumb,
     PageState,
     Banner,
     NewIssueButton,
@@ -233,15 +245,58 @@ export class BacklogPage {
   protected readonly showing = computed(
     () =>
       this.store.state() === 'ready' &&
-      (hasFilters(this.filters()) || this.filtered() || this.store.updateFailed()),
+      (hasFilters(this.filters()) ||
+        this.filtered() ||
+        this.store.updateFailed() ||
+        this.params().get(VIEW) !== null),
   );
-  /** What the lists shown show, never how many (`summary`). */
+  private readonly savedViews = inject(ViewsStore);
+  protected readonly viewWords = VIEW_WORDS;
+  /** The saved view the address has open (views design, "Opening a view"): undefined while the project's list is on its way, 'removed' when it does not hold the id. */
+  protected readonly openView = computed((): OpenView => {
+    const id = this.params().get(VIEW);
+    if (id === null) return null;
+    const list = this.savedViews.views(this.key());
+    // A list that could not be read: the page as with no view, never "removed".
+    if (list === null) return this.savedViews.failed(this.key()) ? null : undefined;
+    return list.find((view) => view.id === id && view.page === 'backlog') ?? 'removed';
+  });
+  protected readonly viewOpen = computed(() => {
+    const view = this.openView();
+    return view && view !== 'removed' ? view : null;
+  });
+  /** The view's name, the heading while it is open; none while the list is on its way, so a pasted view link never shows "Backlog" and then jumps. */
+  protected readonly title = computed(() => {
+    const view = this.openView();
+    return view === undefined ? '' : view && view !== 'removed' ? view.name : $localize`Backlog`;
+  });
+  /** The filters as a view keeps them, and those values that name something gone. */
+  protected readonly viewQuery = computed(() => viewQueryOf(this.filters()));
+  protected readonly gone = computed(() => {
+    const project = this.store.project();
+    if (!project) return [];
+    return goneValues(this.filters(), {
+      statuses: project.statuses.map((status) => status.name),
+      types: project.types.map((type) => type.name),
+      labels: this.store.labels(),
+      epics: this.store.epicsComplete()
+        ? (this.store.epicChoices()?.map((epic) => epic.key) ?? null)
+        : null,
+      people: this.store.people()?.map((person) => person.id) ?? null,
+    });
+  });
+  protected readonly keptQuery = computed(() =>
+    viewQueryOf(withoutGone(this.filters(), this.gone())),
+  );
+  /** What the lists shown show, never how many (`summary`). With a view open that names something gone, the line says so whole. */
   protected readonly summaryText = computed(() =>
-    summary(
-      this.store.shown(),
-      (id) => nameIn(this.store.people(), id),
-      (key) => this.epicNamed(key)?.title ?? null,
-    ),
+    this.viewOpen() && this.gone().length > 0
+      ? goneSummary(this.store.shown(), this.gone())
+      : summary(
+          this.store.shown(),
+          (id) => nameIn(this.store.people(), id),
+          (key) => this.epicNamed(key)?.title ?? null,
+        ),
   );
   /** One epic alone: the Showing line draws its tag with Show all and Open the epic. */
   protected readonly epicShown = computed(() => {
@@ -445,6 +500,16 @@ export class BacklogPage {
   private closing: Promise<void> | null = null;
 
   constructor() {
+    viewTitle(() => {
+      const view = this.viewOpen();
+      return view ? $localize`${view.name}:name: · ${this.key()}:key: backlog – wilco` : null;
+    });
+    // With a view in the address the page asks for the project's views itself: it does not wait on the sidebar.
+    effect(() => {
+      const key = this.key();
+      const asked = this.params().get(VIEW) !== null;
+      untracked(() => (asked ? void this.savedViews.ensure(key) : undefined));
+    });
     // The command menu offers what the page shows: New issue and the Plan button exactly while they show, and End the sprint while a sprint runs.
     inject(CommandRegistry).provide(
       computed(() => ({
@@ -1294,7 +1359,7 @@ export class BacklogPage {
 
   /** Clear filters, and Show all with one epic: one history entry, the lists read without the filter, focus in the filter field, which outlives the change (the board's `clear`). */
   protected async clear(): Promise<void> {
-    await this.navigate(NO_FILTERS, true);
+    await this.navigate(NO_FILTERS, true, null);
     afterNextRender(
       () => {
         if (this.left) return;
@@ -1334,11 +1399,19 @@ export class BacklogPage {
     else if (what === 'epics') void this.store.loadEpics();
   }
 
-  private navigate(filters: Filters, push: boolean): Promise<boolean> {
+  private navigate(
+    filters: Filters,
+    push: boolean,
+    view: string | null = this.params().get(VIEW),
+  ): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      // The backlog's address holds its filter alone: written whole, in the canonical key order, without status and sprint; the preview's `peek` carried along (design call 24).
-      queryParams: { ...filterParams(filters), [PEEK]: this.peek() ?? undefined },
+      // The backlog's address holds its filter alone: written whole, in the canonical key order, without status and sprint; the preview's `peek` and the open `view` carried along (design call 24; views design, "Opening a view"); Clear filters leaves the view.
+      queryParams: {
+        ...filterParams(filters),
+        [PEEK]: this.peek() ?? undefined,
+        [VIEW]: view ?? undefined,
+      },
       replaceUrl: !push,
     });
   }

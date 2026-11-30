@@ -981,6 +981,7 @@ describe('boardOutput', () => {
     today: '2026-11-21',
     lastVisit: null,
     readAt: '2026-11-21T09:00:00.000Z',
+    changedOutside: false,
     cards: [card('FLT-1', todo)],
     nextCursor: null,
     done: [],
@@ -1045,6 +1046,7 @@ describe('boardOutput', () => {
         today: '2026-11-21',
         lastVisit: '2026-11-20T09:00:00.000Z',
         readAt: '2026-11-21T09:00:00.000Z',
+        changedOutside: false,
         cards: [
           card('FLT-2', review, {
             assignee: { id: id(5), name: 'Anna K.', image: null },

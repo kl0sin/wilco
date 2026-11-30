@@ -116,6 +116,12 @@
             link.label
           }}</span></a
         >
+        @if (link.path === '/ideas') {
+          <!-- The organisation's Ideas' saved views, one icon step in under its row (views design, delivery B): deferred, so they stay out of the initial bundle. -->
+          @defer (on immediate) {
+            <app-org-views />
+          }
+        }
       }
     </nav>
     <span class="grow"></span>

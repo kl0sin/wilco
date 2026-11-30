@@ -2691,3 +2691,62 @@ describe('BoardPage, the issue preview’s modal', () => {
     ]).toEqual([true, true, true, 1, true, false]);
   });
 });
+
+describe('BoardPage, a saved view open', () => {
+  const maja = { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null };
+  const BUGS = {
+    id: '019aa0c0-0000-7000-8000-000000000201',
+    page: 'board',
+    name: 'Customer bugs',
+    query: 'type=Bug',
+    position: 0,
+    version: 1,
+    createdBy: maja,
+    updatedBy: maja,
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  };
+  const VIEWED = `${BOARD_GET}?type=Bug&${SINCE}`;
+  const at = (board: Board = BOARD, url = `/?type=Bug&view=${BUGS.id}`) =>
+    render(
+      {
+        'GET /projects/FLT/views': ok([BUGS]),
+        [`${BOARD_GET}?type=Bug`]: ok(board),
+        [VIEWED]: ok(board),
+      },
+      { url },
+    );
+  afterEach(() => vi.restoreAllMocks());
+
+  it('names the view as the heading after "Board ›" in the title row', async () => {
+    const { el } = await at();
+    expect(words(el.querySelector('h1'))).toBe('Customer bugs');
+    expect(words(el.querySelector('[appTitleCrumb]'))).toBe('Board›');
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe('/projects/FLT/board');
+  });
+
+  it('keeps the project’s lanes, and an empty lane says so in words while the view is as saved', async () => {
+    const { el } = await at();
+    const nones = [...el.querySelectorAll('app-board-column .none')].map(words);
+    expect(nones.length).toBeGreaterThan(0);
+    expect(nones.every((said) => /^Nothing in .+ in this view\.$/.test(said ?? ''))).toBe(true);
+    expect(nones.join()).not.toContain('No cards.');
+  });
+
+  it('adds the whole board to the since-line when changes lie outside the view', async () => {
+    const { el } = await at({ ...BOARD, changedOutside: true });
+    expect(words(el.querySelector('app-board-since .outside'))).toBe(
+      'Some changes are outside this view: the whole board.',
+    );
+    expect(el.querySelector('app-board-since .outside a')?.getAttribute('href')).toBe(
+      '/projects/FLT/board',
+    );
+  });
+
+  it('changes nothing on a board without a view: "No cards." and the since-line as they were', async () => {
+    const { el } = await render({ 'GET /projects/FLT/views': ok([BUGS]) });
+    expect(words(el.querySelector('h1'))).toBe('Board');
+    expect(el.querySelector('app-board-since .outside')).toBeNull();
+    const nones = [...el.querySelectorAll('app-board-column .none')].map(words);
+    expect(nones.every((said) => said === 'No cards.')).toBe(true);
+  });
+});

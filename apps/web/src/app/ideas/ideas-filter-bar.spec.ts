@@ -209,3 +209,47 @@ describe('IdeasFilterBar', () => {
     expect(host.changes).toEqual([{ filters: { text: 'sig' }, push: true }]);
   });
 });
+
+describe('IdeasFilterBar, with a saved view open', () => {
+  @Component({
+    imports: [IdeasFilterBar],
+    template: `<app-ideas-filter-bar [filters]="filters" [board]="board" [keep]="keep" />`,
+  })
+  class Kept {
+    filters: IdeaFilters = {};
+    board = ideasBoard();
+    keep = false;
+  }
+  const retired = ideasBoard({
+    fields: Object.values(F).map((field) =>
+      field.id === F.area.id
+        ? {
+            ...field,
+            options: field.options.map((option) =>
+              option.label === 'Billing' ? { ...option, retired: true } : option,
+            ),
+          }
+        : field,
+    ),
+  });
+  async function pill(keep: boolean, values: string[]) {
+    const fixture = TestBed.createComponent(Kept);
+    fixture.componentInstance.filters = { fields: { [F.area.id]: values } };
+    fixture.componentInstance.board = retired;
+    fixture.componentInstance.keep = keep;
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    return words(el.querySelector(`app-filter-pill[data-filter="f-${F.area.id}"]`)!);
+  }
+
+  it('marks a retired option "(not found)" only with a view open', async () => {
+    expect(await pill(false, [optionId(F.area, 'Billing')])).toBe('Area: Billing');
+    expect(await pill(true, [optionId(F.area, 'Billing')])).toBe('Area: Billing (not found)');
+  });
+
+  it('names an option it cannot find "(not found)" with a view open', async () => {
+    expect(await pill(true, ['019aa0c0-0000-7000-8000-000000000999'])).toBe(
+      'Area: Unknown option (not found)',
+    );
+  });
+});

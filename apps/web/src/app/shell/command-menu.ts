@@ -22,6 +22,7 @@ import { trackPending } from '../api/pending';
 import type { CommandOption, CommandStep, CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
 import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/recent-issues';
+import { ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
@@ -183,6 +184,7 @@ export class CommandMenu {
   private readonly router = inject(Router);
   private readonly registry = inject(CommandRegistry);
   private readonly projects = inject(ProjectsStore);
+  private readonly views = inject(ViewsStore);
   private readonly session = inject(SessionStore);
   private readonly theme = inject(ThemeService);
   private readonly click = inject(ClickChoice);
@@ -265,6 +267,12 @@ export class CommandMenu {
     const key = projectKeyOf(this.url());
     return projectShown(key, this.projects.projects(), this.projects.failed()) ? key : null;
   });
+  /** The organisation's Ideas and its saved views, read once the menu opens. */
+  private readonly ideas = computed(() => {
+    const key = this.session.ideasBoard()?.key;
+    if (key) untracked(() => void this.views.ensure(key));
+    return key ? { key, views: this.views.views(key) } : null;
+  });
   private readonly projectName = computed(() => {
     const key = this.projectKey();
     return this.projects.projects()?.find((project) => project.key === key)?.name ?? key;
@@ -286,6 +294,8 @@ export class CommandMenu {
       theme: { resolved: this.theme.resolved(), choice: this.theme.choice() },
       click: this.click.value(),
       recentIssues: readRecentIssues(this.session.person()?.id),
+      views: this.projectKey() === null ? null : this.views.views(this.projectKey() ?? ''),
+      ideas: this.ideas(),
     }),
   );
   /** The client rows with the issues the lookup and the title search found, one row per key. */

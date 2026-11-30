@@ -254,6 +254,21 @@ export interface Project {
   visibility: Generated<string>;
 }
 
+export interface ProjectView {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  name: string;
+  page: string;
+  position: number;
+  project_id: string;
+  query: string;
+  removed_at: Timestamp | null;
+  updated_at: Generated<Timestamp>;
+  updated_by: string;
+  version: Generated<number>;
+}
+
 export interface RoleBinding {
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -350,6 +365,7 @@ export interface DB {
   issue_type: IssueType;
   organisation: Organisation;
   project: Project;
+  project_view: ProjectView;
   role_binding: RoleBinding;
   session: Session;
   sprint: Sprint;

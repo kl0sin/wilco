@@ -205,3 +205,18 @@ describe('the board view write path', () => {
     expect(writing.filter((file) => !file.startsWith('ideas/'))).toEqual([]);
   });
 });
+
+// The same for project_view (views design): every write of a saved view, the renames' rewrite included, is in src/views/views.service.ts.
+const SAVED_VIEW_WRITES = writesTo('project_view');
+
+describe('the saved view write path', () => {
+  it('writes project_view only in the views service', () => {
+    const writing = files.filter(
+      (file) =>
+        !file.startsWith('db/migrations/') &&
+        file !== 'db/db.types.ts' &&
+        SAVED_VIEW_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
+    );
+    expect(writing).toEqual(['views/views.service.ts']);
+  });
+});

@@ -235,4 +235,16 @@ describe('a hidden project on the board', () => {
       await db.destroy();
     }
   });
+
+  it("never counts a hidden project's change as one outside a view", async () => {
+    // Piotr has visited FLT; Anna then changes an issue of SEC, which he cannot read.
+    await client(f.app, f.piotr)
+      .post('/projects/FLT/board/visit', { readAt: (await board(f, '', f.piotr)).readAt })
+      .expect(204);
+    await client(f.app, f.anna).patch('/issues/SEC-1', {
+      version: 1,
+      title: 'Key rotation, monthly',
+    });
+    expect((await board(f, '?scope=open&label=nothing-here', f.piotr)).changedOutside).toBe(false);
+  });
 });

@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { declared } from '../atoms/testing';
-import { PageHeader } from './page-header';
+import { PageHeader, TitleCrumb } from './page-header';
 
 @Component({
   imports: [PageHeader],
@@ -44,6 +44,20 @@ class WithoutHeading {}
 })
 class WithBoth {}
 
+@Component({
+  imports: [PageHeader, TitleCrumb],
+  template: `
+    <app-page-header>
+      <span appTitleCrumb
+        ><a href="/projects/DSP/board" i18n>Board</a><span aria-hidden="true" i18n>›</span></span
+      >
+      <h1 heading i18n>Customer bugs</h1>
+      <div filters i18n>Filters</div>
+    </app-page-header>
+  `,
+})
+class WithTitleCrumb {}
+
 async function render<T>(type: new () => T) {
   const fixture = TestBed.createComponent(type);
   await fixture.whenStable();
@@ -54,6 +68,19 @@ const texts = (el: HTMLElement, selector: string) =>
   [...el.querySelectorAll(selector)].map((node) => node.textContent?.trim());
 
 describe('PageHeader', () => {
+  it('puts a title crumb in the title row before the h1, never on the crumb line above, so the filter row keeps its place', async () => {
+    const { el } = await render(WithTitleCrumb);
+    const crumb = el.querySelector('[appTitleCrumb]');
+    expect(crumb?.parentElement?.classList.contains('title-crumb')).toBe(true);
+    expect(crumb?.closest('.row .text')).not.toBeNull();
+    expect(crumb?.nextElementSibling ?? el.querySelector('.text h1')).toBeTruthy();
+    expect(el.querySelector('.crumb')?.children.length).toBe(0);
+    // The title row holds the crumb and the title; the filters follow it as with no crumb.
+    expect(el.querySelector('.row')?.nextElementSibling?.classList.contains('filters')).toBe(true);
+    const order = [...(el.querySelector('.text')?.children ?? [])].map((child) => child.tagName);
+    expect(order.slice(0, 2)).toEqual(['SPAN', 'H1']);
+  });
+
   it('is the page’s one h1, with its lead, the crumb above and the actions after the heading', async () => {
     const { el } = await render(WithInputs);
     expect(texts(el, 'h1')).toEqual(['Projects']);

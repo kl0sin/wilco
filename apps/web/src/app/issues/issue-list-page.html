@@ -25,7 +25,15 @@
       </app-banner>
     }
     <!-- One header while loading, failed and ready, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, the private line as its context, New issue at the end, the filters on the header's filter line. -->
-    <app-page-header heading="Issues" i18n-heading>
+    <app-page-header>
+      @if (viewOpen()) {
+        <app-view-crumb
+          appTitleCrumb
+          [label]="viewWords.page('issues')"
+          [link]="['/projects', key()]"
+        />
+      }
+      <h1 heading class="wl-page-title">{{ title() }}</h1>
       @if (project?.visibility === 'private') {
         <p lead class="private" i18n>
           <app-icon name="lock" /><b>Private.</b> Visible to its members and to organisation Owners
@@ -93,6 +101,20 @@
               <app-epic-shown [epic]="epic" />
             }
             <span class="summary-actions">
+              <!-- The Ideas board's plain list keeps no views: its views are the Ideas list's. -->
+              @if (project && project.kind !== 'ideas') {
+                <app-view-line
+                  [page]="'issues'"
+                  [projectKey]="project.key"
+                  [projectName]="project.name"
+                  [mayPlan]="mayAdd()"
+                  [view]="openView()"
+                  [filtered]="savedFiltered()"
+                  [gone]="gone().length > 0"
+                  [query]="viewQuery()"
+                  [kept]="keptQuery()"
+                />
+              }
               @if (updateFailed()) {
                 <button type="button" appLink (click)="againFilters()" i18n>Try again</button>
               }

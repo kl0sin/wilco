@@ -15,6 +15,7 @@ import { type Kysely, sql, type SqlBool } from 'kysely';
 import type { Access } from '../access/access.js';
 import { type AuditChange, AuditLogService } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
+import { renameInViews } from '../views/views.service.js';
 import type { DB } from '../db/db.types.js';
 import { validationFailed } from '../http/api-error.js';
 import { typeBecameEpic } from '../issues/epics.js';
@@ -97,6 +98,8 @@ export class ProjectWorkflowService {
           })
           .where('id', '=', typeId)
           .execute();
+        if (body.name !== undefined && fields.includes('name'))
+          await renameInViews(trx, project.id, 'type', type.name, body.name);
         await record({ action: 'issue_type_changed', details: { typeId, fields } });
         return true;
       },
@@ -281,6 +284,8 @@ export class ProjectWorkflowService {
             .where('project_id', '=', project.id)
             .where('to_status_id', '=', statusId)
             .execute();
+        if (fields.includes('name'))
+          await renameInViews(trx, project.id, 'status', stored.name, name);
         await record({ action: 'status_changed', details: { statusId, fields } });
         return true;
       },

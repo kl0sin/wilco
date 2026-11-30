@@ -19,6 +19,33 @@ const say = (rest: Partial<ConfigChange>) => changeSentence(change(rest), 'Fleet
 
 describe('changeSentence', () => {
   it.each<[string, Partial<ConfigChange>, string]>([
+    [
+      'view_created',
+      { action: 'view_created', subject: 'Customer bugs' },
+      'saved the view Customer bugs',
+    ],
+    [
+      'view_changed, the name',
+      { action: 'view_changed', subject: 'Customer bugs', fields: ['name'] },
+      'renamed the view Customer bugs',
+    ],
+    [
+      'view_changed, the query',
+      { action: 'view_changed', subject: 'Customer bugs', fields: ['query'] },
+      'changed the view Customer bugs',
+    ],
+    ['views_reordered', { action: 'views_reordered' }, 'reordered the views'],
+    [
+      'view_removed',
+      { action: 'view_removed', subject: 'Customer bugs' },
+      'removed the view Customer bugs',
+    ],
+    [
+      'view_restored',
+      { action: 'view_restored', subject: 'Customer bugs' },
+      'put back the view Customer bugs',
+    ],
+    ['view_removed, unreadable', { action: 'view_removed', subject: null }, 'removed a view'],
     ['project_created', { action: 'project_created' }, 'created Fleet'],
     [
       'project_updated',

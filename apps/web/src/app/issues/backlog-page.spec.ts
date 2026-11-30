@@ -3109,3 +3109,77 @@ describe('BacklogPage, on the Ideas board', () => {
     expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
   });
 });
+
+describe('BacklogPage, a saved view open', () => {
+  const maja = { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null };
+  const BUGS = {
+    id: '019aa0c0-0000-7000-8000-000000000203',
+    page: 'backlog',
+    name: 'Bugs not planned',
+    query: 'assignee=me',
+    position: 0,
+    version: 1,
+    createdBy: maja,
+    updatedBy: maja,
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  };
+  const MINE: Record<string, Reply | readonly Reply[]> = {
+    'GET /projects/FLT/views': ok([BUGS]),
+    'GET /projects/FLT/issues?sprint=backlog&assignee=me': page([backlogItem('FLT-529')]),
+    'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+    'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': page([]),
+  };
+  const words = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('names the view as the heading after its page, in the title row, and puts its part under the Showing line', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    const { el } = await render(MINE, { url: `/?assignee=me&view=${BUGS.id}` });
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Bugs not planned');
+    expect(words(el.querySelector('app-page-header .row'))).toMatch(/^Backlog›Bugs not planned/);
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe(
+      '/projects/FLT/backlog',
+    );
+    expect(el.querySelector('app-backlog-filters app-view-line')).not.toBeNull();
+    // The grouping and the folds stay the person's, in the browser.
+    expect(localStorage.getItem('wilco:backlog:view')).toBe('one');
+  });
+
+  it('carries the view through a filter change, says it changed, and Clear filters leaves it', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    const { el, fixture, router } = await render(
+      {
+        ...MINE,
+        'GET /projects/FLT/issues?sprint=backlog&type=Bug&assignee=me': page([]),
+        'GET /projects/FLT/issues?sprint=15&type=Bug&assignee=me&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=14&type=Bug&assignee=me&limit=100': page([]),
+      },
+      { url: `/?assignee=me&view=${BUGS.id}` },
+    );
+    const page$ = fixture.componentInstance as unknown as {
+      change(change: { filters: unknown; push: boolean }): void;
+      clear(): Promise<void>;
+    };
+    page$.change({ filters: { ...NO_FILTERS, type: ['Bug'], assignee: ['me'] }, push: true });
+    await fixture.whenStable();
+    expect(router.url).toBe(`/?type=Bug&assignee=me&view=${BUGS.id}`);
+    expect(words(el.querySelector('app-view-line'))).toBe(
+      'Bugs not planned changed, for you until it is saved. Save for everyone Save as a new view Reset',
+    );
+    await page$.clear();
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
+  });
+
+  it('offers Save as a view on a filtered backlog with no view, and changes nothing else', async () => {
+    localStorage.setItem('wilco:backlog:view', 'one');
+    const { el } = await render(MINE, { url: '/?assignee=me' });
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Backlog');
+    expect(el.querySelector('[appTitleCrumb]')).toBeNull();
+    expect(words(el.querySelector('app-view-line'))).toBe('Save as a viewV');
+  });
+});

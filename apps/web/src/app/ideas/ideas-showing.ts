@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 import { LinkDirective } from '../ui/atoms/link';
 import { ResultSummary } from '../ui/atoms/result-summary';
 
-/** The Ideas list's Showing line (ideas design, "The Showing line"): the backlog's and the board's line, `app-result-summary` with the board's `.summary` rules (`issues/board-page.css`), as tall as Clear filters from the start so it never grows under the page; the sentence in words, never a number; Clear filters while filters are on; and, for a reader not on the board, the prototype's line beside it. Presentational: the page and the styleguide draw the same markup; it emits `clear`. */
+/** The Ideas list's Showing line (ideas design, "The Showing line"): the backlog's and the board's line, `app-result-summary` with the board's `.summary` rules (`issues/board-page.css`), as tall as Clear filters from the start so it never grows under the page; the sentence in words, never a number; Clear filters while filters are on; and, for a reader not on the board, the prototype's line beside it. Presentational: the page and the styleguide draw the same markup; it emits `clear`, and the page projects the saved view's part before the person's own display. */
 @Component({
   selector: 'app-ideas-showing',
   imports: [LinkDirective, ResultSummary],
@@ -17,19 +17,23 @@ import { ResultSummary } from '../ui/atoms/result-summary';
           >You can read everything here; anyone on the board can add you to change it.</span
         >
       }
-      @if (mine()) {
-        <span class="view">
-          <span class="yours" i18n>Your view.</span>&ngsp;
-          <button type="button" class="quiet" (click)="resetView.emit()" i18n>
-            Reset to the board’s
-          </button>
-          @if (onBoard()) {
-            <button type="button" class="quiet" (click)="makeDefault.emit()" i18n>
-              Make this the board’s default
+      <!-- At the line's end: the saved view's part (views design, projected by the page), then the person's own display. -->
+      <span class="end">
+        <ng-content />
+        @if (mine()) {
+          <span class="view">
+            <span class="yours" i18n>Your view.</span>&ngsp;
+            <button type="button" class="quiet" (click)="resetView.emit()" i18n>
+              Reset to the board’s
             </button>
-          }
-        </span>
-      }
+            @if (onBoard()) {
+              <button type="button" class="quiet" (click)="makeDefault.emit()" i18n>
+                Make this the board’s default
+              </button>
+            }
+          </span>
+        }
+      </span>
     </p>
   `,
   styles: `
@@ -49,12 +53,19 @@ import { ResultSummary } from '../ui/atoms/result-summary';
       color: var(--text3);
     }
     /* The view's line (the prototype's .vline): at the line's end, quiet words that underline on hover and focus. */
+    .end,
     .view {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-4) var(--space-14);
+    }
+    .end {
+      gap: var(--space-4) var(--space-24);
       margin-inline-start: auto;
+    }
+    .end:empty {
+      display: none;
     }
     .yours {
       color: var(--text3);

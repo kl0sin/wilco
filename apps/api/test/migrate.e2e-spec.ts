@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with a project’s own Ideas (0021)', () => {
-    expect(migrationNames().at(-1)).toBe('0021_ideas_per_project');
+  it('ends with saved views (0022)', () => {
+    expect(migrationNames().at(-1)).toBe('0022_project_views');
   });
 
   it('applies nothing the second time', async () => {

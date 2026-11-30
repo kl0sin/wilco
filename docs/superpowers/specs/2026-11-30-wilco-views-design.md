@@ -31,9 +31,9 @@ Web paths are under `apps/web/src/app/`.
 
 ## The design
 
-### The table: `0020_project_views`
+### The table: `0022_project_views`
 
-`apps/api/src/db/migrations/0020_project_views.ts`, registered in `index.ts`. The controller renumbers it when it stacks merges (For you, Ideas per project): only the file name and the registration change.
+`apps/api/src/db/migrations/0022_project_views.ts`, registered in `index.ts`. The controller renumbers it when it stacks merges (For you, Ideas per project): only the file name and the registration change.
 
 ```sql
 create table project_view (
@@ -159,7 +159,7 @@ Two deliveries, built one after the other in this worktree, each merged green be
 
 ### Delivery A: views on the Board and the Issues list
 
-1. **The table.** Spec first: `apps/api/test/views-schema.e2e-spec.ts` (new: columns, checks, partial unique name, index) and the `project_view` grants in `apps/api/test/grants.e2e-spec.ts` (no delete; update only the listed columns). Then `0020_project_views.ts`, `migrations/index.ts`, and the regenerated `db.types.ts`.
+1. **The table.** Spec first: `apps/api/test/views-schema.e2e-spec.ts` (new: columns, checks, partial unique name, index) and the `project_view` grants in `apps/api/test/grants.e2e-spec.ts` (no delete; update only the listed columns). Then `0022_project_views.ts`, `migrations/index.ts`, and the regenerated `db.types.ts`.
 2. **The contract and the query rule.** Spec first: `packages/contracts/src/views.spec.ts` (each page's keys, refusals of an unknown key, a malformed value and an over-cap key, a well-formed unknown value kept, canonical order, `text`/`peek`/`changed`/`view` refused). Then `packages/contracts/src/views.ts` and its export in `index.ts`.
 3. **The routes.** Spec first: `apps/api/test/views.e2e-spec.ts` (new: each route; Member and Admin write; Viewer and read token 403 recorded; archived 409; name taken; stale version; restore onto a taken name; order must name every view once; 50 kept) and the six routes in `access-leaks.e2e-spec.ts` (a private project's views are 404 and name nothing). Then `apps/api/src/views/views.module.ts`, `views.controller.ts`, `views.service.ts`, `app.module.ts`, and the five actions in `audit-log.service.ts` (`AuditDetails`, `AUDIT_DETAIL_KEYS`). Settings › Changes reads them through the change list: its action list in `packages/contracts/src/settings.ts` (near line 189) and the subject names in `apps/api/src/projects/project-settings.service.ts`, with a case in `apps/api/test/settings.e2e-spec.ts` or the existing changes spec.
 4. **Renames rewrite saved queries.** Spec first: cases in `views.e2e-spec.ts` (renaming a status or a type rewrites `query` in the same transaction; a retire leaves it). Then the status and type renames in `apps/api/src/projects/project-workflow.service.ts`.

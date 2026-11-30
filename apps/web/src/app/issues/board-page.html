@@ -59,7 +59,14 @@
         }
         <!-- The board's header (d-beacon-signal): one line with the title, the sprint (its name, meter, working days left and goal) or the scope's words, and the scope switch; the filters, the changed filter and the since-line on the header's filter line, which wraps once at most at 1024 with the sidebar open. New issue at the end for people who may create issues. -->
         <app-page-header>
-          <h1 heading class="wl-page-title" i18n>Board</h1>
+          @if (viewOpen()) {
+            <app-view-crumb
+              appTitleCrumb
+              [label]="viewWords.page('board')"
+              [link]="['/projects', key(), 'board']"
+            />
+          }
+          <h1 heading class="wl-page-title">{{ title() }}</h1>
           <div lead class="lead">
             @if (sprint(); as sprint) {
               <b class="sprint" [attr.title]="sprint.name">{{ sprint.name }}</b>
@@ -145,7 +152,11 @@
                   }
                   @if (store.since(); as since) {
                     <!-- Since your last visit (plan decisions 17, 19), at the filter line's end beside the changed filter: not on a first visit, which stays unmarked. -->
-                    <app-board-since [since]="since" (next)="nextChanged(true)" />
+                    <app-board-since
+                      [since]="since"
+                      [outside]="outside()"
+                      (next)="nextChanged(true)"
+                    />
                   }
                 </app-filter-bar>
               }
@@ -180,6 +191,19 @@
               <a appLink [routerLink]="['/issues', epic.key]" i18n>Open the epic</a>
             } @else if (shownFiltered() && !empty()) {
               <button type="button" appLink (click)="clear()" i18n>Clear filters</button>
+            }
+            @if (project) {
+              <app-view-line
+                [page]="'board'"
+                [projectKey]="project.key"
+                [projectName]="project.name"
+                [mayPlan]="canMove()"
+                [view]="openView()"
+                [filtered]="viewQuery() !== ''"
+                [gone]="goneValues().length > 0"
+                [query]="viewQuery()"
+                [kept]="keptQuery()"
+              />
             }
           </p>
         }
@@ -315,6 +339,7 @@
                   [pendingKey]="waiting()?.card?.key ?? null"
                   [held]="held()"
                   [sheet]="sheet()"
+                  [inView]="viewAsSaved()"
                   (picked)="picked($event)"
                 />
               }
@@ -341,6 +366,7 @@
                   [pendingKey]="waiting()?.card?.key ?? null"
                   [held]="held()"
                   [sheet]="sheet()"
+                  [inView]="viewAsSaved()"
                   (picked)="picked($event)"
                 />
               }

@@ -26,6 +26,8 @@ const theStatus = (change: ConfigChange) =>
   change.subject === null
     ? $localize`a status that no longer exists`
     : $localize`the status ${change.subject}:name:`;
+const theView = (change: ConfigChange) =>
+  change.subject === null ? $localize`a view` : $localize`the view ${change.subject}:name:`;
 const theField = (change: ConfigChange) =>
   change.subject === null
     ? $localize`a field that no longer exists`
@@ -77,6 +79,19 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
         : $localize`hid ${theField(change)}:field:`;
     case 'board_view_default_changed':
       return $localize`made their view the board’s default: ${viewWords(change, locale)}:view:`;
+    // Saved views (views design, "Routes and contracts"): the view's name as read, never a count.
+    case 'view_created':
+      return $localize`saved ${theView(change)}:view:`;
+    case 'view_changed':
+      return change.fields.includes('name') && !change.fields.includes('query')
+        ? $localize`renamed ${theView(change)}:view:`
+        : $localize`changed ${theView(change)}:view:`;
+    case 'views_reordered':
+      return $localize`reordered the views`;
+    case 'view_removed':
+      return $localize`removed ${theView(change)}:view:`;
+    case 'view_restored':
+      return $localize`put back ${theView(change)}:view:`;
   }
 }
 

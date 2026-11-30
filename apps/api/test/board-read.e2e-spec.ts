@@ -202,6 +202,24 @@ describe('reading the board', () => {
     ]);
   });
 
+  it('says whether a change by someone else lies outside the filters, as a yes or no', async () => {
+    // Piotr changed FLT-2 since Anna's visit.
+    expect((await board(f)).changedOutside).toBe(false);
+    expect((await board(f, '?text=Crew')).changedOutside).toBe(false);
+    expect((await board(f, '?label=nothing-here')).changedOutside).toBe(true);
+    expect((await board(f, '?text=Photo')).changedOutside).toBe(true);
+    // Her own change outside the filters is not one.
+    const four = issueSchema.parse(
+      (await client(f.app, f.anna).get('/issues/FLT-4').expect(200)).body,
+    );
+    await client(f.app, f.anna)
+      .patch('/issues/FLT-4', { version: four.version, title: 'Photo upload from the stop sheet' })
+      .expect(200);
+    expect((await board(f, '?text=Crew')).changedOutside).toBe(false);
+    // To Piotr, Anna's change is someone else's.
+    expect((await board(f, '?label=nothing-here', f.piotr)).changedOutside).toBe(true);
+  });
+
   it('answers a hidden or missing project the same, and writes nothing', async () => {
     await client(f.app, f.anna)
       .post('/projects', {

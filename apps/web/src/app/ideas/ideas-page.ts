@@ -31,14 +31,26 @@ import { Retry, focusHeading } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
 import { Page } from '../ui/layout/page';
 import { EmptyState } from '../ui/molecules/empty-state';
-import { PageHeader } from '../ui/molecules/page-header';
+import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
+import { ViewCrumb, ViewLine, viewTitle, type OpenView } from '../issues/view-line';
+import { VIEW_WORDS } from '../issues/view-words';
+import { ViewsStore } from '../issues/views.store';
 import { PageState } from '../ui/molecules/page-state';
 import { Segmented } from '../ui/molecules/segmented';
 import { Briefing } from './briefing';
 import { sectionNameOf } from './briefing-sections';
 import { IdeaActs } from './idea-acts';
 import { IdeaAdder, type JustPut, type NewIdea } from './idea-adder';
-import { filterParams, hasFilters, readFilters, showingSentence } from './idea-filters';
+import {
+  filterParams,
+  hasFilters,
+  ideaGone,
+  ideaGoneSentence,
+  ideaViewQuery,
+  readFilters,
+  showingSentence,
+  withoutIdeaGone,
+} from './idea-filters';
 import { IdeaGroups } from './idea-groups';
 import { IdeaOpen, type IdeaFrom } from './idea-open';
 import { IdeasFilterBar, type IdeaFilterChange } from './ideas-filter-bar';
@@ -123,6 +135,9 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
     IdeasShowing,
     Page,
     PageHeader,
+    TitleCrumb,
+    ViewLine,
+    ViewCrumb,
     PageState,
     EmptyState,
     IdeaAdder,
@@ -139,11 +154,13 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
     @let form = shown();
     <app-page>
       <app-page-header
-        heading="Ideas"
-        i18n-heading
         lead="What the business asked for, and how far each thing has come."
         i18n-lead
       >
+        @if (viewOpen()) {
+          <app-view-crumb appTitleCrumb [label]="viewWords.page('ideas')" [link]="['/ideas']" />
+        }
+        <h1 heading class="wl-page-title">{{ heading() }}</h1>
         @if (form === 'list') {
           <app-segmented
             actions
@@ -184,6 +201,7 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
             ngProjectAs="[filters]"
             [filters]="filters()"
             [board]="board"
+            [keep]="keep()"
             [people]="acts.people()"
             (changed)="change($event)"
             (wanted)="acts.wantPeople()"
@@ -244,7 +262,21 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
           (clear)="clear()"
           (resetView)="views.reset()"
           (makeDefault)="views.makeDefault()"
-        />
+        >
+          @if (viewKey(); as viewKey) {
+            <app-view-line
+              [page]="'ideas'"
+              [projectKey]="viewKey"
+              [projectName]="viewWords.theBoard"
+              [mayPlan]="mayAdd()"
+              [view]="openView()"
+              [filtered]="viewQuery() !== ''"
+              [gone]="gone().length > 0"
+              [query]="viewQuery()"
+              [kept]="keptQuery()"
+            />
+          }
+        </app-ideas-showing>
         <div
           role="tabpanel"
           [id]="tabs()?.tabPanelId('list')"
@@ -490,10 +522,43 @@ export class IdeasPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  /** A saved view is asked for in the address: what it keeps is kept, found or not (views design, "A view on Ideas keeps what it cannot find"). */
+  protected readonly keep = computed(() => this.params().get('view') !== null);
   /** The address's filters, read against the board once it is there (ideas design, "Filters"). */
   protected readonly filters = computed<IdeaFilters>(
-    () => readFilters(this.params(), this.store.board()),
+    () => readFilters(this.params(), this.store.board(), this.keep()),
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  private readonly savedViews = inject(ViewsStore);
+  protected readonly viewWords = VIEW_WORDS;
+  /** The board's key, whose views these are: the answer's, else the session's. */
+  protected readonly viewKey = computed(
+    () => this.store.board()?.project.key ?? this.session.ideasBoard()?.key ?? null,
+  );
+  /** The saved view the address has open: undefined while the board's views are on their way, 'removed' when they do not hold the id. */
+  protected readonly openView = computed((): OpenView => {
+    const id = this.params().get('view');
+    if (id === null) return null;
+    const key = this.viewKey();
+    const list = key === null ? [] : this.savedViews.views(key);
+    // A list that could not be read: the page as with no view, never "removed".
+    if (list === null) return key !== null && this.savedViews.failed(key) ? null : undefined;
+    return list.find((view) => view.id === id && view.page === 'ideas') ?? 'removed';
+  });
+  protected readonly viewOpen = computed(() => {
+    const view = this.openView();
+    return view && view !== 'removed' ? view : null;
+  });
+  /** The view's name, the heading while it is open; none while the list is on its way, so a pasted view link never shows "Ideas" and then jumps. */
+  protected readonly heading = computed(() => {
+    const view = this.openView();
+    return view === undefined ? '' : view && view !== 'removed' ? view.name : $localize`Ideas`;
+  });
+  /** The filters as a view keeps them (never the text, the tab or the display), and those values the board no longer has. */
+  protected readonly viewQuery = computed(() => ideaViewQuery(this.filters()));
+  protected readonly gone = computed(() => ideaGone(this.filters(), this.store.board()));
+  protected readonly keptQuery = computed(() =>
+    ideaViewQuery(withoutIdeaGone(this.filters(), this.gone())),
   );
   protected readonly filtered = computed(() => hasFilters(this.filters()));
   /** The filters the line describes: a change of them says the line again even when its words stay ("by your filters"); a row changed in place or moved says nothing. */
@@ -524,6 +589,8 @@ export class IdeasPage {
     for (const row of this.store.board()?.items ?? [])
       if (row.owner) names.set(row.owner.id, row.owner.name);
     for (const person of this.acts.people() ?? []) names.set(person.id, person.name);
+    if (this.viewOpen() && this.gone().length > 0)
+      return ideaGoneSentence(this.filters(), this.gone());
     return showingSentence(this.filters(), this.store.board(), names);
   });
   /** What a change says when nothing matches: the card's sentence. */
@@ -640,6 +707,16 @@ export class IdeasPage {
   };
 
   constructor() {
+    viewTitle(() => {
+      const view = this.viewOpen();
+      return view ? $localize`${view.name}:name: · Ideas – wilco` : null;
+    });
+    // With a view in the address the page asks for the board's views itself: it does not wait on the sidebar.
+    effect(() => {
+      const key = this.viewKey();
+      const asked = this.keep();
+      untracked(() => (asked && key !== null ? void this.savedViews.ensure(key) : undefined));
+    });
     // Back from an idea: the rows are the ones the store kept, so the scroll and the row's focus go back once they are drawn. Any other way in drops the spot.
     const back = inject(Router).currentNavigation()?.trigger === 'popstate';
     const spot = this.store.takeSpot();
@@ -779,11 +856,11 @@ export class IdeasPage {
     });
   }
 
-  /** Clear filters, a gesture of its own; focus goes to the find field, which outlives the change. */
+  /** Clear filters, a gesture of its own, which leaves the saved view; focus goes to the find field, which outlives the change. */
   protected async clear(): Promise<void> {
     await this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: filterParams({}, this.store.board()),
+      queryParams: { ...filterParams({}, this.store.board()), view: null },
       queryParamsHandling: 'merge',
     });
     afterNextRender(() => this.bar()?.focusText(), { injector: this.injector });

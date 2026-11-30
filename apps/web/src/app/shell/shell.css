@@ -150,6 +150,16 @@
     inset-inline-end: 0;
   }
 
+  /* Ideas while one of the organisation's saved views is open (views design, delivery B): it keeps its weight, and the card and the edge go to the view's row under it. */
+  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current]) {
+    background: none;
+    box-shadow: none;
+  }
+
+  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current])::before {
+    content: none;
+  }
+
   /* "Search or jump to" (overlays.html .jump): a quiet field-like button at a nav row's height that opens the command menu; hover turns its ring to the control ring, keyboard focus shows the app's ring. */
   .wl-jump {
     --nav-row: 34px;

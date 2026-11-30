@@ -40,6 +40,8 @@ import {
   filterPairs,
   filterParams,
   filtersKey,
+  goneSummary,
+  goneValues,
   hasFilters,
   matches,
   nameIn,
@@ -49,7 +51,12 @@ import {
   parseFilters,
   summary,
   type Filters,
+  viewQueryOf,
+  withoutGone,
 } from './filters';
+import { ViewCrumb, ViewLine, viewTitle, type OpenView } from './view-line';
+import { VIEW_WORDS } from './view-words';
+import { ViewsStore } from './views.store';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { waitSeen } from '../ui/atoms/wait-seen';
@@ -65,7 +72,7 @@ import { Icon } from '../ui/atoms/icon';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
 import { EmptyState } from '../ui/molecules/empty-state';
-import { PageHeader } from '../ui/molecules/page-header';
+import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { CommandRegistry } from '../commands/command-registry';
 import {
@@ -80,12 +87,14 @@ const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
 
 /** The address's key for the issue the preview shows (issue preview design, "The address"). */
 const PEEK = 'peek';
+/** The address's key for the saved view open (views design, "Opening a view"). */
+const VIEW = 'view';
 
-/** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included; the preview's `peek` is not a filter and is left out. */
+/** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included; the preview's `peek` and the open `view` are not filters and are left out. */
 const canonical = (params: ParamMap, filters: Filters): boolean =>
   JSON.stringify(
     params.keys
-      .filter((key) => key !== PEEK)
+      .filter((key) => key !== PEEK && key !== VIEW)
       .flatMap((key) => params.getAll(key).map((value) => [key, value])),
   ) === JSON.stringify(filterPairs(filters));
 
@@ -102,6 +111,7 @@ const PANE_UNDER = 'app-page-header, .summary';
     TypeTiles,
     Page,
     PageHeader,
+    TitleCrumb,
     PageState,
     EmptyState,
     Banner,
@@ -113,6 +123,8 @@ const PANE_UNDER = 'app-page-header, .summary';
     EpicShown,
     NewIssueButton,
     IssuePreview,
+    ViewLine,
+    ViewCrumb,
   ],
   providers: [IssueListStore, PreviewGesture],
   host: {
@@ -206,13 +218,54 @@ export class IssueListPage {
     equal: (a, b) => filtersKey(a) === filtersKey(b),
   });
   protected readonly filtered = computed(() => hasFilters(this.filters()));
-  /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). */
+  private readonly views = inject(ViewsStore);
+  protected readonly viewWords = VIEW_WORDS;
+  /** The saved view the address has open (views design, "Opening a view"): undefined while the project's list is on its way, 'removed' when it does not hold the id. */
+  protected readonly openView = computed((): OpenView => {
+    const id = this.params().get(VIEW);
+    if (id === null) return null;
+    const list = this.views.views(this.key());
+    // A list that could not be read: the page as with no view, never "removed".
+    if (list === null) return this.views.failed(this.key()) ? null : undefined;
+    return list.find((view) => view.id === id && view.page === 'issues') ?? 'removed';
+  });
+  /** The view's name, the heading while it is open; none while the list is on its way, so a pasted view link never shows "Issues" and then jumps. */
+  protected readonly title = computed(() => {
+    const view = this.openView();
+    return view === undefined ? '' : view && view !== 'removed' ? view.name : $localize`Issues`;
+  });
+  protected readonly viewOpen = computed(() => {
+    const view = this.openView();
+    return view && view !== 'removed' ? view : null;
+  });
+  /** The filters as a view keeps them, and those values that name something gone. */
+  protected readonly viewQuery = computed(() => viewQueryOf(this.filters()));
+  protected readonly gone = computed(() => {
+    const project = this.store.project();
+    if (!project) return [];
+    return goneValues(this.filters(), {
+      statuses: project.statuses.map((status) => status.name),
+      types: project.types.map((type) => type.name),
+      labels: this.store.labels(),
+      epics: this.store.epicsComplete()
+        ? (this.store.epics()?.map((epic) => epic.key) ?? null)
+        : null,
+      people: this.store.people()?.map((person) => person.id) ?? null,
+    });
+  });
+  protected readonly keptQuery = computed(() =>
+    viewQueryOf(withoutGone(this.filters(), this.gone())),
+  );
+  protected readonly savedFiltered = computed(() => this.viewQuery() !== '');
+  /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). With a view open that names something gone, the line says so whole. */
   protected readonly summary = computed(() =>
-    summary(
-      this.store.shown(),
-      (id) => nameIn(this.store.people(), id),
-      (key) => this.store.epics()?.find((epic) => epic.key === key)?.title ?? null,
-    ),
+    this.viewOpen() && this.gone().length > 0
+      ? goneSummary(this.store.shown(), this.gone())
+      : summary(
+          this.store.shown(),
+          (id) => nameIn(this.store.people(), id),
+          (key) => this.store.epics()?.find((epic) => epic.key === key)?.title ?? null,
+        ),
   );
   /** The rows on screen are one epic's alone: the Showing line draws its tag and offers Show all and Open the epic, as the board's (epics design). */
   protected readonly epicShown = computed(() => {
@@ -294,6 +347,16 @@ export class IssueListPage {
   });
 
   constructor() {
+    viewTitle(() => {
+      const view = this.viewOpen();
+      return view ? $localize`${view.name}:name: · ${this.key()}:key: – wilco` : null;
+    });
+    // With a view in the address the page asks for the project's views itself: it does not wait on the sidebar.
+    effect(() => {
+      const key = this.key();
+      const asked = this.params().get(VIEW) !== null;
+      untracked(() => (asked ? void this.views.ensure(key) : undefined));
+    });
     const commands = inject(CommandRegistry);
     // The command menu offers New issue exactly while the page shows its button.
     commands.provide(
@@ -376,7 +439,7 @@ export class IssueListPage {
 
   /** Clear filters is a gesture of its own (a history entry); the control that had focus goes with the filters (the summary line's at once, the empty result's when the answer comes), so focus goes to the text field (filters frame 09), which outlives the change. When the answer takes the bar away too (a project with no issues at all), the refresh puts focus on the heading. */
   protected async clear(): Promise<void> {
-    await this.navigate(NO_FILTERS, true);
+    await this.navigate(NO_FILTERS, true, null);
     afterNextRender(
       () => {
         const bar = this.bar();
@@ -392,11 +455,19 @@ export class IssueListPage {
     if (!this.store.refreshing()) void this.refresh(this.filters());
   }
 
-  /** The filters' address, the preview's `peek` carried along, so a filter change keeps the preview on its issue (design call 24). */
-  private navigate(filters: Filters, push: boolean): Promise<boolean> {
+  /** The filters' address, the preview's `peek` and the open `view` carried along, so a filter change keeps the preview on its issue (design call 24) and the view open (changed); Clear filters leaves the view. */
+  private navigate(
+    filters: Filters,
+    push: boolean,
+    view: string | null = this.params().get(VIEW),
+  ): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...filterParams(filters), [PEEK]: this.peek() ?? undefined },
+      queryParams: {
+        ...filterParams(filters),
+        [PEEK]: this.peek() ?? undefined,
+        [VIEW]: view ?? undefined,
+      },
       replaceUrl: !push,
     });
   }

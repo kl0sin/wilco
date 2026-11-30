@@ -880,3 +880,86 @@ describe('IdeasPage: our order and the keyboard', () => {
     expect(at()).toBe('IDEA-15 title');
   });
 });
+
+describe('IdeasPage, a saved view open (views design, delivery B)', () => {
+  const olek = { id: '019aa0c0-0000-7000-8000-0000000000a7', name: 'Olek B.', image: null };
+  const area = (label: string) => IDEA_FIELDS.area.options.find((each) => each.label === label)!.id;
+  const SALES = {
+    id: '019aa0c0-0000-7000-8000-000000000204',
+    page: 'ideas',
+    name: 'Sales',
+    query: `f-${IDEA_FIELDS.area.id}=${area('Billing')}`,
+    position: 0,
+    version: 1,
+    createdBy: olek,
+    updatedBy: olek,
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  };
+  const VIEWS = { 'GET /projects/IDEA/views': { status: 200, body: [SALES] } };
+  const at = `/?f-${IDEA_FIELDS.area.id}=${area('Billing')}&view=${SALES.id}`;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+  });
+
+  it('names the view after "Ideas ›" in the title row, its part on the Showing line beside the person’s own display', async () => {
+    const { el, words } = await render(board(), { more: VIEWS, url: at });
+    expect(words('h1')).toBe('Sales');
+    expect(words('app-page-header .row')).toMatch(/^Ideas›Sales/);
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe('/ideas');
+    expect(el.querySelector('app-ideas-showing app-view-line')).not.toBeNull();
+  });
+
+  it('never saves Briefing’s tab or the text: a tab and a find leave the view as saved', async () => {
+    const { fixture, words } = await render(board(), {
+      more: VIEWS,
+      url: `${at}&tab=brief&text=tablet`,
+    });
+    await fixture.whenStable();
+    expect(words('app-view-line')).toBe('');
+  });
+
+  it('says the view changed once a filter changes, and offers its acts only to people on the board', async () => {
+    const changed = `/?f-${IDEA_FIELDS.area.id}=${area('Planning')}&view=${SALES.id}`;
+    const on = await render(board(), { more: VIEWS, url: changed });
+    expect(on.words('app-view-line')).toBe(
+      'Sales changed, for you until it is saved. Save for everyone Save as a new view Reset',
+    );
+    on.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const reader = await render(board({ you: { onBoard: false, admin: false } }), {
+      me: () => READER,
+      more: VIEWS,
+      url: changed,
+    });
+    expect(reader.words('app-view-line')).toBe('Sales changed, for you only. Reset');
+  });
+
+  it('keeps an option the board no longer has and says so in a whole sentence, with Drop for people on the board', async () => {
+    const gone = {
+      ...SALES,
+      query: `f-${IDEA_FIELDS.area.id}=019aa0c0-0000-7000-8000-000000000999`,
+    };
+    const { words } = await render(board(), {
+      more: { 'GET /projects/IDEA/views': { status: 200, body: [gone] } },
+      url: `/?${gone.query}&view=${SALES.id}`,
+    });
+    expect(words('app-result-summary')).toBe(
+      'Showing ideas matching your filters. Some of them name something that no longer exists.',
+    );
+    expect(words('app-view-line')).toBe('Drop what no longer exists');
+    expect(words(`app-filter-pill[data-filter="f-${IDEA_FIELDS.area.id}"]`)).toBe(
+      'Area: Unknown option (not found)',
+    );
+  });
+
+  it('Clear filters leaves the view', async () => {
+    const { fixture, el } = await render(board(), { more: VIEWS, url: at });
+    [...el.querySelectorAll('button')]
+      .find((each) => each.textContent?.trim() === 'Clear filters')!
+      .click();
+    await fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+});

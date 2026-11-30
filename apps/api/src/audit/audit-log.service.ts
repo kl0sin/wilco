@@ -102,6 +102,12 @@ export type AuditDetails = {
     moved?: number;
     shifted?: number;
   };
+  // Saved views (views design, "Routes and contracts"): the view by id and the page by its fixed word, never a name or a query. The target is the project. `viewId` is absent on a refused create.
+  view_created: { viewId?: string; page?: 'issues' | 'backlog' | 'board' | 'ideas' };
+  view_changed: { viewId?: string; fields?: ('name' | 'query')[] };
+  views_reordered: Record<string, never>;
+  view_removed: { viewId?: string };
+  view_restored: { viewId?: string };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -176,6 +182,11 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   sprint_created: ['projectId', 'number'],
   sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
   sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
+  view_created: ['viewId', 'page'],
+  view_changed: ['viewId', 'fields'],
+  views_reordered: [],
+  view_removed: ['viewId'],
+  view_restored: ['viewId'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

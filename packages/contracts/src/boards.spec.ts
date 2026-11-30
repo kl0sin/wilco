@@ -148,6 +148,7 @@ describe('boardSchema', () => {
       nextSprint: null,
       today: '2026-11-20',
       lastVisit: '2026-11-20T05:00:00.000Z',
+      changedOutside: false,
       readAt: '2026-11-20T09:30:00.000Z',
       cards: [card],
       nextCursor: null,

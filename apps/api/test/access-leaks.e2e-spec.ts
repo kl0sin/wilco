@@ -11,6 +11,7 @@ describe('a private project leaks nowhere', () => {
   let f: Fleet;
   let tom: Person;
   let sec: string;
+  let secView: string;
   const as = (who: Person) => client(f.app, who);
   const written = async () => [(await eventRows()).length, (await auditRows()).length];
 
@@ -33,6 +34,12 @@ describe('a private project leaks nowhere', () => {
       .post('/projects/SEC/issues', { title: 'Secret plan', labels: ['hush'] })
       .expect(201);
     await as(f.anna).put(`/projects/SEC/members/${f.piotr.userId}`, { role: 'Viewer' }).expect(200);
+    // A saved view of SEC, which Tom must never reach (views design).
+    secView = (
+      await as(f.anna)
+        .post('/projects/SEC/views', { page: 'board', name: 'Hush work', query: 'label=hush' })
+        .expect(201)
+    ).body.id;
   });
   afterAll(() => f?.app.close());
 
@@ -66,15 +73,46 @@ describe('a private project leaks nowhere', () => {
     ['POST', '/issues/SEC-1/restore', '/issues/NOPE-1/restore', {}],
     ['POST', '/issues/SEC-1/seen', '/issues/NOPE-1/seen', undefined],
     ['GET', '/me/for-you?project=SEC', '/me/for-you?project=NOPE', undefined],
+    ['GET', '/projects/SEC/views', '/projects/NOPE/views', undefined],
+    [
+      'POST',
+      '/projects/SEC/views',
+      '/projects/NOPE/views',
+      { page: 'board', name: 'Sneak', query: 'type=Bug' },
+    ],
+    [
+      'PATCH',
+      '/projects/SEC/views/VIEW',
+      '/projects/NOPE/views/VIEW',
+      { version: 1, name: 'Sneak' },
+    ],
+    ['PUT', '/projects/SEC/views/order', '/projects/NOPE/views/order', { ids: ['VIEW'] }],
+    [
+      'DELETE',
+      '/projects/SEC/views/VIEW?version=1',
+      '/projects/NOPE/views/VIEW?version=1',
+      undefined,
+    ],
+    [
+      'POST',
+      '/projects/SEC/views/VIEW/restore',
+      '/projects/NOPE/views/VIEW/restore',
+      { version: 1 },
+    ],
   ] as const)('%s %s answers exactly like a missing key', async (method, hidden, missing, body) => {
-    const fill = (path: string) => path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId);
+    const fill = (path: string) =>
+      path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId).replace('VIEW', secView);
+    const filled = (sent: typeof body) => (sent && 'ids' in sent ? { ids: [secView] } : sent);
     const send = (path: string) => {
       const who = as(tom);
       return method === 'GET'
         ? who.get(fill(path))
         : method === 'DELETE'
           ? who.delete(fill(path))
-          : who[method === 'PUT' ? 'put' : method === 'PATCH' ? 'patch' : 'post'](fill(path), body);
+          : who[method === 'PUT' ? 'put' : method === 'PATCH' ? 'patch' : 'post'](
+              fill(path),
+              filled(body),
+            );
     };
     const before = await written();
     const [shown, absent] = [await send(hidden), await send(missing)];

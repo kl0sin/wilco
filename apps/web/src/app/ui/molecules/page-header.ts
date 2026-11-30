@@ -1,12 +1,28 @@
-import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } from '@angular/core';
+import {
+  Component,
+  Directive,
+  ElementRef,
+  type AfterViewInit,
+  contentChild,
+  inject,
+  input,
+  isDevMode,
+} from '@angular/core';
 
-/** The one page header of every page (design 2026-11-23, d-beacon-signal "Page header"): an optional crumb, then one line with the page's only h1 (the target RouteFocus focuses after a navigation, its size set by the page's width: 38/40 on a workspace page, 44/46 on a reading page), the context after a hairline (the lead: a sentence, the sprint with its meter), and the page's switch and primary action at the end; an optional second line for filters. The heading is the `heading` input, or the page's own `h1` projected with the `heading` attribute (an editable title); exactly one of the two. The lead is the `lead` input or an element projected with the `lead` attribute (a live sentence). Below 640 px, or where the line runs out, the context and the actions wrap under the title. No motion of its own: it arrives with the page transition (4.2). */
+/** Marks a saved view's page, projected before the title in its row (views design, "The page's head"); the header draws the slot only when one is there, so every other page keeps its markup. */
+@Directive({ selector: '[appTitleCrumb]' })
+export class TitleCrumb {}
+
+/** The one page header of every page (design 2026-11-23, d-beacon-signal "Page header"): an optional crumb, then one line (a saved view's page as a `[appTitleCrumb]` before the title, in the same row) with the page's only h1 (the target RouteFocus focuses after a navigation, its size set by the page's width: 38/40 on a workspace page, 44/46 on a reading page), the context after a hairline (the lead: a sentence, the sprint with its meter), and the page's switch and primary action at the end; an optional second line for filters. The heading is the `heading` input, or the page's own `h1` projected with the `heading` attribute (an editable title); exactly one of the two. The lead is the `lead` input or an element projected with the `lead` attribute (a live sentence). Below 640 px, or where the line runs out, the context and the actions wrap under the title. No motion of its own: it arrives with the page transition (4.2). */
 @Component({
   selector: 'app-page-header',
   template: `
     <div class="crumb"><ng-content select="[crumb]" /></div>
     <div class="row">
       <div class="text">
+        @if (titleCrumb()) {
+          <span class="title-crumb"><ng-content select="[appTitleCrumb]" /></span>
+        }
         @if (heading(); as heading) {
           <h1 class="wl-page-title">{{ heading }}</h1>
         }
@@ -92,6 +108,21 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       padding-block-end: var(--space-12);
       box-shadow: var(--divider-below);
     }
+    /* A saved view's page before its name, in the title's row (views design, "The page's head"), so the filter row does not move when a view opens: the body size in the second text colour, the title's baseline, 10 px before it. */
+    .title-crumb {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-10);
+      margin-inline-end: calc(var(--space-10) - var(--space-40));
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-medium);
+      color: var(--text2);
+      white-space: nowrap;
+    }
+    .text:has(> .title-crumb) {
+      align-items: baseline;
+    }
     .crumb:empty,
     .wl-lead:empty,
     .actions:empty,
@@ -140,6 +171,7 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
 export class PageHeader implements AfterViewInit {
   readonly heading = input<string>();
   readonly lead = input<string>();
+  protected readonly titleCrumb = contentChild(TitleCrumb);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   ngAfterViewInit(): void {

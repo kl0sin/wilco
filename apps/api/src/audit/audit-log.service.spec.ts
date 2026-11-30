@@ -72,6 +72,11 @@ describe('audit details', () => {
       sprint_created: ['projectId', 'number'],
       sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
       sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
+      view_created: ['viewId', 'page'],
+      view_changed: ['viewId', 'fields'],
+      views_reordered: [],
+      view_removed: ['viewId'],
+      view_restored: ['viewId'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

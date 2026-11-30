@@ -143,6 +143,7 @@ export type IssueFilter = {
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
   open?: boolean | undefined; // true: not done; false: done (resolved_at, M3's invariant: never a status name)
   resolvedSince?: string | undefined; // a YYYY-MM-DD day of the organisation: done on or after it
+  ids?: readonly string[] | undefined; // only these issues (the board's changes outside a view)
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -1032,7 +1033,7 @@ export class IssueService {
     const afterTime =
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
-    const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince } = filter;
+    const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince, ids } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -1072,6 +1073,7 @@ export class IssueService {
       .$if(project !== undefined, (query) =>
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
+      .$if(ids !== undefined, (query) => query.where(sql<SqlBool>`issue.id = any(${ids}::uuid[])`))
       .$if(statuses !== undefined, (query) =>
         query.where(
           sql<SqlBool>`lower(status.name) in (select lower(v) from unnest(${statuses}::text[]) as v)`,

@@ -1,10 +1,15 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink, isActive } from '@angular/router';
+import { VIEW_WORDS, ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
+import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 import { Icon } from '../ui/atoms/icon';
 import { currentUrl, projectKeyOf } from './current-url';
 import { projectViews } from './project-views';
+import { ViewRows, viewInUrl } from './view-rows';
+
+export { VIEWS_FOLDED } from './view-rows';
 
 /** Whether a project page shows the project's own bar parts (the switcher, the project nav): while the person's project list is not known or could not be read, yes; once it is known, only for a project in it, so a missing project shows none (backlog-c frame 07). */
 export function projectShown(
@@ -21,10 +26,10 @@ export function boardFree(key: string | null, session: SessionStore): string | n
   return key !== null && key === session.ideasBoard()?.key ? null : key;
 }
 
-/** The open project's views in the sidebar (design 2026-11-23): Issues (the issue list, and the issue pages of the project), Backlog, Board, Members and Settings (its sections too), the current one marked with `aria-current="page"`, in a `nav` named "Project". Shown on the project's pages and on its issues' pages. Deferred with the switcher: it reads the person's project list, which eager code may not load. */
+/** The open project's pages in the sidebar (design 2026-11-23): Issues (the issue list, and the issue pages of the project), Backlog, Board, Members and Settings (its sections too), the current one marked with `aria-current="page"`, in a `nav` named "Project". Then its saved views (design 2026-11-30-wilco-views), under a quiet "Views" heading shown only when it has one: a row per view with its page's glyph, folded after five with the open view always drawn, its options (⋯) on hover or focus, Alt+ArrowUp and Alt+ArrowDown to move a focused one. A view open in the address is the current row, and its page row is then not current. Shown on the project's pages and on its issues' pages. Deferred with the switcher: it reads the person's project list, which eager code may not load. */
 @Component({
   selector: 'app-project-nav',
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, ViewRows],
   template: `
     @if (shown() ? links() : null; as links) {
       <nav class="wl-nav" aria-label="Project" i18n-aria-label>
@@ -40,6 +45,14 @@ export function boardFree(key: string | null, session: SessionStore): string | n
           >
         }
       </nav>
+      @if (key(); as key) {
+        <app-view-rows
+          [key]="key"
+          [place]="projectName()"
+          [whose]="words.whose(projectName())"
+          [mayPlan]="mayPlan()"
+        />
+      }
     }
   `,
   styles: `
@@ -53,11 +66,25 @@ export class ProjectNav {
   private readonly router = inject(Router);
   private readonly session = inject(SessionStore);
   private readonly url = currentUrl();
+  protected readonly words = VIEW_WORDS;
   protected readonly key = computed(() => boardFree(projectKeyOf(this.url()), this.session));
   protected readonly shown = computed(() =>
     projectShown(this.key(), this.store.projects(), this.store.failed()),
   );
-  /** Each link with whether it is the page shown, by the router's `isActive` on the link's own address (as the settings nav), so a renamed route cannot lose its mark; an issue page belongs to Issues (sprint frame 19), a settings section to Settings. */
+  private readonly project = computed(
+    () => this.store.projects()?.find((project) => project.key === this.key()) ?? null,
+  );
+  protected readonly projectName = computed(() => this.project()?.name ?? this.key() ?? '');
+  /** Those who may plan in the project (its Members and Admins) change views; a Viewer copies their address. */
+  protected readonly mayPlan = computed(() => mayWork(this.project()));
+  private readonly views = inject(ViewsStore);
+  /** The view the address has open, when the project's list holds it: no page row is current then. */
+  private readonly openView = computed(() => {
+    const id = viewInUrl(this.url());
+    const key = this.key();
+    return id && key && this.views.views(key)?.some((view) => view.id === id) ? id : null;
+  });
+  /** Each link with whether it is the page shown, by the router's `isActive` on the link's own address (as the settings nav), so a renamed route cannot lose its mark; an issue page belongs to Issues (sprint frame 19), a settings section to Settings; no page while a view is the current row. */
   protected readonly links = computed(() => {
     const key = this.key();
     if (key === null) return null;
@@ -73,7 +100,9 @@ export class ProjectNav {
         label,
         icon,
         link,
-        current: id === 'issues' ? computed(() => active() || onIssue()) : active,
+        current: computed(
+          () => this.openView() === null && (id === 'issues' ? active() || onIssue() : active()),
+        ),
       };
     });
   });

@@ -146,3 +146,148 @@ describe('ProjectNav', () => {
     },
   );
 });
+
+describe('ProjectNav, saved views', () => {
+  const person = { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null };
+  const jan = { id: '019aa0c0-0000-7000-8000-0000000000a2', name: 'Jan S.', image: null };
+  const view = (n: number, page = 'board', name = `View ${'abcdefgh'[n]}`) => ({
+    id: `019aa0c0-0000-7000-8000-0000000002${String(n).padStart(2, '0')}`,
+    page,
+    name,
+    query: 'type=Bug',
+    position: n,
+    version: 1,
+    createdBy: person,
+    updatedBy: n === 0 ? jan : person,
+    updatedAt: '2026-11-27T09:00:00.000Z',
+  });
+  const VIEWS = [view(0, 'board', 'Customer bugs'), view(1, 'issues', 'Tablet work')];
+  async function at(url: string, views: unknown[] = VIEWS, role = 'Admin') {
+    const server = fakeServer({
+      'GET /projects': { status: 200, body: [{ ...project('FLT'), role }] },
+      'GET /projects/FLT/views': { status: 200, body: views },
+      'PUT /projects/FLT/views/order': { status: 200, body: views },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: ProjectNav }]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const rows = () =>
+      [...el.querySelectorAll('nav.views a')].map((link) => [
+        link.textContent?.trim(),
+        link.getAttribute('aria-current'),
+      ]);
+    return { harness, el, rows, server };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('draws a quiet Views heading and a row per view with its page glyph, only when the project has one', async () => {
+    const { el, rows } = await at('/projects/FLT/board');
+    expect(el.querySelector('.wl-nav-group')?.textContent?.trim()).toBe('Views');
+    expect(rows()).toEqual([
+      ['Customer bugs', null],
+      ['Tablet work', null],
+    ]);
+    // The page's glyph: the board's for a board view, the list's for an issues view.
+    const paths = (icon: Element | null) =>
+      [...(icon?.querySelectorAll('path') ?? [])].map((path) => path.getAttribute('d')).join();
+    const glyph = (selector: string) => paths(el.querySelector(selector));
+    const [boardRow, issuesRow] = [...el.querySelectorAll('nav.views a app-icon')].map(paths);
+    expect(boardRow).toBe(glyph('nav[aria-label="Project"] a[href$="/board"] app-icon'));
+    expect(issuesRow).toBe(glyph('nav[aria-label="Project"] a[href="/projects/FLT"] app-icon'));
+    expect(el.querySelector('nav.views a')?.getAttribute('href')).toBe(
+      `/projects/FLT/board?type=Bug&view=${VIEWS[0]?.id}`,
+    );
+    TestBed.resetTestingModule();
+    const empty = await at('/projects/FLT/board', []);
+    expect(empty.el.querySelector('.wl-nav-group')).toBeNull();
+    expect(empty.el.querySelector('nav.views')).toBeNull();
+  });
+
+  it('marks the open view by `view` in the address, and its page row is then not current', async () => {
+    const { el, rows } = await at(`/projects/FLT/board?type=Bug&view=${VIEWS[0]?.id}`);
+    expect(rows()).toEqual([
+      ['Customer bugs', 'page'],
+      ['Tablet work', null],
+    ]);
+    expect(el.querySelector('nav[aria-label="Project"] [aria-current]')).toBeNull();
+  });
+
+  it('folds after five with the open view drawn after them; More and Fewer say what they do, no number', async () => {
+    const eight = Array.from({ length: 8 }, (_, n) => view(n));
+    const open = eight[6]?.id ?? '';
+    const { el, rows, harness } = await at(`/projects/FLT/board?view=${open}`, eight);
+    expect(rows().map(([name]) => name)).toEqual([
+      'View a',
+      'View b',
+      'View c',
+      'View d',
+      'View e',
+      'View g',
+    ]);
+    const fold = () => el.querySelector<HTMLButtonElement>('.view-fold');
+    expect([fold()?.textContent?.trim(), fold()?.getAttribute('aria-expanded')]).toEqual([
+      'More views',
+      'false',
+    ]);
+    expect(fold()?.textContent).not.toMatch(/\d/);
+    fold()?.click();
+    await harness.fixture.whenStable();
+    expect(rows()).toHaveLength(8);
+    expect(fold()?.textContent?.trim()).toBe('Fewer views');
+    fold()?.click();
+    await harness.fixture.whenStable();
+    expect(rows()).toHaveLength(6);
+  });
+
+  it('opens the options with who made the view and who changed it last; a Viewer gets only Copy its address', async () => {
+    const { el, harness } = await at('/projects/FLT/board');
+    const more = el.querySelector<HTMLButtonElement>('.view-more');
+    expect(more?.getAttribute('aria-label')).toBe('Options of the view Customer bugs');
+    more?.click();
+    await harness.fixture.whenStable();
+    const panel = document.querySelector('.view-menu');
+    expect(panel?.querySelector('.whose')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      /^Fleet’s view, for everyone who reads it\. Made by Maja W\. Changed by Jan S\., Fri 27 Nov\.$/,
+    );
+    expect(
+      [...(panel?.querySelectorAll('[role="menuitem"]') ?? [])].map((i) =>
+        i.textContent?.trim().replace(/\s+/g, ' '),
+      ),
+    ).toEqual(['Rename', 'Move downAlt ↓', 'Copy its address', 'Remove for everyone']);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    TestBed.resetTestingModule();
+    const viewer = await at('/projects/FLT/board', VIEWS, 'Viewer');
+    viewer.el.querySelector<HTMLButtonElement>('.view-more')?.click();
+    await viewer.harness.fixture.whenStable();
+    expect(
+      [...(document.querySelector('.view-menu')?.querySelectorAll('[role="menuitem"]') ?? [])].map(
+        (i) => i.textContent?.trim(),
+      ),
+    ).toEqual(['Copy its address']);
+  });
+
+  it('moves a focused view with Alt+ArrowDown, keeps focus on it and says so; at the end it says it is last', async () => {
+    const { el, server, harness } = await at('/projects/FLT/board');
+    const first = el.querySelector<HTMLAnchorElement>('nav.views a');
+    first?.focus();
+    first?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+    );
+    await harness.fixture.whenStable();
+    expect(server.calls.find((call) => call.method === 'PUT')?.body).toEqual({
+      ids: [VIEWS[1]?.id, VIEWS[0]?.id],
+    });
+    const said = () => document.querySelector('[aria-live="polite"]')?.textContent ?? '';
+    await vi.waitFor(() => expect(said()).toBe('Moved Customer bugs down.'));
+    expect(document.activeElement?.textContent?.trim()).toBe('Customer bugs');
+  });
+});
