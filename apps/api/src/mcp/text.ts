@@ -23,6 +23,7 @@ import {
   sizeSchema,
   type Status,
   type Via,
+  withMentions,
 } from '@wilco/contracts';
 import type * as z from 'zod/mini';
 import { apiError } from '../http/api-error.js';
@@ -82,6 +83,13 @@ export function sliceText(
     text: slice.slice(0, cut),
     next: Buffer.from(String(offset + cut)).toString('base64url'),
   };
+}
+
+// A stored text with each mention printed as "@" and the person's current name, from `names` (the people who read the issue's project, as the web draws them), or the label it was stored with (For you design, "Reading"). Text only: the structured answer keeps the stored form.
+export function namedMentions(text: string, names: ReadonlyMap<string, string>): string {
+  return names.size === 0 && !text.includes('mention:user/')
+    ? text
+    : withMentions(text, (id, label) => `@${names.get(id) ?? label}`);
 }
 
 // One line per project, its key first: `FLT  Fleet: <description>`.

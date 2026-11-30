@@ -31,6 +31,7 @@ import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns } from './history-rows.js';
+import { COMES_WITH, addedMentions, writeMentionRows } from './mention-rows.js';
 import { idConflict, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
 
@@ -45,6 +46,7 @@ export class CommentService {
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     private readonly audit: AuditLogService,
+    @Inject(COMES_WITH) private readonly comesWith: number,
   ) {}
 
   /** 201 with the new comment, or `created: false` with the stored one when the same id, author, issue and body come again. */
@@ -166,6 +168,14 @@ export class CommentService {
             comment_id: inserted.id,
           })
           .execute();
+        await writeMentionRows(trx, {
+          issueId: issue.id,
+          projectId: project.id,
+          author: caller,
+          ids: addedMentions(input.body),
+          commentId: inserted.id,
+          comesWith: this.comesWith,
+        });
         return { comment: await this.readOne(trx, inserted.id, key), created: true };
       }),
     );
@@ -235,6 +245,15 @@ export class CommentService {
           .where('id', '=', current.id)
           .execute();
         await this.event(trx, access, current, 'comment_edited');
+        // Only the people the edit adds: a mention already there was heard when it was written.
+        await writeMentionRows(trx, {
+          issueId: current.issue_id,
+          projectId: current.project_id,
+          author: access.caller,
+          ids: addedMentions(body, current.body),
+          commentId: current.id,
+          comesWith: this.comesWith,
+        });
       }
       return this.readOne(trx, current.id, key);
     });

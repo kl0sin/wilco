@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
+import { fakeClock } from '../ui/atoms/testing';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -149,6 +150,61 @@ describe('the description editor', () => {
     expect(host.value()).toBe(
       '* one\n* two (2)\n\n| Device  | Kept |\n|---------|------|\n| Pixel 7 | nope   |\n',
     );
+  });
+
+  describe('a mention in the stored form', () => {
+    const ANNA = '019aa0c0-0000-7000-8000-00000000a001';
+    const anna = `[@Anna K.](mention:user/${ANNA})`;
+    /** The position right after the mention in the first textblock. */
+    const afterMention = (editor: Editor) => {
+      let at = -1;
+      editor.state.doc.descendants((node, pos) => {
+        if (at < 0 && node.type.name === 'mention') at = pos + node.nodeSize;
+        return at < 0;
+      });
+      return at;
+    };
+
+    it('opens as one atom drawn "@" and the label, with no link, no pill and no id in the page', async () => {
+      const { el, ready } = await render(`Ask ${anna} about the depot printer.\n`);
+      const editor = await ready();
+      const mention = el.querySelector('.ProseMirror .wl-mention') as HTMLElement;
+      expect([
+        mention.textContent,
+        mention.tagName,
+        el.querySelector('.ProseMirror a'),
+        el.querySelector('.wl-kept'),
+        el.querySelector('.ProseMirror')?.innerHTML.includes(ANNA),
+        editor.state.doc.firstChild?.child(1).type.name,
+        editor.state.doc.firstChild?.child(1).nodeSize,
+      ]).toEqual(['@Anna K.', 'SPAN', null, null, false, 'mention', 1]);
+    });
+
+    it('keeps its bytes when the paragraph around it is edited, before and after it', async () => {
+      const source = `Ask ${anna} about it.\n`;
+      const { host, ready, fixture } = await render(source);
+      const editor = await ready();
+      const tick = fakeClock(fixture);
+      const at = afterMention(editor);
+      editor.view.dispatch(editor.state.tr.insertText(' and Piotr', at));
+      editor.view.dispatch(editor.state.tr.insertText('please ', 'Ask '.length + 1));
+      await tick(200);
+      expect(host.value()).toBe(`Ask please ${anna} and Piotr about it.\n`);
+    });
+
+    it('moves the caret over it as over one character, and Backspace after it takes it whole', async () => {
+      const { host, ready, fixture, key } = await render(`Ask ${anna} now\n`);
+      const editor = await ready();
+      const tick = fakeClock(fixture);
+      const at = afterMention(editor);
+      editor.commands.setTextSelection(at);
+      expect(editor.state.doc.textBetween(at - 1, at, '', '#')).toBe('#'); // one position, the atom
+      key(editor.view.dom, { key: 'Backspace' });
+      await tick(200);
+      expect(host.value()).toBe('Ask  now\n');
+      expect(editor.state.doc.textContent).toBe('Ask  now');
+      expect(host.value()).not.toContain('mention:');
+    });
   });
 
   it('opens what it cannot draw as a named "Kept as Markdown" block, and names each task box', async () => {

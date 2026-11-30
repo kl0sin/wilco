@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with For you (0017)', () => {
-    expect(migrationNames().at(-1)).toBe('0017_for_you');
+  it('ends with the mentions of a text (0018)', () => {
+    expect(migrationNames().at(-1)).toBe('0018_issue_mention');
   });
 
   it('applies nothing the second time', async () => {

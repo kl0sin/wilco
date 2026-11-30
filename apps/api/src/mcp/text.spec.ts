@@ -18,6 +18,7 @@ import {
   briefText,
   cleanClientName,
   commentLines,
+  namedMentions,
   deliveryWords,
   historyLines,
   ideaListLines,
@@ -1521,5 +1522,17 @@ describe('ideas in the text', () => {
     expect(issueText({ ...issue, delivers: null }, { text: '', next: null })).not.toContain(
       'Delivers the idea',
     );
+  });
+});
+
+describe('namedMentions', () => {
+  const anna = '019aa0c0-0000-7000-8000-00000000a001';
+  const olek = '019aa0c0-0000-7000-8000-00000000c003';
+  it('prints a mention as "@" and the current name, or the stored label, and leaves code and the rest as written', () => {
+    const text = `Ask [@Anna K.](mention:user/${anna}) and [@Olek B.](mention:user/${olek}); \`[@Anna K.](mention:user/${anna})\` is the form.`;
+    expect(namedMentions(text, new Map([[anna, 'Anna Kowal']]))).toBe(
+      `Ask @Anna Kowal and @Olek B.; \`[@Anna K.](mention:user/${anna})\` is the form.`,
+    );
+    expect(namedMentions('No mention here.', new Map())).toBe('No mention here.');
   });
 });

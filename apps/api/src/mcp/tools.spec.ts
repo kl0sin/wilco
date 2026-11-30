@@ -2,7 +2,7 @@ import type { ServerContext } from '@modelcontextprotocol/server';
 import type { Logger } from '@nestjs/common';
 import type { Access } from '../access/access.js';
 import { Limiter } from '../http/limiter.js';
-import { bodyCursorOf, callAccess, type ToolContext } from './tools.js';
+import { bodyCursorOf, callAccess, registerTools, type ToolContext } from './tools.js';
 
 const access = {
   caller: {
@@ -79,5 +79,41 @@ describe('bodyCursorOf', () => {
         }),
       }),
     );
+  });
+});
+
+describe('the tools that write text', () => {
+  it('say how to mention a person: find_users and the stored form, and that a bare @Name is text', () => {
+    const descriptions = new Map<string, string>();
+    const server = {
+      registerTool: (name: string, config: { description?: string }) =>
+        descriptions.set(name, config.description ?? ''),
+      registerResource: () => undefined,
+      registerPrompt: () => undefined,
+    };
+    const writing = {
+      ...access,
+      caller: {
+        ...access.caller,
+        credential: { ...access.caller.credential, scope: 'issues:write' },
+      },
+    } as unknown as Access;
+    registerTools(server as never, { ...context(null), access: writing });
+    const writers = [
+      'add_comment',
+      'edit_comment',
+      'create_issue',
+      'update_issue',
+      'post_status_update',
+    ];
+    for (const name of writers)
+      expect(descriptions.get(name), name).toContain(
+        'find them with find_users and write [@Name](mention:user/<their id>); a bare @Name is plain text',
+      );
+    expect(
+      [...descriptions].filter(
+        ([name, text]) => !writers.includes(name) && text.includes('mention:user'),
+      ),
+    ).toEqual([]);
   });
 });

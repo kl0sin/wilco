@@ -111,6 +111,15 @@
     text-underline-offset: var(--prose-link-offset);
   }
 
+  /* A mention (For you design, "Reading"): "@" and the person's name in the text's weight 600, no pill and no colour; the stored name of a person who has left or no longer reads the project, quiet. The same in the editor, whose text is .prose too. */
+  .prose .wl-mention {
+    font-weight: var(--fw-semibold);
+  }
+
+  .prose .wl-mention-left {
+    color: var(--text2);
+  }
+
   .prose code,
   .prose pre {
     font-family: var(--font-mono);

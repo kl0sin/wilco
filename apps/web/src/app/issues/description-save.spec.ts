@@ -228,6 +228,26 @@ describe('the description save', () => {
     );
   });
 
+  it('opens a block with a mention as drawn, not kept, writes an untouched mention back as it came, and never lets the link mark see it', () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    const source = `Ask [@Ewa N. \\[Depot\\]](mention:user/${id}) today.\n\n- [@Anna K.](mention:user/${id}) checks it\n`;
+    const { editor, base, save } = open(source);
+    expect(base.kept).toBe(0);
+    expect(JSON.stringify(editor.getJSON())).not.toContain('"link"');
+    typeAfter(editor, 'Ask  today.', ' Please');
+    typeAfter(editor, ' checks it', ' too');
+    expect(save()).toBe(
+      `Ask [@Ewa N. \\[Depot\\]](mention:user/${id}) today. Please\n\n- [@Anna K.](mention:user/${id}) checks it too\n`,
+    );
+  });
+
+  it('keeps a mention inside bold or italic as Markdown, as an image there: the Markdown reader of the editor puts no mark on an inline node', () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    const source = `**Ready for [@Anna K.](mention:user/${id})**\n`;
+    const { base, save } = open(source);
+    expect([base.kept, save()]).toEqual([1, source]);
+  });
+
   it('refuses a script or data address as a link in the schema itself, and same-site addresses that browsers read as another host', () => {
     const { editor } = open('A word here.\n');
     for (const href of ['javascript:alert(1)', 'data:text/html,x', 'JaVaScRiPt:x'])

@@ -201,6 +201,18 @@ export interface IssueLink {
   to_issue_id: string;
 }
 
+export interface IssueMention {
+  author_id: string;
+  comment_id: string | null;
+  id: Generated<string>;
+  issue_id: string;
+  occurred_at: Generated<Timestamp>;
+  project_id: string;
+  request_id: string;
+  source: string;
+  user_id: string;
+}
+
 export interface IssueSeen {
   issue_id: string;
   seen_at: Generated<Timestamp>;
@@ -332,6 +344,7 @@ export interface DB {
   issue_comment: IssueComment;
   issue_event: IssueEvent;
   issue_link: IssueLink;
+  issue_mention: IssueMention;
   issue_seen: IssueSeen;
   issue_type: IssueType;
   organisation: Organisation;

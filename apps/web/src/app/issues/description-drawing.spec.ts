@@ -21,4 +21,18 @@ describe('the canonical drawing', () => {
         }),
     ]).toEqual([false, false, false, false, true, true, true]);
   });
+
+  it('reads the editor’s mention and marked’s link to the reserved form as the same words, and either apart from a web link or plain text', () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    const editor = canonical({
+      html: '<p>Ask <span class="wl-mention">@Anna K.</span></p>',
+      fromEditor: true,
+    });
+    expect([
+      editor === read(`<p>Ask <a href="mention:user/${id}">@Anna K.</a></p>`),
+      editor === read('<p>Ask <a href="https://example.com">@Anna K.</a></p>'),
+      editor === read('<p>Ask @Anna K.</p>'),
+      editor.includes(id),
+    ]).toEqual([true, false, false, false]);
+  });
 });

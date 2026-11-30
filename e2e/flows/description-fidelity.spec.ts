@@ -12,7 +12,12 @@ const read = (file: string) =>
     name: string;
     markdown: string;
   }[];
-const DOCUMENTS = [...read('description-corpus.json'), ...read('description-hostile.json')];
+// With the mention documents (For you plan, Task 4a.3): a mention is one atom the typing goes around, and comes back as the stored form, byte for byte.
+const DOCUMENTS = [
+  ...read('description-corpus.json'),
+  ...read('description-hostile.json'),
+  ...read('description-mentions.json'),
+];
 const KINDS = ['end', 'middle', 'item', 'cell'] as const;
 type Kind = (typeof KINDS)[number];
 const TYPED = ' zq typed';
@@ -116,5 +121,5 @@ test('typing into each document of the corpus changes it by exactly what was typ
   }
   expect(dirty).toEqual([]);
   // The documents with a place to type outside kept blocks (and under the limit with the typed words).
-  expect(typed).toBe(88);
+  expect(typed).toBe(98);
 });

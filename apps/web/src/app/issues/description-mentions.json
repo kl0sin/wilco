@@ -1,0 +1,42 @@
+[
+  {
+    "name": "M1 a mention alone",
+    "markdown": "[@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n"
+  },
+  {
+    "name": "M2 a mention in a paragraph",
+    "markdown": "Could [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) read the route sheet before Friday?\n\nThanks, [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002).\n"
+  },
+  {
+    "name": "M3 a mention in a list item",
+    "markdown": "- check the depot printer with [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n- [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) owns the scanner\n  - nested for [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n"
+  },
+  {
+    "name": "M4 a mention in a table cell",
+    "markdown": "| Who | What |\n|---|---|\n| [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) | route sheet |\n| x | ask [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) |\n"
+  },
+  {
+    "name": "M5 a mention beside a link",
+    "markdown": "See [the runbook](https://example.com/runbook) and ask [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) about it.\n"
+  },
+  {
+    "name": "M6 an escaped label",
+    "markdown": "Ask [@Ewa N. \\[Depot\\]](mention:user/019aa0c0-0000-7000-8000-00000000a001) and [@back\\\\slash](mention:user/019aa0c0-0000-7000-8000-00000000b002).\n"
+  },
+  {
+    "name": "M7 a mention-shaped link in code",
+    "markdown": "Write `[@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)` to mention someone:\n\n```\n[@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002)\n```\n\nThat is all.\n"
+  },
+  {
+    "name": "M8 a mention beside bold and in a quote",
+    "markdown": "**Ready** for [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n\n> [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) asked for this.\n"
+  },
+  {
+    "name": "M9 a mention with CRLF",
+    "markdown": "First line for [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\r\n\r\nSecond line.\r\n"
+  },
+  {
+    "name": "M10 a mention in a heading and a task",
+    "markdown": "## Review by [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n\n- [ ] [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) checks the scanner\n- [x] done\n"
+  }
+]

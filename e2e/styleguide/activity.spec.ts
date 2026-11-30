@@ -504,3 +504,38 @@ for (const width of [1280, 390] as const)
     );
     expect(await height(meta)).toBe(width < 640 ? 22 : 20);
   });
+
+// Mentions (For you plan, Task 4a.4): "@" and the name in the text's weight 600, never a link, no pill (no background, border, ring or shadow) and no colour of their own; a person who has left in --text2; 4.5:1 or more against the card, in both themes; no id in the page.
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a mention is bold text, no pill and no colour, a person who has left quiet, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const sample = page.locator('app-issue-parts app-mention-sample');
+      await sample.scrollIntoViewIfNeeded();
+      const mentions = sample.locator('.wl-mention');
+      await expect(mentions).toHaveText(['@Anna K.', '@Piotr', '@Ewa N.']);
+      const surface = sample.locator('section.wl-card');
+      const text = await style(sample.locator('.prose'), 'color');
+      for (const [index, colour] of [
+        [0, text],
+        [1, text],
+        [2, await resolved(page, 'var(--text2)')],
+      ] as const) {
+        const mention = mentions.nth(index);
+        expect(await mention.evaluate((node) => node.tagName)).toBe('SPAN');
+        expect(await style(mention, 'font-weight')).toBe('600');
+        expect(await background(mention)).toBe('rgba(0, 0, 0, 0)');
+        expect(await style(mention, 'border-width')).toBe('0px');
+        expect(await style(mention, 'outline-style')).toBe('none');
+        expect(await style(mention, 'box-shadow')).toBe('none');
+        expect(await style(mention, 'text-decoration-line')).toBe('none');
+        expect(await style(mention, 'color')).toBe(colour);
+        expect(contrast(colour, await background(surface))).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(await sample.locator('a').count()).toBe(0);
+      expect(await sample.innerHTML()).not.toMatch(/mention:user|019aa0c0/);
+    });

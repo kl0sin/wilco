@@ -1,4 +1,12 @@
-import { Lexer, Marked, Renderer, type Token, type TokensList } from 'marked';
+import { mentionAt } from '@wilco/contracts';
+import {
+  Lexer,
+  Marked,
+  Renderer,
+  type Token,
+  type TokenizerAndRendererExtension,
+  type TokensList,
+} from 'marked';
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -49,11 +57,32 @@ class BoundedLexer<P, R> extends Lexer<P, R> {
   }
 }
 
+/** Person ids to current names for the render under way (set by `renderMarkdown`, which is synchronous). */
+let names: ReadonlyMap<string, string> = new Map();
+
+/** A mention in the stored form (For you design, "Reading"), read before the link tokenizer with the matcher every side shares: drawn as text, "@" and the person's current name, or the stored label, quiet, when the id is not among `names` (a person who has left, been disabled, or no longer reads the project). Never a link; the id never reaches the page. */
+export const mentionToken: TokenizerAndRendererExtension = {
+  name: 'mention',
+  level: 'inline',
+  start: (src) => src.indexOf('[@'),
+  tokenizer: (src) => {
+    const found = mentionAt(src);
+    return found ? { type: 'mention', ...found } : undefined;
+  },
+  renderer: (token) => {
+    const name = names.get(String(token['id']));
+    return name === undefined
+      ? `<span class="wl-mention wl-mention-left">@${escapeHtml(String(token['label']))}</span>`
+      : `<span class="wl-mention">@${escapeHtml(name)}</span>`;
+  },
+};
+
 /**
  * GitHub flavour. Raw HTML in the source becomes text, an image shows only from an https address (anything else is its alt text), and a link sends no referrer (every link: `//host` and `/\host` are as external as `https:`). Angular's sanitizer cleans what is left, and drops inputs, ids and `disabled`, so what must reach the page uses only what it keeps (`class`, `role`, `aria-*`, `tabindex`): headings move two levels down under the card's own h2 (a `#` never makes a second h1 on the page), a task item's checkbox is a read-only box drawn on a span (the checkbox atom's look) named by its state, and a code block takes `tabindex="0"` so a keyboard can scroll it (wave C Task 8), as does the box a table scrolls in when it is wider than the card.
  */
 const markdown = new Marked({
   gfm: true,
+  extensions: [mentionToken],
   // `block` is false for `parseInline`, which lexes inline only: honoured, so a later inline use is not lexed as blocks without a word.
   hooks: {
     provideLexer: (block) => (source, options) => {
@@ -89,11 +118,17 @@ const markdown = new Marked({
   },
 });
 
-/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. */
-export function renderMarkdown(source: string): string {
+/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. `people` names the mentioned (id to current name). */
+export function renderMarkdown(
+  source: string,
+  people: ReadonlyMap<string, string> = new Map(),
+): string {
+  names = people;
   try {
     return markdown.parse(source, { async: false });
   } catch {
     return `<p>${escapeHtml(source)}</p>`;
+  } finally {
+    names = new Map();
   }
 }

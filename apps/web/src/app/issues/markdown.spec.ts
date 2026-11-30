@@ -130,3 +130,31 @@ it('still renders a list nested as deep as 50,000 characters allow', () => {
   for (let level = 0; source.length < 50000; level++) source += '  '.repeat(level) + '- x\n';
   expect(renderMarkdown(source.slice(0, 50000))).toMatch(/^<ul>\n<li>x<ul>/);
 });
+
+describe('a mention in the stored form', () => {
+  const ANNA = '019aa0c0-0000-7000-8000-00000000a001';
+  const OLEK = '019aa0c0-0000-7000-8000-00000000c003';
+  const names = new Map([[ANNA, 'Anna Kowal']]);
+
+  it('draws "@" and the current name as text, never a link, with no id in the output', () => {
+    const html = renderMarkdown(`Ask [@Anna K.](mention:user/${ANNA}) today.`, names);
+    expect(html).toBe('<p>Ask <span class="wl-mention">@Anna Kowal</span> today.</p>\n');
+    expect(html).not.toContain(ANNA);
+  });
+
+  it('draws the stored label, quiet, for a person not among the names, and escapes either', () => {
+    expect(renderMarkdown(`[@Olek <b>B.</b> \\]](mention:user/${OLEK})`, names)).toBe(
+      '<p><span class="wl-mention wl-mention-left">@Olek &lt;b&gt;B.&lt;/b&gt; ]</span></p>\n',
+    );
+    expect(renderMarkdown(`[@x](mention:user/${ANNA})`, new Map([[ANNA, '<i>A</i>']]))).toContain(
+      '@&lt;i&gt;A&lt;/i&gt;',
+    );
+  });
+
+  it('leaves a mention-shaped link in code as code, and a malformed one as its text', () => {
+    expect(renderMarkdown(`\`[@Anna K.](mention:user/${ANNA})\``, names)).toContain(
+      `<code>[@Anna K.](mention:user/${ANNA})</code>`,
+    );
+    expect(renderMarkdown('[@Anna K.](mention:user/not-an-id)', names)).toBe('<p>@Anna K.</p>\n');
+  });
+});

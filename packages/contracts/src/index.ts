@@ -417,3 +417,10 @@ export {
   type ForYouNew,
   type ForYouQuery,
 } from './for-you.js';
+export {
+  mentionAt,
+  mentionForm,
+  mentionsIn,
+  withMentions,
+  type MentionSource,
+} from './mentions.js';

@@ -2,6 +2,7 @@ import { Editor } from '@tiptap/core';
 import type { Node as ProseNode } from '@tiptap/pm/model';
 import corpus from './description-corpus.json';
 import hostile from './description-hostile.json';
+import mentions from './description-mentions.json';
 import { blocksOf, loadDescription, saveDescription } from './description-save';
 import { descriptionExtensions } from './description-schema';
 
@@ -195,6 +196,7 @@ function measure(name: string, markdown: string): Result {
 }
 
 const results = DOCUMENTS.map(({ name, markdown }) => measure(name, markdown));
+const mentionResults = mentions.map(({ name, markdown }) => measure(name, markdown));
 const tally = (kind: Kind) => {
   const all = results.flatMap((result) => result.typed.filter((edit) => edit.kind === kind));
   return `${kind}: ${all.filter((edit) => edit.clean).length} of ${all.length}`;
@@ -260,6 +262,30 @@ describe('the description corpus', () => {
     expect(JSON.stringify(blocks[0]?.nodes)).not.toContain('javascript:');
     expect(JSON.stringify(blocks[0]?.nodes)).toContain('https://example.com');
     editor.destroy();
+  });
+});
+
+// Mentions in the stored form (For you design, "The documents already stored"): the 106 above hold none; these hold them alone, in a list item, a table cell, beside a link, with an escaped label, and mention-shaped in code, which stays code.
+describe('the description corpus with mentions', () => {
+  it('gives back every document byte for byte, and opens none of them as "Kept as Markdown"', () => {
+    expect(
+      mentionResults.filter((result) => !result.untouched).map((result) => result.name),
+    ).toEqual([]);
+    expect(mentionResults.filter((result) => result.kept).map((result) => result.name)).toEqual([]);
+  });
+
+  it('changes no other byte when text is typed anywhere, a new item is added or a box ticked', () => {
+    const dirty = mentionResults.flatMap((result) => [
+      ...result.typed
+        .filter((edit) => !edit.clean)
+        .map(
+          (edit) => `${result.name}, ${edit.kind} ${edit.nth + 1}:\n${JSON.stringify(edit.out)}`,
+        ),
+      ...(result.newItem && !result.newItem.clean ? [`${result.name}: new item`] : []),
+      ...(result.tick && !result.tick.clean ? [`${result.name}: tick`] : []),
+    ]);
+    expect(dirty).toEqual([]);
+    expect(mentionResults.flatMap((result) => result.typed).length).toBeGreaterThan(20);
   });
 });
 

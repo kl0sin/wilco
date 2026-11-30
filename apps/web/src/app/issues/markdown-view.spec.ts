@@ -1,6 +1,8 @@
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { IssueStore } from './issue.store';
 import { MarkdownView } from './markdown-view';
+import { PEOPLE, issuePeople } from './testing';
 
 // Angular's sanitizer warns on the console in development mode whenever it removes something. Those warnings are expected here: the spy keeps them out of the output, and the tests assert that only the two known ones appear.
 const KNOWN_WARNINGS = ['sanitizing unsafe URL value', 'sanitizing HTML stripped some content'];
@@ -160,4 +162,35 @@ it('shows a description marked cannot nest as text, without an error', async () 
     [],
     '>'.repeat(3000) + ' x',
   ]);
+});
+
+it('draws a mention with the current name of one of the issue’s people, and the stored label quietly for anyone else, with no id in the page', async () => {
+  TestBed.resetTestingModule();
+  const store = issuePeople([PEOPLE.anna]);
+  TestBed.configureTestingModule({ providers: [store] });
+  const fixture = TestBed.createComponent(MarkdownView);
+  const olek = '019aa0c0-0000-7000-8000-00000000c003';
+  fixture.componentRef.setInput(
+    'source',
+    `[@Anna](mention:user/${PEOPLE.anna.id}) and [@Olek B.](mention:user/${olek})`,
+  );
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const drawn = () =>
+    [...el.querySelectorAll('.wl-mention')].map((mention) => [
+      mention.className,
+      mention.textContent,
+    ]);
+  expect(drawn()).toEqual([
+    ['wl-mention', `@${PEOPLE.anna.name}`],
+    ['wl-mention wl-mention-left', '@Olek B.'],
+  ]);
+  expect([
+    el.querySelector('a'),
+    el.innerHTML.includes(olek),
+    el.innerHTML.includes(PEOPLE.anna.id),
+  ]).toEqual([null, false, false]);
+  TestBed.inject(IssueStore).people.set([{ ...PEOPLE.anna, name: 'Anna Kowal' }]);
+  await fixture.whenStable();
+  expect(drawn()[0]).toEqual(['wl-mention', '@Anna Kowal']);
 });

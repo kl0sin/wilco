@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { mentionAt, mentionForm, mentionsIn, withMentions } from './mentions.js';
+
+const ANNA = '019aa0c0-0000-7000-8000-00000000a001';
+const PIOTR = '019aa0c0-0000-7000-8000-00000000b002';
+const anna = mentionForm(ANNA, 'Anna K.');
+const piotr = mentionForm(PIOTR, 'Piotr');
+
+describe('mentionForm', () => {
+  it('writes the reserved form, the label escaped', () => {
+    expect(anna).toBe(`[@Anna K.](mention:user/${ANNA})`);
+    expect(mentionForm(ANNA, 'A]n\\n[a')).toBe(`[@A\\]n\\\\n\\[a](mention:user/${ANNA})`);
+  });
+  it('reads back what it writes', () => {
+    for (const label of ['Anna K.', 'A]n\\n[a', 'Ewa N. (Depot)', '*Maja*'])
+      expect(mentionAt(mentionForm(ANNA, label))).toEqual({
+        raw: mentionForm(ANNA, label),
+        id: ANNA,
+        label,
+      });
+  });
+});
+
+describe('mentionsIn', () => {
+  it('finds each person once, in order, in prose, lists, tables, headings and quotes', () => {
+    expect(mentionsIn(`${piotr} and ${anna}, then ${piotr} again`)).toEqual([PIOTR, ANNA]);
+    expect(mentionsIn(`- an item ${anna}\n  - nested ${piotr}`)).toEqual([ANNA, PIOTR]);
+    expect(mentionsIn(`| a | b |\n|---|---|\n| ${anna} | x |`)).toEqual([ANNA]);
+    expect(mentionsIn(`## For ${anna}\n\n> asked by ${piotr}`)).toEqual([ANNA, PIOTR]);
+    expect(mentionsIn(`*see ${anna}*`)).toEqual([ANNA]);
+  });
+  it('finds none in fenced code, indented code or a code span', () => {
+    expect(mentionsIn('```\n' + anna + '\n```')).toEqual([]);
+    expect(mentionsIn('~~~md\n' + anna + '\n~~~\n')).toEqual([]);
+    expect(mentionsIn(`Text\n\n    ${anna}`)).toEqual([]);
+    expect(mentionsIn(`- item\n\n      ${anna}`)).toEqual([]);
+    expect(mentionsIn(`a \`${anna}\` b`)).toEqual([]);
+    expect(mentionsIn(`a \`\`x ${anna} \`\` b`)).toEqual([]);
+    expect(mentionsIn(`- item\n  \`\`\`\n  ${anna}\n  \`\`\``)).toEqual([]);
+  });
+  it('reads a line indented under a paragraph as the paragraph, and a lone backtick as text', () => {
+    expect(mentionsIn(`Text\n    ${anna}`)).toEqual([ANNA]);
+    expect(mentionsIn(`a \` b ${anna}`)).toEqual([ANNA]);
+  });
+  it('takes an escaped label and refuses an escaped bracket or an image', () => {
+    expect(mentionsIn(mentionForm(ANNA, 'A]n\\a'))).toEqual([ANNA]);
+    expect(mentionsIn(`\\${anna}`)).toEqual([]);
+    expect(mentionsIn(`\\\\${anna}`)).toEqual([ANNA]);
+    expect(mentionsIn(`!${anna}`)).toEqual([]);
+  });
+  it('refuses a malformed or upper-case uuid, an empty label and a label without @', () => {
+    expect(mentionsIn('[@Anna](mention:user/019aa0c0-0000-7000-8000-00000000a00)')).toEqual([]);
+    expect(mentionsIn(`[@Anna](mention:user/${ANNA.toUpperCase()})`)).toEqual([]);
+    expect(mentionsIn(`[@](mention:user/${ANNA})`)).toEqual([]);
+    expect(mentionsIn(`[Anna](mention:user/${ANNA})`)).toEqual([]);
+    expect(mentionsIn(`[@Anna](mention:user/${ANNA} "title")`)).toEqual([]);
+  });
+  it('finds a mention inside link text, and none in a reference definition or an HTML block', () => {
+    expect(mentionsIn(`[see ${anna}](https://example.com)`)).toEqual([ANNA]);
+    expect(mentionsIn(`[ref]: https://example.com\n\n[x][ref] ${piotr}`)).toEqual([PIOTR]);
+    expect(mentionsIn(`<div>\n${anna}\n</div>\n\n${piotr}`)).toEqual([PIOTR]);
+    expect(mentionsIn(`<!--\n${anna}\n-->`)).toEqual([]);
+    expect(mentionsIn(`<span title="${anna}">x</span>`)).toEqual([]);
+  });
+});
+
+describe('withMentions', () => {
+  it('replaces each mention in prose and leaves code as it is', () => {
+    const text = `Hi ${anna}, \`${piotr}\``;
+    expect(withMentions(text, (_id, label) => `@${label}`)).toBe(`Hi @Anna K., \`${piotr}\``);
+  });
+});

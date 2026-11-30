@@ -15,10 +15,12 @@ import type {
   SprintList,
   Status,
 } from '@wilco/contracts';
+import { type Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { ANNA } from '../session/testing';
 import { DESCRIPTION_EDITOR } from './description-field';
+import { IssueStore } from './issue.store';
 
 /** A description editor whose chunk never arrives: the place stays the plain Markdown text area, as while it loads. Specs of the pages and the dialog use it; the editor itself has its own specs. */
 export const PLAIN_DESCRIPTION = {
@@ -536,4 +538,9 @@ export function createInDialog(dialog: HTMLElement, title: string): void {
 /** Waits until no New issue dialog is open (it closes after its short fall). */
 export function dialogClosed(): Promise<void> {
   return until(() => openDialog() === null, 'the dialog to close');
+}
+
+/** For specs and the styleguide's mention sample: an issue's people as its store holds them, for the read view's names (`MarkdownView`) where no real store is. */
+export function issuePeople(people: readonly PersonRef[]): Provider {
+  return { provide: IssueStore, useValue: { people: signal(people) } };
 }

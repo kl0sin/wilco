@@ -74,6 +74,7 @@ import { actorColumns, json, peopleById } from './history-rows.js';
 import { hasLiveChild, letGoOldChildren, liveParents, lockEpic, nextEpicColor } from './epics.js';
 import { countingIdeas } from './delivers.js';
 import { parseIssueKey } from './issue-key.js';
+import { addedMentions, writeMentionRows } from './mention-rows.js';
 import { fillLinks, visibleLinkEvent } from './link-rows.js';
 import { childCounts, epicList, NO_CHILDREN } from './epic-rows.js';
 import { epicRef, listRows, openSprint, toListItem, withEpic } from './list-rows.js';
@@ -332,6 +333,13 @@ export class IssueService {
             kind: 'created',
           })
           .execute();
+        await writeMentionRows(trx, {
+          issueId,
+          projectId: project.id,
+          author: caller,
+          ids: addedMentions(input.description ?? ''),
+          commentId: null,
+        });
         const loaded = await this.load(trx, access, idIs(issueId));
         if (!loaded) throw new Error('The issue just created cannot be read back.');
         return { issue: loaded.issue, created: true };
@@ -584,6 +592,15 @@ export class IssueService {
               })),
             )
             .execute();
+          // Only the people the new description names and the stored one did not: saving it again asks nobody again.
+          if (set.description !== undefined)
+            await writeMentionRows(trx, {
+              issueId: current.id,
+              projectId: current.project_id,
+              author: caller,
+              ids: addedMentions(set.description, current.description),
+              commentId: null,
+            });
         }
         // Live issues still pointing at it from an earlier time as an epic are let go, so none rejoins it unasked.
         if (toEpic) await letGoOldChildren(trx, current.project_id, [current.id], caller);

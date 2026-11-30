@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { mentionForm } from '@wilco/contracts';
 import type {
   ActivityItem,
   ActivityShow,
@@ -23,7 +24,7 @@ import { DetailsRail, narrowWindow } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
 import { StatusControl } from '../issues/status-control';
-import { FLEET, SPRINTS, fleetIssue, listItem, status, type } from '../issues/testing';
+import { FLEET, SPRINTS, fleetIssue, issuePeople, listItem, status, type } from '../issues/testing';
 
 const person = (n: number, name: string): PersonRef => ({
   id: `019aa0c0-0000-7000-8000-00000000000${n}`,
@@ -43,6 +44,17 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   ...overrides,
 });
 
+/** Mentions in a description (For you design, "Reading"): two of the issue's people by their current names (Piotr's stored label is older), and a person who has left by the label stored with the mention, quiet. The issue's people come from a stand-in store, as the page's own would hold them. */
+@Component({
+  selector: 'app-mention-sample',
+  imports: [DescriptionCard],
+  providers: [issuePeople([ANNA, PIOTR])],
+  template: `<app-description-card [description]="text" />`,
+})
+class MentionSample {
+  protected readonly text = `Could ${mentionForm(ANNA.id, 'Anna K.')} read the route sheet before Friday? ${mentionForm(PIOTR.id, 'Piotr W.')} wrote the fix, and ${mentionForm('019aa0c0-0000-7000-8000-0000000000e5', 'Ewa N.')} set up the depot printer before she left.`;
+}
+
 /** The issue page's and the issue list's feature-local parts as they are (wave C, issue-c, issue-c-rail and issue-list-c mockups), in their states: the status control with its moves, read-only and with none left; the Details rail full, empty, read-only and with the labels field refused; the move panel with and without resolutions (shown on demand, since it takes focus when it opens); the conflict banner; the description editor in the issue page's look (a table, a task list and a kept HTML block) and read-only (the dialog's look, focus shown by the caret alone, is checked by the New issue flow); the issue rows with odd data, Show more, and the skeleton. Invented data only. */
 @Component({
   selector: 'app-issue-parts',
@@ -57,6 +69,7 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     IssueHeader,
     IssueList,
     ActivitySection,
+    MentionSample,
   ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
@@ -336,6 +349,9 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       [composer]="composer({})"
       [writing]="writer({ admin: true })"
     />
+
+    <h3 i18n>Mentions: in the text, and a person who has left</h3>
+    <app-mention-sample class="activity" />
 
     <h3 i18n>Issue rows: odd data, columns in line, Show more</h3>
     <app-issue-list [items]="items" [hasMore]="true" />

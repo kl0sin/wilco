@@ -27,6 +27,7 @@ import { CommentsController } from './issues/comments.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { LinkService } from './issues/link.service.js';
+import { COMES_WITH, COMES_WITH_SECONDS } from './issues/mention-rows.js';
 import { LinksController } from './issues/links.controller.js';
 import { PlanningController } from './issues/planning.controller.js';
 import { PlanningService } from './issues/planning.service.js';
@@ -76,6 +77,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     CustomFieldService,
     OrganisationService,
     McpHandler,
+    // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
+    { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
     // Every Nest route needs a session unless it is marked Public().
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

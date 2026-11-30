@@ -75,6 +75,12 @@ export function canonical({ html, fromEditor }: { html: string; fromEditor: bool
       s: 's',
       del: 's',
     };
+    // A mention: the editor's atom and marked's link to the reserved form are the same words (the id is in neither drawing the editor makes).
+    if (
+      element.classList.contains('wl-mention') ||
+      /^mention:user\//.test(element.getAttribute('href') ?? '')
+    )
+      return children([...marks, 'mention']);
     if (tag === 'a') return children([...marks, `a ${element.getAttribute('href') ?? ''}`]);
     const mark = named[tag];
     if (mark) return children([...marks, mark]);
