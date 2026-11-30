@@ -17,6 +17,7 @@ const FEATURES = [
   'settings',
   'styleguide',
   'ideas',
+  'for-you',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
@@ -61,6 +62,8 @@ const STYLEGUIDE_SHOWS = [
   'ideas/view-menus.ts',
   'ideas/columns-panel.ts',
   'ideas/testing.ts',
+  'for-you/for-you-row.ts',
+  'for-you/testing.ts',
   'settings/deleted-row.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',

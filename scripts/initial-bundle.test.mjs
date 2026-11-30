@@ -9,6 +9,7 @@ import {
   COMMAND_MARKER,
   EDITOR_MARKER,
   EPIC_MARKER,
+  FOR_YOU_MARKER,
   IDEAS_MARKER,
   IDEA_SECTIONS_MARKER,
   LINKS_MARKER,
@@ -26,6 +27,7 @@ function build(files) {
     'chunk-S.js': IDEA_SECTIONS_MARKER,
     'chunk-P.js': PREVIEW_MARKER,
     'chunk-C.js': CLICK_MARKER,
+    'chunk-Y.js': FOR_YOU_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -149,6 +151,16 @@ test('fails when the Ideas page is in main, so an eager import of the board cann
 test('fails when the Ideas page is in no chunk, so its marker cannot pass vacuously', () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-I.js': 'other' });
   assert.match(checkInitialBundle(dir), /wl-ideas-page is in no chunk/);
+});
+
+test('fails when For you is in main, so an eager import of its page cannot bring it there', () => {
+  const dir = build({ 'main-A.js': `shell${FOR_YOU_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /For you is in the initial bundle/);
+});
+
+test('fails when For you is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-Y.js': 'other' });
+  assert.match(checkInitialBundle(dir), /wl-for-you is in no chunk/);
 });
 
 test("fails when the idea's sections are in main", () => {

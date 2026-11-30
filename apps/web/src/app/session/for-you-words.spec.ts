@@ -1,0 +1,280 @@
+import type { ForYouAct, ForYouItem, PersonRef } from '@wilco/contracts';
+import { actedLine, faceOf, forYouWords, reasonOf, type ReasonPart } from './for-you-words';
+
+const ME = '019aa0c0-0000-7000-8000-000000000001';
+const person = (n: number, name: string): PersonRef => ({
+  id: `019aa0c0-0000-7000-8000-00000000000${n}`,
+  name,
+  image: null,
+});
+const ANNA = { ...person(1, 'Anna K.'), id: ME };
+const PIOTR = person(2, 'Piotr');
+const TOM = person(3, 'Tom R.');
+const JAN = person(4, 'Jan S.');
+const MAJA = person(5, 'Maja W.');
+
+const AT = '2026-11-30T08:52:00.000Z';
+const act = (kind: ForYouAct['kind'], actor: PersonRef | null, extra: Partial<ForYouAct> = {}) =>
+  ({ kind, actor, viaMcp: false, at: AT, ...extra }) as ForYouAct;
+
+function item(acts: ForYouAct[], quote: string | null = null, more = false): ForYouItem {
+  return {
+    issue: {
+      key: 'DSP-221',
+      title: 'Retry queue stalls after 200 photos',
+      kind: 'issue',
+      type: { name: 'Task', icon: 'task' },
+      status: { name: 'In progress', color: 'st-progress', category: 'in_progress' },
+      projectKey: 'DSP',
+    },
+    at: AT,
+    opened: false,
+    waits: null,
+    acts,
+    more,
+    quote:
+      quote === null ? null : { commentId: '019aa0c0-0000-7000-8000-0000000000c1', text: quote },
+  };
+}
+
+/** The sentence as read, names in `**`. */
+const read = (parts: readonly ReasonPart[]) =>
+  parts.map((part) => (part.strong ? `**${part.text}**` : part.text)).join('');
+const say = (acts: ForYouAct[], quote: string | null = null, more = false) =>
+  read(reasonOf(item(acts, quote, more), ME));
+
+describe('For you words: one sentence per kind (design "Every sentence a person reads")', () => {
+  it.each<[string, ForYouAct, string]>([
+    ['assigned you', act('assigned_you', PIOTR), '**Piotr** assigned it to you'],
+    [
+      'created it assigned to you',
+      act('created_assigned_you', PIOTR),
+      '**Piotr** created it and assigned it to you',
+    ],
+    [
+      'a closed blocker, by key alone',
+      act('blocker_closed', JAN, { blocker: { key: 'DSP-219' } }),
+      '**Jan S.** closed DSP-219, which blocked it',
+    ],
+    [
+      'a visible delivery',
+      act('delivered', JAN, { delivery: { key: 'DPF-140' } }),
+      '**Jan S.** closed DPF-140, which delivers this idea',
+    ],
+    ['a move', act('moved', PIOTR, { status: 'Review' }), '**Piotr** moved it to Review'],
+    ['a creation', act('created', TOM), '**Tom R.** created it'],
+    ['a restore', act('restored', TOM), '**Tom R.** restored it'],
+    ['taking it', act('took', TOM), '**Tom R.** took it'],
+    [
+      'taken off you and given on',
+      act('took_off_you', PIOTR, { person: TOM }),
+      '**Piotr** took it off you and gave it to **Tom R.**',
+    ],
+    ['taken off you', act('took_off_you', PIOTR, { person: null }), '**Piotr** took it off you'],
+    [
+      'assigned to another',
+      act('changed', PIOTR, { field: 'assignee', value: 'Tom R.', person: TOM }),
+      '**Piotr** assigned it to **Tom R.**',
+    ],
+    [
+      'taken off another',
+      act('changed', PIOTR, { field: 'assignee', value: null, person: TOM }),
+      '**Piotr** took it off **Tom R.**',
+    ],
+    [
+      'renamed',
+      act('changed', PIOTR, { field: 'title', value: 'New', was: 'Old' }),
+      '**Piotr** renamed it',
+    ],
+    [
+      'the description',
+      act('changed', PIOTR, { field: 'description', value: null, was: null }),
+      '**Piotr** changed the description',
+    ],
+    [
+      'the type',
+      act('changed', PIOTR, { field: 'type', value: 'Bug', was: 'Task' }),
+      '**Piotr** changed the type to Bug',
+    ],
+    [
+      'the priority',
+      act('changed', PIOTR, { field: 'priority', value: 'high', was: 'medium' }),
+      '**Piotr** changed the priority to High',
+    ],
+    [
+      'the size',
+      act('changed', PIOTR, { field: 'size', value: 'M', was: null }),
+      '**Piotr** changed the size to M',
+    ],
+    [
+      'the labels',
+      act('changed', PIOTR, { field: 'labels', value: null, was: null }),
+      '**Piotr** changed the labels',
+    ],
+    [
+      'the colour',
+      act('changed', PIOTR, { field: 'color', value: 'teal', was: null }),
+      '**Piotr** changed the colour',
+    ],
+    [
+      'a custom field, by its name',
+      act('changed', PIOTR, { field: 'custom', value: 'Customer' }),
+      '**Piotr** changed Customer',
+    ],
+    [
+      'into a sprint',
+      act('changed', PIOTR, { field: 'sprint', value: 'Sprint 14', was: null }),
+      '**Piotr** added it to Sprint 14',
+    ],
+    [
+      'out of a sprint',
+      act('changed', PIOTR, { field: 'sprint', value: null, was: 'Sprint 14' }),
+      '**Piotr** took it out of Sprint 14',
+    ],
+    [
+      'into an epic',
+      act('changed', PIOTR, { field: 'parent', value: 'Offline tunnels', was: null }),
+      '**Piotr** put it in Offline tunnels',
+    ],
+    [
+      'out of an epic',
+      act('changed', PIOTR, { field: 'parent', value: null, was: 'Offline tunnels' }),
+      '**Piotr** took it out of Offline tunnels',
+    ],
+  ])('%s', (_name, given, said) => {
+    expect(say([given])).toBe(said);
+  });
+
+  it('quotes the comment at the end of the act that carries it', () => {
+    expect(say([act('commented', TOM)], 'The gate camera lags.')).toBe(
+      '**Tom R.** commented: “The gate camera lags.”',
+    );
+    expect(say([act('answered', TOM)], 'Its feed lags by one van.')).toBe(
+      '**Tom R.** answered you: “Its feed lags by one van.”',
+    );
+    expect(say([act('updated', MAJA)], 'Pilot moved a week.')).toBe(
+      '**Maja W.** posted an update: “Pilot moved a week.”',
+    );
+  });
+
+  it('says a health: At risk and Off track under Needs you, On track as a followed update', () => {
+    expect(say([act('health', PIOTR, { health: 'at_risk' })], 'The pad draws off-centre.')).toBe(
+      '**Piotr** set it to At risk: “The pad draws off-centre.”',
+    );
+    expect(say([act('health', PIOTR, { health: 'off_track' })], 'Stopped.')).toBe(
+      '**Piotr** set it to Off track: “Stopped.”',
+    );
+    expect(say([act('updated', PIOTR, { health: 'on_track' })], 'Back on.')).toBe(
+      '**Piotr** set it to On track: “Back on.”',
+    );
+  });
+
+  it('says no quote when the comment was deleted', () => {
+    expect(say([act('commented', TOM)])).toBe('**Tom R.** commented');
+  });
+});
+
+describe('For you words: the joiners', () => {
+  it('joins one person’s two and three acts, and more than three as other changes', () => {
+    expect(say([act('moved', JAN, { status: 'Review' }), act('commented', JAN)], 'Read it?')).toBe(
+      '**Jan S.** moved it to Review and commented: “Read it?”',
+    );
+    expect(
+      say(
+        [
+          act('changed', PIOTR, { field: 'priority', value: 'high' }),
+          act('changed', PIOTR, { field: 'sprint', value: 'Sprint 14' }),
+          act('commented', PIOTR),
+        ],
+        'Moving it up.',
+      ),
+    ).toBe(
+      '**Piotr** changed the priority to High, added it to Sprint 14 and commented: “Moving it up.”',
+    );
+    expect(
+      say([
+        act('changed', PIOTR, { field: 'priority', value: 'high' }),
+        act('changed', PIOTR, { field: 'sprint', value: 'Sprint 14' }),
+        act('changed', PIOTR, { field: 'labels', value: null }),
+        act('moved', PIOTR, { status: 'Review' }),
+      ]),
+    ).toBe('**Piotr** changed the priority to High, added it to Sprint 14 and made other changes');
+  });
+
+  it('says one act once when a person did it twice in a row', () => {
+    expect(say([act('commented', TOM), act('commented', TOM)], 'Twice.')).toBe(
+      '**Tom R.** commented: “Twice.”',
+    );
+  });
+
+  it('says other changes when the read had more acts than it sent', () => {
+    expect(say([act('moved', PIOTR, { status: 'Review' })], null, true)).toBe(
+      '**Piotr** moved it to Review and made other changes',
+    );
+  });
+
+  it('joins two people with a semicolon, and after three says others changed it too', () => {
+    expect(
+      say([act('moved', PIOTR, { status: 'In progress' }), act('commented', TOM)], 'Seen again.'),
+    ).toBe('**Piotr** moved it to In progress; **Tom R.** commented: “Seen again.”');
+    expect(
+      say([
+        act('moved', PIOTR, { status: 'In progress' }),
+        act('changed', TOM, { field: 'labels' }),
+        act('changed', JAN, { field: 'title' }),
+        act('changed', MAJA, { field: 'description' }),
+      ]),
+    ).toBe(
+      '**Piotr** moved it to In progress; **Tom R.** changed the labels; **Jan S.** renamed it; others changed it too',
+    );
+  });
+
+  it('says the person’s own token over MCP as You, with "You took it" for start_issue', () => {
+    const mine = (kind: ForYouAct['kind'], extra: Partial<ForYouAct> = {}) =>
+      act(kind, ANNA, { viaMcp: true, ...extra });
+    expect(say([mine('moved', { status: 'Review' }), mine('commented')], 'Renamed.')).toBe(
+      '**You** moved it to Review and commented, over MCP: “Renamed.”',
+    );
+    expect(say([mine('took'), mine('moved', { status: 'In progress' })])).toBe(
+      '**You** took it and moved it to In progress, over MCP',
+    );
+  });
+
+  it('says the person’s own act without the token by their name, never as You over MCP', () => {
+    expect(say([act('moved', ANNA, { status: 'Review' })])).toBe('**Anna K.** moved it to Review');
+  });
+
+  it('puts the quote after the run that holds the newest quoted act', () => {
+    expect(say([act('commented', PIOTR), act('commented', TOM)], 'Newest.')).toBe(
+      '**Piotr** commented; **Tom R.** commented: “Newest.”',
+    );
+  });
+
+  it('gives the face of the last actor', () => {
+    expect(faceOf(item([act('moved', PIOTR, { status: 'Review' }), act('commented', TOM)]))).toBe(
+      TOM,
+    );
+    expect(faceOf(item([]))).toBeNull();
+  });
+});
+
+describe('For you words: the page and the acted lines', () => {
+  it('has the page’s sentences', () => {
+    expect(forYouWords.title).toBe('For you');
+    expect(forYouWords.lead).toBe('What needs you, and what moved on what you follow');
+    expect(forYouWords.firstLook).toBe('This is your first look.');
+    expect(forYouWords.needs).toBe('Needs you');
+    expect(forYouWords.follow).toBe('On what you follow');
+    expect(forYouWords.nothing).toBe('Nothing needs you.');
+    expect(forYouWords.older).toBe("Older moves are in each issue's Activity.");
+    expect(forYouWords.failed).toBe('For you could not be loaded.');
+  });
+
+  it('says what the person did, in place of the reason', () => {
+    expect(actedLine({ kind: 'commented', time: '09:41' })).toBe('You commented at 09:41');
+    expect(actedLine({ kind: 'sent', time: '09:42', status: 'Ready for QA' })).toBe(
+      'You sent it to Ready for QA at 09:42',
+    );
+    expect(actedLine({ kind: 'changed', time: '09:42' })).toBe('You changed it at 09:42');
+  });
+});

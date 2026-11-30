@@ -47,7 +47,8 @@ export type IconName =
   | 'menu'
   | 'collapse'
   | 'tray'
-  | 'idea';
+  | 'idea'
+  | 'for-you';
 
 /** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -69,6 +70,7 @@ const SHELL_GRID: readonly IconName[] = [
   'collapse',
   'tray',
   'idea',
+  'for-you',
 ];
 
 /** One element of a drawing: a path (`d`, and a stroke width where it differs), a circle (`cx`, `cy`, `r`) or a rect (`x`, `y`, `width`, `height`, `rx`). */
@@ -159,6 +161,11 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   ],
   // The Ideas board's glyph, the type icon's idea: a light bulb, its own mark beside Connect's beacon (polish 2, point 4).
   idea: [p('M6 11.5c0-1.7-2.5-2.6-2.5-5.5a4.5 4.5 0 0 1 9 0c0 2.9-2.5 3.8-2.5 5.5ZM6.5 14h3')],
+  // For you's own glyph, a person with an arrow in (For you design call 33): the beacon already means the brand, Connect and a change.
+  'for-you': [
+    c(6, 5.2, 2.3),
+    p('M1.9 13.4c.5-2.4 2-3.7 4.1-3.7 1 0 1.9.3 2.6.9M14.3 11h-4.1M11.9 9.3 10.2 11l1.7 1.7'),
+  ],
   beacon: [
     p('M8 8h.01', 2.8),
     p(

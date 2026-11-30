@@ -121,6 +121,13 @@ export const routes: Routes = [
     title: $localize`Ideas – wilco`,
   },
   {
+    // For you (For you design, "The page"): its own route chunk; the shell holds only its row, mark and probe.
+    path: 'for-you',
+    loadComponent: () => import('./for-you/for-you-page').then((m) => m.ForYouPage),
+    canActivate: [signedIn],
+    title: $localize`For you – wilco`,
+  },
+  {
     path: 'people',
     loadComponent: () => import('./people/people-page').then((m) => m.PeoplePage),
     canActivate: [signedIn],

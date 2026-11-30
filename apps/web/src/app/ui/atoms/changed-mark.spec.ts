@@ -14,6 +14,14 @@ describe('ChangedMark', () => {
     expect(image?.getAttribute('aria-label')).toBe('Changed since your last visit');
   });
 
+  it('takes another name where it means something else (For you: "Something new for you")', async () => {
+    const fixture = TestBed.createComponent(ChangedMark);
+    fixture.componentRef.setInput('label', 'Something new for you');
+    await fixture.whenStable();
+    const image = (fixture.nativeElement as HTMLElement).querySelector('[role="img"]');
+    expect(image?.getAttribute('aria-label')).toBe('Something new for you');
+  });
+
   it('has no colour-only meaning: the beacon shape, a dot with two waves each side, unlike every status glyph', async () => {
     const host = await render();
     expect(host.querySelectorAll('svg circle')).toHaveLength(1);

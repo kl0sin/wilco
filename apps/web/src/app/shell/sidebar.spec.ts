@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
+import { ForYouProbe } from '../session/for-you-probe';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ThemeService } from '../theme/theme.service';
@@ -20,10 +21,12 @@ async function render(
   url = '/',
   definesFields = false,
   ideasBoard: Me['ideasBoard'] = null,
+  isNew = signal(false),
 ) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
+      { provide: ForYouProbe, useValue: { isNew } },
       {
         provide: SessionStore,
         useValue: {
@@ -48,6 +51,60 @@ describe('Sidebar', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
+  });
+
+  describe('For you (For you design, "The mark on the sidebar\'s row")', () => {
+    const NEW = 'Something new for you';
+    const mark = (node: Element | null | undefined) =>
+      node?.querySelector('app-changed-mark [role="img"]')?.getAttribute('aria-label') ?? null;
+
+    it('is the first row under "Search or jump to", with its glyph and name, current on its page', async () => {
+      const { el, settle } = await render(ANNA.user, '/for-you');
+      const jump = el.querySelector('aside .wl-jump');
+      const row = jump?.nextElementSibling;
+      expect([row?.tagName, words(row), row?.getAttribute('href')]).toEqual([
+        'A',
+        'For you',
+        '/for-you',
+      ]);
+      expect(row?.getAttribute('aria-current')).toBe('page');
+      expect(row?.querySelector('app-icon')).not.toBeNull();
+      expect(row?.nextElementSibling?.tagName).not.toBe('NAV');
+      await TestBed.inject(Router).navigateByUrl('/people');
+      await settle();
+      expect(row?.getAttribute('aria-current')).toBeNull();
+    });
+
+    it('carries the mark, named "Something new for you", only when something is new, and never a digit', async () => {
+      const isNew = signal(false);
+      const { el, fixture } = await render(ANNA.user, '/', false, null, isNew);
+      const row = el.querySelector('aside a[href="/for-you"]');
+      expect(mark(row)).toBeNull();
+      isNew.set(true);
+      await fixture.whenStable();
+      expect(mark(row)).toBe(NEW);
+      expect(words(row)).toBe('For you');
+      for (const link of el.querySelectorAll('a[href="/for-you"]'))
+        expect(link.textContent ?? '').not.toMatch(/\d/);
+    });
+
+    it("keeps the mark folded to icons, the name as the row's tip", async () => {
+      localStorage.setItem('wilco.sidebar', 'collapsed');
+      const { el } = await render(ANNA.user, '/', false, null, signal(true));
+      const row = el.querySelector('aside.wl-collapsed a[href="/for-you"]');
+      expect(row?.getAttribute('data-tip')).toBe('For you');
+      expect(mark(row)).toBe(NEW);
+    });
+
+    it('is on the slim top line between the wordmark and the search button, with the mark', async () => {
+      const { el } = await render(ANNA.user, '/', false, null, signal(true));
+      const line = el.querySelector('.top-line');
+      const link = line?.querySelector('a[href="/for-you"]');
+      expect(link?.previousElementSibling?.classList.contains('brand')).toBe(true);
+      expect(link?.nextElementSibling?.getAttribute('aria-label')).toBe('Search or jump to');
+      expect(words(link)).toBe('For you');
+      expect(mark(link)).toBe(NEW);
+    });
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {

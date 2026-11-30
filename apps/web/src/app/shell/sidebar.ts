@@ -26,6 +26,7 @@ import {
   preloadCommandMenu,
 } from './command-launcher';
 import { currentUrl, projectKeyOf } from './current-url';
+import { ForYouMark } from './for-you-mark';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
@@ -75,7 +76,17 @@ export function organisationLinks(
 /** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal): the brand row with the beacon and the theme control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages, the fold to icons and the account row. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, ProjectSwitcher, ProjectNav, UserMenu, ButtonDirective, Icon, KeyCap, Mark],
+  imports: [
+    RouterLink,
+    ProjectSwitcher,
+    ProjectNav,
+    UserMenu,
+    ButtonDirective,
+    ForYouMark,
+    Icon,
+    KeyCap,
+    Mark,
+  ],
   host: { '(keydown.escape)': 'hide(true)', '(document:keydown)': 'commandKey($event)' },
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
@@ -92,6 +103,8 @@ export class Sidebar {
   protected readonly organisation = computed(() =>
     organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
   );
+  protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
+  protected readonly forYouLabel = $localize`For you`;
   protected readonly collapsed = signal(readCollapsed());
   /** The slide-over is open (under 900 px only). */
   protected readonly open = signal(false);

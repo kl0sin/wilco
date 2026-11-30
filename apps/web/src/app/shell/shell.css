@@ -135,6 +135,21 @@
     background: var(--accent);
   }
 
+  /* For you's row (For you design, "The mark on the sidebar's row"): the changed mark at the row's end, named "Something new for you"; folded to icons and on the slim top line, at the glyph's top right. Here and not in sidebar.css: the styleguide draws the row with these rules. */
+  .wl-you-link app-changed-mark {
+    margin-inline-start: auto;
+  }
+
+  .wl-you-slim {
+    position: relative;
+  }
+
+  .wl-you-slim app-changed-mark {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-end: 0;
+  }
+
   /* "Search or jump to" (overlays.html .jump): a quiet field-like button at a nav row's height that opens the command menu; hover turns its ring to the control ring, keyboard focus shows the app's ring. */
   .wl-jump {
     --nav-row: 34px;
@@ -226,6 +241,12 @@
       line-height: var(--lh-small);
       white-space: nowrap;
       pointer-events: none;
+    }
+
+    .wl-collapsed .wl-you-link app-changed-mark {
+      position: absolute;
+      inset-block-start: var(--space-2);
+      inset-inline-end: 0;
     }
 
     .wl-collapsed .wl-nav-link[aria-current]::before {

@@ -650,11 +650,11 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing-framed',
     ]);
     expect([
-      // The page layout's sample list, not the issue parts', the link parts', the planning parts', the board parts' or the deleted issues' rows.
+      // The page layout's sample list, not the issue parts', the link parts', the planning parts', the board parts', the deleted issues' or For you's rows.
       [...el.querySelectorAll('.wl-list > .wl-row a.wl-row-link')].filter(
         (link) =>
           !link.closest(
-            'app-issue-parts, app-link-parts, app-planning-parts, app-board-parts, app-deleted-parts',
+            'app-issue-parts, app-link-parts, app-planning-parts, app-board-parts, app-deleted-parts, app-for-you-parts',
           ),
       ).length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,

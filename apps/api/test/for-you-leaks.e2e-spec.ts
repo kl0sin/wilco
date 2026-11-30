@@ -53,9 +53,15 @@ describe('For you leaks nowhere', () => {
     await comment(f.app, f.anna, route.key, 'Night shift starts at 22:00.');
     expect(rowOf(await forYou(f.app, tom), route.key)?.part).toBe('needs');
     expect(await probe(f.app, tom)).toBe(true);
+    // Opened during a page's visit, the row stays for the visit while Tom reads the project, and not a moment after.
+    await opened(f.app, tom, route.key);
+    const { readAt } = await forYou(f.app, tom);
+    const visit = `?since=${encodeURIComponent(readAt)}&visit=${encodeURIComponent('2000-01-01T00:00:00.000Z')}`;
+    expect(rowOf(await forYou(f.app, tom, visit), route.key)?.item.opened).toBe(true);
     await as(f.anna).delete(`/projects/DSP/members/${tom.userId}`).expect(204);
     const after = await forYou(f.app, tom);
     expectNoLeak(after);
+    expectNoLeak(await forYou(f.app, tom, visit));
     expect(await probe(f.app, tom)).toBe(false);
     const [shown, absent] = [
       await as(tom).get('/me/for-you?project=DSP'),

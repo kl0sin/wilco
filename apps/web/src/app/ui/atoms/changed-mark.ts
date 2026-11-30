@@ -10,7 +10,7 @@ import { Component, booleanAttribute, computed, input } from '@angular/core';
   template: `
     <svg
       [attr.role]="decorative() ? null : 'img'"
-      [attr.aria-label]="decorative() ? null : name"
+      [attr.aria-label]="decorative() ? null : label()"
       [attr.width]="box().width"
       [attr.height]="box().height"
       viewBox="0 0 20 14"
@@ -50,7 +50,8 @@ export class ChangedMark {
   readonly size = input<'card' | 'line'>('card');
   readonly decorative = input(false, { transform: booleanAttribute });
   readonly tone = input<'accent' | 'quiet'>('accent');
-  protected readonly name = $localize`Changed since your last visit`;
+  /** The image's name: the board's by default; the sidebar's For you row names it "Something new for you". */
+  readonly label = input($localize`Changed since your last visit`);
   protected readonly box = computed(() =>
     this.size() === 'card' ? { width: 16, height: 11 } : { width: 14, height: 9 },
   );

@@ -1,0 +1,200 @@
+import type { ForYouAct, ForYouItem, IdeaHealth, PersonRef } from '@wilco/contracts';
+
+// For you's words (design "The sentence on each row" and "Every sentence a person reads"), built from the read's acts. In `session/`, a service area, so the page, and later the views' foot line, reach it without a door (design call 39); imported only by lazy code. Times come in as words: a service draws no pipe.
+
+/** A piece of a sentence: names (and "You") are strong. */
+export interface ReasonPart {
+  text: string;
+  strong?: true;
+}
+
+// A name inside a translated sentence is wrapped in these two marks and cut out again as a strong part, so the translation keeps the name's place.
+const OPEN = '\u0001';
+const CLOSE = '\u0002';
+const strong = (name: string) => `${OPEN}${name}${CLOSE}`;
+
+function parts(sentence: string): ReasonPart[] {
+  const found: ReasonPart[] = [];
+  for (const [index, piece] of sentence.split(new RegExp(`[${OPEN}${CLOSE}]`)).entries())
+    if (piece) found.push(index % 2 === 1 ? { text: piece, strong: true } : { text: piece });
+  return found;
+}
+
+const HEALTH: Record<IdeaHealth, () => string> = {
+  on_track: () => $localize`On track`,
+  at_risk: () => $localize`At risk`,
+  off_track: () => $localize`Off track`,
+};
+
+/** The priorities by name, as the Activity list says them (`PRIORITY_NAMES` in ui/atoms/priority-label.ts, which a service may not import); the history holds the value ("high"). An old value it does not know is said as it is. */
+const PRIORITY: Readonly<Record<string, () => string>> = {
+  highest: () => $localize`Highest`,
+  high: () => $localize`High`,
+  medium: () => $localize`Medium`,
+  low: () => $localize`Low`,
+  lowest: () => $localize`Lowest`,
+};
+
+/** The acts that carry the newest comment's words: the quote goes after the run that holds the newest of them. */
+const QUOTED: readonly ForYouAct['kind'][] = ['commented', 'answered', 'updated', 'health'];
+
+/** One act as a verb phrase without its subject ("moved it to Review"); null for a kind this delivery does not tell. */
+function phrase(act: ForYouAct): string | null {
+  switch (act.kind) {
+    case 'assigned_you':
+      return $localize`assigned it to you`;
+    case 'created_assigned_you':
+      return $localize`created it and assigned it to you`;
+    case 'took_off_you':
+      return act.person
+        ? $localize`took it off you and gave it to ${strong(act.person.name)}:person:`
+        : $localize`took it off you`;
+    case 'took':
+      return $localize`took it`;
+    case 'answered':
+      return $localize`answered you`;
+    case 'commented':
+      return $localize`commented`;
+    case 'updated':
+    case 'health':
+      return act.health
+        ? $localize`set it to ${HEALTH[act.health]()}:health:`
+        : $localize`posted an update`;
+    case 'moved':
+      return $localize`moved it to ${act.status ?? ''}:status:`;
+    case 'blocker_closed':
+      return $localize`closed ${act.blocker?.key ?? ''}:key:, which blocked it`;
+    case 'delivered':
+      return $localize`closed ${act.delivery?.key ?? ''}:key:, which delivers this idea`;
+    case 'created':
+      return $localize`created it`;
+    case 'restored':
+      return $localize`restored it`;
+    case 'changed':
+      return changed(act);
+    default:
+      // The mention kinds come with mentions (delivery 4c).
+      return null;
+  }
+}
+
+function changed({ field, value, was, person }: ForYouAct): string | null {
+  switch (field) {
+    case 'assignee':
+      return value !== null && value !== undefined
+        ? $localize`assigned it to ${strong(person?.name ?? value)}:person:`
+        : $localize`took it off ${strong(person?.name ?? '')}:person:`;
+    case 'title':
+      return $localize`renamed it`;
+    case 'description':
+      return $localize`changed the description`;
+    case 'type':
+      return $localize`changed the type to ${value ?? ''}:type:`;
+    case 'priority': {
+      const name = value && Object.hasOwn(PRIORITY, value) ? PRIORITY[value]?.() : value;
+      return $localize`changed the priority to ${name ?? ''}:priority:`;
+    }
+    case 'size':
+      return $localize`changed the size to ${value ?? ''}:size:`;
+    case 'labels':
+      return $localize`changed the labels`;
+    case 'color':
+      return $localize`changed the colour`;
+    case 'custom':
+      return $localize`changed ${value ?? ''}:field:`;
+    case 'sprint':
+      return value
+        ? $localize`added it to ${value}:sprint:`
+        : $localize`took it out of ${was ?? ''}:sprint:`;
+    case 'parent':
+      return value
+        ? $localize`put it in ${value}:epic:`
+        : $localize`took it out of ${was ?? ''}:epic:`;
+    default:
+      return null;
+  }
+}
+
+/** A person's phrases joined: "a", "a and b", "a, b and c"; with acts not told (more than three, or more than the read sent), "a and made other changes", "a, b and made other changes". */
+function joined(phrases: readonly string[], other: boolean): string {
+  const [a = '', b = '', c = ''] = phrases;
+  if (other || phrases.length > 3)
+    return phrases.length === 1
+      ? $localize`${a}:a: and made other changes`
+      : $localize`${a}:a:, ${b}:b: and made other changes`;
+  if (phrases.length === 1) return a;
+  if (phrases.length === 2) return $localize`${a}:a: and ${b}:b:`;
+  return $localize`${a}:a:, ${b}:b: and ${c}:c:`;
+}
+
+/** One person's acts in a row, said as one clause. */
+interface Run {
+  actor: PersonRef | null;
+  mine: boolean;
+  phrases: string[];
+  quoted: boolean;
+}
+
+/** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". */
+export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
+  const runs: Run[] = [];
+  const lastQuoted = item.acts.map((act) => QUOTED.includes(act.kind)).lastIndexOf(true);
+  for (const [index, act] of item.acts.entries()) {
+    const said = phrase(act);
+    if (said === null) continue;
+    const mine = act.viaMcp && act.actor?.id === me;
+    const last = runs.at(-1);
+    const run =
+      last && last.actor?.id === act.actor?.id && last.mine === mine
+        ? last
+        : { actor: act.actor, mine, phrases: [], quoted: false };
+    if (run !== last) runs.push(run);
+    // The same act twice in a row is said once.
+    if (run.phrases.at(-1) !== said) run.phrases.push(said);
+    if (index === lastQuoted) run.quoted = true;
+  }
+  const quote = item.quote?.text;
+  const sentences = runs.slice(0, 3).map((run, index) => {
+    // The read sent only the newest acts: the others are said once, at the end.
+    const acts = joined(run.phrases, item.more && index === runs.length - 1);
+    const said = run.mine
+      ? $localize`${strong($localize`You`)}:you: ${acts}:acts:, over MCP`
+      : `${strong(run.actor?.name ?? '')} ${acts}`;
+    return run.quoted && quote ? $localize`${said}:act:: “${quote}:quote:”` : said;
+  });
+  const sentence =
+    sentences.join('; ') + (runs.length > 3 ? $localize`; others changed it too` : '');
+  return parts(sentence);
+}
+
+/** The face before the reason: the last actor's. */
+export const faceOf = (item: ForYouItem): PersonRef | null => item.acts.at(-1)?.actor ?? null;
+
+/** What the person did during the visit, in place of the row's reason (drawn from delivery 2b on). */
+export function actedLine(
+  act:
+    | { kind: 'commented'; time: string }
+    | { kind: 'sent'; time: string; status: string }
+    | { kind: 'changed'; time: string },
+): string {
+  switch (act.kind) {
+    case 'commented':
+      return $localize`You commented at ${act.time}:time:`;
+    case 'sent':
+      return $localize`You sent it to ${act.status}:status: at ${act.time}:time:`;
+    case 'changed':
+      return $localize`You changed it at ${act.time}:time:`;
+  }
+}
+
+/** The page's own sentences. */
+export const forYouWords = {
+  title: $localize`For you`,
+  lead: $localize`What needs you, and what moved on what you follow`,
+  firstLook: $localize`This is your first look.`,
+  needs: $localize`Needs you`,
+  follow: $localize`On what you follow`,
+  nothing: $localize`Nothing needs you.`,
+  older: $localize`Older moves are in each issue's Activity.`,
+  failed: $localize`For you could not be loaded.`,
+};

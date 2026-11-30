@@ -21,6 +21,8 @@ type Window = {
   look: RawBuilder<unknown>;
   // Only the rows of this project, Needs you only (design call 47).
   projectId: string | null;
+  // When the page's visit began: a carried-over Needs-you act opened since then stays for the visit. The read only; the probe never has one.
+  visit?: string | undefined;
   // The probe: drive 1 reads only the person's issues with an event after the look, over their whole horizon (all of a row's acts decide its part, as in the read). The blockers and deliveries stay whole: their acts always need the person, so a row whose own issue did not move is new only by them, and when its own issue moved they decide its part.
   probe?: boolean;
 };
@@ -53,7 +55,11 @@ export class ForYouService {
         const look = clock[0]?.look ?? null;
         // The planner's guess of the acts' number is far above what the person's sets hold; compiling the query for it costs more than running it.
         await sql`set local jit = off`.execute(trx);
-        const window: Window = { look: lookSql, projectId: project?.id ?? null };
+        const window: Window = {
+          look: lookSql,
+          projectId: project?.id ?? null,
+          visit: query.visit,
+        };
         const cap = project ? null : FOR_YOU_CAP;
         const { rows } = await sql<ActRow>`
           ${this.acts(trx, access, window)},
@@ -147,12 +153,16 @@ export class ForYouService {
   private acts(
     db: Kysely<DB>,
     access: Access,
-    { look, projectId, probe = false }: Window,
+    { look, projectId, visit, probe = false }: Window,
   ): RawBuilder<unknown> {
     const me = sql`${access.caller.userId}::uuid`;
     const meText = sql`${access.caller.userId}::text`;
     const horizon = sql`(now() - make_interval(secs => ${this.settings.horizonSeconds}))`;
     const since = sql`greatest(${look}, ${horizon})`;
+    const openedInVisit =
+      visit === undefined
+        ? sql`false`
+        : sql`coalesce(seen.seen_at >= ${visit}::timestamptz, false)`;
     const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
     const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
       e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
@@ -265,8 +275,8 @@ export class ForYouService {
         select a.*, coalesce(seen.seen_at >= a.at, false) as opened, a.at > ${since} as fresh
         from acts a
         left join issue_seen seen on seen.user_id = ${me} and seen.issue_id = a.row_id
-        -- Needs you: new since the look, or older within the horizon and not opened since (the carry-over). On what you follow: there for one look.
-        where (a.part = 'needs' and (a.at > ${since} or not coalesce(seen.seen_at >= a.at, false)))
+        -- Needs you: new since the look, or older within the horizon and not opened since (the carry-over), or opened during the page's visit (it stays, quiet, until the next visit). On what you follow: there for one look.
+        where (a.part = 'needs' and (a.at > ${since} or not coalesce(seen.seen_at >= a.at, false) or ${openedInVisit}))
           or (a.part = 'follow' and a.at > ${since})
       ),
       -- One part per row: Needs you when any act shown needs the person, and then only those acts are told.

@@ -304,13 +304,33 @@ describe('rootRows', () => {
     ]);
   });
 
+  it('finds For you by typing, everywhere, as a page row to its address', () => {
+    for (const path of ['/people', '/projects/DSP/board']) {
+      const row = find(rootRows(sources(path)), 'For you');
+      expect([row?.typedOnly, row?.group, row?.run]).toEqual([
+        true,
+        'workspace',
+        { kind: 'navigate', url: '/for-you' },
+      ]);
+    }
+    expect(find(rootRows(sources('/for-you')), 'For you')?.view.current).toBe(true);
+  });
+
   it('makes the workspace pages, Custom fields and New project typed-only while a project is current, and follows the rules for the last two; Custom fields is typed-only everywhere', () => {
     const typed = (more: Partial<RootSources>) =>
       rootRows(sources('/projects/DSP/board', more))
         .filter((row) => row.typedOnly && row.group === 'workspace')
         .map((row) => row.view.label);
-    expect(typed({})).toEqual(['Ideas', 'Projects', 'People', 'Organisation', 'New project']);
+    expect(typed({})).toEqual([
+      'For you',
+      'Ideas',
+      'Projects',
+      'People',
+      'Organisation',
+      'New project',
+    ]);
     expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
+      'For you',
       'Ideas',
       'Projects',
       'People',

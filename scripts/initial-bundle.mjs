@@ -9,6 +9,7 @@
 // An idea's sections (ideas design, "The web: the idea's page") load with @defer on an idea's page only: their marker is the idea head's host class, in neither main nor the issue page's own chunk, so a delivery project's page never carries them.
 // The issue preview (issue preview design, "Constraints") loads with @defer in each view that opens it: its marker is the frame's host class, and only the opener's small gesture file may be eager to a view, never in main.
 // A person's click setting (issue preview design, "The click setting") is read only by lazy code (the openers' gesture, the frame's head, the command menu): its marker is its storage key's prefix.
+// For you (For you design, "Constraints") is its own route chunk: its marker is the page's host class, and only the shell's share (the row, its glyph and the slim button) is eager: the mark, the changed mark and the probe come with `@defer` (`shell/for-you-mark.ts`).
 // The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class, the command panel's class and the links section's class. Each must be in some chunk and main must exist, or the check proves nothing.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,6 +25,7 @@ export const IDEAS_MARKER = 'wl-ideas-page';
 export const IDEA_SECTIONS_MARKER = 'wl-idea-sections';
 export const PREVIEW_MARKER = 'wl-issue-preview';
 export const CLICK_MARKER = 'wilco.click:';
+export const FOR_YOU_MARKER = 'wl-for-you';
 
 /** Returns null when the build is fine, otherwise the reason it is not. */
 export function checkInitialBundle(dir) {
@@ -47,6 +49,7 @@ export function checkInitialBundle(dir) {
     IDEA_SECTIONS_MARKER,
     PREVIEW_MARKER,
     CLICK_MARKER,
+    FOR_YOU_MARKER,
   ])
     if (!names.some((name) => text(name).includes(marker)))
       return `the marker ${marker} is in no chunk: update this check`;
@@ -70,6 +73,8 @@ export function checkInitialBundle(dir) {
     return 'the issue preview is in the initial bundle: only the views load it, with @defer';
   if (main.some((name) => text(name).includes(CLICK_MARKER)))
     return 'the click setting is in the initial bundle: only lazy code imports session/click-choice.ts';
+  if (main.some((name) => text(name).includes(FOR_YOU_MARKER)))
+    return 'For you is in the initial bundle: only the router loads its page, with import() in app.routes.ts';
   if (main.some((name) => text(name).includes(IDEA_SECTIONS_MARKER)))
     return "the idea's sections are in the initial bundle: only the issue page loads them, with @defer";
   if (
@@ -88,6 +93,6 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     process.exit(1);
   }
   console.log(
-    "the MCP schemas, zod, the description editor, the command menu, the links section, the epic section, the Ideas page, the idea's sections, the issue preview and the click setting are not in main; the epic section and the idea's sections have their own chunks",
+    "the MCP schemas, zod, the description editor, the command menu, the links section, the epic section, the Ideas page, the idea's sections, the issue preview, the click setting and For you are not in main; the epic section and the idea's sections have their own chunks",
   );
 }

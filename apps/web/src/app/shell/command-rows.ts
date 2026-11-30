@@ -331,6 +331,22 @@ export function rootRows(sources: RootSources): RootRow[] {
       { kind: 'verb', verb: idea },
       { synonyms: idea.synonyms },
     );
+  // For you, the person's own page, named as every page row is (For you design, "The mark on the sidebar's row"); found by typing, so no list a person knows changes.
+  pageRow(
+    null,
+    {
+      id: 'for-you',
+      label: $localize`For you`,
+      icon: 'for-you',
+      link: '/for-you',
+      current: path === '/for-you',
+    },
+    'workspace',
+    {
+      typedOnly: true,
+      synonyms: localList($localize`notifications, inbox, needs me, what needs me`),
+    },
+  );
   const workspace = organisationLinks(path, null);
   for (const link of workspace) {
     const connect = link.path === '/connect';

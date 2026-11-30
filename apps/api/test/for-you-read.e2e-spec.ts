@@ -410,7 +410,15 @@ describe('For you, the read', () => {
       );
       expect(rowOf(again, own.key)?.part).toBe('follow');
 
+      // Opened during the page's visit (it began with `next`), the carried-over ask stays for the visit, quiet; read without the visit, it is gone.
+      const since = `?since=${encodeURIComponent(next.look ?? '')}`;
+      const visit = `${since}&visit=${encodeURIComponent(next.readAt)}`;
+      expect(rowOf(await forYou(f.app, maja, visit), asked.key)?.item.opened).toBe(false);
       await opened(f.app, maja, asked.key);
+      const back = rowOf(await forYou(f.app, maja, visit), asked.key);
+      expect([back?.part, back?.item.opened]).toEqual(['needs', true]);
+      expect(rowOf(await forYou(f.app, maja, since), asked.key)).toBeNull();
+
       await lookAt(f.app, maja);
       expect(rowOf(await forYou(f.app, maja), asked.key)).toBeNull();
 

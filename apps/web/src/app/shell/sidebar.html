@@ -16,6 +16,16 @@
     <a class="brand" routerLink="/"
       ><app-mark /><span class="word" i18n="Product name">wilco</span></a
     >
+    <!-- For you (For you design, "The mark on the sidebar's row"): between the wordmark and the search, the mark at the glyph's top right. -->
+    <a
+      class="wl-icon-button wl-you-slim"
+      routerLink="/for-you"
+      [attr.aria-current]="forYouCurrent()"
+      ><app-icon name="for-you" [size]="16" /><span class="tw:sr-only">{{ forYouLabel }}</span>
+      @defer (on immediate) {
+        <app-for-you-mark />
+      }
+    </a>
     <button
       type="button"
       class="wl-icon-button"
@@ -79,6 +89,17 @@
       <app-icon name="search" [size]="14" /><span class="wl-nav-label">{{ searchLabel }}</span
       ><app-key-cap bare [key]="searchCap" />
     </button>
+    <!-- For you: the person's own place, first under "Search or jump to" (For you design call 32); the mark at its end, never a number. -->
+    <a
+      class="wl-nav-link wl-you-link"
+      routerLink="/for-you"
+      [attr.aria-current]="forYouCurrent()"
+      [attr.data-tip]="forYouLabel"
+      ><app-icon name="for-you" [size]="16" /><span class="wl-nav-label">{{ forYouLabel }}</span>
+      @defer (on immediate) {
+        <app-for-you-mark />
+      }
+    </a>
     @defer (on immediate) {
       <app-project-switcher />
       <app-project-nav />

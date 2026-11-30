@@ -79,8 +79,10 @@ export const forYouSchema = z.strictObject({
 });
 export type ForYou = z.infer<typeof forYouSchema>;
 
+/** `since`: the look the new window starts from, in place of the stored one. `visit`: when the page's visit began (its first read's `readAt`); a Needs-you act carried over from before the look and opened since then stays for the visit, so a row never leaves under the person's hand. */
 export const forYouQuery = z.strictObject({
   since: z.optional(dbDateTime),
+  visit: z.optional(dbDateTime),
   project: z.optional(projectKeySchema),
 });
 export type ForYouQuery = z.infer<typeof forYouQuery>;
