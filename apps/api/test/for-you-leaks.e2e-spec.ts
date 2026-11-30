@@ -129,6 +129,26 @@ describe('For you leaks nowhere', () => {
       .expect(200);
   });
 
+  it('leaves out a deleted issue the reader only wrote on, in both parts and the probe', async () => {
+    const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+    const asked = await createIssue(f, { title: 'Tyre store inventory' });
+    const watched = await createIssue(f, { title: 'Tyre store lighting' });
+    await comment(f.app, olek, asked.key, 'Who counts the winter tyres?');
+    await comment(f.app, f.piotr, asked.key, 'The night shift.');
+    await comment(f.app, olek, watched.key, 'The east lamp flickers.');
+    await moveTo(f.app, f.piotr, watched.key, 'In progress');
+    const before = await forYou(f.app, olek);
+    expect([rowOf(before, asked.key)?.part, rowOf(before, watched.key)?.part]).toEqual([
+      'needs',
+      'follow',
+    ]);
+    for (const issue of [asked, watched])
+      await as(f.anna).delete(`/issues/${issue.key}`).expect(204);
+    const after = await forYou(f.app, olek);
+    expect([after.needs, after.follow]).toEqual([[], []]);
+    expect(await probe(f.app, olek)).toBe(false);
+  });
+
   it('reads, with a token limited to projects, only those projects', async () => {
     const fleetWork = await createIssue(f, { title: 'Yard gate camera', assigneeId: jan.userId });
     const depotWork = await deliveryIssue(f, 'DPF', 'Dock 5 door sensor');

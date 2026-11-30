@@ -167,14 +167,16 @@ async function measure(name, work, target) {
   for (let n = 0; n < 3; n++) await work();
   const times = [];
   let plan = '';
-  for (let n = 0; n < 10; n++) {
+  // The timed runs read no clock per node (timing off): with thousands of loops, timing each node costs more than the nodes. The plan printed is one more run with the nodes timed.
+  for (let n = 0; n <= 10; n++) {
     await q('begin isolation level repeatable read read only');
     // As the service's transaction does.
     await q('set local jit = off');
-    const rows = (await q(`explain (analyze, buffers) ${query.text}`, query.values)).rows;
+    const options = n < 10 ? 'analyze, buffers, timing off' : 'analyze, buffers';
+    const rows = (await q(`explain (${options}) ${query.text}`, query.values)).rows;
     await q('commit');
     plan = rows.map((row) => row['QUERY PLAN']).join('\n');
-    times.push(Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1]));
+    if (n < 10) times.push(Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1]));
   }
   const seq = plan.match(/Seq Scan on (issue_event|issue_comment|issue)\b[^\n]*/g) ?? [];
   console.log(`\n=== ${name}\n${plan}`);

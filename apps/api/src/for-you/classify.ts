@@ -37,10 +37,8 @@ export function classified(
     from ${events} x
     -- Each lookup by its key, lateral and limited (so the planner cannot pull it up into a join it guesses badly): an index probe per act.
     left join lateral (select cm.health from issue_comment cm where cm.id = x.comment_id limit 1) cm on true
-    -- A case, so no other kind's value is ever cast.
-    left join lateral (
-      select ns.category from status ns where ns.id = case when x.kind = 'transitioned' then x.new_v::uuid end limit 1
-    ) ns on true
+    -- Compared as text, so no other kind's value is ever cast; a plain join, so the few statuses are hashed once.
+    left join status ns on x.kind = 'transitioned' and ns.id::text = x.new_v
     cross join lateral (
       select x.assignee_id is not distinct from ${me} as assigned,
         x.reporter_id = ${me} as reported,
@@ -59,7 +57,7 @@ export function classified(
       from (select) one
       left join lateral (
         select a.id, a.old_value #>> '{}' as old_v from issue_event a
-        where a.issue_id = x.issue_id and a.field_key = 'assignee' and (a.occurred_at, a.id) > (x.occurred_at, x.id)
+        where x.kind = 'created' and a.issue_id = x.issue_id and a.field_key = 'assignee' and (a.occurred_at, a.id) > (x.occurred_at, x.id)
         order by a.occurred_at, a.id limit 1
       ) first on true
       where x.kind = 'created'

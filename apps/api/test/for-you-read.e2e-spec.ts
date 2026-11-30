@@ -1,4 +1,4 @@
-import { type CustomField, customFieldSchema, type Issue } from '@wilco/contracts';
+import { type CustomField, customFieldSchema, type Issue, issueLinkSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { seedComment } from './support/comments.js';
@@ -130,6 +130,10 @@ describe('For you, the read', () => {
       values (${quiet.id}::uuid, ${f.fleet.id}::uuid, now() - interval '1 hour', ${f.piotr.userId}::uuid, 'user', 'import', uuidv7(), 'field_changed', 'priority',
         to_jsonb('high'::text), to_jsonb('low'::text), 'High', 'Low', 'test', 'for-you-1')`);
     expect(await reached(f.app, tom, quiet.key)).toBeNull();
+    // Nor his own web change on his own assigned work: only his token's acts there reach him.
+    const assigned = await create({ title: 'Dock 6 shutter timer', assigneeId: tom.userId }, tom);
+    await change(f.app, tom, assigned.key, { priority: 'high' });
+    expect(await reached(f.app, tom, assigned.key)).toBeNull();
 
     // A comment edited by its author is told once, as the comment.
     await seedComment(other.id, f.piotr.userId, 'Seen it twice', { edited: true });
@@ -171,6 +175,23 @@ describe('For you, the read', () => {
       true,
       ['created_assigned_you'],
     ]);
+  });
+
+  it('keeps the probe dark when a followed move lands on an ask still unopened from before the look', async () => {
+    const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+    const waiting = await create({ title: 'Tyre pressure log', assigneeId: olek.userId }, f.piotr);
+    expect(rowOf(await lookAt(f.app, olek), waiting.key)?.part).toBe('needs');
+    await change(f.app, f.piotr, waiting.key, { priority: 'high' });
+    // The page shows the old ask only, older than the look: nothing new, so no mark.
+    const read = await forYou(f.app, olek);
+    const row = rowOf(read, waiting.key);
+    expect([row?.part, row?.item.opened, row?.item.acts.map((a) => a.kind)]).toEqual([
+      'needs',
+      false,
+      ['created_assigned_you'],
+    ]);
+    expect((row?.item.at ?? '') < (read.look ?? '')).toBe(true);
+    expect(await probe(f.app, olek)).toBe(false);
   });
 
   it('leaves a deleted issue out at once', async () => {
@@ -271,6 +292,26 @@ describe('For you, the read', () => {
     expect(rowOf(read, second.key)?.item.opened).toBe(false);
     // The blocker itself is nobody's row here: Tom has no part in it.
     expect(rowOf(read, blocker.key)).toBeNull();
+  });
+
+  it('stops telling a blocker once its link is removed, and never one the person closed', async () => {
+    const work = await create({ title: 'Load plan for dock 6', assigneeId: tom.userId });
+    const own = await create({ title: 'Dock 6 power check' });
+    await as(f.anna)
+      .post(`/issues/${own.key}/links`, { as: 'blocks', other: work.key })
+      .expect(201);
+    await moveTo(f.app, tom, own.key, 'Done');
+    const blocker = await create({ title: 'Dock 6 floor survey' });
+    const { id } = issueLinkSchema.parse(
+      (
+        await as(f.anna)
+          .post(`/issues/${blocker.key}/links`, { as: 'blocks', other: work.key })
+          .expect(201)
+      ).body,
+    );
+    await as(f.anna).delete(`/issues/${blocker.key}/links/${id}`).expect(204);
+    await moveTo(f.app, f.piotr, blocker.key, 'Done');
+    expect(await reached(f.app, tom, work.key)).toEqual(['needs', ['created_assigned_you']]);
   });
 
   describe('on ideas', () => {
@@ -379,6 +420,25 @@ describe('For you, the read', () => {
       await opened(f.app, maja, own.key);
       expect(await probe(f.app, maja)).toBe(false);
       expect(rowOf(await forYou(f.app, maja), own.key)?.item.opened).toBe(true);
+    });
+
+    it('tells a move on an issue the person only wrote on for one look', async () => {
+      const written = await create({ title: 'Yard gate rota' });
+      await comment(f.app, maja, written.key, 'I can take Fridays.');
+      await moveTo(f.app, f.piotr, written.key, 'In progress');
+      expect(await reached(f.app, maja, written.key)).toEqual(['follow', ['created', 'moved']]);
+      await lookAt(f.app, maja);
+      expect(rowOf(await forYou(f.app, maja), written.key)).toBeNull();
+    });
+
+    it('follows nothing resolved before the horizon', async () => {
+      const old = await create({ title: 'Winter grit order' });
+      await comment(f.app, maja, old.key, 'Ordered for December.');
+      await rows(
+        sql`update issue set resolved_at = now() - interval '43 days' where id = ${old.id}::uuid`,
+      );
+      await change(f.app, f.piotr, old.key, { priority: 'high' });
+      expect(await reached(f.app, maja, old.key)).toBeNull();
     });
 
     it('reads nothing older than the horizon', async () => {

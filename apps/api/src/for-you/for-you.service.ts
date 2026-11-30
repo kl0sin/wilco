@@ -21,8 +21,8 @@ type Window = {
   look: RawBuilder<unknown>;
   // Only the rows of this project, Needs you only (design call 47).
   projectId: string | null;
-  // The probe: only acts after the look matter, so both drives read the window alone.
-  freshOnly?: boolean;
+  // The probe: drive 1 reads only the person's issues with an event after the look, over their whole horizon (all of a row's acts decide its part, as in the read). The blockers and deliveries stay whole: their acts always need the person, so a row whose own issue did not move is new only by them, and when its own issue moved they decide its part.
+  probe?: boolean;
 };
 
 // For you, worked out when the person looks (design "The read, exactly"): nothing is stored per notification. One repeatable-read, read-only transaction whose first statement is now(), as the board's read. Every project goes through visibleProjectIds, the archived and deleted rules and the link rules in the same SQL; nothing is filtered after the rows are read.
@@ -94,7 +94,7 @@ export class ForYouService {
       });
   }
 
-  /** The sidebar's probe (design "The probe"): is there an act after the last look, on an issue the person has not opened since that act? The same drives, classification and filters as the read, each bounded to the window since the look, as one `exists` over the acts the read would tell (a row in Needs you tells only what needs the person); no quotes, no names. One difference from the read, accepted: an ask from before the look still waiting unopened is outside the probe's window, so a new move on that row lights the mark though the row's newest told act is older than the look; the page shows the row unread. */
+  /** The sidebar's probe (design "The probe"): does a part hold a row new since the last look and not opened (call 38)? The read's own acts, drives, classification and filters, as one `exists` over the acts the read would tell: a row's newest told act is after the look and not opened exactly when some told act is. Of the person's own issues, only those with an event after the look are read, each over its whole horizon, so its part is decided as the read decides it; no quotes, no names. It does not stop at its first row: the sets it reads are hashed whole first, so a yes costs what a no does. */
   async isNew(access: Access): Promise<boolean> {
     return this.db
       .transaction()
@@ -104,7 +104,7 @@ export class ForYouService {
         const look = sql`(select seen_at from for_you_look where user_id = ${access.caller.userId}::uuid)`;
         await sql`set local jit = off`.execute(trx);
         const { rows } = await sql<{ new: boolean }>`
-          ${this.acts(trx, access, { look, projectId: null, freshOnly: true })}
+          ${this.acts(trx, access, { look, projectId: null, probe: true })}
           select exists (select from picked where fresh and not opened) as new`.execute(trx);
         return rows[0]?.new === true;
       });
@@ -147,7 +147,7 @@ export class ForYouService {
   private acts(
     db: Kysely<DB>,
     access: Access,
-    { look, projectId, freshOnly = false }: Window,
+    { look, projectId, probe = false }: Window,
   ): RawBuilder<unknown> {
     const me = sql`${access.caller.userId}::uuid`;
     const meText = sql`${access.caller.userId}::text`;
@@ -156,18 +156,14 @@ export class ForYouService {
     const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
     const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
       e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
-    // Drive 2: the issues with an event in the window, from issue_event_project alone (its index holds the issue), kept when the person follows them by default (assigned, reporter, a writer: one hashed set from the person's own indexes, so no issue is read for the rest), then their events in the window.
+    // Drive 2: the issues with an event in the window (`moved`), kept when the person follows them by default (assigned, reporter, a writer: one hashed set from the person's own indexes, so no issue is read for the rest), then their events in the window.
     const follows =
       projectId === null
         ? sql`
           union
           select f.id as row_id, 'own' as rel, f.assignee_id, f.reporter_id, f.resolved_at, f.kind as project_kind, ${columns}
           from (
-            select distinct w.issue_id from vis
-            cross join lateral (
-              select e.issue_id from issue_event e
-              where e.project_id = vis.id and e.occurred_at > ${since} and e.occurred_at <= now()
-            ) w
+            select distinct w.issue_id from moved w
             where w.issue_id in (
               select i.id from issue i where i.assignee_id = ${me} and i.deleted_at is null
               union all
@@ -194,6 +190,14 @@ export class ForYouService {
         select p.id, p.kind from project p
         where p.id in ${visibleProjectIds(db, access)} and p.archived_at is null
       ),
+      -- The issues with an event in the window, once per event, from issue_event_project alone (its index holds the issue): drive 2's start and the probe's rows.
+      moved as materialized (
+        select w.issue_id from vis
+        cross join lateral (
+          select e.issue_id from issue_event e
+          where e.project_id = vis.id and e.occurred_at > ${since} and e.occurred_at <= now()
+        ) w
+      ),
       mine as (
         select i.id from issue i
         where i.assignee_id = ${me} and i.deleted_at is null and (i.resolved_at is null or i.resolved_at > ${horizon})
@@ -212,14 +216,20 @@ export class ForYouService {
         where e.field_key = 'assignee' and (e.old_value #>> '{}') = ${meText}
           and e.occurred_at > ${horizon} and e.occurred_at <= now()
       ),
-      src as (
-        -- The row issue's own columns ride along, so the classification reads no issue again.
-        select r.id as row_id, r.id as on_id, 'own' as rel, r.assignee_id, r.reporter_id, r.resolved_at, v.kind
+      -- Each issue by its key, then the projects hashed once against all of them.
+      mine_rows as materialized (
+        select r.id, r.project_id, r.assignee_id, r.reporter_id, r.resolved_at
         from mine m
         cross join lateral (
           select r.id, r.project_id, r.assignee_id, r.reporter_id, r.resolved_at from issue r
           where r.id = m.id and r.deleted_at is null limit 1
         ) r
+        ${probe ? sql`where m.id in (select issue_id from moved)` : sql``}
+      ),
+      src as (
+        -- The row issue's own columns ride along, so the classification reads no issue again.
+        select r.id as row_id, r.id as on_id, 'own' as rel, r.assignee_id, r.reporter_id, r.resolved_at, v.kind
+        from mine_rows r
         join vis v on v.id = r.project_id
         where ${inProject}
         union all
@@ -246,7 +256,7 @@ export class ForYouService {
         from src s
         cross join lateral (
           select * from issue_event e
-          where e.issue_id = s.on_id and e.occurred_at > ${freshOnly ? since : horizon} and e.occurred_at <= now()
+          where e.issue_id = s.on_id and e.occurred_at > ${horizon} and e.occurred_at <= now()
         ) e
         ${follows}
       ),
