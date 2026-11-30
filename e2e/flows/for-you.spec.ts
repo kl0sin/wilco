@@ -100,33 +100,34 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
     project: { key: string };
   };
 
-  const anna = await person(browser, 'anna', `Anna ${run}`);
+  // Not another Anna: issue-details.spec.ts types "Anna" into the assignee's search on the same database and expects one person.
+  const ewa = await person(browser, 'ewa', `Ewa ${run}`);
   const piotr = await person(browser, 'piotr', `Piotr ${run}`);
   const [RETRY, PAD, GATE] = [
     `Retry queue stalls after a restart ${run}`,
     `Signature pad draws offset ${run}`,
     `Gate camera reads plates at night ${run}`,
   ];
-  // Anna's own issue, assigned to her, and one she only reported.
-  const retry = await send(anna.page, `/projects/${KEY}/issues`, {
+  // Ewa's own issue, assigned to her, and one she only reported.
+  const retry = await send(ewa.page, `/projects/${KEY}/issues`, {
     title: RETRY,
-    assigneeId: anna.id,
+    assigneeId: ewa.id,
   });
-  const gate = await send(anna.page, `/projects/${KEY}/issues`, { title: GATE });
+  const gate = await send(ewa.page, `/projects/${KEY}/issues`, { title: GATE });
   // Piotr comments on hers, gives her a new one and comments on the one she reported.
   await send(piotr.page, `/issues/${retry.key}/comments`, {
     body: `Can you check the lock on the tablets? ${run}`,
   });
   const pad = await send(piotr.page, `/projects/${KEY}/issues`, {
     title: PAD,
-    assigneeId: anna.id,
+    assigneeId: ewa.id,
   });
   await send(piotr.page, `/issues/${gate.key}/comments`, {
     body: `Works under the new lamps ${run}`,
   });
 
-  // Anna comes back: the probe on load lights the mark; never a number.
-  const you = anna.page;
+  // Ewa comes back: the probe on load lights the mark; never a number.
+  const you = ewa.page;
   await you.clock.install();
   await you.setViewportSize({ width: 1440, height: 900 });
   const probed = you.waitForResponse((response) => response.url().endsWith('/me/for-you/new'));
