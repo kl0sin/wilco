@@ -205,6 +205,67 @@ describe('the description editor', () => {
       expect(editor.state.doc.textContent).toBe('Ask  now');
       expect(host.value()).not.toContain('mention:');
     });
+
+    it('takes Bold over a sentence with a mention in one run, and opens it again drawn, not kept', async () => {
+      const { el, host, ready, fixture } = await render(`Ready ${anna} now\n`);
+      const editor = await ready();
+      const tick = fakeClock(fixture);
+      editor.commands.selectAll();
+      editor.commands.toggleBold();
+      await tick(200);
+      // Opened again it is drawn, not kept: "M11 a mention in bold text" of the corpus.
+      expect([
+        host.value(),
+        el.querySelector('.ProseMirror strong .wl-mention')?.textContent,
+        editor.view.dom.innerHTML.includes(ANNA),
+      ]).toEqual([`**Ready ${anna} now**\n`, '@Anna K.', false]);
+    });
+
+    it('leaves a mention out of a code mark put over it: never code, so never its id as text', async () => {
+      const { host, ready, fixture } = await render(`Ready ${anna} now\n`);
+      const editor = await ready();
+      const tick = fakeClock(fixture);
+      editor.commands.selectAll();
+      editor.commands.toggleCode();
+      await tick(200);
+      expect(host.value()).toBe(`\`Ready\` ${anna} \`now\`\n`);
+    });
+
+    it('writes a "!" right before a mention escaped, so it never becomes an image', async () => {
+      const { ready } = await render('\n');
+      const editor = await ready();
+      const mention = { type: 'mention', attrs: { id: ANNA, label: 'Anna K.' } };
+      expect(
+        editor.markdown!.serialize({
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Wow!' }, mention] }],
+        }),
+      ).toBe(`Wow\\!${anna}`);
+    });
+
+    it('carries the person through a cut and paste in the editor, with no id in the page', async () => {
+      const { host, ready, fixture } = await render(`Ask ${anna} now\n\nThen\n`);
+      const editor = await ready();
+      const tick = fakeClock(fixture);
+      const first = editor.state.doc.firstChild!;
+      editor.commands.setTextSelection({ from: 1, to: first.nodeSize - 1 });
+      const { dom, text } = editor.view.serializeForClipboard(editor.state.selection.content());
+      editor.commands.deleteRange({ from: 1, to: first.nodeSize - 1 });
+      await tick(200);
+      expect(host.value()).not.toContain(ANNA);
+      editor.commands.setTextSelection(1);
+      // jsdom has no ClipboardEvent; the paste goes through the editor's own paste handling all the same.
+      globalThis.ClipboardEvent ??= class extends Event {
+        readonly clipboardData = null;
+      } as unknown as typeof ClipboardEvent;
+      editor.view.pasteHTML(dom.innerHTML);
+      await tick(200);
+      expect([text, host.value(), editor.view.dom.innerHTML.includes(ANNA)]).toEqual([
+        'Ask @Anna K. now',
+        `Ask ${anna} now\n\nThen\n`,
+        false,
+      ]);
+    });
   });
 
   it('opens what it cannot draw as a named "Kept as Markdown" block, and names each task box', async () => {

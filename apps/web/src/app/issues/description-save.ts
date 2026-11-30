@@ -2,6 +2,7 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import { DOMSerializer, type Node as ProseNode } from '@tiptap/pm/model';
 import { Marked, type Token, type Tokens } from 'marked';
 import { canonical } from './description-drawing';
+import { mentionToken } from './markdown';
 import { LOADING, SAFE_HREF, withSoftBreaks } from './description-schema';
 import { restoreEndings, toLF } from './line-endings';
 
@@ -39,7 +40,8 @@ export interface Baseline {
   readonly kept: number;
 }
 
-const compare = new Marked({ gfm: true });
+// With the read view's mention tokenizer: a mention in link text is drawn as the read view draws it, not as a link in a link.
+const compare = new Marked({ gfm: true, extensions: [mentionToken] });
 /** Whitespace collapses outside code blocks only: a space added inside a <pre> is a change. */
 const collapse = (html: string) =>
   html

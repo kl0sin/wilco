@@ -6,8 +6,31 @@ import type {
   IdeaRow,
   PersonRef,
 } from '@wilco/contracts';
+import { mentionForm, withMentions } from '@wilco/contracts';
 import type { HealthMark } from '../ui/atoms/health';
 import { calendarDays } from '../ui/format/last-change';
+
+/** A status update's sentence as plain text (For you design, "Mentions"): a mention said as "@" and the name it was written with, never its id. The Ideas pages hold no names of the people of each idea's project, so the stored label, the same on every view. */
+export const updateWords = (body: string): string =>
+  withMentions(body, (_id, label) => `@${label}`);
+
+/** An edit of an update's sentence (shown by `updateWords`) with its mentions put back: each "@" and label the original said, in order, becomes its stored form again; one the edit took out is gone. */
+export function withMentionsBack(edited: string, original: string): string {
+  const forms: [string, string][] = [];
+  withMentions(original, (id, label) => {
+    forms.push([`@${label}`, mentionForm(id, label)]);
+    return '';
+  });
+  let out = '';
+  let at = 0;
+  for (const [said, form] of forms) {
+    const found = edited.indexOf(said, at);
+    if (found < 0) continue;
+    out += edited.slice(at, found) + form;
+    at = found + said.length;
+  }
+  return out + edited.slice(at);
+}
 
 /** A day as the signature says it (ideas design, "The row"): "Today", "Yesterday", else "Tue 24 Nov", with the year when it is not this one. Built from Intl parts, as `lastChange` is, so the order stays whatever the locale names; '' for a time that cannot be read. */
 export function dayWords(iso: string, now: Date, locale: string): string {
@@ -105,7 +128,7 @@ export function stateView(idea: IdeaRow, shipped: boolean, now: Date, locale: st
     },
     raised: null,
     say: update.body
-      ? { text: update.body, bare: false }
+      ? { text: updateWords(update.body), bare: false }
       : { text: $localize`Set to ${HEALTH_WORDS[update.health]()}:health:`, bare: true },
   };
 }

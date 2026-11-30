@@ -44,6 +44,22 @@ const FIXTURES: Record<string, string> = {
   'a mention in a table with code': `| a | b |\n|---|---|\n| \`${form}\` | ${form} |`,
   'an autolink and inline HTML': `<https://example.com/${form}> <span title="${form}">x</span>`,
   'a quote with code': `>     ${form}\n\n> ${form}`,
+  // A label holds what would be a hole in prose: the mention's own span is read first, as marked's extension is.
+  'a backtick in a label': `[@a\`b](mention:user/${ANNA}) and \`c\``,
+  'a tag in a label': `[@a <b> c](mention:user/${ANNA})`,
+  'an address in a label': `[@see https://x.y](mention:user/${ANNA})`,
+  'a www address in a label': `[@a www.x.y](mention:user/${ANNA})`,
+  'a comment opening in a label': `[@a <!-- x](mention:user/${ANNA}) -->`,
+  'an autolink in a label': `[@a <https://x.y>](mention:user/${ANNA})`,
+  // A link's destination is not prose; a `](` that opens no link is.
+  'a mention in a link destination': `[x](https://a.com/${form})`,
+  'a mention in a link title': `[x](https://a.com "${form}")`,
+  'a bracket and parenthesis that open no link': `a](b) ${form} and \\[x](${form})`,
+  'an escaped bracket before a mention in parentheses': `\\[x]([@Anna](mention:user/${ANNA}))`,
+  'a bare address in parentheses': `(https://a.com/[@Anna](mention:user/${ANNA}))`,
+  'a mention in link text and its destination': `[see ${form} here](https://a.com/[@A](mention:user/${ANNA}))`,
+  'a reference link beside a mention': `[x][r] ${form}\n\n[r]: https://example.com`,
+  'a definition whose title is a mention': `[r]: <https://example.com> "${form}"\n\n[x][r]`,
 };
 
 const spliced = (markdown: string): string[] => {

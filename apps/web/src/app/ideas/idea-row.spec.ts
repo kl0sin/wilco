@@ -118,6 +118,17 @@ describe('IdeaRow', () => {
     ]);
   });
 
+  it('says a mention in the latest update as "@" and its name, never its id', async () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    const { el, words } = await render(
+      updated(9, { body: `Waiting on [@Anna K.](mention:user/${id}).` }),
+    );
+    expect([words('.state .say'), el.innerHTML.includes(id)]).toEqual([
+      'Waiting on @Anna K..',
+      false,
+    ]);
+  });
+
   it('says Today, Yesterday and “edited” in the signature', async () => {
     const today = await render(updated(3, { occurredAt: '2026-11-27T08:00:00.000Z' }));
     expect(today.words('.state .day')).toBe('Today');

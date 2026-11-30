@@ -61,6 +61,21 @@ describe('mentionsIn', () => {
     expect(mentionsIn(`<div>\n${anna}\n</div>\n\n${piotr}`)).toEqual([PIOTR]);
     expect(mentionsIn(`<!--\n${anna}\n-->`)).toEqual([]);
     expect(mentionsIn(`<span title="${anna}">x</span>`)).toEqual([]);
+    expect(mentionsIn(`[ref]: <https://example.com> "${anna}"\n\n[x][ref]`)).toEqual([]);
+  });
+  it('reads a mention whatever its label holds, and none in a link destination or title', () => {
+    for (const label of [
+      'a`b',
+      'a <b> c',
+      'see https://x.y',
+      'a www.x.y',
+      'a <!-- x',
+      'a <https://x.y>',
+    ])
+      expect(mentionsIn(`${mentionForm(ANNA, label)} and \`c\` -->`)).toEqual([ANNA]);
+    expect(mentionsIn(`[x](https://a.com/[@A](mention:user/${ANNA}))`)).toEqual([]);
+    expect(mentionsIn(`[x](https://a.com "${anna}")`)).toEqual([]);
+    expect(mentionsIn(`\\[x]([@A](mention:user/${ANNA}))`)).toEqual([ANNA]);
   });
 });
 

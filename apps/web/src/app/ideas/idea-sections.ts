@@ -26,7 +26,7 @@ import { Health, type HealthMark } from '../ui/atoms/health';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
-import { dayWords } from './idea-words';
+import { dayWords, updateWords } from './idea-words';
 import { ID_PREFIX } from '../issues/id-prefix';
 import { DeliveredBy } from './delivered-by';
 import { IdeaPageState } from './idea-page-state';
@@ -526,7 +526,7 @@ export class IdeaHead {
         edited: update.editedAt !== null,
       },
       say: update.body
-        ? { text: update.body, bare: false }
+        ? { text: updateWords(update.body), bare: false }
         : { text: $localize`Set to ${HEALTH_WORDS[update.health]()}:health:`, bare: true },
     };
   });

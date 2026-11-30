@@ -38,7 +38,7 @@ import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { postRefusal } from './idea-acts';
 import { IdeaPageState } from './idea-page-state';
-import { dayWords, HEALTH_WORDS } from './idea-words';
+import { dayWords, HEALTH_WORDS, updateWords, withMentionsBack } from './idea-words';
 import { IdeasStore } from './ideas.store';
 import { UpdateComposer, type UpdateDraft } from './update-composer';
 
@@ -151,7 +151,9 @@ interface Row {
                   <p class="why" role="alert">{{ why }}</p>
                 }
               } @else {
-                <p class="say" [class.bare]="!update.body">{{ update.body || bare(update) }}</p>
+                <p class="say" [class.bare]="!update.body">
+                  {{ update.body ? said(update.body) : bare(update) }}
+                </p>
               }
             </div>
           </li>
@@ -465,6 +467,8 @@ export class UpdateStream {
     return dayWords(iso, this.now(), this.locale);
   }
 
+  protected readonly said = updateWords;
+
   protected bare(update: StatusUpdate): string {
     return $localize`Set to ${HEALTH_WORDS[update.health]()}:health:`;
   }
@@ -567,7 +571,7 @@ export class UpdateStream {
   }
 
   protected edit(update: StatusUpdate): void {
-    this.draft.set(update.body);
+    this.draft.set(updateWords(update.body));
     this.editWhy.set(null);
     this.editing.set(update.id);
     this.afterRender(() => {
@@ -596,7 +600,7 @@ export class UpdateStream {
   /** Enter in the edit: the sentence saved with the update's version (`PATCH /comments/:id`, by the update's rule), the row from the answer; the newest one's sentence is the header's and the list's, so both are read again. */
   private async save(update: StatusUpdate): Promise<void> {
     if (this.saving()) return;
-    const body = this.draft().trim();
+    const body = withMentionsBack(this.draft().trim(), update.body);
     if (body === update.body) return this.closeEdit(update.id);
     if (body.length > LIMIT) {
       this.editWhy.set($localize`An update holds up to 2,000 characters. Shorten it to post.`);

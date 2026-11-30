@@ -417,6 +417,35 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     );
   });
 
+  it('says a mention in an update as "@" and its name, never its id, and keeps it through an edit', async () => {
+    const said = `Waiting on [@Olek B.](mention:user/${olek.id}) for the depot photos.`;
+    const mentioned = update(1, jan, 'at_risk', said, '2026-11-24');
+    const saved = { ...mentioned, body: `${said} Today.`, version: 2 };
+    const { el, rows, server, fixture } = await render({
+      pages: [ok({ items: [mentioned], nextCursor: null })],
+      routes: { [`PATCH /comments/${uid(1)}`]: ok(saved) },
+    });
+    expect(tidy(rows()[0]!.querySelector('.say')!.textContent)).toBe(
+      'Waiting on @Olek B. for the depot photos.',
+    );
+    await choose(rows()[0]!, fixture, 'Edit');
+    const edit = () => rows()[0]!.querySelector<HTMLTextAreaElement>('textarea.edit');
+    await vi.waitFor(() => expect(document.activeElement).toBe(edit()));
+    expect([edit()!.value, el.innerHTML.includes(olek.id)]).toEqual([
+      'Waiting on @Olek B. for the depot photos.',
+      false,
+    ]);
+    edit()!.value = `${edit()!.value} Today.`;
+    edit()!.dispatchEvent(new Event('input'));
+    press(edit()!, 'Enter');
+    await vi.waitFor(() => expect(edit()).toBeNull());
+    expect(server.calls.find((call) => call.method === 'PATCH')!.body).toEqual({
+      body: `${said} Today.`,
+      version: 1,
+    });
+    expect(el.innerHTML.includes(olek.id)).toBe(false);
+  });
+
   it('deletes after the app’s question, leaving the line; the board and the header are read again', async () => {
     const { rows, server, fixture } = await render({
       routes: { [`DELETE /comments/${uid(1)}`]: { status: 204 } },

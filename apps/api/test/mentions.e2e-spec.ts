@@ -2,13 +2,14 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { type Comment, commentSchema, issueSchema, mentionForm } from '@wilco/contracts';
-import { sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import { AppModule } from '../src/app.module.js';
 import { configureApp, finishApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
-import { COMES_WITH } from '../src/issues/mention-rows.js';
+import type { DB } from '../src/db/db.types.js';
+import { COMES_WITH, writeMentionRows } from '../src/issues/mention-rows.js';
 import { signInAs } from './support/auth.js';
-import { one, rows } from './support/db.js';
+import { TEST_MIGRATION_URL, connect, one, rows } from './support/db.js';
 import { testEnv } from './support/env.js';
 import { type Fleet, createIssue, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
@@ -158,6 +159,8 @@ describe('mention rows', () => {
       })
       .expect(200);
     await comment(flt.key, `${named(jan)} moved it, please check`);
+    // An assignment to Piotr and a move both came with this one: the assignment says more.
+    await comment(flt.key, `${named(f.piotr)} over to you`);
     // Another author's move does not come with Anna's comment; Piotr's own comment names Jan after Piotr moved nothing.
     await comment(flt.key, `${named(jan)} one more`, f.piotr);
     const later = await createIssue(f, { title: 'Assigned after the ask' });
@@ -175,6 +178,7 @@ describe('mention rows', () => {
       [f.piotr.userId, 'comment_with_assignment'],
       [jan.userId, 'comment'], // the assignment was to Piotr
       [jan.userId, 'comment_with_move'],
+      [f.piotr.userId, 'comment_with_assignment'],
       [jan.userId, 'comment'],
       [jan.userId, 'comment'],
     ]);
@@ -198,6 +202,13 @@ describe('mention rows', () => {
       key: issue.key,
       body: `Hi ${named(f.piotr)}`,
     });
+    // Read back over MCP, a mention says the person's current name, never the label it was written with nor the id.
+    const read = await callTool(mcp, 'get_issue', { key: issue.key });
+    expect([
+      read.text.includes('@Jan S.'),
+      read.text.includes('@someone'),
+      read.text.includes(jan.userId),
+    ]).toEqual([true, false, false]);
     const posted = commentSchema.parse((added.structured as { comment: unknown }).comment);
     const edited = await callTool(mcp, 'edit_comment', {
       id: posted.id,
@@ -223,6 +234,45 @@ describe('mention rows', () => {
     expect(update.isError).toBe(false);
     expect((await mentionRows(idea.id)).map((row) => [row.user_id, row.source])).toEqual([
       [f.piotr.userId, 'comment'],
+    ]);
+  });
+
+  it('looks back at the same request whatever the window, and never at an imported event', async () => {
+    const flt = await createIssue(f, { title: 'Label printer offline' });
+    const plain = await comment(flt.key, 'No one named yet');
+    const requestId = await uuidv7();
+    // A move in the comment's own request, written before the window (none here) began; and an imported assignment to Jan in it, which never counts.
+    await one(
+      sql`insert into issue_event (issue_id, project_id, actor_id, actor_kind, via, request_id, kind)
+        values (${flt.id}::uuid, ${f.fleet.id}::uuid, ${f.anna.userId}::uuid, 'user', 'web', ${requestId}::uuid, 'transitioned') returning id`,
+    );
+    await one(
+      sql`insert into issue_event (issue_id, project_id, actor_id, actor_kind, via, request_id, kind, field_key, new_value, source, external_id)
+        values (${flt.id}::uuid, ${f.fleet.id}::uuid, ${f.anna.userId}::uuid, 'user', 'import', ${requestId}::uuid, 'field_changed', 'assignee', ${JSON.stringify(jan.userId)}::jsonb, 'test', ${requestId}) returning id`,
+    );
+    const db = connect(TEST_MIGRATION_URL) as Kysely<DB>;
+    try {
+      await writeMentionRows(db, {
+        issueId: flt.id,
+        projectId: f.fleet.id,
+        author: {
+          via: 'web',
+          ip: null,
+          userAgent: null,
+          requestId,
+          clientName: null,
+          userId: f.anna.userId,
+          credential: { kind: 'session', id: await uuidv7() },
+        },
+        ids: [jan.userId],
+        commentId: plain.id,
+        comesWith: 0,
+      });
+    } finally {
+      await db.destroy();
+    }
+    expect((await mentionRows(flt.id)).map((row) => [row.user_id, row.source])).toEqual([
+      [jan.userId, 'comment_with_move'],
     ]);
   });
 

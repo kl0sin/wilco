@@ -38,5 +38,21 @@
   {
     "name": "M10 a mention in a heading and a task",
     "markdown": "## Review by [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)\n\n- [ ] [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) checks the scanner\n- [x] done\n"
+  },
+  {
+    "name": "M11 a mention in bold text",
+    "markdown": "**Ready for [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) now** and **[@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002)**\n"
+  },
+  {
+    "name": "M12 a mention in italic text",
+    "markdown": "_[@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001)_ and *ask [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) first*\n"
+  },
+  {
+    "name": "M13 a mention in struck text",
+    "markdown": "~~[@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) owns it~~ [@Piotr](mention:user/019aa0c0-0000-7000-8000-00000000b002) does\n"
+  },
+  {
+    "name": "M14 a mention in link text",
+    "markdown": "See [the runbook [@Anna K.](mention:user/019aa0c0-0000-7000-8000-00000000a001) wrote](https://example.com/runbook) now\n"
   }
 ]

@@ -11,7 +11,7 @@ import type { Node as ProseNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { Marked, type marked } from 'marked';
-import { Mention } from './mention-node';
+import { Mention, mentionsInMarkedRuns } from './mention-node';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
 export const SAFE_HREF = /^(?:https?:\/\/|mailto:|#|\/(?![/\\])|\.{1,2}\/)/i;
@@ -450,7 +450,12 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
     Image.configure({ inline: true }),
     Mention,
     // Its own marked (the app's 18.2.1: pnpm-workspace.yaml overrides the extension's 17): the extension registers its tokenizers with `use()`, which on marked's shared instance would pile up with every editor made.
-    Markdown.configure({
+    Markdown.extend({
+      onBeforeCreate(event) {
+        this.parent?.(event);
+        if (this.editor.markdown) mentionsInMarkedRuns(this.editor.markdown);
+      },
+    }).configure({
       indentation: { style: 'space', size: 2 },
       // Typed as the module's namespace; an instance has what the extension calls (`Lexer`, `defaults`, `use`, `setOptions`).
       marked: new Marked() as unknown as typeof marked,

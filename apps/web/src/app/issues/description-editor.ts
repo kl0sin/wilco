@@ -31,8 +31,9 @@ import { DescriptionToolbar } from './description-toolbar';
 /** Markdown typed or copied as plain text (from a terminal, an assistant, a .md file): it is pasted as formatted content. */
 const LOOKS_LIKE_MARKDOWN =
   /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\|.*\||<[a-zA-Z!/])|&[a-z]+;|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|`[^`]+`/;
-/** Rich text that carries its own formatting is left to the editor, which keeps what its schema has and drops styles, fonts and colours. */
-const FORMATTED_HTML = /<(strong|b|em|i|ul|ol|li|h[1-6]|a |table|pre|blockquote)[\s>]/i;
+/** Rich text that carries its own formatting is left to the editor, which keeps what its schema has and drops styles, fonts and colours; so is a mention the editor's own clipboard carries. */
+const FORMATTED_HTML =
+  /<(strong|b|em|i|ul|ol|li|h[1-6]|a |table|pre|blockquote)[\s>]|data-mention=/i;
 /** How long typing rests before the Markdown is written (also written at once on blur, Ctrl/⌘+Enter, the page hiding and the editor closing). */
 const REST_MS = 150;
 

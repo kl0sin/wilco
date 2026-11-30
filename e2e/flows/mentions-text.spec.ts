@@ -188,6 +188,28 @@ test('a mention written over MCP is drawn with the current name, and survives an
       ).editor.commands.setTextSelection(1),
     );
     await page.keyboard.type('Night shift: ');
+    // The whole text cut and pasted back through the editor's own clipboard handling: the person stays mentioned, and the id is only ever on the clipboard, never in the page.
+    expect(
+      await editor.evaluate((node) => {
+        (
+          node as unknown as { editor: { commands: { selectAll(): void } } }
+        ).editor.commands.selectAll();
+        const data = new DataTransfer();
+        const send = (type: string) =>
+          node.dispatchEvent(
+            new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }),
+          );
+        send('cut');
+        const emptied = node.textContent;
+        send('paste');
+        return [
+          emptied,
+          data.getData('text/html').includes('data-mention'),
+          node.innerHTML.includes('data-mention'),
+        ];
+      }),
+    ).toEqual(['', true, false]);
+    await expect(editor.locator('.wl-mention')).toHaveText(`@${PIOTR.name}`);
     const save = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' && response.url().endsWith(`/issues/${ISSUE}`),

@@ -241,11 +241,38 @@ describe('the description save', () => {
     );
   });
 
-  it('keeps a mention inside bold or italic as Markdown, as an image there: the Markdown reader of the editor puts no mark on an inline node', () => {
+  it('opens a mention inside bold or italic as part of that run, not kept, and writes it back as it came', () => {
     const id = '019aa0c0-0000-7000-8000-00000000a001';
-    const source = `**Ready for [@Anna K.](mention:user/${id})**\n`;
+    const source = `**Ready for [@Anna K.](mention:user/${id})** and _[@Anna K.](mention:user/${id})_\n`;
     const { base, save } = open(source);
-    expect([base.kept, save()]).toEqual([1, source]);
+    expect([base.kept, save()]).toEqual([0, source]);
+  });
+
+  it('never puts a refused address on a mention that is a link’s whole text, loaded or pasted', () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    const links = (json: unknown): string[] => JSON.stringify(json).match(/"href":"[^"]*"/g) ?? [];
+    for (const href of ['javascript:alert(1)', 'data:text/html,x']) {
+      const source = `See [[@Anna K.](mention:user/${id})](${href}) now\n`;
+      const { editor, save } = open(source);
+      expect([links(editor.getJSON()), editor.view.dom.querySelector('a'), save()]).toEqual([
+        [],
+        null,
+        source,
+      ]);
+      expect(links(pastedNodes(editor, source))).toEqual([]);
+    }
+  });
+
+  it('opens a block kept for another reason with its source, a mention in it as written', () => {
+    const id = '019aa0c0-0000-7000-8000-00000000a001';
+    // A kept block is its source: a footnote, or an image inside bold (an image takes no mark).
+    for (const source of [
+      `Ask [@Anna K.](mention:user/${id})[^1]\n\n[^1]: soon\n`,
+      `**![x](https://example.com/a.png) [@Anna K.](mention:user/${id})**\n`,
+    ]) {
+      const { base, save } = open(source);
+      expect([base.kept > 0, save()]).toEqual([true, source]);
+    }
   });
 
   it('refuses a script or data address as a link in the schema itself, and same-site addresses that browsers read as another host', () => {

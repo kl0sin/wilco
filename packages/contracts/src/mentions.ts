@@ -65,6 +65,19 @@ const DEF =
 // What opens each line before its content: block quote marks and list markers, with their spaces.
 const CONTAINER = /^(?:[ \t]{0,3}(?:>|[-*+](?=[ \t]|$)|\d{1,9}[.)](?=[ \t]|$))[ \t]?)*/;
 
+// What is not prose inside a stretch, read left to right as marked reads it: first a mention (marked's extension takes it before anything else, so what its label holds is no hole), then code spans, bare web addresses (GitHub's autolink, to the next space or `<`), comments, autolinks, tags, and a link's destination and title after the `]` of an unescaped `[`.
+const INLINE = [
+  String.raw`(?<!(?<!\\)(?:\\\\)*[\\!])(${FORM.replace(/(?<!\\)\((?!\?)/g, '(?:')})`,
+  String.raw`(?<!(?<!\\)(?:\\\\)*\\)(` + '`+)',
+  String.raw`(?<![\w@[\]/.:-])(?:(?:https?|ftp):\/\/|www\.)[^\s<]*`,
+  String.raw`<!--[\s\S]*?-->`,
+  String.raw`<(?:[A-Za-z][A-Za-z0-9.+-]{1,31}:[^\s<>]*|[^\s@<>]+@[^\s@<>]+)>`,
+  String.raw`<\/?[A-Za-z][\w-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>` +
+    '`' +
+    String.raw`]+|'[^']*'|"[^"]*"))?)*\s*\/?>`,
+  String.raw`(?=\]\()(?<=(?<!\\)\[(?:[^[\]\\]|\\.|\[(?:[^[\]\\]|\\.)*\])*)\]\(\s*(?:<[^<>\n]*>|(?:[^\s()\\]|\\.|\((?:[^\s()\\]|\\.)*\))*)(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)`,
+].join('|');
+
 const DELIMITER_ROW = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$/;
 
 /** Where each cell of a table row ends, as marked cuts it: at each pipe no backslash escapes, a leading and a trailing pipe aside. */
@@ -190,12 +203,11 @@ function proseRanges(markdown: string): [number, number][] {
   for (const [from, to] of merged) {
     const text = markdown.slice(from, to);
     const holes: [number, number][] = [];
-    // A bare web address (GitHub's autolink) runs to the next space or `<`, and takes in what stands in it.
-    const inline =
-      /(?<!(?<!\\)(?:\\\\)*\\)(`+)|(?<![(\w@[\]/.:-])(?:(?:https?|ftp):\/\/|www\.)[^\s<]*|<!--[\s\S]*?-->|<(?:[A-Za-z][A-Za-z0-9.+-]{1,31}:[^\s<>]*|[^\s@<>]+@[^\s@<>]+)>|<\/?[A-Za-z][\w-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>/g;
+    const inline = new RegExp(INLINE, 'g');
     let match: RegExpExecArray | null;
     while ((match = inline.exec(text))) {
-      const ticks = match[1];
+      if (match[1]) continue; // a mention: its own span is prose, whatever its label holds
+      const ticks = match[2];
       if (!ticks) {
         holes.push([match.index, match.index + match[0].length]);
         continue;
