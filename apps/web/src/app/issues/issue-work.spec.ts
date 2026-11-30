@@ -188,6 +188,25 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
     expect(pane().querySelector('[id$="status-button"]')?.id).toMatch(/^p\d+-status-button$/);
   });
 
+  it('tells For you once per key that each holder showed the issue (For you plan task 1.5)', async () => {
+    const { fixture, server } = await render({
+      routes: {
+        'POST /issues/FLT-449/seen': { status: 204 },
+        'POST /issues/FLT-450/seen': { status: 204 },
+      },
+    });
+    const seen = () =>
+      server.calls.filter((call) => call.path.endsWith('/seen')).map((call) => call.path);
+    expect(seen().sort()).toEqual(['/issues/FLT-449/seen', '/issues/FLT-450/seen']);
+    // The pane walks to the page's issue: its own open; then the modal holds the other one.
+    fixture.componentInstance.second.set('FLT-449');
+    await fixture.whenStable();
+    fixture.componentInstance.holder.set('modal');
+    fixture.componentInstance.second.set('FLT-450');
+    await fixture.whenStable();
+    expect(seen().slice(2)).toEqual(['/issues/FLT-449/seen', '/issues/FLT-450/seen']);
+  });
+
   it('in a frame: a key holder, the title an h2 (the view’s h1 stays the one), Details open on a narrow window where the page’s is closed', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width < 640px)',

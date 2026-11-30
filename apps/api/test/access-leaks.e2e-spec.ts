@@ -64,6 +64,8 @@ describe('a private project leaks nowhere', () => {
     ],
     ['DELETE', '/issues/SEC-1', '/issues/NOPE-1', undefined],
     ['POST', '/issues/SEC-1/restore', '/issues/NOPE-1/restore', {}],
+    ['POST', '/issues/SEC-1/seen', '/issues/NOPE-1/seen', undefined],
+    ['GET', '/me/for-you?project=SEC', '/me/for-you?project=NOPE', undefined],
   ] as const)('%s %s answers exactly like a missing key', async (method, hidden, missing, body) => {
     const fill = (path: string) => path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId);
     const send = (path: string) => {

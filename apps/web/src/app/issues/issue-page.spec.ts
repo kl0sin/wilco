@@ -5,7 +5,7 @@ import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { ActivityItem, IssueLink, LinkAs, Me } from '@wilco/contracts';
-import { fakeServer, type Call, type Reply } from '../api/testing';
+import { callsBut, fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
@@ -608,7 +608,7 @@ const panelButton = (el: HTMLElement, name: string) =>
     (button) => button.textContent?.trim() === name,
   ) as HTMLButtonElement;
 const writes = (server: { calls: Call[] }) =>
-  server.calls
+  callsBut(server.calls, 'seen')
     .filter((call) => call.method !== 'GET')
     .map((call) => [call.method, call.path, call.body]);
 
@@ -1330,7 +1330,9 @@ describe('IssuePage editing', () => {
     expect([
       before,
       nameOf(trigger()!),
-      server.calls.filter((call) => call.method === 'POST').map((call) => call.body),
+      callsBut(server.calls, 'seen')
+        .filter((call) => call.method === 'POST')
+        .map((call) => call.body),
       lines()[0],
       TestBed.inject(ToastService).message(),
     ]).toEqual([
@@ -1402,7 +1404,9 @@ describe('IssuePage editing', () => {
       expect([
         ...after,
         nameOf(trigger(el)!),
-        server.calls.filter((call) => call.method === 'POST').map((call) => call.body),
+        callsBut(server.calls, 'seen')
+          .filter((call) => call.method === 'POST')
+          .map((call) => call.body),
         toasts.message(),
       ]).toEqual([
         `Parent: FLT-180, ${OFFLINE.title}`,
@@ -3818,7 +3822,7 @@ describe('IssuePage, linked issues', () => {
     field.dispatchEvent(new Event('input'));
     press('Enter', {}, field);
     await vi.waitFor(() => expect(p.keys()).toEqual(['FLT-300']));
-    expect(p.server.calls.find((call) => call.method === 'POST')?.body).toEqual({
+    expect(callsBut(p.server.calls, 'seen').find((call) => call.method === 'POST')?.body).toEqual({
       as: 'blocked_by',
       other: 'FLT-300',
     });
@@ -4063,7 +4067,7 @@ describe('IssuePage, linked issues', () => {
       p.remove('FLT-212')?.getAttribute('aria-disabled'),
       document.activeElement === p.remove('FLT-212'),
     ]).toEqual([null, true]);
-    expect(p.server.calls.find((call) => call.method === 'POST')?.body).toEqual({
+    expect(callsBut(p.server.calls, 'seen').find((call) => call.method === 'POST')?.body).toEqual({
       as: 'blocked_by',
       other: 'FLT-212',
     });

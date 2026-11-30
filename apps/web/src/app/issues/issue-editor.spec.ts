@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { Comment } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
-import { fakeServer, type Reply } from '../api/testing';
+import { callsBut, fakeServer, type Reply } from '../api/testing';
 import { keepDraft, keepOnlyDraftsOf, readDraft } from '../session/drafts';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -49,7 +49,7 @@ async function setup(
   await TestBed.inject(SessionStore).load();
   const editor = TestBed.inject(IssueEditor);
   await editor.open('FLT-449', mayUpdate);
-  const writes = () => server.calls.filter((call) => call.method !== 'GET');
+  const writes = () => callsBut(server.calls, 'seen').filter((call) => call.method !== 'GET');
   return { editor, store: TestBed.inject(IssueStore), writes, server };
 }
 

@@ -1,0 +1,94 @@
+import * as z from 'zod/mini';
+import { personRefSchema } from './access.js';
+import { ideaHealthSchema } from './comments.js';
+import { ISSUE_KEY } from './issues.js';
+import { projectKeySchema, statusCategorySchema } from './projects.js';
+import { dbDateTime } from './sprints.js';
+
+// For you (design 2026-11-30-wilco-for-you, "The API and the contracts"): what needs a person and what moved on what they follow, worked out when they look. The API answers acts as data; the words are built in the web.
+
+/** What one act on a row is. `delivered` is only ever visible work (design open question 3); the mention kinds come with mentions. */
+export const forYouActKindSchema = z.enum([
+  'mentioned',
+  'mentioned_in_description',
+  'assigned_you',
+  'created_assigned_you',
+  'took_off_you',
+  'took',
+  'answered',
+  'commented',
+  'updated',
+  'moved',
+  'changed',
+  'blocker_closed',
+  'health',
+  'delivered',
+  'created',
+  'restored',
+]);
+export type ForYouActKind = z.infer<typeof forYouActKindSchema>;
+
+// Another issue an act names by key alone: never its title, status or project.
+const keyRef = z.strictObject({ key: z.string().check(z.regex(ISSUE_KEY)) });
+
+/** One act. `status`: the status moved to; `field`, `value` and `was`: a changed field, its new and its old frozen display (`custom`, the value the field's name, for a custom field; `assignee`, the value the new person's name or null when it was taken off them); `person`: the person an assignment names. */
+export const forYouActSchema = z.strictObject({
+  kind: forYouActKindSchema,
+  actor: z.nullable(personRefSchema),
+  viaMcp: z.boolean(),
+  at: z.iso.datetime(),
+  status: z.optional(z.string()),
+  field: z.optional(z.string()),
+  value: z.optional(z.nullable(z.string())),
+  was: z.optional(z.nullable(z.string())),
+  person: z.optional(z.nullable(personRefSchema)),
+  blocker: z.optional(keyRef),
+  health: z.optional(ideaHealthSchema),
+  delivery: z.optional(keyRef),
+});
+export type ForYouAct = z.infer<typeof forYouActSchema>;
+
+/** One row: the issue, its newest act, whether it was opened since, the acts oldest first (at most twelve; `more` when there were others) and the newest comment's words. `waits` stays null until mentions wait. */
+export const forYouItemSchema = z.strictObject({
+  issue: z.strictObject({
+    key: z.string().check(z.regex(ISSUE_KEY)),
+    title: z.string(),
+    kind: z.enum(['issue', 'idea']),
+    type: z.strictObject({ name: z.string(), icon: z.string() }),
+    status: z.strictObject({ name: z.string(), color: z.string(), category: statusCategorySchema }),
+    projectKey: projectKeySchema,
+  }),
+  at: z.iso.datetime(),
+  opened: z.boolean(),
+  waits: z.nullable(
+    z.strictObject({ since: z.iso.datetime(), by: personRefSchema, commentId: z.uuid() }),
+  ),
+  acts: z.array(forYouActSchema),
+  more: z.boolean(),
+  quote: z.nullable(z.strictObject({ commentId: z.uuid(), text: z.string() })),
+});
+export type ForYouItem = z.infer<typeof forYouItemSchema>;
+
+/** `GET /me/for-you`. `look`: the time the new window starts from (the stored look, or `since`); null on a first look. With `project`, `follow` is empty and `needs` uncapped. */
+export const forYouSchema = z.strictObject({
+  readAt: z.iso.datetime(),
+  look: z.nullable(z.iso.datetime()),
+  needs: z.array(forYouItemSchema),
+  follow: z.array(forYouItemSchema),
+  older: z.strictObject({ needs: z.boolean(), follow: z.boolean() }),
+});
+export type ForYou = z.infer<typeof forYouSchema>;
+
+export const forYouQuery = z.strictObject({
+  since: z.optional(dbDateTime),
+  project: z.optional(projectKeySchema),
+});
+export type ForYouQuery = z.infer<typeof forYouQuery>;
+
+/** `GET /me/for-you/new`, the sidebar's probe. */
+export const forYouNewSchema = z.strictObject({ new: z.boolean() });
+export type ForYouNew = z.infer<typeof forYouNewSchema>;
+
+/** `POST /me/for-you/look`: the read's own `readAt`. */
+export const forYouLookSchema = z.strictObject({ readAt: dbDateTime });
+export type ForYouLook = z.infer<typeof forYouLookSchema>;

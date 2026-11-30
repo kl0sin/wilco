@@ -401,3 +401,19 @@ export {
   type PersonNames,
   type Share,
 } from './ideas-view.js';
+export {
+  forYouActKindSchema,
+  forYouActSchema,
+  forYouItemSchema,
+  forYouLookSchema,
+  forYouNewSchema,
+  forYouQuery,
+  forYouSchema,
+  type ForYou,
+  type ForYouAct,
+  type ForYouActKind,
+  type ForYouItem,
+  type ForYouLook,
+  type ForYouNew,
+  type ForYouQuery,
+} from './for-you.js';

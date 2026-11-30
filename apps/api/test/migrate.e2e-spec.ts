@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the Ideas board (0016)', () => {
-    expect(migrationNames().at(-1)).toBe('0016_ideas');
+  it('ends with For you (0017)', () => {
+    expect(migrationNames().at(-1)).toBe('0017_for_you');
   });
 
   it('applies nothing the second time', async () => {

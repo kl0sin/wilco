@@ -115,6 +115,11 @@ export interface CustomFieldProject {
   type_ids: string[] | null;
 }
 
+export interface ForYouLook {
+  seen_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Issue {
   assignee_id: string | null;
   created_at: Generated<Timestamp>;
@@ -194,6 +199,12 @@ export interface IssueLink {
   removed_at: Timestamp | null;
   removed_by: string | null;
   to_issue_id: string;
+}
+
+export interface IssueSeen {
+  issue_id: string;
+  seen_at: Generated<Timestamp>;
+  user_id: string;
 }
 
 export interface IssueType {
@@ -316,10 +327,12 @@ export interface DB {
   board_visit: BoardVisit;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
+  for_you_look: ForYouLook;
   issue: Issue;
   issue_comment: IssueComment;
   issue_event: IssueEvent;
   issue_link: IssueLink;
+  issue_seen: IssueSeen;
   issue_type: IssueType;
   organisation: Organisation;
   project: Project;

@@ -36,6 +36,7 @@ import { trackPending } from '../api/pending';
 import { FilterChoices } from './filter-choices';
 import { LINK_ORDER } from './link-order';
 import { orderRefusal, undoReason, type UndoReason } from './placement';
+import { ForYouClient } from '../session/for-you.client';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 
@@ -166,6 +167,9 @@ export class IssueStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly session = inject(SessionStore);
+  private readonly forYou = inject(ForYouClient);
+  /** The last key this holder told For you it showed: a save, a quiet read or a Try again of the same issue is not a new open, a walk to another key is (For you plan call 2). */
+  private stamped: string | null = null;
   readonly issue = signal<Issue | null>(null);
   readonly project = signal<ProjectDetail | null>(null);
   /** Counts the quiet reads its holder asked for after a change made elsewhere (a pane over the page, issue preview plan call 13): the parts that read for themselves, an epic's issues, read again with it. */
@@ -304,6 +308,11 @@ export class IssueStore {
         if (this.run !== run) return;
       }
       this.state.set('ready');
+      // Opening is reading, once per key; a deleted issue's read-only view never gets here.
+      if (this.stamped !== key) {
+        this.stamped = key;
+        this.forYou.seen(key);
+      }
       // A Viewer sees the issue's sprint as text and needs no list; without the list the row stays text too.
       if (!mayWork(project.data)) return;
       const epics =

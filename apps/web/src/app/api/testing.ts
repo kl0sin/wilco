@@ -47,3 +47,8 @@ export function fakeServer(routes: Record<string, Reply | readonly Reply[]>): {
   };
   return { fetch: fake as typeof fetch, calls };
 }
+
+/** The calls without those whose path ends in `/<route>`: a request the view sends in the background (For you's `seen` stamp on opening an issue) is left out of a spec that compares the whole list (For you plan call 3). */
+export function callsBut(calls: readonly Call[], route: string): Call[] {
+  return calls.filter((call) => !call.path.endsWith(`/${route}`));
+}

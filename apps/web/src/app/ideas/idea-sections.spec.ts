@@ -2,7 +2,7 @@ import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { ActivityItem, IdeaState, Me, ProjectDetail, StatusUpdate } from '@wilco/contracts';
-import { fakeServer, type Reply } from '../api/testing';
+import { callsBut, fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { IssuePage } from '../issues/issue-page';
 import { SessionClient } from '../session/session.client';
@@ -587,7 +587,7 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(await notDoing?.commit?.()).toBe(false);
       await fixture.whenStable();
       expect(label(el)).toBe('Why not? Everyone on the board reads this.');
-      expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
+      expect(callsBut(server.calls, 'seen').some((call) => call.method === 'POST')).toBe(false);
     });
   });
 

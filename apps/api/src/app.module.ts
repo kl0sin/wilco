@@ -9,6 +9,7 @@ import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
 import { CustomFieldService } from './fields/custom-field.service.js';
 import { FieldsController } from './fields/fields.controller.js';
+import { ForYouModule } from './for-you/for-you.module.js';
 import { OrganisationController } from './organisation/organisation.controller.js';
 import { OrganisationService } from './organisation/organisation.service.js';
 import type { DB } from './db/db.types.js';
@@ -40,7 +41,7 @@ import { TokensController } from './tokens/tokens.controller.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
-  imports: [DbModule],
+  imports: [DbModule, ForYouModule],
   controllers: [
     HealthController,
     SessionController,

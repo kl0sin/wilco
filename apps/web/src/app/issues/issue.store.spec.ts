@@ -9,7 +9,7 @@ import type {
 } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { ApiClient } from '../api/api-client';
-import { fakeServer, type Reply } from '../api/testing';
+import { callsBut, fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -86,7 +86,7 @@ async function setup(
   // The page sets the remembered filter before it loads (plan task 2.2).
   if (show) store.show.set(show);
   await store.load('FLT-449');
-  const writes = () => server.calls.filter((call) => call.method !== 'GET');
+  const writes = () => callsBut(server.calls, 'seen').filter((call) => call.method !== 'GET');
   return { store, server, writes, held: () => held };
 }
 
@@ -1982,5 +1982,63 @@ describe('IssueStore: drain and confirmed', () => {
       { ok: false, reason: 'dropped' },
       [],
     ]);
+  });
+});
+
+describe('IssueStore opening is reading (For you plan task 1.5)', () => {
+  const seen = (calls: readonly { method: string; path: string }[]) =>
+    calls
+      .filter((call) => call.path.endsWith('/seen'))
+      .map((call) => `${call.method} ${call.path}`);
+
+  it('stamps the issue once, on its first ready answer, and not after a save or a quiet read', async () => {
+    const { store, server } = await setup({
+      'PATCH /issues/FLT-449': ok(fleetIssue({ version: 4 })),
+      'POST /issues/FLT-449/seen': { status: 204 },
+    });
+    expect(store.state()).toBe('ready');
+    expect(seen(server.calls)).toEqual(['POST /issues/FLT-449/seen']);
+    await store.update({ title: 'Sign-in loop on tablets' });
+    await store.load('FLT-449', true);
+    expect(seen(server.calls)).toEqual(['POST /issues/FLT-449/seen']);
+  });
+
+  it("stamps a walk's next key, and the first again when the walk comes back to it", async () => {
+    const next = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000450', key: 'FLT-450' });
+    const { store, server } = await setup({
+      'GET /issues/FLT-450': ok(next),
+      'GET /issues/FLT-450/activity': ok({ items: [], nextCursor: null }),
+      'GET /issues/FLT-450/links': ok({ items: [] }),
+    });
+    await store.load('FLT-450');
+    await store.load('FLT-449');
+    expect(seen(server.calls)).toEqual([
+      'POST /issues/FLT-449/seen',
+      'POST /issues/FLT-450/seen',
+      'POST /issues/FLT-449/seen',
+    ]);
+  });
+
+  it("never stamps a deleted issue's read-only view, nor a missing one", async () => {
+    const { store, server } = await setup({
+      'GET /issues/FLT-449': refused(404, 'issue_not_found'),
+      'GET /projects/FLT': ok({ ...FLEET, role: 'Admin' }),
+      'GET /issues/FLT-449/deleted': ok({
+        ...fleetIssue(),
+        deleted: { at: '2026-11-20T08:00:00.000Z', by: PEOPLE[0] },
+        restorable: true,
+      }),
+    });
+    expect(store.state()).toBe('deleted');
+    await store.load('FLT-451');
+    expect(store.state()).toBe('missing');
+    expect(seen(server.calls)).toEqual([]);
+  });
+
+  it('keeps the page as it is when the stamp fails', async () => {
+    const { store } = await setup({ 'POST /issues/FLT-449/seen': 'offline' });
+    await Promise.resolve();
+    expect(store.state()).toBe('ready');
+    expect(store.issue()?.key).toBe('FLT-449');
   });
 });

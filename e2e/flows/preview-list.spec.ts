@@ -341,6 +341,35 @@ test.describe('the pane on the issue list', () => {
     await context.close();
   });
 
+  test('opening an issue in the pane tells For you once; a save on it tells it nothing more (For you plan task 1.5)', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    const key = keys[TITLES[3]]!;
+    const stamps: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/seen'))
+        stamps.push(new URL(request.url()).pathname);
+    });
+    await openList(page);
+    const stamped = page.waitForRequest(
+      (request) => request.method() === 'POST' && request.url().endsWith(`/issues/${key}/seen`),
+    );
+    await peek(page, key, TITLES[3]);
+    expect((await (await stamped).response())?.status()).toBe(204);
+    // A save, and the save putting the title back, are not new opens.
+    for (const title of [`${TITLES[3]} and the yard`, TITLES[3]]) {
+      await paneTitle(page).click();
+      await pane(page).getByRole('textbox', { name: 'Title' }).fill(title);
+      const save = answered(page, 'PATCH', `/issues/${key}`);
+      await page.keyboard.press('Enter');
+      expect((await save).ok()).toBe(true);
+      await expect(row(page, key)).toContainText(title);
+    }
+    expect(stamps).toEqual([`/api/v1/issues/${key}/seen`]);
+    await context.close();
+  });
+
   test('a title left by a click on the next row is saved and drawn into its row, and the next issue is shown', async ({
     browser,
   }) => {

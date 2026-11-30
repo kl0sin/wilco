@@ -1,0 +1,269 @@
+import { subject } from '@casl/ability';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ForYou, ForYouLook, ForYouQuery, Visibility } from '@wilco/contracts';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
+import { allowed } from '../access/ability.js';
+import type { Access } from '../access/access.js';
+import { drifted, readableProject, visibleProjectIds } from '../access/visible-projects.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { countingLink } from '../issues/delivers.js';
+import { classified } from './classify.js';
+import { type ActRow, FOR_YOU_CAP, fold } from './for-you-rows.js';
+
+/** The six weeks nothing older than reaches a person (design call 2), in seconds; one provider, so the end-to-end specs set it in seconds. 4a adds COMES_WITH beside it. */
+export const FOR_YOU_SETTINGS = Symbol('FOR_YOU_SETTINGS');
+export type ForYouSettings = { horizonSeconds: number };
+export const FOR_YOU_HORIZON_SECONDS = 42 * 24 * 60 * 60;
+
+type Window = {
+  // The look the new window starts from (the stored one, or `since`); null on a first look.
+  look: RawBuilder<unknown>;
+  // Only the rows of this project, Needs you only (design call 47).
+  projectId: string | null;
+  // The probe: only acts after the look matter, so both drives read the window alone.
+  freshOnly?: boolean;
+};
+
+// For you, worked out when the person looks (design "The read, exactly"): nothing is stored per notification. One repeatable-read, read-only transaction whose first statement is now(), as the board's read. Every project goes through visibleProjectIds, the archived and deleted rules and the link rules in the same SQL; nothing is filtered after the rows are read.
+@Injectable()
+export class ForYouService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(FOR_YOU_SETTINGS) private readonly settings: ForYouSettings,
+  ) {}
+
+  async read(access: Access, query: ForYouQuery): Promise<ForYou> {
+    // A hidden or missing key answers exactly as a missing one, before anything is read.
+    const project = query.project
+      ? await readableProject(this.db, access, query.project)
+      : undefined;
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (trx) => {
+        // The look stays in SQL, to the microsecond; the answer names it.
+        const stored = sql`(select seen_at from for_you_look where user_id = ${access.caller.userId}::uuid)`;
+        const lookSql = query.since === undefined ? stored : sql`${query.since}::timestamptz`;
+        const { rows: clock } = await sql<{ now: Date; look: Date | null }>`
+          select now() as now, ${lookSql} as look`.execute(trx);
+        const now = clock[0]?.now;
+        if (!now) throw new Error('The database answered no time.');
+        const look = clock[0]?.look ?? null;
+        // The planner's guess of the acts' number is far above what the person's sets hold; compiling the query for it costs more than running it.
+        await sql`set local jit = off`.execute(trx);
+        const window: Window = { look: lookSql, projectId: project?.id ?? null };
+        const cap = project ? null : FOR_YOU_CAP;
+        const { rows } = await sql<ActRow>`
+          ${this.acts(trx, access, window)},
+          per_row as (
+            select row_id, part, max(at) as row_at, bool_and(opened) as opened,
+              row_number() over (partition by part order by max(at) desc, row_id) as n
+            from picked group by row_id, part
+          )
+          select a.row_id, a.part, w.n, w.row_at, w.opened as row_opened,
+            a.event_id, a.kind, a.at, a.via_mcp, a.field_key, a.new_display, a.old_display, a.health,
+            a.actor_id, actor.name as actor_name, actor.image as actor_image,
+            a.new_v, nu.name as new_name, nu.image as new_image,
+            a.old_v, ou.name as old_name, ou.image as old_image,
+            cf.name as custom_name,
+            a.comment_id, case when cm.deleted_at is null then cm.body end as body,
+            op.key || '-' || oi.number as on_key, op.id as on_project_id, op.visibility as on_visibility,
+            rp.key as project_key, rp.id as project_id, rp.visibility, rp.kind as project_kind,
+            rp.key || '-' || r.number as key, r.title,
+            t.name as type_name, t.icon as type_icon,
+            st.name as status_name, st.color as status_color, st.category as status_category
+          from picked a
+          join per_row w on w.row_id = a.row_id and w.part = a.part
+          join issue r on r.id = a.row_id
+          join project rp on rp.id = r.project_id
+          join issue_type t on t.id = r.type_id
+          join status st on st.id = r.status_id
+          join issue oi on oi.id = a.on_id
+          join project op on op.id = oi.project_id
+          left join "user" actor on actor.id = a.actor_id
+          left join "user" nu on a.field_key = 'assignee' and nu.id::text = a.new_v
+          left join "user" ou on a.field_key = 'assignee' and ou.id::text = a.old_v
+          left join custom_field cf on cf.id::text = a.field_key
+          left join issue_comment cm on cm.id = a.comment_id
+          where ${cap === null ? sql`a.part = 'needs'` : sql`w.n <= ${cap + 1}`}
+          order by a.part, w.n, a.at, a.event_id`.execute(trx);
+        for (const row of rows) this.checkRead(access, row);
+        return { readAt: now.toISOString(), look: look?.toISOString() ?? null, ...fold(rows, cap) };
+      });
+  }
+
+  /** The sidebar's probe (design "The probe"): is there an act after the last look, on an issue the person has not opened since that act? The same drives, classification and filters as the read, each bounded to the window since the look, as one `exists` over the acts the read would tell (a row in Needs you tells only what needs the person); no quotes, no names. One difference from the read, accepted: an ask from before the look still waiting unopened is outside the probe's window, so a new move on that row lights the mark though the row's newest told act is older than the look; the page shows the row unread. */
+  async isNew(access: Access): Promise<boolean> {
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (trx) => {
+        const look = sql`(select seen_at from for_you_look where user_id = ${access.caller.userId}::uuid)`;
+        await sql`set local jit = off`.execute(trx);
+        const { rows } = await sql<{ new: boolean }>`
+          ${this.acts(trx, access, { look, projectId: null, freshOnly: true })}
+          select exists (select from picked where fresh and not opened) as new`.execute(trx);
+        return rows[0]?.new === true;
+      });
+  }
+
+  /** Stamps the person's look with the time the page was read: the answer's readAt, never later than the database's now() and never before the stored stamp. Not history, not audited. */
+  async look(access: Access, { readAt }: ForYouLook): Promise<void> {
+    await sql`
+      insert into for_you_look (user_id, seen_at)
+      values (${access.caller.userId}::uuid, least(now(), ${readAt}::timestamptz))
+      on conflict (user_id) do update set seen_at = greatest(for_you_look.seen_at, excluded.seen_at)`.execute(
+      this.db,
+    );
+  }
+
+  // A row the SQL let through that the read rule refuses: the two have drifted (a 500), never a row dropped here.
+  private checkRead(
+    access: Access,
+    row: Pick<ActRow, 'project_id' | 'visibility' | 'on_project_id' | 'on_visibility' | 'row_id'>,
+  ): void {
+    for (const [id, visibility] of [
+      [row.project_id, row.visibility],
+      [row.on_project_id, row.on_visibility],
+    ] as const)
+      if (
+        !allowed(
+          access.ability,
+          'read',
+          subject('Project', { id, visibility: visibility as Visibility }),
+        )
+      )
+        throw drifted('issue', row.row_id);
+  }
+
+  /**
+   * The CTEs up to `picked`: one row per act shown, with its part, whether it is opened and whether it is new since the look (`fresh`). Two drives (design "The read, exactly"):
+   * 1. Needs you, from the person's own small sets over the horizon (`mine`, `src`), each issue's events read through issue_event_issue;
+   * 2. On what you follow, from the window since the look through issue_event_project over the projects the person reads, each event's issue followed by them. Left out with `project` (Needs you only).
+   */
+  private acts(
+    db: Kysely<DB>,
+    access: Access,
+    { look, projectId, freshOnly = false }: Window,
+  ): RawBuilder<unknown> {
+    const me = sql`${access.caller.userId}::uuid`;
+    const meText = sql`${access.caller.userId}::text`;
+    const horizon = sql`(now() - make_interval(secs => ${this.settings.horizonSeconds}))`;
+    const since = sql`greatest(${look}, ${horizon})`;
+    const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
+    const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
+      e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
+    // Drive 2: the issues with an event in the window, from issue_event_project alone (its index holds the issue), kept when the person follows them by default (assigned, reporter, a writer: one hashed set from the person's own indexes, so no issue is read for the rest), then their events in the window.
+    const follows =
+      projectId === null
+        ? sql`
+          union
+          select f.id as row_id, 'own' as rel, f.assignee_id, f.reporter_id, f.resolved_at, f.kind as project_kind, ${columns}
+          from (
+            select distinct w.issue_id from vis
+            cross join lateral (
+              select e.issue_id from issue_event e
+              where e.project_id = vis.id and e.occurred_at > ${since} and e.occurred_at <= now()
+            ) w
+            where w.issue_id in (
+              select i.id from issue i where i.assignee_id = ${me} and i.deleted_at is null
+              union all
+              select i.id from issue i where i.reporter_id = ${me} and i.deleted_at is null
+              union all
+              select c.issue_id from issue_comment c where c.author_id = ${me}
+            )
+          ) moved
+          cross join lateral (
+            select r.id, r.assignee_id, r.reporter_id, r.resolved_at, (select kind from vis where vis.id = r.project_id) as kind
+            from issue r
+            where r.id = moved.issue_id and r.deleted_at is null
+              and (r.resolved_at is null or r.resolved_at > ${horizon})
+            limit 1
+          ) f
+          cross join lateral (
+            select * from issue_event e
+            where e.issue_id = f.id and e.occurred_at > ${since} and e.occurred_at <= now()
+          ) e`
+        : sql``;
+    const events = sql`events`;
+    return sql`
+      with vis as materialized (
+        select p.id, p.kind from project p
+        where p.id in ${visibleProjectIds(db, access)} and p.archived_at is null
+      ),
+      mine as (
+        select i.id from issue i
+        where i.assignee_id = ${me} and i.deleted_at is null and (i.resolved_at is null or i.resolved_at > ${horizon})
+        union
+        select i.id from issue i
+        where i.reporter_id = ${me} and i.deleted_at is null and (i.resolved_at is null or i.resolved_at > ${horizon})
+          and i.project_id in (select id from vis where kind = 'ideas')
+        union
+        select c.issue_id from issue_comment c where c.author_id = ${me}
+        union
+        select e.issue_id from issue_event e
+        where e.field_key = 'assignee' and (e.new_value #>> '{}') = ${meText}
+          and e.occurred_at > ${horizon} and e.occurred_at <= now()
+        union
+        select e.issue_id from issue_event e
+        where e.field_key = 'assignee' and (e.old_value #>> '{}') = ${meText}
+          and e.occurred_at > ${horizon} and e.occurred_at <= now()
+      ),
+      src as (
+        -- The row issue's own columns ride along, so the classification reads no issue again.
+        select r.id as row_id, r.id as on_id, 'own' as rel, r.assignee_id, r.reporter_id, r.resolved_at, v.kind
+        from mine m
+        cross join lateral (
+          select r.id, r.project_id, r.assignee_id, r.reporter_id, r.resolved_at from issue r
+          where r.id = m.id and r.deleted_at is null limit 1
+        ) r
+        join vis v on v.id = r.project_id
+        where ${inProject}
+        union all
+        -- The issues that block the person's open assigned issues by a live link, readable and live (the rule of visibleLinkEvent).
+        select r.id, b.id, 'blocker', r.assignee_id, r.reporter_id, r.resolved_at, null
+        from issue r
+        join issue_link l on l.to_issue_id = r.id and l.kind = 'blocks' and l.removed_at is null
+        join issue b on b.id = l.from_issue_id and b.deleted_at is null and b.project_id in (select id from vis)
+        where r.assignee_id = ${me} and r.deleted_at is null and r.resolved_at is null
+          and r.project_id in (select id from vis) and ${inProject}
+        union all
+        -- The work that delivers the person's ideas by the counting link, only in a project they read (design open question 3).
+        select r.id, w.id, 'delivery', r.assignee_id, r.reporter_id, r.resolved_at, 'ideas'
+        from issue r
+        join issue_link l on l.to_issue_id = r.id
+        join issue w on w.id = l.from_issue_id and w.deleted_at is null and w.project_id in (select id from vis)
+        where (r.assignee_id = ${me} or r.reporter_id = ${me}) and r.deleted_at is null
+          and (r.resolved_at is null or r.resolved_at > ${horizon})
+          and r.project_id in (select id from vis where kind = 'ideas') and ${inProject}
+          and ${countingLink}
+      ),
+      events as (
+        select s.row_id, s.rel, s.assignee_id, s.reporter_id, s.resolved_at, s.kind as project_kind, ${columns}
+        from src s
+        cross join lateral (
+          select * from issue_event e
+          where e.issue_id = s.on_id and e.occurred_at > ${freshOnly ? since : horizon} and e.occurred_at <= now()
+        ) e
+        ${follows}
+      ),
+      acts as (${classified(events, access.caller.userId, horizon)}),
+      shown as (
+        select a.*, coalesce(seen.seen_at >= a.at, false) as opened, a.at > ${since} as fresh
+        from acts a
+        left join issue_seen seen on seen.user_id = ${me} and seen.issue_id = a.row_id
+        -- Needs you: new since the look, or older within the horizon and not opened since (the carry-over). On what you follow: there for one look.
+        where (a.part = 'needs' and (a.at > ${since} or not coalesce(seen.seen_at >= a.at, false)))
+          or (a.part = 'follow' and a.at > ${since})
+      ),
+      -- One part per row: Needs you when any act shown needs the person, and then only those acts are told.
+      picked as (
+        select sh.* from shown sh
+        where sh.part = 'needs'
+          or not exists (select from shown n where n.row_id = sh.row_id and n.part = 'needs')
+      )`;
+  }
+}
