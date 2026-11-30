@@ -43,6 +43,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The styleguide's development server keeps a prebundled copy of @wilco/contracts and is not told when the package is rebuilt: with a stale copy a new export "is not provided" and the styleguide draws nothing. Each run starts without one.
+rm -rf apps/web/.angular/cache/*/web/dev-server
+
 # A running db is left as it is: `up` from another checkout would recreate it, since its bind mount's path differs.
 [[ -n $("${db[@]}" ps -q --status running db) ]] || "${db[@]}" up -d --wait db
 "${e2e[@]}" rm -sf app-e2e migrate-e2e
