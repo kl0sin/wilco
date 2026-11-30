@@ -169,10 +169,16 @@ describe('a project’s own Ideas', () => {
               });
           });
       const before = (await row('UNDI')).version;
+      const started = (await auditRows('ideas_started')).length;
       await as(f.anna)
         .post('/projects/UND/ideas')
         .expect(200)
         .expect({ key: 'UNDI', version: before + 1 });
+      const audit = await auditRows('ideas_started');
+      expect([audit.length, audit.at(-1)]).toMatchObject([
+        started + 1,
+        { outcome: 'success', actor_id: f.anna.userId, details: { key: 'UNDI' } },
+      ]);
       await as(f.anna).get('/projects/UND/ideas').expect(200);
     });
 
@@ -449,18 +455,26 @@ describe('a project’s own Ideas before the organisation’s', () => {
   });
   afterAll(() => f?.app.close());
 
-  it('lets the organisation make its own board, sharing the fields DSPI made', async () => {
+  it('names no organisation board in the session while only a project has Ideas', async () => {
+    expect((await client(f.app, f.anna).get('/me').expect(200)).body.ideasBoard).toBeNull();
+  });
+
+  it('lets the organisation make its own board, with fields of its own', async () => {
     await startBoard(f);
-    const roles = (key: string) =>
+    // A project's Ideas shares only the organisation's Ideas' fields (Ideas per project design, "Fields"), so the organisation's board made later makes its own.
+    const fieldIds = (key: string) =>
       rows(
         sql<{
-          role: string;
           field_id: string;
-        }>`select s.role, s.field_id from custom_field_project s join project p on p.id = s.project_id where p.key = ${key} and s.role is not null order by s.role`,
+        }>`select s.field_id from custom_field_project s join project p on p.id = s.project_id where p.key = ${key} and s.role is not null`,
       );
-    expect(await roles('IDEA')).toEqual(await roles('DSPI'));
-    expect((await roles('IDEA')).length).toBeGreaterThan(0);
-    expect(await rows(sql`select name from custom_field where name like '% (Ideas)'`)).toEqual([]);
+    const dspi = new Set((await fieldIds('DSPI')).map((r) => r.field_id));
+    const idea = await fieldIds('IDEA');
+    expect(idea.length).toBeGreaterThan(0);
+    expect(idea.filter((r) => dspi.has(r.field_id))).toEqual([]);
     await client(f.app, f.anna).get('/ideas').expect(200);
+    expect((await client(f.app, f.anna).get('/me').expect(200)).body.ideasBoard).toMatchObject({
+      key: 'IDEA',
+    });
   });
 });

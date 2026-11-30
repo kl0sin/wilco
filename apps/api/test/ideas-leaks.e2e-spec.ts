@@ -601,3 +601,70 @@ describe('a private project’s own Ideas', () => {
     });
   });
 });
+
+// A private project starting its Ideas changes nothing another board answers (Ideas per project design, "Fields": a project's Ideas shares only the organisation's Ideas' fields), with and without the organisation's board. Dispatch (DSP) is open, Jan S. its Member; Secret yard (SEC) is private to Anna K.
+for (const withBoard of [false, true])
+  describe(`a private project starting Ideas, ${withBoard ? 'beside' : 'without'} the organisation’s board`, () => {
+    let f: Fleet;
+    let jan: Person;
+    const as = (who: Person) => client(f.app, who);
+    type Fields = { id: string; name: string; role: string | null; version: number }[];
+    const fieldsOf = async (who: Person) =>
+      ((await as(who).get('/projects/DSP/ideas').expect(200)).body as { fields: Fields }).fields;
+    const SHARED_ORG = {
+      statusCode: 409,
+      code: 'field_shared',
+      message: 'The organisation’s ideas use this field too; change it there.',
+    };
+
+    beforeAll(async () => {
+      f = await startFleet();
+      jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+      if (withBoard) await startBoard(f);
+      await startDelivery(f, 'DSP', 'Dispatch');
+      await as(f.anna).put(`/projects/DSP/members/${jan.userId}`, { role: 'Member' }).expect(200);
+      await startIdeasOf(f, 'DSP');
+    });
+    afterAll(() => f?.app.close());
+
+    it('leaves Jan S.’s board, its shared flags and its rename as they were', async () => {
+      const before = await fieldsOf(jan);
+      await startDelivery(f, 'SEC', 'Secret yard', 'private');
+      await startIdeasOf(f, 'SEC');
+      const after = await fieldsOf(jan);
+      expect(after).toEqual(before);
+      expect(leaksIn(after, ['SEC', 'Secret yard'], [])).toEqual([]);
+      const horizon = after.find((field) => field.role === 'horizon');
+      if (!horizon) throw new Error('No Horizon on DSPI');
+      const rename = await as(jan).patch(`/projects/DSP/ideas/fields/${horizon.id}`, {
+        version: horizon.version,
+        name: 'When',
+      });
+      if (withBoard) expect(rename.body).toEqual(SHARED_ORG);
+      else expect(rename.status).toBe(200);
+    });
+
+    if (withBoard)
+      it('tells only a reader of the organisation’s board, once private, that it uses a field', async () => {
+        const version = (
+          (await as(f.anna).get('/projects/IDEA/settings').expect(200)).body as {
+            project: { configVersion: number };
+          }
+        ).project.configVersion;
+        await as(f.anna).patch('/projects/IDEA', { version, visibility: 'private' }).expect(200);
+        const impact = (await fieldsOf(jan)).find((field) => field.role === 'impact');
+        if (!impact) throw new Error('No Impact on DSPI');
+        const rename = (who: Person) =>
+          as(who).patch(`/projects/DSP/ideas/fields/${impact.id}`, {
+            version: impact.version,
+            name: 'Reach',
+          });
+        expect((await rename(jan)).body).toEqual({
+          statusCode: 409,
+          code: 'field_shared',
+          message:
+            'This field is shown in another project: an Admin changes it in the organisation’s settings.',
+        });
+        expect((await rename(f.anna)).body).toEqual(SHARED_ORG);
+      });
+  });

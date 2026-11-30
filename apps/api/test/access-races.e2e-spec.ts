@@ -298,6 +298,24 @@ describe('a project’s own Ideas under its project’s settings', () => {
       .expect(404);
   });
 
+  it('waits for a write in flight on the Ideas before archiving the project, and before bringing it back', async () => {
+    for (const act of ['archive', 'unarchive'] as const) {
+      const db = connect(TEST_MIGRATION_URL);
+      const trx = await db.startTransaction().execute();
+      try {
+        await sql`select id from project where key = 'DSPI' for key share`.execute(trx);
+        const change = Promise.resolve(
+          client(f.app, f.anna).post(`/projects/DSP/${act}`, { version: await versionOf() }),
+        );
+        await untilWaiting(1);
+        await trx.commit().execute();
+        expect((await change).status).toBe(200);
+      } finally {
+        await db.destroy();
+      }
+    }
+  });
+
   it('refuses a comment that waited while the project went private', async () => {
     await client(f.app, f.anna)
       .patch('/projects/DSP', { version: await versionOf(), visibility: 'organisation' })

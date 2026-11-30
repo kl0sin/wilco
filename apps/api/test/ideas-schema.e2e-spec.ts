@@ -1,6 +1,6 @@
 import type { Issue } from '@wilco/contracts';
 import { sql } from 'kysely';
-import { TEST_APP_URL, one, rows } from './support/db.js';
+import { TEST_APP_URL, TEST_MIGRATION_URL, connect, one, rows } from './support/db.js';
 import { type Fleet, createIssue, startFleet, uuidv7 } from './support/fleet.js';
 
 // What the database itself guarantees about the Ideas board (migration 0016_ideas), whatever the code does: one board per organisation, archived or not; only the listed visibilities, icons, looks, roles and link kinds; one field per role in a project; a live comment with text or a health; a deleted update keeping its health; one view per person per board and one default.
@@ -275,5 +275,32 @@ describe('migration 0021_ideas_per_project', () => {
         TEST_APP_URL,
       ),
     ).rejects.toThrow(/permission denied/);
+  });
+
+  // The guard reads a person's bindings with their projects' Ideas on every request, the token reads its projects' Ideas, a settings change locks them: each by `parent_id` alone, which a scan of every project must never answer. With scans priced out, the plan must look the parent up in an index.
+  it('finds a project’s Ideas by its parent through an index', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const plans = await db.transaction().execute(async (trx) => {
+        await sql`set local enable_seqscan = off`.execute(trx);
+        const plan = async (query: string) =>
+          (
+            await sql<{ 'QUERY PLAN': string }>`explain (costs off) ${sql.raw(query)}`.execute(trx)
+          ).rows
+            .map((r) => r['QUERY PLAN'])
+            .join('\n');
+        return [
+          await plan(
+            `select c.id from role_binding b left join project c on b.scope_type = 'project' and c.parent_id = b.scope_id where b.principal_id = '${f.anna.userId}'`,
+          ),
+          await plan(
+            `select id from project where parent_id = any(array(select id from project where key = 'DSP')) for update`,
+          ),
+        ];
+      });
+      for (const plan of plans) expect(plan).toMatch(/Index Cond: \(parent_id = /);
+    } finally {
+      await db.destroy();
+    }
   });
 });

@@ -11,7 +11,8 @@ export function ideasPerProject(): Migration {
         // The organisation's own Ideas under 0016's name, so create's catch stays; one per project, archived or not.
         sql`drop index project_one_ideas`,
         sql`create unique index project_one_ideas on project (org_id) where kind = 'ideas' and parent_id is null`,
-        sql`create unique index project_one_ideas_of_project on project (parent_id) where kind = 'ideas'`,
+        // Not partial: `parent_id` is set only on an Ideas (the check above) and nulls never clash, so it holds the same rule and serves every `parent_id =` lookup (the bindings join each request reads, the token limit, the children's locks, the trigger below).
+        sql`create unique index project_one_ideas_of_project on project (parent_id)`,
         // A child's visibility and name are its parent's, whatever the statement says; a parent must be a delivery project, so Ideas never nests.
         sql`
           create function project_follow_parent() returns trigger language plpgsql as $$

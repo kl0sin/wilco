@@ -12,6 +12,7 @@ import { type Kysely, type Selectable, type SqlBool, type Transaction, sql } fro
 import { allowed, defineAbilityFor, highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { liveBindings } from '../access/still-active.js';
+import { visibleProjectIds } from '../access/visible-projects.js';
 import { type AuditChange, AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -354,19 +355,19 @@ export class CustomFieldService {
                   .executeTakeFirst();
           if (fieldId !== null && !field) throw fieldNotFound();
           if (board && field) {
-            // The organisation's own Ideas shares its template fields with every project's Ideas and keeps changing them; a project's own Ideas leaves them to it (Ideas per project design, "Fields"; leak 4: the organisation's people never learn that some project's Ideas uses a field).
-            const ownIdeas = sql<boolean>`o.project_id in (select id from project where kind = 'ideas' and parent_id is not null)`;
+            // The organisation's own Ideas shares its template fields with every project's Ideas and keeps changing them; a project's own Ideas leaves them to it. Another project's own Ideas never counts (Ideas per project design, "Fields"; leak 4: no board's people learn that some project's Ideas uses a field). The organisation's sentence only for a reader of the organisation's Ideas.
             const shown = await trx
               .selectFrom('custom_field_project as s')
               .select([
                 sql<boolean>`exists (select from custom_field_project o
                   where o.field_id = s.field_id and o.project_id <> s.project_id
-                    ${board.parentId === null ? sql`and not ${ownIdeas}` : sql``})`.as('shared'),
+                    and o.project_id not in (select id from project where kind = 'ideas' and parent_id is not null))`.as(
+                  'shared',
+                ),
                 sql<boolean>`exists (select from custom_field_project o
                   where o.field_id = s.field_id
-                    and o.project_id in (select id from project where kind = 'ideas' and parent_id is null))`.as(
-                  'organisations',
-                ),
+                    and o.project_id in (select id from project where kind = 'ideas' and parent_id is null)
+                    and o.project_id in (${visibleProjectIds(trx, access)}))`.as('organisations'),
               ])
               .where('s.project_id', '=', board.id)
               .where('s.field_id', '=', field.id)

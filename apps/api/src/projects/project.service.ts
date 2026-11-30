@@ -309,7 +309,7 @@ export class ProjectService {
     typeId: string,
   ): Promise<void> {
     const ids = new Map<string, string>();
-    // Every Ideas shares one Horizon, one Impact and so on (Ideas per project design, "Fields"): a role another Ideas already has is switched on here as it is there, the organisation's own first; only a role none has is made.
+    // A project's Ideas shares the organisation's Ideas' Horizon, Impact and so on (Ideas per project design, "Fields"): a role the organisation's Ideas has is switched on here as it is there; only a role it lacks is made. Never another project's Ideas' fields, so a private project starting its Ideas changes nothing another board answers.
     const { rows: existing } = await sql<{
       role: string;
       field_id: string;
@@ -320,8 +320,9 @@ export class ProjectService {
       from custom_field_project s
       join project p on p.id = s.project_id
       join custom_field f on f.id = s.field_id
-      where p.org_id = ${orgId}::uuid and p.kind = 'ideas' and s.role is not null and f.retired_at is null
-      order by s.role, p.parent_id is null desc, p.created_at, p.id`.execute(trx);
+      where p.org_id = ${orgId}::uuid and p.kind = 'ideas' and p.parent_id is null
+        and s.role is not null and f.retired_at is null
+      order by s.role`.execute(trx);
     for (const field of IDEA_FIELDS) {
       const shared = existing.find((row) => row.role === field.role);
       if (shared) {

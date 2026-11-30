@@ -281,10 +281,8 @@ export function toIdeaRow(
   };
 }
 
-// On the organisation's own Ideas, a project's own Ideas does not share its fields: the organisation's Ideas keeps changing them, and its people never learn that some project's Ideas uses one (Ideas per project design, "Fields", leak 4). The field commands' twin is in custom-field.service.ts.
-const notProjectsIdeas = sql`and not (
-  exists (select from project sp where sp.id = s.project_id and sp.kind = 'ideas' and sp.parent_id is null)
-  and o.project_id in (select id from project where kind = 'ideas' and parent_id is not null))`;
+// Another project's own Ideas never shares a board's fields: the organisation's Ideas keeps changing the fields it shares with them, and no board's people learn that some project's Ideas uses one, so a private project starting its Ideas changes nothing another board answers (Ideas per project design, "Fields", leak 4). The field commands' twin is in custom-field.service.ts.
+const notProjectsIdeas = sql`and o.project_id not in (select id from project where kind = 'ideas' and parent_id is not null)`;
 
 /** The fields the board shows (switched on in it, not retired), in the organisation's order, with their look, role and option roles; `shared` when set up in another project too, and, given the reader's access, `sharedWith` naming those projects when the reader reads every one of them. */
 export async function boardFieldsOf(
