@@ -130,7 +130,7 @@ export class LinkService {
           if (kind === 'delivers') {
             if (to.project.kind !== 'ideas') throw validationFailed({ other: 'not_idea' });
             if (from.project.kind === 'ideas') throw validationFailed({ other: 'is_idea' });
-            await checkDelivers(trx, from.id, to.id);
+            await checkDelivers(trx, from.id, to.id, access);
           }
           // The pair's live link: the same wording answers it, another is a 409. Before the archive, so a link that committed just before one is answered on its retry.
           const settled = async () => {

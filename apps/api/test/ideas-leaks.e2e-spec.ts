@@ -321,3 +321,85 @@ describe('the transparency exception', () => {
     });
   });
 });
+
+describe('the delivers refusals name the other idea only to its readers', () => {
+  let f: Fleet;
+  let tom: Person;
+  const as = (who: Person) => client(f.app, who);
+  const HIDDEN = ['Dispatch drivers swap rounds in the app', 'Dispatch hears of a late van first'];
+  let hiddenIds: string[];
+  let target: Issue;
+  let work: Issue;
+  let child: Issue;
+  let hidden: Issue[];
+
+  beforeAll(async () => {
+    f = await startFleet();
+    tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    await startBoard(f);
+    await as(f.anna).put(`/projects/IDEA/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    await startDelivery(f, 'DSP', 'Dispatch', 'private');
+    await startDelivery(f, 'DPF', 'Depot floor');
+    hidden = [await deliveryIssue(f, 'DSP', HIDDEN[0]!), await deliveryIssue(f, 'DSP', HIDDEN[1]!)];
+    // Until a project holds its own Ideas (delivery 1), an idea a person cannot open beside one they can exists only when planted: Dispatch, private to Anna, becomes a second Ideas board as the migration role.
+    await rows(sql`drop index project_one_ideas`);
+    await rows(sql`update project set kind = 'ideas' where key = 'DSP'`);
+    hiddenIds = [
+      ...(await rows(sql<{ id: string }>`select id from project where key = 'DSP'`)).map(
+        (r) => r.id,
+      ),
+      ...hidden.map((idea) => idea.id),
+    ];
+    target = await putIdea(f, 'Depot floor counts pallets at the door');
+    work = await deliveryIssue(f, 'DPF', 'Pallet counter at dock 2');
+    const epic = await deliveryIssue(f, 'DPF', 'Dock counters', { epic: true });
+    child = await deliveryIssue(f, 'DPF', 'Counter on dock 3', { parent: epic.id });
+    for (const [idea, from] of [
+      [hidden[0]!, work],
+      [hidden[1]!, epic],
+    ] as const)
+      await as(f.anna)
+        .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: from.key })
+        .expect(201);
+  });
+  afterAll(() => f?.app.close());
+
+  const attach = (who: Person, issue: Issue) =>
+    as(who).post(`/issues/${target.key}/links`, { as: 'delivered_by', other: issue.key });
+  const expectNoLeak = (answer: unknown) =>
+    expect(leaksIn(answer, ['DSP', 'Dispatch', ...HIDDEN, ...hiddenIds], [])).toEqual([]);
+
+  it('refuses Tom R., who cannot open the other idea, with 409 delivers_another and nothing of it', async () => {
+    const answer = await attach(tom, work).expect(409);
+    expect(answer.body).toEqual({
+      statusCode: 409,
+      code: 'delivers_another',
+      message: 'This work already delivers another idea.',
+    });
+    expectNoLeak(answer.body);
+  });
+
+  it('refuses Tom R. with 422 epic_delivers and nothing of the epic’s idea', async () => {
+    const answer = await attach(tom, child).expect(422);
+    expect(answer.body).toEqual({
+      statusCode: 422,
+      code: 'validation_failed',
+      message: 'Some fields are not valid.',
+      fields: { other: 'epic_delivers' },
+    });
+    expectNoLeak(answer.body);
+  });
+
+  it('still names the other idea to Anna K., who reads it', async () => {
+    await attach(f.anna, work)
+      .expect(409)
+      .expect((answer) =>
+        expect(answer.body.idea).toEqual({ key: hidden[0]!.key, title: HIDDEN[0] }),
+      );
+    await attach(f.anna, child)
+      .expect(422)
+      .expect((answer) =>
+        expect(answer.body.idea).toEqual({ key: hidden[1]!.key, title: HIDDEN[1] }),
+      );
+  });
+});

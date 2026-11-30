@@ -46,26 +46,28 @@ export async function countingIdeas(
   return new Map(rows.map(({ issue_id, ...idea }) => [issue_id, idea]));
 }
 
+// The other idea is named only to a reader who may open it: the refusal keeps its code either way (Ideas per project design, leak 1).
+const named = (idea: CountingIdea) =>
+  idea.visible ? { idea: { key: idea.key, title: idea.title } } : {};
 const deliversAnother = (idea: CountingIdea) =>
-  apiError(409, 'delivers_another', 'This work already delivers another idea.', {
-    idea: { key: idea.key, title: idea.title },
-  });
+  apiError(409, 'delivers_another', 'This work already delivers another idea.', named(idea));
 const epicDelivers = (idea: CountingIdea) =>
   apiError(422, 'validation_failed', 'Some fields are not valid.', {
     fields: { other: 'epic_delivers' },
-    idea: { key: idea.key, title: idea.title },
+    ...named(idea),
   });
 
-/** Rules 2 and 3 for attaching `workId` to `ideaId`, in the command's transaction, before the pair's link is read. The work's row FOR NO KEY UPDATE, so two attaches of one piece of work run one after the other; its live parent epic FOR SHARE, so a child's attach waits for an attach of its epic in flight (whose FOR NO KEY UPDATE it conflicts with). Each lock its own statement, the counts after both: a count in the locking statement would keep its snapshot from before the wait. */
+/** Rules 2 and 3 for attaching `workId` to `ideaId`, in the command's transaction, before the pair's link is read; the refusals name the other idea only when `access` may read it. The work's row FOR NO KEY UPDATE, so two attaches of one piece of work run one after the other; its live parent epic FOR SHARE, so a child's attach waits for an attach of its epic in flight (whose FOR NO KEY UPDATE it conflicts with). Each lock its own statement, the counts after both: a count in the locking statement would keep its snapshot from before the wait. */
 export async function checkDelivers(
   trx: Kysely<DB>,
   workId: string,
   ideaId: string,
+  access: Pick<Access, 'caller' | 'bindings'>,
 ): Promise<void> {
   await sql`select id from issue where id = ${workId}::uuid for no key update`.execute(trx);
   const parent = (await liveParents(trx, [workId])).get(workId)?.parent ?? null;
   if (parent) await sql`select id from issue where id = ${parent.id}::uuid for share`.execute(trx);
-  const counting = await countingIdeas(trx, parent ? [workId, parent.id] : [workId]);
+  const counting = await countingIdeas(trx, parent ? [workId, parent.id] : [workId], access);
   const own = counting.get(workId);
   // Its counting link to this idea: the pair's link answers the repeat.
   if (own && own.ideaId !== ideaId) throw deliversAnother(own);
