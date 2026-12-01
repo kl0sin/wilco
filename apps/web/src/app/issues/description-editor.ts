@@ -93,6 +93,9 @@ const UNDER_CARET: ConnectedPosition[] = [
   },
 ];
 
+/** The @ picker's 16 px from the window's edges. The overlay measures the bottom and end edges against a window already narrowed by both margins, so 16 there kept 32 and pushed a panel over a line near the window's foot away from it: those two are given as 0. */
+const PICKER_MARGIN = { top: 16, start: 16, bottom: 0, end: 0 };
+
 let editors = 0;
 
 /** The organisation's people (`GET /users`), read once on the first @ of the app session, for the picker's "cannot open" lines; a failed read draws no line and is asked again on the next @. Provided in root but imported only by the editor's chunk. */
@@ -169,7 +172,7 @@ export class MentionDirectory {
       [cdkConnectedOverlayOpen]="!!choices()"
       [cdkConnectedOverlayPositions]="underCaret"
       [cdkConnectedOverlayPush]="true"
-      [cdkConnectedOverlayViewportMargin]="16"
+      [cdkConnectedOverlayViewportMargin]="pickerMargin"
     >
       <app-mention-picker
         [ids]="mentionIds"
@@ -201,10 +204,11 @@ export class DescriptionEditor {
   protected readonly linkHref = signal('');
   protected readonly below = BELOW;
   protected readonly underCaret = UNDER_CARET;
+  protected readonly pickerMargin = PICKER_MARGIN;
   /** The issue whose text this is (the page, the pane or the modal provide its store): its readers are who the @ picker offers. None in the New issue dialog, where @ stays text. */
   private readonly issue = inject(IssueStore, { optional: true });
   private readonly directory = inject(MentionDirectory);
-  /** The @ typed and what follows it, its range in the text and what the panel stands under (the typed text's mark, so it follows a scroll, or the caret's box), while the picker is open. */
+  /** The @ typed and what follows it, its range in the text and what the panel stands under (the typed text's mark, which the panel follows wherever it moves, or the caret's box), while the picker is open. */
   protected readonly picking = signal<{
     query: string;
     range: Range;
@@ -275,6 +279,44 @@ export class DescriptionEditor {
       if (!this.choices()) return;
       afterNextRender(() => this.pickerPanel()?.overlayRef?.updatePosition(), {
         injector: this.injector,
+      });
+    });
+    // While the picker is open its panel follows the typed "@…": the text glides as the comment composer opens (a panel placed mid-glide would stand on the line, or away from it once the glide ends), and scrolls inside the pane and the modal, whose scrolls the overlay does not hear. Looked at each frame from the opening, and from any scroll, transition or animation on the page, until it stands still; placed again only when it moved.
+    const open = computed(() => !!this.choices());
+    effect((onCleanup) => {
+      if (!open()) return;
+      let frame = 0;
+      // The text scrolled the caret into view as the @ was typed, where the gliding line stood then: at the first rest after the opening, a line the glide carried out of the window is brought back into it, as typing would. Once per opening, so a line the person scrolls away later stays where they put it.
+      let bring = true;
+      const follow = () => {
+        cancelAnimationFrame(frame);
+        let was = '';
+        let still = 0;
+        const look = () => {
+          const at = untracked(this.picking)?.at;
+          if (!(at instanceof Element)) return;
+          const { left, top, bottom } = at.getBoundingClientRect();
+          const now = `${left} ${top} ${bottom}`;
+          if (now !== was) {
+            this.pickerPanel()?.overlayRef?.updatePosition();
+            was = now;
+            still = 0;
+          } else if (++still > 1) {
+            if (!bring) return;
+            bring = false;
+            if (top >= 0 && bottom <= innerHeight) return;
+            this.editor()?.commands.scrollIntoView();
+          }
+          frame = requestAnimationFrame(look);
+        };
+        frame = requestAnimationFrame(look);
+      };
+      const moves = ['scroll', 'transitionrun', 'transitionstart', 'animationstart'];
+      for (const name of moves) document.addEventListener(name, follow, { capture: true });
+      follow();
+      onCleanup(() => {
+        cancelAnimationFrame(frame);
+        for (const name of moves) document.removeEventListener(name, follow, { capture: true });
       });
     });
     // The text keeps the caret while the picker is open and points at its chosen row.

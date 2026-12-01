@@ -373,6 +373,95 @@ describe('the description editor', () => {
       expect(placed).toHaveBeenCalled();
     });
 
+    it('follows the typed @ when the text moves under it (the composer’s glide, a scroll inside the pane), placing the panel only when it moved', async () => {
+      const { editor, fixture } = await typing();
+      const tick = fakeClock(fixture);
+      typeText(editor, '@');
+      await tick(0);
+      const panel = fixture.debugElement
+        .queryAllNodes(By.directive(CdkConnectedOverlay))
+        .map((node) => node.injector.get(CdkConnectedOverlay))
+        .find((overlay) => overlay.open)!;
+      const placed = vi.spyOn(panel.overlayRef, 'updatePosition');
+      let top = 100;
+      vi.spyOn(
+        editor.view.dom.querySelector('.suggestion')!,
+        'getBoundingClientRect',
+      ).mockImplementation(() => new DOMRect(40, top, 12, 18));
+      // Opened mid-glide: the next frame finds the text moved on, and the panel goes with it.
+      await tick(16);
+      placed.mockClear();
+      top = 106;
+      await tick(16);
+      expect(placed).toHaveBeenCalledTimes(1);
+      // At rest it is looked at no more, and placed no more.
+      await tick(100);
+      top = 112;
+      await tick(100);
+      expect(placed).toHaveBeenCalledTimes(1);
+      // A scroll inside the pane, which the overlay does not hear: the panel follows in the next frame.
+      editor.view.dom.dispatchEvent(new Event('scroll'));
+      await tick(16);
+      expect(placed).toHaveBeenCalledTimes(2);
+      await tick(100);
+      expect(placed).toHaveBeenCalledTimes(2);
+      // A transition starting anywhere on the page (the composer's glide) is looked at too, and one still frame is not yet rest: a glide may start a frame late.
+      top = 120;
+      document.body.dispatchEvent(new Event('transitionrun'));
+      await tick(16);
+      expect(placed).toHaveBeenCalledTimes(3);
+      await tick(16);
+      top = 126;
+      await tick(16);
+      expect(placed).toHaveBeenCalledTimes(4);
+      // 16 px from the window's edges; the bottom and end ones as 0, which the overlay counts twice.
+      expect(panel.viewportMargin).toEqual({ top: 16, start: 16, bottom: 0, end: 0 });
+    });
+
+    it('brings a typed line the glide carried out of the window back into it once the text rests, and never after a scroll', async () => {
+      // Focused and placed without the focus command, whose own scroll comes a real frame later.
+      const { ready, fixture } = await render('Ask\n', realEditor, [store()]);
+      const editor = await ready();
+      editor.view.focus();
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      const tick = fakeClock(fixture);
+      typeText(editor, ' @');
+      await tick(0);
+      vi.spyOn(
+        editor.view.dom.querySelector('.suggestion')!,
+        'getBoundingClientRect',
+      ).mockImplementation(() => new DOMRect(40, innerHeight + 20, 12, 18));
+      const dispatch = vi.spyOn(editor.view, 'dispatch');
+      const brought = () => dispatch.mock.calls.filter(([tr]) => tr.scrolledIntoView).length;
+      // The text's own scroll as the @ was typed, heard a frame after the opening.
+      document.dispatchEvent(new Event('scroll'));
+      await tick(100);
+      expect(brought()).toBe(1);
+      await tick(100);
+      expect(brought()).toBe(1);
+      // The person scrolled the line away, and something on the page moves: it stays where they put it.
+      document.dispatchEvent(new Event('scroll'));
+      await tick(100);
+      document.body.dispatchEvent(new Event('transitionrun'));
+      await tick(100);
+      expect(brought()).toBe(1);
+    });
+
+    it('opens nothing for a text that ends in @ while it has no caret (a draft loaded again with the page), and one panel once it is typed in', async () => {
+      const { ready, fixture } = await render('Note for @\n', realEditor, [store()]);
+      const editor = await ready();
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      await fixture.whenStable();
+      expect([picker(), document.activeElement]).toEqual([null, document.body]);
+      editor.view.focus();
+      typeText(editor, 'a');
+      await fixture.whenStable();
+      expect([document.querySelectorAll('app-mention-picker').length, rows()]).toEqual([
+        1,
+        ['>Anna K.'],
+      ]);
+    });
+
     it('names the people who match and cannot read the project, offers nobody, and closes at a space after a name that matches nobody', async () => {
       const { type, editor } = await typing();
       await type('@ol');

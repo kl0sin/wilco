@@ -53,15 +53,45 @@ async function expectFits(page: Page): Promise<void> {
   ).toBe(0);
 }
 
-/** Opens the comment composer on the issue page and answers its text. */
-async function composer(page: Page): Promise<Locator> {
+/** At rest (the composer's glide, a pane's rise and the panel's drop all ended, and the frame after them drawn; a line the glide carried out of the window is brought back a few frames later), the caret's line is in the window and the panel stands its 6 px under it or over it: never on the line, and never left where the line was. */
+async function expectByLine(page: Page): Promise<void> {
+  await expect(async () => {
+    const { caret, panel, height } = await page.evaluate(async () => {
+      // Every motion with an end (a spinner or a shimmer loops forever).
+      const ending = document
+        .getAnimations()
+        .filter((each) => each.effect?.getComputedTiming().iterations !== Infinity);
+      await Promise.all(ending.map((each) => each.finished.catch(() => undefined)));
+      for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+      const { top, bottom } = getSelection()!.getRangeAt(0).getBoundingClientRect();
+      const box = document.querySelector('app-mention-picker')!.getBoundingClientRect();
+      return {
+        caret: { top, bottom },
+        panel: { top: box.top, bottom: box.bottom },
+        height: innerHeight,
+      };
+    });
+    const under = panel.top - caret.bottom;
+    const over = caret.top - panel.bottom;
+    expect(
+      caret.top >= 0 &&
+        caret.bottom <= height &&
+        (Math.abs(under - 6) <= 1 || Math.abs(over - 6) <= 1),
+      `the panel ${JSON.stringify(panel)} against the caret's line ${JSON.stringify(caret)} in a window ${height} px high`,
+    ).toBe(true);
+  }).toPass({ timeout: 5_000 });
+}
+
+/** Opens the comment composer on the issue page and answers its text; `atFoot`, with the closed field at the window's foot, so the opening glide carries the typed line below the window. */
+async function composer(page: Page, atFoot = false): Promise<Locator> {
   await page.goto(`/issues/${ISSUE}`);
   await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
-  // By the keyboard: a tap or a click would leave the pointer over the toolbar that takes the button's place, and its tooltip over a picker that opens above the caret.
-  await page
+  const button = page
     .locator('app-comment-composer')
-    .getByRole('button', { name: 'Write a comment' })
-    .focus();
+    .getByRole('button', { name: 'Write a comment' });
+  if (atFoot) await button.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  // By the keyboard: a tap or a click would leave the pointer over the toolbar that takes the button's place, and its tooltip over a picker that opens above the caret.
+  await button.focus();
   await page.keyboard.press('Enter');
   const text = page.locator('app-comment-composer .ProseMirror');
   await expect(text).toBeFocused();
@@ -101,6 +131,7 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   await expect(option(me, ewa.name)).toHaveAttribute('aria-selected', 'true');
   await expect(picker(me).locator('.head')).toHaveText(`People who can read ${PROJECT}`);
   await expect(text).toBeFocused();
+  await expectByLine(me);
   // Enter inserts her as one mention and a space; Backspace twice takes the space, then the whole mention.
   await me.keyboard.press('Enter');
   await expect(picker(me)).toHaveCount(0);
@@ -162,6 +193,8 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   await expect(description).toBeFocused();
   await me.keyboard.press('ControlOrMeta+End');
   await me.keyboard.type(' Ask @ew');
+  await expect(option(me, ewa.name)).toBeVisible();
+  await expectByLine(me);
   await option(me, ewa.name).click();
   await expect(description).toBeFocused();
   await expect(description.locator('.wl-mention')).toHaveText(`@${ewa.name}`);
@@ -189,6 +222,17 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   await expect(inPane).toBeFocused();
   await me.keyboard.type('@ol');
   await expect(picker(me)).toBeVisible();
+  await expectByLine(me);
+  // The pane's body scrolls inside itself, a scroll the overlay does not hear: the panel goes with the line.
+  const scrolled = await pane
+    .locator('.body')
+    .first()
+    .evaluate((body) => {
+      body.scrollBy(0, 40);
+      return body.scrollTop;
+    });
+  expect(scrolled).toBeGreaterThan(0);
+  await expectByLine(me);
   await me.keyboard.press('Escape');
   await expect(picker(me)).toHaveCount(0);
   await expect(pane).toBeVisible();
@@ -203,24 +247,12 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
       isMobile: true,
       colorScheme,
     });
-    const small = await composer(narrow.page);
+    const small = await composer(narrow.page, true);
     await narrow.page.keyboard.type('@ew');
     await expect(option(narrow.page, ewa.name)).toBeVisible();
     await expectFits(narrow.page);
-    // Under the caret, or over it when the line is near the window's foot: never on the line itself.
-    const caret = await small.evaluate(() => {
-      const { top, bottom } = getSelection()!.getRangeAt(0).getBoundingClientRect();
-      return { top, bottom };
-    });
-    // Measured at rest: the panel drops in by a few pixels of transform, and is placed again when its list changes.
-    await picker(narrow.page).evaluate((node) =>
-      Promise.all(node.getAnimations().map((running) => running.finished)),
-    );
-    const box = (await picker(narrow.page).boundingBox())!;
-    expect(
-      box.y >= caret.bottom || box.y + box.height <= caret.top,
-      `the panel ${JSON.stringify(box)} against the caret's line ${JSON.stringify(caret)}`,
-    ).toBe(true);
+    // Typed as the composer glides open from the window's foot: the line is brought back into the window, and the panel ends by it.
+    await expectByLine(narrow.page);
     // A tap on a row chooses it, the caret staying in the text.
     await option(narrow.page, ewa.name).tap();
     await expect(picker(narrow.page)).toHaveCount(0);

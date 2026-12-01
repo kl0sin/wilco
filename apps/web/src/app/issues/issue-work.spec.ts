@@ -695,6 +695,8 @@ describe('IssueWork, the quiet read for a pane over the page (issue preview plan
       expect(found).not.toBeNull();
       return found!;
     });
+    // Typed where the caret is: the picker opens only in the focused text.
+    text.editor.view.focus();
     for (const char of '@pi') {
       const { state } = text.editor.view;
       text.editor.view.dispatch(state.tr.insertText(char, state.selection.from));

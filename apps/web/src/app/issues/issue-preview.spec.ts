@@ -1218,6 +1218,8 @@ describe('IssuePreview, the @ picker in the pane and the modal (For you plan, ta
       });
       // The other frame's case left its draft for this key.
       text.editor.commands.clearContent();
+      // Typed where the caret is: the picker opens only in the focused text.
+      text.editor.view.focus();
       for (const char of '@an') {
         const { state } = text.editor.view;
         text.editor.view.dispatch(state.tr.insertText(char, state.selection.from));

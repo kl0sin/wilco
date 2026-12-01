@@ -99,7 +99,9 @@ export const mentionPicking = (hooks: PickerHooks) =>
           pluginKey: MENTION_PICKER,
           char: '@',
           allowSpaces: true,
-          allow: ({ state, range }) => hooks.allowed() && !inCode(state, range.from),
+          // It opens only where the text has the caret: a draft that ends in "@", loaded again with the page, opens nothing the keyboard cannot reach. An open picker is closed on blur by the editor, which keeps it closed when the text is focused again.
+          allow: ({ editor, state, range, isActive }) =>
+            hooks.allowed() && (isActive || editor.view.hasFocus()) && !inCode(state, range.from),
           shouldShow: ({ query }) => hooks.naming(query),
           render: () => ({
             onStart: (props) =>
