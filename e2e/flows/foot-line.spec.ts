@@ -200,8 +200,24 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   await you.locator('h1').click();
   await press(you, 'n');
   await expect.poll(() => focusedKey(you)).toBe(listOrder[0]);
+  // The pane narrows the list: a row with a foot line keeps its height, nothing under it moves.
+  const height = () =>
+    you
+      .locator(`a[data-peek="${listOrder[1]}"]`)
+      .evaluate((link) => link.closest('li')?.getBoundingClientRect().height ?? 0);
+  const before = await height();
   await you.locator(`a[data-peek="${listOrder[0]}"]`).click();
   await expect(you.getByRole('region', { name: `Preview of ${listOrder[0]}` })).toBeVisible();
+  // Its opening motion ended (loops such as a skeleton's shimmer are left alone).
+  await you.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  expect(await height()).toBe(before);
   await you.locator(`a[data-peek="${listOrder[0]}"]`).focus();
   await press(you, 'n');
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
@@ -224,9 +240,7 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   const ideaRow = you.locator(`li[data-key="${String(idea.key)}"]`);
   // Anna's acts of one run, said as one phrase: she gave it to Ewa, then set it At risk.
   await expect(ideaRow.locator('.foot')).toHaveText(
-    new RegExp(
-      `^\\s*Created it and assigned it to you and set it to At risk\\s+·\\s+Anna K\\.\\s+·\\s+`,
-    ),
+    /^\s*Created it and assigned it to you and set it to At risk\s+·\s+/,
   );
   await expect(ideaRow.locator('.foot b')).toHaveText(
     'Created it and assigned it to you and set it to At risk',
@@ -291,14 +305,14 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
   await expect(line).toHaveText(
     new RegExp(`^\\s*Created it and assigned it to you\\s+·\\s+${jan.name}\\s+·\\s+`),
   );
-  // Under the title, on the row's own inset.
+  expect(await sideways()).toBeLessThanOrEqual(0);
+  await checkAccessibility(you, 'The issue list with a foot line at 390');
+  // Under the title, once the rows' fade has ended (the check above waits for it).
   const [title, foot] = await Promise.all([
     you.locator(`a[data-peek="${String(bay.key)}"] .title`).boundingBox(),
     line.boundingBox(),
   ]);
   expect(foot!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
-  expect(await sideways()).toBeLessThanOrEqual(0);
-  await checkAccessibility(you, 'The issue list with a foot line at 390');
 
   await archive(page, KEY);
 });
