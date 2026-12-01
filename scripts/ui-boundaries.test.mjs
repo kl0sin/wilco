@@ -441,6 +441,8 @@ const KEY_CLAIMS = {
   l: ['issues/issue-work.ts'],
   r: ['for-you/for-you-page.ts'],
   u: ['ideas/idea-row.ts'],
+  // V saves the open filters as a view (views design, "The Showing line's acts").
+  v: ['issues/view-line.ts'],
 };
 
 test('every single-letter key has the claimants the table names: R is For you’s alone, F, X and N are free (For you design call 51)', () => {
