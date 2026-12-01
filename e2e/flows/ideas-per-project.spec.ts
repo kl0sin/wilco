@@ -187,6 +187,11 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     await expect(jan.page).toHaveURL(new RegExp(`peek=${KEY}I-1`));
     const pane = jan.page.locator('app-issue-preview');
     await expect(pane).toContainText(IDEA);
+    // Read once the idea has landed in the pane and its opening motion has ended: half way through the fade axe reads every colour as too faint.
+    await expect(pane.locator('app-idea-head.shown')).toBeVisible();
+    await pane.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((each) => each.finished)),
+    );
     await checkAccessibility(jan.page, 'the preview over a project’s own Ideas');
     await shot(jan.page, '05-preview-1440');
     await jan.page.goto(`/issues/${KEY}I-1`);
