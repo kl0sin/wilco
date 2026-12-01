@@ -620,6 +620,19 @@ describe('For you, the read', () => {
       ]);
     });
 
+    it('quotes another person’s mention with their current name, and the stored words of someone who reads nothing here', async () => {
+      const asked = await create({ title: 'Ramp sensor names' });
+      const nobody = '019aa0c0-0000-7000-8000-00000000beef';
+      await comment(
+        f.app,
+        f.piotr,
+        asked.key,
+        `${named(olek)} ask ${mentionForm(f.anna.userId, 'Anna')} and ${mentionForm(nobody, 'Ewa N.')}`,
+      );
+      const row = rowOf(await forYou(f.app, olek), asked.key);
+      expect(row?.item.quote?.text).toBe('ask @Anna K. and @Ewa N.');
+    });
+
     it('rule (c): a mention with a move waits and names the status; one with an assignment clears when opened', async () => {
       const moved = await create({ title: 'Gate camera night mode' });
       await moveTo(f.app, f.piotr, moved.key, 'In progress');

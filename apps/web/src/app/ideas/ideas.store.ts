@@ -6,6 +6,7 @@ import {
   projectSchema,
   statusUpdateSchema,
   type CustomValue,
+  type ForYouItem,
   type IdeaHealth,
   type IdeaRow,
   type IdeasBoard,
@@ -16,6 +17,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ForYouClient } from '../session/for-you.client';
 import { SessionStore } from '../session/session.store';
 
 /** The groups folded closed in this browser (ideas design, "Groups"): option ids or built-in keys. */
@@ -43,7 +45,11 @@ interface Answer {
   at: string | null;
   board: IdeasBoard | null;
   state: BoardState;
+  /** What needs the person on its ideas, read with it by the board's own key (For you design, "The foot line on the work"). */
+  lines: ReadonlyMap<string, ForYouItem>;
 }
+
+const NO_LINES: ReadonlyMap<string, ForYouItem> = new Map();
 
 /** A change made in place on a row (ideas design, "Editing in place"): the owner, field values (null clears one). */
 export interface IdeaChange {
@@ -66,12 +72,14 @@ export class IdeasStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly session = inject(SessionStore);
+  private readonly forYou = inject(ForYouClient);
   private readonly personId = computed(() => this.session.person()?.id ?? null);
   private readonly answer = signal<Answer>({
     personId: null,
     at: null,
     board: null,
     state: 'loading',
+    lines: NO_LINES,
   });
   /** The board's place (Ideas per project design, "The page"): null for the organisation's Ideas (`/ideas…`), else the key its routes go by (`/projects/:key/ideas…`, a project's own Ideas' key once the session names it). An answer for another place is never drawn. */
   readonly at = signal<string | null>(null);
@@ -92,6 +100,8 @@ export class IdeasStore {
     return { ...board, view: { ...view, mine: board.view.mine } };
   });
   readonly state = computed<BoardState>(() => this.mine()?.state ?? 'loading');
+  /** The foot lines of the ideas shown, keyed by idea; empty while none were read or that read failed. */
+  readonly lines = computed(() => this.mine()?.lines ?? NO_LINES);
   private readonly spot = signal<(Spot & { personId: string | null }) | null>(null);
   /** The row the list was left from, until Back takes it. */
   readonly focusedKey = computed(() => {
@@ -114,16 +124,32 @@ export class IdeasStore {
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const personId = this.personId();
-      const result = await this.api.get(this.base(), ideasBoardSchema);
+      // The foot lines are read beside the board by the Ideas' own key: the place's, else the organisation's as the session names it. The address's key may be the parent project's, so an answer for another key than the board's own is dropped and read again by the board's.
+      const asked = at ?? this.session.ideasBoard()?.key ?? null;
+      const [result, early] = await Promise.all([
+        this.api.get(this.base(), ideasBoardSchema),
+        asked === null ? null : this.forYou.forProject(asked),
+      ]);
       if (run !== this.run) return;
       const before = this.answer();
-      const kept = before.personId === personId && before.at === at ? before.board : null;
-      if (result.ok) this.answer.set({ personId, at, board: result.data, state: 'ready' });
-      else if (result.error.code === 'ideas_board_not_found')
-        this.answer.set({ personId, at, board: null, state: 'none' });
+      const kept = before.personId === personId && before.at === at ? before : null;
+      if (result.ok) {
+        const own = result.data.project.key;
+        const lines = own === asked && early ? early : await this.forYou.forProject(own);
+        if (run !== this.run) return;
+        this.answer.set({ personId, at, board: result.data, state: 'ready', lines });
+      } else if (result.error.code === 'ideas_board_not_found')
+        this.answer.set({ personId, at, board: null, state: 'none', lines: NO_LINES });
       else if (result.error.code === 'project_not_found')
-        this.answer.set({ personId, at, board: null, state: 'missing' });
-      else this.answer.set({ personId, at, board: kept, state: 'failed' });
+        this.answer.set({ personId, at, board: null, state: 'missing', lines: NO_LINES });
+      else
+        this.answer.set({
+          personId,
+          at,
+          board: kept?.board ?? null,
+          state: 'failed',
+          lines: kept?.lines ?? NO_LINES,
+        });
     });
   }
 

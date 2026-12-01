@@ -93,7 +93,10 @@ import {
 import { EpicDrag, type EpicPlace } from './epic-drag';
 import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
+import { FOOT_LINES } from '../session/for-you.client';
+import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
 import { ideasRedirect } from '../session/ideas-places';
+import { opensOnKey } from '../commands/page-keys';
 import { SessionStore } from '../session/session.store';
 import { BacklogFilters } from './backlog-filters';
 import { FilterBar, type FilterChange } from './filter-bar';
@@ -211,7 +214,12 @@ const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-b
     BacklogFilters,
     IssuePreview,
   ],
-  providers: [BacklogStore, PreviewGesture],
+  providers: [
+    BacklogStore,
+    PreviewGesture,
+    // The rows' foot lines, read with the lists (For you design, "The foot line on the work").
+    { provide: FOOT_LINES, useFactory: () => inject(BacklogStore).lines },
+  ],
   host: {
     '(document:keydown)': 'previewKeys($event)',
     '(window:resize)': 'resized()',
@@ -514,7 +522,10 @@ export class BacklogPage {
     // The command menu offers what the page shows: New issue and the Plan button exactly while they show, and End the sprint while a sprint runs.
     inject(CommandRegistry).provide(
       computed(() => ({
-        verbs: this.mayPlan() ? [newIssueVerb(this.newIssue), ...this.sprintVerbs()] : [],
+        verbs: [
+          ...(this.mayPlan() ? [newIssueVerb(this.newIssue), ...this.sprintVerbs()] : []),
+          nextForYouVerb((from) => void this.nextForYou(from)),
+        ],
       })),
       inject(DestroyRef),
     );
@@ -1525,6 +1536,11 @@ export class BacklogPage {
   protected previewKeys(event: KeyboardEvent): void {
     const peek = this.paneKey();
     const target = event.target as Element | null;
+    if (opensOnKey(event, this.dialog.openDialogs.length, 'n')) {
+      event.preventDefault();
+      void this.nextForYou();
+      return;
+    }
     if (
       !peek ||
       !target?.closest?.('a[data-peek], app-issue-preview') ||
@@ -1564,6 +1580,38 @@ export class BacklogPage {
       );
       return;
     }
+    await this.walkTo(next);
+  }
+
+  /** N, "Next for you" (For you design, "The foot line on the work"): the next row with a foot line after the open one or the focused one, in the page's order (the sprints, then the backlog, as drawn), opened in the pane when it is open (the walk then takes that row's list), else focused; past the last, the toast with Open to For you, focus kept where it was. */
+  protected async nextForYou(origin: HTMLElement | null = null): Promise<void> {
+    const peek = this.paneKey();
+    const at = origin ?? (document.activeElement as HTMLElement | null);
+    const from = peek ?? at?.closest?.<HTMLElement>('a[data-peek]')?.dataset['peek'] ?? null;
+    const links = [...this.host.querySelectorAll<HTMLElement>('a[data-peek]')].filter(
+      (link) => !link.closest('[data-key-holder]'),
+    );
+    const next = nextFor(
+      links.map((link) => link.dataset['peek'] ?? ''),
+      this.store.lines(),
+      from,
+    );
+    const row = next === null ? null : this.row(next);
+    if (next === null || !row) {
+      this.toasts.show(nothingElse, 'done', ['/for-you']);
+      if (origin?.isConnected) origin.focus();
+      return;
+    }
+    if (!peek) {
+      row.focus();
+      return;
+    }
+    this.freeze(row);
+    await this.walkTo(next);
+  }
+
+  /** The open pane on `next`, a row of the walk's list: focus follows on the rows, the row kept as the one to go back to. */
+  private async walkTo(next: string): Promise<void> {
     const onRow = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
     this.seeded.set(next);
     await this.gesture.walk(next);

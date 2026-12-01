@@ -11,6 +11,7 @@ import {
   type CreateSprint,
   type EpicList,
   type EpicRef,
+  type ForYouItem,
   type IssueList,
   type CreateIssue,
   type Issue,
@@ -21,6 +22,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ForYouClient } from '../session/for-you.client';
 import { newId } from '../api/new-id';
 import { FilterChoices } from './filter-choices';
 import {
@@ -79,6 +81,8 @@ interface Loaded extends Backlog {
   project: ProjectDetail;
   sprints: SprintList;
   filters: Filters;
+  /** The person's foot lines on the backlog's rows, read with it. */
+  lines: ReadonlyMap<string, ForYouItem>;
 }
 
 /** A move shown before its answer: `epoch` is the refusal count when it was made; `parent`, the epic the rows join (null: none) when it changes theirs; `keep`, a join that keeps the rows' place, so they show only once the group is read again. */
@@ -123,6 +127,10 @@ const andPairs = (pairs: readonly [string, string][]): string =>
 export class BacklogStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
+  private readonly forYou = inject(ForYouClient);
+  private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
+  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the lists each time they are read; empty when that read failed. */
+  readonly lines = this.linesValue.asReadonly();
   private readonly projectValue = signal<ProjectDetail | null>(null);
   private readonly sprintsValue = signal<SprintList | null>(null);
   private readonly listsValue = signal<Lists>(new Map());
@@ -600,6 +608,7 @@ export class BacklogStore {
       this.stateValue() === 'ready' && filtersKey(filters) !== filtersKey(this.shownValue());
     const answer = this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
     const asked = this.api.get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema);
+    const lines = this.forYou.forProject(key);
     // One list needs no types: its backlog is read beside the project. Grouped waits for the project's types, so a project with no epic-level type reads no epics and no groups (epics design: One list there).
     const one = this.wanted === 'one' ? this.readBacklog(key, filters, strict) : null;
     const project = await answer;
@@ -629,6 +638,7 @@ export class BacklogStore {
       project: project.data,
       sprints: sprints.data,
       filters,
+      lines: await lines,
       ...this.listsOf(backlog.data, sprints.data, pages),
     };
   }
@@ -725,6 +735,7 @@ export class BacklogStore {
   private show(loaded: Loaded): void {
     this.projectValue.set(loaded.project);
     this.sprintsValue.set(loaded.sprints);
+    this.linesValue.set(loaded.lines);
     if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) {
       this.shownValue.set(loaded.filters);
       this.shownRevisionValue.update((revision) => revision + 1);

@@ -8,6 +8,7 @@ import {
   type Board,
   type BoardCard,
   type BoardScope,
+  type ForYouItem,
   type Place,
   type ProjectDetail,
   type Status,
@@ -15,6 +16,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ForYouClient } from '../session/for-you.client';
 import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
@@ -59,6 +61,8 @@ interface Shown {
   pages: number;
   /** The count of saved moves when the read began: a move saved after it is not in this answer yet. */
   since: number;
+  /** The person's foot lines on this board, read with it. */
+  lines: ReadonlyMap<string, ForYouItem>;
 }
 type Read = Shown | 'missing' | 'failed';
 
@@ -96,6 +100,7 @@ export class BoardStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly visits = inject(BoardVisits);
+  private readonly forYou = inject(ForYouClient);
   private readonly choices = new FilterChoices();
   private readonly projectValue = signal<ProjectDetail | null>(null);
   private readonly boardValue = signal<Board | null>(null);
@@ -113,6 +118,9 @@ export class BoardStore {
   readonly shown = this.shownValue.asReadonly();
   /** A reload is on its way: the cards shown are the last answer's until it comes. */
   readonly refreshing = this.refreshingValue.asReadonly();
+  private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
+  /** What needs the person on this board's cards (For you design, "The foot line on the work"), keyed by issue, read with the board each time it is read; empty when that read failed. */
+  readonly lines = this.linesValue.asReadonly();
   /** For the filter bar's menus. */
   readonly people = this.choices.people.asReadonly();
   readonly labels = this.choices.labels.asReadonly();
@@ -470,9 +478,10 @@ export class BoardStore {
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
     const since = this.saves - this.carried;
     this.carried = 0;
-    const [project, first] = await Promise.all([
+    const [project, first, lines] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
       this.api.get(this.boardPath(query), boardSchema),
+      this.forYou.forProject(this.key),
     ]);
     if (this.run !== run) return null;
     if (!project.ok || !first.ok)
@@ -493,11 +502,12 @@ export class BoardStore {
       };
       ++read;
     }
-    return { project: project.data, board, query, pages: read, since };
+    return { project: project.data, board, query, pages: read, since, lines };
   }
 
-  private show({ project, board, query, pages, since }: Shown): void {
+  private show({ project, board, query, pages, since, lines }: Shown): void {
     this.projectValue.set(project);
+    this.linesValue.set(lines);
     this.shownValue.set(query);
     this.pages = pages;
     const statusOf = (key: string) =>

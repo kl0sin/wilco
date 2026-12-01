@@ -1658,6 +1658,34 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     );
   });
 
+  it('puts a comma before the "and" that follows a phrase with a clause of its own', () => {
+    const read: ForYou = {
+      readAt: AT,
+      look: null,
+      needs: [
+        item('IDEA-2', 'Depot handover', {
+          acts: [
+            act('delivered', PIOTR, { delivery: { key: 'DSP-2' } }),
+            act('health', PIOTR, { health: 'at_risk' }),
+          ],
+        }),
+        item('DSP-224', 'Dock 4 door sensor', {
+          acts: [
+            act('moved', JAN, { status: 'Review' }),
+            act('blocker_closed', JAN, { blocker: { key: 'DSP-219' } }),
+            act('commented', JAN),
+          ],
+        }),
+      ],
+      follow: [],
+      older: { needs: false, follow: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n').slice(1)).toEqual([
+      'IDEA-2 Depot handover: Piotr closed DSP-2, which delivers this idea, and set it to At risk (2026-11-30 08:52 UTC)',
+      'DSP-224 Dock 4 door sensor: Jan S. moved it to Review, closed DSP-219, which blocked it, and commented (2026-11-30 08:52 UTC)',
+    ]);
+  });
+
   it('says nothing needs the person, and Nothing. for an empty Needs you, with no number anywhere', () => {
     const empty: ForYou = {
       readAt: AT,

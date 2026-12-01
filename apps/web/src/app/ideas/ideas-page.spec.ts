@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -35,6 +36,10 @@ const PROJECT = {
   kind: 'ideas',
   archivedAt: null,
 };
+
+/** The calls but the foot lines' read, which each board read sends beside it (For you plan, task 5.1). */
+const reads = (server: ReturnType<typeof fakeServer>) =>
+  server.calls.filter((call) => !call.path.startsWith('/me/for-you'));
 
 async function render(
   ideas: Reply | readonly Reply[],
@@ -84,8 +89,11 @@ describe('IdeasPage', () => {
   /** The page while `GET /ideas` is on its way, for the person the session names; `answer` lets the read through. */
   async function held(me: Me) {
     let answer: (response: Response) => void = () => undefined;
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
-      () => new Promise<Response>((resolve) => (answer = resolve)),
+    // The foot lines' read beside the board's (For you plan, task 5.1) answers at once; the board's is held.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) =>
+      String(input instanceof Request ? input.url : input).includes('/me/for-you')
+        ? Promise.resolve(new Response(null, { status: 404 }))
+        : new Promise<Response>((resolve) => (answer = resolve)),
     );
     TestBed.configureTestingModule({
       providers: [
@@ -136,7 +144,9 @@ describe('IdeasPage', () => {
     const drawn = () => [
       el.querySelector('app-idea-adder'),
       el.querySelector('app-page-header button[actions]'),
-      TestBed.inject(CommandRegistry).page()?.().verbs,
+      TestBed.inject(CommandRegistry)
+        .page()?.()
+        .verbs.map((verb) => verb.id),
       el.querySelector('.reader')?.textContent?.trim(),
       el.querySelector('.list app-idea-list .skeleton') !== null,
     ];
@@ -150,10 +160,11 @@ describe('IdeasPage', () => {
     ]);
     answer(ideasBoard({ you: { onBoard: false, admin: false } }));
     await fixture.whenStable();
+    // Nothing to add once the board is there either; Next for you (For you plan, task 5.3) comes with the list.
     expect(drawn()).toEqual([
       null,
       null,
-      [],
+      ['next-for-you'],
       'You can read everything here; anyone on the board can add you to change it.',
       false,
     ]);
@@ -256,7 +267,7 @@ describe('IdeasPage', () => {
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
     expect([
-      server.calls.map((call) => `${call.method} ${call.path}`),
+      reads(server).map((call) => `${call.method} ${call.path}`),
       el.querySelector('app-empty-state'),
       el.querySelector('.list .none')?.textContent?.trim(),
     ]).toEqual([
@@ -380,9 +391,11 @@ describe('IdeasPage', () => {
     expect([
       el.querySelector('app-idea-adder'),
       el.querySelector('app-page-header button[actions]'),
-      TestBed.inject(CommandRegistry).page()?.().verbs,
+      TestBed.inject(CommandRegistry)
+        .page()?.()
+        .verbs.map((verb) => verb.id),
       press.defaultPrevented,
-    ]).toEqual([null, null, [], false]);
+    ]).toEqual([null, null, ['next-for-you'], false]);
   });
 
   it('puts an idea in with two sentences and Enter: sent to the board, then read back; the new row in Not placed and “Just put in” linking to it through openIdea', async () => {
@@ -410,8 +423,8 @@ describe('IdeasPage', () => {
     await fixture.whenStable();
     const row = el.querySelector('li[data-key="IDEA-40"]');
     expect([
-      server.calls.map((call) => `${call.method} ${call.path}`),
-      server.calls[1]?.body,
+      reads(server).map((call) => `${call.method} ${call.path}`),
+      reads(server)[1]?.body,
       el.querySelector('.just')?.textContent?.replace(/\s+/g, ' ').trim(),
       row?.closest('section')?.querySelector('.gname')?.textContent,
       row?.classList.contains('wl-fade-in'),
@@ -467,7 +480,7 @@ describe('IdeasPage', () => {
     );
     (document.activeElement as HTMLButtonElement).click();
     await fixture.whenStable();
-    expect([server.calls.length, el.querySelectorAll('.list li[data-key]').length]).toEqual([
+    expect([reads(server).length, el.querySelectorAll('.list li[data-key]').length]).toEqual([
       2, 18,
     ]);
   });
@@ -513,7 +526,7 @@ describe('IdeasPage: filters and the Showing line', () => {
       groups(el),
       words('.summary app-result-summary'),
       words('.summary button'),
-      server.calls.map((call) => `${call.method} ${call.path}`),
+      reads(server).map((call) => `${call.method} ${call.path}`),
     ]).toEqual([
       ['IDEA-7', 'IDEA-18', 'IDEA-30'],
       ['Now', 'Next', 'Later'],
@@ -555,7 +568,7 @@ describe('IdeasPage: filters and the Showing line', () => {
         ),
       );
       await fixture.whenStable();
-      expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
+      expect(reads(server).map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
       document.querySelector('.cdk-overlay-container')?.replaceChildren();
       fixture.destroy();
       document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
@@ -629,7 +642,7 @@ describe('IdeasPage: Briefing', () => {
       ['Briefing', 'true'],
     ]);
     expect(el.querySelector('.list')).toBeNull();
-    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
+    expect(reads(server).map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
   });
 
   it('reads the same filters as the list: the address’s, through the same read', async () => {
@@ -704,6 +717,66 @@ describe('IdeasPage: Briefing', () => {
     } finally {
       localStorage.removeItem('wilco:ideas:closed');
     }
+  });
+});
+
+// For you plan, tasks 5.2 and 5.3: the foot lines on the rows, N and Next for you.
+describe('IdeasPage: what needs the person, and N', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+  });
+  const NEEDS: Reply = {
+    status: 200,
+    body: {
+      readAt: '2026-11-30T09:00:00.000Z',
+      look: null,
+      needs: [
+        fyItem('IDEA-9', 'Nine', [fyAct('assigned_you', FY_PIOTR, '2026-11-27T08:15:00.000Z')]),
+        fyItem('IDEA-3', 'Three', [
+          fyAct('health', FY_PIOTR, '2026-11-27T08:15:00.000Z', { health: 'at_risk' }),
+        ]),
+      ],
+      follow: [],
+      older: { needs: false, follow: false },
+    },
+  };
+  const press = () =>
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+    );
+  const title = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLElement>(`li[data-key="${key}"] a.title`);
+
+  it('says on an idea’s row what needs the person, read by the board’s own key', async () => {
+    const { el, server } = await render(board(), {
+      more: { 'GET /me/for-you?project=IDEA': NEEDS },
+    });
+    expect(server.calls.map((call) => call.path)).toContain('/me/for-you?project=IDEA');
+    expect(
+      el.querySelector('li[data-key="IDEA-3"] .foot')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toMatch(/^Set it to At risk · Piotr · /);
+    expect(el.querySelector('li[data-key="IDEA-7"] .foot')).toBeNull();
+  });
+
+  it('goes with N to the next idea that needs the person in the list’s order, then says nothing else does, focus kept', async () => {
+    const { el, fixture } = await render(board(), {
+      more: { 'GET /me/for-you?project=IDEA': NEEDS },
+    });
+    press();
+    expect(document.activeElement).toBe(title(el, 'IDEA-3'));
+    press();
+    expect(document.activeElement).toBe(title(el, 'IDEA-9'));
+    press();
+    await fixture.whenStable();
+    expect(TestBed.inject(ToastService).current()).toEqual(
+      expect.objectContaining({ text: 'Nothing else needs you here.', link: ['/for-you'] }),
+    );
+    expect(document.activeElement).toBe(title(el, 'IDEA-9'));
+    const verb = TestBed.inject(CommandRegistry)
+      .page()?.()
+      .verbs.find((each) => each.id === 'next-for-you');
+    expect([verb?.label, verb?.keys]).toEqual(['Next for you', 'N']);
   });
 });
 

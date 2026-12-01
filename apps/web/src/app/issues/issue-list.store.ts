@@ -5,11 +5,13 @@ import {
   projectDetailSchema,
   type Issue,
   type CreateIssue,
+  type ForYouItem,
   type IssueListItem,
   type ProjectDetail,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ForYouClient } from '../session/for-you.client';
 import { newId } from '../api/new-id';
 import { FilterChoices } from './filter-choices';
 import { filterPairs, NO_FILTERS, type Filters } from './filters';
@@ -42,7 +44,10 @@ export function listItemOf(issue: Issue): IssueListItem {
 export class IssueListStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
+  private readonly forYou = inject(ForYouClient);
   readonly project = signal<ProjectDetail | null>(null);
+  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the rows each time they are read; empty when that read failed. */
+  readonly lines = signal<ReadonlyMap<string, ForYouItem>>(new Map());
   readonly items = signal<IssueListItem[]>([]);
   readonly nextCursor = signal<string | null>(null);
   readonly state = signal<State>('loading');
@@ -77,9 +82,10 @@ export class IssueListStore {
     this.refreshing.set(false);
     this.state.set('loading');
     return trackPending(this.tasks, async () => {
-      const [project, page] = await Promise.all([
+      const [project, page, lines] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(this.issues(key, filters), issueListSchema),
+        this.forYou.forProject(key),
       ]);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
@@ -90,6 +96,7 @@ export class IssueListStore {
       this.project.set(project.data);
       this.shown.set(filters);
       this.items.set(page.data.items);
+      this.lines.set(lines);
       this.nextCursor.set(page.data.nextCursor);
       this.state.set('ready');
     });
@@ -111,13 +118,17 @@ export class IssueListStore {
     this.loadingMore = false;
     this.refreshing.set(true);
     return trackPending(this.tasks, async () => {
-      const page = await this.api.get(this.issues(key, filters), issueListSchema);
+      const [page, lines] = await Promise.all([
+        this.api.get(this.issues(key, filters), issueListSchema),
+        this.forYou.forProject(key),
+      ]);
       if (this.run !== run || this.listRun !== list) return null;
       this.refreshing.set(false);
       if (!page.ok) return false;
       await apply(() => {
         this.shown.set(filters);
         this.items.set(page.data.items);
+        this.lines.set(lines);
         this.nextCursor.set(page.data.nextCursor);
       });
       return true;

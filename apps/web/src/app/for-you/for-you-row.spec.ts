@@ -83,11 +83,14 @@ describe('ForYouRow (For you design, "The page": the row)', () => {
     );
   });
 
-  it('names an idea’s place after the reason when the person reads more than one Ideas (Ideas per project design, "For you")', async () => {
+  it('names an idea’s place before the time on its first line, never inside the reason, when the person reads more than one Ideas (Ideas per project design, "For you")', async () => {
     const row = await render(byKey('IDEA-3'), { place: 'in Dispatch’s ideas' });
     expect(words(row.querySelector('.why'))).toBe(
-      'Piotr set it to At risk: “The signature pad draws off-centre on the small tablets; a fix is in review.” in Dispatch’s ideas',
+      'Piotr set it to At risk: “The signature pad draws off-centre on the small tablets; a fix is in review.”',
     );
+    expect(words(row.querySelector('.when'))).toBe('in Dispatch’s ideas · Fri 27 Nov');
+    const place = row.querySelector('.place');
+    expect(row.querySelector('a')?.getAttribute('aria-describedby')).toContain(place?.id);
   });
 
   it('is unread (600) while not opened, quiet (400, --text2) once opened; it carries no mark', async () => {

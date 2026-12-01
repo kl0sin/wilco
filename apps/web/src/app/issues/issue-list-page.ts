@@ -32,6 +32,8 @@ import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { IssuePreview } from './issue-preview';
 import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
+import { FOOT_LINES } from '../session/for-you.client';
+import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
@@ -76,6 +78,7 @@ import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { CommandRegistry } from '../commands/command-registry';
+import { opensOnKey } from '../commands/page-keys';
 import {
   NewIssueButton,
   newIssueVerb,
@@ -127,7 +130,12 @@ const PANE_UNDER = 'app-page-header, .summary';
     ViewLine,
     ViewCrumb,
   ],
-  providers: [IssueListStore, PreviewGesture],
+  providers: [
+    IssueListStore,
+    PreviewGesture,
+    // The rows' foot lines, read with the rows (For you design, "The foot line on the work").
+    { provide: FOOT_LINES, useFactory: () => inject(IssueListStore).lines },
+  ],
   host: {
     '(animationstart)': 'sawWait($event)',
     '(document:keydown)': 'previewKeys($event)',
@@ -361,7 +369,12 @@ export class IssueListPage {
     const commands = inject(CommandRegistry);
     // The command menu offers New issue exactly while the page shows its button.
     commands.provide(
-      computed(() => ({ verbs: this.mayAdd() ? [newIssueVerb(this.newIssue)] : [] })),
+      computed(() => ({
+        verbs: [
+          ...(this.mayAdd() ? [newIssueVerb(this.newIssue)] : []),
+          nextForYouVerb((from) => void this.nextForYou(from)),
+        ],
+      })),
       inject(DestroyRef),
     );
     // New issue asked for in the menu on a page without the button (the issue page, Members, Settings): taken once this project has loaded. A person who may no longer add issues sees the read-only page, and the request is dropped unsaid.
@@ -500,6 +513,11 @@ export class IssueListPage {
   protected previewKeys(event: KeyboardEvent): void {
     const peek = this.peek();
     const target = event.target as Element | null;
+    if (opensOnKey(event, this.dialogs.openDialogs.length, 'n')) {
+      event.preventDefault();
+      void this.nextForYou();
+      return;
+    }
     if (
       !peek ||
       !target?.closest?.('a[data-peek], app-issue-preview') ||
@@ -538,6 +556,27 @@ export class IssueListPage {
       );
       return;
     }
+    await this.walkTo(next);
+  }
+
+  /** N, "Next for you" (For you design, "The foot line on the work"): the next row with a foot line after the open one or the focused one, in the list's order, opened in the pane when it is open, else focused; past the last, the toast with Open to For you, focus kept where it was. */
+  protected async nextForYou(origin: HTMLElement | null = null): Promise<void> {
+    const peek = this.peek();
+    const at = origin ?? (document.activeElement as HTMLElement | null);
+    const from = peek ?? at?.closest?.<HTMLElement>('a[data-peek]')?.dataset['peek'] ?? null;
+    const order = peek ? this.order() : this.store.items().map((item) => item.key);
+    const next = nextFor(order, this.store.lines(), from);
+    if (next === null) {
+      this.toasts.show(nothingElse, 'done', ['/for-you']);
+      if (origin?.isConnected) origin.focus();
+      return;
+    }
+    if (peek) await this.walkTo(next);
+    else this.row(next)?.focus();
+  }
+
+  /** The open pane on `next`, a row of the walk's order: focus follows on the rows, the row kept as the one to go back to. */
+  private async walkTo(next: string): Promise<void> {
     const onRow = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
     this.seeded.set(next);
     await this.gesture.walk(next);

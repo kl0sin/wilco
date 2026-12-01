@@ -175,6 +175,16 @@ describe('quoteOf', () => {
     expect(quoteOf(`${other} ask`, ANNA)).toBe('@Piotr ask');
   });
 
+  it('draws another person’s mention with their current name, and the stored words for anyone not a reader now', () => {
+    const names = new Map([[PIOTR, 'Piotr N.']]);
+    expect(quoteOf(`ask [@Piotr](mention:user/${PIOTR}) first`, ANNA, names)).toBe(
+      'ask @Piotr N. first',
+    );
+    expect(quoteOf(`ask [@Tom R.](mention:user/${ANNA.replace(/.$/, 'f')})`, ANNA, names)).toBe(
+      'ask @Tom R.',
+    );
+  });
+
   it('drops the Markdown marks and keeps the words', () => {
     expect(
       quoteOf(

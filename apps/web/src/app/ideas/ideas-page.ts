@@ -22,6 +22,9 @@ import { opensOnKey } from '../commands/page-keys';
 import { PreviewGesture, narrowWindow, paneTop, walkKey } from '../commands/preview-gesture';
 import { IssuePreview } from '../issues/issue-preview';
 import { announcePolitely } from '../ui/atoms/announce';
+import { FOOT_LINES } from '../session/for-you.client';
+import { ToastService } from '../toasts/toast.service';
+import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
 import { ADDER, IdeasStart, ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ProjectsStore } from '../projects/projects.store';
@@ -127,7 +130,13 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
   },
-  providers: [IdeaActs, IdeaViews, PreviewGesture],
+  providers: [
+    IdeaActs,
+    IdeaViews,
+    PreviewGesture,
+    // The rows' foot lines, read with the board by its own key (For you design, "The foot line on the work").
+    { provide: FOOT_LINES, useFactory: () => inject(IdeasStore).lines },
+  ],
   imports: [
     RouterLink,
     ButtonDirective,
@@ -772,6 +781,7 @@ export class IdeasPage {
   private readonly adder = viewChild(IdeaAdder);
   private readonly groups = viewChild(IdeaGroups);
   private readonly dialogs = inject(Dialog);
+  private readonly toasts = inject(ToastService);
   private readonly gesture = inject(PreviewGesture);
   private readonly app = inject(ApplicationRef);
   /** The idea the preview shows (`?peek`, issue preview design, "The address"). */
@@ -931,8 +941,15 @@ export class IdeasPage {
       keys: 'C',
       open: () => this.focusAdder(),
     };
+    const next = nextForYouVerb((from) => void this.nextForYou(from));
     inject(CommandRegistry).provide(
-      computed(() => ({ verbs: this.mayAdd() ? [verb] : [] })),
+      computed(() => ({
+        verbs: [
+          ...(this.mayAdd() ? [verb] : []),
+          // Next for you once the list is there to walk.
+          ...(this.shown() === 'list' && this.store.board() ? [next] : []),
+        ],
+      })),
       inject(DestroyRef),
     );
     // A failed first read: focus goes to Try again, never the body.
@@ -966,6 +983,11 @@ export class IdeasPage {
 
   protected key(event: KeyboardEvent): void {
     if (this.previewKeys(event)) return;
+    if (opensOnKey(event, this.dialogs.openDialogs.length, 'n')) {
+      event.preventDefault();
+      void this.nextForYou();
+      return;
+    }
     // A preview's frame has no C (issue preview design, "Keyboard"): asked as a part outside every frame.
     if (!this.mayAdd() || !opensOnKey(event, this.dialogs.openDialogs.length, 'c', this.host))
       return;
@@ -1090,6 +1112,34 @@ export class IdeasPage {
       );
       return;
     }
+    await this.walkTo(next);
+  }
+
+  /** N, "Next for you" (For you design, "The foot line on the work"): the next idea with a foot line after the open one or the focused one, in the list's order as drawn, opened in the pane when it is open, else its title focused; past the last, the toast with Open to For you, focus kept where it was. */
+  protected async nextForYou(origin: HTMLElement | null = null): Promise<void> {
+    const peek = this.peek();
+    const at = origin ?? (document.activeElement as HTMLElement | null);
+    const from =
+      peek ??
+      at?.closest?.<HTMLElement>('a[data-peek]')?.dataset['peek'] ??
+      at?.closest?.<HTMLElement>('li[data-key]')?.dataset['key'] ??
+      null;
+    const next = nextFor(
+      this.titles().map((each) => each.dataset['peek'] ?? ''),
+      this.store.lines(),
+      from,
+    );
+    if (next === null) {
+      this.toasts.show(nothingElse, 'done', ['/for-you']);
+      if (origin?.isConnected) origin.focus();
+      return;
+    }
+    if (peek && this.order().includes(next)) await this.walkTo(next);
+    else this.titleOf(next)?.focus();
+  }
+
+  /** The open pane on `next`: focus follows on the titles, the title kept as the one to go back to. */
+  private async walkTo(next: string): Promise<void> {
     const onTitle = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
     await this.gesture.walk(next);
     afterNextRender(

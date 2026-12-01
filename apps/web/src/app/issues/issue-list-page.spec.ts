@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
@@ -1362,5 +1363,75 @@ describe('IssueListPage, a saved view open', () => {
     expect(el.querySelector('app-view-line')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Save as a viewV',
     );
+  });
+});
+
+// For you plan, tasks 5.2 and 5.3: the foot lines on the rows, N and Next for you.
+describe('IssueListPage: what needs the person, and N', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const ROWS = {
+    'GET /projects/FLT/issues': page([loop, token, listItem(crew)]),
+    'GET /me/for-you?project=FLT': {
+      status: 200,
+      body: {
+        readAt: '2026-11-30T09:00:00.000Z',
+        look: null,
+        needs: [
+          fyItem('FLT-451', 'Crew', [fyAct('assigned_you', FY_PIOTR, '2026-11-27T08:15:00.000Z')]),
+          fyItem('FLT-449', 'Loop', [fyAct('mentioned', FY_PIOTR, '2026-11-27T08:15:00.000Z')]),
+        ],
+        follow: [],
+        older: { needs: false, follow: false },
+      },
+    },
+  } satisfies Record<string, Reply>;
+  const press = (target: Element = document.body) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }),
+    );
+  const row = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLAnchorElement>(`a[data-peek="${key}"]`)!;
+
+  it('says what needs the person under the title of its rows only', async () => {
+    const { el } = await render(ROWS);
+    const foot = (key: string) =>
+      row(el, key)
+        .closest('li')
+        ?.querySelector('app-foot-line')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim() ?? null;
+    expect([foot('FLT-449'), foot('FLT-450'), foot('FLT-451')]).toEqual([
+      expect.stringMatching(/^Mentioned you · Piotr · /),
+      null,
+      expect.stringMatching(/^Assigned it to you · Piotr · /),
+    ]);
+  });
+
+  it('goes with N to the next row that needs the person in the list’s order, then says nothing else does, focus kept', async () => {
+    const { el, fixture, said } = await render(ROWS);
+    press();
+    expect(document.activeElement).toBe(row(el, 'FLT-449'));
+    press(row(el, 'FLT-449'));
+    expect(document.activeElement).toBe(row(el, 'FLT-451'));
+    press(row(el, 'FLT-451'));
+    await fixture.whenStable();
+    expect([said(), TestBed.inject(ToastService).current()?.link]).toEqual([
+      'Nothing else needs you here.',
+      ['/for-you'],
+    ]);
+    expect(document.activeElement).toBe(row(el, 'FLT-451'));
+    const verb = TestBed.inject(CommandRegistry)
+      .page()?.()
+      .verbs.find((each) => each.id === 'next-for-you');
+    expect([verb?.label, verb?.keys]).toEqual(['Next for you', 'N']);
+  });
+
+  it('opens the next one in the pane when the pane is open', async () => {
+    const { el, fixture } = await render(ROWS, { url: '/?peek=FLT-449' });
+    const tick = fakeClock(fixture);
+    row(el, 'FLT-449').focus();
+    press(row(el, 'FLT-449'));
+    await tick(0);
+    expect(TestBed.inject(Router).url).toBe('/?peek=FLT-451');
   });
 });

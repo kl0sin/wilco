@@ -76,7 +76,10 @@
   </div>
 }
 <div class="foot">
-  @if (change(); as change) {
+  @if (line(); as item) {
+    <!-- What needs the person, in place of the last change while it does (For you design, "The foot line on the work"). -->
+    <app-foot-line class="last" [id]="ids.last" [item]="item" [faceSize]="22" />
+  } @else if (change(); as change) {
     <p class="last" [id]="ids.last">
       @if (change.actor; as actor) {
         <app-face [person]="actor" decorative />

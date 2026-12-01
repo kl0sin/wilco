@@ -8,9 +8,14 @@ import type {
   PersonRef,
   Status,
 } from '@wilco/contracts';
+import { FOOT_LINES } from '../session/for-you.client';
+import { footFaceOf, footOf, footsIt } from '../session/for-you-words';
+import { SessionStore } from '../session/session.store';
+import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { ScaleTicks } from '../ui/atoms/scale-ticks';
+import { relativeTime } from '../ui/format/relative-time';
 import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
 import { IdeaActs } from './idea-acts';
 import { IdeaState } from './idea-state';
@@ -103,6 +108,7 @@ function valueWords(
   },
   imports: [
     NgTemplateOutlet,
+    Face,
     Icon,
     PersonLabel,
     ScaleTicks,
@@ -281,6 +287,23 @@ function valueWords(
             }
           }
         </div>
+      }
+      @if (foot(); as foot) {
+        <!-- What needs the person on this idea, under the owner's line in the words of every view (For you design, "The foot line on the work"). -->
+        <p class="foot">
+          @if (foot.face; as face) {
+            <app-face [person]="face" [size]="16" decorative />
+          }
+          <span>
+            @for (part of foot.words; track $index) {
+              @if (part.strong) {
+                <b>{{ part.text }}</b>
+              } @else {
+                {{ part.text }}
+              }
+            }
+          </span>
+        </p>
       }
       @if (stage(); as stage) {
         <p class="stage">{{ stage }}</p>
@@ -503,6 +526,19 @@ function valueWords(
     .empty.kept {
       display: inline-flex;
     }
+    .foot {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-6);
+      margin: 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .foot b {
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+    }
     .stage {
       margin: 0;
       font-size: var(--quiet-size);
@@ -573,6 +609,20 @@ export class IdeaRow {
   readonly opened = output<string>();
 
   private readonly locale = inject(LOCALE_ID);
+  private readonly lines = inject(FOOT_LINES, { optional: true });
+  private readonly session = inject(SessionStore);
+  /** What needs the person on this idea, as the Ideas page read it (`FOOT_LINES`), with its face, read after the idea's facts; null for what merely moved. */
+  protected readonly foot = computed(() => {
+    const item = this.lines?.().get(this.idea().key);
+    if (!item || !footsIt(item)) return null;
+    const now = this.now();
+    return {
+      face: footFaceOf(item),
+      words: footOf(item, this.session.person()?.id ?? '', now, (at) =>
+        relativeTime(at, now, this.locale),
+      ),
+    };
+  });
   /** What people on the board do on the row; absent where the row is only drawn (the styleguide's samples of the list). */
   protected readonly acts = inject(IdeaActs, { optional: true });
   protected readonly ownerWord = $localize`Owner`;

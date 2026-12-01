@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, InjectionToken, inject, type Signal } from '@angular/core';
 import {
   followSchema,
   forYouSchema,
@@ -6,12 +6,16 @@ import {
   type Follow,
   type FollowBody,
   type ForYou,
+  type ForYouItem,
   type Release,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 
 /** A 204's answer, whatever it carries: the stamp is not read back. */
 const IGNORED: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
+
+/** The foot lines of the view on screen (For you design, "The foot line on the work"), keyed by issue, as its store read them: the board, the issue list, the backlog and Ideas provide it, and their cards and rows read their own. */
+export const FOOT_LINES = new InjectionToken<Signal<ReadonlyMap<string, ForYouItem>>>('FOOT_LINES');
 
 /** For you's calls (design "Last look, opened, carried over" and "The read, exactly"). In `session/`, a service area, so the issue's container, the page and the views reach it without a door. Only lazy code imports it: the read's schema is the contracts'. */
 @Injectable({ providedIn: 'root' })
@@ -29,6 +33,15 @@ export class ForYouClient {
       (since === undefined ? '' : `?since=${encodeURIComponent(since)}`) +
       (visit === undefined ? '' : `&visit=${encodeURIComponent(visit)}`);
     return this.api.get(`/me/for-you${query}`, forYouSchema);
+  }
+
+  /** A view's foot lines (design call 47): Needs you of one project (the board's, the list's, the backlog's, or the open Ideas' own key), uncapped, keyed by issue. A failed read is no line at all: it never fails the view. */
+  async forProject(key: string): Promise<ReadonlyMap<string, ForYouItem>> {
+    const result = await this.api.get(
+      `/me/for-you?project=${encodeURIComponent(key)}`,
+      forYouSchema,
+    );
+    return new Map(result.ok ? result.data.needs.map((item) => [item.issue.key, item]) : []);
   }
 
   /** Whether the person follows the issue, and why (design "Following"). */

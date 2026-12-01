@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -2946,6 +2947,50 @@ describe('BacklogPage with the issue preview', () => {
       ['/?peek=FLT-540', true, 'true', false],
       '/?assignee=me&peek=FLT-540',
     ]);
+  });
+
+  // For you plan, tasks 5.2 and 5.3: the foot line on the rows, N and Next for you.
+  it('says what needs the person under a row’s title, and goes there with N in the page’s order, in the pane when it is open, then says nothing else does', async () => {
+    const { fixture, el, router } = await render({
+      ...SPRINT_15,
+      'GET /me/for-you?project=FLT': ok({
+        readAt: '2026-11-30T09:00:00.000Z',
+        look: null,
+        needs: ['FLT-541', 'FLT-529'].map((key) =>
+          fyItem(key, key, [fyAct('mentioned', FY_PIOTR, '2026-11-27T08:15:00.000Z')]),
+        ),
+        follow: [],
+        older: { needs: false, follow: false },
+      }),
+    });
+    const order = [...el.querySelectorAll<HTMLElement>('a[data-peek]')]
+      .map((each) => each.dataset['peek'] ?? '')
+      .filter((each) => each === 'FLT-529' || each === 'FLT-541');
+    const [first = '', second = ''] = order;
+    expect(
+      link(el, 'FLT-529').closest('li')?.querySelector('app-foot-line')?.textContent,
+    ).toContain('Mentioned you');
+    expect(link(el, 'FLT-530').closest('li')?.querySelector('app-foot-line')).toBeNull();
+    key(document.body, 'n');
+    expect(document.activeElement).toBe(link(el, first));
+    // With the pane open on the first, N opens the second in it.
+    click(link(el, first));
+    await fixture.whenStable();
+    const tick = fakeClock(fixture);
+    key(link(el, first), 'n');
+    await tick(0);
+    expect(router.url).toBe(`/?peek=${second}`);
+    key(link(el, second), 'n');
+    await tick(0);
+    expect([router.url, toast()?.text, toast()?.link]).toEqual([
+      `/?peek=${second}`,
+      'Nothing else needs you here.',
+      ['/for-you'],
+    ]);
+    const verb = TestBed.inject(CommandRegistry)
+      .page()?.()
+      .verbs.find((each) => each.id === 'next-for-you');
+    expect([verb?.label, verb?.keys]).toEqual(['Next for you', 'N']);
   });
 
   it('walks with J and K within the list the issue is in, and says the edge by the list’s name', async () => {

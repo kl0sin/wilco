@@ -1,7 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { BoardCard, Blocker, EpicRef } from '@wilco/contracts';
+import type { BoardCard, Blocker, EpicRef, ForYouItem } from '@wilco/contracts';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
+import { FOOT_LINES } from '../session/for-you.client';
 import { declared, runningTransition } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { windowDays, type CardMove } from './board';
@@ -57,11 +59,13 @@ async function render(
   card: BoardCard = BOARD.cards[1]!,
   canMove = false,
   epicFilter: EpicFilter | null = null,
+  lines?: ReadonlyMap<string, ForYouItem>,
 ) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       ...(epicFilter ? [{ provide: EPIC_FILTER, useValue: epicFilter }] : []),
+      ...(lines ? [{ provide: FOOT_LINES, useValue: signal(lines) }] : []),
       { provide: NOW, useValue: () => new Date('2026-11-23T09:00:00.000Z') },
     ],
   });
@@ -84,6 +88,51 @@ async function render(
 
 describe('BoardCardView', () => {
   afterEach(() => document.querySelector('.cdk-overlay-container')?.replaceChildren());
+
+  // For you plan, task 5.2: the foot line in place of the last change while the card has something that needs the person.
+  const marked = boardCard('FLT-502', {
+    changed: true,
+    lastChange: {
+      kind: 'transitioned',
+      field: 'status',
+      newDisplay: 'Code review',
+      actor: PEOPLE.anna,
+      at: '2026-11-23T06:00:00.000Z',
+    },
+  });
+  const asking = (more: Partial<Pick<ForYouItem, 'opened'>> = {}) =>
+    new Map([
+      [
+        'FLT-502',
+        fyItem(
+          'FLT-502',
+          'Upload status',
+          [fyAct('mentioned', FY_PIOTR, '2026-11-23T07:52:00.000Z')],
+          more,
+        ),
+      ],
+    ]);
+
+  it('says what needs the person in place of the last change, the face first, the changed mark untouched', async () => {
+    const { host, described } = await render(marked, false, null, asking());
+    const last = host.querySelector('.last');
+    expect(last?.tagName.toLowerCase()).toBe('app-foot-line');
+    expect(words(last)).toMatch(/^Mentioned you · Piotr · \d\d:52$/);
+    expect(last?.querySelector('b')?.textContent).toBe('Mentioned you');
+    expect(last?.firstElementChild?.tagName.toLowerCase()).toBe('app-face');
+    expect(host.querySelector('app-changed-mark')).not.toBeNull();
+    expect(described()).toContain('Mentioned you · Piotr');
+  });
+
+  it('keeps the last change for what was opened, and draws the line on a card with no last change', async () => {
+    const opened = await render(marked, false, null, asking({ opened: true }));
+    expect(words(opened.host.querySelector('.last'))).toBe(
+      'Anna K. moved this to Code review, 3 hours ago',
+    );
+    TestBed.resetTestingModule();
+    const bare = await render(boardCard('FLT-502'), false, null, asking());
+    expect(words(bare.host.querySelector('.last'))).toMatch(/^Mentioned you · Piotr/);
+  });
 
   it('shows who did what last and when, the title, the key, the size and the strip', async () => {
     const { host, link } = await render(

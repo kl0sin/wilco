@@ -6,6 +6,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { fleetIssue } from '../issues/testing';
+import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { IdeasStore } from './ideas.store';
 import { IDEA_FIELDS, IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
 
@@ -21,6 +22,21 @@ const PROJECT = {
   visibility: 'organisation_read',
   kind: 'ideas',
   archivedAt: null,
+};
+
+/** The calls but the foot lines' read, which each board read sends beside it (For you plan, task 5.1). */
+const reads = (server: ReturnType<typeof fakeServer>) =>
+  server.calls.filter((call) => !call.path.startsWith('/me/for-you'));
+const NEEDS = {
+  readAt: '2026-11-30T09:00:00.000Z',
+  look: null,
+  needs: [
+    fyItem('IDEA-3', 'Depot handover', [
+      fyAct('health', FY_PIOTR, fyAt(27, 17, 5), { health: 'at_risk' }),
+    ]),
+  ],
+  follow: [],
+  older: { needs: false, follow: false },
 };
 
 async function start(routes: Parameters<typeof fakeServer>[0], who: () => Me | null = () => ANNA) {
@@ -48,7 +64,7 @@ describe('IdeasStore', () => {
     const { store, server } = await start({ 'GET /ideas': { status: 200, body: ideasBoard() } });
     expect([store.state(), store.board()]).toEqual(['loading', null]);
     await store.load();
-    expect([store.state(), store.board()?.items.length, server.calls.length]).toEqual([
+    expect([store.state(), store.board()?.items.length, reads(server).length]).toEqual([
       'ready',
       21,
       1,
@@ -75,10 +91,48 @@ describe('IdeasStore', () => {
       '/projects/DSPI/ideas',
       'Dispatch',
     ]);
-    expect(server.calls.map((call) => call.path)).toEqual(['/ideas', '/projects/DSPI/ideas']);
+    expect(reads(server).map((call) => call.path)).toEqual(['/ideas', '/projects/DSPI/ideas']);
     // Read again without a place, the same place is read.
     await store.load();
-    expect(server.calls.at(-1)?.path).toBe('/projects/DSPI/ideas');
+    expect(reads(server).at(-1)?.path).toBe('/projects/DSPI/ideas');
+  });
+
+  it('reads what needs the person on the ideas by the board’s own key, beside the board, never an assumed key (For you plan, task 5.1)', async () => {
+    const dispatch = ideasBoard({
+      project: { key: 'DSPI', name: 'Dispatch', archived: false },
+      items: [],
+    });
+    const { store, server } = await start({
+      'GET /ideas': { status: 200, body: ideasBoard() },
+      'GET /projects/DSPI/ideas': { status: 200, body: dispatch },
+      'GET /projects/DSP/ideas': { status: 200, body: dispatch },
+      'GET /me/for-you?project=IDEA': { status: 200, body: NEEDS },
+      'GET /me/for-you?project=DSPI': { status: 200, body: { ...NEEDS, needs: [] } },
+    });
+    const lines = () => server.calls.filter((call) => call.path.startsWith('/me/for-you'));
+    // The organisation's: its key from the board's answer, the session naming none.
+    await store.load();
+    expect([...store.lines().keys()]).toEqual(['IDEA-3']);
+    // A project's own Ideas by its own key, read beside the board.
+    await store.load('DSPI');
+    expect(store.lines().size).toBe(0);
+    // Asked by the parent's address key, the answer for that key is dropped and read by the board's own.
+    await store.load('DSP');
+    expect(lines().map((call) => call.path)).toEqual([
+      '/me/for-you?project=IDEA',
+      '/me/for-you?project=DSPI',
+      '/me/for-you?project=DSP',
+      '/me/for-you?project=DSPI',
+    ]);
+  });
+
+  it('draws no foot line and still shows the board when that read fails', async () => {
+    const { store } = await start({
+      'GET /ideas': { status: 200, body: ideasBoard() },
+      'GET /me/for-you?project=IDEA': 'offline',
+    });
+    await store.load();
+    expect([store.state(), store.lines().size]).toEqual(['ready', 0]);
   });
 
   it('takes a project the person cannot read (404 project_not_found) as missing, and one without Ideas as none', async () => {
@@ -126,8 +180,8 @@ describe('IdeasStore', () => {
     const result = await store.start();
     expect([
       result.ok,
-      server.calls.map((call) => `${call.method} ${call.path}`),
-      server.calls[1]?.body,
+      reads(server).map((call) => `${call.method} ${call.path}`),
+      reads(server)[1]?.body,
       session.ideasBoard(),
       store.state(),
     ]).toEqual([
@@ -249,7 +303,7 @@ describe('IdeasStore', () => {
       });
       await store.load();
       const result = await store.takeBack(UPDATE_ID);
-      expect([result.ok, server.calls.map((call) => `${call.method} ${call.path}`)]).toEqual([
+      expect([result.ok, reads(server).map((call) => `${call.method} ${call.path}`)]).toEqual([
         true,
         ['GET /ideas', `DELETE /comments/${UPDATE_ID}`, 'GET /ideas'],
       ]);

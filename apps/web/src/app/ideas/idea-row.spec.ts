@@ -1,5 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { IdeaRow as Row } from '@wilco/contracts';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
+import { FOOT_LINES } from '../session/for-you.client';
 import { declared } from '../ui/atoms/testing';
 import { IdeaRow } from './idea-row';
 import {
@@ -37,6 +40,48 @@ const updated = (n: number, change: Partial<NonNullable<Row['latestUpdate']>>): 
   const idea = ideaNumbered(n);
   return { ...idea, latestUpdate: { ...idea.latestUpdate!, ...change } };
 };
+
+describe('IdeaRow: the foot line (For you plan, task 5.2)', () => {
+  const lines = (opened: boolean) =>
+    signal(
+      new Map([
+        [
+          'IDEA-3',
+          fyItem(
+            'IDEA-3',
+            'Drivers can work a whole shift without signal',
+            [
+              fyAct('health', FY_PIOTR, new Date(2026, 10, 27, 8, 15).toISOString(), {
+                health: 'at_risk',
+              }),
+            ],
+            { opened },
+          ),
+        ],
+      ]),
+    );
+
+  it('says what needs the person under the owner’s line, in the words of every view, the phrase strong', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: FOOT_LINES, useValue: lines(false) }],
+    });
+    const { el, words } = await render(ideaNumbered(3));
+    expect(words('.idea .foot')).toBe('Set it to At risk · Piotr · 08:15');
+    expect(el.querySelector('.idea .foot b')?.textContent).toBe('Set it to At risk');
+    expect(el.querySelector('.idea .foot app-face')).not.toBeNull();
+    const foot = el.querySelector('.idea .foot');
+    expect(el.querySelector('.facts')?.compareDocumentPosition(foot!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('draws none for what was opened, or without the page’s lines', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: FOOT_LINES, useValue: lines(true) }] });
+    expect((await render(ideaNumbered(3))).el.querySelector('.foot')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await render(ideaNumbered(3))).el.querySelector('.foot')).toBeNull();
+  });
+});
 
 describe('IdeaRow', () => {
   it('draws the idea on the left: the title as a link to the idea, the pitch, then the owner, Impact and Effort in their slots', async () => {

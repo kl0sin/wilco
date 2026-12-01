@@ -445,6 +445,13 @@ const KEY_CLAIMS = {
     'shell/command-launcher.ts',
   ],
   l: ['issues/issue-work.ts'],
+  // N goes to the next card or row that needs the person, in each of the four views that draw foot lines: one view on screen at a time (For you plan, task 5.3).
+  n: [
+    'ideas/ideas-page.ts',
+    'issues/backlog-page.ts',
+    'issues/board-page.ts',
+    'issues/issue-list-page.ts',
+  ],
   r: ['for-you/for-you-page.ts'],
   u: ['ideas/idea-row.ts'],
   // V saves the open filters as a view (views design, "The Showing line's acts").
@@ -453,7 +460,7 @@ const KEY_CLAIMS = {
   x: ['for-you/for-you-page.ts', 'issues/issue-work.ts'],
 };
 
-test('every single-letter key has the claimants the table names: R is For you’s alone, F is the follow’s, X is Nothing to answer’s, N is free (For you design call 51)', () => {
+test('every single-letter key has the claimants the table names: R is For you’s alone, F is the follow’s, X is Nothing to answer’s, N is the views’ Next for you (For you design call 51)', () => {
   const root = 'apps/web/src/app';
   const files = Object.fromEntries(
     readdirSync(root, { recursive: true, withFileTypes: true })
@@ -466,5 +473,4 @@ test('every single-letter key has the claimants the table names: R is For you’
   );
   const claims = keyClaims(files);
   assert.deepEqual(claims, KEY_CLAIMS);
-  assert.equal(claims.n, undefined, 'n');
 });

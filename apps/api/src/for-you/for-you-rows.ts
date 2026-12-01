@@ -7,6 +7,7 @@ import type {
   PersonRef,
   StatusCategory,
 } from '@wilco/contracts';
+import { withMentions } from '@wilco/contracts';
 import { httpsImage } from '../people/https-image.js';
 
 // Folding the classified rows of the read into For you's items (design "The sentence on each row"'s data). Nothing here decides what reaches a person: every row given is shown; the read's SQL decided.
@@ -108,9 +109,14 @@ function actOf(row: ActRow): ForYouAct {
   }
 }
 
-/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks dropped (a mention as "@" and its stored words), at most 280 characters, cut at a word with "…". */
-export function quoteOf(markdown: string, me?: string): string {
-  const text = (me ? markdown.replace(leadingMention(me), '') : markdown)
+/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks dropped, a mention as "@" and the person's current name from `names` (the readers of the row's project, as the issue draws them), or its stored words for a person who has left, been disabled or no longer reads it (For you design, "The sentence on each row"); at most 280 characters, cut at a word with "…". */
+export function quoteOf(
+  markdown: string,
+  me?: string,
+  names: ReadonlyMap<string, string> = new Map(),
+): string {
+  const kept = me ? markdown.replace(leadingMention(me), '') : markdown;
+  const text = withMentions(kept, (id, label) => `@${names.get(id) ?? label}`)
     .replace(/```[^\n]*\n?/g, ' ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -129,7 +135,10 @@ export function quoteOf(markdown: string, me?: string): string {
 const leadingMention = (me: string) =>
   new RegExp(String.raw`^\s*\[@(?:[^\\\[\]\n]|\\[\\\[\]])+\]\(mention:user\/${me}\)[\s,:]*`);
 
-function itemOf(rows: ActRow[], me: string): ForYouItem {
+/** The current names of the people a row's quotes mention, by the row's project id, then the person's id: only the project's readers now. */
+export type MentionNames = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+function itemOf(rows: ActRow[], me: string, names: MentionNames): ForYouItem {
   const first = rows[0] as ActRow;
   const shown = rows.slice(-ACTS_CAP);
   const said = [...rows].reverse().find((row) => row.comment_id !== null && row.body);
@@ -159,7 +168,7 @@ function itemOf(rows: ActRow[], me: string): ForYouItem {
     more: rows.length > shown.length,
     quote:
       said?.comment_id && said.body
-        ? { commentId: said.comment_id, text: quoteOf(said.body, me) }
+        ? { commentId: said.comment_id, text: quoteOf(said.body, me, names.get(said.project_id)) }
         : null,
   };
 }
@@ -169,6 +178,7 @@ export function fold(
   rows: readonly ActRow[],
   cap: number | null,
   me: string,
+  names: MentionNames = new Map(),
 ): Omit<ForYou, 'readAt' | 'look'> {
   const groups = new Map<string, ActRow[]>();
   for (const row of rows) {
@@ -184,7 +194,7 @@ export function fold(
   for (const group of groups.values()) {
     const first = group[0] as ActRow;
     if (cap !== null && Number(first.n) > cap) answer.older[first.part] = true;
-    else answer[first.part].push(itemOf(group, me));
+    else answer[first.part].push(itemOf(group, me, names));
   }
   return answer;
 }

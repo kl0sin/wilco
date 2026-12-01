@@ -1,7 +1,9 @@
-import { Component, booleanAttribute, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { EpicRef, IssueListItem, ProjectDetail } from '@wilco/contracts';
 import type { IssueSeed } from '../commands/issue-seed';
+import { FOOT_LINES } from '../session/for-you.client';
+import { footsIt } from '../session/for-you-words';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -11,6 +13,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { ListRow } from '../ui/molecules/list-row';
+import { FootLine } from './foot-line';
 import { LabelChips, labelSentence } from './label-chips';
 import { isDone } from './placement';
 
@@ -26,7 +29,11 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
 /** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. It lays out nothing itself: its cells take the columns of the list's grid (`IssueList`), so every row lines up. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
 @Component({
   selector: 'app-issue-row',
-  host: { '[class.compact]': 'compact()', '[class.status-lead]': 'statusLead()' },
+  host: {
+    '[class.compact]': 'compact()',
+    '[class.status-lead]': 'statusLead()',
+    '[class.footed]': '!!line()',
+  },
   imports: [
     RouterLink,
     ListRow,
@@ -39,6 +46,7 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     PersonLabel,
     LabelChips,
     EpicTag,
+    FootLine,
   ],
   template: `
     @let item = this.item();
@@ -127,6 +135,10 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
         [attr.aria-hidden]="item.assignee ? 'true' : null"
       />
     </span>
+    @if (line(); as line) {
+      <!-- What needs the person, a second line under the title (For you design, "The foot line on the work"), said in the link's description. -->
+      <app-foot-line class="row" [id]="ids.foot" [item]="line" [faceSize]="0" />
+    }
   `,
   styles: `
     :host {
@@ -191,6 +203,10 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     .narrow {
       display: none;
     }
+    /* A row with a foot line (For you): its first line keeps the row's top inset over the line under it. */
+    :host(.footed) > :not(app-foot-line) {
+      margin-block-start: var(--space-10);
+    }
     /* An epic's own row: priority and face hidden, their columns kept. */
     .kept {
       visibility: hidden;
@@ -234,6 +250,9 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     }
     /* Two lines: type, key, status and face, then up to two lines of title under them (frame 13), on the named lines of the list's two-line grid (the backlog's has a lead column before them, backlog-c frame 24). Priority and size are in the issue. */
     @media (width < 640px) {
+      :host(.footed) > :not(app-foot-line) {
+        margin-block-start: 0;
+      }
       :host(.status-lead) .lead {
         justify-content: center;
       }
@@ -328,6 +347,12 @@ export class IssueRow {
       ? { key, title, color: epicColor }
       : null;
   });
+  private readonly lines = inject(FOOT_LINES, { optional: true });
+  /** What needs the person on this issue, in the views that read it (For you design, "The foot line on the work"); null for what merely moved. */
+  protected readonly line = computed(() => {
+    const item = this.lines?.().get(this.item().key);
+    return item && footsIt(item) ? item : null;
+  });
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
@@ -360,6 +385,7 @@ export class IssueRow {
       face: `${base}-face`,
       labels: `${base}-labels`,
       epic: `${base}-epic`,
+      foot: `${base}-foot`,
     };
     const details = [
       this.epic() && this.item().parent ? ids.epic : null,
@@ -368,6 +394,7 @@ export class IssueRow {
       this.item().size ? ids.size : null,
       ids.face,
       this.labelled() ? ids.labels : null,
+      this.line() ? ids.foot : null,
     ];
     return { ...ids, details: details.filter((id) => id !== null).join(' ') };
   });

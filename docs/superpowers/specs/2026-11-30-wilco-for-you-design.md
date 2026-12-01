@@ -98,7 +98,7 @@ Read on `docs/for-you` at 2cda87d. Each point decides something below.
 
 - `issue.assignee_id` (nullable), `issue.reporter_id` (not null). Assignment writes `field_changed`, `field_key = 'assignee'`, the user ids in `old_value` and `new_value`, no display. The assignee must be a reader of the project (`readersOf`, `issue.service.ts` line 1962).
 - Indexes on `issue`: `issue_assignee_open (assignee_id, project_id) where resolved_at is null and deleted_at is null` (0004); none by reporter.
-- An idea is an issue of the organisation's one project of `kind = 'ideas'` (0016); its owner is the assignee and "Raised by" the reporter. A delivery is an `issue_link` of kind `delivers` from the work to the idea (`apps/api/src/issues/delivers.ts`), indexed by `issue_link_delivers_to` and `_from`.
+- An idea is an issue of a project of `kind = 'ideas'` (0016; since Ideas per project, the organisation's and a project's own); its owner is the assignee and "Raised by" the reporter. A delivery is an `issue_link` of kind `delivers` from the work to the idea (`apps/api/src/issues/delivers.ts`), indexed by `issue_link_delivers_to` and `_from`.
 
 **The visibility rules, in their four places.** A notification must never get past any of them:
 
@@ -194,9 +194,9 @@ The read answers, for one person P at one moment (the transaction's `now()`, `re
 | P is | Found by | Words |
 |---|---|---|
 | the assignee of an issue | `issue.assignee_id = P` | you are assigned |
-| the owner of an idea (its assignee) | the same, in the Ideas project | you own it |
+| the owner of an idea (its assignee) | the same, in a project of kind ideas | you own it |
 | the reporter of an issue | `issue.reporter_id = P` (new index) | you reported it |
-| the raiser of an idea (its reporter) | the same, in the Ideas project | you raised it |
+| the raiser of an idea (its reporter) | the same, in a project of kind ideas | you raised it |
 | a writer on it | a comment or update by P, live or deleted (`issue_comment.author_id`, new index) | you wrote on it |
 | mentioned on it | an `issue_mention` row of P (delivery 4a writes them, 4c reads them) | you were mentioned |
 | following by hand | `issue_follow.state = 'follow'` (delivery 3) | you chose to follow it |
@@ -295,7 +295,7 @@ The foot line (delivery 5): the verb phrase of the row's newest Needs-you act, c
 
 With `$R` = `readAt`, `$L` = the look (or `since`), `$H` = `$R − FOR_YOU_HORIZON`, `$W` = `greatest($L, $H)`, and `vis` = the projects in `visibleProjectIds(P)` that are not archived:
 
-1. **Needs you, driven from P's small sets over the horizon** (`needs_src`, unioned): P's assigned issues (`issue_assignee`, below), assignment events to and from P within the horizon (`issue_event_assignee_new`, `issue_event_assignee_old`), P's mentions within the horizon (`issue_mention (user_id, occurred_at desc)`, from the mentions deliveries on), the issues that block P's open assigned issues by a live `blocks` link, P's ideas (owned or raised, in the Ideas project), the work that delivers them (`issue_link_delivers_to`, through `countingLink`), and the issues P wrote on (`issue_comment_author`, for "answered you"). For each distinct issue, not deleted and in `vis`, a lateral range scan on `issue_event_issue (issue_id, occurred_at, id)` over `($H, $R]` keeps the acts the shared classification calls `needs`, with `issue_seen` for P joined once per row issue.
+1. **Needs you, driven from P's small sets over the horizon** (`needs_src`, unioned): P's assigned issues (`issue_assignee`, below), assignment events to and from P within the horizon (`issue_event_assignee_new`, `issue_event_assignee_old`), P's mentions within the horizon (`issue_mention (user_id, occurred_at desc)`, from the mentions deliveries on), the issues that block P's open assigned issues by a live `blocks` link, P's ideas (owned or raised, in a project of kind ideas), the work that delivers them (`issue_link_delivers_to`, through `countingLink`), and the issues P wrote on (`issue_comment_author`, for "answered you"). For each distinct issue, not deleted and in `vis`, a lateral range scan on `issue_event_issue (issue_id, occurred_at, id)` over `($H, $R]` keeps the acts the shared classification calls `needs`, with `issue_seen` for P joined once per row issue.
 2. **On what you follow, driven from the window since the look** (`follow_acts`): `issue_event_project (project_id, occurred_at desc) include (actor_id, issue_id)` (0004) over `($W, $R]` for each project in `vis` (short ranges: a three-day look is a few thousand events), each event's issue not deleted and followed by P (assignee or reporter on the issue row, a comment of P's by `issue_comment_author`, an `issue_mention` row, a hand follow; and no hand stop), the classification not `never`. An issue already in Needs you stays there.
 3. **One classification, shared by the read and the probe** (`apps/api/src/for-you/classify.ts`, one SQL fragment, a `case` over `kind`, `field_key`, `actor_id`, `via` and the involvement flags, answering `needs`, `follow` or `never`): it drops `actor_id is null`, `via = 'import'`, `field_key = 'rank'`, `link_id is not null`, the kinds `comment_edited`, `comment_deleted` and `deleted`, and `actor_id = P` except `via = 'mcp'` on P's assigned issues or ideas; it sorts the rest by the reach table, using `issue_mention.source` and the list of waiting sources from `for-you/waits.ts` (passed in as a parameter, so the mention rule lives in that one file), the previous comment found through `issue_comment (issue_id, id)`, and the blocker's or idea's links. TypeScript only folds the classified rows into acts; it filters nothing (call 38).
 4. **The filters at read time**, in the same SQL: a blocker act only when the link is live, the blocker not deleted and in `vis` (the rule of `visibleLinkEvent`); a delivery act only for work in `vis` (call 8; `hiddenDelivery` is never reached from this read); a comment mention only while its comment is live and its body still holds `(mention:user/<P>)`; a description mention only while the description still holds it.
@@ -400,7 +400,7 @@ The classification (`for-you/classify.ts`) takes `WAITING_SOURCES` as a paramete
 
 - **Which sentence**: the row's newest Needs-you act's verb phrase, capitalised, with "· {X} · {time}" (list above); for a mention still waiting after it was opened, "Waiting on your answer since Friday · Piotr". Only Needs you: what merely moved on what P follows is not said on the work.
 - **What it replaces**: on a board card, the `.last` line of `board-card.html` ("**Maja W.** moved this to Review, Fri 14:41"; it never says "commented": `cardSignals`' last change leaves out comment, rank and link rows, `board-cards.ts`) for as long as the card has a Needs-you item in the read; the actor's face stays first. The board's changed mark at the card's corner, the since-line and "Next changed" (J) are untouched and stand beside it. On an issue list and backlog row (`issue-row.ts`), a second line under the title, in the title cell, 13 px `--text2` with the verb phrase in 600, only on rows about P (the prototype's list). On an Ideas row (`ideas/idea-row.ts`), a line under the owner's line, in the same words.
-- **Its data**: each view reads `GET /me/for-you?project=<key>` with its own data (when it loads and when it reads again): the same SQL with the project as one more filter, Needs you only, no cap, keyed by issue (call 47). The Ideas list reads it with the Ideas project's key. The views do not stamp the look.
+- **Its data**: each view reads `GET /me/for-you?project=<key>` with its own data (when it loads and when it reads again): the same SQL with the project as one more filter, Needs you only, no cap, keyed by issue (call 47). The Ideas list reads it with the key of the Ideas the person has open (the organisation's `IDEA`, or a project's own such as `DSPI`). The views do not stamp the look.
 - **N, "Next for you"**: on the board, the issue list, the backlog and Ideas, N moves to the next card or row of this view with a foot line (in the view's order), opening it in the view's frame when one is open, else focusing it; past the last, the toast "Nothing else needs you here." with Open to For you. The command menu offers "Next for you" on those views. No button is added.
 
 ### The API and the contracts
@@ -573,3 +573,64 @@ About 11,100 lines in all. Two worktrees at a time: 1 beside 4a, then 2a beside 
 - Following a project, an epic or a board.
 - The morning letter as a second view of the same read (take 2, rebuilt from the read rather than written by hand).
 - Mentions of teams, and bare `@Name` or keys turned into the reserved forms where a single match exists.
+
+## As built
+
+Written after the eight deliveries (1, 4a, 2a, 4b, 2b, 3, 4c, 5). Each point is a difference between this design and what was built, with the reason; the design above is left as it was written, except where the Ideas per project design asked for its wording to say "a project of kind ideas" (lines 101, 197, 199, 298 and 403).
+
+**The read and the stamps (delivery 1)**
+
+- **The EXPLAIN.** `scripts/for-you-explain.mjs` seeds the design's instance (300 people, 40 projects, 300,000 issues, 6,000,000 events, 400,000 comments; the person is involved in 5,208 issues, a look three days old). The first build's run, with every node timed, recorded the read at a 95th percentile of 136 ms (target 80), the probe's yes at 67 ms and its no at 75 ms (target 30), and no sequential scan of `issue_event`, `issue_comment` or `issue`. Delivery 1's fix made both cheaper (statuses joined by text and hashed once, the assignee at creation read only for creations, the person's issues read once and hashed against the projects, the window's moved issues read once for drive 2 and the probe) and timed the runs with node timing off: warm, the read's median about 40 ms and the probe's about 17 ms. No 95th percentile was recorded after the fix.
+- **The probe decides each row's part from all its acts in the horizon**, as the read does, so a followed move on an ask still unopened from before the look no longer lights the mark over a page with nothing new (call 38). It reads only the person's issues with an event since the look, each over its whole horizon, with the blockers and deliveries whole; a yes costs what a no does.
+- **Migration numbers.** `0017_for_you` and `0018_issue_mention` kept their numbers; following's migration is `0023_issue_follow` (not 0019), because Ideas per project (`0021`) and saved views (`0022`) merged before it (call 53).
+- **`GET /me/for-you` takes `visit`** beside `since`: when the page's visit began. A Needs-you act carried over from before the look and opened since then stays in the read for the visit, so Back never loses a row the person just opened; it comes back quiet. Known limit: an act opened before the visit and opened again during it comes back quiet too.
+
+**Mentions in the text (delivery 4a)**
+
+- A mention inside bold, italic, struck or link text is part of that run both ways, so Ctrl+B over a sentence with a mention saves it inside the marks and opens again drawn, not kept; a code mark never takes one. `mentionsIn` reads a mention's own span first, as marked's extension does; the agreement spec holds the two together over the corpus, the mention documents and every corpus document with a mention put at the start and end of its lines.
+- The editor's own clipboard carries the person in a data attribute the page never draws, so a cut and paste inside the editor keeps the mention.
+- A status update's sentence on the idea's stream, its head and the Ideas rows says a mention as "@" and its label.
+
+**The shell and the page (deliveries 2a and 2b)**
+
+- **The mark and the probe load with the sidebar's deferred block** (`shell/for-you-mark.ts`), not eagerly: `main` grew by 1,112 bytes (342,097 to 343,209) for the row, the glyph, the slim button and the route, against 3,821 bytes with the probe in `main`. The mark appears once that block is in, a moment after the shell.
+- **One key hint at a time**: with the pane open, only the pane's "J K walk" shows, not the page's "J K move, ↵ opens" beside it.
+- **While the pane is docked a row keeps its line counts**: the title and the reason keep the lines they had with the pane closed, cut with an ellipsis (the whole sentence stays in the link's description), and the narrow row is chosen by the room the list has with the pane closed, so no row grows, shrinks or moves when the pane opens.
+- **An acted row keeps its reason's room unseen** and draws what the person did over it, so it keeps its height.
+- **Two holders claiming one key** are caught by `scripts/ui-boundaries.test.mjs`, which scans the app for single-letter key claims and holds them to a table (`KEY_CLAIMS`), not by a page-keys spec (call 51).
+
+**Following (delivery 3)**
+
+- **The follow answer carries `hand`**, the stored hand choice or null, so the toast's Undo puts back exactly the choice from before (a stop or a hand follow hidden behind a default reason was lost without it).
+
+**The @ picker (delivery 4b)**
+
+- The picker's panel is placed again after every change of what it lists, so as letters narrow or widen the list it stays under the line being typed.
+
+**Mentions reach and wait (delivery 4c)**
+
+- **A release where nothing waits answers 409** and writes nothing; two releases at once take the row's lock before the check, so the second is refused.
+
+**The foot line and N (delivery 5)**
+
+- **Which rows carry a line.** The design says "for as long as the card has a Needs-you item in the read". The read's Needs you also holds items opened since the look that do not wait; the line and N go by the prototype's rule: a row not opened since its newest act, or one whose mention still waits (`footsIt` in `session/for-you-words.ts`). An opened row keeps the card's last-change line.
+- **The sentence** is the newest run of acts by one person (so "Assigned it to you and mentioned you", two acts, is one phrase), capitalised and strong, then "· {X} · {time}". Its time is said as For you's row says a wait: the clock today ("08:52"), else the app's relative words ("yesterday", "Fri 27 Nov"), where the design's examples wrote "Fri 11:30" and "since Friday".
+- **The views provide their lines through an injection token**, `FOOT_LINES` (in `session/for-you.client.ts`), which the board's cards, the issue rows and the Ideas rows read for their own key, not through an input threaded through the board's columns, the backlog's lists and the Ideas groups. So `ideas/idea-row.ts` draws the line itself from the same words (`footOf`), the verb phrase strong, with the actor's face, rather than from a string input; `ideas/` still imports nothing of `issues/`.
+- **The Ideas list reads its lines by the board's own key**: beside the board by the place's key (or the organisation's as the session names it), and again by the key the board answered when they differ (an address may carry the parent project's key).
+- **"Next for you" in the command menu** is offered on the board, the issue list and the backlog always, and on Ideas once its list is drawn; on the organisation's Ideas, which has no project, it stands among the workspace rows with New idea. Its key cap's hidden words, "(N on this page)", are a sentence the design's list did not have.
+- **N on the backlog** goes through the rows as the page draws them (the sprints and the backlog); with the pane open, a row in another list makes that list the walk's.
+- **A comma before "and" after a clause.** "Piotr closed DSP-2, which delivers this idea, and set it to At risk": a phrase ending in a clause of its own ("…, which blocked it", "…, which delivers this idea") takes a comma before the "and" after it, in the web's words and in MCP's text.
+- **A quote's mention of another person** is drawn with their current name, read in the read's own snapshot among the readers of the row's project now, and with the stored words for anyone else (a person who has left, been disabled or no longer reads it), as the issue draws a mention. Before, a quote kept the stored words for everyone.
+- **An idea's place on For you's row** ("in Dispatch's ideas", Ideas per project) stands on the row's first line before the time, not after the reason, where after a quoted update it read as part of the quote.
+- **"Nothing to answer" wrapped to a line of its own** starts on the reason's column at 390 (it kept a 6 px start margin and stood indented).
+
+**The bundle**
+
+- `main-*.js` before delivery 1: 342,097 bytes (as delivery 2a measured it on deliveries 1 and 4a, which left `main` unchanged). After delivery 5: 343,467 bytes; deliveries 4a, 4b, 2b, 3, 4c and 5 added nothing to `main` (5 measured 343,467 bytes before and 343,467 after; the difference from 2a's figure is saved views and Ideas per project, merged between). `wl-for-you` and `wl-mention-picker` are out of `main`, the picker in the editor's chunk; no zod in `main`.
+
+**The open questions, as they stand**
+
+1. Which mentions wait: built as rule (c), one list in `apps/api/src/for-you/waits.ts`; not decided by the owner.
+2. "Moved it to Review and mentioned you" in place of "asked for your review": built, the status's own name; not decided.
+3. Work in a project the reader cannot read that delivers their idea: never reaches For you; not decided.
+4. The project list's "N assigned to you" chip: kept, named in principle 5 as the one known exception; not decided.

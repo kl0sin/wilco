@@ -5,6 +5,7 @@ import type { EpicList, IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
+import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { BacklogStore } from './backlog.store';
 import { NO_FILTERS, type Filters } from './filters';
 import type { ListId } from './placement';
@@ -38,8 +39,18 @@ const ORDER = 'POST /projects/FLT/order';
 const EPICS_PAGE_PATH = 'GET /projects/FLT/epics?limit=20';
 const placed = (...keys: string[]) =>
   ok({ issues: keys.map((key) => ({ key, sprint: null, parent: null })), move: null });
+const LINES = 'GET /me/for-you?project=FLT';
+/** What needs the person on the backlog: FLT-2, assigned to them. */
+const NEEDS = {
+  readAt: '2026-11-30T09:00:00.000Z',
+  look: null,
+  needs: [fyItem('FLT-2', 'Sign-in loop', [fyAct('assigned_you', FY_PIOTR, fyAt(30, 8, 52))])],
+  follow: [],
+  older: { needs: false, follow: false },
+};
 const READY: Record<string, Reply | readonly Reply[]> = {
   'GET /projects/FLT': ok(FLEET),
+  [LINES]: ok(NEEDS),
   'GET /projects/FLT/sprints': ok(SPRINTS),
   [BACKLOG]: page(list('FLT-1', 'FLT-2', 'FLT-3')),
   [SPRINT_14]: page(list('FLT-4', 'FLT-5')),
@@ -93,6 +104,7 @@ describe('BacklogStore', () => {
     expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'GET /projects/FLT',
       'GET /projects/FLT/sprints',
+      LINES,
       BACKLOG,
       SPRINT_14,
       SPRINT_15,
@@ -109,6 +121,25 @@ describe('BacklogStore', () => {
     expect([...store.cursors().values()]).toEqual([null, null, null]);
   });
 
+  it('reads what needs the person with the lists, keyed by issue, and again when they are read again (For you plan, task 5.1)', async () => {
+    const { store, sent } = setup({
+      [LINES]: [ok(NEEDS), ok({ ...NEEDS, needs: [] })],
+    });
+    await store.load('FLT');
+    expect([...store.lines().keys()]).toEqual(['FLT-2']);
+    await store.reread(async (change) => change());
+    expect(sent('GET', '/me/for-you?project=FLT')).toHaveLength(2);
+    expect(store.lines().size).toBe(0);
+  });
+
+  it('draws no foot line and still shows the lists when that read fails', async () => {
+    const { store, keys } = setup({ [LINES]: 'offline' });
+    await store.load('FLT');
+    expect(store.state()).toBe('ready');
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    expect(store.lines().size).toBe(0);
+  });
+
   it('reads no rows for the active sprint, which the backlog folds', async () => {
     const { store, server, keys } = setup({ 'GET /projects/FLT/sprints': ok(WITH_ACTIVE) });
     await store.load('FLT');
@@ -123,7 +154,7 @@ describe('BacklogStore', () => {
       'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [] } satisfies SprintList),
     });
     await store.load('FLT');
-    expect(server.calls.length).toBe(3);
+    expect(server.calls.length).toBe(4);
     expect([...store.lists().keys()]).toEqual(['backlog']);
     expect(store.state()).toBe('ready');
   });
@@ -807,6 +838,7 @@ describe('BacklogStore', () => {
       expect(paths(server)).toEqual([
         'GET /projects/FLT',
         'GET /projects/FLT/sprints',
+        LINES,
         EPICS_PAGE,
         G180,
         G212,

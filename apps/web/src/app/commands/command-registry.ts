@@ -29,7 +29,8 @@ export type VerbId =
   | 'new-issue'
   | 'new-idea'
   | 'plan-sprint'
-  | 'end-sprint';
+  | 'end-sprint'
+  | 'next-for-you';
 export interface CommandVerb {
   id: VerbId;
   label: string;
@@ -42,7 +43,7 @@ export interface CommandVerb {
   /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural. */
   daysLeft?: number;
   /** Only where that key works on this page. */
-  keys?: 'C' | 'E' | 'L' | 'F' | 'X';
+  keys?: 'C' | 'E' | 'L' | 'F' | 'X' | 'N';
   /** End the sprint, Delete the issue: found only by these phrases, never in the empty list. */
   typedOnly?: { phrases: readonly string[] };
   /** Data changes only through a step. */

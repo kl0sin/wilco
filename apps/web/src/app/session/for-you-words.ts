@@ -1,4 +1,5 @@
 import type { ForYouAct, ForYouItem, IdeaHealth, PersonRef } from '@wilco/contracts';
+import type { CommandVerb } from '../commands/command-registry';
 
 // For you's words (design "The sentence on each row" and "Every sentence a person reads"), built from the read's acts. In `session/`, a service area, so the page, and later the views' foot line, reach it without a door (design call 39); imported only by lazy code. Times come in as words: a service draws no pipe.
 
@@ -127,28 +128,40 @@ function changed({ field, value, was, person }: ForYouAct): string | null {
   }
 }
 
-/** A person's phrases joined: "a", "a and b", "a, b and c"; with acts not told (more than three, or more than the read sent), "a and made other changes", "a, b and made other changes". */
-function joined(phrases: readonly string[], other: boolean): string {
+/** A person's phrases joined: "a", "a and b", "a, b and c"; with acts not told (more than three, or more than the read sent), "a and made other changes", "a, b and made other changes". A phrase that ends in a clause of its own ("closed DSP-2, which delivers this idea") takes a comma before the "and" that follows it. */
+function joined(phrases: readonly string[], clauses: readonly boolean[], other: boolean): string {
   const [a = '', b = '', c = ''] = phrases;
-  if (other || phrases.length > 3)
-    return phrases.length === 1
-      ? $localize`${a}:a: and made other changes`
+  if (other || phrases.length > 3) {
+    if (phrases.length === 1)
+      return clauses[0]
+        ? $localize`${a}:a:, and made other changes`
+        : $localize`${a}:a: and made other changes`;
+    return clauses[1]
+      ? $localize`${a}:a:, ${b}:b:, and made other changes`
       : $localize`${a}:a:, ${b}:b: and made other changes`;
+  }
   if (phrases.length === 1) return a;
-  if (phrases.length === 2) return $localize`${a}:a: and ${b}:b:`;
-  return $localize`${a}:a:, ${b}:b: and ${c}:c:`;
+  if (phrases.length === 2)
+    return clauses[0] ? $localize`${a}:a:, and ${b}:b:` : $localize`${a}:a: and ${b}:b:`;
+  return clauses[1]
+    ? $localize`${a}:a:, ${b}:b:, and ${c}:c:`
+    : $localize`${a}:a:, ${b}:b: and ${c}:c:`;
 }
+
+/** The kinds whose phrase ends in a clause of its own ("…, which blocked it"). */
+const CLAUSED: readonly ForYouAct['kind'][] = ['blocker_closed', 'delivered'];
 
 /** One person's acts in a row, said as one clause. */
 interface Run {
   actor: PersonRef | null;
   mine: boolean;
   phrases: string[];
+  clauses: boolean[];
   quoted: boolean;
 }
 
-/** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". */
-export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
+/** The acts oldest first, one run per person in a row (the person's own token apart), the same act twice in a row said once; `quoted` on the run that holds the newest comment. */
+function runsOf(item: ForYouItem, me: string): Run[] {
   const runs: Run[] = [];
   const lastQuoted = item.acts.map((act) => QUOTED.includes(act.kind)).lastIndexOf(true);
   for (const [index, act] of item.acts.entries()) {
@@ -159,16 +172,24 @@ export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
     const run =
       last && last.actor?.id === act.actor?.id && last.mine === mine
         ? last
-        : { actor: act.actor, mine, phrases: [], quoted: false };
+        : { actor: act.actor, mine, phrases: [], clauses: [], quoted: false };
     if (run !== last) runs.push(run);
-    // The same act twice in a row is said once.
-    if (run.phrases.at(-1) !== said) run.phrases.push(said);
+    if (run.phrases.at(-1) !== said) {
+      run.phrases.push(said);
+      run.clauses.push(CLAUSED.includes(act.kind));
+    }
     if (index === lastQuoted) run.quoted = true;
   }
+  return runs;
+}
+
+/** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". */
+export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
+  const runs = runsOf(item, me);
   const quote = item.quote?.text;
   const sentences = runs.slice(0, 3).map((run, index) => {
     // The read sent only the newest acts: the others are said once, at the end.
-    const acts = joined(run.phrases, item.more && index === runs.length - 1);
+    const acts = joined(run.phrases, run.clauses, item.more && index === runs.length - 1);
     const said = run.mine
       ? $localize`${strong($localize`You`)}:you: ${acts}:acts:, over MCP`
       : `${strong(run.actor?.name ?? '')} ${acts}`;
@@ -199,6 +220,74 @@ export function waitingOf(item: ForYouItem, me: string, time: string): ReasonPar
     me,
   );
   return [{ text: $localize`Waiting on your answer since ${time}:time: · ` }, ...said];
+}
+
+/** Whether a row of a view's read says its foot line, and N stops at it (For you design, "The foot line on the work"; where the design is silent, the prototype's rule): not opened since its newest act, or a mention still waits on the person. */
+export const footsIt = (item: ForYouItem): boolean => !item.opened || item.waits !== null;
+
+/** A time on the foot line: the clock today ("08:52"), else the app's relative words, which a service cannot draw and the caller passes in (`relative`: "yesterday", "Fri 27 Nov"). */
+function clockOrDay(iso: string, now: Date, relative: (at: Date) => string): string {
+  const at = new Date(iso);
+  if (at.toDateString() !== now.toDateString()) return relative(at);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** The foot line on the work (design "The foot line on the work"): the newest run's verb phrase capitalised, then "· {X} · {time}" ("Mentioned you · Piotr · 08:52"); the person's own token "You moved it to Review and commented, over MCP · 07:30"; once opened, a mention still waiting "Waiting on your answer since 08:52 · Piotr". The phrase is strong. The time as the For you row says a wait: the clock today, else `relative`'s words. */
+export function footOf(
+  item: ForYouItem,
+  me: string,
+  now: Date,
+  relative: (at: Date) => string,
+): ReasonPart[] {
+  if (item.waits && item.opened) {
+    const since = clockOrDay(item.waits.since, now, relative);
+    return parts(
+      $localize`${strong($localize`Waiting on your answer since ${since}:time:`)}:waiting: · ${item.waits.by.name}:person:`,
+    );
+  }
+  const run = runsOf(item, me).at(-1);
+  if (!run) return [];
+  const time = clockOrDay(item.at, now, relative);
+  const acts = joined(run.phrases, run.clauses, false);
+  if (run.mine)
+    return parts($localize`${strong($localize`You ${acts}:acts:, over MCP`)}:act: · ${time}:time:`);
+  const lead = acts.charAt(0).toLocaleUpperCase() + acts.slice(1);
+  return parts($localize`${strong(lead)}:act: · ${run.actor?.name ?? ''}:person: · ${time}:time:`);
+}
+
+/** The face before the foot line: the waiting mention's author once opened, else the last actor's. */
+export const footFaceOf = (item: ForYouItem): PersonRef | null =>
+  item.waits && item.opened ? item.waits.by : faceOf(item);
+
+/** N past the last foot line of a view (design "N, Next for you"), with the toast's Open to For you. */
+export const nothingElse = $localize`Nothing else needs you here.`;
+
+/** "Next for you" in the command menu on the board, the issue list, the backlog and Ideas, the same as N there; `run` is told the element that had focus before the menu. */
+export function nextForYouVerb(run: (from: HTMLElement | null) => void): CommandVerb {
+  return {
+    id: 'next-for-you',
+    label: $localize`Next for you`,
+    synonyms: [],
+    icon: 'for-you',
+    keys: 'N',
+    open: ({ returnTo }) => run(returnTo),
+  };
+}
+
+/** N and "Next for you": the next key of `order` after `from` whose row has a foot line, or null past the last. `from` null (nothing focused or open) starts at the top. */
+export function nextFor(
+  order: readonly string[],
+  lines: ReadonlyMap<string, ForYouItem>,
+  from: string | null,
+): string | null {
+  const at = from === null ? -1 : order.indexOf(from);
+  return (
+    order.slice(at + 1).find((key) => {
+      const item = lines.get(key);
+      return item !== undefined && footsIt(item);
+    }) ?? null
+  );
 }
 
 /** The face before the reason: the last actor's. */

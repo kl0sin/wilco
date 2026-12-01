@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BoardCard } from '@wilco/contracts';
+import { FOOT_LINES } from '../session/for-you.client';
+import { footsIt } from '../session/for-you-words';
 import { ActivityStrip } from '../ui/atoms/activity-strip';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Chip } from '../ui/atoms/chip';
@@ -26,6 +28,7 @@ import { BoardHandle, CARD_SHORTCUTS } from './board-handle';
 import { BlockedChip, blockedSentence } from './blocked-chip';
 import { actorName, lastChangeWords } from './board-words';
 import { EpicShortcut } from './epic-filter';
+import { FootLine } from './foot-line';
 import { LabelChips, labelSentence } from './label-chips';
 
 let cards = 0;
@@ -44,7 +47,7 @@ export function stuckForm(
   return before + short <= room + 0.5 ? 'short' : 'hidden';
 }
 
-/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row on one line (the blocked chip, then the stuck chip whole, short or hidden as the line has room, then the labels on the rest of the line as pointer shortcuts that filter the board, giving way where even "+N" has no room; the link describing every blocker, the stuck sentence and every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
+/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row on one line (the blocked chip, then the stuck chip whole, short or hidden as the line has room, then the labels on the rest of the line as pointer shortcuts that filter the board, giving way where even "+N" has no room; the link describing every blocker, the stuck sentence and every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), or in its place, while something on the card needs the person, the foot line (`FOOT_LINES`, For you design), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -65,6 +68,7 @@ export function stuckForm(
     LabelChips,
     EpicShortcut,
     BlockedChip,
+    FootLine,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',
@@ -96,6 +100,12 @@ export class BoardCardView {
       mark: `${base}-mark`,
     };
   })();
+  private readonly lines = inject(FOOT_LINES, { optional: true });
+  /** What needs the person on this card, said in place of its last change (For you design, "The foot line on the work"); null for what merely moved. */
+  protected readonly line = computed(() => {
+    const item = this.lines?.().get(this.card().key);
+    return item && footsIt(item) ? item : null;
+  });
   protected readonly change = computed(() => {
     const change = this.card().lastChange;
     return (
@@ -111,7 +121,7 @@ export class BoardCardView {
     const card = this.card();
     return [
       this.ids.meta,
-      card.lastChange ? this.ids.last : null,
+      card.lastChange || this.line() ? this.ids.last : null,
       card.blockedBy.length ? this.ids.blocked : null,
       card.stuck ? this.ids.chips : null,
       card.labels.length ? this.ids.labels : null,

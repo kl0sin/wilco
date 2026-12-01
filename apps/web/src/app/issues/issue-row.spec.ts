@@ -1,7 +1,10 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { IssueListItem } from '@wilco/contracts';
+import type { ForYouItem, IssueListItem } from '@wilco/contracts';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
+import { FOOT_LINES } from '../session/for-you.client';
+import { NOW } from '../ui/format/now';
 import { declared } from '../ui/atoms/testing';
 import { IssueRow, rowSeed } from './issue-row';
 import { FLEET, fleetIssue, listItem, status } from './testing';
@@ -19,8 +22,14 @@ class Host {
   readonly item = input.required<IssueListItem>();
 }
 
-async function render(item: IssueListItem) {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+async function render(item: IssueListItem, lines?: ReadonlyMap<string, ForYouItem>) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: NOW, useValue: () => new Date(2026, 10, 30, 9, 40) },
+      ...(lines ? [{ provide: FOOT_LINES, useValue: signal(lines) }] : []),
+    ],
+  });
   const fixture = TestBed.createComponent(Host);
   fixture.componentRef.setInput('item', item);
   await fixture.whenStable();
@@ -41,6 +50,44 @@ async function render(item: IssueListItem) {
       .map((cell) => (cell ? said(cell) : '').replace(/\s+/g, ' ').trim());
   return { el, link, description };
 }
+
+describe('IssueRow: the foot line (For you plan, task 5.2)', () => {
+  const asked = (more: Partial<Pick<ForYouItem, 'opened'>> = {}) =>
+    new Map([
+      [
+        'FLT-449',
+        fyItem(
+          'FLT-449',
+          'Sign-in loop',
+          [fyAct('mentioned', FY_PIOTR, new Date(2026, 10, 30, 8, 52).toISOString())],
+          more,
+        ),
+      ],
+    ]);
+
+  it('says what needs the person on a second line under the title, out of the link’s name and in its description', async () => {
+    const { el, link, description } = await render(listItem(fleetIssue()), asked());
+    const foot = el.querySelector('app-foot-line');
+    expect(foot?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Mentioned you · Piotr · 08:52');
+    expect(foot?.querySelector('b')?.textContent).toBe('Mentioned you');
+    expect(link.contains(foot)).toBe(false);
+    expect(foot?.querySelector('app-face')).toBeNull();
+    expect(description().at(-1)).toBe('Mentioned you · Piotr · 08:52');
+  });
+
+  it('draws none for what was opened, for another issue, or outside the views that read it', async () => {
+    expect(
+      (await render(listItem(fleetIssue()), asked({ opened: true }))).el.querySelector(
+        'app-foot-line',
+      ),
+    ).toBeNull();
+    TestBed.resetTestingModule();
+    const other = listItem(fleetIssue({ key: 'FLT-450' }));
+    expect((await render(other, asked())).el.querySelector('app-foot-line')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await render(listItem(fleetIssue()))).el.querySelector('app-foot-line')).toBeNull();
+  });
+});
 
 describe('IssueRow', () => {
   // Issue preview plan, task 2a.5: only a list that opens the preview marks its rows.

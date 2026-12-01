@@ -5,6 +5,10 @@ import { renderRows } from './row-testing';
 import { IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
 import { UpdateComposer } from './update-composer';
 
+/** The calls but the foot lines' read, which each board read sends beside it (For you plan, task 5.1). */
+const reads = <T extends { path: string }>(calls: readonly T[]) =>
+  calls.filter((call) => !call.path.startsWith('/me/for-you'));
+
 /** Friday 27 November 2026, 10:00 in the browser's zone (ideas plan, call 8). */
 const CLOCK = new Date(2026, 10, 27, 10, 0);
 
@@ -427,10 +431,11 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     ]);
     await settle();
     await settle();
-    expect(server.calls.slice(-2).map((call) => `${call.method} ${call.path}`)).toEqual([
-      `DELETE /comments/${id}`,
-      'GET /ideas',
-    ]);
+    expect(
+      reads(server.calls)
+        .slice(-2)
+        .map((call) => `${call.method} ${call.path}`),
+    ).toEqual([`DELETE /comments/${id}`, 'GET /ideas']);
     expect([
       row('IDEA-3').querySelector('.state app-health')?.textContent?.trim(),
       row('IDEA-3').querySelector('.say')?.textContent?.trim(),
@@ -600,7 +605,7 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     await settle();
     await settle();
     expect([
-      server.calls.at(-1)?.method + ' ' + server.calls.at(-1)?.path,
+      reads(server.calls).at(-1)?.method + ' ' + reads(server.calls).at(-1)?.path,
       row('IDEA-3'),
       toasts.current()?.text,
       toasts.current()?.action,

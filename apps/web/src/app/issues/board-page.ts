@@ -36,6 +36,8 @@ import {
   type ProjectDetail,
   type Status,
 } from '@wilco/contracts';
+import { FOOT_LINES } from '../session/for-you.client';
+import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
@@ -224,6 +226,8 @@ const UNDO = $localize`Undo`;
   providers: [
     BoardStore,
     PreviewGesture,
+    // The cards' foot lines, read with the board (For you design, "The foot line on the work").
+    { provide: FOOT_LINES, useFactory: () => inject(BoardStore).lines },
     {
       provide: LABEL_FILTER,
       useFactory: (): LabelFilter => {
@@ -579,7 +583,12 @@ export class BoardPage {
     });
     // The command menu offers New issue exactly while the page shows its button.
     inject(CommandRegistry).provide(
-      computed(() => ({ verbs: this.canMove() ? [newIssueVerb(this.newIssue)] : [] })),
+      computed(() => ({
+        verbs: [
+          ...(this.canMove() ? [newIssueVerb(this.newIssue)] : []),
+          nextForYouVerb((from) => this.nextForYou(from)),
+        ],
+      })),
       inject(DestroyRef),
     );
     const destroy = inject(DestroyRef);
@@ -1410,10 +1419,53 @@ export class BoardPage {
     return modalBox(sheet, heads.length ? Math.max(...heads) : null, window.innerHeight);
   }
 
-  /** J and K walk the open card's lane, ← → cross the lanes, with focus inside the modal and outside its fields (design, "Walking", call 37); the board's own keys never see these, focus being in the modal. */
+  /** N, "Next for you" (For you design, "The foot line on the work"): the next card with a foot line after the open one or the focused one, in the board's order (lanes, then rank), opened in the modal when it is open, else focused; past the last, the toast with Open to For you, focus kept where it was. The board's J is untouched. */
+  protected nextForYou(origin: HTMLElement | null = null): void {
+    const project = this.store.project();
+    const board = this.board();
+    if (!project || !board) return;
+    const peek = this.peek();
+    const at = origin ?? (document.activeElement as HTMLElement | null);
+    const from = peek ?? at?.closest?.<HTMLElement>('li[data-key]')?.dataset['key'] ?? null;
+    const order = visualOrder(project, board);
+    const next = nextFor(
+      order.map((card) => card.key),
+      this.store.lines(),
+      from,
+    );
+    if (next === null) {
+      this.toasts.show(nothingElse, 'done', ['/for-you']);
+      if (origin?.isConnected) origin.focus();
+      return;
+    }
+    if (peek) {
+      const where = walkFrom(this.lanesToWalk(), next, null);
+      if (where) this.walking.set({ key: next, at: where });
+      this.seeded.set(next);
+      void this.gesture.walk(next);
+      return;
+    }
+    const card = order.find((each) => each.key === next);
+    if (card) this.focusCard(next, card.status, 'link', true);
+  }
+
+  /** J and K walk the open card's lane, ← → cross the lanes, with focus inside the modal and outside its fields (design, "Walking", call 37); the board's own keys never see these, focus being in the modal. N goes to the next card that needs the person, from the modal or the board. */
   protected previewKeys(event: KeyboardEvent): void {
     const peek = this.peek();
     const target = event.target as Element | null;
+    const inModal = !!peek && !!target && inPreviewDialog(target);
+    if (
+      opensOnKey(
+        event,
+        this.dialog.openDialogs.length,
+        'n',
+        inModal ? (target ?? undefined) : undefined,
+      )
+    ) {
+      event.preventDefault();
+      this.nextForYou();
+      return;
+    }
     if (!peek || !target || !inPreviewDialog(target)) return;
     const open = this.dialog.openDialogs.length;
     const across = (key: string) =>

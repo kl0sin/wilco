@@ -101,6 +101,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'new-idea',
   'plan-sprint',
   'end-sprint',
+  'next-for-you',
 ];
 const SUBJECT_VERBS: readonly VerbId[] = [
   'move',
@@ -356,12 +357,16 @@ export function rootRows(sources: RootSources): RootRow[] {
     key === null ? undefined : (sources.projects ?? []).find((project) => project.key === key);
   if (own) projectRow(own, true, true);
 
-  // The Ideas list has no project: its one verb, New idea (C), leads the workspace rows (ideas design, "Command menu").
-  const idea =
-    key === null ? sources.page?.verbs.find((verb) => verb.id === 'new-idea') : undefined;
-  if (idea)
+  // The Ideas list has no project: its verbs, New idea (C) and Next for you (N), lead the workspace rows (ideas design, "Command menu"; For you design, "N, Next for you").
+  const ideaVerbs =
+    key === null
+      ? (sources.page?.verbs ?? []).filter(
+          (verb) => verb.id === 'new-idea' || verb.id === 'next-for-you',
+        )
+      : [];
+  for (const idea of ideaVerbs)
     add(
-      'verb-new-idea',
+      `verb-${idea.id}`,
       'workspace',
       'action',
       {
@@ -709,7 +714,7 @@ function localList(words: string): string[] {
     .filter(Boolean);
 }
 
-function onThisPage(key: 'C' | 'E' | 'L' | 'F' | 'X'): string {
+function onThisPage(key: 'C' | 'E' | 'L' | 'F' | 'X' | 'N'): string {
   switch (key) {
     case 'C':
       return $localize`(C on this page)`;
@@ -721,6 +726,8 @@ function onThisPage(key: 'C' | 'E' | 'L' | 'F' | 'X'): string {
       return $localize`(F on this page)`;
     case 'X':
       return $localize`(X on this page)`;
+    case 'N':
+      return $localize`(N on this page)`;
   }
 }
 

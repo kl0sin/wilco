@@ -346,16 +346,17 @@ function forYouPhrase(act: ForYouAct): string | null {
   }
 }
 
-// A person's phrases joined as the row joins them: "a and b", "a, b and c", "…and made other changes".
+// A person's phrases joined as the row joins them: "a and b", "a, b and c", "…and made other changes"; a phrase that ends in a clause of its own ("closed DSP-2, which delivers this idea") takes a comma before the "and" after it.
 function forYouJoined(phrases: readonly string[], other: boolean): string {
   const [a = '', b = '', c = ''] = phrases;
+  const and = (before: string) => (/, which /.test(before) ? ', and ' : ' and ');
   if (other || phrases.length > 3)
     return phrases.length === 1
-      ? `${a} and made other changes`
-      : `${a}, ${b} and made other changes`;
+      ? `${a}${and(a)}made other changes`
+      : `${a}, ${b}${and(b)}made other changes`;
   if (phrases.length === 1) return a;
-  if (phrases.length === 2) return `${a} and ${b}`;
-  return `${a}, ${b} and ${c}`;
+  if (phrases.length === 2) return `${a}${and(a)}${b}`;
+  return `${a}, ${b}${and(b)}${c}`;
 }
 
 const QUOTED_KINDS: readonly ForYouAct['kind'][] = [

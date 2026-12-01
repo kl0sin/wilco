@@ -3,6 +3,7 @@ import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/test
 import { provideRouter, Router } from '@angular/router';
 import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -2541,6 +2542,50 @@ describe('BoardPage, the issue preview’s modal', () => {
       false,
       '/issues/FLT-501',
     ]);
+  });
+
+  // For you plan, tasks 5.2 and 5.3: the foot line on the cards, N and Next for you.
+  const needs = (...keys: string[]): Record<string, Reply> => ({
+    'GET /me/for-you?project=FLT': {
+      status: 200,
+      body: {
+        readAt: '2026-11-23T09:00:00.000Z',
+        look: null,
+        needs: keys.map((key) =>
+          fyItem(key, key, [fyAct('mentioned', FY_PIOTR, '2026-11-23T07:52:00.000Z')]),
+        ),
+        follow: [],
+        older: { needs: false, follow: false },
+      },
+    },
+  });
+  const focused = () => document.activeElement?.closest('li[data-key]')?.getAttribute('data-key');
+
+  it('says what needs the person at a card’s foot, and goes there with N in the board’s order, then says nothing else does', async () => {
+    const [a, b] = [lanes[0]!.keys[0]!, lanes[1]!.keys[0]!];
+    const { el, fixture } = await render(needs(b, a));
+    const foot = (key: string) => el.querySelector(`li[data-key="${key}"] .last`);
+    expect(foot(a)?.tagName.toLowerCase()).toBe('app-foot-line');
+    expect(foot(a)?.textContent).toContain('Mentioned you');
+    press(document.body, 'n');
+    await vi.waitFor(() => expect(focused()).toBe(a));
+    press(document.activeElement!, 'n');
+    await vi.waitFor(() => expect(focused()).toBe(b));
+    press(document.activeElement!, 'n');
+    await fixture.whenStable();
+    expect(TestBed.inject(ToastService).current()).toEqual(
+      expect.objectContaining({ text: 'Nothing else needs you here.', link: ['/for-you'] }),
+    );
+    expect(focused()).toBe(b);
+  });
+
+  it('opens the next card that needs the person in the modal with N, focus inside it', async () => {
+    const [a, b] = [lanes[0]!.keys[0]!, lanes[1]!.keys[0]!];
+    const { router, fixture } = await render(needs(a, b), { url: `/?peek=${a}` });
+    const { box } = modal();
+    press(box, 'n');
+    await fixture.whenStable();
+    expect(peekOf(router)).toBe(b);
   });
 
   it('walks the card’s lane with J and K and crosses the lanes with → and ←, with focus inside the modal', async () => {

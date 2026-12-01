@@ -424,6 +424,34 @@ describe('rootRows', () => {
     expect(rank('new idea', rows)[0]?.rows[0]?.row.id).toBe('verb-new-idea');
   });
 
+  it('offers a view’s “Next for you” with its N cap: among the project’s rows on a board, among the workspace rows on the organisation’s Ideas (For you plan, task 5.3)', () => {
+    const verb = {
+      id: 'next-for-you' as const,
+      label: 'Next for you',
+      synonyms: [],
+      icon: 'for-you',
+      keys: 'N' as const,
+      open: () => undefined,
+    };
+    const onBoard = rootRows(
+      sources('/projects/DSP/board', {
+        projects: [DISPATCH, BOARD, DEPOT],
+        page: { verbs: [verb] },
+      }),
+    );
+    const onIdeas = rootRows(
+      sources('/ideas', { projects: [DISPATCH, BOARD, DEPOT], page: { verbs: [verb] } }),
+    );
+    const said = (rows: ReturnType<typeof rootRows>) => {
+      const row = find(rows, 'Next for you');
+      return [row?.id, row?.group, row?.view.keyCap, row?.view.hidden, row?.run];
+    };
+    expect([said(onBoard), said(onIdeas)]).toEqual([
+      ['verb-next-for-you', 'project', 'N', '(N on this page)', { kind: 'verb', verb }],
+      ['verb-next-for-you', 'workspace', 'N', '(N on this page)', { kind: 'verb', verb }],
+    ]);
+  });
+
   it('offers other projects’ pages by typing, named with their project', () => {
     const rows = rootRows(sources('/projects/DSP/board'));
     const board = rows.find((row) => row.text === 'Board in Depot floor');

@@ -51,9 +51,15 @@ import { ListRow } from '../ui/molecules/list-row';
       [details]="ids().all"
       >{{ issue.title }}</a
     >
-    <time class="when" [id]="ids().when" [attr.datetime]="item().at">{{
-      item().at | relativeTime
-    }}</time>
+    <!-- An idea's place stands with the row's own facts, before the time, never inside the reason (Ideas per project design, "For you"). -->
+    <span class="when">
+      @if (place(); as place) {
+        <span class="place" [id]="ids().place">{{ place }}</span>&ngsp;·&ngsp;
+      }
+      <time [id]="ids().when" [attr.datetime]="item().at">{{
+        item().at | relativeTime
+      }}</time></span
+    >
     <p class="why" [id]="ids().why">
       <!-- Once the person acted, the reason keeps its room unseen and the act's line stands over it, so the row keeps its height and nothing under it moves. -->
       <span class="said" [class.gone]="line()" [attr.aria-hidden]="line() ? 'true' : null">
@@ -71,8 +77,8 @@ import { ListRow } from '../ui/molecules/list-row';
             }
           </span>
           @if (asking()) {
-            <!-- Rule (c): the quiet release, text and not a pill, above the row's link. -->
-            <button
+            <!-- Rule (c): the quiet release, text and not a pill, above the row's link; a space before it, so wrapped to a line of its own it starts on the text's column. -->
+            &ngsp;<button
               type="button"
               appLink
               class="release"
@@ -82,9 +88,6 @@ import { ListRow } from '../ui/molecules/list-row';
             >
               {{ nothing }}
             </button>
-          }
-          @if (place(); as place) {
-            {{ place }}
           }
         </span>
       </span>
@@ -131,6 +134,10 @@ import { ListRow } from '../ui/molecules/list-row';
       color: var(--text3);
       white-space: nowrap;
     }
+    .place {
+      font-family: var(--font-sans);
+      font-size: var(--fs-small);
+    }
     .why {
       grid-column: 3 / -1;
       display: grid;
@@ -163,7 +170,6 @@ import { ListRow } from '../ui/molecules/list-row';
       position: relative;
       z-index: var(--z-content);
       margin-block: calc((var(--lh-small) - var(--space-24)) / 2);
-      margin-inline-start: var(--space-6);
       color: var(--text2);
     }
     .why b {
@@ -205,7 +211,7 @@ export class ForYouRow {
   readonly open = input(false);
   /** Opened during the visit (the pane, a walk): quiet in place, whatever the read said. */
   readonly opened = input(false);
-  /** An idea's place, when the person reads more than one Ideas: "in Dispatch's ideas" after the reason. */
+  /** An idea's place, when the person reads more than one Ideas: "in Dispatch's ideas" before the time, on the row's first line. */
   readonly place = input<string | null>(null);
   /** What the person did on it during the visit ("You commented at 09:41"), in place of the reason. */
   readonly acted = input<string | null>(null);
@@ -247,7 +253,13 @@ export class ForYouRow {
   protected readonly face = computed(() => faceOf(this.item()));
   protected readonly ids = computed(() => {
     const base = `wl-fy-${this.item().issue.key}`;
-    const ids = { key: `${base}-key`, when: `${base}-when`, why: `${base}-why` };
-    return { ...ids, all: `${ids.key} ${ids.when} ${ids.why}` };
+    const ids = {
+      key: `${base}-key`,
+      place: `${base}-place`,
+      when: `${base}-when`,
+      why: `${base}-why`,
+    };
+    const place = this.place() ? ` ${ids.place}` : '';
+    return { ...ids, all: `${ids.key}${place} ${ids.when} ${ids.why}` };
   });
 }

@@ -6,6 +6,7 @@ import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { NO_FILTERS, type Filters } from './filters';
 import { IssueListStore } from './issue-list.store';
+import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { FLEET, fleetIssue, listItem, status, type } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -61,6 +62,53 @@ async function setup(
   const keys = () => store.items().map((item) => item.key);
   return { store, server, gets, keys };
 }
+
+/** What needs the person on the list: FLT-449, assigned to them. */
+const NEEDS = ok({
+  readAt: '2026-11-30T09:00:00.000Z',
+  look: null,
+  needs: [fyItem('FLT-449', 'Sign-in loop', [fyAct('assigned_you', FY_PIOTR, fyAt(30, 8, 52))])],
+  follow: [],
+  older: { needs: false, follow: false },
+});
+const NONE = ok({
+  readAt: '2026-11-30T09:00:00.000Z',
+  look: null,
+  needs: [],
+  follow: [],
+  older: { needs: false, follow: false },
+});
+
+describe('IssueListStore and the foot lines (For you plan, task 5.1)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads what needs the person with the rows, keyed by issue, and again with each new read of the rows', async () => {
+    const { store, gets } = await setup({
+      'GET /projects/FLT/issues': page([bug, task]),
+      [`GET /projects/FLT/issues?${BUGS_QUERY}`]: page([bug]),
+      'GET /me/for-you?project=FLT': [NEEDS, NONE],
+    });
+    await store.load('FLT');
+    expect([...store.lines().keys()]).toEqual(['FLT-449']);
+    await store.refresh(BUGS);
+    expect(gets().filter((path) => path.startsWith('/me/for-you'))).toEqual([
+      '/me/for-you?project=FLT',
+      '/me/for-you?project=FLT',
+    ]);
+    expect(store.lines().size).toBe(0);
+  });
+
+  it('draws no foot line and still shows the rows when that read fails', async () => {
+    const { store, keys } = await setup({
+      'GET /projects/FLT/issues': page([bug, task]),
+      'GET /me/for-you?project=FLT': 'offline',
+    });
+    await store.load('FLT');
+    expect(store.state()).toBe('ready');
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    expect(store.lines().size).toBe(0);
+  });
+});
 
 describe('IssueListStore with filters', () => {
   afterEach(() => vi.restoreAllMocks());

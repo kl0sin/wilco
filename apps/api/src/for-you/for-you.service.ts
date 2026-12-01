@@ -1,15 +1,27 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type { ForYou, ForYouLook, ForYouQuery, Visibility } from '@wilco/contracts';
+import {
+  type ForYou,
+  type ForYouLook,
+  type ForYouQuery,
+  mentionsIn,
+  type Visibility,
+} from '@wilco/contracts';
 import { type Kysely, type RawBuilder, sql } from 'kysely';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { drifted, readableProject, visibleProjectIds } from '../access/visible-projects.js';
+import {
+  drifted,
+  projectIdIs,
+  readableProject,
+  readersOf,
+  visibleProjectIds,
+} from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
-import { type ActRow, FOR_YOU_CAP, fold } from './for-you-rows.js';
+import { type ActRow, FOR_YOU_CAP, fold, type MentionNames } from './for-you-rows.js';
 import { WAITING_SOURCES } from './waits.js';
 
 /** The six weeks nothing older than reaches a person (design call 2), in seconds; one provider, so the end-to-end specs set it in seconds. 4a adds COMES_WITH beside it. */
@@ -104,9 +116,29 @@ export class ForYouService {
         return {
           readAt: now.toISOString(),
           look: look?.toISOString() ?? null,
-          ...fold(rows, cap, access.caller.userId),
+          ...fold(rows, cap, access.caller.userId, await this.mentionNames(trx, rows)),
         };
       });
+  }
+
+  /** The current names of the people the quoted comments mention, per row project: only that project's readers now (as the issue draws a mention), so anyone else keeps the stored words. One read per project whose comments mention someone, in the read's own snapshot. */
+  private async mentionNames(trx: Kysely<DB>, rows: readonly ActRow[]): Promise<MentionNames> {
+    const asked = new Map<string, Set<string>>();
+    for (const row of rows) {
+      const ids = row.body ? mentionsIn(row.body) : [];
+      if (ids.length === 0) continue;
+      const set = asked.get(row.project_id) ?? new Set<string>();
+      for (const id of ids) set.add(id);
+      asked.set(row.project_id, set);
+    }
+    const names = new Map<string, Map<string, string>>();
+    for (const [project, ids] of asked) {
+      const readers = await readersOf(trx, projectIdIs(trx, project))
+        .where('user.id', 'in', [...ids])
+        .execute();
+      names.set(project, new Map(readers.map((reader) => [reader.id, reader.name])));
+    }
+    return names;
   }
 
   /** The sidebar's probe (design "The probe"): does a part hold a row new since the last look and not opened (call 38)? The read's own acts, drives, classification and filters, as one `exists` over the acts the read would tell: a row's newest told act is after the look and not opened exactly when some told act is. Of the person's own issues, only those with an event after the look are read, each over its whole horizon, so its part is decided as the read decides it; no quotes, no names. It does not stop at its first row: the sets it reads are hashed whole first, so a yes costs what a no does. */

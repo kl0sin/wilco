@@ -9,6 +9,7 @@ import { ANNA, PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { BoardStore, type BoardLoad } from './board.store';
 import { NO_FILTERS, type Filters } from './filters';
+import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { BOARD, boardCard, FLEET, fleetIssue, PEOPLE, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -21,8 +22,18 @@ const VISIT = 'POST /projects/FLT/board/visit';
 const MOVE = 'POST /projects/FLT/board/move';
 const SINCE = `?since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
 const LOAD: BoardLoad = { scope: null, filters: NO_FILTERS };
+const LINES = 'GET /me/for-you?project=FLT';
+/** What needs the person on the board: FLT-449, assigned to them. */
+const NEEDS = {
+  readAt: '2026-11-30T09:00:00.000Z',
+  look: null,
+  needs: [fyItem('FLT-449', 'Sign-in loop', [fyAct('assigned_you', FY_PIOTR, fyAt(30, 8, 52))])],
+  follow: [],
+  older: { needs: false, follow: false },
+};
 const READY: Record<string, Reply | readonly Reply[]> = {
   'GET /projects/FLT': ok(FLEET),
+  [LINES]: ok(NEEDS),
   [BOARD_PATH]: ok(BOARD),
   [`${BOARD_PATH}${SINCE}`]: ok(BOARD),
   [VISIT]: { status: 204 },
@@ -102,6 +113,7 @@ describe('BoardStore', () => {
     expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       'GET /projects/FLT',
       BOARD_PATH,
+      LINES,
       VISIT,
     ]);
     expect(store.state()).toBe('ready');
@@ -279,6 +291,24 @@ describe('BoardStore', () => {
     await store.reload({ scope: null, filters: NO_FILTERS });
     expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
     expect(store.board()?.scope).toBe('sprint');
+  });
+
+  it('reads what needs the person on the board with it, keyed by issue, and again on a reload (For you plan, task 5.1)', async () => {
+    const { store, sent } = await setup({
+      [LINES]: [ok(NEEDS), ok({ ...NEEDS, needs: [] })],
+    });
+    await store.load('FLT', LOAD);
+    expect([...store.lines().keys()]).toEqual(['FLT-449']);
+    await store.reload();
+    expect(sent('GET', '/me/for-you?project=FLT')).toHaveLength(2);
+    expect(store.lines().size).toBe(0);
+  });
+
+  it('draws no foot line and still shows the board when that read fails', async () => {
+    const { store } = await setup({ [LINES]: 'offline' });
+    await store.load('FLT', LOAD);
+    expect(store.state()).toBe('ready');
+    expect(store.lines().size).toBe(0);
   });
 
   it('says missing for a project it cannot see and failed for anything else', async () => {

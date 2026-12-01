@@ -2,6 +2,12 @@ import type { ForYouAct, ForYouItem, PersonRef } from '@wilco/contracts';
 import {
   actedLine,
   faceOf,
+  footFaceOf,
+  footOf,
+  footsIt,
+  nextFor,
+  nextForYouVerb,
+  nothingElse,
   forYouWords,
   reasonOf,
   releaseWords,
@@ -215,6 +221,32 @@ describe('For you words: the joiners', () => {
     );
   });
 
+  it('puts a comma before the "and" that follows a phrase with a clause of its own', () => {
+    expect(
+      say([
+        act('delivered', PIOTR, { delivery: { key: 'DSP-2' } }),
+        act('health', PIOTR, { health: 'at_risk' }),
+      ]),
+    ).toBe('**Piotr** closed DSP-2, which delivers this idea, and set it to At risk');
+    expect(
+      say([
+        act('moved', JAN, { status: 'Review' }),
+        act('blocker_closed', JAN, { blocker: { key: 'DSP-219' } }),
+        act('commented', JAN),
+      ]),
+    ).toBe('**Jan S.** moved it to Review, closed DSP-219, which blocked it, and commented');
+    expect(say([act('blocker_closed', JAN, { blocker: { key: 'DSP-219' } })], null, true)).toBe(
+      '**Jan S.** closed DSP-219, which blocked it, and made other changes',
+    );
+    expect(
+      say([
+        act('blocker_closed', JAN, { blocker: { key: 'DSP-219' } }),
+        act('moved', JAN, { status: 'Review' }),
+        act('commented', JAN),
+      ]),
+    ).toBe('**Jan S.** closed DSP-219, which blocked it, moved it to Review and commented');
+  });
+
   it('says other changes when the read had more acts than it sent', () => {
     expect(say([act('moved', PIOTR, { status: 'Review' })], null, true)).toBe(
       '**Piotr** moved it to Review and made other changes',
@@ -329,5 +361,112 @@ describe('For you words: mentions (plan task 4c.3)', () => {
       'Nothing to answer on DSP-221',
       'You said there was nothing to answer at 09:43',
     ]);
+  });
+});
+
+describe('For you words: the foot line on the work (plan task 5.2)', () => {
+  // Monday 30 November 2026, 09:40 in the browser's zone; the acts' times in it too.
+  const NOW = new Date(2026, 10, 30, 9, 40);
+  const at = (day: number, hour: number, minute: number) =>
+    new Date(2026, 10, day, hour, minute).toISOString();
+  const relative = (when: Date) => (when.getDate() === 27 ? 'Fri 27 Nov' : 'yesterday');
+  const foot = (given: ForYouItem) => read(footOf(given, ME, NOW, relative));
+  const on = (acts: ForYouAct[], more: Partial<ForYouItem> = {}): ForYouItem => ({
+    ...item(acts, 'can you check?'),
+    at: acts.at(-1)?.at ?? AT,
+    ...more,
+  });
+
+  it('says the newest run’s verb phrase capitalised, then who and when, with no quote', () => {
+    expect(foot(on([act('mentioned', PIOTR, { at: at(30, 8, 52) })]))).toBe(
+      '**Mentioned you** · Piotr · 08:52',
+    );
+    expect(foot(on([act('mentioned', JAN, { at: at(27, 11, 30), status: 'Review' })]))).toBe(
+      '**Moved it to Review and mentioned you** · Jan S. · Fri 27 Nov',
+    );
+    expect(
+      foot(
+        on([
+          act('assigned_you', MAJA, { at: at(27, 16, 10) }),
+          act('mentioned', MAJA, { at: at(27, 16, 10) }),
+        ]),
+      ),
+    ).toBe('**Assigned it to you and mentioned you** · Maja W. · Fri 27 Nov');
+    expect(
+      foot(on([act('blocker_closed', JAN, { at: at(27, 15, 45), blocker: { key: 'DSP-219' } })])),
+    ).toBe('**Closed DSP-219, which blocked it** · Jan S. · Fri 27 Nov');
+    expect(
+      foot(on([act('delivered', JAN, { at: at(27, 8, 15), delivery: { key: 'DPF-140' } })])),
+    ).toBe('**Closed DPF-140, which delivers this idea** · Jan S. · Fri 27 Nov');
+    expect(foot(on([act('health', PIOTR, { at: at(27, 17, 5), health: 'at_risk' })]))).toBe(
+      '**Set it to At risk** · Piotr · Fri 27 Nov',
+    );
+  });
+
+  it('tells only the newest person’s acts, as one phrase', () => {
+    expect(
+      foot(
+        on([
+          act('commented', TOM, { at: at(29, 9, 0) }),
+          act('assigned_you', PIOTR, { at: at(30, 8, 0) }),
+        ]),
+      ),
+    ).toBe('**Assigned it to you** · Piotr · 08:00');
+  });
+
+  it('says the person’s own token as You … over MCP, with no name', () => {
+    expect(
+      foot(
+        on([
+          act('moved', ANNA, { at: at(30, 7, 30), viaMcp: true, status: 'Review' }),
+          act('commented', ANNA, { at: at(30, 7, 30), viaMcp: true }),
+        ]),
+      ),
+    ).toBe('**You moved it to Review and commented, over MCP** · 07:30');
+  });
+
+  it('says an opened mention still waiting as waiting since its time, by its author', () => {
+    const waiting = on([act('mentioned', PIOTR, { at: at(27, 8, 52) })], {
+      opened: true,
+      waits: { since: at(27, 8, 52), by: PIOTR, commentId: '019aa0c0-0000-7000-8000-0000000000c1' },
+    });
+    expect(foot(waiting)).toBe('**Waiting on your answer since Fri 27 Nov** · Piotr');
+    expect(footFaceOf(waiting)).toEqual(PIOTR);
+  });
+
+  it('draws a line only while not opened, or while a mention waits', () => {
+    const fresh = on([act('assigned_you', PIOTR)]);
+    expect(footsIt(fresh)).toBe(true);
+    expect(footsIt({ ...fresh, opened: true })).toBe(false);
+    expect(
+      footsIt({
+        ...fresh,
+        opened: true,
+        waits: { since: AT, by: PIOTR, commentId: '019aa0c0-0000-7000-8000-0000000000c1' },
+      }),
+    ).toBe(true);
+  });
+
+  it('finds the next key with a line in the view’s order, and none past the last', () => {
+    const lines = new Map([
+      ['DSP-2', on([act('assigned_you', PIOTR)])],
+      ['DSP-4', on([act('assigned_you', PIOTR)], { opened: true })],
+      ['DSP-5', on([act('mentioned', PIOTR)])],
+    ]);
+    const order = ['DSP-1', 'DSP-2', 'DSP-3', 'DSP-4', 'DSP-5', 'DSP-6'];
+    expect(nextFor(order, lines, null)).toBe('DSP-2');
+    expect(nextFor(order, lines, 'DSP-2')).toBe('DSP-5');
+    expect(nextFor(order, lines, 'DSP-3')).toBe('DSP-5');
+    expect(nextFor(order, lines, 'DSP-5')).toBeNull();
+    expect(nextFor(order, new Map(), null)).toBeNull();
+  });
+
+  it('says the toast and the command row', () => {
+    expect(nothingElse).toBe('Nothing else needs you here.');
+    const run = vi.fn();
+    const verb = nextForYouVerb(run);
+    expect([verb.id, verb.label, verb.keys]).toEqual(['next-for-you', 'Next for you', 'N']);
+    verb.open?.({ title: null, returnTo: null });
+    expect(run).toHaveBeenCalledWith(null);
   });
 });
