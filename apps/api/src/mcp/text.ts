@@ -1,4 +1,5 @@
 import {
+  type CodeIssue,
   type Board,
   type BoardCard,
   type Comment,
@@ -245,13 +246,41 @@ export function issueText(
   links?: readonly IssueLink[],
   idea: IdeaState | null = null,
   follow: Follow | null = null,
+  code: CodeIssue | null = null,
 ): string {
   return issueBlock(issue, description, custom, [
     ...(idea === null ? [] : ideaStateLines(idea)),
     ...deliversLines(issue),
     ...(links === undefined ? [] : linkLines(links)),
+    ...(code === null ? [] : codeLines(code)),
     ...(follow === null ? [] : [followLine(follow)]),
   ]);
+}
+
+/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none, direct commits by where they were pushed, then the branch name "Copy branch name" gives; nothing while the project uses no repository. No count: the Code section's head is the only place one shows. */
+export function codeLines(code: CodeIssue): string[] {
+  // A project that uses no repository has no Code section on the page, and no code lines here.
+  if (!code.connected) return [];
+  const branchLine = `Branch name: ${oneLine(code.branchName)}`;
+  const parts = [
+    ...code.pullRequests.map((pr) => {
+      const head = `#${pr.number}`;
+      if (pr.state === 'merged') return `${head} merged ${pr.mergedAt?.slice(0, 10) ?? ''}`.trim();
+      if (pr.state === 'closed') return `${head} closed, not merged`;
+      const waiting =
+        pr.waitingFor.length === 0
+          ? ''
+          : `, waiting for ${pr.waitingFor.map((who) => oneLine(who.name)).join(' and ')}`;
+      return `${head} ${pr.state} ${oneLine(pr.headBranch)} → ${oneLine(pr.baseBranch)}${waiting}`;
+    }),
+    ...code.branches
+      .filter((branch) => branch.pullRequest === null)
+      .map((branch) => `branch ${oneLine(branch.name)}, no pull request`),
+    ...code.direct.map(
+      (group) => `commits pushed to ${oneLine(group.branch)} in ${oneLine(group.repository)}`,
+    ),
+  ];
+  return [parts.length === 0 ? 'Code: none yet.' : `Code: ${parts.join('; ')}`, branchLine];
 }
 
 // The issue's follow line in the app's words (For you design, "The issue's follow line").

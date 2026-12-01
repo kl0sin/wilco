@@ -1,0 +1,767 @@
+import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { codeIssueSchema, codeProjectSchema, type CodeIssue } from '@wilco/contracts';
+import { sql } from 'kysely';
+import request from 'supertest';
+import { issuesNamed } from '../src/code/link-keys.js';
+import type { DB } from '../src/db/db.types.js';
+import { createDb } from '../src/db/create-db.js';
+import { TEST_APP_URL, auditRows, one, rows } from './support/db.js';
+import { startApp } from './support/env.js';
+import { type Fleet, startFleet } from './support/fleet.js';
+import {
+  ACCOUNT,
+  DISPATCH_API,
+  DISPATCH_WEB,
+  installationEvent,
+  installationRepositoriesEvent,
+  pullRequestEvent,
+  pushEvent,
+  type Repo,
+  seedConnection,
+  sendWebhook,
+  sha,
+} from './support/github.js';
+import { signInAs } from './support/auth.js';
+import { client, type Person } from './support/http.js';
+import { seedIssue, setDeleted } from './support/links.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
+
+// Code linked to issues, delivery 1 (code and releases plan): the webhook's order and refusals, keys matched by the issue's key anywhere, the issue's code read with its counts equal to its rows, the project's code settings, the connect flow against a stub of GitHub, and get_issue's code lines. Dispatch (DSP) uses dispatch-web and dispatch-api; Depot floor (DPF) uses neither.
+
+// GitHub's three calls, stubbed on the loopback address: the manifest conversion, the installation token (its JWT checked against the App's public key) and the installation's repositories.
+const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const PEM = keys.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
+const STUB_APP = 990001;
+const stubCalls: string[] = [];
+const stub: Server = createServer((req, res) => {
+  stubCalls.push(`${req.method} ${req.url}`);
+  const json = (status: number, body: object) => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(body));
+  };
+  if (req.method === 'POST' && req.url === '/api/app-manifests/good-code/conversions')
+    return json(201, {
+      id: STUB_APP,
+      slug: 'wilco-dispatch',
+      client_id: 'Iv1.stub',
+      client_secret: 'client-secret-from-github',
+      webhook_secret: 'webhook-secret-from-github',
+      pem: PEM,
+      owner: { login: ACCOUNT },
+    });
+  if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`) {
+    const [head, body, signature] = (req.headers.authorization ?? '')
+      .replace('Bearer ', '')
+      .split('.');
+    const valid =
+      head !== undefined &&
+      body !== undefined &&
+      signature !== undefined &&
+      createVerify('RSA-SHA256')
+        .update(`${head}.${body}`)
+        .verify(keys.publicKey, signature, 'base64url') &&
+      JSON.parse(Buffer.from(body, 'base64url').toString()).iss === String(STUB_APP);
+    return valid ? json(201, { token: 'ghs_stub' }) : json(401, { message: 'Bad credentials' });
+  }
+  if (req.method === 'GET' && req.url?.startsWith('/api/installation/repositories'))
+    return req.headers.authorization === 'Bearer ghs_stub'
+      ? json(200, {
+          total_count: 1,
+          repositories: [
+            {
+              id: 5500201,
+              full_name: 'dispatch-team/dispatch-ops',
+              default_branch: 'main',
+              owner: { login: ACCOUNT },
+            },
+          ],
+        })
+      : json(401, { message: 'Bad credentials' });
+  json(404, { message: 'Not Found' });
+});
+
+describe('code linked to issues', () => {
+  let f: Fleet;
+  let ids: Map<number, string>;
+  let tom: Person;
+  let dsp: { id: string; key: string };
+  let stubUrl: string;
+  const as = (who: Person) => client(f.app, who);
+  const code = async (key: string, who: Person = f.anna): Promise<CodeIssue> =>
+    codeIssueSchema.parse((await as(who).get(`/issues/${key}/code`).expect(200)).body);
+  const project = async (key = 'DSP', who: Person = f.anna) =>
+    codeProjectSchema.parse((await as(who).get(`/projects/${key}/code`).expect(200)).body);
+  const issue = (title: string, projectKey = 'DSP') => seedIssue(projectKey, title, f.anna.userId);
+  const send = (
+    event: string,
+    payload: object | string,
+    more?: Parameters<typeof sendWebhook>[3],
+  ) => sendWebhook(f.app, event, payload, more);
+  const deliveries = async () =>
+    (await one(sql<{ n: number }>`select count(*)::int as n from code_delivery`)).n;
+  const tick = async (repos: readonly Repo[], key = 'DSP') => {
+    const { version } = await project(key);
+    await as(f.anna)
+      .put(`/projects/${key}/code/repositories`, {
+        version,
+        repositoryIds: repos.map((r) => ids.get(r.id)),
+      })
+      .expect(200);
+  };
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', resolve));
+    stubUrl = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+    f = await startFleet({ GITHUB_URL: stubUrl, GITHUB_API_URL: `${stubUrl}/api` });
+    tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    for (const [key, name] of [
+      ['DSP', 'Dispatch'],
+      ['DPF', 'Depot floor'],
+    ])
+      await as(f.anna)
+        .post('/projects', { key, name, template: 'software', visibility: 'organisation' })
+        .expect(201);
+    dsp = await one(
+      sql<{ id: string; key: string }>`select id, key from project where key = 'DSP'`,
+    );
+    ids = await seedConnection(f.app, f.anna);
+    await tick([DISPATCH_WEB, DISPATCH_API]);
+  });
+  afterAll(async () => {
+    await f?.app.close();
+    await new Promise((resolve) => stub.close(resolve));
+  });
+
+  describe('the webhook', () => {
+    it('answers one 401 to a missing or unknown App id and a missing or wrong signature, before anything is written', async () => {
+      const payload = pushEvent(DISPATCH_WEB, 'main', [{ message: 'Nothing here' }]);
+      const [before, audit] = [await deliveries(), (await auditRows()).length];
+      const answers = [
+        await send('push', payload, { appId: null }),
+        await send('push', payload, { appId: 31337 }),
+        await send('push', payload, { appId: 'x1' }),
+        await send('push', payload, { signature: null }),
+        await send('push', payload, { secret: 'another-secret-another-secret' }),
+        await send('push', payload, { signature: 'sha256=' }),
+        await send('push', '{not json', { signature: 'sha256=00' }),
+      ];
+      for (const answer of answers)
+        expect([answer.status, answer.body]).toEqual([
+          401,
+          { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' },
+        ]);
+      expect([await deliveries(), (await auditRows()).length]).toEqual([before, audit]);
+      const heard = await one(
+        sql<{ at: Date | null }>`select last_heard_at as at from code_connection`,
+      );
+      expect(heard.at).toBeNull();
+    });
+
+    it('answers only POST on its exact path, and drops an event it does not read', async () => {
+      await as(f.anna).get('/code/github/webhook').expect(404);
+      const ping = await send('ping', { zen: 'Keep it logically awesome.', hook_id: 1 });
+      expect(ping.status).toBe(200);
+      const heard = await one(
+        sql<{ at: Date | null }>`select last_heard_at as at from code_connection`,
+      );
+      expect(heard.at).not.toBeNull();
+    });
+
+    it('links a push and a pull request by key, anywhere and in any case, and reads them back with counts equal to the rows', async () => {
+      const pad = await issue('Signature pad draws off centre');
+      const other = await issue('Driver app forgets the route');
+      const branch = `feature/${pad.key.toLowerCase()}-pad-rotation`;
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch, [
+          { message: 'Centre the pad on rotation', at: '2026-12-01T09:00:00Z' },
+          {
+            message: `Keep the canvas square\n\nAlso touches ${other.key}.`,
+            at: '2026-12-01T09:30:00Z',
+            author: { name: 'Tom R.', username: 'tom-r' },
+          },
+        ]),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(DISPATCH_WEB, {
+          number: 133,
+          title: 'Keep the pad centred after rotation',
+          body: `Fixes ${pad.key.toLowerCase()}.`,
+          head: branch,
+          reviewers: ['tom-r'],
+          openedAt: '2026-12-01T10:00:00Z',
+        }),
+      ).expect(200);
+
+      const read = await code(pad.key);
+      expect(read).toMatchObject({
+        connected: true,
+        counts: { pullRequests: 1, commits: 2 },
+        direct: [],
+      });
+      expect(read.branchName).toBe(
+        `feature/${pad.key.toLowerCase()}-signature-pad-draws-off-centre`,
+      );
+      expect(read.pullRequests).toEqual([
+        {
+          repository: 'dispatch-team/dispatch-web',
+          number: 133,
+          title: 'Keep the pad centred after rotation',
+          state: 'open',
+          headBranch: branch,
+          baseBranch: 'main',
+          url: 'https://github.com/dispatch-team/dispatch-web/pull/133',
+          author: { login: 'jan-s', name: 'Jan S.' },
+          openedAt: '2026-12-01T10:00:00.000Z',
+          mergedAt: null,
+          mergedBy: null,
+          closedAt: null,
+          // A login-only reviewer is named by the newest commit author name with that login.
+          waitingFor: [{ login: 'tom-r', name: 'Tom R.' }],
+        },
+      ]);
+      expect(read.branches).toHaveLength(1);
+      expect(read.branches[0]).toMatchObject({
+        repository: 'dispatch-team/dispatch-web',
+        name: branch,
+        deleted: false,
+        pullRequest: { number: 133, state: 'open' },
+        lastCommitAt: '2026-12-01T09:30:00.000Z',
+      });
+      expect(read.branches[0]!.commits.map((c) => c.firstLine)).toEqual([
+        'Keep the canvas square',
+        'Centre the pad on rotation',
+      ]);
+      // The other issue is named in a commit message only: its commit is a direct commit on the pad's branch.
+      const second = await code(other.key);
+      expect(second.counts).toEqual({ pullRequests: 0, commits: 1 });
+      expect(second.direct).toEqual([
+        {
+          repository: 'dispatch-team/dispatch-web',
+          branch,
+          commits: [
+            expect.objectContaining({
+              firstLine: 'Keep the canvas square',
+              author: { login: 'tom-r', name: 'Tom R.' },
+            }),
+          ],
+        },
+      ]);
+    });
+
+    it('matches a key after any prefix, in any case, never after a letter or inside a longer number, and only for live issues of a project that uses the repository', async () => {
+      const live = await issue('Dock 4 door sensor');
+      const gone = await issue('Old dock alarm');
+      await setDeleted(gone.id, f.anna.userId);
+      const depot = await issue('Forklift charging bay', 'DPF');
+      const number = live.key.split('-')[1];
+      const db = createDb<DB>(TEST_APP_URL);
+      try {
+        const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+        const found = await issuesNamed(db, org, ids.get(DISPATCH_WEB.id)!, [
+          `hotfix/dsp-${number}-door`,
+          `UTF-8 and xdsp-${number} and DSP-${number}0 and ${gone.key}`,
+          `${depot.key} is Depot floor's`,
+        ]);
+        expect([...found]).toEqual([[live.key, live.id]]);
+      } finally {
+        await db.destroy();
+      }
+      // Through the webhook: a hotfix branch in capitals links; nothing else does.
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, `hotfix/TKT-1234-${live.key}`, [{ message: 'Fix the sensor' }]),
+      ).expect(200);
+      expect((await code(live.key)).branches.map((b) => b.name)).toEqual([
+        `hotfix/TKT-1234-${live.key}`,
+      ]);
+    });
+
+    it('ignores a redelivery, and works a delivery whose work failed when GitHub delivers it again', async () => {
+      const item = await issue('Route sheet prints twice');
+      const delivery = '11111111-2222-4333-8444-555555555555';
+      const first = pushEvent(DISPATCH_API, 'main', [{ message: `${item.key} print once` }]);
+      // The work fails: nothing of it stays, the delivery id included.
+      await rows(
+        sql`create function code_test_refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`,
+      );
+      await rows(
+        sql`create trigger code_test_refuse before insert on code_commit for each row execute function code_test_refuse()`,
+      );
+      try {
+        await send('push', first, { delivery }).expect(500);
+      } finally {
+        await rows(sql`drop trigger code_test_refuse on code_commit`);
+        await rows(sql`drop function code_test_refuse()`);
+      }
+      expect((await code(item.key)).counts.commits).toBe(0);
+      expect(await rows(sql`select 1 from code_delivery where id = ${delivery}`)).toEqual([]);
+      await send('push', first, { delivery }).expect(200);
+      expect((await code(item.key)).counts.commits).toBe(1);
+      // The same id again, whatever it carries now, is answered and not worked.
+      await send(
+        'push',
+        pushEvent(DISPATCH_API, 'main', [{ message: `${item.key} print once more` }]),
+        { delivery },
+      ).expect(200);
+      expect((await code(item.key)).counts.commits).toBe(1);
+    });
+
+    it('takes pushed_at as a Unix time or an ISO string, and marks a forced push without deleting a commit', async () => {
+      const item = await issue('Tachograph export');
+      const branch = `feature/${item.key}-export`;
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch, [{ message: 'Export the day' }], { pushedAt: 1764590000 }),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch, [{ message: 'Export the week' }], {
+          forced: true,
+          pushedAt: '2026-12-01T12:00:00Z',
+        }),
+      ).expect(200);
+      const marked = await one(
+        sql<{
+          forced: boolean;
+        }>`select forced_at is not null as forced from code_branch where name = ${branch}`,
+      );
+      expect(marked.forced).toBe(true);
+      expect((await code(item.key)).branches[0]!.commits.map((c) => c.firstLine).sort()).toEqual([
+        'Export the day',
+        'Export the week',
+      ]);
+      await send('push', pushEvent(DISPATCH_WEB, branch, [], { deleted: true })).expect(200);
+      expect((await code(item.key)).branches[0]).toMatchObject({ deleted: true });
+    });
+
+    it('adds no direct commit for a squash-merged or a rebase-merged pull request, so the commits stay as many', async () => {
+      const squash = await issue('Pad clears on resume');
+      const rebase = await issue('Pad keeps its ink colour');
+      const sBranch = `feature/${squash.key.toLowerCase()}-resume`;
+      const rBranch = `feature/${rebase.key.toLowerCase()}-ink`;
+      const author = { name: 'Maja W.', username: 'maja-w' };
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, sBranch, [
+          { message: 'Clear on resume', at: '2026-12-01T09:00:00Z', author },
+          { message: 'Test the resume', at: '2026-12-01T09:10:00Z', author },
+        ]),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, rBranch, [
+          { message: 'Keep the ink colour', at: '2026-12-01T09:20:00Z', author },
+        ]),
+      ).expect(200);
+      const before = [(await code(squash.key)).counts, (await code(rebase.key)).counts];
+      // The squash commit lands on main before GitHub says the pull request merged.
+      const squashSha = sha('squash-of-pad-resume');
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [
+          {
+            sha: squashSha,
+            message: `Clear the pad on resume (#140)\n\n${squash.key}`,
+            at: '2026-12-01T11:00:00Z',
+            author,
+          },
+          // A rebase merge copies the branch's commit: same author, first line and time, another SHA.
+          {
+            sha: sha('rebased-ink'),
+            message: `Keep the ink colour\n\n${rebase.key}`,
+            at: '2026-12-01T09:20:00Z',
+            author,
+          },
+        ]),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 140,
+            title: 'Clear the pad on resume',
+            head: sBranch,
+            merged: { at: '2026-12-01T11:00:00Z', by: 'maja-w', sha: squashSha },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      const after = [await code(squash.key), await code(rebase.key)];
+      // The merged pull request is linked by its head branch; the squash commit and the rebased copy are no direct commits.
+      expect(after.map((c) => c.counts)).toEqual([
+        { pullRequests: 1, commits: before[0]!.commits },
+        before[1],
+      ]);
+      expect(after.map((c) => c.direct)).toEqual([[], []]);
+      // The squash's pull request names no key: the branch's head branch links it.
+      expect(after[0]!.branches[0]!.pullRequest).toEqual({ number: 140, state: 'merged' });
+    });
+
+    it('names a login-only merger by a commit author name with that login', async () => {
+      const item = await issue('Night shift roster');
+      const branch = `feature/${item.key}-roster`;
+      await send(
+        'push',
+        pushEvent(DISPATCH_API, 'main', [
+          { message: 'Unrelated', author: { name: 'Olek B.', username: 'olek-b' } },
+        ]),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(DISPATCH_API, branch, [
+          { message: 'Roster', author: { name: 'Olek B.', username: 'olek-b' } },
+        ]),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_API,
+          {
+            number: 12,
+            title: `${item.key} Roster`,
+            head: branch,
+            merged: { at: '2026-12-01T15:00:00Z', by: 'olek-b', sha: sha('roster-merge') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      const read = await code(item.key);
+      expect(read.pullRequests[0]).toMatchObject({
+        state: 'merged',
+        mergedAt: '2026-12-01T15:00:00.000Z',
+        mergedBy: { login: 'olek-b', name: 'Olek B.' },
+        waitingFor: [],
+      });
+      // An older event arriving late never undoes the merge.
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_API,
+          {
+            number: 12,
+            title: `${item.key} Roster`,
+            head: branch,
+            updatedAt: '2026-12-01T14:00:00Z',
+          },
+          'synchronize',
+        ),
+      ).expect(200);
+      expect((await code(item.key)).pullRequests[0]!.state).toBe('merged');
+    });
+
+    it('records and removes an installation by its events, audited by the system, and drops a delivery for an installation it has not recorded', async () => {
+      const other = { id: 5500301, fullName: 'dispatch-team/dispatch-docs' };
+      const before = (await auditRows()).length;
+      await send('push', pushEvent(other, 'main', [], { installationId: 7700999 })).expect(202);
+      await send('installation', installationEvent('created', [other], 7700999)).expect(200);
+      await send(
+        'installation_repositories',
+        installationRepositoriesEvent(
+          [{ id: 5500302, fullName: 'dispatch-team/dispatch-maps' }],
+          [],
+          7700999,
+        ),
+      ).expect(200);
+      expect((await project()).repositories.map((r) => r.fullName)).toEqual([
+        'dispatch-team/dispatch-api',
+        'dispatch-team/dispatch-docs',
+        'dispatch-team/dispatch-maps',
+        'dispatch-team/dispatch-web',
+      ]);
+      await send('installation', installationEvent('deleted', [], 7700999)).expect(200);
+      expect((await project()).repositories.map((r) => r.fullName)).toEqual([
+        'dispatch-team/dispatch-api',
+        'dispatch-team/dispatch-web',
+      ]);
+      expect(
+        (await auditRows())
+          .slice(before)
+          .map((e) => [e.action, e.actor_kind, e.via, e.target_type, e.details]),
+      ).toEqual([
+        [
+          'code_installation_added',
+          'system',
+          'automation',
+          'organisation',
+          { installationId: '7700999' },
+        ],
+        [
+          'code_installation_removed',
+          'system',
+          'automation',
+          'organisation',
+          { installationId: '7700999' },
+        ],
+      ]);
+    });
+
+    it('works a push of 2048 commits within GitHub’s ten seconds', async () => {
+      const item = await issue('Bulk import of depots');
+      const commits = Array.from({ length: 2048 }, (_, at) => ({
+        message: `${item.key} step ${at}\n\n${'Long body. '.repeat(40)}`,
+        at: new Date(Date.UTC(2026, 10, 1) + at * 1000).toISOString(),
+      }));
+      const started = performance.now();
+      await send('push', pushEvent(DISPATCH_API, 'bulk', commits)).expect(200);
+      const took = performance.now() - started;
+      process.stderr.write(`A push of 2048 commits took ${Math.round(took)} ms.\n`);
+      expect(took).toBeLessThan(10_000);
+      expect((await code(item.key)).counts.commits).toBe(500);
+    });
+  });
+
+  describe('reads and settings', () => {
+    it('answers a project that uses no repository as not connected, with the branch name its prefix gives', async () => {
+      const depot = await issue('Pallet scanner pairing', 'DPF');
+      expect(await code(depot.key)).toEqual({
+        connected: false,
+        branchName: `feature/${depot.key.toLowerCase()}-pallet-scanner-pairing`,
+        counts: { pullRequests: 0, commits: 0 },
+        pullRequests: [],
+        branches: [],
+        direct: [],
+      });
+    });
+
+    it('shows an Admin every repository of the installation and others only the used ones, with the connection and no secret', async () => {
+      await tick([DISPATCH_WEB, DISPATCH_API], 'DPF');
+      await tick([DISPATCH_WEB], 'DPF');
+      const admin = await project('DPF');
+      expect(admin.connection).toMatchObject({
+        state: 'installed',
+        app: {
+          slug: `wilco-${ACCOUNT}`,
+          installUrl: 'http://localhost:3000/api/v1/code/github/install?project=DPF',
+        },
+        account: ACCOUNT,
+        manageUrl: `${stubUrl}/apps/wilco-${ACCOUNT}`,
+      });
+      expect(admin.repositories.map((r) => [r.fullName, r.used])).toEqual([
+        ['dispatch-team/dispatch-api', false],
+        ['dispatch-team/dispatch-web', true],
+      ]);
+      expect(admin.environments).toEqual([]);
+      expect((await project('DPF', tom)).repositories.map((r) => r.fullName)).toEqual([
+        'dispatch-team/dispatch-web',
+      ]);
+      await tick([], 'DPF');
+    });
+
+    it('changes the branch prefix for a project Admin only, versioned, audited, refusing a prefix git would not take', async () => {
+      const { version } = await project();
+      const before = (await auditRows()).length;
+      await as(tom).patch('/projects/DSP/code', { version, branchPrefix: 'team/' }).expect(403);
+      for (const branchPrefix of ['feature', 'a//', '../', 'x'.repeat(40) + '/'])
+        expect(
+          (await as(f.anna).patch('/projects/DSP/code', { version, branchPrefix }).expect(422)).body
+            .fields,
+          branchPrefix,
+        ).toHaveProperty('branchPrefix');
+      const changed = codeProjectSchema.parse(
+        (
+          await as(f.anna)
+            .patch('/projects/DSP/code', { version, branchPrefix: 'team/feature/' })
+            .expect(200)
+        ).body,
+      );
+      expect([changed.branchPrefix, changed.version]).toEqual(['team/feature/', version + 1]);
+      await as(f.anna).patch('/projects/DSP/code', { version, branchPrefix: '' }).expect(409);
+      const item = await issue('Keep the map tiles');
+      expect((await code(item.key)).branchName).toBe(
+        `team/feature/${item.key.toLowerCase()}-keep-the-map-tiles`,
+      );
+      expect(
+        (await auditRows()).slice(before).map((e) => [e.action, e.outcome, e.target_id, e.details]),
+      ).toEqual([
+        ['code_settings_changed', 'denied', dsp.id, {}],
+        ['code_settings_changed', 'success', dsp.id, { fields: ['branchPrefix'] }],
+      ]);
+      await as(f.anna)
+        .patch('/projects/DSP/code', { version: version + 1, branchPrefix: 'feature/' })
+        .expect(200);
+    });
+
+    it('ticks repositories as the whole set, audited by ids, an unknown id the same 404 as any id outside the installation', async () => {
+      const { version } = await project('DPF');
+      const unknown = await as(f.anna)
+        .put('/projects/DPF/code/repositories', {
+          version,
+          repositoryIds: ['019aa0c0-0000-7000-8000-00000000dead'],
+        })
+        .expect(404);
+      expect(unknown.body).toEqual({
+        statusCode: 404,
+        code: 'repository_not_found',
+        message: 'Repository not found',
+      });
+      const before = (await auditRows()).length;
+      await as(f.anna)
+        .put('/projects/DPF/code/repositories', {
+          version,
+          repositoryIds: [ids.get(DISPATCH_API.id)],
+        })
+        .expect(200);
+      expect((await auditRows()).slice(before).map((e) => [e.action, e.details])).toEqual([
+        ['code_repositories_changed', { added: [ids.get(DISPATCH_API.id)], removed: [] }],
+      ]);
+      await tick([], 'DPF');
+    });
+
+    it('answers an Ideas project as a missing one', async () => {
+      await as(f.anna).post('/projects/DPF/ideas').expect(201);
+      const missing = (await as(f.anna).get('/projects/NOPE/code').expect(404)).body;
+      expect((await as(f.anna).get('/projects/DPFI/code').expect(404)).body).toEqual(missing);
+      await as(f.anna).patch('/projects/DPFI/code', { version: 1, branchPrefix: 'x/' }).expect(404);
+      const idea = await issue('Charge forklifts overnight', 'DPFI');
+      const absent = (await as(f.anna).get('/issues/DPFI-999/code').expect(404)).body;
+      expect((await as(f.anna).get(`/issues/${idea.key}/code`).expect(404)).body).toEqual(absent);
+    });
+
+    it('answers get_issue with the code lines and the same code as the page', async () => {
+      const item = await issue('Signature pad on the tablet');
+      await send(
+        'pull_request',
+        pullRequestEvent(DISPATCH_WEB, {
+          number: 150,
+          title: `${item.key} Pad on the tablet`,
+          head: 'feature/tablet-pad',
+          reviewers: ['tom-r'],
+        }),
+      ).expect(200);
+      const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        const answer = await callTool(mcp, 'get_issue', { key: item.key });
+        expect(answer.text).toContain(
+          'Code: #150 open feature/tablet-pad → main, waiting for Tom R.',
+        );
+        expect(answer.text).toContain(
+          `Branch name: feature/${item.key.toLowerCase()}-signature-pad-on-the-tablet`,
+        );
+        expect(answer.structured?.code).toEqual(await code(item.key));
+      } finally {
+        await mcp.close();
+      }
+    });
+  });
+
+  describe('connecting GitHub', () => {
+    it('serves the manifest page with its own CSP to an organisation Owner or Admin only', async () => {
+      await as(tom).get('/code/github/connect?project=DSP').expect(403);
+      await as(f.anna).get('/code/github/connect?project=NOPE').expect(404);
+      const page = await as(f.anna)
+        .get('/code/github/connect?project=DSP&account=dispatch-team')
+        .expect(200);
+      expect(page.headers['content-security-policy']).toMatch(
+        new RegExp(
+          `^default-src 'none'; script-src 'nonce-[^']+'; style-src 'unsafe-inline'; form-action ${stubUrl}; `,
+        ),
+      );
+      const action = /action="([^"]+)"/.exec(page.text)?.[1]?.replaceAll('&#38;', '&') ?? '';
+      expect(action).toMatch(
+        new RegExp(
+          `^${stubUrl}/organizations/dispatch-team/settings/apps/new\\?state=[A-Za-z0-9_-]{32}$`,
+        ),
+      );
+      const manifest = JSON.parse(
+        (/name="manifest" value="([^"]+)"/.exec(page.text)?.[1] ?? '').replace(
+          /&#(\d+);/g,
+          (_, c: string) => String.fromCharCode(Number(c)),
+        ),
+      ) as Record<string, unknown>;
+      expect(manifest).toMatchObject({
+        hook_attributes: { url: 'http://localhost:3000/api/v1/code/github/webhook', active: true },
+        redirect_url: 'http://localhost:3000/api/v1/code/github/manifest-return',
+        setup_url: 'http://localhost:3000/api/v1/code/github/setup',
+        public: false,
+        default_events: ['push', 'pull_request'],
+      });
+      const own = await as(f.anna).get('/code/github/connect?project=DSP&account=').expect(200);
+      expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
+    });
+
+    it('takes the manifest return once, from the person who started it, and keeps the App sealed', async () => {
+      const page = await as(f.anna).get('/code/github/connect?project=DSP').expect(200);
+      const state = /state=([A-Za-z0-9_-]{32})/.exec(page.text)?.[1] ?? '';
+      // Only the person who started it takes it; Piotr's try leaves it to Anna.
+      await as(f.piotr)
+        .get(`/code/github/manifest-return?code=good-code&state=${state}`)
+        .expect(404);
+      const again = state;
+      const before = (await auditRows()).length;
+      const back = await as(f.anna)
+        .get(`/code/github/manifest-return?code=good-code&state=${again}`)
+        .expect(302);
+      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      await as(f.anna)
+        .get(`/code/github/manifest-return?code=good-code&state=${again}`)
+        .expect(404);
+      const stored = await one(
+        sql<{
+          text: string;
+          app_id: string;
+        }>`select app_id, concat(private_key::text, webhook_secret::text, client_secret::text, encode(private_key, 'escape'), encode(webhook_secret, 'escape'), encode(client_secret, 'escape')) as text from code_connection`,
+      );
+      expect(stored.app_id).toBe(String(STUB_APP));
+      for (const secret of [
+        'BEGIN RSA PRIVATE KEY',
+        'webhook-secret-from-github',
+        'client-secret-from-github',
+      ])
+        expect(stored.text).not.toContain(secret);
+      expect((await auditRows()).slice(before).map((e) => [e.action, e.details])).toEqual([
+        ['code_connected', { appId: String(STUB_APP) }],
+      ]);
+      const read = await project();
+      expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
+      expect(read.connection).toMatchObject({
+        state: 'installed',
+        app: { slug: 'wilco-dispatch' },
+      });
+    });
+
+    it('installs through a one-use state and records the installation GitHub lists', async () => {
+      const install = await as(f.anna).get('/code/github/install?project=DSP').expect(302);
+      const location = new URL(install.headers.location ?? '');
+      expect(`${location.origin}${location.pathname}`).toBe(
+        `${stubUrl}/apps/wilco-dispatch/installations/new`,
+      );
+      const state = location.searchParams.get('state') ?? '';
+      await as(f.anna)
+        .get('/code/github/setup?installation_id=8800101&setup_action=install')
+        .expect(404);
+      const before = (await auditRows()).length;
+      const back = await as(f.anna)
+        .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
+        .expect(302);
+      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      await as(f.anna)
+        .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
+        .expect(404);
+      expect((await project()).repositories.map((r) => r.fullName)).toContain(
+        'dispatch-team/dispatch-ops',
+      );
+      expect(
+        (await auditRows()).slice(before).map((e) => [e.action, e.actor_kind, e.details]),
+      ).toEqual([['code_installation_added', 'user', { installationId: '8800101' }]]);
+      expect(stubCalls).toContain('POST /api/app/installations/8800101/access_tokens');
+    });
+  });
+});
+
+describe('the development seed route', () => {
+  it('is not there without development sign-in', async () => {
+    const app = await startApp({ DEV_SIGN_IN: 'false' });
+    try {
+      await request(app.getHttpServer()).post('/api/v1/dev/code/connection').send({}).expect(404);
+    } finally {
+      await app.close();
+    }
+  });
+});

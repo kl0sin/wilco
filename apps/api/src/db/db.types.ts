@@ -91,6 +91,107 @@ export interface BoardVisit {
   user_id: string;
 }
 
+export interface CodeBranch {
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  forced_at: Timestamp | null;
+  head_sha: string | null;
+  id: Generated<string>;
+  name: string;
+  repository_id: string;
+}
+
+export interface CodeBranchCommit {
+  branch_id: string;
+  commit_id: string;
+  first_seen_at: Generated<Timestamp>;
+}
+
+export interface CodeCommit {
+  author_login: string | null;
+  author_name: string;
+  authored_at: Timestamp;
+  first_line: string;
+  id: Generated<string>;
+  repository_id: string;
+  sha: string;
+  url: string;
+}
+
+export interface CodeConnection {
+  account: string;
+  api_url: string;
+  app_id: Int8;
+  client_id: string;
+  client_secret: Buffer;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  github_url: string;
+  id: Generated<string>;
+  last_heard_at: Timestamp | null;
+  org_id: string;
+  private_key: Buffer;
+  slug: string;
+  webhook_secret: Buffer;
+}
+
+export interface CodeDelivery {
+  connection_id: string;
+  event: string;
+  id: string;
+  received_at: Generated<Timestamp>;
+}
+
+export interface CodeInstallation {
+  account: string;
+  connection_id: string;
+  created_at: Generated<Timestamp>;
+  github_id: Int8;
+  id: Generated<string>;
+  removed_at: Timestamp | null;
+  suspended_at: Timestamp | null;
+}
+
+export interface CodeIssueLink {
+  branch_id: string | null;
+  commit_id: string | null;
+  first_seen_at: Generated<Timestamp>;
+  id: Generated<string>;
+  issue_id: string;
+  pull_request_id: string | null;
+  source: string;
+}
+
+export interface CodePullRequest {
+  author_login: string;
+  base_branch: string;
+  closed_at: Timestamp | null;
+  draft: Generated<boolean>;
+  head_branch: string;
+  head_sha: string | null;
+  id: Generated<string>;
+  merge_commit_sha: string | null;
+  merged_at: Timestamp | null;
+  merged_by_login: string | null;
+  number: number;
+  opened_at: Timestamp;
+  repository_id: string;
+  requested_reviewers: Generated<Json>;
+  state: string;
+  title: string;
+  updated_at: Timestamp;
+  url: string;
+}
+
+export interface CodeRepository {
+  default_branch: string | null;
+  full_name: string;
+  github_id: Int8;
+  id: Generated<string>;
+  installation_id: string;
+  removed_at: Timestamp | null;
+}
+
 export interface CustomField {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -247,6 +348,7 @@ export interface Organisation {
 
 export interface Project {
   archived_at: Timestamp | null;
+  code_branch_prefix: Generated<string>;
   config_version: Generated<number>;
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -260,6 +362,12 @@ export interface Project {
   org_id: string;
   parent_id: string | null;
   visibility: Generated<string>;
+}
+
+export interface ProjectRepository {
+  created_at: Generated<Timestamp>;
+  project_id: string;
+  repository_id: string;
 }
 
 export interface ProjectView {
@@ -361,6 +469,15 @@ export interface DB {
   audit_log: AuditLog;
   board_view: BoardView;
   board_visit: BoardVisit;
+  code_branch: CodeBranch;
+  code_branch_commit: CodeBranchCommit;
+  code_commit: CodeCommit;
+  code_connection: CodeConnection;
+  code_delivery: CodeDelivery;
+  code_installation: CodeInstallation;
+  code_issue_link: CodeIssueLink;
+  code_pull_request: CodePullRequest;
+  code_repository: CodeRepository;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   for_you_look: ForYouLook;
@@ -374,6 +491,7 @@ export interface DB {
   issue_type: IssueType;
   organisation: Organisation;
   project: Project;
+  project_repository: ProjectRepository;
   project_view: ProjectView;
   role_binding: RoleBinding;
   session: Session;

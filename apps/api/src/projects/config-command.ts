@@ -81,13 +81,24 @@ export function configCommand(
   audit: AuditLogService,
   access: Access,
   key: string,
-  options: {
-    version: number;
-    refused: AuditChange;
-    archived?: 'refuse' | 'only';
-  },
+  options: ConfigOptions,
   work: ConfigWork,
 ): Promise<ProjectSettings> {
+  return configCommandAnswering(db, audit, access, key, options, work, settingsOf);
+}
+
+type ConfigOptions = { version: number; refused: AuditChange; archived?: 'refuse' | 'only' };
+
+// The same command answering something else than the project's settings, read in its transaction with the caller's access as it is now (the code settings answer `codeProjectSchema`).
+export function configCommandAnswering<T>(
+  db: Kysely<DB>,
+  audit: AuditLogService,
+  access: Access,
+  key: string,
+  options: ConfigOptions,
+  work: ConfigWork,
+  answer: (trx: Kysely<DB>, live: Access, projectId: string) => Promise<T>,
+): Promise<T> {
   if (!PROJECT_KEY.test(key)) return Promise.reject(projectNotFound());
   return audit.refusals(() =>
     db.transaction().execute(async (trx) => {
@@ -136,7 +147,7 @@ export function configCommand(
           .set((eb) => ({ config_version: eb('config_version', '+', 1) }))
           .where('id', '=', project.id)
           .execute();
-      return settingsOf(trx, now, project.id);
+      return answer(trx, now, project.id);
     }),
   );
 }

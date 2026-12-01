@@ -77,6 +77,11 @@ describe('audit details', () => {
       views_reordered: [],
       view_removed: ['viewId'],
       view_restored: ['viewId'],
+      code_connected: ['appId'],
+      code_installation_added: ['installationId'],
+      code_installation_removed: ['installationId'],
+      code_repositories_changed: ['added', 'removed'],
+      code_settings_changed: ['fields'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

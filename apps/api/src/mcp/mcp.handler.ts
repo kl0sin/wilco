@@ -27,6 +27,7 @@ import { TokenService } from '../tokens/token.service.js';
 import { cleanClientName } from './text.js';
 import { registerTools } from './tools.js';
 import { IdeasService } from '../ideas/ideas.service.js';
+import { CodeService } from '../code/code.service.js';
 import { FollowService } from '../for-you/follow.service.js';
 import { ForYouService } from '../for-you/for-you.service.js';
 
@@ -83,6 +84,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly people: MembershipService,
     private readonly forYou: ForYouService,
     private readonly follows: FollowService,
+    private readonly code: CodeService,
   ) {
     // The base URL's hostname, any port (decision 6).
     const hostname = new URL(config.baseUrl).hostname;
@@ -209,6 +211,7 @@ export class McpHandler implements OnApplicationShutdown {
       people: this.people,
       forYou: this.forYou,
       follows: this.follows,
+      code: this.code,
       calls: this.perToken,
       logger: this.logger,
     });

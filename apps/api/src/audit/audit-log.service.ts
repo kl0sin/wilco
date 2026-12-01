@@ -108,6 +108,12 @@ export type AuditDetails = {
   views_reordered: Record<string, never>;
   view_removed: { viewId?: string };
   view_restored: { viewId?: string };
+  // Code linked to issues (code and releases design, "Security"): GitHub's own numbers (the App's, an installation's) and repository ids, never a name, a login or a secret. A connection and an installation target the organisation, a project's repositories and branch prefix the project. An installation heard by the webhook is recorded by the system, through `automation`. Not in CONFIG_ACTIONS: Settings › Changes does not list code settings in v1.
+  code_connected: { appId?: string };
+  code_installation_added: { installationId?: string };
+  code_installation_removed: { installationId?: string };
+  code_repositories_changed: { added?: string[]; removed?: string[] };
+  code_settings_changed: { fields?: 'branchPrefix'[] };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -187,6 +193,11 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   views_reordered: [],
   view_removed: ['viewId'],
   view_restored: ['viewId'],
+  code_connected: ['appId'],
+  code_installation_added: ['installationId'],
+  code_installation_removed: ['installationId'],
+  code_repositories_changed: ['added', 'removed'],
+  code_settings_changed: ['fields'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

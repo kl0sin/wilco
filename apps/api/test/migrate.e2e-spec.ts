@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with following (0023)', () => {
-    expect(migrationNames().at(-1)).toBe('0023_issue_follow');
+  it('ends with code linked to issues (0024)', () => {
+    expect(migrationNames().at(-1)).toBe('0024_code');
   });
 
   it('applies nothing the second time', async () => {

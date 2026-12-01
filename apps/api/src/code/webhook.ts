@@ -1,0 +1,519 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { issueKeysIn } from '@wilco/contracts';
+import { fromNodeHeaders } from 'better-auth/node';
+import { type Kysely, sql, type Transaction } from 'kysely';
+import type { z } from 'zod';
+import { type AuditChange, AuditLogService } from '../audit/audit-log.service.js';
+import { CONFIG, type Config } from '../config/config.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { genericBody, sendError } from '../http/error-body.js';
+import { originOf } from '../http/request-context.js';
+import {
+  installationOf,
+  installationPayload,
+  installationRepositoriesPayload,
+  pullRequestPayload,
+  pushPayload,
+} from './github-payloads.js';
+import { issuesNamed } from './link-keys.js';
+import { openSealed } from './seal.js';
+import { signedByGitHub } from './signature.js';
+
+// The largest body read (design, "What GitHub sends"); GitHub caps a payload at 25 MB.
+const BODY_LIMIT = 26 * 1024 * 1024;
+// The commits of one push wilco works, in the request (design: a queue comes when this nears GitHub's 10 seconds).
+export const PUSH_COMMITS = 2048;
+const EXACT_PATH = /^\/api\/v1\/code\/github\/webhook(?:\?|$)/;
+const APP_ID = /^[1-9][0-9]{0,17}$/;
+const ZERO_SHA = /^0{40}$/;
+const SHA = /^[0-9a-f]{40}$/;
+
+type Listed = { id: number; full_name: string; default_branch?: string | null | undefined };
+type Connection = { id: string; org_id: string; webhook_secret: Buffer };
+type Work = { trx: Transaction<DB>; connection: Connection; installationId: string };
+type Link = {
+  issue_id: string;
+  branch_id?: string;
+  commit_id?: string;
+  pull_request_id?: string;
+  source: 'branch_name' | 'commit_message' | 'title' | 'body' | 'head_branch';
+};
+
+class Refused extends Error {
+  constructor(readonly status: number) {
+    super(`refused ${status}`);
+  }
+}
+
+// The body, read whole under the limit; past it, 413 and nothing more is read.
+function rawBody(request: IncomingMessage): Promise<Buffer> {
+  const length = request.headers['content-length'];
+  if (length !== undefined && Number(length) > BODY_LIMIT) return Promise.reject(new Refused(413));
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > BODY_LIMIT) {
+        request.removeAllListeners('data');
+        reject(new Refused(413));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => resolve(Buffer.concat(chunks)));
+    request.on('error', reject);
+  });
+}
+
+const firstLine = (message: string): string => (message.split('\n')[0] ?? '').trim().slice(0, 1000);
+
+// `POST /api/v1/code/github/webhook`, mounted on Express before Nest's body parser (design, "What GitHub sends", and "Security"). In order: the connection by `X-GitHub-Hook-Installation-Target-ID` (the App id; missing or unknown 401), the raw body, its HMAC-SHA256 under that connection's webhook secret in constant time (401, logged without the body, no audit row), and only then the parse and one transaction whose first statement records the delivery id (a redelivery answers 200 and stops; a failed transaction leaves no row, so GitHub's redelivery is worked). A delivery for an installation wilco has not recorded is 202 and dropped; an event wilco does not read is 200 and dropped.
+@Injectable()
+export class WebhookHandler {
+  private readonly logger = new Logger('GitHubWebhook');
+
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(CONFIG) private readonly config: Config,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  readonly middleware = (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
+    const path = (req as IncomingMessage & { originalUrl?: string }).originalUrl ?? '';
+    if (req.method !== 'POST' || !EXACT_PATH.test(path)) return next();
+    void this.handle(req, res);
+  };
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const requestId = String(req.headers['x-request-id'] ?? '');
+    try {
+      const status = await this.answer(req);
+      res.statusCode = status;
+      res.end();
+    } catch (error) {
+      if (error instanceof Refused) {
+        if (error.status === 401) this.logger.warn({ msg: 'github webhook refused', requestId });
+        if (error.status === 413) res.setHeader('Connection', 'close');
+        return sendError(res, genericBody(error.status));
+      }
+      // Never a payload or a secret: the error's name and message only (a database error names a constraint, not values).
+      this.logger.error({
+        msg: 'github webhook failed',
+        requestId,
+        error: error instanceof Error ? `${error.name}: ${error.message}` : 'unknown',
+      });
+      if (!res.headersSent) sendError(res, genericBody(500));
+    }
+  }
+
+  private async answer(req: IncomingMessage): Promise<number> {
+    const target = req.headers['x-github-hook-installation-target-id'];
+    if (typeof target !== 'string' || !APP_ID.test(target)) throw new Refused(401);
+    const connection = await this.db
+      .selectFrom('code_connection')
+      .select(['id', 'org_id', 'webhook_secret'])
+      .where('app_id', '=', target)
+      .executeTakeFirst();
+    if (!connection) throw new Refused(401);
+    const body = await rawBody(req);
+    let secret: string;
+    try {
+      secret = openSealed(this.config.authSecret, connection.webhook_secret);
+    } catch {
+      // Sealed under another BETTER_AUTH_SECRET: nothing can be checked, so nothing is heard (connect again).
+      throw new Refused(401);
+    }
+    if (!signedByGitHub(secret, body, req.headers['x-hub-signature-256'])) throw new Refused(401);
+
+    const event = req.headers['x-github-event'];
+    const delivery = req.headers['x-github-delivery'];
+    if (typeof event !== 'string' || typeof delivery !== 'string' || delivery.length > 100)
+      throw new Refused(400);
+    let json: unknown;
+    try {
+      json = JSON.parse(body.toString('utf8'));
+    } catch {
+      throw new Refused(400);
+    }
+    const parse = <T>(schema: z.ZodType<T>): T => {
+      const parsed = schema.safeParse(json);
+      if (!parsed.success) throw new Refused(400);
+      return parsed.data;
+    };
+    const touch = (db: Kysely<DB>) =>
+      db
+        .updateTable('code_connection')
+        .set({ last_heard_at: sql<Date>`now()` })
+        .where('id', '=', connection.id)
+        .execute();
+    const read = ['push', 'pull_request', 'installation', 'installation_repositories'];
+    if (!read.includes(event)) {
+      await touch(this.db);
+      return 200;
+    }
+    const installationGithubId = parse(installationOf).installation?.id;
+    if (installationGithubId === undefined) throw new Refused(400);
+    // Parsed before the transaction, so a payload wilco cannot read never records its delivery.
+    const work =
+      event === 'push'
+        ? this.push(parse(pushPayload))
+        : event === 'pull_request'
+          ? this.pullRequest(parse(pullRequestPayload))
+          : event === 'installation'
+            ? this.installation(parse(installationPayload), req)
+            : this.installationRepositories(parse(installationRepositoriesPayload));
+
+    return this.db.transaction().execute(async (trx) => {
+      const recorded = await trx
+        .insertInto('code_delivery')
+        .values({ id: delivery, connection_id: connection.id, event })
+        .onConflict((oc) => oc.column('id').doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (!recorded) return 200;
+      await touch(trx);
+      // An installation's `created` event records it (the signature proves the App's secret); any other delivery counts only for an installation of this connection wilco has recorded.
+      if (event === 'installation' && (json as { action?: unknown }).action === 'created') {
+        await work({ trx, connection, installationId: '' });
+        return 200;
+      }
+      const installation = await trx
+        .selectFrom('code_installation')
+        .select('id')
+        .where('github_id', '=', String(installationGithubId))
+        .where('connection_id', '=', connection.id)
+        .where('removed_at', 'is', null)
+        .executeTakeFirst();
+      if (!installation) return 202;
+      await work({ trx, connection, installationId: installation.id });
+      return 200;
+    });
+  }
+
+  // The repository an event came from, as one of the installation's (a repository of another installation is never taken over): its id, or null to drop the event.
+  private async repository(
+    { trx, installationId }: Work,
+    repository: { id: number; full_name: string; default_branch?: string | null | undefined },
+  ): Promise<string | null> {
+    const row = await trx
+      .insertInto('code_repository')
+      .values({
+        installation_id: installationId,
+        github_id: String(repository.id),
+        full_name: repository.full_name,
+        default_branch: repository.default_branch ?? null,
+      })
+      .onConflict((oc) =>
+        oc
+          .column('github_id')
+          .doUpdateSet((eb) => ({
+            full_name: eb.ref('excluded.full_name'),
+            default_branch: sql`coalesce(excluded.default_branch, code_repository.default_branch)`,
+          }))
+          .where('code_repository.installation_id', '=', installationId)
+          .where('code_repository.removed_at', 'is', null),
+      )
+      .returning('id')
+      .executeTakeFirst();
+    return row?.id ?? null;
+  }
+
+  private async link(trx: Transaction<DB>, links: Link[]): Promise<void> {
+    if (links.length === 0) return;
+    await sql`
+      insert into code_issue_link (issue_id, branch_id, commit_id, pull_request_id, source)
+      select * from unnest(
+        ${links.map((l) => l.issue_id)}::uuid[], ${links.map((l) => l.branch_id ?? null)}::uuid[],
+        ${links.map((l) => l.commit_id ?? null)}::uuid[], ${links.map((l) => l.pull_request_id ?? null)}::uuid[],
+        ${links.map((l) => l.source)}::text[])
+      on conflict do nothing`.execute(trx);
+  }
+
+  // A push (design, "How a key is matched"): the branch, kept when its name names an issue or a commit of it does; every commit of a branch that names an issue, and every commit whose message names one, with its branch; their links. A forced push marks the branch and deletes nothing; a deleted branch keeps its commits.
+  private push(payload: z.infer<typeof pushPayload>) {
+    return async (work: Work): Promise<void> => {
+      const { trx, connection } = work;
+      if (!payload.ref.startsWith('refs/heads/')) return;
+      const name = payload.ref.slice('refs/heads/'.length);
+      const repositoryId = await this.repository(work, payload.repository);
+      if (repositoryId === null) return;
+      const commits = payload.commits.slice(0, PUSH_COMMITS);
+      const named = await issuesNamed(trx, connection.org_id, repositoryId, [
+        name,
+        ...commits.map((c) => c.message),
+      ]);
+      const issuesOf = (text: string) =>
+        issueKeysIn(text).flatMap((key) => {
+          const id = named.get(key);
+          return id === undefined ? [] : [id];
+        });
+      const branchIssues = issuesOf(name);
+      const kept =
+        branchIssues.length > 0 ? commits : commits.filter((c) => issuesOf(c.message).length > 0);
+      const head = SHA.test(payload.after) && !ZERO_SHA.test(payload.after) ? payload.after : null;
+      const marks = {
+        deleted_at: payload.deleted ? sql<Date>`now()` : null,
+        forced_at: payload.forced ? sql<Date>`now()` : undefined,
+      };
+      let branchId: string | null = null;
+      if (branchIssues.length > 0 || kept.length > 0) {
+        const branch = await trx
+          .insertInto('code_branch')
+          .values({
+            repository_id: repositoryId,
+            name,
+            head_sha: head,
+            deleted_at: marks.deleted_at,
+            forced_at: marks.forced_at ?? null,
+          })
+          .onConflict((oc) =>
+            oc.columns(['repository_id', 'name']).doUpdateSet({
+              head_sha: head === null ? sql`code_branch.head_sha` : head,
+              deleted_at: marks.deleted_at,
+              ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
+            }),
+          )
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        branchId = branch.id;
+      } else {
+        // A branch wilco keeps hears of its deletion, its forced push and its new head too.
+        await trx
+          .updateTable('code_branch')
+          .set({
+            ...(head === null ? {} : { head_sha: head }),
+            deleted_at: marks.deleted_at,
+            ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
+          })
+          .where('repository_id', '=', repositoryId)
+          .where('name', '=', name)
+          .execute();
+      }
+      if (branchId === null) return;
+      const links: Link[] = branchIssues.map((issue_id) => ({
+        issue_id,
+        branch_id: branchId,
+        source: 'branch_name',
+      }));
+      if (kept.length > 0) {
+        await sql`
+          insert into code_commit (repository_id, sha, first_line, author_login, author_name, authored_at, url)
+          select ${repositoryId}::uuid, * from unnest(
+            ${kept.map((c) => c.id)}::text[], ${kept.map((c) => firstLine(c.message))}::text[],
+            ${kept.map((c) => c.author.username ?? null)}::text[], ${kept.map((c) => c.author.name)}::text[],
+            ${kept.map((c) => c.timestamp)}::timestamptz[], ${kept.map((c) => c.url)}::text[])
+          on conflict (repository_id, sha) do nothing`.execute(trx);
+        const ids = await trx
+          .selectFrom('code_commit')
+          .select(['id', 'sha'])
+          .where('repository_id', '=', repositoryId)
+          .where(
+            'sha',
+            'in',
+            kept.map((c) => c.id),
+          )
+          .execute();
+        const idOf = new Map(ids.map((row) => [row.sha, row.id]));
+        await sql`
+          insert into code_branch_commit (branch_id, commit_id)
+          select ${branchId}::uuid, unnest(${ids.map((row) => row.id)}::uuid[])
+          on conflict do nothing`.execute(trx);
+        for (const commit of kept)
+          for (const issue_id of issuesOf(commit.message))
+            links.push({ issue_id, commit_id: idOf.get(commit.id)!, source: 'commit_message' });
+      }
+      await this.link(trx, links);
+    };
+  }
+
+  // A pull request, kept as the newest event says (an older event arriving late never overwrites a newer one), and its links by title, body and head branch.
+  private pullRequest(payload: z.infer<typeof pullRequestPayload>) {
+    return async (work: Work): Promise<void> => {
+      const { trx, connection } = work;
+      const repositoryId = await this.repository(work, payload.repository);
+      if (repositoryId === null) return;
+      const pr = payload.pull_request;
+      const merged = pr.merged_at ?? null;
+      const values = {
+        title: pr.title.slice(0, 1000),
+        state: pr.state,
+        draft: pr.draft,
+        head_branch: pr.head.ref,
+        base_branch: pr.base.ref,
+        head_sha: pr.head.sha,
+        merge_commit_sha: merged === null ? null : (pr.merge_commit_sha ?? null),
+        merged_by_login: merged === null ? null : (pr.merged_by?.login ?? null),
+        requested_reviewers: JSON.stringify(
+          pr.requested_reviewers.flatMap((r) => (r.login === undefined ? [] : [r.login])),
+        ),
+        merged_at: merged,
+        closed_at: pr.closed_at ?? null,
+        updated_at: pr.updated_at,
+        url: pr.html_url,
+      };
+      const row = await trx
+        .insertInto('code_pull_request')
+        .values({
+          ...values,
+          repository_id: repositoryId,
+          number: pr.number,
+          author_login: pr.user.login,
+          opened_at: pr.created_at,
+        })
+        .onConflict((oc) =>
+          oc
+            .columns(['repository_id', 'number'])
+            .doUpdateSet(values)
+            .where('code_pull_request.updated_at', '<=', sql<Date>`excluded.updated_at`),
+        )
+        .returning('id')
+        .executeTakeFirst();
+      const id =
+        row?.id ??
+        (
+          await trx
+            .selectFrom('code_pull_request')
+            .select('id')
+            .where('repository_id', '=', repositoryId)
+            .where('number', '=', pr.number)
+            .executeTakeFirstOrThrow()
+        ).id;
+      const sources = [
+        ['title', pr.title],
+        ['body', pr.body ?? ''],
+        ['head_branch', pr.head.ref],
+      ] as const;
+      const named = await issuesNamed(
+        trx,
+        connection.org_id,
+        repositoryId,
+        sources.map(([, text]) => text),
+      );
+      await this.link(
+        trx,
+        sources.flatMap(([source, text]) =>
+          issueKeysIn(text).flatMap((key) => {
+            const issue_id = named.get(key);
+            return issue_id === undefined ? [] : [{ issue_id, pull_request_id: id, source }];
+          }),
+        ),
+      );
+    };
+  }
+
+  // `installation`: `created` records it and its repositories; `deleted` removes it; `suspend` and `unsuspend` mark it. Each addition and removal is audited, the system as actor.
+  private installation(payload: z.infer<typeof installationPayload>, req: IncomingMessage) {
+    return async ({ trx, connection }: Work): Promise<void> => {
+      const githubId = String(payload.installation.id);
+      const record = (change: AuditChange) =>
+        this.audit.record(
+          {
+            ...change,
+            outcome: 'success',
+            actor: { kind: 'system', userId: null, credential: null },
+            origin: { ...originOf(fromNodeHeaders(req.headers)), via: 'automation' },
+            target: { type: 'organisation', id: connection.org_id },
+          },
+          trx,
+        );
+      if (payload.action === 'created') {
+        await recordInstallation(trx, connection.id, {
+          githubId,
+          account: payload.installation.account.login,
+          repositories: payload.repositories ?? [],
+        });
+        await record({ action: 'code_installation_added', details: { installationId: githubId } });
+        return;
+      }
+      const set =
+        payload.action === 'deleted'
+          ? { removed_at: sql<Date>`now()` }
+          : payload.action === 'suspend'
+            ? { suspended_at: sql<Date>`now()` }
+            : payload.action === 'unsuspend'
+              ? { suspended_at: null }
+              : null;
+      if (set === null) return;
+      await trx
+        .updateTable('code_installation')
+        .set(set)
+        .where('github_id', '=', githubId)
+        .where('connection_id', '=', connection.id)
+        .execute();
+      if (payload.action === 'deleted')
+        await record({
+          action: 'code_installation_removed',
+          details: { installationId: githubId },
+        });
+    };
+  }
+
+  // `installation_repositories`: repositories added are recorded (or come back), removed ones are marked; a project's tick stays, so a repository given back links again.
+  private installationRepositories(payload: z.infer<typeof installationRepositoriesPayload>) {
+    return async ({ trx, installationId }: Work): Promise<void> => {
+      await upsertRepositories(trx, installationId, payload.repositories_added);
+      const removed = payload.repositories_removed.map((r) => String(r.id));
+      if (removed.length > 0)
+        await trx
+          .updateTable('code_repository')
+          .set({ removed_at: sql<Date>`now()` })
+          .where('installation_id', '=', installationId)
+          .where('github_id', 'in', removed)
+          .execute();
+    };
+  }
+}
+
+/** Records an installation of a connection and its repositories (the setup return and the `installation` `created` event): one made again comes back, with its account and no removal. Answers its id. */
+export async function recordInstallation(
+  trx: Kysely<DB>,
+  connectionId: string,
+  {
+    githubId,
+    account,
+    repositories,
+  }: { githubId: string; account: string; repositories: readonly Listed[] },
+): Promise<string> {
+  const { id } = await trx
+    .insertInto('code_installation')
+    .values({ connection_id: connectionId, github_id: githubId, account })
+    .onConflict((oc) =>
+      oc
+        .column('github_id')
+        .doUpdateSet({ connection_id: connectionId, account, removed_at: null }),
+    )
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  await upsertRepositories(trx, id, repositories);
+  return id;
+}
+
+async function upsertRepositories(
+  trx: Kysely<DB>,
+  installationId: string,
+  repositories: readonly Listed[],
+): Promise<void> {
+  if (repositories.length === 0) return;
+  await trx
+    .insertInto('code_repository')
+    .values(
+      repositories.map((r) => ({
+        installation_id: installationId,
+        github_id: String(r.id),
+        full_name: r.full_name,
+        default_branch: r.default_branch ?? null,
+      })),
+    )
+    .onConflict((oc) =>
+      oc.column('github_id').doUpdateSet((eb) => ({
+        installation_id: installationId,
+        full_name: eb.ref('excluded.full_name'),
+        default_branch: sql`coalesce(excluded.default_branch, code_repository.default_branch)`,
+        removed_at: null,
+      })),
+    )
+    .execute();
+}

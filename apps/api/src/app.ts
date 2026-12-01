@@ -15,6 +15,7 @@ import { AUTH, type Auth } from './auth/auth.js';
 import type { Config } from './config/config.js';
 import { genericBody, sendError } from './http/error-body.js';
 import { requestContext } from './http/request-context.js';
+import { WebhookHandler } from './code/webhook.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 
 // An HttpException whose response carries a string `code` keeps its own body whole, with `statusCode` taken from the exception and a `message` always present; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
@@ -99,6 +100,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     use(handler: typeof requestContext): void;
     use(path: string, handler: ReturnType<typeof toNodeHandler> | typeof authBodyLimit): void;
     use(path: string, handler: McpHandler['middleware']): void;
+    use(path: string, handler: WebhookHandler['middleware']): void;
   };
   express.disable('x-powered-by');
   // Node closes an idle kept-alive socket after 5 s, and a client reusing it at that moment gets a reset: the socket outlives common clients' and proxies' idle pools (60 s), and the headers' timeout stands just above it, as Node asks.
@@ -118,6 +120,8 @@ export function configureApp(app: INestApplication, config: Config): void {
   express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
   // Before setGlobalPrefix and finishApp, so Nest's body parser never reads an /mcp body: the SDK reads it itself, under its own limit.
   express.use('/mcp', app.get(McpHandler).middleware);
+  // GitHub's webhook, also before Nest's body parser: its HMAC is checked on the raw body (code and releases design, "Security").
+  express.use('/api/v1/code/github/webhook', app.get(WebhookHandler).middleware);
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ErrorFilter());

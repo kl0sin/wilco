@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
+import { codeIssueSchema } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
 import {
   commentBodySchema,
@@ -251,6 +252,7 @@ export const getIssueOutput = z.object({
   descriptionNextCursor: z.nullable(z.string()),
   links: z.array(issueLinkSchema),
   idea: z.nullable(ideaStateSchema), // an idea's state, with the transparency exception; null on any other issue
+  code: z.optional(codeIssueSchema), // a delivery issue's code, as GET /issues/:key/code answers it; absent on an idea
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),

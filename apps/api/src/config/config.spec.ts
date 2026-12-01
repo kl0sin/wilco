@@ -41,7 +41,17 @@ describe('loadConfig', () => {
       google: undefined,
       devSignIn: true,
       trustedProxies: false,
+      github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
     });
+  });
+  it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
+    expect(
+      loadConfig({
+        ...valid,
+        GITHUB_URL: 'http://127.0.0.1:4911/',
+        GITHUB_API_URL: 'http://127.0.0.1:4911/api/',
+      }).github,
+    ).toEqual({ url: 'http://127.0.0.1:4911', apiUrl: 'http://127.0.0.1:4911/api' });
   });
   it('names every missing sign-in setting at once', () => {
     const message = failure({ DATABASE_URL: valid.DATABASE_URL });
@@ -69,6 +79,8 @@ describe('loadConfig', () => {
     ['OWNER_EMAIL', ['anna', 'anna@example.net', 'anna@example.com.example.net']],
     ['DEV_SIGN_IN', ['yes']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
+    ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
+    ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],
   ])('rejects bad values of %s', (name, values) => {
     for (const value of values) expect(failure({ ...valid, [name]: value }), value).toContain(name);
   });

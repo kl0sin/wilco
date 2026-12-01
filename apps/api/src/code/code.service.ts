@@ -1,0 +1,753 @@
+import { randomBytes } from 'node:crypto';
+import { subject } from '@casl/ability';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  branchName,
+  type CodeActor,
+  type CodeBranch,
+  type CodeCommit,
+  type CodeConnection,
+  type CodeDirectCommits,
+  type CodeIssue,
+  type CodeProject,
+  type CodePullRequest,
+  type CodePullRequestState,
+  type CodeRepositoriesPut,
+  type CodeSettingsPatch,
+  type Visibility,
+} from '@wilco/contracts';
+import { type Kysely, sql } from 'kysely';
+import { allowed, highestRole } from '../access/ability.js';
+import type { Access } from '../access/access.js';
+import { projectNotFound, readableProject } from '../access/visible-projects.js';
+import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { CONFIG, type Config } from '../config/config.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { organisationId } from '../db/organisation.js';
+import { forbidden, apiError } from '../http/api-error.js';
+import { readerIssue } from '../for-you/seen.service.js';
+import { issueNotFound } from '../issues/issue.service.js';
+import { configCommandAnswering } from '../projects/config-command.js';
+import { convertManifest, installedRepositories } from './github-client.js';
+import { openSealed, seal } from './seal.js';
+import { recordInstallation } from './webhook.js';
+
+// The newest commits an issue answers (design, call 6); the counts equal the rows.
+export const ISSUE_COMMITS = 500;
+// How long a connect or install `state` stays good (design, "Security").
+const STATE_MINUTES = 10;
+
+const repositoryNotFound = () => apiError(404, 'repository_not_found', 'Repository not found');
+// One answer for a missing, used, expired or someone else's `state`, and for a setup return without one.
+const connectNotFound = () => apiError(404, 'not_found', 'Not found');
+
+type Purpose = 'manifest' | 'install';
+type StateValue = { userId: string; purpose: Purpose; project: string };
+
+const prState = (row: {
+  state: string;
+  draft: boolean;
+  merged_at: Date | null;
+}): CodePullRequestState =>
+  row.merged_at !== null
+    ? 'merged'
+    : row.state === 'closed'
+      ? 'closed'
+      : row.draft
+        ? 'draft'
+        : 'open';
+
+const iso = (date: Date | null): string | null => (date === null ? null : date.toISOString());
+
+// The App the organisation connected, as the connect routes need it, with its key opened.
+export type OpenConnection = {
+  id: string;
+  appId: string;
+  slug: string;
+  githubUrl: string;
+  apiUrl: string;
+  pem: string;
+};
+
+// Code linked to issues (design 2026-12-02-wilco-code-and-releases): the issue's code, the project's code settings, and the GitHub App's connect, install and setup returns. Every read goes through the access rules: an issue's code only for a reader of the issue, a project's only for a reader of the project; what cannot be read answers as what does not exist. No secret ever leaves this file but sealed.
+@Injectable()
+export class CodeService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(CONFIG) private readonly config: Config,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  /* ===== Reads ===== */
+
+  /** `GET /issues/:key/code`: a reader of the issue; a hidden, missing or deleted issue, or an Ideas project's, is the missing issue's 404. */
+  async issue(access: Access, key: string): Promise<CodeIssue> {
+    const { id } = await readerIssue(this.db, access, key);
+    return issueCode(this.db, id);
+  }
+
+  /** `GET /projects/:key/code`: every reader of a delivery project; an Ideas project is the missing project's 404. */
+  async project(access: Access, key: string): Promise<CodeProject> {
+    const project = await readableProject(this.db, access, key);
+    return codeProjectOf(this.db, this.config, access, project.id);
+  }
+
+  /* ===== Settings (project Admin, versioned like the other settings commands) ===== */
+
+  settings(access: Access, key: string, body: CodeSettingsPatch): Promise<CodeProject> {
+    return this.command(
+      access,
+      key,
+      body.version,
+      { action: 'code_settings_changed', details: {} },
+      async (trx, project, record) => {
+        const { code_branch_prefix: was } = await trx
+          .selectFrom('project')
+          .select('code_branch_prefix')
+          .where('id', '=', project)
+          .executeTakeFirstOrThrow();
+        if (was === body.branchPrefix) return false;
+        await trx
+          .updateTable('project')
+          .set({ code_branch_prefix: body.branchPrefix })
+          .where('id', '=', project)
+          .execute();
+        await record({ action: 'code_settings_changed', details: { fields: ['branchPrefix'] } });
+        return true;
+      },
+    );
+  }
+
+  repositories(access: Access, key: string, body: CodeRepositoriesPut): Promise<CodeProject> {
+    return this.command(
+      access,
+      key,
+      body.version,
+      { action: 'code_repositories_changed', details: {} },
+      async (trx, project, record) => {
+        // Only repositories of the installations of this organisation's connection: any other id, of another organisation included, is the unknown id's 404.
+        const { org_id: orgId } = await trx
+          .selectFrom('project')
+          .select('org_id')
+          .where('id', '=', project)
+          .executeTakeFirstOrThrow();
+        const offered = await installedOf(trx, orgId);
+        const ids = new Set(offered.map((r) => r.id));
+        if (!body.repositoryIds.every((id) => ids.has(id))) throw repositoryNotFound();
+        const used = (
+          await trx
+            .selectFrom('project_repository')
+            .select('repository_id')
+            .where('project_id', '=', project)
+            .execute()
+        ).map((r) => r.repository_id);
+        const wanted = new Set(body.repositoryIds);
+        const added = body.repositoryIds.filter((id) => !used.includes(id));
+        const removed = used.filter((id) => !wanted.has(id));
+        if (added.length === 0 && removed.length === 0) return false;
+        if (removed.length > 0)
+          await trx
+            .deleteFrom('project_repository')
+            .where('project_id', '=', project)
+            .where('repository_id', 'in', removed)
+            .execute();
+        if (added.length > 0)
+          await trx
+            .insertInto('project_repository')
+            .values(added.map((repository_id) => ({ project_id: project, repository_id })))
+            .execute();
+        await record({
+          action: 'code_repositories_changed',
+          details: { added, removed },
+        });
+        return true;
+      },
+    );
+  }
+
+  private async command(
+    access: Access,
+    key: string,
+    version: number,
+    refused: Parameters<typeof configCommandAnswering>[4]['refused'],
+    work: (
+      trx: Kysely<DB>,
+      projectId: string,
+      record: Parameters<Parameters<typeof configCommandAnswering>[5]>[3],
+    ) => Promise<boolean>,
+  ): Promise<CodeProject> {
+    // An Ideas project has no code settings: the missing project's 404, before any lock.
+    await deliveryProject(this.db, access, key);
+    return configCommandAnswering(
+      this.db,
+      this.audit,
+      access,
+      key,
+      { version, refused },
+      (trx, project, _live, record) => work(trx, project.id, record),
+      (trx, live, projectId) => codeProjectOf(trx, this.config, live, projectId),
+    );
+  }
+
+  /* ===== Connecting (organisation Owner or Admin, session only) ===== */
+
+  /** The organisation Owner or Admin who connects, and the delivery project whose settings they come back to. */
+  async connector(access: Access, key: string): Promise<{ key: string }> {
+    const project = await deliveryProject(this.db, access, key);
+    const role = highestRole(access.bindings);
+    if (role !== 'Owner' && role !== 'Admin') throw forbidden();
+    return { key: project.key };
+  }
+
+  /** A one-use `state`, random, bound to the person and the purpose, good for ten minutes. Kept in Better Auth's `verification` table under its own prefix. */
+  async mintState(access: Access, purpose: Purpose, project: string): Promise<string> {
+    const state = randomBytes(24).toString('base64url');
+    const value: StateValue = { userId: access.caller.userId, purpose, project };
+    await this.db
+      .insertInto('verification')
+      .values({
+        identifier: `code-github:${state}`,
+        value: JSON.stringify(value),
+        expires_at: sql<Date>`now() + make_interval(mins => ${STATE_MINUTES})`,
+      })
+      .execute();
+    return state;
+  }
+
+  /** Takes a `state` once: the project it was minted for, or 404 when it is missing, used, expired, of another purpose or another person (whose try leaves it as it was). */
+  async takeState(access: Access, purpose: Purpose, state: unknown): Promise<string> {
+    if (typeof state !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(state)) throw connectNotFound();
+    const row = await this.db
+      .deleteFrom('verification')
+      .where('identifier', '=', `code-github:${state}`)
+      .where('expires_at', '>', sql<Date>`now()`)
+      .where(sql<boolean>`value::jsonb ->> 'userId' = ${access.caller.userId}`)
+      .where(sql<boolean>`value::jsonb ->> 'purpose' = ${purpose}`)
+      .returning('value')
+      .executeTakeFirst();
+    if (!row) throw connectNotFound();
+    return (JSON.parse(row.value) as StateValue).project;
+  }
+
+  /** The manifest's return: GitHub's conversion becomes the organisation's connection (made again, it replaces the App in place), audited `code_connected`. */
+  async connect(access: Access, code: unknown, state: unknown): Promise<string> {
+    const project = await this.takeState(access, 'manifest', state);
+    await this.connector(access, project);
+    if (typeof code !== 'string') throw connectNotFound();
+    const app = await convertManifest(this.config.github.apiUrl, code);
+    await this.db.transaction().execute(async (trx) => {
+      const orgId = await organisationId(trx);
+      await saveConnection(trx, this.config, orgId, access.caller.userId, {
+        appId: String(app.id),
+        slug: app.slug,
+        clientId: app.client_id,
+        account: app.owner.login,
+        pem: app.pem,
+        webhookSecret: app.webhook_secret,
+        clientSecret: app.client_secret,
+      });
+      await this.audit.record(
+        {
+          action: 'code_connected',
+          details: { appId: String(app.id) },
+          outcome: 'success',
+          ...byCaller(access.caller),
+          target: { type: 'organisation', id: orgId },
+        },
+        trx,
+      );
+    });
+    return project;
+  }
+
+  /** The organisation's connection with its key opened, for the install route and the setup return; 404 without one. */
+  async openConnection(): Promise<OpenConnection> {
+    const row = await this.db
+      .selectFrom('code_connection')
+      .select(['id', 'app_id', 'slug', 'github_url', 'api_url', 'private_key'])
+      .where('org_id', '=', await organisationId(this.db))
+      .executeTakeFirst();
+    if (!row) throw connectNotFound();
+    return {
+      id: row.id,
+      appId: row.app_id,
+      slug: row.slug,
+      githubUrl: row.github_url,
+      apiUrl: row.api_url,
+      pem: openSealed(this.config.authSecret, row.private_key),
+    };
+  }
+
+  /** The setup return after "Install it on GitHub": the installation and its repositories, read from GitHub, audited `code_installation_added`. */
+  async setup(access: Access, installationId: unknown, state: unknown): Promise<string> {
+    const project = await this.takeState(access, 'install', state);
+    await this.connector(access, project);
+    if (typeof installationId !== 'string' || !/^[1-9][0-9]{0,17}$/.test(installationId))
+      throw connectNotFound();
+    const connection = await this.openConnection();
+    const repositories = await installedRepositories(
+      connection.apiUrl,
+      connection.appId,
+      connection.pem,
+      installationId,
+    );
+    await this.db.transaction().execute(async (trx) => {
+      const account = await trx
+        .selectFrom('code_connection')
+        .select('account')
+        .where('id', '=', connection.id)
+        .executeTakeFirstOrThrow();
+      await recordInstallation(trx, connection.id, {
+        githubId: installationId,
+        account: repositories[0]?.owner.login ?? account.account,
+        repositories,
+      });
+      await this.audit.record(
+        {
+          action: 'code_installation_added',
+          details: { installationId },
+          outcome: 'success',
+          ...byCaller(access.caller),
+          target: { type: 'organisation', id: await organisationId(trx) },
+        },
+        trx,
+      );
+    });
+    return project;
+  }
+}
+
+/** Saves the organisation's connection, its key and secrets sealed (the manifest's return and the development seed). */
+export async function saveConnection(
+  trx: Kysely<DB>,
+  config: Config,
+  orgId: string,
+  userId: string,
+  app: {
+    appId: string;
+    slug: string;
+    clientId: string;
+    account: string;
+    pem: string;
+    webhookSecret: string;
+    clientSecret: string;
+  },
+): Promise<string> {
+  const values = {
+    github_url: config.github.url,
+    api_url: config.github.apiUrl,
+    app_id: app.appId,
+    slug: app.slug,
+    client_id: app.clientId,
+    account: app.account,
+    private_key: seal(config.authSecret, app.pem),
+    webhook_secret: seal(config.authSecret, app.webhookSecret),
+    client_secret: seal(config.authSecret, app.clientSecret),
+    created_by: userId,
+  };
+  const { id } = await trx
+    .insertInto('code_connection')
+    .values({ ...values, org_id: orgId })
+    .onConflict((oc) =>
+      oc
+        .column('org_id')
+        .doUpdateSet({ ...values, created_at: sql<Date>`now()`, last_heard_at: null }),
+    )
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+// A delivery project the caller reads; an Ideas project, hidden or missing, is the same 404.
+async function deliveryProject(
+  db: Kysely<DB>,
+  access: Access,
+  key: string,
+): Promise<{ id: string; key: string }> {
+  const project = await readableProject(db, access, key);
+  const { kind } = await db
+    .selectFrom('project')
+    .select('kind')
+    .where('id', '=', project.id)
+    .executeTakeFirstOrThrow();
+  if (kind !== 'delivery') throw projectNotFound();
+  return project;
+}
+
+// The live repositories of the live installations of the organisation's connection.
+function installedOf(db: Kysely<DB>, orgId: string) {
+  return db
+    .selectFrom('code_repository as r')
+    .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
+    .innerJoin('code_connection as c', 'c.id', 'i.connection_id')
+    .select(['r.id', 'r.full_name', 'c.github_url'])
+    .where('c.org_id', '=', orgId)
+    .where('i.removed_at', 'is', null)
+    .where('r.removed_at', 'is', null)
+    .orderBy('r.full_name')
+    .execute();
+}
+
+/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones. Environments come with 0025. */
+export async function codeProjectOf(
+  db: Kysely<DB>,
+  config: Config,
+  access: Access,
+  projectId: string,
+): Promise<CodeProject> {
+  const project = await db
+    .selectFrom('project')
+    .select(['key', 'kind', 'visibility', 'config_version', 'code_branch_prefix', 'org_id'])
+    .where('id', '=', projectId)
+    .executeTakeFirstOrThrow();
+  if (project.kind !== 'delivery') throw projectNotFound();
+  const admin = allowed(
+    access.ability,
+    'administer',
+    subject('Project', { id: projectId, visibility: project.visibility as Visibility }),
+  );
+  const used = new Set(
+    (
+      await db
+        .selectFrom('project_repository')
+        .select('repository_id')
+        .where('project_id', '=', projectId)
+        .execute()
+    ).map((r) => r.repository_id),
+  );
+  const repositories = (await installedOf(db, project.org_id))
+    .filter((r) => admin || used.has(r.id))
+    .map((r) => ({
+      id: r.id,
+      fullName: r.full_name,
+      url: `${r.github_url}/${r.full_name}`,
+      used: used.has(r.id),
+    }));
+  return {
+    version: project.config_version,
+    connection: await connectionOf(db, config, project.org_id, project.key),
+    repositories,
+    branchPrefix: project.code_branch_prefix,
+    environments: [],
+  };
+}
+
+async function connectionOf(
+  db: Kysely<DB>,
+  config: Config,
+  orgId: string,
+  projectKey: string,
+): Promise<CodeConnection> {
+  const connection = await db
+    .selectFrom('code_connection')
+    .select(['id', 'slug', 'account', 'github_url', 'created_at', 'last_heard_at'])
+    .where('org_id', '=', orgId)
+    .executeTakeFirst();
+  if (!connection)
+    return {
+      state: 'none',
+      app: null,
+      account: null,
+      since: null,
+      lastHeardAt: null,
+      manageUrl: null,
+    };
+  const installations = await db
+    .selectFrom('code_installation')
+    .select(['account', 'suspended_at'])
+    .where('connection_id', '=', connection.id)
+    .where('removed_at', 'is', null)
+    .orderBy('created_at')
+    .execute();
+  const installUrl = new URL('/api/v1/code/github/install', config.baseUrl);
+  installUrl.searchParams.set('project', projectKey);
+  return {
+    state:
+      installations.length === 0
+        ? 'created'
+        : installations.some((i) => i.suspended_at !== null)
+          ? 'suspended'
+          : 'installed',
+    app: { slug: connection.slug, installUrl: installUrl.href },
+    account: installations[0]?.account ?? connection.account,
+    since: connection.created_at.toISOString(),
+    lastHeardAt: iso(connection.last_heard_at),
+    manageUrl: `${connection.github_url}/apps/${connection.slug}`,
+  };
+}
+
+/* ===== The issue's code ===== */
+
+type CommitRow = {
+  id: string;
+  repository_id: string;
+  sha: string;
+  first_line: string;
+  author_login: string | null;
+  author_name: string;
+  authored_at: Date;
+  url: string;
+};
+
+/** An issue's code (`codeIssueSchema`), from the repositories its project uses now: its pull requests, the branches that name it with their commits, and the commits that name it pushed elsewhere ("Direct commits"), each commit once, the newest 500, the counts equal to the rows. */
+export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIssue> {
+  const issue = await db
+    .selectFrom('issue as i')
+    .innerJoin('project as p', 'p.id', 'i.project_id')
+    .select([
+      'i.title',
+      'i.number',
+      'p.id as project_id',
+      'p.key',
+      'p.kind',
+      'p.code_branch_prefix',
+    ])
+    .where('i.id', '=', issueId)
+    .executeTakeFirstOrThrow();
+  if (issue.kind !== 'delivery') throw issueNotFound();
+  const answer: CodeIssue = {
+    connected: false,
+    branchName: branchName(issue.code_branch_prefix, `${issue.key}-${issue.number}`, issue.title),
+    counts: { pullRequests: 0, commits: 0 },
+    pullRequests: [],
+    branches: [],
+    direct: [],
+  };
+  const used = (
+    await db
+      .selectFrom('project_repository as pr')
+      .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
+      .select(['r.id', 'r.full_name'])
+      .where('pr.project_id', '=', issue.project_id)
+      .where('r.removed_at', 'is', null)
+      .execute()
+  ).map((r) => [r.id, r.full_name] as const);
+  if (used.length === 0) return answer;
+  const repositoryName = new Map(used);
+  const repositories = [...repositoryName.keys()];
+  answer.connected = true;
+
+  const links = db.selectFrom('code_issue_link').where('issue_id', '=', issueId);
+  const pullRequests = await db
+    .selectFrom('code_pull_request as p')
+    .selectAll('p')
+    .where('p.id', 'in', links.select('pull_request_id').where('pull_request_id', 'is not', null))
+    .where('p.repository_id', 'in', repositories)
+    .orderBy('p.opened_at', 'desc')
+    .orderBy('p.number', 'desc')
+    .execute();
+  const branches = await db
+    .selectFrom('code_branch as b')
+    .select(['b.id', 'b.repository_id', 'b.name', 'b.deleted_at'])
+    .select((eb) =>
+      eb
+        .selectFrom('code_pull_request as p')
+        .select(
+          sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null)::text`.as(
+            'pr',
+          ),
+        )
+        .whereRef('p.repository_id', '=', 'b.repository_id')
+        .whereRef('p.head_branch', '=', 'b.name')
+        .orderBy('p.opened_at', 'desc')
+        .limit(1)
+        .as('pull_request'),
+    )
+    .where('b.id', 'in', links.select('branch_id').where('branch_id', 'is not', null))
+    .where('b.repository_id', 'in', repositories)
+    .execute();
+  const branchCommits =
+    branches.length === 0
+      ? []
+      : await db
+          .selectFrom('code_branch_commit as bc')
+          .innerJoin('code_commit as c', 'c.id', 'bc.commit_id')
+          .select([
+            'bc.branch_id',
+            'c.id',
+            'c.repository_id',
+            'c.sha',
+            'c.first_line',
+            'c.author_login',
+            'c.author_name',
+            'c.authored_at',
+            'c.url',
+          ])
+          .where(
+            'bc.branch_id',
+            'in',
+            branches.map((b) => b.id),
+          )
+          .orderBy('c.authored_at', 'desc')
+          .orderBy('c.sha')
+          .execute();
+  // Commits that name the issue, each with the branch it was first seen on; never one GitHub made from a pull request (its merge commit SHA, in the same repository, matched here so a push heard first is covered).
+  const named = await db
+    .selectFrom('code_commit as c')
+    .innerJoinLateral(
+      (eb) =>
+        eb
+          .selectFrom('code_branch_commit as bc')
+          .innerJoin('code_branch as b', 'b.id', 'bc.branch_id')
+          .select('b.name as branch')
+          .whereRef('bc.commit_id', '=', 'c.id')
+          .orderBy('bc.first_seen_at')
+          .orderBy('b.name')
+          .limit(1)
+          .as('seen'),
+      (join) => join.onTrue(),
+    )
+    .select([
+      'c.id',
+      'c.repository_id',
+      'c.sha',
+      'c.first_line',
+      'c.author_login',
+      'c.author_name',
+      'c.authored_at',
+      'c.url',
+      'seen.branch',
+    ])
+    .where('c.id', 'in', links.select('commit_id').where('commit_id', 'is not', null))
+    .where('c.repository_id', 'in', repositories)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('code_pull_request as p')
+            .select('p.id')
+            .whereRef('p.repository_id', '=', 'c.repository_id')
+            .whereRef('p.merge_commit_sha', '=', 'c.sha'),
+        ),
+      ),
+    )
+    .orderBy('c.authored_at', 'desc')
+    .orderBy('c.sha')
+    .execute();
+
+  // Each commit once: under its first branch, else as a direct commit, unless it copies a branch commit of the issue (same author, first line and author time: a rebase merge). The newest 500 of them.
+  const copyOf = (c: CommitRow) =>
+    `${c.repository_id}|${c.author_login ?? c.author_name}|${c.first_line}|${c.authored_at.toISOString()}`;
+  const placed = new Map<string, string>(); // commit → the branch it is listed under
+  const copies = new Set<string>();
+  const order = branches
+    .map((b) => ({ branch: b, commits: branchCommits.filter((c) => c.branch_id === b.id) }))
+    .sort(
+      (x, y) =>
+        (y.commits[0]?.authored_at.getTime() ?? 0) - (x.commits[0]?.authored_at.getTime() ?? 0) ||
+        x.branch.name.localeCompare(y.branch.name),
+    );
+  const kept: { row: CommitRow; at: number }[] = [];
+  for (const { branch, commits } of order)
+    for (const c of commits)
+      if (!placed.has(c.id)) {
+        placed.set(c.id, branch.id);
+        copies.add(copyOf(c));
+        kept.push({ row: c, at: c.authored_at.getTime() });
+      }
+  const direct = named.filter((c) => !placed.has(c.id) && !copies.has(copyOf(c)));
+  for (const c of direct) kept.push({ row: c, at: c.authored_at.getTime() });
+  const newest = new Set(
+    kept
+      .sort((a, b) => b.at - a.at || a.row.sha.localeCompare(b.row.sha))
+      .slice(0, ISSUE_COMMITS)
+      .map((k) => k.row.id),
+  );
+
+  const names = await actorNames(
+    db,
+    repositories,
+    pullRequests.flatMap((p) => [
+      p.author_login,
+      p.merged_by_login,
+      ...(p.requested_reviewers as string[]),
+    ]),
+  );
+  const actor = (login: string): CodeActor => ({ login, name: names.get(login) ?? login });
+  const commit = (c: CommitRow): CodeCommit => ({
+    sha: c.sha,
+    firstLine: c.first_line,
+    author: { login: c.author_login, name: c.author_name },
+    at: c.authored_at.toISOString(),
+    url: c.url,
+  });
+
+  answer.pullRequests = pullRequests.map((p): CodePullRequest => ({
+    repository: repositoryName.get(p.repository_id)!,
+    number: p.number,
+    title: p.title,
+    state: prState(p),
+    headBranch: p.head_branch,
+    baseBranch: p.base_branch,
+    url: p.url,
+    author: actor(p.author_login),
+    openedAt: p.opened_at.toISOString(),
+    mergedAt: iso(p.merged_at),
+    mergedBy: p.merged_at !== null && p.merged_by_login !== null ? actor(p.merged_by_login) : null,
+    closedAt: iso(p.closed_at),
+    waitingFor:
+      p.state === 'open' ? (p.requested_reviewers as string[]).map((login) => actor(login)) : [],
+  }));
+  answer.branches = order.map(({ branch, commits }): CodeBranch => {
+    const shown = commits.filter((c) => newest.has(c.id) && placed.get(c.id) === branch.id);
+    const pr =
+      branch.pull_request === null
+        ? null
+        : (JSON.parse(branch.pull_request) as {
+            number: number;
+            state: string;
+            draft: boolean;
+            merged: boolean;
+          });
+    return {
+      repository: repositoryName.get(branch.repository_id)!,
+      name: branch.name,
+      deleted: branch.deleted_at !== null,
+      pullRequest:
+        pr === null
+          ? null
+          : {
+              number: pr.number,
+              state: prState({
+                state: pr.state,
+                draft: pr.draft,
+                merged_at: pr.merged ? new Date(0) : null,
+              }),
+            },
+      lastCommitAt: iso(commits[0]?.authored_at ?? null),
+      commits: shown.map(commit),
+    };
+  });
+  const groups = new Map<string, CodeDirectCommits>();
+  for (const c of direct) {
+    if (!newest.has(c.id)) continue;
+    const repository = repositoryName.get(c.repository_id)!;
+    const group = `${repository}\u0000${c.branch}`;
+    if (!groups.has(group)) groups.set(group, { repository, branch: c.branch, commits: [] });
+    groups.get(group)!.commits.push(commit(c));
+  }
+  answer.direct = [...groups.values()];
+  answer.counts = {
+    pullRequests: answer.pullRequests.length,
+    commits:
+      answer.branches.reduce((n, b) => n + b.commits.length, 0) +
+      answer.direct.reduce((n, d) => n + d.commits.length, 0),
+  };
+  return answer;
+}
+
+// GitHub people by login (design, "Privacy"): the newest stored commit author name with that login in the project's repositories, otherwise the login itself. Never a wilco person.
+async function actorNames(
+  db: Kysely<DB>,
+  repositories: readonly string[],
+  logins: readonly (string | null)[],
+): Promise<Map<string, string>> {
+  const wanted = [...new Set(logins.filter((l): l is string => l !== null))];
+  if (wanted.length === 0) return new Map();
+  const { rows } = await sql<{ author_login: string; author_name: string }>`
+    select distinct on (author_login) author_login, author_name from code_commit
+    where author_login = any(${wanted}::text[]) and repository_id = any(${repositories}::uuid[])
+    order by author_login, authored_at desc`.execute(db);
+  return new Map(rows.map((r) => [r.author_login, r.author_name]));
+}

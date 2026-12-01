@@ -43,10 +43,10 @@ function byName<T extends { name: string }>(list: T[], name: string): T {
   return found;
 }
 
-// A fresh database and app, Anna K. as Owner, Piotr as Member, and Fleet (FLT) made by Anna from the software template.
-export async function startFleet(): Promise<Fleet> {
+// A fresh database and app, Anna K. as Owner, Piotr as Member, and Fleet (FLT) made by Anna from the software template. `env` overrides the app's settings (testEnv).
+export async function startFleet(env?: NodeJS.ProcessEnv): Promise<Fleet> {
   await freshDatabase();
-  const app = await startApp();
+  const app = await startApp(env);
   const anna = await signInAs(app, 'anna@example.com', 'Anna K.');
   const piotr = await signInAs(app, 'piotr@example.com', 'Piotr');
   await client(app, anna)

@@ -6,5 +6,12 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["flows", "styleguide", "accessibility.ts", "motion.ts", "playwright.config.ts"]
+  "include": [
+    "flows",
+    "styleguide",
+    "accessibility.ts",
+    "motion.ts",
+    "github.ts",
+    "playwright.config.ts"
+  ]
 }

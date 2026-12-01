@@ -5,6 +5,9 @@ import { AuthGuard } from './access/auth.guard.js';
 import { SessionController } from './access/session.controller.js';
 import { AuditLogService } from './audit/audit-log.service.js';
 import { AUTH, createAuth } from './auth/auth.js';
+import { CodeController, CodeDevController } from './code/code.controller.js';
+import { CodeService } from './code/code.service.js';
+import { WebhookHandler } from './code/webhook.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
 import { CustomFieldService } from './fields/custom-field.service.js';
@@ -61,6 +64,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     FieldsController,
     OrganisationController,
     ViewsController,
+    CodeController,
   ],
   providers: [
     ReadinessService,
@@ -81,6 +85,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     CustomFieldService,
     OrganisationService,
     ViewsService,
+    CodeService,
+    WebhookHandler,
     McpHandler,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
@@ -94,6 +100,8 @@ export class AppModule {
       module: AppModule,
       global: true,
       imports: config.webDist ? [StaticWebModule.forRoot(config.webDist)] : [],
+      // The development seed of a GitHub connection, where development sign-in is on only (never in production).
+      controllers: config.devSignIn ? [CodeDevController] : [],
       providers: [
         { provide: CONFIG, useValue: config },
         {

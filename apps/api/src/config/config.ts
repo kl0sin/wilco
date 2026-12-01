@@ -17,6 +17,8 @@ export type Config = {
   google: { clientId: string; clientSecret: string } | undefined;
   devSignIn: boolean;
   trustedProxies: false | number | string[];
+  // Where GitHub is (code and releases design, "Security"): read only when a connection is made, then kept on it. Tests point both at a local stub.
+  github: { url: string; apiUrl: string };
 };
 
 export class ConfigError extends Error {
@@ -63,6 +65,24 @@ function baseUrlValid(value: string): boolean {
     !value.includes('#')
   );
 }
+
+// An http or https address with no user, password, query or fragment, kept without its trailing slash.
+const githubUrl = (fallback: string) =>
+  z
+    .string()
+    .refine((value) => {
+      const url = URL.parse(value);
+      return (
+        url !== null &&
+        (url.protocol === 'http:' || url.protocol === 'https:') &&
+        url.username === '' &&
+        url.password === '' &&
+        !value.includes('?') &&
+        !value.includes('#')
+      );
+    }, 'must be an http or https address, with no user, password, query or fragment')
+    .transform((value) => value.replace(/\/+$/, ''))
+    .default(fallback);
 
 const domainList = (value: string): string[] =>
   value
@@ -145,6 +165,8 @@ const schema = z.object({
     )
     .transform((value) => (hopCount(value) ? Number(value) : proxyList(value)))
     .optional(),
+  GITHUB_URL: githubUrl('https://github.com'),
+  GITHUB_API_URL: githubUrl('https://api.github.com'),
   // The migration role's credentials stay with the migrate command.
   MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
   // Better Auth reads these on its own, past the settings: the first replaces the secret, the second adds trusted origins, the third lets telemetry send.
@@ -223,5 +245,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         : undefined,
     devSignIn: data.DEV_SIGN_IN,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
+    github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
   };
 }

@@ -1,6 +1,7 @@
 import type {
   Board,
   BoardCard,
+  CodeIssue,
   Comment,
   ForYou,
   ForYouItem,
@@ -19,6 +20,7 @@ import {
   boardOutput,
   briefText,
   cleanClientName,
+  codeLines,
   commentLines,
   namedMentions,
   deliveryWords,
@@ -1702,5 +1704,76 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     const text = forYouLines(followed, ANNA.id);
     expect(text.split('\n').slice(0, 2)).toEqual(['Needs you:', 'Nothing.']);
     expect(text.replace(/DSP-1|\(.*UTC\)/g, '')).not.toMatch(/\d/);
+  });
+});
+
+describe("an issue's code in the text (get_issue)", () => {
+  const TOM = { login: 'tom-r', name: 'Tom R.' };
+  const JAN = { login: 'jan-s', name: 'Jan S.' };
+  const code = (more: Partial<CodeIssue> = {}): CodeIssue => ({
+    connected: true,
+    branchName: 'feature/dsp-221-signature-pad-draws-off-centre',
+    counts: { pullRequests: 0, commits: 0 },
+    pullRequests: [],
+    branches: [],
+    direct: [],
+    ...more,
+  });
+  const pr = (
+    number: number,
+    state: CodeIssue['pullRequests'][number]['state'],
+    more: Partial<CodeIssue['pullRequests'][number]> = {},
+  ): CodeIssue['pullRequests'][number] => ({
+    repository: 'dispatch-team/dispatch-web',
+    number,
+    title: 'Keep the pad centred after rotation',
+    state,
+    headBranch: 'feature/dsp-221-pad-rotation',
+    baseBranch: 'main',
+    url: `https://github.com/dispatch-team/dispatch-web/pull/${number}`,
+    author: JAN,
+    openedAt: '2026-11-30T09:00:00.000Z',
+    mergedAt: null,
+    mergedBy: null,
+    closedAt: null,
+    waitingFor: [],
+    ...more,
+  });
+
+  it('names each pull request by its state, newest first, and the branch name to copy', () => {
+    expect(
+      codeLines(
+        code({
+          pullRequests: [
+            pr(133, 'open', { waitingFor: [TOM, JAN] }),
+            pr(131, 'draft'),
+            pr(128, 'merged', { mergedAt: '2026-12-01T14:02:00.000Z', mergedBy: JAN }),
+            pr(127, 'closed', { closedAt: '2026-11-29T10:00:00.000Z' }),
+          ],
+        }),
+      ),
+    ).toEqual([
+      'Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R. and Jan S.; #131 draft feature/dsp-221-pad-rotation → main; #128 merged 2026-12-01; #127 closed, not merged',
+      'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
+    ]);
+  });
+
+  it('names branches with no pull request, says when there is no code, and says nothing while no repository is used', () => {
+    const branch = {
+      repository: 'dispatch-team/dispatch-web',
+      name: 'hotfix/DSP-221',
+      deleted: false,
+      pullRequest: null,
+      lastCommitAt: null,
+      commits: [],
+    };
+    expect(codeLines(code({ branches: [branch] }))[0]).toBe(
+      'Code: branch hotfix/DSP-221, no pull request',
+    );
+    expect(codeLines(code())).toEqual([
+      'Code: none yet.',
+      'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
+    ]);
+    expect(codeLines(code({ connected: false }))).toEqual([]);
   });
 });
