@@ -2,10 +2,12 @@ import {
   type IdeaRow,
   type IdeaState,
   ideasBoardSchema,
+  ideasPlacesSchema,
   ideaStateSchema,
   type Issue,
   issueSchema,
   projectDetailSchema,
+  statusUpdateSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { IdeasService } from '../src/ideas/ideas.service.js';
@@ -463,5 +465,111 @@ describe('the Ideas board reads', () => {
       );
       expect((await boardOf()).truncated).toBe(false);
     });
+  });
+});
+
+// Workspace › Ideas' read (Ideas per project design, "The API", `GET /ideas/places`; plan task 3.1). Anna K. is the Owner. Dispatch (DSP) and Depot floor (DPF) are the organisation's; Jan S. is Depot floor's bound Admin, on the organisation's board, and works in Dispatch as everyone does; Yard (YRD) is archived; Back office (BOF) is private to Anna; Fleet (FLT) is the fleet's own. Dispatch has its own Ideas.
+describe('the places of Ideas', () => {
+  let f: Fleet;
+  let jan: Person;
+  const as = (who: Person) => client(f.app, who);
+  const placesOf = async (who: Person = f.anna) =>
+    ideasPlacesSchema.parse((await as(who).get('/ideas/places').expect(200)).body);
+  const versionOf = async (key: string) =>
+    (
+      (await as(f.anna).get(`/projects/${key}/settings`).expect(200)).body as {
+        project: { configVersion: number };
+      }
+    ).project.configVersion;
+  const update = (key: string, who: Person) =>
+    as(who).post(`/issues/${key}/updates`, { health: 'at_risk', body: 'Waiting on the vans.' });
+
+  beforeAll(async () => {
+    f = await startFleet();
+    jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    await startBoard(f);
+    await startDelivery(f, 'DSP', 'Dispatch');
+    await startDelivery(f, 'DPF', 'Depot floor');
+    await startDelivery(f, 'YRD', 'Yard');
+    await startDelivery(f, 'BOF', 'Back office', 'private');
+    await as(f.anna).put(`/projects/DPF/members/${jan.userId}`, { role: 'Admin' }).expect(200);
+    await as(f.anna).put(`/projects/IDEA/members/${jan.userId}`, { role: 'Member' }).expect(200);
+    await as(f.anna)
+      .post('/projects/YRD/archive', { version: await versionOf('YRD') })
+      .expect(200);
+    await as(f.anna).post('/projects/DSP/ideas').expect(201);
+  });
+  afterAll(() => f?.app.close());
+
+  it('answers the organisation’s first, then each project’s by its name, who reads it, and the live projects without Ideas the caller administers', async () => {
+    expect(await placesOf()).toEqual({
+      places: [
+        { key: 'IDEA', parentKey: null, name: 'Ideas', readers: 'organisation', latest: null },
+        { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', readers: 'project', latest: null },
+      ],
+      startable: [
+        { key: 'BOF', name: 'Back office' },
+        { key: 'DPF', name: 'Depot floor' },
+        { key: 'FLT', name: 'Fleet' },
+      ],
+    });
+    // Jan administers Depot floor alone: Dispatch's Ideas is his to read, Back office is not his to know.
+    expect(await placesOf(jan)).toEqual({
+      places: [
+        { key: 'IDEA', parentKey: null, name: 'Ideas', readers: 'organisation', latest: null },
+        { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', readers: 'project', latest: null },
+      ],
+      startable: [{ key: 'DPF', name: 'Depot floor' }],
+    });
+  });
+
+  it('is declared before /ideas/:key', async () => {
+    await as(jan).get('/ideas/places').expect(200).expect('Cache-Control', 'no-store');
+  });
+
+  it('says each place’s newest live update, by whom and when, never one of a deleted idea or a deleted update', async () => {
+    const dispatch = issueSchema.parse(
+      (
+        await as(f.anna)
+          .post('/projects/DSPI/issues', { title: 'Vans report a skipped stop' })
+          .expect(201)
+      ).body,
+    );
+    const board = await putIdea(f, 'Customers see a live arrival window');
+    const posted = async (key: string, who: Person) =>
+      statusUpdateSchema.parse((await update(key, who).expect(201)).body);
+    const onDispatch = await posted(dispatch.key, jan);
+    const older = await posted(board.key, f.anna);
+    const later = await putIdea(f, 'Drivers swap rounds in the app');
+    const newest = await posted(later.key, jan);
+    const latestOf = async (key: string) =>
+      (await placesOf(jan)).places.find((place) => place.key === key)?.latest ?? null;
+    const janRef = { id: jan.userId, name: 'Jan S.', image: null };
+    expect(await latestOf('IDEA')).toEqual({ by: janRef, at: newest.occurredAt });
+    expect(await latestOf('DSPI')).toEqual({ by: janRef, at: onDispatch.occurredAt });
+    // Its idea deleted, the update before it is the newest; that one deleted, the board has none.
+    await setDeleted(later.id, f.anna.userId);
+    expect(await latestOf('IDEA')).toEqual({
+      by: { id: f.anna.userId, name: 'Anna K.', image: null },
+      at: older.occurredAt,
+    });
+    await as(f.anna).delete(`/comments/${older.id}`).expect(204);
+    expect(await latestOf('IDEA')).toBeNull();
+  });
+
+  it('takes a project’s Ideas out once archived by Undo, and offers its project to start again', async () => {
+    await as(f.anna)
+      .post('/projects/DSPI/archive', { version: await versionOf('DSPI') })
+      .expect(200);
+    const places = await placesOf(jan);
+    expect(places.places.map((place) => place.key)).toEqual(['IDEA']);
+    expect((await placesOf()).startable.map((project) => project.key)).toEqual([
+      'BOF',
+      'DPF',
+      'DSP',
+      'FLT',
+    ]);
+    await as(f.anna).post('/projects/DSP/ideas').expect(200);
+    expect((await placesOf(jan)).places.map((place) => place.key)).toEqual(['IDEA', 'DSPI']);
   });
 });

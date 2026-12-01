@@ -8,6 +8,7 @@ import {
   type CreateBoardField,
   createBoardFieldSchema,
   type IdeasBoard,
+  type IdeasPlaces,
   type IdeaState,
   type PutBoardView,
   putBoardViewSchema,
@@ -72,6 +73,16 @@ export class IdeasController {
     @Body(new ZodPipe(changeFieldSchema)) body: ChangeField,
   ): Promise<BoardField> {
     return this.fields.changeOnBoard(access, fieldId, body);
+  }
+
+  // Workspace › Ideas (Ideas per project design, "The API"): declared before `:key`, which would take `places` for an idea's key.
+  @Get('places')
+  places(
+    @CurrentAccess() access: Access,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<IdeasPlaces> {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.ideas.places(access);
   }
 
   @Get(':key')

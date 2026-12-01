@@ -118,13 +118,13 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(el.querySelector('app-idea-head')?.classList).toContain('wl-idea-sections');
     });
 
-    it('reads its crumbs as Ideas › the title, Ideas leading to the list', async () => {
+    it('reads its crumbs as Ideas › the title, Ideas leading to the list under its own key (Ideas per project design, "Workspace › Ideas")', async () => {
       const { el, all } = await render(3);
       expect(
         all('nav[aria-label="Breadcrumb"] a, nav[aria-label="Breadcrumb"] [aria-current]'),
       ).toEqual(['Ideas', 'Drivers can work a whole shift without signal']);
       expect(el.querySelector('nav[aria-label="Breadcrumb"] a')?.getAttribute('href')).toBe(
-        '/ideas',
+        '/projects/IDEA/ideas',
       );
     });
 

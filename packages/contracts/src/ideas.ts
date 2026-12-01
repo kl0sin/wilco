@@ -147,6 +147,21 @@ export const ideasBoardSchema = z.object({
 });
 export type IdeasBoard = z.infer<typeof ideasBoardSchema>;
 
+// GET /ideas/places (Ideas per project design, "The API", delivery 3): the Ideas the caller reads, the organisation's first (archived too, as `/ideas` draws its archived state), then each project's live one by its project's name; who reads each, in the words the web says ("organisation" for the organisation's, "project" for a project's, read by its project's readers), and its newest live status update. `startable`: the live projects the caller administers that have no live Ideas. No count.
+export const ideasPlacesSchema = z.object({
+  places: z.array(
+    z.object({
+      key: z.string(),
+      parentKey: z.nullable(z.string()),
+      name: z.string(),
+      readers: z.enum(['organisation', 'project']),
+      latest: z.nullable(z.object({ by: personRefSchema, at: z.iso.datetime() })),
+    }),
+  ),
+  startable: z.array(z.object({ key: z.string(), name: z.string() })),
+});
+export type IdeasPlaces = z.infer<typeof ideasPlacesSchema>;
+
 // An idea's delivery as the page draws it, with the transparency exception.
 export const deliveryItemSchema = z.union([
   z.object({

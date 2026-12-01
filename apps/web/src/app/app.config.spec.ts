@@ -8,6 +8,7 @@ import { routes } from './app.routes';
 import { DEV_ROUTES as PRODUCTION_DEV_ROUTES } from './dev-routes.prod';
 import { FLEET, fleetIssue } from './issues/testing';
 import { SessionClient } from './session/session.client';
+import { SessionStore } from './session/session.store';
 import { FLEET_SETTINGS } from './settings/testing';
 import { ANNA } from './session/testing';
 
@@ -41,6 +42,8 @@ describe('appConfig', () => {
       ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
+      // Workspace › Ideas (Ideas per project design): the places when its lazy canMatch says so, else the organisation's list.
+      ['ideas', 'Ideas – wilco', 1, true],
       ['ideas', 'Ideas – wilco', 1, true],
       ['for-you', 'For you – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
@@ -82,6 +85,20 @@ describe('appConfig', () => {
       route?.component,
       route?.canActivate?.length,
     ]).toEqual([true, undefined, 1]);
+  });
+  it('titles a project’s own Ideas after its key, and the organisation’s list under its own key as /ideas is titled', async () => {
+    const me = { ...ANNA, ideasBoard: { key: 'IDEA', onBoard: true, archived: false } };
+    TestBed.configureTestingModule({
+      providers: [{ provide: SessionClient, useValue: { me: () => Promise.resolve(me) } }],
+    });
+    await TestBed.inject(SessionStore).load();
+    const title = routes.find((route) => route.path === 'projects/:key/ideas')
+      ?.title as ResolveFn<string>;
+    const titled = (key: string) =>
+      TestBed.runInInjectionContext(() =>
+        title({ paramMap: convertToParamMap({ key }) } as never, {} as never),
+      );
+    expect([titled('DSP'), titled('IDEA')]).toEqual(['DSP ideas – wilco', 'Ideas – wilco']);
   });
   it('titles the members page after the project’s key', () => {
     const title = routes.find((route) => route.path === 'projects/:key/members')

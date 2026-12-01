@@ -1,6 +1,7 @@
 import type { Client } from '@modelcontextprotocol/client';
 import {
   type Issue,
+  ideasPlacesSchema,
   issueListItemSchema,
   issueSchema,
   meSchema,
@@ -533,8 +534,24 @@ describe('a private project’s own Ideas', () => {
   });
 
   it('leaves nothing of it in what Ewa N. lists', async () => {
-    for (const path of ['/projects', '/ideas', '/me', '/issues?text=Drivers'])
+    for (const path of ['/projects', '/ideas', '/ideas/places', '/me', '/issues?text=Drivers'])
       expectNoLeak((await as(ewa).get(path)).body);
+  });
+
+  it('lists it among the places of Jan S., who reads Dispatch, and nowhere in Ewa N.’s or Tom R.’s, who administers Depot floor (plan task 3.1)', async () => {
+    const places = async (who: Person) =>
+      ideasPlacesSchema.parse((await as(who).get('/ideas/places').expect(200)).body);
+    expect((await places(jan)).places.map((place) => [place.key, place.name])).toEqual([
+      ['IDEA', 'Ideas'],
+      ['DSPI', 'Dispatch'],
+    ]);
+    for (const who of [ewa, tom]) {
+      const seen = await places(who);
+      expect(seen.places.map((place) => place.key)).toEqual(['IDEA']);
+      expectNoLeak(seen);
+    }
+    expect((await places(tom)).startable).toEqual([{ key: 'DPF', name: 'Depot floor' }]);
+    expect((await places(ewa)).startable).toEqual([]);
   });
 
   it('names it in the session of Jan S., who reads Dispatch, and not in Ewa N.’s (plan task 2.1)', async () => {

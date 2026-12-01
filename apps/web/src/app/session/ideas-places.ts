@@ -1,5 +1,5 @@
 import { Injectable, PendingTasks, afterNextRender, inject, Injector } from '@angular/core';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationStart, RedirectCommand, Router } from '@angular/router';
 import type { IdeasPlace } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -130,14 +130,14 @@ export class IdeasStart {
 /** The navigation state that asks the Ideas page for the caret in its adder, once drawn. */
 export const ADDER = 'wilco.ideasAdder';
 
-/** Where a page of an Ideas' own key goes instead (Ideas per project design, "The Ideas' own key"; ideas design, "Where Ideas sits"), or null to stay: the organisation's Ideas' Board and Backlog to `/ideas`; a project's own Ideas' list, Board and Backlog to its project's Ideas, its Members to its project's. Its Settings stays. */
+/** Where a page of an Ideas' own key goes instead (Ideas per project design, "The Ideas' own key" and "Workspace › Ideas"; ideas design, "Where Ideas sits"), or null to stay: the organisation's Ideas' Board and Backlog to its list under its own key (`/projects/IDEA/ideas`, the organisation's list whatever `/ideas` draws); a project's own Ideas' list, Board and Backlog to its project's Ideas, its Members to its project's. Its Settings stays. */
 export function ideasRedirect(
   session: SessionStore,
   key: string,
   page: 'issues' | 'board' | 'backlog' | 'members',
 ): string | null {
   if (key === session.ideasBoard()?.key)
-    return page === 'board' || page === 'backlog' ? '/ideas' : null;
+    return page === 'board' || page === 'backlog' ? `/projects/${key}/ideas` : null;
   const parent = parentOf(ideasPlaces(session), key);
   if (parent === null) return null;
   return `/projects/${parent}/${page === 'members' ? 'members' : 'ideas'}`;
@@ -151,4 +151,38 @@ export function ideasPlaceWords(places: readonly IdeasPlace[], key: string): str
   return place.parentKey === null
     ? $localize`in the organisation's ideas`
     : $localize`in ${place.name}:project:'s ideas`;
+}
+
+/** What `/ideas` is for these places (Ideas per project design, "Workspace › Ideas"): a place is the organisation's Ideas whenever it is read (archived too, as today's `/ideas` draws it) and a project's while live. Two or more: the places page, or with a query (filters, `tab=brief`, `view=`, `peek=`) the organisation's list under its own key with that query; one project's: that project's Ideas; the organisation's alone, or none: today's list in place (`'list'`). */
+export function ideasEntry(
+  places: readonly IdeasPlace[],
+  query: boolean,
+): 'places' | 'list' | readonly string[] {
+  const live = places.filter((place) => place.parentKey === null || !place.archived);
+  const organisation = live.find((place) => place.parentKey === null);
+  if (live.length > 1)
+    return query && organisation ? ['/projects', organisation.key, 'ideas'] : 'places';
+  const only = live[0];
+  return only?.parentKey ? ['/projects', only.parentKey, 'ideas'] : 'list';
+}
+
+/** `/ideas`' match for the places page, decided from the session before anything draws (`ideasEntry`): true for the places page, false for the list route after it, or the other address with the query as it was. A pasted or reloaded address, or Back to one, is replaced, so Back never comes to it again; a click in the app (a saved view's row) keeps the page it came from. Signed out or failed, false: the list route's guard takes the person to sign in. */
+export async function placesFirst(
+  session: SessionStore,
+  router: Router,
+): Promise<boolean | RedirectCommand> {
+  await session.load();
+  if (session.status() !== 'ready') return false;
+  const url = router.currentNavigation()?.extractedUrl;
+  const entry = ideasEntry(ideasPlaces(session), Object.keys(url?.queryParams ?? {}).length > 0);
+  if (entry === 'places') return true;
+  if (entry === 'list') return false;
+  const query = url ? router.serializeUrl(url).replace(/^[^?#]*/, '') : '';
+  const navigation = router.currentNavigation();
+  return new RedirectCommand(router.parseUrl(entry.join('/') + query), {
+    replaceUrl:
+      !router.navigated ||
+      navigation?.trigger !== 'imperative' ||
+      navigation.extras.replaceUrl === true,
+  });
 }

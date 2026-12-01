@@ -3082,7 +3082,7 @@ describe('BacklogPage with the issue preview', () => {
 describe('BacklogPage, on the Ideas board', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('leads to /ideas in place of its own address, before asking for anything', async () => {
+  it('leads to the organisation’s list under its own key in place of its own address, before asking for anything (Ideas per project design, "Workspace › Ideas")', async () => {
     const server = fakeServer({});
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
@@ -3106,7 +3106,10 @@ describe('BacklogPage, on the Ideas board', () => {
     const fixture = TestBed.createComponent(BacklogPage);
     fixture.componentRef.setInput('key', 'IDEA');
     await fixture.whenStable();
-    expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
+    expect([router.url, server.calls.map((call) => call.path)]).toEqual([
+      '/projects/IDEA/ideas',
+      [],
+    ]);
   });
 
   it('leads a project’s own Ideas’ backlog to its project’s Ideas, before asking for anything (Ideas per project design)', async () => {

@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type BoardView,
   type IdeasBoard,
+  type IdeasPlaces,
   type IdeaState,
   type PersonRef,
   type PutBoardView,
@@ -12,7 +13,7 @@ import {
   viewFallback,
   type Visibility,
 } from '@wilco/contracts';
-import type { Kysely, Transaction } from 'kysely';
+import { type Kysely, sql, type Transaction } from 'kysely';
 import { allowed, projectRoleOf } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { drifted, projectIdIs, readersOf, visibleProjectIds } from '../access/visible-projects.js';
@@ -131,6 +132,83 @@ export class IdeasService {
         ),
         truncated: open.length > OPEN_CAP,
         people,
+      };
+    });
+  }
+
+  /** GET /ideas/places (Ideas per project design, "The API"; Workspace › Ideas): the Ideas the caller reads by the visibility filter, as `Me.ideasBoards`, the organisation's first (archived too: `/ideas` draws its archived state), then each project's live one by its project's name; each with its newest live update among its live ideas (`newestUpdateOf`'s order); and the live delivery projects the caller administers with no live Ideas (one archived by Undo starts again). Three statements in one snapshot whatever the caller reads. */
+  places(access: Access): Promise<IdeasPlaces> {
+    return snapshot(this.db, async (db) => {
+      const boards = await db
+        .selectFrom('project as p')
+        .leftJoin('project as parent', 'parent.id', 'p.parent_id')
+        .select(['p.id', 'p.key', 'p.name', 'parent.key as parent_key'])
+        .where('p.kind', '=', 'ideas')
+        .where('p.id', 'in', visibleProjectIds(db, access))
+        .where((eb) => eb.or([eb('p.parent_id', 'is', null), eb('p.archived_at', 'is', null)]))
+        .orderBy(sql`p.parent_id is not null`)
+        .orderBy('p.name')
+        .orderBy('p.key')
+        .execute();
+      const { rows: latest } = await sql<{
+        project_id: string;
+        at: Date;
+        id: string;
+        name: string | null;
+        image: string | null;
+      }>`
+        select distinct on (i.project_id) i.project_id, e.occurred_at as at, u.id, u.name, u.image
+        from issue i
+        join issue_comment c on c.issue_id = i.id and c.health is not null and c.deleted_at is null
+        join issue_event e on e.comment_id = c.id and e.kind = 'commented'
+        join "user" u on u.id = c.author_id
+        where i.project_id = any(${boards.map((board) => board.id)}::uuid[]) and i.deleted_at is null
+        order by i.project_id, e.occurred_at desc, e.id desc`.execute(db);
+      const projects = await db
+        .selectFrom('project as p')
+        .select(['p.id', 'p.key', 'p.name', 'p.visibility'])
+        .where('p.kind', '=', 'delivery')
+        .where('p.archived_at', 'is', null)
+        .where('p.id', 'in', visibleProjectIds(db, access))
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('project as c')
+                .select('c.id')
+                .whereRef('c.parent_id', '=', 'p.id')
+                .where('c.archived_at', 'is', null),
+            ),
+          ),
+        )
+        .orderBy('p.name')
+        .orderBy('p.key')
+        .execute();
+      return {
+        places: boards.map((board) => {
+          const update = latest.find((row) => row.project_id === board.id);
+          return {
+            key: board.key,
+            parentKey: board.parent_key,
+            name: board.name,
+            readers: board.parent_key === null ? 'organisation' : 'project',
+            latest: update
+              ? {
+                  by: { id: update.id, name: update.name ?? '', image: httpsImage(update.image) },
+                  at: update.at.toISOString(),
+                }
+              : null,
+          };
+        }),
+        startable: projects
+          .filter((project) =>
+            allowed(
+              access.ability,
+              'administer',
+              subject('Project', { id: project.id, visibility: project.visibility as Visibility }),
+            ),
+          )
+          .map((project) => ({ key: project.key, name: project.name })),
       };
     });
   }

@@ -99,6 +99,18 @@ describe('rootRows, saved views', () => {
       kind: 'navigate',
       url: `/ideas?health=at_risk&view=${sales.id}`,
     });
+    // Under its own key, where /ideas with a query lands for a person who reads more than one Ideas (Ideas per project design, "Workspace › Ideas"): the same rows current; on a project's Ideas, neither.
+    const keyed = (url: string) =>
+      (
+        empty(rootRows(sources(url, { ideas: { key: 'IDEA', views: [sales] } }))).find(
+          ([group]) => group === 'workspace',
+        )?.[1] as string[]
+      ).slice(0, 2);
+    expect(keyed(`/projects/IDEA/ideas?health=at_risk&view=${sales.id}`)).toEqual([
+      'Ideas',
+      'Sales Ideas view (Current)',
+    ]);
+    expect(keyed('/projects/IDEA/ideas')).toEqual(['Ideas (Current)', 'Sales Ideas view']);
   });
 });
 

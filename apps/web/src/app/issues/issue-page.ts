@@ -92,7 +92,14 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
                 <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
                 <a appLink tone="crumb" [routerLink]="['/projects', parent, 'ideas']" i18n>Ideas</a>
               } @else {
-                <a appLink tone="crumb" routerLink="/ideas" i18n>Ideas</a>
+                <!-- The organisation's list under its own key: /ideas is the places once a person reads more than one Ideas (Ideas per project design, "Workspace › Ideas"). -->
+                <a
+                  appLink
+                  tone="crumb"
+                  [routerLink]="project ? ['/projects', project.key, 'ideas'] : '/ideas'"
+                  i18n
+                  >Ideas</a
+                >
               }
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
               <span class="epic-crumb" [attr.aria-current]="'page'"

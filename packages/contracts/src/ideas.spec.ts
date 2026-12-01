@@ -16,6 +16,7 @@ import {
   ideaShareSchema,
   ideaStateSchema,
   ideasBoardSchema,
+  ideasPlacesSchema,
   listIdeasInput,
   listIdeasOutput,
   meSchema,
@@ -430,6 +431,32 @@ describe('the session', () => {
     expect(z.parse(meSchema, { ...me, ideasBoard: null }).ideasBoard).toBeNull();
     expect(z.safeParse(meSchema, { ...me, ideasBoard: undefined }).success).toBe(false);
     expect(z.safeParse(meSchema, { ...me, ideasBoard: { key: 'IDEA' } }).success).toBe(false);
+  });
+});
+
+describe('the places of Ideas', () => {
+  it('names each place, who reads it and its newest update, and the projects to start, with no count', () => {
+    const places = {
+      places: [
+        { key: 'IDEA', parentKey: null, name: 'Ideas', readers: 'organisation', latest: null },
+        {
+          key: 'DSPI',
+          parentKey: 'DSP',
+          name: 'Dispatch',
+          readers: 'project',
+          latest: { by: JAN, at: '2026-11-30T09:12:00.000Z' },
+        },
+      ],
+      startable: [{ key: 'DPF', name: 'Depot floor' }],
+    };
+    expect(z.parse(ideasPlacesSchema, places)).toEqual(places);
+    expect(
+      z.safeParse(ideasPlacesSchema, {
+        ...places,
+        places: [{ ...places.places[0], readers: 'everyone' }],
+      }).success,
+    ).toBe(false);
+    expect(z.safeParse(ideasPlacesSchema, { places: places.places }).success).toBe(false);
   });
 });
 

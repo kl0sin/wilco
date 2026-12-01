@@ -611,7 +611,8 @@ test('Not doing through the move panel with the note required, its reason on the
 
     // Its reason on the list's row, in the Not doing group.
     const listed = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
-    await page.goto('/ideas');
+    // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
+    await page.goto('/projects/IDEA/ideas');
     await listed;
     const group = page.locator('section.group', {
       has: page.getByRole('heading', { name: 'Not doing', exact: true }),
@@ -790,7 +791,7 @@ test('Olek B., on the board, adds Ewa N. as a Member from the Members page', asy
   try {
     await signIn(olek, 'olek@example.com', 'Olek B.');
     const listed = answerTo(olek, 'GET', /^\/api\/v1\/ideas$/);
-    await olek.goto('/ideas');
+    await olek.goto('/projects/IDEA/ideas');
     await listed;
     await olek.getByRole('link', { name: 'Members', exact: true }).click();
     await expect(olek).toHaveURL(new RegExp(`/projects/${key}/members$`));

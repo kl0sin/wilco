@@ -78,9 +78,9 @@ async function as(
   return { context, page };
 }
 
-/** The Ideas list, its rows drawn. */
+/** The organisation's Ideas list, its rows drawn: under its own key, since the demo data gives Dispatch its own Ideas and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas"). */
 async function openList(page: Page): Promise<void> {
-  await page.goto('/ideas');
+  await page.goto('/projects/IDEA/ideas');
   await expect(page.locator('app-idea-row').first()).toBeVisible();
 }
 
@@ -183,7 +183,7 @@ test('the Ideas threshold: where the pane fits over the state zone, sidebar open
     }
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto('/ideas');
+      await page.goto('/projects/IDEA/ideas');
       await expect(page.locator('app-idea-row:not(.no-state)').first()).toBeVisible();
       const m = await measure(page);
       const fits = m.width >= 420 && m.width <= 760;

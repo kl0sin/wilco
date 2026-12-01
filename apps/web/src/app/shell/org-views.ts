@@ -33,5 +33,9 @@ export class OrgViews {
   protected readonly label = $localize`Views of the organisation’s Ideas`;
   protected readonly board = inject(SessionStore).ideasBoard;
   private readonly url = currentUrl();
-  protected readonly onIdeas = computed(() => this.url().split(/[?#]/)[0] === '/ideas');
+  /** On the organisation's list: at `/ideas`, or under its own key, where `/ideas` with a query lands once a person reads more than one Ideas. */
+  protected readonly onIdeas = computed(() => {
+    const path = this.url().split(/[?#]/)[0];
+    return path === '/ideas' || path === `/projects/${this.board()?.key}/ideas`;
+  });
 }

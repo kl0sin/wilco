@@ -4,7 +4,7 @@
       <app-page-header>
         <div class="crumb">
           <nav aria-label="Breadcrumb" class="idea-crumbs wl-crumbs" crumb="">
-            <a applink="" class="wl-link wl-link--crumb wl-link--quiet" href="/ideas" routerlink="/ideas" tone="crumb">
+            <a applink="" class="wl-link wl-link--crumb wl-link--quiet" href="/projects/IDEA/ideas" tone="crumb">
               "Ideas"
             <app-icon aria-hidden="true" class="crumb-sep" name="chevron-right">
               <svg fill="none" height="12" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="12">

@@ -1041,6 +1041,52 @@ describe('IdeasPage: a project’s own Ideas', () => {
     expect(links).toEqual(['/projects/DSPI/settings', '/projects/DSP/members']);
   });
 
+  it('is the organisation’s list under its own key, as at /ideas, where Workspace › Ideas sends it (Ideas per project design, "Workspace › Ideas")', async () => {
+    const IDEA = { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: true, archived: false };
+    const { el, words, server } = await open(
+      '/projects/IDEA/ideas',
+      { 'GET /ideas': board() },
+      { ...ON_BOARD, ideasBoards: [IDEA, DSPI] },
+    );
+    expect([
+      words('h1'),
+      words('app-page-header p'),
+      el.querySelector('app-idea-adder') !== null,
+      el.querySelectorAll('li[data-key]').length > 0,
+    ]).toEqual([
+      'Ideas',
+      'What the business asked for, and how far each thing has come.',
+      true,
+      true,
+    ]);
+    expect(server.calls.some((call) => call.path.startsWith('/projects/IDEA/ideas'))).toBe(false);
+    const links = [...el.querySelectorAll('.links a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/projects/IDEA/settings', '/projects/IDEA/members']);
+  });
+
+  it('leads a saved view’s crumb back to the list under its own key, where /ideas would be the places', async () => {
+    const IDEA = { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: true, archived: false };
+    const view = {
+      id: '019aa0c0-0000-7000-8000-000000000205',
+      page: 'ideas',
+      name: 'At risk',
+      query: 'health=at_risk',
+      position: 0,
+      version: 1,
+      createdBy: { id: ANNA.user.id, name: 'Anna K.', image: null },
+      updatedBy: { id: ANNA.user.id, name: 'Anna K.', image: null },
+      updatedAt: '2026-11-27T09:00:00.000Z',
+    };
+    const { el } = await open(
+      `/projects/IDEA/ideas?health=at_risk&view=${view.id}`,
+      { 'GET /ideas': board(), 'GET /projects/IDEA/views': { status: 200, body: [view] } },
+      { ...ON_BOARD, ideasBoards: [IDEA, DSPI] },
+    );
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe(
+      '/projects/IDEA/ideas',
+    );
+  });
+
   it('offers a project Admin the start when the project has no Ideas, and anyone else the sentence alone', async () => {
     const admin = await open('/projects/DPF/ideas', { 'GET /projects/DPF/ideas': MISSING });
     expect([

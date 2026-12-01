@@ -1,11 +1,13 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// A project's own Ideas (Ideas per project design; plan task 2.7), on a project the flow makes with the run's stamp, so a second run starts clean and no other flow meets it: Anna K. starts its Ideas from Settings (the caret in the adder), puts an idea in, takes the start back with Undo and starts again; Kuba L., its bound Member, opens them from the sidebar and drives the list, Briefing, the idea's page and the preview; Lena P., a bound Viewer, reads them on a phone with nothing to put in; the project made private, Nina E. pastes its Ideas' address and an idea's and meets what a missing project shows, nothing naming it. At 1440 and 390 × 844 with touch, light and dark; axe on each; no digit in the sidebar outside the stamped names and keys. Every step waits for the server's answer (and for each sign-in's). The project is archived at the end, as the other flows do.
+// A project's own Ideas (Ideas per project design; plan task 2.7), on a project the flow makes with the run's stamp, so a second run starts clean and no other flow meets it: Anna K. starts its Ideas from Settings (the caret in the adder), puts an idea in, takes the start back with Undo and starts again; Kuba L., its bound Member, opens them from the sidebar and drives the list, Briefing, the idea's page and the preview; Lena P., a bound Viewer, reads them on a phone with nothing to put in; the project made private, Nina E. pastes its Ideas' address and an idea's and meets what a missing project shows, nothing naming it. Workspace › Ideas (plan task 3.3): Anna meets the organisation's and the project's places and opens each, a pasted `/ideas` with filters and Briefing lands on the organisation's list with them, the old Board address too, and a start line starts a second stamped project's Ideas, whose place then appears; Kuba and Lena see the places at 1440 and 390; Nina, once the project is private and the second archived, gets what her places say: the list straight away with one. At 1440 and 390 × 844 with touch, light and dark; axe on each; no digit in the sidebar outside the stamped names and keys. Every step waits for the server's answer (and for each sign-in's). The project is archived at the end, as the other flows do.
 const run = Date.now().toString(36);
 const KEY = `Y${run.slice(-6).toUpperCase()}`;
 const NAME = `Yard ${run}`;
 const IDEA = `Gate staff see the next van before it arrives ${run}`;
+const KEY2 = `W${run.slice(-6).toUpperCase()}`;
+const NAME2 = `Weighbridge ${run}`;
 
 interface Person {
   page: Page;
@@ -166,6 +168,89 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     await expect(page.locator('li[data-key] a.title', { hasText: IDEA })).toBeVisible();
     await expectNoDigitInSidebar(page);
 
+    // Workspace › Ideas as places: the organisation's and the project's, each opening its list; nothing else on the page is asserted, other runs' places may be there.
+    const workspace = page.getByRole('navigation', { name: 'Workspace' });
+    const workspaceIdeas = workspace.getByRole('link', { name: 'Ideas', exact: true });
+    const places = async (who: Page) => {
+      const read = answerTo(who, 'GET', /^\/api\/v1\/ideas\/places$/);
+      await who.goto('/ideas');
+      expect((await read).ok()).toBe(true);
+      await expect(
+        who.locator('app-ideas-places-page .start, app-ideas-places-page li.place').first(),
+      ).toBeVisible();
+    };
+    await places(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
+    await expect(page.locator('app-page-header')).toContainText(
+      'Every place where ideas are weighed that you can read.',
+    );
+    const ours = page.locator('li.place').filter({ hasText: `${NAME}'s ideas` });
+    const theirs = page.locator('li.place').filter({ hasText: "The organisation's ideas" });
+    await expect(ours).toContainText(`Everyone who reads ${NAME} reads them.`);
+    await expect(ours).toContainText('No updates yet.');
+    await expect(theirs).toContainText('Everyone in the organisation reads them.');
+    await expect(workspaceIdeas).toHaveAttribute('aria-current', 'page');
+    // No count: the header and this project's row hold no digit but the stamp (another run's people and times may stand in the organisation's row).
+    const words = [await page.locator('app-page-header').innerText(), await ours.innerText()].join(
+      ' ',
+    );
+    expect(words.replaceAll(run, '')).not.toMatch(/[0-9]/);
+    await checkAccessibility(page, 'Workspace › Ideas as places');
+    await shot(page, '03b-places-1440');
+    await ours.getByRole('link', { name: `${NAME}'s ideas` }).click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/ideas$`));
+    await expect(page.locator('li[data-key] a.title', { hasText: IDEA })).toBeVisible();
+    await expect(workspaceIdeas).not.toHaveAttribute('aria-current', /.+/);
+    await places(page);
+    await theirs.getByRole('link', { name: "The organisation's ideas" }).click();
+    await expect(page).toHaveURL(/\/projects\/IDEA\/ideas$/);
+    await expect(page.locator('app-page-header')).toContainText(
+      'What the business asked for, and how far each thing has come.',
+    );
+    await expect(workspaceIdeas).toHaveAttribute('aria-current', 'page');
+
+    // The old addresses land where they did: /ideas with filters and Briefing on the organisation's list with them, its Board on its list.
+    const stage = (await api<{ statuses: { name: string }[] }>(page, 'GET', '/ideas')).statuses[1]!
+      .name;
+    const pasted = `stage=${encodeURIComponent(stage)}&tab=brief`;
+    await page.goto(`/ideas?${pasted}`);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === '/projects/IDEA/ideas' &&
+        url.searchParams.getAll('stage').join() === stage &&
+        url.searchParams.get('tab') === 'brief',
+    );
+    await expect(page.getByRole('tab', { name: 'Briefing' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.locator('app-ideas-filter-bar')).toContainText(stage);
+    await page.goto('/projects/IDEA/board');
+    await expect(page).toHaveURL(/\/projects\/IDEA\/ideas$/);
+
+    // A start line at the foot: a second stamped project's Ideas started there, its place then among the others.
+    await api(page, 'POST', '/projects', {
+      key: KEY2,
+      name: NAME2,
+      template: 'software',
+      visibility: 'organisation_read',
+    });
+    await places(page);
+    const line = page.locator('app-ideas-places-page .start p').filter({ hasText: NAME2 });
+    await expect(line).toHaveText(`${NAME2} has no Ideas. Start them`);
+    await checkAccessibility(page, 'Workspace › Ideas with a start line');
+    await shot(page, '03c-places-start-line-1440');
+    const second = answerTo(page, 'POST', new RegExp(`^/api/v1/projects/${KEY2}/ideas$`));
+    await line.getByRole('button', { name: 'Start them' }).click();
+    expect((await second).status()).toBe(201);
+    await expect(page).toHaveURL(new RegExp(`/projects/${KEY2}/ideas$`));
+    await expect(page.getByRole('textbox', { name: 'Put in an idea' })).toBeFocused();
+    await places(page);
+    await expect(page.locator('li.place').filter({ hasText: `${NAME2}'s ideas` })).toBeVisible();
+    await expect(
+      page.locator('app-ideas-places-page .start p').filter({ hasText: NAME2 }),
+    ).toHaveCount(0);
+
     // Kuba, its Member, at 1440 in dark: from the sidebar to the list, Briefing, the preview and the idea's page.
     await jan.page.goto(`/projects/${KEY}`);
     const read = answerTo(jan.page, 'GET', new RegExp(`^/api/v1/projects/${KEY}I/ideas$`));
@@ -208,6 +293,20 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     await shot(jan.page, '06-idea-page-1440');
     await expectNoDigitInSidebar(jan.page);
 
+    // The places for Kuba, at 1440 in dark, and for Lena, on a phone: their project's place among them, no scroll sideways.
+    await places(jan.page);
+    await expect(jan.page.locator('li.place').filter({ hasText: `${NAME}'s ideas` })).toBeVisible();
+    await shot(jan.page, '06b-places-1440-dark');
+    await places(olek.page);
+    await expect(
+      olek.page.locator('li.place').filter({ hasText: `${NAME}'s ideas` }),
+    ).toBeVisible();
+    expect(
+      await olek.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    await checkAccessibility(olek.page, 'Workspace › Ideas at 390');
+    await shot(olek.page, '06c-places-390');
+
     // Lena, a Viewer, on a phone: the list to read, nothing to put in.
     const olekRead = answerTo(olek.page, 'GET', new RegExp(`^/api/v1/projects/${KEY}I/ideas$`));
     await olek.page.goto(`/projects/${KEY}/ideas`);
@@ -248,7 +347,34 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     expect(hidden).toBe(await missing('/issues/NOPEI-1'));
     expect(hidden).not.toContain(NAME);
     await expectNoDigitInSidebar(ewa.page);
+
+    // Nina, the project private and the second archived: with one place, /ideas is the organisation's list straight away; on a database where another run's or the seed's Ideas is open to her too, the places, without this project's.
+    await api(page, 'POST', `/projects/${KEY2}/archive`, {
+      version: await configVersion(page, KEY2),
+    });
+    const hers = await api<{ places: { key: string }[] }>(ewa.page, 'GET', '/ideas/places');
+    await ewa.page.goto('/ideas');
+    if (hers.places.length === 1) {
+      await expect(ewa.page).toHaveURL(/\/ideas$/);
+      await expect(ewa.page.locator('app-ideas-page')).toBeVisible();
+      await expect(ewa.page.locator('app-ideas-places-page')).toHaveCount(0);
+    } else {
+      test.info().annotations.push({
+        type: 'places',
+        description: `Nina reads ${hers.places.length} places here: the one-place case is the unit spec's.`,
+      });
+      await expect(
+        ewa.page.locator('li.place').filter({ hasText: "The organisation's ideas" }),
+      ).toBeVisible();
+    }
+    await expect(ewa.page.locator('main')).not.toContainText(NAME);
+    await shot(ewa.page, '09-ideas-one-place-390');
   } finally {
+    // The second project exists only once the flow has come that far.
+    await (async () =>
+      api(page, 'POST', `/projects/${KEY2}/archive`, {
+        version: await configVersion(page, KEY2),
+      }))().catch(() => undefined);
     await api(page, 'POST', `/projects/${KEY}/archive`, {
       version: await configVersion(page, KEY),
     }).catch(() => undefined);

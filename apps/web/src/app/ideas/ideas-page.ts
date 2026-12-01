@@ -559,8 +559,13 @@ export class IdeasPage {
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   private readonly session = inject(SessionStore);
   private readonly path = toSignal(this.route.paramMap, { requireSync: true });
-  /** The project the address names (`/projects/:key/ideas`), null on the organisation's `/ideas`. */
-  protected readonly routeKey = computed(() => this.path().get('key'));
+  /** The key the address names (`/projects/:key/ideas`), null on `/ideas`. */
+  private readonly addressKey = computed(() => this.path().get('key'));
+  /** The project the address names, null on the organisation's Ideas: at `/ideas`, and under its own key (`/projects/IDEA/ideas`, where Workspace › Ideas sends its row and the old addresses; Ideas per project design, "Workspace › Ideas"), the same page. */
+  protected readonly routeKey = computed(() => {
+    const key = this.addressKey();
+    return key === this.session.ideasBoard()?.key ? null : key;
+  });
   /** The project's own Ideas as the session names it (Ideas per project design, "The page"): by the project's key, or by the Ideas' own; null on `/ideas`, and for a project without live Ideas. */
   private readonly place = computed(() => {
     const key = this.routeKey();
@@ -603,7 +608,7 @@ export class IdeasPage {
   });
   /** The list's own address, a saved view's crumb. */
   protected readonly listLink = computed(() => {
-    const key = this.projectKey();
+    const key = this.projectKey() ?? this.addressKey();
     return key === null ? ['/ideas'] : ['/projects', key, 'ideas'];
   });
   protected noIdeas(name: string): string {

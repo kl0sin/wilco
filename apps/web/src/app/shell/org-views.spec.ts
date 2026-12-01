@@ -77,6 +77,14 @@ describe('OrgViews (views design, delivery B)', () => {
     ]);
   });
 
+  it('marks it under the organisation’s list under its own key too, where /ideas with a query lands once a person reads more than one Ideas (Ideas per project design)', async () => {
+    const { rows } = await at(`/projects/IDEA/ideas?health=at_risk&view=${SALES[0]?.id}`);
+    expect(rows()).toEqual([
+      ['Sales', 'true'],
+      ['Finance', null],
+    ]);
+  });
+
   it('draws and reads nothing off the Ideas list, as the prototype', async () => {
     const { el } = await at('/people');
     expect(el.querySelector('nav')).toBeNull();

@@ -99,7 +99,8 @@ const VIEW = /^\/api\/v1\/ideas\/view$/;
 /** The list, once the board's answer has drawn it. */
 async function openList(page: Page, query = ''): Promise<Board> {
   const answer = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
-  await page.goto(`/ideas${query}`);
+  // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
+  await page.goto(`/projects/IDEA/ideas${query}`);
   const board = (await (await answer).json()) as Board;
   await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
   await expect(

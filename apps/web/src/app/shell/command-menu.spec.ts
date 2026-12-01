@@ -15,7 +15,7 @@ import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { fakeClock, runningTransition } from '../ui/atoms/testing';
 import { SAY_OPENED_MS, open, placeholderName, type CommandMenuHandle } from './command-menu';
-import { DEPOT, DISPATCH } from './testing';
+import { DEPOT, DISPATCH, projectItem } from './testing';
 
 @Component({ template: '' })
 class Blank {}
@@ -235,6 +235,21 @@ describe('CommandMenu', () => {
       label.textContent?.trim(),
     );
     expect(labels).toEqual(['Dispatch', 'Other projects', 'General']);
+  });
+
+  it('treats the organisation’s list under its own key as no project’s, as at /ideas (Ideas per project design, "Workspace › Ideas")', async () => {
+    const ideas = { key: 'IDEA', onBoard: true, archived: false };
+    await at('/projects/IDEA/ideas', {
+      me: {
+        ...ANNA,
+        ideasBoard: ideas,
+        ideasBoards: [{ ...ideas, parentKey: null, name: 'Ideas' }],
+      },
+      projects: [DISPATCH, DEPOT, projectItem({ key: 'IDEA', name: 'Ideas', kind: 'ideas' })],
+    });
+    expect(field()?.placeholder).toBe('Search or jump to');
+    expect(options()).toContain('Ideas Current');
+    expect(options()).not.toContain('Board');
   });
 
   it('cuts a project name over 28 characters in the placeholder with an ellipsis, as the field cannot', async () => {

@@ -52,7 +52,7 @@ function storeCollapsed(collapsed: boolean): void {
   }
 }
 
-/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects, a section of the organisation's settings under Organisation, an idea's page and the board's own project pages under Ideas, `ideasKey` being the board's key). */
+/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects, a section of the organisation's settings under Organisation, an idea's page and the board's own project pages under Ideas, `ideasKey` being the board's key, whose list is Ideas itself). */
 export function organisationLinks(
   path: string,
   ideasKey: string | null,
@@ -68,9 +68,13 @@ export function organisationLinks(
     (link === '/' && path === '/projects/new') ||
     (link === '/ideas' && ideasKey !== null && projectKeyOf(path) === ideasKey) ||
     (link === '/settings' && path.startsWith('/settings/'));
+  // The organisation's list under its own key is the same page as `/ideas` (Ideas per project design, "Workspace › Ideas"); a project's Ideas is its project's.
+  const page = (link: string) =>
+    link === path ||
+    (link === '/ideas' && ideasKey !== null && path === `/projects/${ideasKey}/ideas`);
   return links.map((link) => ({
     ...link,
-    current: link.path === path ? 'page' : under(link.path) ? 'true' : null,
+    current: page(link.path) ? 'page' : under(link.path) ? 'true' : null,
   }));
 }
 

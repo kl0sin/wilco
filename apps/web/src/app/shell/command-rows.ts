@@ -389,11 +389,12 @@ export function rootRows(sources: RootSources): RootRow[] {
       synonyms: localList($localize`notifications, inbox, needs me, what needs me`),
     },
   );
-  const workspace = organisationLinks(path, null);
-  // An organisation's Ideas view open is the current row; Ideas then is not.
+  const workspace = organisationLinks(path, sources.ideas?.key ?? null);
+  // An organisation's Ideas view open is the current row; Ideas then is not. Its list is `/ideas` or its own key's (Ideas per project design, "Workspace › Ideas").
+  const onIdeas = path === '/ideas' || path === `/projects/${sources.ideas?.key}/ideas`;
   const ideasOpen = new URLSearchParams(sources.url.split('?')[1] ?? '').get('view');
   const ideasViewOpen =
-    path === '/ideas' && (sources.ideas?.views ?? []).some((view) => view.id === ideasOpen);
+    onIdeas && (sources.ideas?.views ?? []).some((view) => view.id === ideasOpen);
   for (const link of workspace) {
     const connect = link.path === '/connect';
     // With a project, the workspace pages are found by typing, and Connect your assistant sits in General.
@@ -415,7 +416,7 @@ export function rootRows(sources: RootSources): RootRow[] {
       for (const row of savedViews(sources.ideas.key, sources.ideas.views ?? [])) {
         const query = new URLSearchParams(row.view.query);
         query.append('view', row.view.id);
-        const open = path === '/ideas' && ideasOpen === row.view.id;
+        const open = onIdeas && ideasOpen === row.view.id;
         add(
           `page-ideas-${row.id}`,
           'workspace',

@@ -173,6 +173,17 @@ describe('Sidebar', () => {
     ]).toEqual(['page', 'true', 'true', 'true', null, null, null, 'page']);
   });
 
+  it('keeps Ideas the current page on the organisation’s list under its own key, never on a project’s Ideas (Ideas per project design, "Workspace › Ideas")', () => {
+    const ideasMark = (path: string) => organisationLinks(path, 'IDEA')[0]?.current;
+    expect([
+      ideasMark('/projects/IDEA/ideas'),
+      ideasMark('/projects/DSP/ideas'),
+      ideasMark('/projects/DSPI/ideas'),
+      ideasMark('/projects/DSPI/settings'),
+      ideasMark('/issues/DSPI-3'),
+    ]).toEqual(['page', null, null, null, null]);
+  });
+
   it('marks Ideas above an idea’s page by the board the session names', async () => {
     const board = { key: 'IDEA', onBoard: false, archived: false };
     const current = async (url: string, ideasBoard: Me['ideasBoard']) => {

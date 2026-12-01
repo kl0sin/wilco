@@ -1,6 +1,14 @@
-import type { CanDeactivateFn, ResolveFn, Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import {
+  Router,
+  type CanDeactivateFn,
+  type CanMatchFn,
+  type ResolveFn,
+  type Routes,
+} from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
 import { signedIn, signedOut } from './session/session.guards';
+import { SessionStore } from './session/session.store';
 
 /** The page's key in the title: `FLT – wilco`. */
 const keyTitle: ResolveFn<string> = (route) =>
@@ -22,13 +30,24 @@ const backlogTitle: ResolveFn<string> = (route) =>
 const boardTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: board – wilco`;
 
-/** A project's own Ideas' title: `DSP ideas – wilco`. */
-const ideasTitle: ResolveFn<string> = (route) =>
-  $localize`${route.paramMap.get('key') ?? ''}:key: ideas – wilco`;
+/** A project's own Ideas' title: `DSP ideas – wilco`; the organisation's list under its own key is titled as at `/ideas` (Ideas per project design, "Workspace › Ideas"). */
+const ideasTitle: ResolveFn<string> = (route) => {
+  const key = route.paramMap.get('key') ?? '';
+  return key === inject(SessionStore).ideasBoard()?.key
+    ? $localize`Ideas – wilco`
+    : $localize`${key}:key: ideas – wilco`;
+};
 
 /** The members page's title: `SEC members – wilco`. */
 const membersTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: members – wilco`;
+
+/** Workspace › Ideas as places (Ideas per project design, "Workspace › Ideas"): decided from the session by the Ideas chunk's `placesFirst`, so nothing of it is in the initial bundle. */
+const ideasPlacesFirst: CanMatchFn = () => {
+  const session = inject(SessionStore);
+  const router = inject(Router);
+  return import('./session/ideas-places').then((m) => m.placesFirst(session, router));
+};
 
 export const routes: Routes = [
   {
@@ -124,6 +143,14 @@ export const routes: Routes = [
     loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
     canActivate: [signedIn],
     title: $localize`Connect your assistant – wilco`,
+  },
+  {
+    // Two places or more: the places; else the list below, as before.
+    path: 'ideas',
+    canMatch: [ideasPlacesFirst],
+    loadComponent: () => import('./ideas/ideas-places-page').then((m) => m.IdeasPlacesPage),
+    canActivate: [signedIn],
+    title: $localize`Ideas – wilco`,
   },
   {
     path: 'ideas',

@@ -25,7 +25,7 @@ import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/
 import { ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
-import { ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
+import { ideasOfProject, ideasPlaces } from '../session/ideas-places';
 import { ThemeService } from '../theme/theme.service';
 import { ClickChoice } from '../session/click-choice';
 import { ToastService } from '../toasts/toast.service';
@@ -63,7 +63,7 @@ import {
   type RootRow,
 } from './command-rows';
 import { currentUrl, projectKeyOf } from './current-url';
-import { projectShown } from './project-nav';
+import { boardFree, projectShown } from './project-nav';
 import { readRecent } from './recent-projects';
 
 export interface CommandMenuHandle {
@@ -265,9 +265,8 @@ export class CommandMenu {
   protected readonly locked = computed(() => this.lockedShown().length);
   protected readonly lockedWhy = computed(() => this.lockedShown()[0]?.locked ?? '');
   private readonly projectKey = computed(() => {
-    // A project's own Ideas' addresses are its project's (Ideas per project design, "The web").
-    const named = projectKeyOf(this.url());
-    const key = parentOf(ideasPlaces(this.session), named) ?? named;
+    // As the sidebar's (`boardFree`): a project's own Ideas' addresses are its project's, the organisation's Ideas' (its list under its own key included) no project's (Ideas per project design, "The web", "Workspace › Ideas").
+    const key = boardFree(projectKeyOf(this.url()), this.session);
     return projectShown(key, this.projects.projects(), this.projects.failed()) ? key : null;
   });
   /** The organisation's Ideas and its saved views, read once the menu opens. */

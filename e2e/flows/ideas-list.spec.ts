@@ -61,7 +61,8 @@ async function openList(page: Page): Promise<Board> {
   const answer = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/api/v1/ideas' && response.ok(),
   );
-  await page.goto('/ideas');
+  // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
+  await page.goto('/projects/IDEA/ideas');
   const board = (await (await answer).json()) as Board;
   await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
   await expect(page.locator('app-idea-row').first()).toBeVisible();
