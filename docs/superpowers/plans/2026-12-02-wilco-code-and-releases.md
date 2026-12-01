@@ -34,7 +34,7 @@ Tasks (specs first in each):
 6. `apps/api/src/code/link-keys.ts`: `issueKeysIn` from contracts, then one query keeping keys whose project uses the repository and whose issue exists; spec with `UTF-8`, a private project's key from an unticked repository, a deleted issue, `TKT-1234` after `hotfix/`.
 7. `apps/api/src/code/webhook.ts`: the Express handler mounted in `app.ts` before Nest (raw body, 26 MB), delivery id once, the transaction that upserts branches, commits, pull requests and links; `last_heard_at`.
 8. `apps/api/src/code/connect.controller.ts` and `github-client.ts`: the connect page with its own CSP, the manifest's return, the installation's setup return, the dev seed route; outbound calls through `fetch` with a 10 s timeout.
-9. `apps/api/src/code/code.service.ts` and `code.controller.ts`: `GET /issues/:key/code` (`codeIssueSchema`, branch name from `branchName` with the project's prefix, counts equal to rows, at most 500 commits); `GET /projects/:key/code`, `PATCH /projects/:key/code`, `PUT /projects/:key/code/repositories` (versioned like the other settings commands).
+9. `apps/api/src/code/code.service.ts` and `code.controller.ts`: `GET /issues/:key/code` (`codeIssueSchema`, branch name from `branchName` with the project's prefix, counts equal to rows, at most 500 commits); `GET /projects/:key/code`, `PATCH /projects/:key/code`, `PUT /projects/:key/code/repositories` (versioned like the other settings commands). Until 0025 `GET /projects/:key/code` answers `environments: []`.
 10. MCP: `get_issue`'s text gains code lines ("Code: #133 open feature/dsp-221-pad-rotation → main, waiting for Tom R.; #128 merged 2026-12-01"; "Branch name: feature/dsp-221-…"), its structured output gains `code: codeIssueSchema` (optional) in `packages/contracts/src/mcp.ts`.
 11. Audit: the new actions in `AuditDetails` and `audit-log.e2e-spec.ts`.
 12. `apps/api/test/code.e2e-spec.ts` (webhook: bad signature 401, redelivery ignored, push and pull request link, forced push marks; reads; settings) and `apps/api/test/code-leaks.e2e-spec.ts` (a Viewer of another project, a private project's key from a repository ticked only for Dispatch, a deleted issue, a token without the project, the connection read carries no secret).
@@ -69,7 +69,7 @@ Tasks:
 6. MCP `get_issue`'s text gains "On staging since 2026-12-02 09:40 (release 2.4, open)".
 7. `apps/api/test/environments.e2e-spec.ts`, `releases.e2e-spec.ts`, `releases-leaks.e2e-spec.ts` (a reader of another project, a deleted issue in a release, a private project's issue never in Next release of another, a Viewer cannot cut or write).
 
-Files owned: `0025_environments.ts`, `apps/api/src/code/{environments,arrivals,releases}*`, the controllers' new routes, the three e2e files. Merge bar: an arrival is idempotent and only moves earlier; a cut takes exactly what the design says; shipped is detected for merge and squash promotion; the For you release route and schema untouched; leak cases pass.
+No flow file (delivery 4's flow drives it). Files owned: `0025_environments.ts`, `apps/api/src/code/{environments,arrivals,releases}*`, the controllers' new routes, the three e2e files. Merge bar: an arrival is idempotent and only moves earlier; a cut takes exactly what the design says; shipped is detected for merge and squash promotion; the For you release route and schema untouched; leak cases pass.
 
 ## Delivery 4: Environment row, Releases pages, Settings environments (lane WEB)
 
@@ -77,7 +77,7 @@ After it: the Details "Environment" and "Release" rows with the shared hover car
 
 Tasks:
 1. `code/where-card.ts`: the one hover card (hover, focus, tap at 390; opens after the app's menu motion), fed by `GET /issues/:key/environments`, cached per page.
-2. `issues/details-rail.html`: "Environment" and "Release" rows.
+2. `issues/details-rail.html`: "Environment" right after Sprint, then "Release".
 3. `settings/code-section.*`: Environments list (reorder, More with Edit and Remove, "Add an environment"), using `settings/row-moves.ts` and `row-editing.ts`.
 4. `shell/project-nav.ts`: "Releases" row for a delivery project with two environments (from the code store, read once per project).
 5. `code/releases-page.ts` (route `projects/:key/releases`): Next release with "Cut release" (primary), the On {environment} sections, Every release rows; the two-environments line.
@@ -92,4 +92,5 @@ Files owned: `code/where-card.ts`, `code/releases-page.*`, `code/release-page.*`
 2. Webhooks need an HTTPS address GitHub can reach; a local install sees nothing until it has one.
 3. Inline webhook work could near 10 s on a 2048-commit push; measured in delivery 1's e2e with a full-size payload.
 4. Shipped detection by "every issue on production" can ship a release early when it holds issues that reached production another way; the warnings show it.
-5. Two lanes edit `settings/code-section.*` (2 then 4) and `mcp.ts`/`tools.ts` (1 then 3): the second rebases.
+5. Within each lane two deliveries edit the same files (`settings/code-section.*` in 2 then 4; `mcp.ts` and `tools.ts` in 1 then 3); the later one rebases. Across lanes only `packages/contracts/src/code.ts` is shared, and it changes only through the controller.
+6. Environments added after pushes were heard start empty, so a first Releases page can say "Nothing waits" though code is on staging: the owner adds environments right after connecting, and the release flow seeds them before its pushes.
