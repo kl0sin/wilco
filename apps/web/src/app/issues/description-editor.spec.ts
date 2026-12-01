@@ -1,8 +1,12 @@
-import { Component, signal, viewChild } from '@angular/core';
+import { Component, signal, viewChild, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
+import type { PersonRef } from '@wilco/contracts';
+import { fakeServer } from '../api/testing';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
+import { IssueStore } from './issue.store';
+import { FLEET, PEOPLE, fleetIssue } from './testing';
 import { fakeClock } from '../ui/atoms/testing';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -30,10 +34,14 @@ class Host {
 /** The chunk loaded with the spec: imported inside a test, it took longer than a test waits on a busy machine. */
 const realEditor = () => Promise.resolve(DescriptionEditor);
 
-async function render(markdown: string, load: () => Promise<unknown> = realEditor) {
+async function render(
+  markdown: string,
+  load: () => Promise<unknown> = realEditor,
+  providers: Provider[] = [],
+) {
   let loading: Promise<unknown> = Promise.resolve();
   TestBed.configureTestingModule({
-    providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => (loading = load()) }],
+    providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => (loading = load()) }, ...providers],
   });
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.value.set(markdown);
@@ -265,6 +273,230 @@ describe('the description editor', () => {
         `Ask ${anna} now\n\nThen\n`,
         false,
       ]);
+    });
+  });
+
+  describe('the @ picker', () => {
+    const OLEK: PersonRef = {
+      id: '019aa0c0-0000-7000-8000-000000000006',
+      name: 'Olek B.',
+      image: null,
+    };
+    const MAJA: PersonRef = {
+      id: '019aa0c0-0000-7000-8000-000000000005',
+      name: 'Maja W.',
+      image: null,
+    };
+    const readers = [PEOPLE.anna, PEOPLE.piotr, PEOPLE.jan, PEOPLE.tom, MAJA];
+    /** The issue's store as the page holds it: Dispatch's readers, Tom assigned, Anna reported it, Jan wrote on it. */
+    function store(people: readonly PersonRef[] = readers): Provider {
+      return {
+        provide: IssueStore,
+        useValue: {
+          people: signal(people),
+          project: signal({ ...FLEET, name: 'Dispatch' }),
+          issue: signal(fleetIssue({ assignee: PEOPLE.tom, reporter: PEOPLE.anna })),
+          activity: signal([{ type: 'comment', author: PEOPLE.jan }]),
+        },
+      };
+    }
+    let server: ReturnType<typeof fakeServer>;
+    beforeEach(() => {
+      server = fakeServer({
+        'GET /users': {
+          status: 200,
+          body: [...readers, OLEK].map((each) => ({
+            ...each,
+            avatar: null,
+            organisationRole: 'Member',
+            disabledAt: null,
+          })),
+        },
+      });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    });
+    const picker = () => document.querySelector<HTMLElement>('app-mention-picker');
+    const rows = () =>
+      [...(picker()?.querySelectorAll('[role="option"]') ?? [])].map(
+        (row) =>
+          `${row.getAttribute('aria-selected') === 'true' ? '>' : ''}${row.textContent!.trim()}`,
+      );
+    const quiet = () =>
+      [...(picker()?.querySelectorAll('.quiet') ?? [])].map((line) => line.textContent!.trim());
+
+    /** The text "Ask " with the caret after it (Markdown keeps no space at a block's end, so it is typed). */
+    async function typing(markdown = 'Ask\n', providers: Provider[] = [store()]) {
+      const rendered = await render(markdown, realEditor, providers);
+      const editor = await rendered.ready();
+      editor.commands.focus('end');
+      editor.view.focus();
+      if (markdown === 'Ask\n') typeText(editor, ' ');
+      const type = async (text: string) => {
+        typeText(editor, text);
+        await rendered.fixture.whenStable();
+      };
+      return { ...rendered, editor, type };
+    }
+
+    it('opens under the caret on @ with the readers, the assignee and the writers first, then by name, and reads the organisation once', async () => {
+      const { editor, type, fixture } = await typing();
+      await type('@');
+      expect(rows()).toEqual(['>Tom R.', 'Anna K.', 'Jan S.', 'Maja W.', 'Piotr']);
+      expect(picker()?.querySelector('.head')?.textContent?.trim()).toBe(
+        'People who can read Dispatch',
+      );
+      const first = picker()!.querySelector('[role="option"]')!;
+      expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(first.id);
+      expect(document.activeElement).toBe(editor.view.dom);
+      await type('a');
+      expect(rows()).toEqual(['>Anna K.']);
+      await type(' ');
+      await type('@p');
+      await fixture.whenStable();
+      expect(rows()).toEqual(['>Piotr']);
+      expect(server.calls.map((call) => call.path)).toEqual(['/users']);
+    });
+
+    it('names the people who match and cannot read the project, offers nobody, and closes at a space after a name that matches nobody', async () => {
+      const { type, editor } = await typing();
+      await type('@ol');
+      await vi.waitFor(() =>
+        expect(quiet()).toContain('Olek B. cannot open Dispatch and is not offered.'),
+      );
+      expect([rows(), quiet()]).toEqual([
+        [],
+        [
+          'Nobody by that name can read Dispatch.',
+          'Olek B. cannot open Dispatch and is not offered.',
+        ],
+      ]);
+      expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
+      await type(' ');
+      expect(picker()).toBeNull();
+      expect(editor.state.doc.textContent).toBe('Ask @ol ');
+    });
+
+    it('moves with ↑ ↓ and inserts the chosen person as one mention with Enter or Tab, the name as its label', async () => {
+      const { key, editor, host, fixture } = await typing();
+      const tick = fakeClock(fixture);
+      typeText(editor, '@');
+      await tick(0);
+      key(editor.view.dom, { key: 'ArrowDown' });
+      key(editor.view.dom, { key: 'ArrowDown' });
+      key(editor.view.dom, { key: 'ArrowUp' });
+      await tick(0);
+      expect(rows()[1]).toBe('>Anna K.');
+      key(editor.view.dom, { key: 'Enter' });
+      await tick(200);
+      expect(picker()).toBeNull();
+      expect(host.value()).toBe(`Ask [@Anna K.](mention:user/${PEOPLE.anna.id})\n`);
+      typeText(editor, 'and @pio');
+      await tick(0);
+      key(editor.view.dom, { key: 'Tab' });
+      await tick(200);
+      expect(host.value()).toBe(
+        `Ask [@Anna K.](mention:user/${PEOPLE.anna.id}) and [@Piotr](mention:user/${PEOPLE.piotr.id})\n`,
+      );
+      expect([host.commits, host.escapes, document.activeElement]).toEqual([0, 0, editor.view.dom]);
+    });
+
+    it('closes on Escape only: the typed text kept, the field open and its Escape not sent', async () => {
+      const { type, key, editor, host } = await typing();
+      await type('@ol');
+      expect(picker()).not.toBeNull();
+      key(editor.view.dom, { key: 'Escape' });
+      await vi.waitFor(() => expect(picker()).toBeNull());
+      expect([editor.state.doc.textContent, host.escapes, document.activeElement]).toEqual([
+        'Ask @ol',
+        0,
+        editor.view.dom,
+      ]);
+      expect(editor.view.dom.hasAttribute('aria-activedescendant')).toBe(false);
+      key(editor.view.dom, { key: 'Escape' });
+      expect(host.escapes).toBe(1);
+    });
+
+    it('stops ↑ ↓ at the list’s ends, starts again at the first row for a new query, and leaves the chords to the text', async () => {
+      const { key, editor, host, fixture } = await typing();
+      const tick = fakeClock(fixture);
+      typeText(editor, '@');
+      await tick(0);
+      key(editor.view.dom, { key: 'ArrowUp' });
+      await tick(0);
+      expect(rows()[0]).toBe('>Tom R.');
+      for (let press = 0; press < 7; press++) key(editor.view.dom, { key: 'ArrowDown' });
+      await tick(0);
+      expect(rows()[4]).toBe('>Piotr');
+      key(editor.view.dom, { key: 'ArrowUp' });
+      key(editor.view.dom, { key: 'ArrowUp' });
+      await tick(0);
+      expect(rows()[2]).toBe('>Jan S.');
+      // A narrower query: the choice is its first row again.
+      typeText(editor, 'a');
+      await tick(0);
+      expect(rows()).toEqual(['>Anna K.']);
+      // Ctrl/⌘+Enter with a row offered is the text's commit: nobody is put in.
+      key(editor.view.dom, { key: 'Enter', ctrlKey: true });
+      key(editor.view.dom, { key: 'Enter', metaKey: true });
+      key(editor.view.dom, { key: 'ArrowDown', altKey: true });
+      await tick(200);
+      expect([host.commits, editor.state.doc.textContent, host.value()]).toEqual([
+        1,
+        'Ask @a',
+        'Ask @a\n',
+      ]);
+    });
+
+    it('closes when the text loses focus', async () => {
+      const { type } = await typing();
+      await type('@');
+      expect(picker()).not.toBeNull();
+      const elsewhere = document.body.appendChild(document.createElement('button'));
+      elsewhere.focus();
+      await vi.waitFor(() => expect(picker()).toBeNull());
+      elsewhere.remove();
+    });
+
+    it('keeps the caret in the text at a press on its heading or a quiet line, and stays open', async () => {
+      const { type, editor } = await typing();
+      await type('@ol');
+      await vi.waitFor(() => expect(quiet().length).toBe(2));
+      for (const line of [
+        picker()!.querySelector('.head')!,
+        ...picker()!.querySelectorAll('.quiet'),
+      ]) {
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        line.dispatchEvent(press);
+        expect([press.defaultPrevented, document.activeElement]).toEqual([true, editor.view.dom]);
+      }
+      expect(picker()).not.toBeNull();
+    });
+
+    it('leaves @ as text in code, and where no issue holds the field (the New issue dialog)', async () => {
+      // After a space inside a code span, where @ would open the picker in plain text.
+      const inSpan = await typing('see `co de`\n');
+      inSpan.editor.commands.setTextSelection('see co '.length + 1);
+      await inSpan.type('@a');
+      expect([picker(), inSpan.editor.getHTML()]).toEqual([
+        null,
+        '<p>see <code>co @ade</code></p>',
+      ]);
+      inSpan.fixture.destroy();
+      TestBed.resetTestingModule();
+      const inBlock = await typing('```\nx\n```\n');
+      await inBlock.type(' @a');
+      expect([picker(), inBlock.editor.getHTML()]).toEqual([null, '<pre><code>x @a</code></pre>']);
+      inBlock.fixture.destroy();
+      TestBed.resetTestingModule();
+      const noIssue = await typing('Ask\n', []);
+      await noIssue.type('@a');
+      expect([picker(), server.calls]).toEqual([null, []]);
+    });
+
+    it('opens no picker while the issue’s readers are not known (their read failed), so no reader is ever named as one who cannot open it', async () => {
+      const { type } = await typing('Ask\n', [store([])]);
+      await type('@an');
+      expect([picker(), server.calls]).toEqual([null, []]);
     });
   });
 

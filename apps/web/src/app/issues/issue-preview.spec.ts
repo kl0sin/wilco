@@ -15,7 +15,10 @@ import { IssueEditor } from './issue-editor';
 import { IssuePreview } from './issue-preview';
 import { IssueStore } from './issue.store';
 import { IssueWork } from './issue-work';
-import { FLEET, fleetIssue } from './testing';
+import { FLEET, PEOPLE, fleetIssue } from './testing';
+import type { Editor } from '@tiptap/core';
+import { DescriptionEditor } from './description-editor';
+import { DESCRIPTION_EDITOR } from './description-field';
 import type { IssueSeed } from '../commands/issue-seed';
 import { ClickChoice } from '../session/click-choice';
 import { ToastService } from '../toasts/toast.service';
@@ -1178,4 +1181,58 @@ describe('IssuePreview, one “More” in a frame (polish 2, point 2)', () => {
     const { parts } = await openMenu(pane);
     expect(parts).toEqual(['Shows a preview', 'Opens the page']);
   });
+});
+
+// For you plan, task 4b.2: the @ picker in a frame, whose Escape is the picker's first.
+describe('IssuePreview, the @ picker in the pane and the modal (For you plan, task 4b.2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+
+  for (const frame of ['pane', 'modal'] as const)
+    it(`in the ${frame}, Escape closes the picker only: the composer, what was typed and the frame stay`, async () => {
+      TestBed.overrideProvider(DESCRIPTION_EDITOR, {
+        useValue: () => Promise.resolve(DescriptionEditor),
+      });
+      const { tick, el, gesture, escape } = await render(
+        {
+          'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+          'GET /users': ok([]),
+        },
+        { frame },
+      );
+      await tick(200);
+      const holder =
+        frame === 'pane'
+          ? el.querySelector<HTMLElement>('.wl-issue-preview section')!
+          : document.querySelector<HTMLElement>('.wl-issue-modal section.modal')!;
+      const editor = getDebugNode(holder.querySelector('app-issue-work'))!.injector.get(
+        IssueEditor,
+      );
+      editor.openComposer();
+      const text = await vi.waitFor(() => {
+        const found = holder.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      // The other frame's case left its draft for this key.
+      text.editor.commands.clearContent();
+      for (const char of '@an') {
+        const { state } = text.editor.view;
+        text.editor.view.dispatch(state.tr.insertText(char, state.selection.from));
+      }
+      await tick(0);
+      expect(
+        document.querySelector('app-mention-picker [role="option"]')?.textContent?.trim(),
+      ).toBe('Anna K.');
+      escape(text);
+      await tick(0);
+      expect([
+        document.querySelector('app-mention-picker'),
+        editor.composerOpen(),
+        text.editor.state.doc.textContent,
+        gesture.close.mock.calls.length,
+      ]).toEqual([null, true, '@an', 0]);
+    });
 });

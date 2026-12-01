@@ -21,7 +21,23 @@ export async function checkAccessibility(page: Page, name: string): Promise<void
           .map((animation) => animation.finished.catch(() => undefined)),
       ),
     );
-    const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+    const { violations: all } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+    // The @ picker's list scrolls by ↑ ↓ from the text it serves (aria-activedescendant) and is never a Tab stop: axe exempts such a list only under a combobox, which a multiline text cannot be. Only this rule, only that list.
+    const violations = [];
+    for (const violation of all) {
+      if (violation.id === 'scrollable-region-focusable') {
+        const inPicker = await page.evaluate(
+          (targets) =>
+            targets.map(
+              (target) => !!document.querySelector(target)?.closest('.wl-mention-picker'),
+            ),
+          violation.nodes.map((node) => String(node.target[0])),
+        );
+        violation.nodes = violation.nodes.filter((_, at) => !inPicker[at]);
+        if (!violation.nodes.length) continue;
+      }
+      violations.push(violation);
+    }
     const found = violations.map(
       (violation) =>
         `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,

@@ -29,6 +29,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/activity-section.ts',
   'issues/description-field.ts',
   'issues/description-card.ts',
+  'issues/mention-picker.ts',
   'issues/issue-header.ts',
   'issues/issue-skeleton.ts',
   'issues/preview-head.ts',

@@ -23,6 +23,7 @@ import { IssueHeader } from '../issues/issue-header';
 import { DetailsRail, narrowWindow } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
+import { MentionPicker, type MentionChoices } from '../issues/mention-picker';
 import { StatusControl } from '../issues/status-control';
 import { FLEET, SPRINTS, fleetIssue, issuePeople, listItem, status, type } from '../issues/testing';
 
@@ -70,6 +71,7 @@ class MentionSample {
     IssueList,
     ActivitySection,
     MentionSample,
+    MentionPicker,
   ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
@@ -353,6 +355,20 @@ class MentionSample {
     <h3 i18n>Mentions: in the text, and a person who has left</h3>
     <app-mention-sample class="activity" />
 
+    <h3 i18n>Mentions: the picker (readers offered, a person not offered, nobody, a long name)</h3>
+    <ul class="row pickers">
+      @for (state of pickers; track $index) {
+        <li>
+          <app-mention-picker
+            [ids]="'wl-mention-sample-' + $index"
+            [project]="'Dispatch'"
+            [choices]="state"
+            [chosen]="$index === 0 ? 1 : 0"
+          />
+        </li>
+      }
+    </ul>
+
     <h3 i18n>Issue rows: odd data, columns in line, Show more</h3>
     <app-issue-list [items]="items" [hasMore]="true" />
 
@@ -441,6 +457,27 @@ class MentionSample {
 export class IssueParts {
   /** The rails close under 640 as the issue page's does. */
   protected readonly narrow = narrowWindow();
+  /** The @ picker's states (For you design, "Mentions"): Dispatch's readers with the assignee first and a long name, the second one chosen; "@ol", which names Olek B. and offers nobody; a name nobody has; nine readers, of whom eight rows show. */
+  protected readonly pickers: readonly MentionChoices[] = [
+    { offered: [TOM, ANNA, JAN, PIOTR], named: [] },
+    { offered: [], named: ['Olek B.'] },
+    { offered: [], named: [] },
+    // Nine readers: eight rows show and the list scrolls.
+    {
+      offered: [
+        ANNA,
+        person(5, 'Ewa N.'),
+        person(6, 'Ewa N. – depot floor'),
+        TOM,
+        person(7, 'Maja W.'),
+        person(8, 'Olek B.'),
+        PIOTR,
+        person(9, 'Piotr W.'),
+        { ...JAN, name: 'Jan S.' },
+      ],
+      named: [],
+    },
+  ];
   protected readonly containers = ['narrow', 'wide'] as const;
   private readonly destroyRef = inject(DestroyRef);
   /** The first sample's stream: the filter chooses from it as the server would; Show earlier adds the older part. */

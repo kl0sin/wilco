@@ -3,8 +3,10 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injectable,
   Injector,
   afterNextRender,
+  computed,
   effect,
   inject,
   input,
@@ -13,9 +15,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Editor, Extension } from '@tiptap/core';
+import { Editor, Extension, type Range } from '@tiptap/core';
 import { EditorState, Plugin } from '@tiptap/pm/state';
 import { Placeholder } from '@tiptap/extensions';
+import { exitSuggestion } from '@tiptap/suggestion';
+import { type PersonRef, type UserListItem, userListSchema } from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
 import { DescriptionLink } from './description-link';
 import {
   LOADING,
@@ -25,6 +30,15 @@ import {
   type Baseline,
 } from './description-save';
 import { descriptionExtensions } from './description-schema';
+import { IssueStore } from './issue.store';
+import {
+  MENTION_PICKER,
+  MentionPicker,
+  mentionChoices,
+  mentionOptionId,
+  mentionPicking,
+  stillNaming,
+} from './mention-picker';
 import { restoreEndings } from './line-endings';
 import { DescriptionToolbar } from './description-toolbar';
 
@@ -59,12 +73,50 @@ const BELOW: ConnectedPosition[] = [
   { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -6, offsetX: 8 },
 ];
 
+/** The @ picker under the caret, its rows' text in line with the caret; above it when there is no room below. */
+const UNDER_CARET: ConnectedPosition[] = [
+  {
+    originX: 'start',
+    originY: 'bottom',
+    overlayX: 'start',
+    overlayY: 'top',
+    offsetY: 6,
+    offsetX: -16,
+  },
+  {
+    originX: 'start',
+    originY: 'top',
+    overlayX: 'start',
+    overlayY: 'bottom',
+    offsetY: -6,
+    offsetX: -16,
+  },
+];
+
+let editors = 0;
+
+/** The organisation's people (`GET /users`), read once on the first @ of the app session, for the picker's "cannot open" lines; a failed read draws no line and is asked again on the next @. Provided in root but imported only by the editor's chunk. */
+@Injectable({ providedIn: 'root' })
+export class MentionDirectory {
+  private readonly api = inject(ApiClient);
+  private asked = false;
+  readonly people = signal<readonly UserListItem[]>([]);
+
+  async ask(): Promise<void> {
+    if (this.asked) return;
+    this.asked = true;
+    const answer = await this.api.get('/users', userListSchema);
+    if (answer.ok) this.people.set(answer.data);
+    else this.asked = false;
+  }
+}
+
 /**
  * The description editor (docs/superpowers/specs/2026-11-24-wilco-description-editor-design.md): Tiptap on the schema of `description-schema.ts`, holding Markdown. Its value is the Markdown string; the source it was loaded from is its baseline, and a save writes back every block, list item and table row that was not touched as it was (`description-save.ts`). The toolbar on top, the text styled by the read view's rules (`.prose`) so that entering and leaving edit mode does not move it, a link popover, Markdown shortcuts while typing, pasted Markdown turned into content, and a quiet "Markdown source" mode that shows and edits the stored text. Loaded only through `DescriptionField`, so none of it is in the initial bundle; the text's styles are `styles/editor.css`, linked with the chunk (ProseMirror draws that DOM, so the template's encapsulated styles would not reach it). Zoneless: each transaction bumps a signal, and the Markdown is written once typing rests. Ctrl/⌘+Enter sends `commit`, Escape `escaped`.
  */
 @Component({
   selector: 'app-description-editor',
-  imports: [CdkConnectedOverlay, DescriptionLink, DescriptionToolbar],
+  imports: [CdkConnectedOverlay, DescriptionLink, DescriptionToolbar, MentionPicker],
   host: { class: 'wl-editor-body' },
   template: `
     @if (!readOnly()) {
@@ -110,6 +162,22 @@ const BELOW: ConnectedPosition[] = [
         (closed)="closeLink($event)"
       />
     </ng-template>
+    <ng-template
+      cdkConnectedOverlay
+      [cdkConnectedOverlayOrigin]="picking()?.at ?? host"
+      [cdkConnectedOverlayOpen]="!!choices()"
+      [cdkConnectedOverlayPositions]="underCaret"
+      [cdkConnectedOverlayPush]="true"
+      [cdkConnectedOverlayViewportMargin]="16"
+    >
+      <app-mention-picker
+        [ids]="mentionIds"
+        [project]="projectName()"
+        [choices]="choices()!"
+        [chosen]="chosen()"
+        (chose)="mention($event)"
+      />
+    </ng-template>
   `,
 })
 export class DescriptionEditor {
@@ -131,6 +199,37 @@ export class DescriptionEditor {
   protected readonly linkAt = signal<HTMLElement | null>(null);
   protected readonly linkHref = signal('');
   protected readonly below = BELOW;
+  protected readonly underCaret = UNDER_CARET;
+  /** The issue whose text this is (the page, the pane or the modal provide its store): its readers are who the @ picker offers. None in the New issue dialog, where @ stays text. */
+  private readonly issue = inject(IssueStore, { optional: true });
+  private readonly directory = inject(MentionDirectory);
+  /** The @ typed and what follows it, its range in the text and what the panel stands under (the typed text's mark, so it follows a scroll, or the caret's box), while the picker is open. */
+  protected readonly picking = signal<{
+    query: string;
+    range: Range;
+    at: Element | { x: number; y: number; width: number; height: number };
+  } | null>(null);
+  protected readonly chosen = signal(0);
+  protected readonly mentionIds = `wl-mention-${++editors}`;
+  protected readonly projectName = computed(() => this.issue?.project()?.name ?? '');
+  /** The assignee, then the issue's writers (its reporter, then whoever commented, newest first): first in the picker. */
+  private readonly first = computed(() => {
+    const issue = this.issue?.issue();
+    const writers = (this.issue?.activity() ?? []).flatMap((entry) =>
+      entry.type === 'comment' ? [entry.author.id] : [],
+    );
+    return [issue?.assignee?.id, issue?.reporter.id, ...writers].filter((id): id is string => !!id);
+  });
+  protected readonly choices = computed(() => {
+    const picking = this.picking();
+    if (!picking || !this.issue) return null;
+    return mentionChoices(
+      picking.query,
+      this.issue.people(),
+      this.first(),
+      this.directory.people(),
+    );
+  });
   protected readonly sourceLabel = $localize`Description, Markdown source`;
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
@@ -168,6 +267,14 @@ export class DescriptionEditor {
       // Read-only, the text stays an editing host, so it keeps its tab stop and its caret (its only focus mark: the text has no ring, the owner's ruling) to read and select by keyboard; the guard below takes no change.
       if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true');
       else editor.view.dom.removeAttribute('aria-readonly');
+    });
+    // The text keeps the caret while the picker is open and points at its chosen row.
+    effect(() => {
+      const dom = this.editor()?.view.dom;
+      if (!dom) return;
+      if (this.choices()?.offered.length)
+        dom.setAttribute('aria-activedescendant', mentionOptionId(this.mentionIds, this.chosen()));
+      else dom.removeAttribute('aria-activedescendant');
     });
   }
 
@@ -261,6 +368,27 @@ export class DescriptionEditor {
         keys,
         guard,
         Placeholder.configure({ placeholder: this.placeholder() }),
+        mentionPicking({
+          // Without the readers (their read failed) the picker would name readers as people who cannot open the project: @ stays text.
+          allowed: () => !!this.issue?.project() && !!this.issue.people().length && !refused(),
+          naming: (query) => stillNaming(query, this.issue?.people() ?? []),
+          show: (query, range, at) => {
+            const before = this.picking();
+            if (!before) void this.directory.ask();
+            if (before?.query !== query) this.chosen.set(0);
+            const box = at instanceof Element ? at : (at ?? new DOMRect());
+            this.picking.set({
+              query,
+              range,
+              at:
+                box instanceof Element
+                  ? box
+                  : { x: box.left, y: box.top, width: box.width, height: box.height },
+            });
+          },
+          hide: () => this.picking.set(null),
+          key: (event) => this.pickerKey(event),
+        }),
       ]),
       injectCSS: false,
       editorProps: {
@@ -283,7 +411,11 @@ export class DescriptionEditor {
       },
       onTransaction: () => this.state.update((count) => count + 1),
       onUpdate: () => this.rest(),
-      onBlur: () => this.flush(),
+      onBlur: () => {
+        this.flush();
+        // Leaving the text closes the picker (a press on its rows keeps the caret, so never this).
+        if (this.picking()) exitSuggestion(editor.view, MENTION_PICKER);
+      },
     });
     this.base = loadDescription(editor, this.value());
     this.sent = this.value();
@@ -309,6 +441,45 @@ export class DescriptionEditor {
     const { doc, plugins, schema } = editor.state;
     editor.view.updateState(EditorState.create({ doc, plugins, schema }));
     this.state.update((count) => count + 1);
+  }
+
+  /** ↑ ↓ choose, Enter or Tab inserts the chosen person; with nobody offered, and with a modifier, the keys are the text's. Escape is the picker plugin's own: it closes the picker only. */
+  private pickerKey(event: KeyboardEvent): boolean {
+    const offered = this.choices()?.offered ?? [];
+    if (!offered.length || event.altKey || event.ctrlKey || event.metaKey) return false;
+    const last = offered.length - 1;
+    switch (event.key) {
+      case 'ArrowDown':
+        this.chosen.update((at) => Math.min(at + 1, last));
+        return true;
+      case 'ArrowUp':
+        this.chosen.update((at) => Math.max(at - 1, 0));
+        return true;
+      case 'Enter':
+      case 'Tab': {
+        if (event.shiftKey) return false;
+        const person = offered[Math.min(this.chosen(), last)];
+        if (person) this.mention(person);
+        return true;
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Puts the person in place of the @ and what was typed after it: one mention, labelled with their name, and a space. */
+  protected mention(person: PersonRef): void {
+    const editor = this.editor();
+    const picking = this.picking();
+    if (!editor || !picking) return;
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(picking.range, [
+        { type: 'mention', attrs: { id: person.id, label: person.name } },
+        { type: 'text', text: ' ' },
+      ])
+      .run();
   }
 
   protected toggleSource(): void {

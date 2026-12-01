@@ -18,7 +18,10 @@ import { IssueStore } from './issue.store';
 import { IssueEditor } from './issue-editor';
 import { IssueWork, type IssueHolder } from './issue-work';
 import type { IssueSeed } from '../commands/issue-seed';
-import { FLEET, fleetIssue } from './testing';
+import { FLEET, PEOPLE, fleetIssue } from './testing';
+import type { Editor } from '@tiptap/core';
+import { DescriptionEditor } from './description-editor';
+import { DESCRIPTION_EDITOR } from './description-field';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PAGE = fleetIssue({ description: 'Sign in on a tablet.' });
@@ -660,6 +663,46 @@ describe('IssueWork, the quiet read for a pane over the page (issue preview plan
     await pane.removeLink(LINK);
     await fixture.whenStable();
     expect(fixture.componentInstance.changed).toEqual([`FLT-450 ${PANE.title}`]);
+  });
+
+  it('offers its own issue’s readers in the @ picker of a frame’s composer, and leaves the composer open when Escape closes the picker (For you plan, task 4b.2)', async () => {
+    TestBed.overrideProvider(DESCRIPTION_EDITOR, {
+      useValue: () => Promise.resolve(DescriptionEditor),
+    });
+    const { fixture, instances, pane } = await render({
+      routes: {
+        'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+        'GET /users': ok([]),
+      },
+    });
+    const work = instances()[1]!;
+    const editor = work.injector.get(IssueEditor);
+    editor.openComposer();
+    const text = await vi.waitFor(() => {
+      const found = pane().querySelector<HTMLElement & { editor: Editor }>('.ProseMirror');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    for (const char of '@pi') {
+      const { state } = text.editor.view;
+      text.editor.view.dispatch(state.tr.insertText(char, state.selection.from));
+    }
+    await fixture.whenStable();
+    const offered = () =>
+      [...document.querySelectorAll('app-mention-picker [role="option"]')].map((row) =>
+        row.textContent?.trim(),
+      );
+    expect(offered()).toEqual(['Piotr']);
+    text.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    expect([
+      offered(),
+      editor.composerOpen(),
+      (work.componentInstance as IssueWork).fieldOpen(),
+      text.editor.state.doc.textContent,
+    ]).toEqual([[], true, true, '@pi']);
   });
 });
 

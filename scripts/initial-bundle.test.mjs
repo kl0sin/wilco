@@ -14,6 +14,8 @@ import {
   IDEA_SECTIONS_MARKER,
   LINKS_MARKER,
   MARKER,
+  MENTION_PICKER_MARKER,
+  EDITOR_HOST_MARKER,
   PREVIEW_MARKER,
   ZOD_MARKER,
 } from './initial-bundle.mjs';
@@ -28,6 +30,7 @@ function build(files) {
     'chunk-P.js': PREVIEW_MARKER,
     'chunk-C.js': CLICK_MARKER,
     'chunk-Y.js': FOR_YOU_MARKER,
+    'chunk-M.js': EDITOR_HOST_MARKER + MENTION_PICKER_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -195,4 +198,25 @@ test('fails when the issue preview is in no chunk, so its marker cannot pass vac
 test('fails when the click setting is in main, so the shell never reads it', () => {
   const dir = build({ 'main-A.js': `shell${CLICK_MARKER}`, 'chunk-B.js': LAZY });
   assert.match(checkInitialBundle(dir), /click setting is in the initial bundle/);
+});
+
+test('fails when the @ picker is in main', () => {
+  const dir = build({ 'main-A.js': `shell${MENTION_PICKER_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /@ picker is in the initial bundle/);
+});
+
+test("fails when the @ picker is in a chunk without the description editor, such as a view's", () => {
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': LAZY + MENTION_PICKER_MARKER,
+  });
+  assert.match(checkInitialBundle(dir), /outside the description editor's chunk/);
+});
+
+test('fails when the @ picker is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-M.js': EDITOR_HOST_MARKER });
+  assert.match(
+    checkInitialBundle(dir),
+    new RegExp(`marker ${MENTION_PICKER_MARKER} is in no chunk`),
+  );
 });

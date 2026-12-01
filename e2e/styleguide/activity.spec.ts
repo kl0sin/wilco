@@ -539,3 +539,65 @@ for (const width of [1280, 390] as const)
       expect(await sample.locator('a').count()).toBe(0);
       expect(await sample.innerHTML()).not.toMatch(/mention:user|019aa0c0/);
     });
+
+// The @ picker (For you plan, Task 4b.3): the app's menu panel, inside the window with 8 px to spare at 390; its rows and the chosen one's fill carry no ring, border or outline inside the panel's edge, and no orange; the names and the quiet lines 4.5:1 or more against the panel, in both themes.
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the @ picker is the menu panel with plain rows, no ring inside it, and readable quiet lines, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const pickers = page.locator('app-issue-parts app-mention-picker');
+      await expect(pickers).toHaveCount(4);
+      await pickers.first().scrollIntoViewIfNeeded();
+      const first = pickers.first();
+      await expect(first.locator('.head')).toHaveText('People who can read Dispatch');
+      await expect(first.getByRole('option')).toHaveText([
+        'Tom R.',
+        'Anna K.',
+        'Jan S. – test account for the maintenance crew',
+        'Piotr',
+      ]);
+      await expect(first.getByRole('option', { selected: true })).toHaveText('Anna K.');
+      await expect(pickers.nth(1).locator('.quiet')).toHaveText([
+        'Nobody by that name can read Dispatch.',
+        'Olek B. cannot open Dispatch and is not offered.',
+      ]);
+      await expect(pickers.nth(2).locator('.quiet')).toHaveText([
+        'Nobody by that name can read Dispatch.',
+      ]);
+      const accent = await resolved(page, 'var(--accent)');
+      const hover = await resolved(page, 'var(--hover)');
+      for (const picker of await pickers.all()) {
+        const box = (await picker.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(8);
+        expect(box.x + box.width).toBeLessThanOrEqual(width - 8);
+        expect(await picker.evaluate((node) => node.classList.contains('wl-menu-panel'))).toBe(
+          true,
+        );
+        const panel = await background(picker);
+        for (const part of await picker.locator('.list, [role="option"], .quiet, .head').all()) {
+          expect(await style(part, 'box-shadow')).toBe('none');
+          expect(await style(part, 'border-top-width')).toBe('0px');
+          expect(await style(part, 'outline-style')).toBe('none');
+          expect(await style(part, 'color')).not.toBe(accent);
+          expect(await background(part)).not.toBe(accent);
+          expect(contrast(await style(part, 'color'), panel)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      // Nine readers: eight rows show and the list scrolls.
+      const nine = pickers.nth(3).locator('.list');
+      await expect(nine.getByRole('option')).toHaveCount(9);
+      const [shown, whole, row] = await nine.evaluate((node) => [
+        node.clientHeight,
+        node.scrollHeight,
+        node.querySelector('[role="option"]')!.getBoundingClientRect().height,
+      ]);
+      expect(shown).toBe(8 * row);
+      expect(whole).toBeGreaterThan(shown);
+      const chosen = first.getByRole('option', { selected: true });
+      expect(await background(chosen)).toBe(hover);
+      expect(await background(first.getByRole('option').first())).toBe('rgba(0, 0, 0, 0)');
+    });
