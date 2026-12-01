@@ -6,6 +6,7 @@ import {
   DEPOT_STATUSES,
   DEPOT_WORKFLOW,
   DISPATCH,
+  DISPATCH_IDEAS,
   IDEAS,
   IDEA_CREATION,
   IDEA_MEMBERS,
@@ -280,4 +281,22 @@ test('signIn stops after its last try still answers 429', async (t) => {
     /refused anna@example\.com: 429/,
   );
   assert.equal(globalThis.fetch.mock.callCount(), 4);
+});
+
+test("Dispatch's own ideas: three by Jan S. and Piotr, one At risk by Jan, one delivered by a Dispatch issue", () => {
+  assert.equal(DISPATCH_IDEAS.length, 3);
+  assert.deepEqual([...new Set(DISPATCH_IDEAS.map((idea) => idea.by))].toSorted(), [
+    'jan',
+    'piotr',
+  ]);
+  const updates = DISPATCH_IDEAS.flatMap((idea) => idea.updates ?? []);
+  assert.deepEqual(
+    updates.map(([who, health]) => [who, health]),
+    [['jan', 'at_risk']],
+  );
+  const delivered = DISPATCH_IDEAS.filter((idea) => idea.delivery);
+  assert.equal(delivered.length, 1);
+  assert.ok(DISPATCH.issues.some((issue) => issue.title === delivered[0].delivery));
+  const titles = new Set(IDEAS.map((idea) => idea.title));
+  assert.ok(DISPATCH_IDEAS.every((idea) => !titles.has(idea.title)));
 });

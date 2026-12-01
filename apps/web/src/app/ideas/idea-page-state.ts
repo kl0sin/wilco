@@ -1,21 +1,35 @@
-import { DestroyRef, Injectable, PendingTasks, inject, signal } from '@angular/core';
-import { ideaStateSchema, type IdeaState, type Issue } from '@wilco/contracts';
+import { DestroyRef, Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
+import {
+  ideaStateSchema,
+  ideasBoardSchema,
+  type IdeaState,
+  type IdeasBoard,
+  type Issue,
+} from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ideasPlaces, parentOf } from '../session/ideas-places';
+import { SessionStore } from '../session/session.store';
 import { IdeasStore } from './ideas.store';
 
-/** An idea's page state (`GET /ideas/:key`, with the transparency exception) and the board's fields and statuses (`GET /ideas`, which the list keeps too), read once per visit of the page. Requests run as pending tasks. Provided by each `app-issue-work` (issue preview design, call 15), so an idea's page and a preview over it each have their own read, their own `run` and their own composer. */
+/** An idea's page state (`GET /ideas/:key`, with the transparency exception) and the board's fields and statuses (`GET /ideas`, or a project's own Ideas' `GET /projects/:key/ideas`, which the list keeps too), read once per visit of the page. Requests run as pending tasks. Provided by each `app-issue-work` (issue preview design, call 15), so an idea's page and a preview over it each have their own read, their own `run` and their own composer. */
 @Injectable()
 export class IdeaPageState {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   private readonly ideas = inject(IdeasStore);
+  private readonly session = inject(SessionStore);
   private readonly answer = signal<{
     key: string;
     state: IdeaState | null;
     stage: Issue['status'] | undefined;
   } | null>(null);
-  readonly board = this.ideas.board;
+  /** The board of an idea of another place than the list's (a pasted `?peek` across places): read here, so the list's store is never pointed at it and the rows under the pane stay the list's. */
+  private readonly other = signal<{ board: IdeasBoard | null } | null>(null);
+  readonly board = computed(() => {
+    const other = this.other();
+    return other ? other.board : this.ideas.board();
+  });
   private run = 0;
   /** The idea last opened: a read again for another (an Undo answered after a walk) is not made, so it never takes the place of the one shown. */
   private opened: string | null = null;
@@ -32,11 +46,25 @@ export class IdeaPageState {
       const run = ++this.run;
       this.opened = key;
       this.answer.set(null);
-      const [result] = await Promise.all([
+      // The idea's own board: a project's Ideas by its key, the organisation's at `/ideas` (Ideas per project design, "The page").
+      const project = key.replace(/-[0-9]+$/, '');
+      const at = parentOf(ideasPlaces(this.session), project) === null ? null : project;
+      // The list's store when it is of the idea's place; else the board read for this page alone.
+      const same = this.ideas.at() === at;
+      if (!same) this.other.set({ board: null });
+      const [result, other] = await Promise.all([
         this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema),
-        this.ideas.state() === 'ready' ? null : this.ideas.load(),
+        same
+          ? null
+          : this.api.get(
+              at === null ? '/ideas' : `/projects/${encodeURIComponent(at)}/ideas`,
+              ideasBoardSchema,
+            ),
+        same && this.ideas.state() !== 'ready' ? this.ideas.load(at) : null,
       ]);
-      if (run === this.run) this.answer.set({ key, state: result.ok ? result.data : null, stage });
+      if (run !== this.run) return;
+      this.other.set(other ? { board: other.ok ? other.data : null } : null);
+      this.answer.set({ key, state: result.ok ? result.data : null, stage });
     });
   }
 

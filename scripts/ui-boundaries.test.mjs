@@ -68,6 +68,7 @@ const STYLEGUIDE_SHOWS = [
   'for-you/for-you-row.ts',
   'for-you/testing.ts',
   'settings/deleted-row.ts',
+  'settings/ideas-part.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',
 ];
@@ -126,6 +127,8 @@ const FEATURE_DOORS = [
   { from: 'ideas/ideas-page.ts', to: 'issues/view-line.ts' },
   { from: 'ideas/ideas-page.ts', to: 'issues/view-words.ts' },
   { from: 'ideas/ideas-page.ts', to: 'issues/views.store.ts' },
+  // A project's own Ideas page takes its project's name and role from the shell's project list while it has no Ideas (Ideas per project design, "The page").
+  { from: 'ideas/ideas-page.ts', to: 'projects/projects.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {

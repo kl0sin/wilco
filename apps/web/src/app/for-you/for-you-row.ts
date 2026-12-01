@@ -55,6 +55,9 @@ import { ListRow } from '../ui/molecules/list-row';
               {{ part.text }}
             }
           }
+          @if (place(); as place) {
+            {{ place }}
+          }
         </span>
       </span>
       @if (line(); as words) {
@@ -166,6 +169,8 @@ export class ForYouRow {
   readonly open = input(false);
   /** Opened during the visit (the pane, a walk): quiet in place, whatever the read said. */
   readonly opened = input(false);
+  /** An idea's place, when the person reads more than one Ideas: "in Dispatch's ideas" after the reason. */
+  readonly place = input<string | null>(null);
   /** What the person did on it during the visit ("You commented at 09:41"), in place of the reason. */
   readonly acted = input<string | null>(null);
   /** What the person did on the row during the visit, said in place of its reason ("You stopped following it"); null keeps the reason. */

@@ -22,6 +22,10 @@ const backlogTitle: ResolveFn<string> = (route) =>
 const boardTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: board – wilco`;
 
+/** A project's own Ideas' title: `DSP ideas – wilco`. */
+const ideasTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: ideas – wilco`;
+
 /** The members page's title: `SEC members – wilco`. */
 const membersTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: members – wilco`;
@@ -56,6 +60,13 @@ export const routes: Routes = [
     loadComponent: () => import('./issues/board-page').then((m) => m.BoardPage),
     canActivate: [signedIn],
     title: boardTitle,
+  },
+  {
+    // A project's own Ideas (Ideas per project design, "The page"): the organisation's Ideas page, keyed by the project.
+    path: 'projects/:key/ideas',
+    loadComponent: () => import('./ideas/ideas-page').then((m) => m.IdeasPage),
+    canActivate: [signedIn],
+    title: ideasTitle,
   },
   {
     path: 'projects/:key/members',

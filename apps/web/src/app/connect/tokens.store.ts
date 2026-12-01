@@ -12,6 +12,8 @@ import {
 } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ideasPlaces, parentOf } from '../session/ideas-places';
+import { SessionStore } from '../session/session.store';
 import { NOW } from '../ui/format/now';
 
 /** A project the token form offers: what the picker shows, nothing more. */
@@ -33,6 +35,7 @@ export type CreateOutcome = { ok: true; created: CreatedToken } | { ok: false; e
 @Injectable()
 export class TokensStore {
   private readonly api = inject(ApiClient);
+  private readonly session = inject(SessionStore);
   private readonly tasks = inject(PendingTasks);
   private readonly now = inject(NOW);
   private readonly answer = signal<Answer | null>(null);
@@ -75,7 +78,10 @@ export class TokensStore {
       this.answer.set({
         mcpUrl: tokens.data.mcpUrl,
         tokens: tokens.data.items,
-        projects: projects.data.map(({ id, key, name }) => ({ id, key, name })),
+        // A project's own Ideas is reached through its project's limit and cannot be named in one (Ideas per project design, "Tokens"): left out, so a second "Dispatch" is never offered.
+        projects: projects.data
+          .filter(({ key }) => parentOf(ideasPlaces(this.session), key) === null)
+          .map(({ id, key, name }) => ({ id, key, name })),
       });
     });
   }

@@ -32,6 +32,7 @@ import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { IssuePreview } from './issue-preview';
 import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
+import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
 import { ResultSummary } from '../ui/atoms/result-summary';
@@ -379,6 +380,12 @@ export class IssueListPage {
       const key = this.key();
       const filters = this.filters();
       untracked(() => {
+        // A project's own Ideas has no issue list: its list is its project's Ideas (Ideas per project design, "The Ideas' own key").
+        const elsewhere = ideasRedirect(this.session, key, 'issues');
+        if (elsewhere) {
+          void this.router.navigateByUrl(elsewhere, { replaceUrl: true });
+          return;
+        }
         // Other filters for the list on screen: only the list is asked again, its rows kept until the answer.
         if (key === shownKey && this.store.state() === 'ready') {
           void this.refresh(filters);

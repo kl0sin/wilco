@@ -22,7 +22,9 @@ import { opensOnKey } from '../commands/page-keys';
 import { PreviewGesture, narrowWindow, paneTop, walkKey } from '../commands/preview-gesture';
 import { IssuePreview } from '../issues/issue-preview';
 import { announcePolitely } from '../ui/atoms/announce';
+import { ADDER, IdeasStart, ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
+import { ProjectsStore } from '../projects/projects.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -152,277 +154,303 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
     @let board = store.board();
     @let state = store.state();
     @let form = shown();
-    <app-page>
-      <app-page-header
-        lead="What the business asked for, and how far each thing has come."
-        i18n-lead
-      >
-        @if (viewOpen()) {
-          <app-view-crumb appTitleCrumb [label]="viewWords.page('ideas')" [link]="['/ideas']" />
-        }
-        <h1 heading class="wl-page-title">{{ heading() }}</h1>
-        @if (form === 'list') {
-          <app-segmented
-            actions
-            label="Read as"
-            i18n-label
-            [options]="tabOptions"
-            [value]="tab()"
-            (valueChange)="switchTab($event)"
-          />
-        }
-        @if (mayAdd()) {
-          <button
-            actions
-            type="button"
-            appButton="accent"
-            size="md"
-            class="new"
-            [attr.aria-keyshortcuts]="'C'"
-            (click)="focusAdder()"
-          >
-            <app-icon name="plus" /><ng-container i18n>New idea</ng-container
-            ><app-key-cap bare [key]="'C'" />
-          </button>
-        }
-        @if ((admin() && form !== 'none') || mayAdd()) {
-          <!-- Settings and Members, one group: below 640 px it takes its own line, the first word on the page's gutter, as the backlog's controls wrap. -->
-          <span actions class="links">
-            @if (admin() && form !== 'none') {
-              <a appButton="ghost" size="md" [routerLink]="settings()" i18n>Settings</a>
-            }
-            @if (mayAdd()) {
-              <a appButton="ghost" size="md" [routerLink]="members()" i18n>Members</a>
-            }
-          </span>
-        }
-        @if (form === 'list') {
-          <app-ideas-filter-bar
-            ngProjectAs="[filters]"
-            [filters]="filters()"
-            [board]="board"
-            [keep]="keep()"
-            [people]="acts.people()"
-            (changed)="change($event)"
-            (wanted)="acts.wantPeople()"
-          />
-        }
-        @if (form === 'list' && board && !brief()) {
-          <app-idea-view-menus
-            ngProjectAs="[filters]"
-            [board]="board"
-            [add]="views.add"
-            [saveOptions]="views.saveOptions"
-            (changed)="views.change($event)"
-            (added)="showField($event)"
-          />
-        }
-      </app-page-header>
-      @if (form === 'none') {
-        <app-empty-state
-          heading="No Ideas board yet"
+    @if (state === 'missing') {
+      <!-- A project the person cannot read, its Ideas included, is the app's "Project not found", as for a key that does not exist: the address stays and nothing names it (Ideas per project design, "Not found"). -->
+      <app-page>
+        <app-page-state
+          kind="missing"
+          heading="Project not found"
           i18n-heading
-          lead="It is where the business puts ideas and follows them to delivery."
-          i18n-lead
+          message="There is no project with this key, or you cannot see it."
+          i18n-message
         >
-          @if (mayStart()) {
-            <button type="button" appButton="accent" [busy]="starting()" (click)="start()" i18n>
-              Start the Ideas board
-            </button>
-            @if (refusal(); as refusal) {
-              <p class="refusal" role="alert">{{ refusal }}</p>
-            }
-          } @else {
-            <p class="quiet" i18n>An Admin of the organisation starts it.</p>
+          <a action appLink routerLink="/" i18n>All projects</a>
+        </app-page-state>
+      </app-page>
+    } @else {
+      <app-page>
+        <app-page-header [lead]="lead()" [class.waiting]="lead() === ''">
+          @if (lead() === '') {
+            <!-- A project's Ideas before the place is known: the lead's line kept, empty and with no hairline, so the header does not grow when the answer names it; the body draws nothing meanwhile. -->
+            <p lead class="lead-room" aria-hidden="true">&nbsp;</p>
           }
-        </app-empty-state>
-      } @else if (form === 'archived') {
-        <app-empty-state
-          heading="The Ideas board is archived."
-          i18n-heading
-          lead="Its ideas stay as they were until it is unarchived."
-          i18n-lead
-        >
-          @if (admin()) {
-            <a appButton="line" [routerLink]="settings()" i18n>Open its settings</a>
-          } @else {
-            <p class="quiet" i18n>An Admin of Ideas can unarchive it.</p>
+          @if (viewOpen()) {
+            <app-view-crumb appTitleCrumb [label]="viewWords.page('ideas')" [link]="listLink()" />
           }
-        </app-empty-state>
-      } @else {
-        <!-- The Showing line, there with the page so the card never moves; a reader not on the board is told so on it. -->
-        <app-ideas-showing
-          [text]="sentence()"
-          [spoken]="spoken()"
-          [revision]="filterKey()"
-          [clearable]="filtered() && !noMatch()"
-          [reader]="reader()"
-          [mine]="!brief() && ownView()"
-          [onBoard]="board?.you?.onBoard === true"
-          (clear)="clear()"
-          (resetView)="views.reset()"
-          (makeDefault)="views.makeDefault()"
-        >
-          @if (viewKey(); as viewKey) {
-            <app-view-line
-              [page]="'ideas'"
-              [projectKey]="viewKey"
-              [projectName]="viewWords.theBoard"
-              [mayPlan]="mayAdd()"
-              [view]="openView()"
-              [filtered]="viewQuery() !== ''"
-              [gone]="gone().length > 0"
-              [query]="viewQuery()"
-              [kept]="keptQuery()"
+          <h1 heading class="wl-page-title">{{ heading() }}</h1>
+          @if (form === 'list') {
+            <app-segmented
+              actions
+              label="Read as"
+              i18n-label
+              [options]="tabOptions"
+              [value]="tab()"
+              (valueChange)="switchTab($event)"
             />
           }
-        </app-ideas-showing>
-        <div
-          role="tabpanel"
-          [id]="tabs()?.tabPanelId('list')"
-          [attr.aria-labelledby]="tabs()?.tabId('list')"
-          [hidden]="brief()"
-        >
-          @if (!brief()) {
-            <div class="wl-card list" data-pane-onto>
-              @if (mayAdd()) {
-                <app-idea-adder [submit]="submit" [just]="just()" (opened)="openJust($event)" />
+          @if (mayAdd()) {
+            <button
+              actions
+              type="button"
+              appButton="accent"
+              size="md"
+              class="new"
+              [attr.aria-keyshortcuts]="'C'"
+              (click)="focusAdder()"
+            >
+              <app-icon name="plus" /><ng-container i18n>New idea</ng-container
+              ><app-key-cap bare [key]="'C'" />
+            </button>
+          }
+          @if ((admin() && form !== 'none') || mayAdd()) {
+            <!-- Settings and Members, one group: below 640 px it takes its own line, the first word on the page's gutter, as the backlog's controls wrap. -->
+            <span actions class="links">
+              @if (admin() && form !== 'none') {
+                <a appButton="ghost" size="md" [routerLink]="settings()" i18n>Settings</a>
               }
+              @if (mayAdd()) {
+                <a appButton="ghost" size="md" [routerLink]="members()" i18n>Members</a>
+              }
+            </span>
+          }
+          @if (form === 'list') {
+            <app-ideas-filter-bar
+              ngProjectAs="[filters]"
+              [filters]="filters()"
+              [board]="board"
+              [keep]="keep()"
+              [people]="acts.people()"
+              (changed)="change($event)"
+              (wanted)="acts.wantPeople()"
+            />
+          }
+          @if (form === 'list' && board && !brief()) {
+            <app-idea-view-menus
+              ngProjectAs="[filters]"
+              [board]="board"
+              [add]="views.add"
+              [saveOptions]="views.saveOptions"
+              (changed)="views.change($event)"
+              (added)="showField($event)"
+            />
+          }
+        </app-page-header>
+        @if (form === 'none' && placeName(); as name) {
+          <!-- A project without its own Ideas (never started, or archived by Undo): its Admin starts them here (Ideas per project design, "/projects/DSP/ideas without Ideas"). -->
+          <app-empty-state [lead]="noIdeas(name)">
+            @if (mayStart()) {
+              <button type="button" appButton="accent" [busy]="starting()" (click)="start()">
+                {{ startLabel(name) }}
+              </button>
+              @if (refusal(); as refusal) {
+                <p class="refusal" role="alert">{{ refusal }}</p>
+              }
+            }
+          </app-empty-state>
+        } @else if (form === 'none' && routeKey() === null) {
+          <app-empty-state
+            heading="No Ideas board yet"
+            i18n-heading
+            lead="It is where the business puts ideas and follows them to delivery."
+            i18n-lead
+          >
+            @if (mayStart()) {
+              <button type="button" appButton="accent" [busy]="starting()" (click)="start()" i18n>
+                Start the Ideas board
+              </button>
+              @if (refusal(); as refusal) {
+                <p class="refusal" role="alert">{{ refusal }}</p>
+              }
+            } @else {
+              <p class="quiet" i18n>An Admin of the organisation starts it.</p>
+            }
+          </app-empty-state>
+        } @else if (form === 'archived') {
+          <app-empty-state
+            heading="The Ideas board is archived."
+            i18n-heading
+            lead="Its ideas stay as they were until it is unarchived."
+            i18n-lead
+          >
+            @if (admin()) {
+              <a appButton="line" [routerLink]="settings()" i18n>Open its settings</a>
+            } @else {
+              <p class="quiet" i18n>An Admin of Ideas can unarchive it.</p>
+            }
+          </app-empty-state>
+        } @else if (form === 'list') {
+          <!-- The Showing line, there with the page so the card never moves; a reader not on the board is told so on it. -->
+          <app-ideas-showing
+            [text]="sentence()"
+            [spoken]="spoken()"
+            [revision]="filterKey()"
+            [clearable]="filtered() && !noMatch()"
+            [reader]="reader()"
+            [mine]="!brief() && ownView()"
+            [onBoard]="board?.you?.onBoard === true"
+            (clear)="clear()"
+            (resetView)="views.reset()"
+            (makeDefault)="views.makeDefault()"
+          >
+            @if (viewKey(); as viewKey) {
+              <app-view-line
+                [page]="'ideas'"
+                [projectKey]="viewKey"
+                [projectName]="viewWords.theBoard"
+                [mayPlan]="mayAdd()"
+                [view]="openView()"
+                [filtered]="viewQuery() !== ''"
+                [gone]="gone().length > 0"
+                [query]="viewQuery()"
+                [kept]="keptQuery()"
+              />
+            }
+          </app-ideas-showing>
+          <div
+            role="tabpanel"
+            [id]="tabs()?.tabPanelId('list')"
+            [attr.aria-labelledby]="tabs()?.tabId('list')"
+            [hidden]="brief()"
+          >
+            @if (!brief()) {
+              <div class="wl-card list" data-pane-onto>
+                @if (mayAdd()) {
+                  <app-idea-adder [submit]="submit" [just]="just()" (opened)="openJust($event)" />
+                }
+                @if (state === 'failed' && !board) {
+                  <app-page-state
+                    kind="failed"
+                    message="The ideas did not load."
+                    i18n-message
+                    [busy]="retry.busy()"
+                    (retry)="tryAgain()"
+                  />
+                } @else if (noMatch()) {
+                  <p class="none">
+                    <ng-container i18n>No idea matches these filters.</ng-container>&ngsp;<button
+                      type="button"
+                      appLink
+                      (click)="clear()"
+                      i18n
+                    >
+                      Clear filters
+                    </button>
+                  </p>
+                } @else if (board && board.items.length === 0) {
+                  <p class="none">
+                    <ng-container i18n>No ideas yet.</ng-container>
+                    @if (board.you.onBoard) {
+                      &ngsp;<ng-container i18n
+                        >Put the first one in above: what, then why.</ng-container
+                      >
+                    }
+                  </p>
+                } @else {
+                  @if (!board) {
+                    <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
+                  }
+                  <app-idea-groups
+                    [board]="shownBoard()"
+                    [now]="now"
+                    [openKey]="peek()"
+                    (opened)="open($event)"
+                  />
+                }
+              </div>
+              @if (board?.truncated) {
+                <!-- Two messages, not one with the link inside: an i18n block holding an element would bring its runtime into the initial bundle. -->
+                <p class="truncated">
+                  {{ truncatedLead }}
+                  @if (plainList(); as plain) {
+                    <a [routerLink]="plain">{{ truncatedLink }}</a>
+                  }
+                </p>
+              }
+            }
+          </div>
+          <div
+            role="tabpanel"
+            [id]="tabs()?.tabPanelId('brief')"
+            [attr.aria-labelledby]="tabs()?.tabId('brief')"
+            [hidden]="!brief()"
+          >
+            @if (brief()) {
               @if (state === 'failed' && !board) {
                 <app-page-state
+                  class="brief-failed"
                   kind="failed"
                   message="The ideas did not load."
                   i18n-message
                   [busy]="retry.busy()"
                   (retry)="tryAgain()"
                 />
-              } @else if (noMatch()) {
-                <p class="none">
-                  <ng-container i18n>No idea matches these filters.</ng-container>&ngsp;<button
-                    type="button"
-                    appLink
-                    (click)="clear()"
-                    i18n
+              } @else if (shownBoard(); as shown) {
+                <!-- Deferred inside the route: Briefing's chunk loads when it is opened. -->
+                @defer (on immediate) {
+                  <app-briefing
+                    [board]="shown"
+                    [now]="now"
+                    [openKey]="peek()"
+                    (opened)="openBriefed($event)"
+                    (rest)="rest($event)"
                   >
-                    Clear filters
-                  </button>
-                </p>
-              } @else if (board && board.items.length === 0) {
-                <p class="none">
-                  <ng-container i18n>No ideas yet.</ng-container>
-                  @if (board.you.onBoard) {
-                    &ngsp;<ng-container i18n
-                      >Put the first one in above: what, then why.</ng-container
-                    >
-                  }
-                </p>
-              } @else {
-                @if (!board) {
-                  <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
+                    @if (noMatch()) {
+                      <p empty class="none">
+                        <ng-container i18n>No idea matches these filters.</ng-container
+                        >&ngsp;<button type="button" appLink (click)="clear()" i18n>
+                          Clear filters
+                        </button>
+                      </p>
+                    } @else if (shown.items.length === 0) {
+                      <p empty class="none" i18n>No ideas yet.</p>
+                    }
+                    @if (mayAdd()) {
+                      <app-idea-adder
+                        foot
+                        class="boxed"
+                        [submit]="submit"
+                        [just]="just()"
+                        (opened)="openJust($event)"
+                      />
+                    }
+                  </app-briefing>
                 }
-                <app-idea-groups
-                  [board]="shownBoard()"
-                  [now]="now"
-                  [openKey]="peek()"
-                  (opened)="open($event)"
-                />
+              } @else {
+                <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
               }
-            </div>
-            @if (board?.truncated) {
-              <!-- Two messages, not one with the link inside: an i18n block holding an element would bring its runtime into the initial bundle. -->
-              <p class="truncated">
-                {{ truncatedLead }}
-                <a [routerLink]="plainList()">{{ truncatedLink }}</a>
-              </p>
             }
-          }
-        </div>
-        <div
-          role="tabpanel"
-          [id]="tabs()?.tabPanelId('brief')"
-          [attr.aria-labelledby]="tabs()?.tabId('brief')"
-          [hidden]="!brief()"
-        >
-          @if (brief()) {
-            @if (state === 'failed' && !board) {
-              <app-page-state
-                class="brief-failed"
-                kind="failed"
-                message="The ideas did not load."
-                i18n-message
-                [busy]="retry.busy()"
-                (retry)="tryAgain()"
-              />
-            } @else if (shownBoard(); as shown) {
-              <!-- Deferred inside the route: Briefing's chunk loads when it is opened. -->
-              @defer (on immediate) {
-                <app-briefing
-                  [board]="shown"
-                  [now]="now"
-                  [openKey]="peek()"
-                  (opened)="openBriefed($event)"
-                  (rest)="rest($event)"
-                >
-                  @if (noMatch()) {
-                    <p empty class="none">
-                      <ng-container i18n>No idea matches these filters.</ng-container>&ngsp;<button
-                        type="button"
-                        appLink
-                        (click)="clear()"
-                        i18n
-                      >
-                        Clear filters
-                      </button>
-                    </p>
-                  } @else if (shown.items.length === 0) {
-                    <p empty class="none" i18n>No ideas yet.</p>
-                  }
-                  @if (mayAdd()) {
-                    <app-idea-adder
-                      foot
-                      class="boxed"
-                      [submit]="submit"
-                      [just]="just()"
-                      (opened)="openJust($event)"
-                    />
-                  }
-                </app-briefing>
-              }
-            } @else {
-              <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
-            }
-          }
-        </div>
-      }
-      <!-- The issue preview's pane over the rows' state zone (issue preview design, "On the Ideas list"), after both tabs so the list and Briefing share it: its chunk asked for once the page is idle, kept once drawn, so it runs its own close. -->
-      @defer (when peek(); prefetch on idle) {
-        <app-issue-preview
-          [key]="peek()"
-          [frame]="'pane'"
-          [idea]="peekIsIdea()"
-          [fitted]="paneWidth()"
-          [walk]="walkable()"
-          [origin]="origin()"
-          [originRow]="originRow()"
-          [under]="under"
-          (changed)="patch($event)"
-          (closed)="closedPane()"
-        />
-      } @loading (minimum 0) {
-        <div class="pane-waiting">
-          <button
-            type="button"
-            appButton="ghost"
-            size="md"
-            aria-label="Close the preview"
-            i18n-aria-label
-            (click)="closePane()"
-          >
-            <app-icon name="close" [size]="16" />
-          </button>
-        </div>
-      }
-    </app-page>
+          </div>
+        }
+        <!-- The issue preview's pane over the rows' state zone (issue preview design, "On the Ideas list"), after both tabs so the list and Briefing share it: its chunk asked for once the page is idle, kept once drawn, so it runs its own close. -->
+        @defer (when peek(); prefetch on idle) {
+          <app-issue-preview
+            [key]="peek()"
+            [frame]="'pane'"
+            [idea]="peekIsIdea()"
+            [fitted]="paneWidth()"
+            [walk]="walkable()"
+            [origin]="origin()"
+            [originRow]="originRow()"
+            [under]="under"
+            (changed)="patch($event)"
+            (closed)="closedPane()"
+          />
+        } @loading (minimum 0) {
+          <div class="pane-waiting">
+            <button
+              type="button"
+              appButton="ghost"
+              size="md"
+              aria-label="Close the preview"
+              i18n-aria-label
+              (click)="closePane()"
+            >
+              <app-icon name="close" [size]="16" />
+            </button>
+          </div>
+        }
+      </app-page>
+    }
   `,
   styles: `
     /* The list's one card (the prototype's .lcard): no card inside it. */
@@ -474,6 +502,13 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
       display: block;
       margin-block-start: var(--space-24);
     }
+    /* The lead's line while the place is on its way, its hairline gone. */
+    app-page-header.waiting {
+      --context-rule: 0px;
+    }
+    .lead-room {
+      margin: 0;
+    }
     .links {
       display: flex;
       flex-wrap: wrap;
@@ -522,6 +557,61 @@ export class IdeasPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  private readonly session = inject(SessionStore);
+  private readonly path = toSignal(this.route.paramMap, { requireSync: true });
+  /** The project the address names (`/projects/:key/ideas`), null on the organisation's `/ideas`. */
+  protected readonly routeKey = computed(() => this.path().get('key'));
+  /** The project's own Ideas as the session names it (Ideas per project design, "The page"): by the project's key, or by the Ideas' own; null on `/ideas`, and for a project without live Ideas. */
+  private readonly place = computed(() => {
+    const key = this.routeKey();
+    if (key === null) return null;
+    const places = ideasPlaces(this.session);
+    return (
+      ideasOfProject(places, key) ??
+      places.find((each) => each.key === key && each.parentKey !== null) ??
+      null
+    );
+  });
+  /** The board's place, as `IdeasStore.at`: null for the organisation's, else the Ideas' key once known, else the address's. */
+  private readonly at = computed(() => {
+    const key = this.routeKey();
+    return key === null ? null : (this.place()?.key ?? key);
+  });
+  /** The project the page is of: the parent of a project's Ideas; null on the organisation's. */
+  protected readonly projectKey = computed(() => this.place()?.parentKey ?? this.routeKey());
+  /** The person's project, from the shell's project list: its name and role while it has no Ideas. */
+  private readonly project = computed(() => {
+    const key = this.projectKey();
+    return key === null
+      ? null
+      : (this.projects.projects()?.find((each) => each.key === key) ?? null);
+  });
+  /** The project's name, from an answer (the board's, the session's, the project list's), never from the address. */
+  protected readonly placeName = computed(
+    () =>
+      (this.routeKey() === null
+        ? null
+        : (this.store.board()?.project.name ?? this.place()?.name ?? this.project()?.name)) ?? null,
+  );
+  protected readonly lead = computed(() => {
+    const name = this.placeName();
+    return this.routeKey() === null
+      ? $localize`What the business asked for, and how far each thing has come.`
+      : name === null
+        ? ''
+        : $localize`What ${name}:project: is weighing, before it becomes work.`;
+  });
+  /** The list's own address, a saved view's crumb. */
+  protected readonly listLink = computed(() => {
+    const key = this.projectKey();
+    return key === null ? ['/ideas'] : ['/projects', key, 'ideas'];
+  });
+  protected noIdeas(name: string): string {
+    return $localize`${name}:project: has no Ideas yet.`;
+  }
+  protected startLabel(name: string): string {
+    return $localize`Start Ideas for ${name}:project:`;
+  }
   /** A saved view is asked for in the address: what it keeps is kept, found or not (views design, "A view on Ideas keeps what it cannot find"). */
   protected readonly keep = computed(() => this.params().get('view') !== null);
   /** The address's filters, read against the board once it is there (ideas design, "Filters"). */
@@ -531,9 +621,11 @@ export class IdeasPage {
   );
   private readonly savedViews = inject(ViewsStore);
   protected readonly viewWords = VIEW_WORDS;
-  /** The board's key, whose views these are: the answer's, else the session's. */
-  protected readonly viewKey = computed(
-    () => this.store.board()?.project.key ?? this.session.ideasBoard()?.key ?? null,
+  /** The key whose views these are: the organisation's Ideas' (the answer's, else the session's), or a project's, whose list holds its Ideas' views (Ideas per project design, "The web"). */
+  protected readonly viewKey = computed(() =>
+    this.routeKey() === null
+      ? (this.store.board()?.project.key ?? this.session.ideasBoard()?.key ?? null)
+      : this.projectKey(),
   );
   /** The saved view the address has open: undefined while the board's views are on their way, 'removed' when they do not hold the id. */
   protected readonly openView = computed((): OpenView => {
@@ -606,7 +698,8 @@ export class IdeasPage {
     { value: 'brief', label: $localize`Briefing` },
   ];
   protected readonly tabs = viewChild(Segmented);
-  private readonly session = inject(SessionStore);
+  private readonly projects = inject(ProjectsStore);
+  private readonly starter = inject(IdeasStart);
   private readonly opener = inject(IdeaOpen);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -624,28 +717,38 @@ export class IdeasPage {
       this.session.role() === 'Owner' ||
       this.session.role() === 'Admin',
   );
-  /** The organisation's Owners and Admins make projects. */
-  protected readonly mayStart = computed(() => this.session.can('create', 'Project'));
-  protected readonly settings = computed(
-    () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}/settings`,
+  /** The organisation's Owners and Admins make the organisation's board; a project's Admins start its own (Ideas per project design, "Switching on"). */
+  protected readonly mayStart = computed(() => {
+    if (this.routeKey() === null) return this.session.can('create', 'Project');
+    const project = this.project();
+    return project?.role === 'Admin' && project.archivedAt === null;
+  });
+  /** The board's own key before its answer: the organisation's `IDEA`, a project's Ideas' once the session names it. */
+  private readonly boardKey = computed(
+    () => this.store.board()?.project.key ?? (this.routeKey() === null ? 'IDEA' : this.at()),
   );
-  /** Anyone on the board adds people to it (ideas design, "On the board"), on its Members page. */
+  protected readonly settings = computed(() => `/projects/${this.boardKey()}/settings`);
+  /** Anyone on the board adds people to it (ideas design, "On the board"), on its Members page; a project's Ideas follows its project's. */
   protected readonly members = computed(
-    () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}/members`,
+    () => `/projects/${this.projectKey() ?? this.store.board()?.project.key ?? 'IDEA'}/members`,
   );
-  protected readonly plainList = computed(
-    () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}`,
-  );
+  /** The plain list of every idea, the board's issue list; none for a project's Ideas, whose own key leads back to this page (Ideas per project design, "The Ideas' own key"). */
+  protected readonly plainList = computed(() => {
+    const key = this.boardKey();
+    return key === null || parentOf(ideasPlaces(this.session), key) !== null
+      ? null
+      : `/projects/${key}`;
+  });
   /** The board as far as it is known: the answer, else what the session says of it. */
   private readonly known = computed(() => {
     const board = this.store.board();
     if (board) return { onBoard: board.you.onBoard, archived: board.project.archived };
-    return this.session.ideasBoard();
+    return this.routeKey() === null ? this.session.ideasBoard() : this.place();
   });
   /** The page's form: no board, archived, or the list's card. While the read is on its way the session decides, so the answer never swaps the form under the page. */
   protected readonly shown = computed<'none' | 'archived' | 'list'>(() => {
     const state = this.store.state();
-    if (state === 'none') return 'none';
+    if (state === 'none' || state === 'missing') return 'none';
     const known = this.known();
     if (!this.store.board() && state === 'loading' && known === null) return 'none';
     return known?.archived ? 'archived' : 'list';
@@ -670,7 +773,9 @@ export class IdeasPage {
   protected readonly peek = computed(() => this.params().get('peek'));
   /** The pane shows an idea of the board (not an issue followed inside it from Delivered by): its head says "Open the idea". */
   protected readonly peekIsIdea = computed(() => {
-    const board = this.store.board()?.project.key ?? this.session.ideasBoard()?.key;
+    const board =
+      this.store.board()?.project.key ??
+      (this.routeKey() === null ? this.session.ideasBoard()?.key : this.place()?.key);
     return !!board && !!this.peek()?.startsWith(`${board}-`);
   });
   /** The pane's width over the state zone, measured at opening and whenever the sheet's size changes; null where it does not fit. */
@@ -726,7 +831,24 @@ export class IdeasPage {
         this.title(spot.key)?.focus({ preventScroll: true });
       });
     } else this.store.pages.set({});
-    void this.store.load();
+    void this.store.load(this.at());
+    // Another place in the same page (one project's Ideas to another's): its board is read; the one before is never drawn for it.
+    let place = this.at();
+    effect(() => {
+      const at = this.at();
+      if (at === place) return;
+      place = at;
+      untracked(() => void this.store.load(at));
+    });
+    // Started from Settings (`IdeasStart`): the caret in the adder once it is drawn.
+    if (inject(Router).currentNavigation()?.extras.state?.[ADDER]) {
+      const wait = effect(() => {
+        const adder = this.adder();
+        if (!adder || !this.mayAdd()) return;
+        wait.destroy();
+        afterNextRender(() => adder.focus(), { injector: this.injector });
+      });
+    }
     // The issue preview (issue preview design, "On the Ideas list"): a click, Space or Alt-click on a title asks `openIdea`, which previews while the pane fits; below 900 px, or where it does not fit, a `?peek` leads to the idea's page with the list under it.
     this.opener.fits = () => this.fit() !== null;
     inject(DestroyRef).onDestroy(() => (this.opener.fits = () => false));
@@ -1017,6 +1139,15 @@ export class IdeasPage {
     if (this.starting()) return;
     this.starting.set(true);
     this.refusal.set(null);
+    const key = this.projectKey();
+    const name = this.placeName();
+    if (key !== null && name !== null) {
+      // A project's own: the page opens again on its Ideas with the caret in the adder.
+      const refused = await this.starter.start({ key, name });
+      this.starting.set(false);
+      this.refusal.set(refused);
+      return;
+    }
     const result = await this.store.start();
     this.starting.set(false);
     if (!result.ok) {

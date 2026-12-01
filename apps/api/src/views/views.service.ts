@@ -8,7 +8,7 @@ import {
   type ViewPage,
   viewQuerySchema,
 } from '@wilco/contracts';
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type SqlBool, sql } from 'kysely';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { stillActive } from '../access/still-active.js';
@@ -21,6 +21,7 @@ import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { lockProject, stillMay } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
+import { ideasBoardNotFound } from '../projects/ideas-board.js';
 
 // A project keeps at most this many views that are not removed; no sentence names the number.
 export const VIEWS_CAP = 50;
@@ -42,8 +43,8 @@ function checked(page: ViewPage, query: string): string {
   return parsed.data;
 }
 
-// The views of one project, or one view by id (removed ones only when asked), as the contract answers them.
-function viewRows(db: Kysely<DB>, projectId: string) {
+// The views of a place (a project and its own Ideas, `scopeOf`), or one view by id (removed ones only when asked), as the contract answers them.
+function viewRows(db: Kysely<DB>, scope: readonly string[]) {
   return db
     .selectFrom('project_view as v')
     .innerJoin('user as made', 'made.id', 'v.created_by')
@@ -64,7 +65,7 @@ function viewRows(db: Kysely<DB>, projectId: string) {
       'changed.name as changed_name',
       'changed.image as changed_image',
     ])
-    .where('v.project_id', '=', projectId);
+    .where('v.project_id', 'in', scope);
 }
 type Row = Awaited<ReturnType<ReturnType<typeof viewRows>['executeTakeFirstOrThrow']>>;
 const toView = (row: Row): ProjectView => ({
@@ -79,6 +80,37 @@ const toView = (row: Row): ProjectView => ({
   updatedAt: row.updated_at.toISOString(),
 });
 
+// The projects whose views a project's routes answer (Ideas per project design, "The web": the views of a project's Ideas): the project, and its own Ideas while that is live or archived with it; a view of the Ideas is stored under the Ideas' id, so a stage's rename rewrites it there. Any other project (an Ideas itself, the organisation's) answers its own alone.
+async function scopeOf(db: Kysely<DB>, projectId: string): Promise<string[]> {
+  const children = await db
+    .selectFrom('project as c')
+    .innerJoin('project as p', 'p.id', 'c.parent_id')
+    .select('c.id')
+    .where('c.parent_id', '=', projectId)
+    .where(sql<SqlBool>`(c.archived_at is null or c.archived_at = p.archived_at)`)
+    .execute();
+  return [projectId, ...children.map((child) => child.id)];
+}
+
+// A name taken by another live view of the place: the index holds it within one project, this across a project and its Ideas, whose views one list shows. Under the project's lock, so two writes through the project never race; a write through the Ideas' own key takes the Ideas' lock instead.
+// ponytail: a write through `DSPI`'s own key and one through `DSP` can still race to one name; lock the parent too if anyone names views through the Ideas' key.
+async function nameFree(
+  trx: Kysely<DB>,
+  scope: readonly string[],
+  name: string,
+  except: string | null,
+): Promise<void> {
+  const taken = await trx
+    .selectFrom('project_view')
+    .select('id')
+    .where('project_id', 'in', scope)
+    .where('removed_at', 'is', null)
+    .where(sql<SqlBool>`lower(name) = lower(${name})`)
+    .$if(except !== null, (query) => query.where('id', '!=', except!))
+    .executeTakeFirst();
+  if (taken) throw refuse.nameTaken();
+}
+
 // A project's saved views (design 2026-11-30-wilco-views): read by whoever reads the project, written by whoever may plan in it (its Members and Admins), each write audited by ids. Every write of `project_view` lives in this file, the renames' rewrite of queries aside (project-workflow.service.ts).
 @Injectable()
 export class ViewsService {
@@ -89,7 +121,7 @@ export class ViewsService {
 
   async list(access: Access, key: string): Promise<ProjectView[]> {
     const project = await readableProject(this.db, access, key);
-    return this.live(this.db, project.id);
+    return this.live(this.db, await scopeOf(this.db, project.id));
   }
 
   create(access: Access, key: string, body: CreateView): Promise<ProjectView> {
@@ -97,23 +129,25 @@ export class ViewsService {
       access,
       key,
       { action: 'view_created', details: { page: body.page } },
-      async (trx, projectId, record) => {
+      async (trx, projectId, scope, record) => {
         const query = checked(body.page, body.query);
+        const home = body.page === 'ideas' ? await ideasHome(trx, projectId) : projectId;
         const { live, last } = await trx
           .selectFrom('project_view')
           .select([
             sql<number>`count(*)::int`.as('live'),
             sql<number>`coalesce(max(position), -1)::int`.as('last'),
           ])
-          .where('project_id', '=', projectId)
+          .where('project_id', 'in', scope)
           .where('removed_at', 'is', null)
           .executeTakeFirstOrThrow();
         if (live >= VIEWS_CAP) throw refuse.full();
+        await nameFree(trx, scope, body.name, null);
         const { id } = await named(
           trx
             .insertInto('project_view')
             .values({
-              project_id: projectId,
+              project_id: home,
               page: body.page,
               name: body.name,
               query,
@@ -125,7 +159,7 @@ export class ViewsService {
             .executeTakeFirstOrThrow(),
         );
         await record({ action: 'view_created', details: { viewId: id, page: body.page } });
-        return this.one(trx, projectId, id);
+        return this.one(trx, scope, id);
       },
     );
   }
@@ -135,15 +169,16 @@ export class ViewsService {
       access,
       key,
       { action: 'view_changed', details: { viewId: id } },
-      async (trx, projectId, record) => {
-        const view = await this.locked(trx, projectId, id, body.version);
+      async (trx, _projectId, scope, record) => {
+        const view = await this.locked(trx, scope, id, body.version);
         const query = body.query === undefined ? view.query : checked(view.page, body.query);
         const name = body.name ?? view.name;
+        if (name !== view.name) await nameFree(trx, scope, name, id);
         const fields = [
           ...(name !== view.name ? ['name' as const] : []),
           ...(query !== view.query ? ['query' as const] : []),
         ];
-        if (fields.length === 0) return this.one(trx, projectId, id);
+        if (fields.length === 0) return this.one(trx, scope, id);
         await named(
           trx
             .updateTable('project_view')
@@ -158,7 +193,7 @@ export class ViewsService {
             .execute(),
         );
         await record({ action: 'view_changed', details: { viewId: id, fields } });
-        return this.one(trx, projectId, id);
+        return this.one(trx, scope, id);
       },
     );
   }
@@ -168,24 +203,25 @@ export class ViewsService {
       access,
       key,
       { action: 'views_reordered', details: {} },
-      async (trx, projectId, record) => {
+      async (trx, _projectId, scope, record) => {
         const live = await trx
           .selectFrom('project_view')
           .select(['id', 'position'])
-          .where('project_id', '=', projectId)
+          .where('project_id', 'in', scope)
           .where('removed_at', 'is', null)
           .orderBy('position')
+          .orderBy('id')
           .forUpdate()
           .execute();
         // Every view once, nothing else (as statuses are ordered).
         const ids = live.map((row) => row.id);
         if (ids.length !== body.ids.length || !body.ids.every((each) => ids.includes(each)))
           throw validationFailed({ ids: 'invalid_value' });
-        if (body.ids.every((each, at) => ids[at] === each)) return this.live(trx, projectId);
+        if (body.ids.every((each, at) => ids[at] === each)) return this.live(trx, scope);
         for (const [position, each] of body.ids.entries())
           await trx.updateTable('project_view').set({ position }).where('id', '=', each).execute();
         await record({ action: 'views_reordered', details: {} });
-        return this.live(trx, projectId);
+        return this.live(trx, scope);
       },
     );
   }
@@ -195,8 +231,8 @@ export class ViewsService {
       access,
       key,
       { action: 'view_removed', details: { viewId: id } },
-      async (trx, projectId, record) => {
-        await this.locked(trx, projectId, id, version);
+      async (trx, _projectId, scope, record) => {
+        await this.locked(trx, scope, id, version);
         await trx
           .updateTable('project_view')
           // Only the removal: a view put back reads as it was, made and last changed by whom it was.
@@ -204,7 +240,7 @@ export class ViewsService {
           .where('id', '=', id)
           .execute();
         await record({ action: 'view_removed', details: { viewId: id } });
-        return this.one(trx, projectId, id, true);
+        return this.one(trx, scope, id, true);
       },
     );
   }
@@ -214,15 +250,16 @@ export class ViewsService {
       access,
       key,
       { action: 'view_restored', details: { viewId: id } },
-      async (trx, projectId, record) => {
-        await this.locked(trx, projectId, id, version, true);
+      async (trx, _projectId, scope, record) => {
+        const view = await this.locked(trx, scope, id, version, true);
         const { live } = await trx
           .selectFrom('project_view')
           .select(sql<number>`count(*)::int`.as('live'))
-          .where('project_id', '=', projectId)
+          .where('project_id', 'in', scope)
           .where('removed_at', 'is', null)
           .executeTakeFirstOrThrow();
         if (live >= VIEWS_CAP) throw refuse.full();
+        await nameFree(trx, scope, view.name, id);
         // Back at its old position: the list is ordered by position, so it lands where it stood.
         await named(
           trx
@@ -232,13 +269,13 @@ export class ViewsService {
             .execute(),
         );
         await record({ action: 'view_restored', details: { viewId: id } });
-        return this.one(trx, projectId, id);
+        return this.one(trx, scope, id);
       },
     );
   }
 
-  private async live(db: Kysely<DB>, projectId: string): Promise<ProjectView[]> {
-    const found = await viewRows(db, projectId)
+  private async live(db: Kysely<DB>, scope: readonly string[]): Promise<ProjectView[]> {
+    const found = await viewRows(db, scope)
       .where('v.removed_at', 'is', null)
       .orderBy('v.position')
       .orderBy('v.id')
@@ -248,11 +285,11 @@ export class ViewsService {
 
   private async one(
     db: Kysely<DB>,
-    projectId: string,
+    scope: readonly string[],
     id: string,
     removed = false,
   ): Promise<ProjectView> {
-    const row = await viewRows(db, projectId)
+    const row = await viewRows(db, scope)
       .where('v.id', '=', id)
       .where('v.removed_at', removed ? 'is not' : 'is', null)
       .executeTakeFirst();
@@ -263,7 +300,7 @@ export class ViewsService {
   // The view under its row lock, live (or removed, for a restore), at the version the caller read: else 404 or 409 `view_changed`, so an Undo never overwrites a later change.
   private async locked(
     trx: Kysely<DB>,
-    projectId: string,
+    scope: readonly string[],
     id: string,
     version: number,
     removed = false,
@@ -271,7 +308,7 @@ export class ViewsService {
     const row = await trx
       .selectFrom('project_view')
       .select(['page', 'name', 'query', 'version', 'removed_at'])
-      .where('project_id', '=', projectId)
+      .where('project_id', 'in', scope)
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();
@@ -285,7 +322,12 @@ export class ViewsService {
     access: Access,
     key: string,
     refused: AuditChange,
-    work: (trx: Kysely<DB>, projectId: string, record: RecordChange) => Promise<T>,
+    work: (
+      trx: Kysely<DB>,
+      projectId: string,
+      scope: readonly string[],
+      record: RecordChange,
+    ) => Promise<T>,
   ): Promise<T> {
     const project = await readableProject(this.db, access, key);
     const target = { type: 'project' as const, id: project.id };
@@ -309,7 +351,7 @@ export class ViewsService {
       await stillActive(trx, access, project.id);
       stillMay(access, locked, 'plan');
       if (locked.archived_at !== null) throw settingsError.archived();
-      return work(trx, project.id, (change) =>
+      return work(trx, project.id, await scopeOf(trx, project.id), (change) =>
         this.audit.record(
           { ...change, outcome: 'success', ...byCaller(access.caller), target },
           trx,
@@ -317,6 +359,24 @@ export class ViewsService {
       );
     });
   }
+}
+
+// Where a view of the Ideas page is kept: a delivery project's own Ideas (held for share, so an Undo archiving it waits), refused as `GET /projects/:key/ideas` refuses when it has none live (404 `ideas_board_not_found`); an Ideas itself (`IDEA`, `DSPI`) keeps its own.
+async function ideasHome(trx: Kysely<DB>, projectId: string): Promise<string> {
+  const project = await trx
+    .selectFrom('project')
+    .select('kind')
+    .where('id', '=', projectId)
+    .executeTakeFirstOrThrow();
+  if (project.kind === 'ideas') return projectId;
+  const child = await trx
+    .selectFrom('project')
+    .select(['id', 'archived_at'])
+    .where('parent_id', '=', projectId)
+    .forShare()
+    .executeTakeFirst();
+  if (!child || child.archived_at !== null) throw ideasBoardNotFound();
+  return child.id;
 }
 
 // A name taken by another live view of the project: 409 `view_name_taken`.

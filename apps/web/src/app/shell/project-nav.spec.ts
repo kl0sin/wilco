@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import type { Me } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 import { ProjectNav, projectShown } from './project-nav';
 
@@ -37,7 +38,12 @@ describe('projectShown', () => {
 });
 
 describe('ProjectNav', () => {
-  async function at(url: string, replies: Reply | Reply[] = LIST, ideasBoard = 'IDEA') {
+  async function at(
+    url: string,
+    replies: Reply | Reply[] = LIST,
+    ideasBoard = 'IDEA',
+    ideasBoards: Me['ideasBoards'] = [],
+  ) {
     const server = fakeServer({ 'GET /projects': replies });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
@@ -50,6 +56,7 @@ describe('ProjectNav', () => {
               Promise.resolve({
                 ...ANNA,
                 ideasBoard: { key: ideasBoard, onBoard: true, archived: false },
+                ideasBoards,
               }),
           },
         },
@@ -95,6 +102,40 @@ describe('ProjectNav', () => {
       ]);
     },
   );
+
+  // Fleet's own Ideas (Ideas per project design, "The project's row").
+  const FLTI = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
+  it.each([
+    ['/projects/FLT/ideas', 'Ideas'],
+    ['/projects/FLT/ideas?tab=brief', 'Ideas'],
+    ['/issues/FLTI-3', 'Ideas'],
+    ['/projects/FLTI/settings', 'Ideas'],
+    ['/issues/FLT-449', 'Issues'],
+    ['/projects/FLT/settings', 'Settings'],
+  ])(
+    'puts Ideas after Board and before Members while the project has its own live Ideas, current on its addresses: %s',
+    async (url, current) => {
+      const { links } = await at(url, LIST, 'IDEA', [FLTI]);
+      const mark = (name: string) => (current === name ? 'page' : null);
+      expect(links()).toEqual([
+        ['Issues', '/projects/FLT', mark('Issues')],
+        ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
+        ['Board', '/projects/FLT/board', mark('Board')],
+        ['Ideas', '/projects/FLT/ideas', mark('Ideas')],
+        ['Members', '/projects/FLT/members', mark('Members')],
+        ['Settings', '/projects/FLT/settings', mark('Settings')],
+      ]);
+    },
+  );
+
+  it('draws no Ideas row once Undo archived the project’s Ideas, nor for another project', async () => {
+    const archived = await at('/projects/FLT', LIST, 'IDEA', [{ ...FLTI, archived: true }]);
+    expect(archived.links().map(([name]) => name)).not.toContain('Ideas');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const other = await at('/projects/LOGISTICS1', LIST, 'IDEA', [FLTI]);
+    expect(other.links().map(([name]) => name)).not.toContain('Ideas');
+  });
 
   it('takes the project of an issue page from its key, a 10-character key and an archived project too', async () => {
     const { links } = await at('/issues/LOGISTICS1-1234');

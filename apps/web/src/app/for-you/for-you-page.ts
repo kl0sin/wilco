@@ -13,7 +13,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
-import type { ForYou, Issue } from '@wilco/contracts';
+import type { ForYou, ForYouItem, Issue } from '@wilco/contracts';
 import { opensOnKey } from '../commands/page-keys';
 import {
   PANE_WIDTH,
@@ -30,6 +30,7 @@ import { ForYouProbe } from '../session/for-you-probe';
 import { ForYouVisit } from '../session/for-you-visit';
 import { actedLine, followSaid, followedLine, forYouWords } from '../session/for-you-words';
 import { ForYouClient } from '../session/for-you.client';
+import { ideasPlaceWords, ideasPlaces } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -137,6 +138,7 @@ const PANE_UNDER = 'app-page-header, .since';
                         [opened]="touched().has(item.issue.key)"
                         [acted]="touched().get(item.issue.key) ?? null"
                         [said]="said().get(item.issue.key) ?? null"
+                        [place]="placeOf(item)"
                       ></li>
                     }
                   </ul>
@@ -160,6 +162,7 @@ const PANE_UNDER = 'app-page-header, .since';
                         [opened]="touched().has(item.issue.key)"
                         [acted]="touched().get(item.issue.key) ?? null"
                         [said]="said().get(item.issue.key) ?? null"
+                        [place]="placeOf(item)"
                       ></li>
                     }
                   </ul>
@@ -335,7 +338,14 @@ export class ForYouPage {
   protected readonly said = signal<ReadonlyMap<string, string>>(new Map());
   /** The rows whose follow toggle is on its way. */
   private readonly following = new Set<string>();
-  private readonly person = inject(SessionStore).person;
+  private readonly session = inject(SessionStore);
+  private readonly person = this.session.person;
+  /** An idea's place, named when the person reads more than one Ideas (Ideas per project design, "For you"). */
+  protected placeOf(item: ForYouItem): string | null {
+    return item.issue.kind === 'idea'
+      ? ideasPlaceWords(ideasPlaces(this.session), item.issue.projectKey)
+      : null;
+  }
   protected readonly me = computed(() => this.person()?.id ?? '');
   protected readonly words = forYouWords;
   protected readonly retry = new Retry();

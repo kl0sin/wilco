@@ -3108,6 +3108,44 @@ describe('BacklogPage, on the Ideas board', () => {
     await fixture.whenStable();
     expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
   });
+
+  it('leads a project’s own Ideas’ backlog to its project’s Ideas, before asking for anything (Ideas per project design)', async () => {
+    const server = fakeServer({});
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: SessionClient,
+          useValue: {
+            me: () =>
+              Promise.resolve({
+                ...ANNA,
+                ideasBoards: [
+                  {
+                    key: 'DSPI',
+                    parentKey: 'DSP',
+                    name: 'Dispatch',
+                    onBoard: true,
+                    archived: false,
+                  },
+                ],
+              }),
+          },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/projects/DSPI/backlog');
+    const fixture = TestBed.createComponent(BacklogPage);
+    fixture.componentRef.setInput('key', 'DSPI');
+    await fixture.whenStable();
+    expect([router.url, server.calls.map((call) => call.path)]).toEqual([
+      '/projects/DSP/ideas',
+      [],
+    ]);
+  });
 });
 
 describe('BacklogPage, a saved view open', () => {

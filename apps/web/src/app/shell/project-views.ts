@@ -2,7 +2,7 @@ import type { ProjectView as SavedView, ViewPage } from '@wilco/contracts';
 import { viewLink } from '../issues/views.store';
 import type { IconName } from '../ui/atoms/icon';
 
-export type ProjectViewId = 'issues' | 'backlog' | 'board' | 'members' | 'settings';
+export type ProjectViewId = 'issues' | 'backlog' | 'board' | 'ideas' | 'members' | 'settings';
 export interface ProjectView {
   id: ProjectViewId;
   label: string;
@@ -12,9 +12,9 @@ export interface ProjectView {
   paths: 'exact' | 'subset';
 }
 
-/** Issues, Backlog, Board, Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
-export function projectViews(key: string): readonly ProjectView[] {
-  return [
+/** Issues, Backlog, Board, Ideas (only with `ideas`: the project has its own live Ideas; Ideas per project design, "The project's row"), Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
+export function projectViews(key: string, ideas = false): readonly ProjectView[] {
+  const views: ProjectView[] = [
     {
       id: 'issues',
       label: $localize`Issues`,
@@ -51,6 +51,15 @@ export function projectViews(key: string): readonly ProjectView[] {
       paths: 'subset',
     },
   ];
+  if (ideas)
+    views.splice(3, 0, {
+      id: 'ideas',
+      label: $localize`Ideas`,
+      icon: 'idea',
+      link: ['/projects', key, 'ideas'],
+      paths: 'exact',
+    });
+  return views;
 }
 
 /** The glyph of a saved view: the page it opens. */
@@ -70,10 +79,14 @@ export interface SavedViewRow {
   queryParams: Record<string, string | string[]>;
 }
 
-/** A project's saved views as rows, in their order (design 2026-11-30-wilco-views): the sidebar and the command menu read the same list. */
-export function savedViews(key: string, views: readonly SavedView[]): readonly SavedViewRow[] {
+/** A project's saved views as rows, in their order (design 2026-11-30-wilco-views): the sidebar and the command menu read the same list. `orgIdeas`: the organisation's Ideas' key, whose Ideas views open at `/ideas`. */
+export function savedViews(
+  key: string,
+  views: readonly SavedView[],
+  orgIdeas: string | null = null,
+): readonly SavedViewRow[] {
   return views.map((view) => {
-    const { commands, queryParams } = viewLink(key, view);
+    const { commands, queryParams } = viewLink(key, view, orgIdeas);
     return {
       id: `view:${view.id}`,
       view,

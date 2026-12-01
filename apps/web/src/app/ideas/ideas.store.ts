@@ -33,12 +33,14 @@ function readClosed(): ReadonlySet<string> {
   return new Set(CLOSED_AT_FIRST);
 }
 
-/** Where the board stands: on its way, read, there is none (404 `ideas_board_not_found`), or the read failed. */
-export type BoardState = 'loading' | 'ready' | 'none' | 'failed';
+/** Where the board stands: on its way, read, there is none (404 `ideas_board_not_found`), the project is not there for this person (404 `project_not_found`, a project's own Ideas only), or the read failed. */
+export type BoardState = 'loading' | 'ready' | 'none' | 'missing' | 'failed';
 
 interface Answer {
   /** The person the board was read for: a sign-out hides it at once. */
   personId: string | null;
+  /** The place it was read for (`at`). */
+  at: string | null;
   board: IdeasBoard | null;
   state: BoardState;
 }
@@ -65,10 +67,22 @@ export class IdeasStore {
   private readonly tasks = inject(PendingTasks);
   private readonly session = inject(SessionStore);
   private readonly personId = computed(() => this.session.person()?.id ?? null);
-  private readonly answer = signal<Answer>({ personId: null, board: null, state: 'loading' });
+  private readonly answer = signal<Answer>({
+    personId: null,
+    at: null,
+    board: null,
+    state: 'loading',
+  });
+  /** The board's place (Ideas per project design, "The page"): null for the organisation's Ideas (`/ideas…`), else the key its routes go by (`/projects/:key/ideas…`, a project's own Ideas' key once the session names it). An answer for another place is never drawn. */
+  readonly at = signal<string | null>(null);
+  /** The routes of the board's place: `/ideas` or `/projects/:key/ideas`, before `/view`, `/fields` … */
+  readonly base = computed(() => {
+    const at = this.at();
+    return at === null ? '/ideas' : `/projects/${encodeURIComponent(at)}/ideas`;
+  });
   private readonly mine = computed(() => {
     const answer = this.answer();
-    return answer.personId === this.personId() ? answer : null;
+    return answer.personId === this.personId() && answer.at === this.at() ? answer : null;
   });
   /** The board, its view as the list can draw it: a stored view never breaks the list (ideas design, "A stored view never breaks the list"). */
   readonly board = computed(() => {
@@ -94,17 +108,22 @@ export class IdeasStore {
   /** One chain of saves per row, so each is sent with the version the one before it answered. */
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
 
-  load(): Promise<void> {
+  /** Reads the board of `at` (the place read last when not given). */
+  load(at: string | null = this.at()): Promise<void> {
+    this.at.set(at);
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const personId = this.personId();
-      const result = await this.api.get('/ideas', ideasBoardSchema);
+      const result = await this.api.get(this.base(), ideasBoardSchema);
       if (run !== this.run) return;
-      const kept = this.answer().personId === personId ? this.answer().board : null;
-      if (result.ok) this.answer.set({ personId, board: result.data, state: 'ready' });
+      const before = this.answer();
+      const kept = before.personId === personId && before.at === at ? before.board : null;
+      if (result.ok) this.answer.set({ personId, at, board: result.data, state: 'ready' });
       else if (result.error.code === 'ideas_board_not_found')
-        this.answer.set({ personId, board: null, state: 'none' });
-      else this.answer.set({ personId, board: kept, state: 'failed' });
+        this.answer.set({ personId, at, board: null, state: 'none' });
+      else if (result.error.code === 'project_not_found')
+        this.answer.set({ personId, at, board: null, state: 'missing' });
+      else this.answer.set({ personId, at, board: kept, state: 'failed' });
     });
   }
 
@@ -140,7 +159,9 @@ export class IdeasStore {
   /** Puts an idea in (`POST /projects/IDEA/issues`: the board's one type and first stage, no fields), then reads the board again, the rows kept meanwhile, so the new row is the server's. */
   add(idea: { title: string; description: string }): Promise<ApiResult<Issue>> {
     return trackPending(this.tasks, async () => {
-      const key = this.board()?.project.key ?? this.session.ideasBoard()?.key ?? 'IDEA';
+      const at = this.at();
+      const key =
+        this.board()?.project.key ?? (at === null ? this.session.ideasBoard()?.key : at) ?? 'IDEA';
       const result = await this.api.post(`/projects/${key}/issues`, idea, issueSchema);
       if (result.ok) await this.load();
       return result;

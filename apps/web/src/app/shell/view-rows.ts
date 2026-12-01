@@ -23,6 +23,7 @@ import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
+import { SessionStore } from '../session/session.store';
 import { currentUrl } from './current-url';
 import { savedViews, type SavedViewRow } from './project-views';
 
@@ -270,6 +271,9 @@ export class ViewRows {
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   private readonly url = currentUrl();
+  private readonly session = inject(SessionStore);
+  /** The organisation's Ideas, whose Ideas views open at `/ideas`. */
+  private readonly orgIdeas = computed(() => this.session.ideasBoard()?.key ?? null);
   protected readonly words = VIEW_WORDS;
   protected readonly positions = MENU_POSITIONS_START;
   protected readonly sliding = computed(() => reordering().has(VIEWS_MOTION));
@@ -280,7 +284,7 @@ export class ViewRows {
   });
   private readonly rows = computed(() => {
     const views = this.views.views(this.key());
-    return views ? savedViews(this.key(), views) : [];
+    return views ? savedViews(this.key(), views, this.orgIdeas()) : [];
   });
   protected readonly count = computed(() => this.rows().length);
   /** "More views" unfolds the rest, "Fewer views" folds them, in memory only. */

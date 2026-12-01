@@ -36,6 +36,7 @@ import {
   type ProjectDetail,
   type Status,
 } from '@wilco/contracts';
+import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -687,9 +688,10 @@ export class BoardPage {
       const key = this.key();
       const query = { scope: this.scopeParam(), filters: this.filters() };
       untracked(() => {
-        // The Ideas board has no board of cards: its list is /ideas (ideas design, "Where Ideas sits").
-        if (key === this.session.ideasBoard()?.key) {
-          void this.router.navigateByUrl('/ideas', { replaceUrl: true });
+        // An Ideas has no board of cards: its list is /ideas, or its project's Ideas (ideas design, "Where Ideas sits"; Ideas per project design).
+        const elsewhere = ideasRedirect(this.session, key, 'board');
+        if (elsewhere) {
+          void this.router.navigateByUrl(elsewhere, { replaceUrl: true });
           return;
         }
         this.more.set('idle');

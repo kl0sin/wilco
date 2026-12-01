@@ -55,6 +55,48 @@ describe('IdeasStore', () => {
     ]);
   });
 
+  it('reads a project’s own Ideas by its key, and never draws one place’s board for another (Ideas per project design, "The page")', async () => {
+    const dispatch = ideasBoard({
+      project: { key: 'DSPI', name: 'Dispatch', archived: false },
+      items: [],
+    });
+    const { store, server } = await start({
+      'GET /ideas': { status: 200, body: ideasBoard() },
+      'GET /projects/DSPI/ideas': { status: 200, body: dispatch },
+      'PUT /projects/DSPI/ideas/view': { status: 200, body: dispatch.view },
+    });
+    await store.load();
+    expect(store.board()?.project.key).toBe('IDEA');
+    const keyed = store.load('DSPI');
+    // The organisation's rows are gone at once: the project's are on their way.
+    expect([store.state(), store.board()]).toEqual(['loading', null]);
+    await keyed;
+    expect([store.base(), store.board()?.project.name]).toEqual([
+      '/projects/DSPI/ideas',
+      'Dispatch',
+    ]);
+    expect(server.calls.map((call) => call.path)).toEqual(['/ideas', '/projects/DSPI/ideas']);
+    // Read again without a place, the same place is read.
+    await store.load();
+    expect(server.calls.at(-1)?.path).toBe('/projects/DSPI/ideas');
+  });
+
+  it('takes a project the person cannot read (404 project_not_found) as missing, and one without Ideas as none', async () => {
+    const { store } = await start({
+      'GET /projects/DSP/ideas': [
+        {
+          status: 404,
+          body: { statusCode: 404, code: 'project_not_found', message: 'Project not found' },
+        },
+        MISSING,
+      ],
+    });
+    await store.load('DSP');
+    expect([store.state(), store.board()]).toEqual(['missing', null]);
+    await store.load('DSP');
+    expect(store.state()).toBe('none');
+  });
+
   it('takes "no board" (404 ideas_board_not_found) as a state of its own, not a failure', async () => {
     const { store } = await start({ 'GET /ideas': MISSING });
     await store.load();

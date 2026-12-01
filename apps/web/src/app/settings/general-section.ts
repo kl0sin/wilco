@@ -11,6 +11,8 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ProjectDetail, UpdateProject, Visibility } from '@wilco/contracts';
+import { IdeasStart, ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
+import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
@@ -18,6 +20,7 @@ import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { SaveBar } from '../ui/molecules/save-bar';
+import { IdeasPart } from './ideas-part';
 import { SettingsStore, type SettingsOutcome } from './settings.store';
 import { CONFLICT, nameErrorText, refocusInSettings, refusalText, reloaded } from './refusals';
 import { askToLeave, warnBeforeUnload, type HasDraft } from './unsaved';
@@ -27,7 +30,7 @@ type Field = 'name' | 'description' | 'visibility';
 /** The project's name, description and who sees it, edited as a draft with the save bar, and the archive card (settings-general frames 02 to 10; plan M7 decisions 15 to 17, 31). The draft keeps the fields the person touched; every other one follows each answer and reload, and Save sends only touched fields that differ from the settings shown, so a reload after a conflict never carries an old value back. Changing who sees it asks first, both ways. Archive is held while there are unsaved changes. Read-only (a definition list) for a Member or Viewer and for an archived project. */
 @Component({
   selector: 'app-general-section',
-  imports: [ButtonDirective, InputDirective, FormField, RadioTiles, RadioTile, SaveBar],
+  imports: [IdeasPart, ButtonDirective, InputDirective, FormField, RadioTiles, RadioTile, SaveBar],
   templateUrl: './general-section.html',
   styles: `
     :host {
@@ -62,6 +65,7 @@ type Field = 'name' | 'description' | 'visibility';
       border-radius: var(--radius-card);
       box-shadow: var(--ring-frame);
     }
+
     .words {
       flex: 1 1 var(--danger-words);
       min-inline-size: 0;
@@ -157,6 +161,31 @@ export class GeneralSection implements HasDraft {
   protected readonly saved = signal(false);
   protected readonly nameError = signal<string | null>(null);
   protected readonly descriptionError = signal<string | null>(null);
+
+  private readonly session = inject(SessionStore);
+  private readonly starter = inject(IdeasStart);
+  /** The project's own live Ideas (Ideas per project design, "Switching on"), else null. */
+  protected readonly ideas = computed(() => {
+    const project = this.store.project();
+    return project ? ideasOfProject(ideasPlaces(this.session), project.key) : null;
+  });
+  /** This is a project's own Ideas: it follows its project's name, visibility and archive, so General reads them and offers no archive. */
+  protected readonly follows = computed(() => {
+    const project = this.store.project();
+    return !!project && parentOf(ideasPlaces(this.session), project.key) !== null;
+  });
+  protected readonly starting = signal(false);
+  protected readonly refusal = signal<string | null>(null);
+
+  /** Start Ideas for the project: its Ideas page opens with the caret in the adder, the toast with Undo (`IdeasStart`). */
+  protected async start(key: string, name: string): Promise<void> {
+    if (this.starting()) return;
+    this.starting.set(true);
+    this.refusal.set(null);
+    const refused = await this.starter.start({ key, name });
+    this.starting.set(false);
+    this.refusal.set(refused);
+  }
 
   protected readonly count = computed(() => $localize`${this.description().length}:count: of 200`);
   /** A touched field that differs from the settings shown. */

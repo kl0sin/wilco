@@ -2447,6 +2447,44 @@ describe('BoardPage, on the Ideas board', () => {
     await fixture.whenStable();
     expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
   });
+
+  it('leads a project’s own Ideas’ board to its project’s Ideas, before asking for anything (Ideas per project design)', async () => {
+    const server = fakeServer({});
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: SessionClient,
+          useValue: {
+            me: () =>
+              Promise.resolve({
+                ...ANNA,
+                ideasBoards: [
+                  {
+                    key: 'DSPI',
+                    parentKey: 'DSP',
+                    name: 'Dispatch',
+                    onBoard: true,
+                    archived: false,
+                  },
+                ],
+              }),
+          },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/projects/DSPI/board');
+    const fixture = TestBed.createComponent(BoardPage);
+    fixture.componentRef.setInput('key', 'DSPI');
+    await fixture.whenStable();
+    expect([router.url, server.calls.map((call) => call.path)]).toEqual([
+      '/projects/DSP/ideas',
+      [],
+    ]);
+  });
 });
 
 // Issue preview plan, task 3.2: the board's openers, the modal's walk down and across the lanes, its patches.

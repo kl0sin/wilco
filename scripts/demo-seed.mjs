@@ -1330,6 +1330,34 @@ export const IDEAS = [
   },
 ];
 // The order the ideas are made in: the third is the first of our order, so it is IDEA-3 on a new board, as in the prototype.
+// Dispatch's own Ideas (Ideas per project design, "The demo seed"): started by Anna, three ideas put in by Jan S. and Piotr; one with an At risk update by Jan, one delivered by Dispatch's issue of that title. Dispatch stays open to the organisation, so everyone who reads it reads them.
+export const DISPATCH_IDEAS = [
+  {
+    by: 'jan',
+    title: 'Dispatchers see which drivers are about to run out of hours',
+    pitch:
+      'The console warns a dispatcher before a driver passes their legal hours, so no route is planned that cannot be driven.',
+  },
+  {
+    by: 'piotr',
+    title: 'Skipped stops come back on the next day’s route by themselves',
+    pitch: 'A stop the driver skips today lands on tomorrow’s plan without anyone retyping it.',
+    updates: [
+      [
+        'jan',
+        'at_risk',
+        'The planning import drops the skipped flag on Mondays; we are looking at it with the depot.',
+      ],
+    ],
+  },
+  {
+    by: 'jan',
+    title: 'Customers get an arrival time that moves with the route',
+    pitch: 'When a stop is skipped the remaining arrival times move, and customers are told.',
+    delivery: 'Recalculate ETAs when a stop is skipped',
+  },
+];
+
 export const IDEA_CREATION = [1, 2, 0, ...IDEAS.keys()].filter(
   (index, at, all) => all.indexOf(index) === at,
 );
@@ -1790,10 +1818,45 @@ async function seedIdeas(people, board) {
   return `${IDEAS.length} ideas, ${updates} status updates, ${links} delivers links; Members ${IDEA_MEMBERS.map((who) => PEOPLE[who].name).join(', ')}; ${PEOPLE.ewa.name} in the organisation, off the board`;
 }
 
+/** Dispatch's own Ideas: Anna starts them (or finds them started), then the ideas not there yet go in. */
+async function seedDispatchIdeas(people) {
+  const { anna } = people;
+  const { key } = await api(anna, 'POST', `/api/v1/projects/${DISPATCH.key}/ideas`, {});
+  const board = await api(anna, 'GET', `/api/v1/projects/${DISPATCH.key}/ideas`);
+  const there = new Set(board.items.map((item) => item.title));
+  for (const item of DISPATCH_IDEAS) {
+    if (there.has(item.title)) continue;
+    const idea = await api(people[item.by], 'POST', `/api/v1/projects/${key}/issues`, {
+      title: item.title,
+      description: item.pitch,
+    });
+    for (const [who, health, body] of item.updates ?? [])
+      await api(people[who], 'POST', `/api/v1/issues/${idea.key}/updates`, { health, body });
+    if (item.delivery) {
+      const found = await api(
+        anna,
+        'GET',
+        `/api/v1/projects/${DISPATCH.key}/issues?text=${encodeURIComponent(item.delivery)}`,
+      ).catch(() => null);
+      const work = found?.items?.find((issue) => issue.title === item.delivery);
+      if (work)
+        await api(anna, 'POST', `/api/v1/issues/${idea.key}/links`, {
+          as: 'delivered_by',
+          other: work.key,
+        });
+      else
+        console.log(
+          `  "${item.delivery}" is not in ${DISPATCH.key}: ${idea.key} is left without it.`,
+        );
+    }
+  }
+  return `Dispatch's ideas (${key}): ${DISPATCH_IDEAS.map((item) => `“${item.title}”`).join(', ')}`;
+}
+
 /** The board as `GET /ideas` answers it to Anna, or null when there is none. */
-async function existingBoard(anna) {
+async function existingBoard(anna, path = '/api/v1/ideas') {
   try {
-    return await api(anna, 'GET', '/api/v1/ideas');
+    return await api(anna, 'GET', path);
   } catch (error) {
     if (error.code === 'ideas_board_not_found' || error.status === 404) return null;
     throw error;
@@ -1874,7 +1937,16 @@ async function main() {
   const ideasDone = board !== null && IDEAS.every((item) => titles.has(item.title));
   if (ideasDone)
     console.log(`  ${board.project.key} (the Ideas board) already holds its ideas: skipped.`);
-  if (!todo.length && ideasDone) {
+  // Dispatch's own Ideas are skipped once they hold the seed's ideas (or Dispatch is not there to have them).
+  const dispatchIdeas = await existingBoard(people.anna, `/api/v1/projects/${DISPATCH.key}/ideas`);
+  const dispatchTitles = new Set(dispatchIdeas?.items.map((item) => item.title));
+  const dispatchDone =
+    dispatchIdeas !== null && DISPATCH_IDEAS.every((item) => dispatchTitles.has(item.title));
+  if (dispatchDone)
+    console.log(
+      `  ${dispatchIdeas.project.key} (Dispatch's ideas) already holds its ideas: skipped.`,
+    );
+  if (!todo.length && ideasDone && dispatchDone) {
     console.log('Nothing to do.');
     return;
   }
@@ -1892,6 +1964,7 @@ async function main() {
     const made = await seedIdeas(people, board);
     console.log(`  ${board ? 'Filled' : 'Created'} the Ideas board: ${made}.`);
   }
+  if (!dispatchDone) console.log(`  Started ${await seedDispatchIdeas(people)}.`);
   console.log(`Done. Sign in at ${origin} as ${PEOPLE.anna.email}.`);
 }
 

@@ -25,22 +25,29 @@ import { focusHeading } from '../ui/atoms/retry';
 /** The refusals that mean the person's list is stale: someone else changed or removed the view. */
 const STALE = new Set(['view_changed', 'view_not_found']);
 
-/** A view's page as the router links it. */
-export const VIEW_PATH: Record<ViewPage, (key: string) => string[]> = {
+/** A view's page as the router links it: the organisation's Ideas (`key` is `orgIdeas`) at `/ideas`, a project's own Ideas under the project (Ideas per project design, "The web"). */
+export const VIEW_PATH: Record<ViewPage, (key: string, orgIdeas: string | null) => string[]> = {
   issues: (key) => ['/projects', key],
   backlog: (key) => ['/projects', key, 'backlog'],
   board: (key) => ['/projects', key, 'board'],
-  ideas: () => ['/ideas'],
+  ideas: (key, orgIdeas) => (key === orgIdeas ? ['/ideas'] : ['/projects', key, 'ideas']),
 };
 
-/** A view's own address: its page with its saved query and `view`. */
-export function viewLink(key: string, view: Pick<ProjectView, 'id' | 'page' | 'query'>) {
+/** A view's own address: its page with its saved query and `view`. `orgIdeas`: the organisation's Ideas' key. */
+export function viewLink(
+  key: string,
+  view: Pick<ProjectView, 'id' | 'page' | 'query'>,
+  orgIdeas: string | null = null,
+) {
   const queryParams: Record<string, string | string[]> = {};
   for (const [name, value] of new URLSearchParams(view.query)) {
     const held = queryParams[name];
     queryParams[name] = held === undefined ? value : [held, value].flat();
   }
-  return { commands: VIEW_PATH[view.page](key), queryParams: { ...queryParams, view: view.id } };
+  return {
+    commands: VIEW_PATH[view.page](key, orgIdeas),
+    queryParams: { ...queryParams, view: view.id },
+  };
 }
 
 export { VIEW_WORDS } from './view-words';

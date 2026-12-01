@@ -56,6 +56,11 @@ function refusedWords(key: string, error: Refusal): string | null {
     return $localize`${key}:key: already delivers “${idea.title}:title:”. Detach it there first.`;
   if (error.fields?.['other'] === 'epic_delivers' && idea)
     return $localize`${key}:key: is in an epic that delivers “${idea.title}:title:”.`;
+  // The other idea is one the person cannot open: the refusal leaves it out, and so do the words (Ideas per project design, leak 1).
+  if (error.code === 'delivers_another')
+    return $localize`${key}:key: already delivers an idea you cannot open.`;
+  if (error.fields?.['other'] === 'epic_delivers')
+    return $localize`${key}:key: is in an epic that delivers an idea you cannot open.`;
   switch (error.code) {
     case 'issue_not_found':
       return $localize`There is no such issue, or you cannot see it.`;

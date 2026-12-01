@@ -24,6 +24,7 @@ const JAN_ME: Me = {
   organisationRole: 'Admin',
   rules: [{ action: ['read', 'updateRole', 'disable'], subject: 'User' }],
   ideasBoard: null,
+  ideasBoards: [],
 };
 const TWO_OWNERS: readonly UserListItem[] = PEOPLE.map((person) =>
   person.id === JAN_ROW.id ? { ...person, organisationRole: 'Owner' } : person,

@@ -2,7 +2,7 @@
   <h2 id="settings-general-heading" class="wl-heading-section" i18n>General</h2>
   @let project = store.project();
   @if (project) {
-    @if (store.editable()) {
+    @if (store.editable() && !follows()) {
       <form class="wl-card form" novalidate (submit)="$event.preventDefault()">
         <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
           <input
@@ -71,6 +71,17 @@
         (save)="save()"
         (discard)="discard()"
       />
+      @if (project.kind === 'delivery') {
+        <app-ideas-part
+          [project]="project.name"
+          [projectKey]="project.key"
+          [ideasKey]="ideas()?.key ?? null"
+          [state]="ideas() ? 'started' : store.editable() ? 'start' : 'none'"
+          [busy]="starting()"
+          [refusal]="refusal()"
+          (start)="start(project.key, project.name)"
+        />
+      }
       <div class="danger">
         <div class="words">
           <b i18n>Archive</b>
@@ -114,7 +125,12 @@
         </dd>
         <dt i18n>Who sees it</dt>
         <dd>
-          @if (project.visibility === 'private') {
+          @if (follows()) {
+            <!-- A project's own Ideas has no visibility of its own (Ideas per project design, "The Ideas' own key"). -->
+            <ng-container i18n
+              >These ideas follow {{ project.name }}: its people read and change them.</ng-container
+            >
+          } @else if (project.visibility === 'private') {
             <ng-container i18n>Private</ng-container>
           } @else if (project.visibility === 'organisation_read') {
             <ng-container i18n
@@ -125,6 +141,17 @@
           }
         </dd>
       </dl>
+      @if (project.kind === 'delivery') {
+        <app-ideas-part
+          [project]="project.name"
+          [projectKey]="project.key"
+          [ideasKey]="ideas()?.key ?? null"
+          [state]="ideas() ? 'started' : store.editable() ? 'start' : 'none'"
+          [busy]="starting()"
+          [refusal]="refusal()"
+          (start)="start(project.key, project.name)"
+        />
+      }
     }
   }
 </section>

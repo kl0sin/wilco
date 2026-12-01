@@ -12,7 +12,8 @@ export class SessionStore {
   private readonly router = inject(Router);
   /** undefined until the first answer. */
   private readonly answer = signal<Me | null | 'error' | undefined>(undefined);
-  private readonly me = computed(() => {
+  /** The session's answer; lazy code reads what the shell does not (`session/ideas-places.ts`). */
+  readonly me = computed(() => {
     const answer = this.answer();
     return typeof answer === 'object' ? answer : null;
   });

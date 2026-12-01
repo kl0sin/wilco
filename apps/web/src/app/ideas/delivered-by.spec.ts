@@ -329,6 +329,50 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     expect(field.value).toBe('DSP-214');
   });
 
+  it('says a refusal about an idea the person cannot open without naming it (Ideas per project design, leak 1)', async () => {
+    const { fixture, el } = await render({
+      routes: {
+        'GET /issues?text=DSP-220&limit=20': ok({ items: [found(WORK.dsp220)] }),
+        'GET /issues?text=DSP-214&limit=20': ok({ items: [found(WORK.dsp214)] }),
+        'POST /issues/IDEA-3/links': [
+          {
+            status: 409,
+            body: {
+              statusCode: 409,
+              code: 'delivers_another',
+              message: 'This work already delivers another idea.',
+            },
+          },
+          {
+            status: 422,
+            body: {
+              statusCode: 422,
+              code: 'validation_failed',
+              message: 'Some fields are not valid.',
+              fields: { other: 'epic_delivers' },
+            },
+          },
+        ],
+      },
+    });
+    el.querySelector<HTMLButtonElement>('.attach-button')!.click();
+    await fixture.whenStable();
+    let field = await find(el, fixture, 'DSP-220');
+    key('Enter', field);
+    await vi.waitFor(() =>
+      expect(tidy(el.querySelector('app-link-picker .note')?.textContent)).toBe(
+        'DSP-220 already delivers an idea you cannot open.',
+      ),
+    );
+    field = await find(el, fixture, 'DSP-214');
+    key('Enter', field);
+    await vi.waitFor(() =>
+      expect(tidy(el.querySelector('app-link-picker .note')?.textContent)).toBe(
+        'DSP-214 is in an epic that delivers an idea you cannot open.',
+      ),
+    );
+  });
+
   it('detaches from a row’s menu with the toast and its Undo, which attaches it again', async () => {
     const { fixture, el, server, toasts } = await render({
       routes: {

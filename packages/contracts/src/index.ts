@@ -12,6 +12,7 @@ export {
   type AuthMethods,
   type ChangeRole,
   type Me,
+  type IdeasPlace,
   type OrganisationRole,
   type Person,
   type PersonRef,

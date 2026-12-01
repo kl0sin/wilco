@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { ProjectMember, ProjectRole, UserListItem } from '@wilco/contracts';
+import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -172,6 +173,12 @@ export class MembersPage {
     effect(() => {
       const key = this.key();
       untracked(() => {
+        // A project's own Ideas has no people of its own: its project's Members (Ideas per project design, "The Ideas' own key").
+        const elsewhere = ideasRedirect(this.session, key, 'members');
+        if (elsewhere) {
+          void this.router.navigateByUrl(elsewhere, { replaceUrl: true });
+          return;
+        }
         this.retry.forget();
         // A person chosen for another project is not this one's to add.
         this.candidate.set(null);

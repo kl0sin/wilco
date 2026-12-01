@@ -124,7 +124,7 @@ export class IdeaViews {
     const run = ++this.run;
     this.outstanding++;
     return trackPending(this.tasks, async () => {
-      const result = await this.api.put('/ideas/view', view, shownViewSchema);
+      const result = await this.api.put(`${this.store.base()}/view`, view, shownViewSchema);
       this.outstanding--;
       if (result.ok) this.kept = result.data;
       if (run !== this.run || this.waiting) return;
@@ -145,7 +145,7 @@ export class IdeaViews {
     await this.flush();
     this.run++;
     const reset = await trackPending(this.tasks, async () => {
-      const result = await this.api.delete('/ideas/view');
+      const result = await this.api.delete(`${this.store.base()}/view`);
       if (!result.ok) {
         this.toasts.show(viewRefusal(result.error), 'failure');
         return false;
@@ -177,7 +177,7 @@ export class IdeaViews {
     const { columns, group, sort } = board.view;
     await trackPending(this.tasks, async () => {
       const result = await this.api.put(
-        '/ideas/view/default',
+        `${this.store.base()}/view/default`,
         { columns, group, sort },
         boardViewSchema,
       );
@@ -201,7 +201,7 @@ export class IdeaViews {
     await this.flush();
     this.run++;
     return trackPending(this.tasks, async (): Promise<FieldResult> => {
-      const result = await this.api.post('/ideas/fields', body, boardFieldSchema);
+      const result = await this.api.post(`${this.store.base()}/fields`, body, boardFieldSchema);
       if (!result.ok) return fieldRefusal(result.error);
       await this.store.load();
       return { ok: true, field: result.data };
@@ -212,7 +212,7 @@ export class IdeaViews {
   readonly saveOptions = async (field: BoardField, body: OptionsBody): Promise<FieldResult> =>
     trackPending(this.tasks, async (): Promise<FieldResult> => {
       const result = await this.api.patch(
-        `/ideas/fields/${encodeURIComponent(field.id)}`,
+        `${this.store.base()}/fields/${encodeURIComponent(field.id)}`,
         body,
         boardFieldSchema,
       );

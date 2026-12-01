@@ -40,7 +40,18 @@ export const meSchema = z.object({
   ideasBoard: z.nullable(
     z.object({ key: z.string(), onBoard: z.boolean(), archived: z.boolean() }),
   ),
+  // Every Ideas the caller reads, the organisation's first, then each project's own by its project's name (Ideas per project design, "The API"): `parentKey` is the project an Ideas belongs to (null for the organisation's), `name` the name it is shown by (a project's Ideas carries its project's). Archived ones too, as `ideasBoard`. No count.
+  ideasBoards: z.array(
+    z.object({
+      key: z.string(),
+      parentKey: z.nullable(z.string()),
+      name: z.string(),
+      onBoard: z.boolean(),
+      archived: z.boolean(),
+    }),
+  ),
 });
+export type IdeasPlace = Me['ideasBoards'][number];
 export type Me = z.infer<typeof meSchema>;
 
 // `email` only for an organisation Owner or Admin (decision 35); `personSchema` keeps it required for /me.

@@ -16,6 +16,7 @@ export const ANNA: Me = {
     { action: ['read', 'create', 'update', 'transition'], subject: 'Issue' },
   ],
   ideasBoard: null,
+  ideasBoards: [],
 };
 
 /** A Member. */
@@ -49,4 +50,5 @@ export const PIOTR: Me = {
     },
   ],
   ideasBoard: null,
+  ideasBoards: [],
 };

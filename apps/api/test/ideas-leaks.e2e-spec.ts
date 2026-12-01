@@ -3,6 +3,7 @@ import {
   type Issue,
   issueListItemSchema,
   issueSchema,
+  meSchema,
   projectDetailSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -466,6 +467,17 @@ describe('a private project’s own Ideas', () => {
     ['DELETE member', (who) => as(who).delete(`/projects/${key}/members/${jan.userId}`)],
     ['GET issue', (who) => as(who).get(`/issues/${ideaKey}`)],
     ['GET idea', (who) => as(who).get(`/ideas/${ideaKey}`)],
+    // The views of the project and its Ideas, one list (plan task 2.5).
+    ['GET views', (who) => as(who).get(`/projects/${key}/views`)],
+    [
+      'POST view',
+      (who) =>
+        as(who).post(`/projects/${key}/views`, {
+          page: 'ideas',
+          name: 'Desk',
+          query: 'stage=Exploring',
+        }),
+    ],
   ];
 
   beforeAll(async () => {
@@ -523,6 +535,13 @@ describe('a private project’s own Ideas', () => {
   it('leaves nothing of it in what Ewa N. lists', async () => {
     for (const path of ['/projects', '/ideas', '/me', '/issues?text=Drivers'])
       expectNoLeak((await as(ewa).get(path)).body);
+  });
+
+  it('names it in the session of Jan S., who reads Dispatch, and not in Ewa N.’s (plan task 2.1)', async () => {
+    const places = async (who: Person) =>
+      meSchema.parse((await as(who).get('/me').expect(200)).body).ideasBoards.map((b) => b.key);
+    expect(await places(jan)).toEqual(['IDEA', 'DSPI']);
+    expect(await places(ewa)).toEqual(['IDEA']);
   });
 
   it('is gone for Jan S. at the next read once his binding on Dispatch is removed, and back when it is given again', async () => {

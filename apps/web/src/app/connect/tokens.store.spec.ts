@@ -11,7 +11,7 @@ import { TokensStore } from './tokens.store';
 describe('TokensStore', () => {
   afterEach(() => vi.restoreAllMocks());
   // Signed in as Anna through a stubbed SessionClient, as ProjectsStore's spec does; NOW fixed.
-  const setup = async (routes: Parameters<typeof fakeServer>[0]) => {
+  const setup = async (routes: Parameters<typeof fakeServer>[0], me = ANNA) => {
     const server = fakeServer(routes);
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
@@ -21,7 +21,7 @@ describe('TokensStore', () => {
         { provide: NOW, useValue: () => new Date(NOW_ISO) },
         {
           provide: SessionClient,
-          useValue: { me: () => Promise.resolve(ANNA), signOut: () => Promise.resolve(true) },
+          useValue: { me: () => Promise.resolve(me), signOut: () => Promise.resolve(true) },
         },
       ],
     });
@@ -44,6 +44,34 @@ describe('TokensStore', () => {
     expect([store.status(), store.mcpUrl()]).toEqual(['ready', MCP_URL]);
     expect([tail(store.active()), tail(store.ended())]).toEqual([['d1'], ['d2', 'd3']]);
     expect(store.projects()).toEqual([{ id: FLT.id, key: 'FLT', name: 'Fleet' }]);
+  });
+
+  it('leaves a project’s own Ideas out of the picker: its project’s limit reaches it (Ideas per project design, "Tokens")', async () => {
+    const fleetIdeas = {
+      ...FLT,
+      id: '019aa0c0-0000-7000-8000-000000000101',
+      key: 'FLTI',
+      kind: 'ideas' as const,
+    };
+    const idea = {
+      ...FLT,
+      id: '019aa0c0-0000-7000-8000-000000000102',
+      key: 'IDEA',
+      name: 'Ideas',
+      kind: 'ideas' as const,
+    };
+    const { store } = await setup(
+      { 'GET /tokens': list(), 'GET /projects': { status: 200, body: [FLT, fleetIdeas, idea] } },
+      {
+        ...ANNA,
+        ideasBoards: [
+          { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: true, archived: false },
+          { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false },
+        ],
+      },
+    );
+    await store.load();
+    expect(store.projects().map((project) => project.key)).toEqual(['FLT', 'IDEA']);
   });
 
   it('fails the page when either answer fails, and keeps it on a failed refresh', async () => {

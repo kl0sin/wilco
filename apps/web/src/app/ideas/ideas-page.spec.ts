@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -10,6 +11,7 @@ import { fleetIssue } from '../issues/testing';
 import { ToastService } from '../toasts/toast.service';
 import { fakeClock } from '../ui/atoms/testing';
 import { IdeaOpen } from './idea-open';
+import { ProjectsStore } from '../projects/projects.store';
 import { IdeasPage } from './ideas-page';
 import { IDEAS, IDEA_FIELDS, idea, ideasBoard } from './testing';
 
@@ -962,5 +964,210 @@ describe('IdeasPage, a saved view open (views design, delivery B)', () => {
       .click();
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/');
+  });
+});
+
+// A project's own Ideas (Ideas per project design, "The page"; plan task 2.3): the same page, keyed by the project, differing in the name, the lead and the crumbs. Dispatch (DSP) has its Ideas, DSPI; Depot floor (DPF) has none.
+describe('IdeasPage: a project’s own Ideas', () => {
+  const DSPI = { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', onBoard: true, archived: false };
+  const listed = (key: string, name: string, role: string) => ({
+    id: `019aa0c0-0000-7000-8000-0000000001${key === 'DSP' ? '30' : '40'}`,
+    key,
+    name,
+    description: null,
+    visibility: 'organisation',
+    kind: 'delivery',
+    archivedAt: null,
+    role,
+    assignedToMe: 0,
+    activity: Array<number>(14).fill(0),
+    lastChangeAt: null,
+    recentActors: [],
+  });
+  const NOT_FOUND: Reply = {
+    status: 404,
+    body: { statusCode: 404, code: 'project_not_found', message: 'Project not found' },
+  };
+  async function open(
+    url: string,
+    routes: Record<string, Reply | readonly Reply[]>,
+    me: Me = { ...ON_BOARD, ideasBoards: [DSPI] },
+    role = 'Admin',
+  ) {
+    const server = fakeServer({
+      'GET /projects': {
+        status: 200,
+        body: [listed('DSP', 'Dispatch', role), listed('DPF', 'Depot floor', role)],
+      },
+      ...routes,
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'projects/:key/ideas', component: IdeasPage }]),
+        {
+          provide: SessionClient,
+          useValue: { me: () => Promise.resolve(me), signOut: () => Promise.resolve(true) },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    await TestBed.inject(ProjectsStore).load();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const words = (selector: string) =>
+      el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    return { harness, el, words, server };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the project’s Ideas by their key and leads with the project’s name; everything else as the organisation’s', async () => {
+    const { el, words, server } = await open('/projects/DSP/ideas', {
+      'GET /projects/DSPI/ideas': board({
+        project: { key: 'DSPI', name: 'Dispatch', archived: false },
+      }),
+    });
+    expect([
+      words('h1'),
+      words('app-page-header p'),
+      el.querySelector('app-idea-adder') !== null,
+      el.querySelectorAll('li[data-key]').length > 0,
+    ]).toEqual(['Ideas', 'What Dispatch is weighing, before it becomes work.', true, true]);
+    expect(server.calls.some((call) => call.path === '/ideas')).toBe(false);
+    // Its people are the project's; its stages and fields its own Settings'.
+    const links = [...el.querySelectorAll('.links a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/projects/DSPI/settings', '/projects/DSP/members']);
+  });
+
+  it('offers a project Admin the start when the project has no Ideas, and anyone else the sentence alone', async () => {
+    const admin = await open('/projects/DPF/ideas', { 'GET /projects/DPF/ideas': MISSING });
+    expect([
+      admin.words('app-empty-state p'),
+      admin.words('app-empty-state button'),
+      admin.words('app-page-header p'),
+    ]).toEqual([
+      'Depot floor has no Ideas yet.',
+      'Start Ideas for Depot floor',
+      'What Depot floor is weighing, before it becomes work.',
+    ]);
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const member = await open(
+      '/projects/DPF/ideas',
+      { 'GET /projects/DPF/ideas': MISSING },
+      { ...READER, ideasBoards: [] },
+      'Member',
+    );
+    expect([
+      member.words('app-empty-state p'),
+      member.el.querySelector('app-empty-state button'),
+    ]).toEqual(['Depot floor has no Ideas yet.', null]);
+  });
+
+  it('is the app’s “Project not found” for a project the person cannot read, naming nothing of it', async () => {
+    const { el, words } = await open('/projects/SEC/ideas', {
+      'GET /projects/SEC/ideas': NOT_FOUND,
+    });
+    expect([words('h1'), el.querySelector('app-page-header'), words('app-page-state a')]).toEqual([
+      'Project not found',
+      null,
+      'All projects',
+    ]);
+    expect(el.textContent).not.toContain('SEC');
+  });
+
+  /** The page with the read of `hold` on its way, and the project list too unless `known`: what is drawn before the answers land; `release` lets them through. */
+  async function pending(url: string, hold: string, reply: Reply, known: boolean) {
+    const server = fakeServer({
+      'GET /projects': { status: 200, body: [listed('DPF', 'Depot floor', 'Admin')] },
+      [`GET ${hold}`]: reply,
+    });
+    const waiting: (() => void)[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const address =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      return address.endsWith(hold) || (!known && address.endsWith('/projects'))
+        ? new Promise((resolve) => waiting.push(() => resolve(server.fetch(input, init))))
+        : server.fetch(input, init);
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'projects/:key/ideas', component: IdeasPage }]),
+        {
+          provide: SessionClient,
+          useValue: {
+            me: () => Promise.resolve({ ...ON_BOARD, ideasBoards: [DSPI] }),
+            signOut: () => Promise.resolve(true),
+          },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const projects = TestBed.inject(ProjectsStore).load();
+    if (known) await projects;
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    harness.fixture.detectChanges();
+    const el = harness.fixture.nativeElement as HTMLElement;
+    const drawn = () => [
+      el.querySelector('app-ideas-showing') !== null,
+      el.querySelector('.list') !== null,
+      el.textContent?.includes('Loading the ideas') ?? false,
+      el.querySelector('app-page-header .lead-room') !== null,
+    ];
+    return {
+      el,
+      drawn,
+      release: async () => {
+        waiting.splice(0).forEach((go) => go());
+        await harness.fixture.whenStable();
+      },
+    };
+  }
+
+  it('draws nothing under the header while a missing key’s read is on its way, the lead’s line kept, then “Project not found” (review of delivery 2, finding 1)', async () => {
+    const { el, drawn, release } = await pending(
+      '/projects/NOPE/ideas',
+      '/projects/NOPE/ideas',
+      NOT_FOUND,
+      true,
+    );
+    expect(drawn()).toEqual([false, false, false, true]);
+    await release();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Project not found');
+  });
+
+  it('draws nothing under the header for an Admin’s project without Ideas while its project and read are on their way, then the start (review of delivery 2, finding 1)', async () => {
+    const { el, drawn, release } = await pending(
+      '/projects/DPF/ideas',
+      '/projects/DPF/ideas',
+      MISSING,
+      false,
+    );
+    expect(drawn()).toEqual([false, false, false, true]);
+    await release();
+    expect(drawn()).toEqual([false, false, false, false]);
+    expect([
+      el.querySelector('app-page-header p')?.textContent?.trim(),
+      el.querySelector('app-empty-state button')?.textContent?.trim(),
+    ]).toEqual([
+      'What Depot floor is weighing, before it becomes work.',
+      'Start Ideas for Depot floor',
+    ]);
+  });
+
+  it('offers no plain list on a project’s Ideas, whose own key leads back here (review of delivery 2, finding 4)', async () => {
+    const { el, words } = await open('/projects/DSP/ideas', {
+      'GET /projects/DSPI/ideas': board({
+        project: { key: 'DSPI', name: 'Dispatch', archived: false },
+        truncated: true,
+      }),
+    });
+    expect([words('.truncated'), el.querySelector('.truncated a')]).toEqual([
+      'This list holds the first open ideas in our order.',
+      null,
+    ]);
   });
 });

@@ -25,6 +25,7 @@ import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/
 import { ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
+import { ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
 import { ThemeService } from '../theme/theme.service';
 import { ClickChoice } from '../session/click-choice';
 import { ToastService } from '../toasts/toast.service';
@@ -264,7 +265,9 @@ export class CommandMenu {
   protected readonly locked = computed(() => this.lockedShown().length);
   protected readonly lockedWhy = computed(() => this.lockedShown()[0]?.locked ?? '');
   private readonly projectKey = computed(() => {
-    const key = projectKeyOf(this.url());
+    // A project's own Ideas' addresses are its project's (Ideas per project design, "The web").
+    const named = projectKeyOf(this.url());
+    const key = parentOf(ideasPlaces(this.session), named) ?? named;
     return projectShown(key, this.projects.projects(), this.projects.failed()) ? key : null;
   });
   /** The organisation's Ideas and its saved views, read once the menu opens. */
@@ -296,6 +299,7 @@ export class CommandMenu {
       recentIssues: readRecentIssues(this.session.person()?.id),
       views: this.projectKey() === null ? null : this.views.views(this.projectKey() ?? ''),
       ideas: this.ideas(),
+      projectIdeas: ideasOfProject(ideasPlaces(this.session), this.projectKey() ?? '')?.key ?? null,
     }),
   );
   /** The client rows with the issues the lookup and the title search found, one row per key. */

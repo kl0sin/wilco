@@ -1,5 +1,5 @@
 import { subject } from '@casl/ability';
-import { PROJECT_KEY, type Visibility } from '@wilco/contracts';
+import { type Me, PROJECT_KEY, type Visibility } from '@wilco/contracts';
 import { type Kysely, type SelectQueryBuilder, type SqlBool, sql, type Transaction } from 'kysely';
 import { allowed, defineAbilityFor, projectRoleOf } from '../access/ability.js';
 import type { Access } from '../access/access.js';
@@ -78,6 +78,39 @@ export async function ideasBoardOf(
     visibility: board.visibility as Visibility,
   });
   return { key: board.key, onBoard: onTheBoard(role), archived: board.archived_at !== null };
+}
+
+/** Every Ideas the caller reads (Ideas per project design, "`Me.ideasBoards`"), archived or not, by the same read as `ideasBoardOf`: the organisation's first, then each project's own by its project's name. A project's Ideas carries its project's name and key; the role on it is the role on its project, held by the bindings' loaders. */
+export async function ideasBoardsOf(
+  db: Kysely<DB>,
+  access: Pick<Access, 'caller' | 'bindings'>,
+): Promise<Me['ideasBoards']> {
+  const boards = await db
+    .selectFrom('project as p')
+    .leftJoin('project as parent', 'parent.id', 'p.parent_id')
+    .select([
+      'p.id',
+      'p.key',
+      'p.name',
+      'p.visibility',
+      'p.archived_at',
+      'parent.key as parent_key',
+    ])
+    .where('p.kind', '=', 'ideas')
+    .where('p.id', 'in', visibleProjectIds(db, access))
+    .orderBy(sql`p.parent_id is not null`)
+    .orderBy('p.name')
+    .orderBy('p.key')
+    .execute();
+  return boards.map((board) => ({
+    key: board.key,
+    parentKey: board.parent_key,
+    name: board.name,
+    onBoard: onTheBoard(
+      projectRoleOf(access.bindings, { id: board.id, visibility: board.visibility as Visibility }),
+    ),
+    archived: board.archived_at !== null,
+  }));
 }
 
 /** The board `at` names, locked, for a command only people on it may run (`plan` on its project: making the default view, adding or changing a board field; Ideas design, "Permissions and visibility"): after the caller's organisation row is held for share, the board row in `lock`, the caller's bindings as they are now and an ability from them. 404 `ideas_board_not_found` for a caller who cannot read it, a 403 whose `refused` entry `refusals` records after the rollback for one off the board, 409 `project_archived` for an archived board. */

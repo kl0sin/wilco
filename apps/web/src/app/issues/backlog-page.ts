@@ -93,6 +93,7 @@ import {
 import { EpicDrag, type EpicPlace } from './epic-drag';
 import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
+import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { BacklogFilters } from './backlog-filters';
 import { FilterBar, type FilterChange } from './filter-bar';
@@ -612,9 +613,10 @@ export class BacklogPage {
       const key = this.key();
       const filters = this.filters();
       untracked(() => {
-        // The Ideas board has no backlog: its list is /ideas (ideas design, "Where Ideas sits").
-        if (key === this.session.ideasBoard()?.key) {
-          void this.router.navigateByUrl('/ideas', { replaceUrl: true });
+        // An Ideas has no backlog: its list is /ideas, or its project's Ideas (ideas design, "Where Ideas sits"; Ideas per project design).
+        const elsewhere = ideasRedirect(this.session, key, 'backlog');
+        if (elsewhere) {
+          void this.router.navigateByUrl(elsewhere, { replaceUrl: true });
           return;
         }
         // The same page with another filter: every list read again after the moves on their way, the lists kept until the answer.

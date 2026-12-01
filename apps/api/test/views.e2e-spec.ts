@@ -6,6 +6,8 @@ import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 import { TEST_ORIGIN } from './support/env.js';
 import { tokenFor } from './support/mcp.js';
+import { signInAs } from './support/auth.js';
+import { startDelivery, startIdeasOf } from './support/ideas.js';
 
 // Saved views (design 2026-11-30-wilco-views, "Routes and contracts"): read by whoever reads the project, written by its Members and Admins, refused and recorded for a Viewer and a read token, each write audited by ids.
 describe('saved views', () => {
@@ -269,5 +271,123 @@ describe('saved views', () => {
     expect(viewEntries.every((e) => e.action === 'views_reordered' || e.subject !== null)).toBe(
       true,
     );
+  });
+});
+
+// The views of a project's own Ideas (Ideas per project design, "The web"; plan task 2.5): kept under the Ideas' id, listed and changed through the project's own routes in one order with the project's views. Dispatch (DSP) is the organisation's, Jan S. its bound Member.
+describe('saved views of a project’s own Ideas', () => {
+  let f: Fleet;
+  let jan: Person;
+  const as = (who: Person) => client(f.app, who);
+  const list = async (key: string) =>
+    projectViewListSchema.parse((await as(jan).get(`/projects/${key}/views`).expect(200)).body);
+  const save = async (page: string, name: string, query = '') =>
+    projectViewSchema.parse(
+      (await as(jan).post('/projects/DSP/views', { page, name, query }).expect(201)).body,
+    );
+  const homeOf = async (id: string) =>
+    (
+      await one(
+        sql<{
+          key: string;
+        }>`select p.key from project_view v join project p on p.id = v.project_id where v.id = ${id}`,
+      )
+    ).key;
+  const version = async (key: string) =>
+    (
+      (await as(f.anna).get(`/projects/${key}/settings`).expect(200)).body as {
+        project: { configVersion: number };
+      }
+    ).project.configVersion;
+
+  beforeAll(async () => {
+    f = await startFleet();
+    jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    await startDelivery(f, 'DSP', 'Dispatch');
+    await as(f.anna).put(`/projects/DSP/members/${jan.userId}`, { role: 'Member' }).expect(200);
+  });
+  afterAll(() => f?.app.close());
+
+  it('refuses a view of a project’s Ideas while the project has none', async () => {
+    await as(jan)
+      .post('/projects/DSP/views', { page: 'ideas', name: 'Soon', query: 'stage=Exploring' })
+      .expect(404)
+      .expect((answer) => expect(answer.body.code).toBe('ideas_board_not_found'));
+  });
+
+  it('keeps a view saved from the project’s Ideas under the Ideas, listed with the project’s own', async () => {
+    await startIdeasOf(f, 'DSP');
+    const board = await save('board', 'Customer bugs', 'type=Bug');
+    const ideas = await save('ideas', 'Mine to weigh', 'stage=Exploring');
+    expect(await homeOf(board.id)).toBe('DSP');
+    expect(await homeOf(ideas.id)).toBe('DSPI');
+    expect((await list('DSP')).map((each) => [each.page, each.name])).toEqual([
+      ['board', 'Customer bugs'],
+      ['ideas', 'Mine to weigh'],
+    ]);
+    expect((await list('DSPI')).map((each) => each.name)).toEqual(['Mine to weigh']);
+  });
+
+  it('refuses one name twice across the project and its Ideas', async () => {
+    await as(jan)
+      .post('/projects/DSP/views', {
+        page: 'ideas',
+        name: 'customer BUGS',
+        query: 'stage=Exploring',
+      })
+      .expect(409)
+      .expect((answer) => expect(answer.body.code).toBe('view_name_taken'));
+  });
+
+  it('renames, orders, removes and puts back the Ideas’ view through the project', async () => {
+    const [board, ideas] = await list('DSP');
+    if (!board || !ideas) throw new Error('Two views expected');
+    const renamed = projectViewSchema.parse(
+      (
+        await as(jan)
+          .patch(`/projects/DSP/views/${ideas.id}`, { version: ideas.version, name: 'Weighing' })
+          .expect(200)
+      ).body,
+    );
+    const ordered = projectViewListSchema.parse(
+      (
+        await as(jan)
+          .put('/projects/DSP/views/order', { ids: [ideas.id, board.id] })
+          .expect(200)
+      ).body,
+    );
+    expect(ordered.map((each) => each.name)).toEqual(['Weighing', 'Customer bugs']);
+    await as(jan).delete(`/projects/DSP/views/${ideas.id}?version=${renamed.version}`).expect(200);
+    expect((await list('DSP')).map((each) => each.name)).toEqual(['Customer bugs']);
+    await as(jan)
+      .post(`/projects/DSP/views/${ideas.id}/restore`, { version: renamed.version + 1 })
+      .expect(201);
+    expect((await list('DSP')).map((each) => each.name)).toEqual(['Weighing', 'Customer bugs']);
+  });
+
+  it('drops the Ideas’ views while Undo keeps the Ideas archived, and brings them back with it', async () => {
+    await as(f.anna)
+      .post('/projects/DSPI/archive', { version: await version('DSPI') })
+      .expect(200);
+    expect((await list('DSP')).map((each) => each.name)).toEqual(['Customer bugs']);
+    await as(jan)
+      .post('/projects/DSP/views', { page: 'ideas', name: 'Later', query: 'stage=Exploring' })
+      .expect(404);
+    await startIdeasOf(f, 'DSP');
+    expect((await list('DSP')).map((each) => each.name)).toEqual(['Weighing', 'Customer bugs']);
+  });
+
+  it('refuses to put the Ideas’ view back onto a name the project’s own took meanwhile', async () => {
+    const ideas = (await list('DSP')).find((each) => each.page === 'ideas');
+    if (!ideas) throw new Error('The Ideas’ view expected');
+    const removed = projectViewSchema.parse(
+      (await as(jan).delete(`/projects/DSP/views/${ideas.id}?version=${ideas.version}`).expect(200))
+        .body,
+    );
+    await save('board', 'WEIGHING', 'type=Bug');
+    await as(jan)
+      .post(`/projects/DSP/views/${ideas.id}/restore`, { version: removed.version })
+      .expect(409)
+      .expect((answer) => expect(answer.body.code).toBe('view_name_taken'));
   });
 });

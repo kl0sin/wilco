@@ -67,6 +67,7 @@ import { undoMessage, undoNotSaved } from './backlog-messages';
 import { doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
+import { ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
@@ -854,8 +855,11 @@ export class IssueWork {
     }
     // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
     const board = this.session.ideasBoard()?.key;
+    const project = key.replace(/-[0-9]+$/, '');
     this.store.show.set(
-      board && key.startsWith(`${board}-`) ? 'comments' : readShow(this.session.person()?.id),
+      project === board || parentOf(ideasPlaces(this.session), project) !== null
+        ? 'comments'
+        : readShow(this.session.person()?.id),
     );
     await this.editor.open(key, () => this.canUpdate());
     if (key !== this.key()) return;

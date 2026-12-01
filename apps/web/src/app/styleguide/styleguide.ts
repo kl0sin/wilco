@@ -31,6 +31,7 @@ import { StatusFlow } from '../ui/molecules/status-flow';
 import { PeopleControls } from './people-controls';
 import { SettingsControls } from './settings-controls';
 import { ConfigParts } from './config-parts';
+import { IdeasPart } from '../settings/ideas-part';
 import { DeletedParts } from './deleted-parts';
 import { ViewsParts } from './views-parts';
 import { PropertyControls } from './property-controls';
@@ -99,6 +100,7 @@ class SampleToasts {
     SettingsControls,
     ConfigParts,
     DeletedParts,
+    IdeasPart,
     ViewsParts,
     PropertyControls,
     IssueParts,

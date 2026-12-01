@@ -15,6 +15,7 @@ import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
 import type { CommandRowView } from '../ui/molecules/command-panel';
 import type { GroupId, RankRow } from './command-rank';
+import { projectKeyOf } from './current-url';
 import { projectViews, savedViews } from './project-views';
 import { switchTarget, switcherRows } from './recent-projects';
 import { organisationLinks } from './sidebar';
@@ -61,6 +62,8 @@ export interface RootSources {
   views?: readonly ProjectView[] | null;
   /** The organisation's Ideas: its key and its saved views, null until read. */
   ideas?: { key: string; views: readonly ProjectView[] | null } | null;
+  /** The current project's own live Ideas' key (Ideas per project design, "The project's row"): its Ideas page row, current on its addresses. */
+  projectIdeas?: string | null;
 }
 
 /** An issue as a row draws it: a recent (no assignee; its project's name from the project list), a search hit (with both), or the lookup's answer. */
@@ -183,11 +186,20 @@ export function rootRows(sources: RootSources): RootRow[] {
       more,
     );
   const projectPages = (projectKey: string, current: boolean) =>
-    projectViews(projectKey).map((view) => {
+    projectViews(projectKey, !!sources.projectIdeas).map((view) => {
       const link = view.link.join('/');
+      // The Ideas' own key's addresses (its settings, its ideas' pages) are its row's, not Issues' or Settings'.
+      const inIdeas = !!sources.projectIdeas && projectKeyOf(path) === sources.projectIdeas;
       const shown =
-        view.paths === 'subset' ? path === link || path.startsWith(`${link}/`) : path === link;
-      return { id: view.id, label: view.label, icon: view.icon, link, current: current && shown };
+        view.id === 'ideas'
+          ? path === link || inIdeas
+          : !inIdeas &&
+            (view.paths === 'subset'
+              ? path === link || path.startsWith(`${link}/`)
+              : path === link);
+      // The project's Ideas row has an id of its own: the workspace's Ideas is `page-ideas`.
+      const id = view.id === 'ideas' ? 'project-ideas' : view.id;
+      return { id, label: view.label, icon: view.icon, link, current: current && shown };
     });
 
   if (key !== null) {

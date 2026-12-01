@@ -16,6 +16,7 @@ import { FY_ANNA, FY_FOLLOW, FY_NEEDS, FY_NOW } from './testing';
       [open]="open()"
       [opened]="opened()"
       [acted]="acted()"
+      [place]="place()"
     ></li>
   </ul>`,
 })
@@ -24,12 +25,13 @@ class Host {
   readonly open = input(false);
   readonly opened = input(false);
   readonly acted = input<string | null>(null);
+  readonly place = input<string | null>(null);
   protected readonly me = FY_ANNA.id;
 }
 
 async function render(
   item: ForYouItem,
-  more: { open?: boolean; opened?: boolean; acted?: string | null } = {},
+  more: { open?: boolean; opened?: boolean; acted?: string | null; place?: string | null } = {},
 ) {
   TestBed.configureTestingModule({
     providers: [provideRouter([]), { provide: NOW, useValue: () => FY_NOW }],
@@ -78,6 +80,13 @@ describe('ForYouRow (For you design, "The page": the row)', () => {
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/issues/IDEA-3');
     expect(words(row.querySelector('.why'))).toBe(
       'Piotr set it to At risk: “The signature pad draws off-centre on the small tablets; a fix is in review.”',
+    );
+  });
+
+  it('names an idea’s place after the reason when the person reads more than one Ideas (Ideas per project design, "For you")', async () => {
+    const row = await render(byKey('IDEA-3'), { place: 'in Dispatch’s ideas' });
+    expect(words(row.querySelector('.why'))).toBe(
+      'Piotr set it to At risk: “The signature pad draws off-centre on the small tablets; a fix is in review.” in Dispatch’s ideas',
     );
   });
 

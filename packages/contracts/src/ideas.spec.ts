@@ -417,8 +417,16 @@ describe('the session', () => {
       organisationRole: 'Member',
       rules: [],
       ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+      ideasBoards: [
+        { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: true, archived: false },
+        { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', onBoard: false, archived: false },
+      ],
     };
     expect(z.parse(meSchema, me)).toEqual(me);
+    expect(z.safeParse(meSchema, { ...me, ideasBoards: undefined }).success).toBe(false);
+    expect(
+      z.safeParse(meSchema, { ...me, ideasBoards: [{ key: 'DSPI', parentKey: 'DSP' }] }).success,
+    ).toBe(false);
     expect(z.parse(meSchema, { ...me, ideasBoard: null }).ideasBoard).toBeNull();
     expect(z.safeParse(meSchema, { ...me, ideasBoard: undefined }).success).toBe(false);
     expect(z.safeParse(meSchema, { ...me, ideasBoard: { key: 'IDEA' } }).success).toBe(false);

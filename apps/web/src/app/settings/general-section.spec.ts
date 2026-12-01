@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { Me, ProjectSettings } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -17,7 +17,7 @@ const CONFLICT =
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]>,
-  options: { me?: Me; confirm?: boolean } = {},
+  options: { me?: Me; confirm?: boolean; key?: string } = {},
 ) {
   const server = fakeServer(routes);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -40,7 +40,7 @@ async function render(
   });
   await TestBed.inject(SessionStore).load();
   const store = TestBed.inject(SettingsStore);
-  await store.load('FLT');
+  await store.load(options.key ?? 'FLT');
   const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
   const fixture = TestBed.createComponent(GeneralSection);
   await fixture.whenStable();
@@ -462,5 +462,78 @@ describe('GeneralSection', () => {
     );
     expect(archived.el.querySelectorAll('input, textarea, button').length).toBe(0);
     expect(archived.el.querySelectorAll('dt').length).toBe(4);
+  });
+});
+
+// The project's own Ideas in General (Ideas per project design, "Switching on"; plan task 2.4). Fleet (FLT); its Ideas, FLTI, once started.
+describe('GeneralSection: Ideas', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const FLTI = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
+  const part = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-ideas-part :is(b, p, a, button)')]
+      .map((node) => node.textContent?.replace(/\s+/g, ' ').trim())
+      .join(' ');
+
+  it('offers a project Admin “Start Ideas for Fleet”: the Ideas page opens with the toast and its Undo, which archives them and comes back', async () => {
+    let me: Me = ANNA;
+    const { el, button, server, toast, settle } = await render({
+      ...loaded(),
+      'POST /projects/FLT/ideas': { status: 201, body: { key: 'FLTI', version: 1 } },
+      'POST /projects/FLTI/archive': ok({}),
+    });
+    TestBed.inject(SessionClient).me = () => Promise.resolve(me);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(part(el)).toBe('Ideas Fleet has no Ideas yet. Start Ideas for Fleet');
+    me = { ...ANNA, ideasBoards: [FLTI] };
+    button('Start Ideas for Fleet')!.click();
+    await settle();
+    await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+    expect(navigate.mock.calls[0]?.[0]).toEqual(['/projects', 'FLT', 'ideas']);
+    const [text, tone, , action] = toast.mock.calls[0]!;
+    expect([text, tone, action?.label]).toEqual(['Ideas started for Fleet.', 'done', 'Undo']);
+    action!.run();
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    expect(server.calls.find((call) => call.path === '/projects/FLTI/archive')?.body).toEqual({
+      version: 1,
+    });
+    expect(navigate.mock.calls[1]?.[0]).toEqual(['/projects', 'FLT', 'settings']);
+    expect(toast.mock.calls[1]?.slice(0, 2)).toEqual(['Ideas for Fleet archived.', 'done']);
+  });
+
+  it('tells a Member that a project Admin starts them, with no button', async () => {
+    const { el } = await render(
+      { 'GET /projects/FLT/settings': ok(settingsAs('Member')) },
+      { me: PIOTR },
+    );
+    expect(part(el)).toBe('Ideas Fleet has no Ideas yet. A project Admin can start them here.');
+    expect(el.querySelector('app-ideas-part button')).toBeNull();
+  });
+
+  it('says who reads started Ideas, with Open Ideas and their Stages and fields', async () => {
+    const { el } = await render(loaded(), { me: { ...ANNA, ideasBoards: [FLTI] } });
+    expect(part(el)).toBe(
+      'Ideas Fleet has its own Ideas. Everyone who reads Fleet reads them; its Members and Admins change them. Open Ideas Stages and fields',
+    );
+    expect([...el.querySelectorAll('app-ideas-part a')].map((a) => a.getAttribute('href'))).toEqual(
+      ['/projects/FLT/ideas', '/projects/FLTI/settings'],
+    );
+  });
+
+  it('on the Ideas’ own settings, says they follow the project in place of who sees them, with no archive of their own', async () => {
+    const ideas = {
+      ...FLEET_SETTINGS,
+      project: { ...FLEET_SETTINGS.project, key: 'FLTI', kind: 'ideas' as const },
+    };
+    const { el } = await render(
+      { 'GET /projects/FLTI/settings': ok(ideas) },
+      { me: { ...ANNA, ideasBoards: [FLTI] }, key: 'FLTI' },
+    );
+    const read = el.querySelector('dl')?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(read).toContain('These ideas follow Fleet: its people read and change them.');
+    expect([
+      el.querySelector('form'),
+      el.querySelector('.danger'),
+      el.querySelector('app-ideas-part'),
+    ]).toEqual([null, null, null]);
   });
 });

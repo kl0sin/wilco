@@ -102,6 +102,50 @@ describe('rootRows, saved views', () => {
   });
 });
 
+describe('rootRows, a project’s own Ideas', () => {
+  it.each([
+    ['/projects/DSP/ideas', 'Ideas'],
+    ['/projects/DSPI/settings', 'Ideas'],
+    ['/projects/DSP/board', 'Board'],
+  ])(
+    'puts Ideas after Board while the project has its own Ideas, current on their addresses: %s',
+    (url, current) => {
+      const rows = rootRows(sources(url, { projectKey: 'DSP', projectIdeas: 'DSPI' }));
+      const project = empty(rows).find(([group]) => group === 'project')?.[1] as string[];
+      const pages = ['Issues', 'Backlog', 'Board', 'Ideas', 'Members', 'Settings'];
+      expect(project.filter((row) => pages.some((page) => row.startsWith(page)))).toEqual(
+        pages.map((page) => (page === current ? `${page} (Current)` : page)),
+      );
+      if (current !== 'Ideas')
+        expect(rows.find((row) => row.id === 'page-project-ideas')?.run).toEqual({
+          kind: 'navigate',
+          url: '/projects/DSP/ideas',
+        });
+    },
+  );
+
+  it('lists a project’s Ideas views under the project, opening at its Ideas', () => {
+    const weighing = {
+      id: '019aa0c0-0000-7000-8000-000000000205',
+      page: 'ideas' as const,
+      name: 'Weighing',
+      query: 'stage=Exploring',
+      position: 0,
+      version: 1,
+      createdBy: { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null },
+      updatedBy: { id: '019aa0c0-0000-7000-8000-0000000000a1', name: 'Maja W.', image: null },
+      updatedAt: '2026-11-27T09:00:00.000Z',
+    };
+    const rows = rootRows(
+      sources('/projects/DSP/board', { projectIdeas: 'DSPI', views: [weighing] }),
+    );
+    expect(find(rows, 'Weighing')?.run).toEqual({
+      kind: 'navigate',
+      url: `/projects/DSP/ideas?stage=Exploring&view=${weighing.id}`,
+    });
+  });
+});
+
 describe('rootRows', () => {
   it.each([
     ['/projects/DSP/board', 'Board', false],

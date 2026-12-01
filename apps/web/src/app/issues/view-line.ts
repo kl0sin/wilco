@@ -16,6 +16,7 @@ import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { ProjectView, ViewPage } from '@wilco/contracts';
 import { opensOnKey } from '../commands/page-keys';
+import { SessionStore } from '../session/session.store';
 import { ViewsStore, viewLink } from './views.store';
 import { ToastService } from '../toasts/toast.service';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -232,6 +233,9 @@ export type OpenView = ProjectView | 'removed' | null | undefined;
 export class ViewLine {
   readonly page = input.required<ViewPage>();
   readonly projectKey = input.required<string>();
+  /** The organisation's Ideas, whose Ideas views open at `/ideas`. */
+  private readonly orgIdeas = computed(() => this.session.ideasBoard()?.key ?? null);
+  private readonly session = inject(SessionStore);
   readonly projectName = input.required<string>();
   readonly mayPlan = input(false);
   /** The view the address has open (`view`), as the page resolved it. */
@@ -429,7 +433,7 @@ export class ViewLine {
       this.toasts.show(this.store.refusal(result.error.code, view.name));
       return;
     }
-    const link = viewLink(key, result.data);
+    const link = viewLink(key, result.data, this.orgIdeas());
     await this.router.navigate(link.commands, { queryParams: link.queryParams });
     this.settle();
     this.toasts.show(VIEW_WORDS.dropped(view.name), 'done', undefined, {
@@ -442,7 +446,7 @@ export class ViewLine {
   }
 
   protected async reset(view: ProjectView): Promise<void> {
-    const link = viewLink(this.projectKey(), view);
+    const link = viewLink(this.projectKey(), view, this.orgIdeas());
     await this.router.navigate(link.commands, { queryParams: link.queryParams });
     this.settle();
   }

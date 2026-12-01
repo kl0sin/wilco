@@ -5,7 +5,7 @@ import type { Kysely } from 'kysely';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
-import { ideasBoardOf } from '../projects/ideas-board.js';
+import { ideasBoardOf, ideasBoardsOf } from '../projects/ideas-board.js';
 import { defineAbilityFor } from './ability.js';
 import { Public, signedIn } from './auth.guard.js';
 
@@ -32,6 +32,8 @@ export class SessionController {
     );
     // The Ideas board by every binding the caller holds, as any project read: the key alone (Ideas design, "The web: where Ideas sits").
     const ideasBoard = await ideasBoardOf(this.db, { caller, bindings });
-    return { user, organisationRole, rules: rules as Me['rules'], ideasBoard };
+    // Every Ideas the caller reads, by the same read: the shell draws a project's Ideas row from it.
+    const ideasBoards = await ideasBoardsOf(this.db, { caller, bindings });
+    return { user, organisationRole, rules: rules as Me['rules'], ideasBoard, ideasBoards };
   }
 }

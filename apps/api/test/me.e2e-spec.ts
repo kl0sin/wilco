@@ -6,6 +6,9 @@ import request from 'supertest';
 import { signInAs } from './support/auth.js';
 import { freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
+import { type Fleet, startFleet } from './support/fleet.js';
+import { client, type Person } from './support/http.js';
+import { startBoard, startDelivery, startIdeasOf } from './support/ideas.js';
 
 // Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
 const PUBLIC_ROUTES = ['GET /api/v1/auth/methods', 'GET /healthz', 'GET /readyz'];
@@ -155,5 +158,72 @@ describe('who am I', () => {
         Object.keys(rule.conditions ?? {}).some((key) => key === 'id' || key === 'projectId'),
       ),
     ).toBe(false);
+  });
+});
+
+// Every Ideas the caller reads (Ideas per project design, "`Me.ideasBoards`"; plan task 2.1): the organisation's first, then each project's own by its project's name, with the role inherited from the project. Dispatch (DSP) is the organisation's, Jan S. its bound Member; Depot floor (DPF) is private to Anna K.; Ewa N. holds no binding.
+describe('who am I: the Ideas I read', () => {
+  let f: Fleet;
+  let jan: Person;
+  let ewa: Person;
+  const boards = async (who: Person) =>
+    meSchema.parse((await client(f.app, who).get('/me').expect(200)).body).ideasBoards;
+
+  beforeAll(async () => {
+    f = await startFleet();
+    jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    ewa = await signInAs(f.app, 'ewa@example.com', 'Ewa N.');
+    await startDelivery(f, 'DSP', 'Dispatch');
+    await startDelivery(f, 'DPF', 'Depot floor', 'private');
+    await client(f.app, f.anna)
+      .put(`/projects/DSP/members/${jan.userId}`, { role: 'Member' })
+      .expect(200);
+  });
+  afterAll(() => f?.app.close());
+
+  it('is empty while no Ideas exists', async () => {
+    expect(await boards(jan)).toEqual([]);
+  });
+
+  it('lists the organisation’s first, then each project’s own by name, each with the caller’s place on it', async () => {
+    await startIdeasOf(f, 'DSP');
+    await startIdeasOf(f, 'DPF');
+    await startBoard(f);
+    expect(await boards(f.anna)).toEqual([
+      { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: true, archived: false },
+      { key: 'DPFI', parentKey: 'DPF', name: 'Depot floor', onBoard: true, archived: false },
+      { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', onBoard: true, archived: false },
+    ]);
+    expect(await boards(jan)).toEqual([
+      { key: 'IDEA', parentKey: null, name: 'Ideas', onBoard: false, archived: false },
+      { key: 'DSPI', parentKey: 'DSP', name: 'Dispatch', onBoard: true, archived: false },
+    ]);
+    // Ewa reads Dispatch through the organisation, so its Ideas too; Depot floor's not at all.
+    expect((await boards(ewa)).map((board) => board.key)).toEqual(['IDEA', 'DSPI']);
+    const me = meSchema.parse((await client(f.app, jan).get('/me').expect(200)).body);
+    expect({ ...me.ideasBoards[0], parentKey: undefined, name: undefined }).toEqual({
+      ...me.ideasBoard,
+      parentKey: undefined,
+      name: undefined,
+    });
+  });
+
+  it('says an Ideas archived by Undo is archived, and drops one whose project went private', async () => {
+    const version = async (key: string) =>
+      (
+        (await client(f.app, f.anna).get(`/projects/${key}/settings`).expect(200)).body as {
+          project: { configVersion: number };
+        }
+      ).project.configVersion;
+    await client(f.app, f.anna)
+      .post('/projects/DSPI/archive', { version: await version('DSPI') })
+      .expect(200);
+    expect((await boards(jan)).find((board) => board.key === 'DSPI')?.archived).toBe(true);
+    await client(f.app, f.anna).post('/projects/DSP/ideas').expect(200);
+    await client(f.app, f.anna)
+      .patch('/projects/DSP', { version: await version('DSP'), visibility: 'private' })
+      .expect(200);
+    expect((await boards(ewa)).map((board) => board.key)).toEqual(['IDEA']);
+    expect((await boards(jan)).map((board) => board.key)).toEqual(['IDEA', 'DSPI']);
   });
 });

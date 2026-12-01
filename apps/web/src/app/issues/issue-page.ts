@@ -32,6 +32,7 @@ import { focusHeading } from '../ui/atoms/retry';
 import { ButtonDirective } from '../ui/atoms/button';
 import { IssuePreview } from './issue-preview';
 import { forgetIssue, rememberIssue } from '../commands/recent-issues';
+import { ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { Icon } from '../ui/atoms/icon';
@@ -84,9 +85,15 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
       >
         <ng-template let-issue let-project="project" let-idea="idea">
           @if (idea) {
-            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis on one line. -->
+            <!-- An idea's crumbs (ideas design): Ideas › its title, cut with an ellipsis on one line; a project's own idea's begin with its project (Ideas per project design, "The page"). -->
             <nav crumb class="wl-crumbs idea-crumbs" aria-label="Breadcrumb" i18n-aria-label>
-              <a appLink tone="crumb" routerLink="/ideas" i18n>Ideas</a>
+              @if (project && parentOf(project.key); as parent) {
+                <a appLink tone="crumb" [routerLink]="['/projects', parent]">{{ project.name }}</a>
+                <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                <a appLink tone="crumb" [routerLink]="['/projects', parent, 'ideas']" i18n>Ideas</a>
+              } @else {
+                <a appLink tone="crumb" routerLink="/ideas" i18n>Ideas</a>
+              }
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
               <span class="epic-crumb" [attr.aria-current]="'page'"
                 ><span class="cut">{{ issue.title }}</span></span
@@ -193,6 +200,10 @@ export class IssuePage {
   readonly key = input.required<string>();
   private readonly work = viewChild(IssueWork);
   private readonly session = inject(SessionStore);
+  /** The project a project's own idea belongs to (`DSPI` → `DSP`), for its crumbs; null for the organisation's. */
+  protected parentOf(key: string): string | null {
+    return parentOf(ideasPlaces(this.session), key);
+  }
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly toasts = inject(ToastService);

@@ -32,6 +32,7 @@ async function render(
         useValue: {
           person: signal(person),
           ideasBoard: signal(ideasBoard),
+          me: signal(null),
           signOut: () => Promise.resolve(true),
           can: (action: string) => definesFields && action === 'defineFields',
         },
