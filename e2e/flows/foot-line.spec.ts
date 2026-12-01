@@ -265,7 +265,7 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
     words(await you.locator('li.wl-row', { hasText: ASKED }).locator('.why').textContent()),
   ).toContain(`${piotr.name} mentioned you`);
 
-  // The idea's place stands before its time; at 1100 the pane beside the list keeps the row's height, the place cut rather than wrapped, nothing past the row's edge.
+  // The idea's place stands before its time; at 1100 beside the pane the row takes its narrow form (the owner chose whole words over a kept height, 2026-12-01): the place whole, nothing past the row's edge, nothing over the title.
   await you.setViewportSize({ width: 1100, height: 900 });
   const ideaFor = you.locator('li.wl-row', { hasText: IDEA });
   await expect(ideaFor.locator('.place')).toHaveText("in the organisation's ideas");
@@ -277,7 +277,14 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
       return {
         height: own.height,
         past: Math.round(when.right - own.right),
-        over: Math.round(title.right - when.left),
+        // How far the title's box and the time cell's box overlap (0 when they do not meet, on one line or on two).
+        over: Math.round(
+          Math.max(0, Math.min(title.right, when.right) - Math.max(title.left, when.left)) *
+            Math.max(0, Math.min(title.bottom, when.bottom) - Math.max(title.top, when.top)),
+        ),
+        cut:
+          li.querySelector<HTMLElement>('.place')!.scrollWidth >
+          li.querySelector<HTMLElement>('.place')!.clientWidth + 1,
         title: Math.round(title.width),
       };
     });
@@ -293,12 +300,12 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
     ),
   );
   const beside = await box();
-  // The place is cut beside the pane; the title keeps its room, nothing overlaps it.
-  expect([beside.height, rest.past <= 0, beside.past <= 0, beside.over <= 0]).toEqual([
-    rest.height,
+  // Beside the pane the place is whole, nothing passes the row's edge and nothing lies over the title.
+  expect([rest.past <= 0, beside.past <= 0, beside.over, beside.cut]).toEqual([
     true,
     true,
-    true,
+    0,
+    false,
   ]);
   expect(beside.title).toBeGreaterThan(100);
 
