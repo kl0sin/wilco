@@ -183,9 +183,9 @@ const PANE_UNDER = 'app-page-header, .summary';
       flex-wrap: wrap;
       gap: var(--space-4) var(--space-16);
     }
-    /* While the preview is open the list's card ends at the pane's edge (420 less the page's side padding), set at once, so no row runs under it (issue preview design, "On the issue list"); none on a sheet under 700, where the pane lies over the rows (call 32). */
+    /* While the preview is open the list's card ends a gap short of the pane, the gap the backlog keeps between its two cards (the owner, 2026-12-01: a card against the pane read as a fault), set at once, so no row runs under it (issue preview design, "On the issue list"); none on a sheet under 700, where the pane lies over the rows (call 32). */
     app-issue-list.reserve {
-      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad));
+      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad) + var(--space-24));
     }
     /* The pane's empty surface while its chunk is on its way (design call 45): docked as the pane will be, with its Close. */
     .pane-waiting {

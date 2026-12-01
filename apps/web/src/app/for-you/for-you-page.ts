@@ -260,9 +260,9 @@ const PANE_UNDER = 'app-page-header, .since';
       container: for-you-list / inline-size;
       padding-block: var(--space-2) var(--space-6);
     }
-    /* While the pane is open the card ends at its edge (none on a sheet under 700, where the pane lies over the rows), as the issue list's. */
+    /* While the pane is open the card ends a gap short of it (none on a sheet under 700, where the pane lies over the rows), as the issue list's. */
     .parts.reserve {
-      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad));
+      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad) + var(--space-24));
     }
     /* The lists are the card's rows, not cards of their own (no box inside a box). */
     .parts .wl-list {

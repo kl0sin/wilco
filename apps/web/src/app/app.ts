@@ -25,8 +25,7 @@ import { focusHeading } from './ui/atoms/focus-heading';
     :host(.signed-in) main {
       box-sizing: border-box;
       min-block-size: calc(100dvh - 2 * var(--sheet-inset));
-      /* The same inset on every side, the sidebar's included: the sheet never touches the rail's contents (the owner, 2026-12-01). */
-      margin: var(--sheet-inset);
+      margin: var(--sheet-inset) var(--sheet-inset) var(--sheet-inset) 0;
       border-radius: var(--radius-sheet);
       background: var(--canvas);
       box-shadow: var(--sheet-shadow);
