@@ -7,6 +7,8 @@ import { ToastService } from '../toasts/toast.service';
 import { NO_FILTERS, type Filters } from './filters';
 import { IssueListStore } from './issue-list.store';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
+import { ForYouClient } from '../session/for-you.client';
+import { nextFor } from '../session/for-you-words';
 import { FLEET, fleetIssue, listItem, status, type } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -96,6 +98,20 @@ describe('IssueListStore and the foot lines (For you plan, task 5.1)', () => {
       '/me/for-you?project=FLT',
     ]);
     expect(store.lines().size).toBe(0);
+  });
+
+  it('opens in place an issue the view’s frame shows, until the next read takes the server’s word (For you design, "The foot line on the work")', async () => {
+    const { store } = await setup({
+      'GET /projects/FLT/issues': page([bug, task]),
+      [`GET /projects/FLT/issues?${BUGS_QUERY}`]: page([bug]),
+      'GET /me/for-you?project=FLT': [NEEDS, NEEDS],
+    });
+    await store.load('FLT');
+    TestBed.inject(ForYouClient).seen('FLT-449');
+    expect(store.lines().get('FLT-449')?.opened).toBe(true);
+    expect(nextFor(['FLT-449'], store.lines(), null)).toBeNull();
+    await store.refresh(BUGS);
+    expect(store.lines().get('FLT-449')?.opened).toBe(false);
   });
 
   it('draws no foot line and still shows the rows when that read fails', async () => {

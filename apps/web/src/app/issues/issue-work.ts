@@ -52,6 +52,7 @@ import { DescriptionCard } from './description-card';
 import { DetailsRail, narrowWindow } from './details-rail';
 import { ID_PREFIX } from './id-prefix';
 import { IssueEditor, type EditResult } from './issue-editor';
+import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
 import type { IssueSeed } from '../commands/issue-seed';
@@ -183,6 +184,8 @@ let frames = 0;
     IdeaPageState,
     { provide: ID_PREFIX, useFactory: () => inject(IssueWork).ids },
     { provide: HOLDER_HEADING, useFactory: () => inject(IssueWork).heading },
+    // The view's foot lines stop at the issue: the rows it draws (an epic's children) say none, in every holder (For you design, invariant 6).
+    { provide: FOOT_LINES, useValue: null },
   ],
   host: {
     '(document:keydown)': 'linkKey($event); followKey($event); releaseKey($event)',

@@ -763,6 +763,16 @@ describe('IdeasPage: what needs the person, and N', () => {
     const { el, fixture } = await render(board(), {
       more: { 'GET /me/for-you?project=IDEA': NEEDS },
     });
+    // A field keeps its letters (WCAG 2.2 SC 2.1.4): N typed there moves nothing and says nothing.
+    const typing = el.appendChild(document.createElement('input'));
+    typing.focus();
+    typing.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    await fixture.whenStable();
+    expect([document.activeElement === typing, TestBed.inject(ToastService).current()]).toEqual([
+      true,
+      null,
+    ]);
+    typing.remove();
     press();
     expect(document.activeElement).toBe(title(el, 'IDEA-3'));
     press();

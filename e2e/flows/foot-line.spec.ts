@@ -223,6 +223,12 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
   await press(you, 'n');
   await expect(nothingElse(you)).toBeVisible();
+  // Opened in the pane, each row's line changes in place, with no new read: the mention still waits on her, the assignment says nothing more.
+  await expect(row(A).locator('app-foot-line')).toHaveText(/^\s*Waiting on your answer since /);
+  await expect(row(B).locator('app-foot-line')).toHaveCount(0);
+
+  // The project's own Ideas too, so For you names each idea's place.
+  await send(page, `/projects/${KEY}/ideas`, {}, [200, 201]);
 
   // Ideas: an idea Anna gives Ewa and sets At risk says so under its owner; N, then the toast's Open to For you.
   const IDEA = `Depot handover on a tablet ${run}`;
@@ -259,6 +265,43 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
     words(await you.locator('li.wl-row', { hasText: ASKED }).locator('.why').textContent()),
   ).toContain(`${piotr.name} mentioned you`);
 
+  // The idea's place stands before its time; at 1100 the pane beside the list keeps the row's height, the place cut rather than wrapped, nothing past the row's edge.
+  await you.setViewportSize({ width: 1100, height: 900 });
+  const ideaFor = you.locator('li.wl-row', { hasText: IDEA });
+  await expect(ideaFor.locator('.place')).toHaveText("in the organisation's ideas");
+  const box = () =>
+    ideaFor.evaluate((li) => {
+      const when = li.querySelector('.when')!.getBoundingClientRect();
+      const title = li.querySelector('a[data-peek]')!.getBoundingClientRect();
+      const own = li.getBoundingClientRect();
+      return {
+        height: own.height,
+        past: Math.round(when.right - own.right),
+        over: Math.round(title.right - when.left),
+        title: Math.round(title.width),
+      };
+    });
+  const rest = await box();
+  await ideaFor.locator('a[data-peek]').click();
+  await expect(you.getByRole('region', { name: 'Preview of the idea' })).toBeVisible();
+  await you.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  const beside = await box();
+  // The place is cut beside the pane; the title keeps its room, nothing overlaps it.
+  expect([beside.height, rest.past <= 0, beside.past <= 0, beside.over <= 0]).toEqual([
+    rest.height,
+    true,
+    true,
+    true,
+  ]);
+  expect(beside.title).toBeGreaterThan(100);
+
   await archive(page, KEY);
 });
 
@@ -282,6 +325,11 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
   const jan = await person(browser, 'jan-feet-390', `Jan ${run}`);
   const BAY = `Bay screen shows the previous van at the gate ${run}`;
   const bay = await send(jan.page, `/projects/${KEY}/issues`, { title: BAY, assigneeId: maja.id });
+  // Two Ideas Maja reads, so For you names an idea's place: the organisation's and the project's own.
+  await send(page, '/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' }, [201, 409]);
+  const own = await send(page, `/projects/${KEY}/ideas`, {}, [200, 201]);
+  const TABLET = `Depot handover on a tablet ${run}`;
+  await send(page, `/projects/${String(own.key)}/issues`, { title: TABLET, assigneeId: maja.id });
   const you = maja.page;
   const sideways = () =>
     you.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -313,6 +361,20 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
     line.boundingBox(),
   ]);
   expect(foot!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 1);
+
+  // For you: a long place breaks under the title rather than run past the row's edge.
+  await you.goto('/for-you');
+  const tablet = you.locator('li.wl-row', { hasText: TABLET });
+  await expect(tablet.locator('.place')).toHaveText(`in Depot feet ${run}'s ideas`);
+  await checkAccessibility(you, 'For you with a place at 390');
+  expect(
+    await tablet.evaluate((li) =>
+      Math.round(
+        li.querySelector('.when')!.getBoundingClientRect().right - li.getBoundingClientRect().right,
+      ),
+    ),
+  ).toBeLessThanOrEqual(0);
+  expect(await sideways()).toBeLessThanOrEqual(0);
 
   await archive(page, KEY);
 });

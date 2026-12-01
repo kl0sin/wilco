@@ -105,7 +105,7 @@ import { ListRow } from '../ui/molecules/list-row';
       grid-column: 1 / -1;
       grid-template-columns:
         var(--for-you-glyph) minmax(var(--for-you-key), max-content) minmax(0, 1fr)
-        auto;
+        var(--for-you-when, auto);
       column-gap: var(--space-10);
       row-gap: var(--space-2);
       align-items: baseline;
@@ -137,6 +137,9 @@ import { ListRow } from '../ui/molecules/list-row';
     .place {
       font-family: var(--font-sans);
       font-size: var(--fs-small);
+    }
+    .when time {
+      white-space: nowrap;
     }
     .why {
       grid-column: 3 / -1;
@@ -192,9 +195,15 @@ import { ListRow } from '../ui/molecules/list-row';
       .key {
         grid-row: 2;
       }
+      /* A long place breaks rather than run past the row's edge; the time stays whole. */
       .when {
         grid-row: 2;
         justify-self: start;
+        min-inline-size: 0;
+        white-space: normal;
+      }
+      .place {
+        overflow-wrap: anywhere;
       }
       .why {
         grid-row: 3;

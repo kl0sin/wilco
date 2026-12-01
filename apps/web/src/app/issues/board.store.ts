@@ -1,4 +1,4 @@
-import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
   type Issue,
   boardMovedSchema,
@@ -119,8 +119,8 @@ export class BoardStore {
   /** A reload is on its way: the cards shown are the last answer's until it comes. */
   readonly refreshing = this.refreshingValue.asReadonly();
   private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
-  /** What needs the person on this board's cards (For you design, "The foot line on the work"), keyed by issue, read with the board each time it is read; empty when that read failed. */
-  readonly lines = this.linesValue.asReadonly();
+  /** What needs the person on this board's cards (For you design, "The foot line on the work"), keyed by issue, read with the board each time it is read, an issue opened since in place (`ForYouClient.current`); empty when that read failed. */
+  readonly lines = computed(() => this.forYou.current(this.linesValue()));
   /** For the filter bar's menus. */
   readonly people = this.choices.people.asReadonly();
   readonly labels = this.choices.labels.asReadonly();

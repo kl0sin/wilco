@@ -1,4 +1,4 @@
-import { Injectable, InjectionToken, inject, type Signal } from '@angular/core';
+import { Injectable, InjectionToken, inject, signal, type Signal } from '@angular/core';
 import {
   followSchema,
   forYouSchema,
@@ -21,9 +21,16 @@ export const FOOT_LINES = new InjectionToken<Signal<ReadonlyMap<string, ForYouIt
 @Injectable({ providedIn: 'root' })
 export class ForYouClient {
   private readonly api = inject(ApiClient);
+  /** A count of this tab's openings and reads, so each knows which came first (a clock may give both one millisecond). */
+  private step = 0;
+  /** The step at which this tab last showed each issue in a frame (`seen`), by key. */
+  private readonly shown = signal<ReadonlyMap<string, number>>(new Map());
+  /** The step at which each view's lines were asked for (`forProject`). */
+  private readonly asked = new WeakMap<ReadonlyMap<string, ForYouItem>, number>();
 
-  /** Opening is reading: the issue was shown to the person. Fire and forget; a failure changes nothing on the page. */
+  /** Opening is reading: the issue was shown to the person. Fire and forget; a failure changes nothing on the page. Every view's lines read before now take it as opened (`current`). */
   seen(key: string): void {
+    this.shown.update((shown) => new Map(shown).set(key, ++this.step));
     void this.api.post(`/issues/${encodeURIComponent(key)}/seen`, {}, IGNORED);
   }
 
@@ -37,11 +44,26 @@ export class ForYouClient {
 
   /** A view's foot lines (design call 47): Needs you of one project (the board's, the list's, the backlog's, or the open Ideas' own key), uncapped, keyed by issue. A failed read is no line at all: it never fails the view. */
   async forProject(key: string): Promise<ReadonlyMap<string, ForYouItem>> {
+    const asked = ++this.step;
     const result = await this.api.get(
       `/me/for-you?project=${encodeURIComponent(key)}`,
       forYouSchema,
     );
-    return new Map(result.ok ? result.data.needs.map((item) => [item.issue.key, item]) : []);
+    const lines = new Map(result.ok ? result.data.needs.map((item) => [item.issue.key, item]) : []);
+    this.asked.set(lines, asked);
+    return lines;
+  }
+
+  /** A view's lines as they stand now (design "The foot line on the work": opening is reading, anywhere): an issue shown in a frame since they were asked for is opened in place, so its line goes quiet or says the wait, and N passes it; the view's next read takes the server's word again. Lines this client did not read are taken as read before any opening. */
+  current(lines: ReadonlyMap<string, ForYouItem>): ReadonlyMap<string, ForYouItem> {
+    const asked = this.asked.get(lines) ?? -Infinity;
+    let now: Map<string, ForYouItem> | null = null;
+    for (const [key, at] of this.shown()) {
+      const item = lines.get(key);
+      if (item && !item.opened && at > asked)
+        (now ??= new Map(lines)).set(key, { ...item, opened: true });
+    }
+    return now ?? lines;
   }
 
   /** Whether the person follows the issue, and why (design "Following"). */

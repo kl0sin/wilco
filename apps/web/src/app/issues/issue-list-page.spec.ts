@@ -1409,6 +1409,16 @@ describe('IssueListPage: what needs the person, and N', () => {
 
   it('goes with N to the next row that needs the person in the list’s order, then says nothing else does, focus kept', async () => {
     const { el, fixture, said } = await render(ROWS);
+    // A field keeps its letters (WCAG 2.2 SC 2.1.4): N typed there moves nothing and says nothing.
+    const typing = el.appendChild(document.createElement('input'));
+    typing.focus();
+    typing.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    await fixture.whenStable();
+    expect([document.activeElement === typing, TestBed.inject(ToastService).current()]).toEqual([
+      true,
+      null,
+    ]);
+    typing.remove();
     press();
     expect(document.activeElement).toBe(row(el, 'FLT-449'));
     press(row(el, 'FLT-449'));

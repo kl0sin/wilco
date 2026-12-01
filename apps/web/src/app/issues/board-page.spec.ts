@@ -2567,6 +2567,16 @@ describe('BoardPage, the issue preview’s modal', () => {
     const foot = (key: string) => el.querySelector(`li[data-key="${key}"] .last`);
     expect(foot(a)?.tagName.toLowerCase()).toBe('app-foot-line');
     expect(foot(a)?.textContent).toContain('Mentioned you');
+    // A field keeps its letters (WCAG 2.2 SC 2.1.4): N typed there moves nothing and says nothing.
+    const typing = el.appendChild(document.createElement('input'));
+    typing.focus();
+    typing.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    await fixture.whenStable();
+    expect([document.activeElement === typing, TestBed.inject(ToastService).current()]).toEqual([
+      true,
+      null,
+    ]);
+    typing.remove();
     press(document.body, 'n');
     await vi.waitFor(() => expect(focused()).toBe(a));
     press(document.activeElement!, 'n');

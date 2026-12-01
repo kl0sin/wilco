@@ -132,6 +132,7 @@ describe('BoardCardView', () => {
     TestBed.resetTestingModule();
     const bare = await render(boardCard('FLT-502'), false, null, asking());
     expect(words(bare.host.querySelector('.last'))).toMatch(/^Mentioned you · Piotr/);
+    expect(bare.described()).toContain('Mentioned you · Piotr');
   });
 
   it('shows who did what last and when, the title, the key, the size and the strip', async () => {

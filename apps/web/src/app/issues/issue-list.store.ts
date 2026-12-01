@@ -1,4 +1,4 @@
-import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
   issueListSchema,
   issueSchema,
@@ -46,8 +46,9 @@ export class IssueListStore {
   private readonly tasks = inject(PendingTasks);
   private readonly forYou = inject(ForYouClient);
   readonly project = signal<ProjectDetail | null>(null);
-  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the rows each time they are read; empty when that read failed. */
-  readonly lines = signal<ReadonlyMap<string, ForYouItem>>(new Map());
+  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the rows each time they are read, an issue opened since in place (`ForYouClient.current`); empty when that read failed. */
+  private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
+  readonly lines = computed(() => this.forYou.current(this.linesValue()));
   readonly items = signal<IssueListItem[]>([]);
   readonly nextCursor = signal<string | null>(null);
   readonly state = signal<State>('loading');
@@ -96,7 +97,7 @@ export class IssueListStore {
       this.project.set(project.data);
       this.shown.set(filters);
       this.items.set(page.data.items);
-      this.lines.set(lines);
+      this.linesValue.set(lines);
       this.nextCursor.set(page.data.nextCursor);
       this.state.set('ready');
     });
@@ -128,7 +129,7 @@ export class IssueListStore {
       await apply(() => {
         this.shown.set(filters);
         this.items.set(page.data.items);
-        this.lines.set(lines);
+        this.linesValue.set(lines);
         this.nextCursor.set(page.data.nextCursor);
       });
       return true;

@@ -7,6 +7,7 @@ import type { Issue, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { IDEA_PEOPLE, IDEA_PROJECT, ideaIssue, ideaState, pageBoard } from '../ideas/page-testing';
+import { FOOT_LINES } from '../session/for-you.client';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -149,6 +150,17 @@ describe('IssueWork (issue preview plan, task 1b.2)', () => {
       getComputedStyle(page()).display,
       fixture.componentInstance.shown,
     ]).toEqual(['FLT-449', PAGE.title, 'Details', 'contents', ['FLT-449']]);
+  });
+
+  it('hides the view’s foot lines from the rows it draws (an epic’s children), so the issue reads the same in every holder (For you design, "The foot line on the work"; invariant 6)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: FOOT_LINES, useValue: signal(new Map([['FLT-451', null]])) }],
+    });
+    const { instances } = await render();
+    expect(instances().map((work) => work.injector.get(FOOT_LINES, undefined))).toEqual([
+      null,
+      null,
+    ]);
   });
 
   it('on the page: no key holder, an h1, and the page’s ids as they always were', async () => {

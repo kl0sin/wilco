@@ -10,6 +10,8 @@ import { ToastService } from '../toasts/toast.service';
 import { BoardStore, type BoardLoad } from './board.store';
 import { NO_FILTERS, type Filters } from './filters';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
+import { ForYouClient } from '../session/for-you.client';
+import { nextFor } from '../session/for-you-words';
 import { BOARD, boardCard, FLEET, fleetIssue, PEOPLE, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -302,6 +304,18 @@ describe('BoardStore', () => {
     await store.reload();
     expect(sent('GET', '/me/for-you?project=FLT')).toHaveLength(2);
     expect(store.lines().size).toBe(0);
+  });
+
+  it('opens in place an issue the view’s frame shows, until the next read takes the server’s word (For you design, "The foot line on the work")', async () => {
+    const { store } = await setup({
+      [LINES]: [ok(NEEDS), ok(NEEDS)],
+    });
+    await store.load('FLT', LOAD);
+    TestBed.inject(ForYouClient).seen('FLT-449');
+    expect(store.lines().get('FLT-449')?.opened).toBe(true);
+    expect(nextFor(['FLT-449'], store.lines(), null)).toBeNull();
+    await store.reload();
+    expect(store.lines().get('FLT-449')?.opened).toBe(false);
   });
 
   it('draws no foot line and still shows the board when that read fails', async () => {

@@ -633,6 +633,25 @@ describe('For you, the read', () => {
       expect(row?.item.quote?.text).toBe('ask @Anna K. and @Ewa N.');
     });
 
+    it('quotes a real person who cannot read the project with the stored words, never the name they go by now', async () => {
+      await startDelivery(f, 'DSP', 'Dispatch', 'private');
+      for (const who of [f.piotr, olek])
+        await as(f.anna).put(`/projects/DSP/members/${who.userId}`, { role: 'Member' }).expect(200);
+      const outside = await signInAs(f.app, 'ewa.outside@example.com', 'Ewa N.');
+      await one(
+        sql`update "user" set name = 'Ewa Renamed' where id = ${outside.userId}::uuid returning id`,
+      );
+      const asked = await deliveryIssue(f, 'DSP', 'Depot names ask');
+      await comment(
+        f.app,
+        f.piotr,
+        asked.key,
+        `${named(olek)} ask ${mentionForm(outside.userId, 'Ewa N.')}`,
+      );
+      const row = rowOf(await forYou(f.app, olek), asked.key);
+      expect(row?.item.quote?.text).toBe('ask @Ewa N.');
+    });
+
     it('rule (c): a mention with a move waits and names the status; one with an assignment clears when opened', async () => {
       const moved = await create({ title: 'Gate camera night mode' });
       await moveTo(f.app, f.piotr, moved.key, 'In progress');

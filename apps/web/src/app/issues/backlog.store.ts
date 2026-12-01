@@ -1,4 +1,4 @@
-import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
   epicListSchema,
   issueListSchema,
@@ -129,8 +129,8 @@ export class BacklogStore {
   private readonly tasks = inject(PendingTasks);
   private readonly forYou = inject(ForYouClient);
   private readonly linesValue = signal<ReadonlyMap<string, ForYouItem>>(new Map());
-  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the lists each time they are read; empty when that read failed. */
-  readonly lines = this.linesValue.asReadonly();
+  /** What needs the person on the rows (For you design, "The foot line on the work"), keyed by issue, read with the lists each time they are read, an issue opened since in place (`ForYouClient.current`); empty when that read failed. */
+  readonly lines = computed(() => this.forYou.current(this.linesValue()));
   private readonly projectValue = signal<ProjectDetail | null>(null);
   private readonly sprintsValue = signal<SprintList | null>(null);
   private readonly listsValue = signal<Lists>(new Map());

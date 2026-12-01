@@ -7,6 +7,8 @@ import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { fleetIssue } from '../issues/testing';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
+import { ForYouClient } from '../session/for-you.client';
+import { nextFor } from '../session/for-you-words';
 import { IdeasStore } from './ideas.store';
 import { IDEA_FIELDS, IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
 
@@ -126,6 +128,19 @@ describe('IdeasStore', () => {
     ]);
   });
 
+  it('opens in place an idea the page’s frame shows, until the next read takes the server’s word (For you design, "The foot line on the work")', async () => {
+    const { store } = await start({
+      'GET /ideas': { status: 200, body: ideasBoard() },
+      'GET /me/for-you?project=IDEA': { status: 200, body: NEEDS },
+    });
+    await store.load();
+    TestBed.inject(ForYouClient).seen('IDEA-3');
+    expect(store.lines().get('IDEA-3')?.opened).toBe(true);
+    expect(nextFor(['IDEA-3'], store.lines(), null)).toBeNull();
+    await store.load();
+    expect(store.lines().get('IDEA-3')?.opened).toBe(false);
+  });
+
   it('draws no foot line and still shows the board when that read fails', async () => {
     const { store } = await start({
       'GET /ideas': { status: 200, body: ideasBoard() },
@@ -157,13 +172,18 @@ describe('IdeasStore', () => {
     expect([store.state(), store.board()]).toEqual(['none', null]);
   });
 
-  it('says a failed read, and keeps the board an earlier read gave', async () => {
+  it('says a failed read, and keeps the board and the foot lines an earlier read gave', async () => {
     const { store } = await start({
       'GET /ideas': [{ status: 200, body: ideasBoard() }, 'offline'],
+      'GET /me/for-you?project=IDEA': { status: 200, body: NEEDS },
     });
     await store.load();
     await store.load();
-    expect([store.state(), store.board()?.project.key]).toEqual(['failed', 'IDEA']);
+    expect([store.state(), store.board()?.project.key, [...store.lines().keys()]]).toEqual([
+      'failed',
+      'IDEA',
+      ['IDEA-3'],
+    ]);
   });
 
   it('starts the board from the template as Ideas, IDEA, reads the session again and then the board', async () => {

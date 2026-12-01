@@ -6,6 +6,8 @@ import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
+import { ForYouClient } from '../session/for-you.client';
+import { nextFor } from '../session/for-you-words';
 import { BacklogStore } from './backlog.store';
 import { NO_FILTERS, type Filters } from './filters';
 import type { ListId } from './placement';
@@ -130,6 +132,18 @@ describe('BacklogStore', () => {
     await store.reread(async (change) => change());
     expect(sent('GET', '/me/for-you?project=FLT')).toHaveLength(2);
     expect(store.lines().size).toBe(0);
+  });
+
+  it('opens in place an issue the view’s frame shows, until the next read takes the server’s word (For you design, "The foot line on the work")', async () => {
+    const { store } = setup({
+      [LINES]: [ok(NEEDS), ok(NEEDS)],
+    });
+    await store.load('FLT');
+    TestBed.inject(ForYouClient).seen('FLT-2');
+    expect(store.lines().get('FLT-2')?.opened).toBe(true);
+    expect(nextFor(['FLT-2'], store.lines(), null)).toBeNull();
+    await store.reread(async (change) => change());
+    expect(store.lines().get('FLT-2')?.opened).toBe(false);
   });
 
   it('draws no foot line and still shows the lists when that read fails', async () => {

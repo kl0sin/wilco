@@ -25,6 +25,7 @@ import {
   HANDOVER,
   OFFLINE,
   fleetIssue,
+  issueLink,
   NEW_ISSUE_VERB,
   newIssueDialog,
   offeredNewIssue,
@@ -2956,12 +2957,23 @@ describe('BacklogPage with the issue preview', () => {
       'GET /me/for-you?project=FLT': ok({
         readAt: '2026-11-30T09:00:00.000Z',
         look: null,
-        needs: ['FLT-541', 'FLT-529'].map((key) =>
+        needs: ['FLT-541', 'FLT-529', 'FLT-999'].map((key) =>
           fyItem(key, key, [fyAct('mentioned', FY_PIOTR, '2026-11-27T08:15:00.000Z')]),
         ),
         follow: [],
         older: { needs: false, follow: false },
       }),
+      // The pane draws each issue with a link to FLT-999, which needs the person but no list here draws: the pane's own links are not the page's order.
+      ...Object.fromEntries(
+        ['FLT-541', 'FLT-529'].flatMap((each, n) => [
+          [
+            `GET /issues/${each}`,
+            ok(fleetIssue({ id: `019aa0c0-0000-7000-8000-00000000052${n}`, key: each })),
+          ],
+          [`GET /issues/${each}/activity`, ok({ items: [], nextCursor: null })],
+          [`GET /issues/${each}/links`, ok({ items: [issueLink('FLT-999', 'relates')] })],
+        ]),
+      ),
     });
     const order = [...el.querySelectorAll<HTMLElement>('a[data-peek]')]
       .map((each) => each.dataset['peek'] ?? '')
@@ -2971,6 +2983,16 @@ describe('BacklogPage with the issue preview', () => {
       link(el, 'FLT-529').closest('li')?.querySelector('app-foot-line')?.textContent,
     ).toContain('Mentioned you');
     expect(link(el, 'FLT-530').closest('li')?.querySelector('app-foot-line')).toBeNull();
+    // A field keeps its letters (WCAG 2.2 SC 2.1.4): N typed there moves nothing and says nothing.
+    const typing = el.appendChild(document.createElement('input'));
+    typing.focus();
+    typing.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    await fixture.whenStable();
+    expect([document.activeElement === typing, TestBed.inject(ToastService).current()]).toEqual([
+      true,
+      null,
+    ]);
+    typing.remove();
     key(document.body, 'n');
     expect(document.activeElement).toBe(link(el, first));
     // With the pane open on the first, N opens the second in it.

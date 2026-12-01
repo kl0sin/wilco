@@ -100,8 +100,8 @@ export class IdeasStore {
     return { ...board, view: { ...view, mine: board.view.mine } };
   });
   readonly state = computed<BoardState>(() => this.mine()?.state ?? 'loading');
-  /** The foot lines of the ideas shown, keyed by idea; empty while none were read or that read failed. */
-  readonly lines = computed(() => this.mine()?.lines ?? NO_LINES);
+  /** The foot lines of the ideas shown, keyed by idea, an idea opened since in place (`ForYouClient.current`); empty while none were read or that read failed. */
+  readonly lines = computed(() => this.forYou.current(this.mine()?.lines ?? NO_LINES));
   private readonly spot = signal<(Spot & { personId: string | null }) | null>(null);
   /** The row the list was left from, until Back takes it. */
   readonly focusedKey = computed(() => {
