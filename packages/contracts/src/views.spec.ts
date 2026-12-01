@@ -52,6 +52,8 @@ describe('saved views', () => {
     ])
       expect(parse('board', query).success, query).toBe(false);
     expect(parse('issues', 'scope=open').success).toBe(false);
+    // Beside a key it keeps, an unknown key is still refused, never dropped.
+    expect(parse('board', 'type=Bug&text=x').success).toBe(false);
     expect(parse('backlog', 'status=Done').success).toBe(false);
     expect(parse('ideas', 'label=x').success).toBe(false);
   });
@@ -93,6 +95,13 @@ describe('saved views', () => {
     expect(createViewSchema.safeParse({ page: 'roadmap', name: 'x', query: 'a=b' }).success).toBe(
       false,
     );
+  });
+
+  it('collapses inner white space, a no-break space too, so two names never look alike', () => {
+    for (const name of ['Customer  bugs', 'Customer\u00a0bugs', ' Customer \t bugs '])
+      expect(createViewSchema.parse({ page: 'board', name, query: 'type=Bug' }).name, name).toBe(
+        'Customer bugs',
+      );
   });
 
   it('changes a name or a query with the version it was read at', () => {

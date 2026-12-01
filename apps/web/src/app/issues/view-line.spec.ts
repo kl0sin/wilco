@@ -38,7 +38,7 @@ const BUGS: ProjectView = {
         [filtered]="query() !== ''"
         [gone]="gone()"
         [query]="query()"
-        [kept]="'type=Bug'"
+        [kept]="kept()"
       />
     </p>
   </main>`,
@@ -48,6 +48,7 @@ class Host {
   readonly view = signal<OpenView>(null);
   readonly gone = signal(false);
   readonly query = signal('type=Bug&label=customer');
+  readonly kept = signal('type=Bug');
 }
 
 describe('sameView', () => {
@@ -208,6 +209,16 @@ describe('ViewLine', () => {
     host.gone.set(true);
     await settle();
     expect(words()).toBe('Drop what no longer exists');
+    // A Viewer is offered no Drop.
+    host.mayPlan.set(false);
+    await settle();
+    expect(words()).toBe('');
+    host.mayPlan.set(true);
+    // Every value gone: nothing would remain, so no Drop (a view keeps at least one value).
+    host.kept.set('');
+    await settle();
+    expect(words()).toBe('');
+    host.kept.set('type=Bug');
     host.gone.set(false);
     host.view.set('removed');
     await settle();
@@ -235,6 +246,8 @@ describe('ViewLine', () => {
         'Removed Tablet work.',
       ),
     );
+    await settle();
+    expect(document.activeElement?.tagName).toBe('H1');
   });
 
   it('saves a changed view for everyone with Undo, which sends the query back; a refused Undo says it changed meanwhile', async () => {
@@ -263,6 +276,8 @@ describe('ViewLine', () => {
         'Customer bugs was not put back: it changed meanwhile.',
       ),
     );
+    await settle();
+    expect(document.activeElement?.tagName).toBe('H1');
     expect(server.calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual(
       [
         { version: 1, query: 'type=Bug' },
@@ -299,6 +314,56 @@ describe('ViewLine', () => {
         `/projects/FLT/board?type=Bug&label=customer&view=${BUGS.id}`,
       ),
     );
+  });
+
+  it('puts focus on the view’s sidebar row after an Undo when the row is drawn, never on the body', async () => {
+    const saved = { ...BUGS, query: 'type=Bug', version: 2 };
+    const { host, button, settle } = await render({
+      [`PATCH /projects/FLT/views/${BUGS.id}`]: [
+        { status: 200, body: saved },
+        { status: 200, body: { ...BUGS, version: 3 } },
+      ],
+    });
+    const sidebar = document.createElement('nav');
+    sidebar.id = 'wl-sidebar';
+    sidebar.innerHTML = `<div data-view="${BUGS.id}"><a href="/">Customer bugs</a></div>`;
+    document.body.append(sidebar);
+    try {
+      host.view.set(BUGS);
+      host.query.set('type=Bug');
+      await settle();
+      button('Save for everyone')?.click();
+      await vi.waitFor(() => expect(TestBed.inject(ToastService).current()?.action).toBeTruthy());
+      TestBed.inject(ToastService).current()?.action?.run();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe(
+          'Customer bugs is back as it was.',
+        ),
+      );
+      await settle();
+      expect(document.activeElement).toBe(sidebar.querySelector('a'));
+    } finally {
+      sidebar.remove();
+    }
+  });
+
+  it('reads the list again when someone else changed or removed the view, and says so in words', async () => {
+    const { host, button, settle, server } = await render({
+      [`PATCH /projects/FLT/views/${BUGS.id}`]: {
+        status: 409,
+        body: { statusCode: 409, code: 'view_changed', message: 'Changed' },
+      },
+    });
+    host.view.set(BUGS);
+    host.query.set('type=Bug');
+    await settle();
+    const reads = () => server.calls.filter((call) => call.method === 'GET').length;
+    const before = reads();
+    button('Save for everyone')?.click();
+    await vi.waitFor(() =>
+      expect(TestBed.inject(ToastService).current()?.text).toBe('Customer bugs changed meanwhile.'),
+    );
+    expect(reads()).toBe(before + 1);
   });
 
   it('offers no new view of filters that name something gone', async () => {

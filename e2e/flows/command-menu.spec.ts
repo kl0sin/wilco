@@ -95,7 +95,8 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('ControlOrMeta+k');
   await expect(field(page)).toBeFocused();
-  await page.keyboard.type('dark');
+  // "dark theme", not "dark": the demo seed (which the Ideas and saved-views flows load on the same stack) has an issue "Dark map style for night shifts" that would rank first.
+  await page.keyboard.type('dark theme');
   await expect(selected(page)).toContainText('Switch to the dark theme');
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();

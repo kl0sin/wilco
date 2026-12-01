@@ -341,7 +341,7 @@ export async function renameInViews(
   const old = from.toLowerCase();
   const saved = await trx
     .selectFrom('project_view')
-    .select(['id', 'query'])
+    .select(['id', 'query', 'removed_at'])
     .where('project_id', '=', projectId)
     .forUpdate()
     .execute();
@@ -350,7 +350,12 @@ export async function renameInViews(
     for (const [key, value] of new URLSearchParams(view.query))
       next.append(key, keys.includes(key) && value.toLowerCase() === old ? to : value);
     const query = next.toString();
-    if (query !== view.query)
-      await trx.updateTable('project_view').set({ query }).where('id', '=', view.id).execute();
+    if (query === view.query) continue;
+    // A live view's version moves, so a write read before the rename is stale (409) and never brings the old name back. A removed view keeps its removal's version, so its Undo still puts it back. `updated_by` and `updated_at` stay: the menu's "Changed by" names a person's change.
+    await trx
+      .updateTable('project_view')
+      .set(view.removed_at === null ? { query, version: sql`version + 1` } : { query })
+      .where('id', '=', view.id)
+      .execute();
   }
 }

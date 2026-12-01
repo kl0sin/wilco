@@ -116,6 +116,26 @@ test('saved views on the Backlog and on the organisation’s Ideas: made, change
       labels: ['customer'],
     });
 
+    // A view's crumb and a name of thirteen characters keep the filter row where it was: the lead's sentence gives way, it does not wrap under the title.
+    const filtersTop = async () =>
+      (await page.locator('app-page-header .filters').boundingBox())?.y;
+    await page.goto(`/projects/${KEY}/backlog?assignee=none`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+    await expect(page.locator('app-page-header .filters')).toBeVisible();
+    await expect(page.locator('app-page-header .context p')).toBeVisible();
+    const plain = await filtersTop();
+    const short = await api<{ id: string }>(page, 'POST', `/projects/${KEY}/views`, {
+      page: 'backlog',
+      name: 'Customer bugs',
+      query: 'assignee=none',
+    });
+    await page.goto(`/projects/${KEY}/backlog?assignee=none&view=${short.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Customer bugs' })).toBeVisible();
+    await expect(page.locator('app-page-header .filters')).toBeVisible();
+    await expect(page.locator('app-page-header .context p')).toBeVisible();
+    expect(await filtersTop()).toBe(plain);
+    await api(page, 'DELETE', `/projects/${KEY}/views/${short.id}?version=1`);
+
     const answer = page.waitForResponse(
       (response) =>
         response.request().method() === 'GET' &&
@@ -219,13 +239,13 @@ test('saved views on the Backlog and on the organisation’s Ideas: made, change
     await expect(ewa.page.getByRole('button', { name: 'Copy the address' })).toBeVisible();
     await expect(ewa.page.getByRole('button', { name: 'Save as a view' })).toHaveCount(0);
 
-    // A view that keeps an option no board has: "(not found)", said whole, Drop offered.
+    // A view that keeps an option no board has, beside a value still there: "(not found)", said whole, Drop offered (it leaves the health to keep).
     const lost = await api<View>(page, 'POST', `/projects/${IDEA}/views`, {
       page: 'ideas',
       name: LOST,
-      query: `f-${area.id}=${NOBODY}`,
+      query: `health=at_risk&f-${area.id}=${NOBODY}`,
     });
-    await page.goto(`/ideas?f-${area.id}=${NOBODY}&view=${lost.id}`);
+    await page.goto(`/ideas?health=at_risk&f-${area.id}=${NOBODY}&view=${lost.id}`);
     await expect(page.getByRole('heading', { level: 1, name: LOST })).toBeVisible();
     await expect(page.locator('app-filter-pill').filter({ hasText: '(not found)' })).toBeVisible();
     await expect(

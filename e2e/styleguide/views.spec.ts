@@ -110,11 +110,13 @@ for (const width of [1440, 390]) {
         await expect(ideas.locator('app-view-line')).toHaveText(
           /^\s*Sales changed, for you only\.\s*Reset\s*$/,
         );
-        // The view's part stands before the person's own display, on one line at 1440.
+        // The view's part stands before the person's own display: beside it on one line at 1440, above it once the line wraps at 390.
         const viewPart = await box(ideas.locator('app-view-line'));
         const yours = await box(ideas.locator('.yours'));
-        expect(viewPart.x).toBeLessThan(yours.x);
-        if (width === 1440) expect(Math.abs(viewPart.y - yours.y)).toBeLessThan(4);
+        if (width === 1440) {
+          expect(viewPart.x).toBeLessThan(yours.x);
+          expect(Math.abs(viewPart.y - yours.y)).toBeLessThan(4);
+        } else expect(viewPart.y + viewPart.height).toBeLessThanOrEqual(yours.y + 1);
         await expect(
           parts(page).locator('.ideas-gone app-filter-pill').filter({ hasText: 'Area' }),
         ).toContainText('Billing (not found)');
@@ -126,7 +128,7 @@ for (const width of [1440, 390]) {
       test('the options panel, an empty lane in a view and the since-line’s outside sentence', async ({
         page,
       }) => {
-        await expect(parts(page).locator('.view-menu .whose')).toHaveText(
+        await expect(parts(page).locator('.view-menu:not(.org) .whose')).toHaveText(
           'Dispatch’s view, for everyone who reads it. Made by Maja W. Changed by Jan S., Fri 27 Nov.',
         );
         await expect(parts(page).locator('app-board-column .none')).toHaveText(

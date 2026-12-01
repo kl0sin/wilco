@@ -452,8 +452,10 @@ export class BoardPage {
       ? $localize`${next.name}:name: begins on ${formatDay(next.startDate)}:day:.`
       : $localize`No sprint is running.`;
   });
+  /** No card at all. A view as saved keeps the project's lanes even then: each says so in words (views design, "The board"). */
   protected readonly empty = computed(() => {
     const board = this.board();
+    if (this.viewAsSaved() && !this.changedOnly()) return false;
     return !!board && board.cards.length === 0 && board.done.length === 0;
   });
   /** `mayWork` is false in an archived project too: nobody is told to add issues to it. */
@@ -474,14 +476,16 @@ export class BoardPage {
   });
   /** A new answer, or the changed filter turned on or off: the summary is said again even when its sentence stays ("matching your filters"). */
   protected readonly summaryRevision = computed(() => [this.store.shown(), this.changedOnly()]);
-  /** The summary line: while filters are asked for or shown, and after a change that failed (a scope change too, and from the no-sprint state, which have no other place to say it). */
-  protected readonly summaryLine = computed(
-    () =>
+  /** The summary line: while filters are asked for or shown, and after a change that failed (a scope change too, and from the no-sprint state, which have no other place to say it). An empty result has its own frame, except while a view is open: its line (changed, Save for everyone, Reset) stays, whatever the result. */
+  protected readonly summaryLine = computed(() => {
+    const view = this.params().get('view') !== null;
+    return (
       this.updateFailed() ||
       (!this.noSprint() &&
-        (this.filtered() || this.shownFiltered() || this.params().get('view') !== null) &&
-        !this.emptyResult()),
-  );
+        (this.filtered() || this.shownFiltered() || view) &&
+        (view || !this.emptyResult()))
+    );
+  });
   /** The changed filter emptied the loaded cards while more are left: the empty state says so and offers Show more (it cannot say nothing matches). */
   protected readonly changedUnloaded = computed(
     () => this.empty() && this.changedOnly() && this.board()?.nextCursor !== null,

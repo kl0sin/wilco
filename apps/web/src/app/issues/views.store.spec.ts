@@ -98,4 +98,16 @@ describe('ViewsStore', () => {
       version: 4,
     });
   });
+
+  it('says a removal someone else made first in words, never "saved", and reads the list again', async () => {
+    const { views, toasts, server } = await store({
+      'DELETE /projects/FLT/views/019aa0c0-0000-7000-8000-000000000201?version=3': {
+        status: 404,
+        body: { statusCode: 404, code: 'view_not_found', message: 'Gone' },
+      },
+    });
+    expect(await views.remove('FLT', 'Fleet', BUGS)).toBe(false);
+    expect(toasts.current()?.text).toBe('This view was removed.');
+    expect(server.calls.filter((call) => call.method === 'GET')).toHaveLength(1);
+  });
 });

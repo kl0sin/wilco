@@ -123,6 +123,20 @@ export class TitleCrumb {}
     .text:has(> .title-crumb) {
       align-items: baseline;
     }
+    /* With a view's crumb the title row stays one line, so the filter row does not move when a view opens: the context starts from nothing and takes the room the crumb and the title leave (so the title never shrinks for it), and its sentence ends in an ellipsis instead of wrapping under the title. Under 640 px the row wraps as before. */
+    .text:has(> .title-crumb) {
+      flex-wrap: nowrap;
+    }
+    .text:has(> .title-crumb) > .context {
+      flex: 1 1 0;
+      flex-wrap: nowrap;
+    }
+    .text:has(> .title-crumb) > .context > p {
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
     .crumb:empty,
     .wl-lead:empty,
     .actions:empty,
@@ -140,6 +154,16 @@ export class TitleCrumb {}
       }
       .context {
         flex-basis: 100%;
+      }
+      .text:has(> .title-crumb),
+      .text:has(> .title-crumb) > .context {
+        flex-wrap: wrap;
+      }
+      .text:has(> .title-crumb) > .context {
+        flex-basis: 100%;
+      }
+      .text:has(> .title-crumb) > .context > p {
+        white-space: normal;
       }
       .actions {
         flex-grow: 1;
@@ -159,6 +183,16 @@ export class TitleCrumb {}
       }
       .context {
         flex-basis: 100%;
+      }
+      .text:has(> .title-crumb),
+      .text:has(> .title-crumb) > .context {
+        flex-wrap: wrap;
+      }
+      .text:has(> .title-crumb) > .context {
+        flex-basis: 100%;
+      }
+      .text:has(> .title-crumb) > .context > p {
+        white-space: normal;
       }
       .actions {
         flex-grow: 1;

@@ -1,4 +1,12 @@
-import { Injectable, Injector, PendingTasks, computed, inject, signal } from '@angular/core';
+import {
+  Injectable,
+  Injector,
+  PendingTasks,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import {
   projectViewListSchema,
@@ -12,6 +20,10 @@ import { VIEW_WORDS } from './view-words';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
+import { focusHeading } from '../ui/atoms/retry';
+
+/** The refusals that mean the person's list is stale: someone else changed or removed the view. */
+const STALE = new Set(['view_changed', 'view_not_found']);
 
 /** A view's page as the router links it. */
 export const VIEW_PATH: Record<ViewPage, (key: string) => string[]> = {
@@ -92,8 +104,16 @@ export class ViewsStore {
 
   private async write<T>(key: string, send: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
     const result = await trackPending(this.tasks, send);
-    if (result.ok) await this.load(key);
+    // A stale list is read again on its refusal too, so the next try is made at the version someone else left.
+    if (result.ok || STALE.has(result.error.code)) await this.load(key);
     return result;
+  }
+
+  /** What a refused act says: someone else changed or removed the view meanwhile, else `failed`. */
+  refusal(code: string, name: string, failed: string = VIEW_WORDS.failed): string {
+    if (code === 'view_changed') return VIEW_WORDS.changedMeanwhile(name);
+    if (code === 'view_not_found') return VIEW_WORDS.removed;
+    return failed;
   }
 
   private path(key: string, rest = ''): string {
@@ -144,13 +164,13 @@ export class ViewsStore {
       this.api.delete(this.path(key, `/${view.id}?version=${view.version}`)),
     );
     if (!result.ok) {
-      this.toasts.show(VIEW_WORDS.failed);
+      this.toasts.show(this.refusal(result.error.code, view.name, VIEW_WORDS.notRemoved));
       return false;
     }
     this.toasts.show(VIEW_WORDS.removedFor(view.name), 'done', undefined, {
       label: $localize`Undo`,
       run: () =>
-        void this.undo(key, project, view.name, VIEW_WORDS.undoRestored(view.name), () =>
+        void this.undo(key, project, view.id, view.name, VIEW_WORDS.undoRestored(view.name), () =>
           this.api.post(
             this.path(key, `/${view.id}/restore`),
             { version: view.version + 1 },
@@ -161,24 +181,47 @@ export class ViewsStore {
     return true;
   }
 
-  /** Sends an Undo and says what it did, politely; a refusal says why in a toast. */
+  /** Sends an Undo and says what it did, politely; a refusal says why in a toast. `then` runs after a done Undo (the navigation it causes). Focus never rests on the body: the Undo button goes with its toast, so focus waits on the page's heading, then lands on the view's sidebar row when it is drawn. */
   async undo<T>(
     key: string,
     project: string,
+    id: string,
     name: string,
     said: string,
     send: () => Promise<ApiResult<T>>,
+    then?: () => Promise<unknown>,
   ): Promise<boolean> {
+    this.focusPage();
+    const parked = document.activeElement;
     this.toasts.dismiss();
     const result = await this.write(key, send);
-    if (result.ok) announcePolitely(this.injector, said);
-    else
+    if (result.ok) {
+      await then?.();
+      announcePolitely(this.injector, said);
+    } else
       this.toasts.show(
         result.error.code === 'view_name_taken'
           ? VIEW_WORDS.undoTaken(name, project)
           : VIEW_WORDS.undoChanged(name),
       );
+    afterNextRender(
+      () => {
+        const at = document.activeElement;
+        // The person put focus somewhere else meanwhile: it stays there.
+        if (at && at !== parked && at !== document.body && at.isConnected) return;
+        const row = document.querySelector<HTMLElement>(
+          `#wl-sidebar [data-view="${CSS.escape(id)}"] a`,
+        );
+        if (row && !row.closest('[inert]')) row.focus();
+        else this.focusPage();
+      },
+      { injector: this.injector },
+    );
     return result.ok;
+  }
+
+  private focusPage(): void {
+    focusHeading(document.querySelector<HTMLElement>('main') ?? document.body);
   }
 
   /** Copies an address (the page's, or a view's) and says so. */

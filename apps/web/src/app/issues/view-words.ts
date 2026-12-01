@@ -64,6 +64,8 @@ export const VIEW_WORDS = {
   copied: $localize`Address copied.`,
   notCopied: $localize`The address could not be copied.`,
   failed: $localize`The view could not be saved. Try again.`,
+  notRemoved: $localize`The view could not be removed. Try again.`,
+  changedMeanwhile: (name: string) => $localize`${name}:name: changed meanwhile.`,
   emptyLane: (lane: string) => $localize`Nothing in ${lane}:lane: in this view.`,
   outside: $localize`Some changes are outside this view:`,
   wholeBoard: $localize`the whole board`,

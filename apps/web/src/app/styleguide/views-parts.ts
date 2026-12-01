@@ -112,7 +112,7 @@ const BUGS: ProjectView = {
       </li>
       <li class="line gone">
         <span class="sentence" i18n
-          >Showing issues labelled old-android, which no longer exists.</span
+          >Showing bugs labelled old-android, which no longer exists.</span
         >
         <app-view-line
           [page]="'board'"
@@ -122,7 +122,8 @@ const BUGS: ProjectView = {
           [view]="old"
           [filtered]="true"
           [gone]="true"
-          [query]="'label=old-android'"
+          [query]="'type=Bug&label=old-android'"
+          [kept]="'type=Bug'"
         />
       </li>
       <li class="line removed">
@@ -282,7 +283,7 @@ export class ViewsParts {
   protected readonly old: ProjectView = {
     ...BUGS,
     name: 'Android bugs',
-    query: 'label=old-android',
+    query: 'type=Bug&label=old-android',
   };
   protected readonly notPlanned: ProjectView = {
     ...BUGS,

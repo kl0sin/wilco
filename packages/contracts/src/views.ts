@@ -65,9 +65,14 @@ export const viewQuerySchema = (page: ViewPage) =>
     }),
   );
 
-export const viewNameSchema = z
-  .string()
-  .check(z.trim(), z.minLength(1), z.maxLength(60), storable());
+// Runs of white space (a no-break space too) are one space, so two names never look alike in the sidebar.
+export const viewNameSchema = z.string().check(
+  z.overwrite((name) => name.replace(/\s+/g, ' ')),
+  z.trim(),
+  z.minLength(1),
+  z.maxLength(60),
+  storable(),
+);
 
 export const projectViewSchema = z.object({
   id: z.uuid(),

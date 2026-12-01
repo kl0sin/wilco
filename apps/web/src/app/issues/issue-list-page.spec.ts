@@ -1323,7 +1323,7 @@ describe('IssueListPage, a saved view open', () => {
     expect(el.querySelector('app-view-line')?.textContent).toContain('This view was removed.');
   });
 
-  it('says in a whole sentence that a saved label no longer exists', async () => {
+  it('says in a whole sentence that a saved label no longer exists, with no Drop when nothing would remain', async () => {
     const OLD = { ...TABLET, query: 'label=old-android' };
     const { el } = await render(
       {
@@ -1338,9 +1338,8 @@ describe('IssueListPage, a saved view open', () => {
         'Showing issues labelled old-android, which no longer exists.',
       ),
     );
-    expect(el.querySelector('app-view-line')?.textContent?.trim()).toBe(
-      'Drop what no longer exists',
-    );
+    // Its only value is gone: dropping it would leave an empty view, which the API refuses.
+    expect(el.querySelector('app-view-line')?.textContent?.trim()).toBe('');
   });
 
   it('offers no view on the Ideas board’s plain list: its views are the Ideas list’s', async () => {

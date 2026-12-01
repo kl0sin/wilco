@@ -937,9 +937,10 @@ describe('IdeasPage, a saved view open (views design, delivery B)', () => {
   });
 
   it('keeps an option the board no longer has and says so in a whole sentence, with Drop for people on the board', async () => {
+    // With a value that is still there, so Drop leaves something to keep (a view keeps at least one value).
     const gone = {
       ...SALES,
-      query: `f-${IDEA_FIELDS.area.id}=019aa0c0-0000-7000-8000-000000000999`,
+      query: `health=at_risk&f-${IDEA_FIELDS.area.id}=019aa0c0-0000-7000-8000-000000000999`,
     };
     const { words } = await render(board(), {
       more: { 'GET /projects/IDEA/views': { status: 200, body: [gone] } },

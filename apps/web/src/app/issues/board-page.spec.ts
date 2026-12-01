@@ -2732,6 +2732,44 @@ describe('BoardPage, a saved view open', () => {
     expect(nones.join()).not.toContain('No cards.');
   });
 
+  it('keeps the lanes and its Showing line when the view empties every lane, never "No card matches these filters."', async () => {
+    const { el } = await at({ ...BOARD, cards: [], done: [] });
+    expect(el.textContent).not.toContain('No card matches these filters.');
+    const nones = [...el.querySelectorAll('app-board-column .none')].map(words);
+    expect(nones.length).toBeGreaterThan(0);
+    expect(nones.every((said) => /^Nothing in .+ in this view\.$/.test(said ?? ''))).toBe(true);
+    expect(el.querySelector('.summary app-view-line')).not.toBeNull();
+  });
+
+  it('keeps the view line, changed with Reset, when the changed filters match no card', async () => {
+    const none = { ...BOARD, cards: [], done: [] };
+    const { el } = await render(
+      {
+        'GET /projects/FLT/views': ok([BUGS]),
+        [`${BOARD_GET}?type=Task`]: ok(none),
+        [`${BOARD_GET}?type=Task&${SINCE}`]: ok(none),
+      },
+      { url: `/?type=Task&view=${BUGS.id}` },
+    );
+    expect(el.textContent).toContain('No card matches these filters.');
+    expect(words(el.querySelector('.summary app-view-line'))).toBe(
+      'Customer bugs changed, for you until it is saved. Save for everyone Save as a new view Reset',
+    );
+  });
+
+  it('gives a Viewer no Save as a view on the board, only Copy the address', async () => {
+    const { el } = await render(
+      {
+        'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' } satisfies ProjectDetail),
+        'GET /projects/FLT/views': ok([BUGS]),
+        [`${BOARD_GET}?type=Task`]: ok(BOARD),
+        [`${BOARD_GET}?type=Task&${SINCE}`]: ok(BOARD),
+      },
+      { url: '/?type=Task' },
+    );
+    expect(words(el.querySelector('.summary app-view-line'))).toBe('Copy the address');
+  });
+
   it('adds the whole board to the since-line when changes lie outside the view', async () => {
     const { el } = await at({ ...BOARD, changedOutside: true });
     expect(words(el.querySelector('app-board-since .outside'))).toBe(

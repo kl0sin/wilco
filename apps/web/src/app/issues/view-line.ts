@@ -113,7 +113,8 @@ export type OpenView = ProjectView | 'removed' | null | undefined;
           <button type="button" appLink class="act" (click)="reset(shown)">
             {{ words.reset }}
           </button>
-        } @else if (gone() && mayPlan()) {
+        } @else if (gone() && mayPlan() && kept() !== '') {
+          <!-- Only while something would remain: a view keeps at least one value. -->
           <button type="button" appLink class="act" (click)="drop(shown)">
             {{ words.dropGone }}
           </button>
@@ -334,13 +335,13 @@ export class ViewLine {
     return this.host.closest<HTMLElement>('main') ?? document.body;
   }
 
-  private refused(code: string): void {
+  private refused(code: string, name = ''): void {
     this.error.set(
       code === 'view_name_taken'
         ? VIEW_WORDS.nameTaken(this.projectName())
         : code === 'views_full'
           ? VIEW_WORDS.full(this.projectName())
-          : VIEW_WORDS.failed,
+          : this.store.refusal(code, name),
     );
     afterNextRender(() => this.focusField(), { injector: this.injector });
   }
@@ -364,11 +365,15 @@ export class ViewLine {
     this.toasts.show(VIEW_WORDS.saved(made.name, project), 'done', undefined, {
       label: $localize`Undo`,
       run: () =>
-        void this.store
-          .undo(key, project, made.name, VIEW_WORDS.undoRemoved(made.name), () =>
-            this.store.discard(key, made.id, made.version),
-          )
-          .then((done) => (done ? this.go({ view: null }) : undefined)),
+        void this.store.undo(
+          key,
+          project,
+          made.id,
+          made.name,
+          VIEW_WORDS.undoRemoved(made.name),
+          () => this.store.discard(key, made.id, made.version),
+          () => this.go({ view: null }),
+        ),
     });
   }
 
@@ -381,14 +386,19 @@ export class ViewLine {
       return;
     }
     const result = await this.store.change(key, view, { name });
-    if (!result.ok) return this.refused(result.error.code);
+    if (!result.ok) return this.refused(result.error.code, view.name);
     this.naming.set(null);
     this.settle();
     this.toasts.show(VIEW_WORDS.renamed(name), 'done', undefined, {
       label: $localize`Undo`,
       run: () =>
-        void this.store.undo(key, project, view.name, VIEW_WORDS.undoRenamed(view.name), () =>
-          this.store.change(key, result.data, { name: view.name }),
+        void this.store.undo(
+          key,
+          project,
+          view.id,
+          view.name,
+          VIEW_WORDS.undoRenamed(view.name),
+          () => this.store.change(key, result.data, { name: view.name }),
         ),
     });
   }
@@ -398,14 +408,14 @@ export class ViewLine {
     const project = this.projectName();
     const result = await this.store.change(key, view, { query: this.query() });
     if (!result.ok) {
-      this.toasts.show(VIEW_WORDS.failed);
+      this.toasts.show(this.store.refusal(result.error.code, view.name));
       return;
     }
     this.settle();
     this.toasts.show(VIEW_WORDS.savedForEveryone(view.name), 'done', undefined, {
       label: $localize`Undo`,
       run: () =>
-        void this.store.undo(key, project, view.name, VIEW_WORDS.undoBack(view.name), () =>
+        void this.store.undo(key, project, view.id, view.name, VIEW_WORDS.undoBack(view.name), () =>
           this.store.change(key, result.data, { query: view.query }),
         ),
     });
@@ -416,7 +426,7 @@ export class ViewLine {
     const project = this.projectName();
     const result = await this.store.change(key, view, { query: this.kept() });
     if (!result.ok) {
-      this.toasts.show(VIEW_WORDS.failed);
+      this.toasts.show(this.store.refusal(result.error.code, view.name));
       return;
     }
     const link = viewLink(key, result.data);
@@ -425,7 +435,7 @@ export class ViewLine {
     this.toasts.show(VIEW_WORDS.dropped(view.name), 'done', undefined, {
       label: $localize`Undo`,
       run: () =>
-        void this.store.undo(key, project, view.name, VIEW_WORDS.undoBack(view.name), () =>
+        void this.store.undo(key, project, view.id, view.name, VIEW_WORDS.undoBack(view.name), () =>
           this.store.change(key, result.data, { query: view.query }),
         ),
     });

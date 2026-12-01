@@ -238,6 +238,26 @@ describe('saved views', () => {
       sql<{ query: string }>`select query from project_view where id = ${mixed.id}::uuid`,
     );
     expect(stored).toEqual([{ query: 'status=Doing&status=Done&type=Defect' }]);
+    // Each rewrite is a change: a write read before it is stale, so it cannot bring the old name back.
+    expect(after?.version).toBe(mixed.version + 2);
+    const stale = await as(f.piotr)
+      .patch(`/projects/FLT/views/${mixed.id}`, {
+        version: mixed.version,
+        query: 'status=In progress&type=Bug',
+      })
+      .expect(409);
+    expect(stale.body.code).toBe('view_changed');
+    // A removed view is rewritten too, at its removal's version, so its Undo still puts it back, renamed.
+    const [gone] = removable;
+    if (!gone) throw new Error('A removed view expected.');
+    const back = view(
+      (
+        await as(f.anna)
+          .post(`/projects/FLT/views/${gone.id}/restore`, { version: gone.version + 1 })
+          .expect(201)
+      ).body,
+    );
+    expect(back.query).toBe('type=Defect');
   });
 
   it('names each view in Settings › Changes as it is named now, removed ones too', async () => {

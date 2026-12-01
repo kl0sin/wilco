@@ -335,10 +335,16 @@ export class ViewRows {
     }
     ids[at + step] = view.id;
     ids[at] = other;
-    await withReorderMotion(() => this.views.place(key, ids), this.app, reducedMotion(), [
-      VIEWS_MOTION,
-    ]);
-    this.focusRow(view.id);
+    // Focus is put back in the render that moves the row (inside the transition's update), so it never rests on the body while the rows slide.
+    await withReorderMotion(
+      () => {
+        this.views.place(key, ids);
+        this.focusRow(view.id);
+      },
+      this.app,
+      reducedMotion(),
+      [VIEWS_MOTION],
+    );
     const result = await this.views.reorder(key, ids);
     if (!result.ok) {
       await this.views.load(key);

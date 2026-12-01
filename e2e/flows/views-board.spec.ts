@@ -46,6 +46,13 @@ async function person(
   return { context, page, id: me.user.id };
 }
 
+/** The filter row's top: a view opening must not move it (views design, "The page's head"). */
+const filtersTop = async (page: Page) =>
+  (await page.locator('app-page-header .filters').boundingBox())?.y;
+
+/** Where focus is, by tag: never the body after an act. */
+const focused = (page: Page) => page.evaluate(() => document.activeElement?.tagName ?? 'BODY');
+
 const sidebarRow = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Views', exact: true })
@@ -83,6 +90,27 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     ] as const)
       await api(page, 'POST', `/projects/${KEY}/issues`, { title, typeId: bug, labels });
 
+    // A running sprint with a goal, so the board's head carries the sprint, its meter and its goal: a view's crumb and a name of thirteen characters keep the filter row where it was.
+    const { today } = await api<{ today: string }>(page, 'GET', `/projects/${KEY}/sprints`);
+    await api(page, 'POST', `/projects/${KEY}/sprints`, {
+      startDate: today,
+      goal: 'Every driver sees the whole route before the morning run',
+    });
+    await page.goto(`/projects/${KEY}/board?type=Bug`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+    await expect(page.locator('app-sprint-meter')).toBeVisible();
+    const plain = await filtersTop(page);
+    const short = await api<{ id: string }>(page, 'POST', `/projects/${KEY}/views`, {
+      page: 'board',
+      name: 'Customer bugs',
+      query: 'type=Bug',
+    });
+    await page.goto(`/projects/${KEY}/board?type=Bug&view=${short.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Customer bugs' })).toBeVisible();
+    await expect(page.locator('app-sprint-meter')).toBeVisible();
+    expect(await filtersTop(page)).toBe(plain);
+    await api(page, 'DELETE', `/projects/${KEY}/views/${short.id}?version=1`);
+
     // A label filter on the board: Save as a view, V, a name, Enter.
     await page.goto(`/projects/${KEY}/board?scope=open&label=customer`);
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
@@ -100,11 +128,13 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     await expect(sidebarRow(page, BUGS)).toHaveAttribute('aria-current', 'page');
     await checkAccessibility(page, 'the board with a view open');
 
-    // Undo takes it back: the page is the board again with the same filters.
-    await page.getByRole('button', { name: 'Undo' }).click();
+    // Undo takes it back: the page is the board again with the same filters, focus on its heading.
+    await page.getByRole('button', { name: 'Undo' }).focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
     await expect(page).not.toHaveURL(/view=/);
     await expect(sidebarRow(page, BUGS)).toHaveCount(0);
+    await expect.poll(() => focused(page)).toBe('H1');
 
     // Again, then rename it from its options in the sidebar.
     await page.getByRole('button', { name: 'Save as a view' }).click();
@@ -169,6 +199,7 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     await expect(sidebarRow(page, RENAMED)).toHaveCount(0);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(sidebarRow(page, RENAMED)).toBeVisible();
+    await expect(sidebarRow(page, RENAMED)).toBeFocused();
 
     // Olek, a Viewer, reads the views, copies the address and saves nothing: no V.
     await olek.page.goto(`/projects/${KEY}/board?scope=open&label=tablet`);
