@@ -662,3 +662,136 @@ describe('IssueWork, the quiet read for a pane over the page (issue preview plan
     expect(fixture.componentInstance.changed).toEqual([`FLT-450 ${PANE.title}`]);
   });
 });
+
+describe('IssueWork, the follow line (For you plan, task 3.2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+    document.body.replaceChildren();
+  });
+  const follow = (following: boolean, why: string | null, hand: string | null = null): Reply =>
+    ok({ following, why, hand, waiting: null });
+  const line = (holder: HTMLElement) => {
+    const found = holder.querySelector('app-follow-line');
+    return found && [...found.children].map((part) => part.textContent?.trim()).join(' ');
+  };
+  const puts = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+    server.calls.filter((call) => call.method === 'PUT').map((call) => [call.path, call.body]);
+
+  for (const holder of ['pane', 'modal'] as const)
+    it(`draws the same line on the page and in the ${holder}, under the status row`, async () => {
+      const { fixture, page, pane } = await render({
+        routes: {
+          'GET /issues/FLT-449/follow': follow(true, 'reported'),
+          'GET /issues/FLT-450/follow': follow(false, null),
+        },
+      });
+      fixture.componentInstance.holder.set(holder);
+      await fixture.whenStable();
+      expect([line(page()), line(pane())]).toEqual([
+        'You follow it: you reported it. Following F',
+        'You do not follow it. Follow F',
+      ]);
+      const toggle = page().querySelector('app-follow-line button')!;
+      expect([
+        toggle.getAttribute('aria-pressed'),
+        toggle.querySelector('app-key-cap'),
+        page().querySelector('app-issue-header .row + app-follow-line') !== null,
+      ]).toEqual(['true', null, true]);
+    });
+
+  it('draws no line when the follow read fails, and the issue still opens', async () => {
+    const { page } = await render({
+      second: null,
+      routes: { 'GET /issues/FLT-449/follow': { status: 500 } },
+    });
+    expect([line(page()), page().querySelector('h1')?.textContent?.trim()]).toEqual([
+      null,
+      PAGE.title,
+    ]);
+  });
+
+  it('turns following over with F in its own holder only, says so with Undo, and Undo puts back the default after a first choice', async () => {
+    const { fixture, pane, server } = await render({
+      routes: {
+        'GET /issues/FLT-449/follow': follow(false, null),
+        'GET /issues/FLT-450/follow': follow(false, null),
+        'PUT /issues/FLT-450/follow': [follow(true, 'chosen'), follow(false, null)],
+      },
+    });
+    const toggle = pane().querySelector<HTMLElement>('app-follow-line button')!;
+    toggle.focus();
+    press(toggle, 'f');
+    await fixture.whenStable();
+    const toasts = TestBed.inject(ToastService);
+    expect([line(pane()), toasts.message(), puts(server)]).toEqual([
+      'You follow it: you chose to follow it. Following F',
+      'You follow FLT-450.',
+      [['/issues/FLT-450/follow', { state: 'follow' }]],
+    ]);
+    toasts.current()?.action?.run();
+    await fixture.whenStable();
+    expect([line(pane()), toasts.message(), puts(server).at(-1), document.activeElement]).toEqual([
+      'You do not follow it. Follow F',
+      'You no longer follow FLT-450.',
+      ['/issues/FLT-450/follow', { state: 'default' }],
+      toggle,
+    ]);
+  });
+
+  // A stop with or without a default reason left behind it: Undo puts the stop back either way.
+  for (const why of ['assigned', 'chosen'] as const)
+    it(`puts a stop back with Undo after following again by hand answers ${why}`, async () => {
+      const { fixture, page, server } = await render({
+        second: null,
+        routes: {
+          'GET /issues/FLT-449/follow': follow(false, null, 'stop'),
+          'PUT /issues/FLT-449/follow': [follow(true, why, 'follow'), follow(false, null, 'stop')],
+        },
+      });
+      page().querySelector<HTMLElement>('app-follow-line button')!.click();
+      await fixture.whenStable();
+      TestBed.inject(ToastService).current()?.action?.run();
+      await fixture.whenStable();
+      expect(puts(server)).toEqual([
+        ['/issues/FLT-449/follow', { state: 'follow' }],
+        ['/issues/FLT-449/follow', { state: 'stop' }],
+      ]);
+    });
+
+  // A hand follow shown as its own reason or hidden behind a default one: Undo of the stop puts it back.
+  for (const why of ['chosen', 'assigned'] as const)
+    it(`undoes a stop with follow when the person had a hand follow under ${why}`, async () => {
+      const { fixture, page, server } = await render({
+        second: null,
+        routes: {
+          'GET /issues/FLT-449/follow': follow(true, why, 'follow'),
+          'PUT /issues/FLT-449/follow': [follow(false, null, 'stop'), follow(true, why, 'follow')],
+        },
+      });
+      page().querySelector<HTMLElement>('app-follow-line button')!.click();
+      await fixture.whenStable();
+      expect(TestBed.inject(ToastService).message()).toBe('You no longer follow FLT-449.');
+      TestBed.inject(ToastService).current()?.action?.run();
+      await fixture.whenStable();
+      expect(puts(server).map(([, body]) => body)).toEqual([
+        { state: 'stop' },
+        { state: 'follow' },
+      ]);
+    });
+
+  it('offers Follow or Stop following in the command menu once the line is drawn', async () => {
+    const { instances, fixture } = await render({
+      second: null,
+      routes: { 'GET /issues/FLT-449/follow': follow(true, 'assigned') },
+    });
+    await fixture.whenStable();
+    const work = instances()[0]!.componentInstance as unknown as {
+      commands(): { verbs: { id: string; label: string; keys?: string }[] };
+    };
+    expect(work.commands().verbs.filter((verb) => verb.id === 'follow')).toEqual([
+      expect.objectContaining({ label: 'Stop following FLT-449', keys: 'F' }),
+    ]);
+  });
+});

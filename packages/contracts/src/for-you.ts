@@ -94,3 +94,30 @@ export type ForYouNew = z.infer<typeof forYouNewSchema>;
 /** `POST /me/for-you/look`: the read's own `readAt`. */
 export const forYouLookSchema = z.strictObject({ readAt: dbDateTime });
 export type ForYouLook = z.infer<typeof forYouLookSchema>;
+
+/** Why a person follows an issue by default, or by hand (For you design, "Involvement"): the assignee (`assigned`) or an idea's owner (`owner`), the reporter (`reported`) or an idea's raiser (`raised`), a writer on it (`wrote`), mentioned on it (`mentioned`, from the waits delivery), a hand follow (`chosen`). */
+export const followWhySchema = z.enum([
+  'assigned',
+  'owner',
+  'reported',
+  'raised',
+  'wrote',
+  'mentioned',
+  'chosen',
+]);
+export type FollowWhy = z.infer<typeof followWhySchema>;
+
+/** `PUT /issues/:key/follow`: a hand choice, or `default`, which takes the hand choice away. */
+export const followBodySchema = z.strictObject({
+  state: z.enum(['follow', 'stop', 'default']),
+});
+export type FollowBody = z.infer<typeof followBodySchema>;
+
+/** `GET` and `PUT /issues/:key/follow`: whether the person follows the issue and why (null when they do not); `hand`, their stored hand choice (null without one), which Undo puts back exactly; `waiting`, the comment whose mention of them still waits (null until mentions wait). */
+export const followSchema = z.strictObject({
+  following: z.boolean(),
+  why: z.nullable(followWhySchema),
+  hand: z.nullable(z.enum(['follow', 'stop'])),
+  waiting: z.nullable(z.strictObject({ commentId: z.uuid(), since: z.iso.datetime() })),
+});
+export type Follow = z.infer<typeof followSchema>;

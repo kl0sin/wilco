@@ -28,13 +28,14 @@ import {
 import { IssuePreview } from '../issues/issue-preview';
 import { ForYouProbe } from '../session/for-you-probe';
 import { ForYouVisit } from '../session/for-you-visit';
-import { actedLine, forYouWords } from '../session/for-you-words';
+import { actedLine, followSaid, followedLine, forYouWords } from '../session/for-you-words';
 import { ForYouClient } from '../session/for-you.client';
 import { SessionStore } from '../session/session.store';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+import { ToastService } from '../toasts/toast.service';
 import { Retry } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
 import { RelativeTimePipe } from '../ui/format/relative-time';
@@ -71,7 +72,7 @@ const PANE_UNDER = 'app-page-header, .since';
   providers: [PreviewGesture],
   host: {
     class: 'wl-for-you',
-    '(document:keydown)': 'keys($event)',
+    '(document:keydown)': 'keys($event); followKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -135,6 +136,7 @@ const PANE_UNDER = 'app-page-header, .since';
                         [open]="item.issue.key === peek()"
                         [opened]="touched().has(item.issue.key)"
                         [acted]="touched().get(item.issue.key) ?? null"
+                        [said]="said().get(item.issue.key) ?? null"
                       ></li>
                     }
                   </ul>
@@ -157,6 +159,7 @@ const PANE_UNDER = 'app-page-header, .since';
                         [open]="item.issue.key === peek()"
                         [opened]="touched().has(item.issue.key)"
                         [acted]="touched().get(item.issue.key) ?? null"
+                        [said]="said().get(item.issue.key) ?? null"
                       ></li>
                     }
                   </ul>
@@ -183,6 +186,7 @@ const PANE_UNDER = 'app-page-header, .since';
           (shown)="drew($event)"
           (changed)="patch($event)"
           (commented)="commented($event)"
+          (followed)="followed($event.key, $event.following)"
           (resized)="paneWidth.set($event)"
         />
       } @loading (minimum 0) {
@@ -326,6 +330,11 @@ export class ForYouPage {
   private readonly gesture = inject(PreviewGesture);
   private readonly dialogs = inject(Dialog);
   private readonly now = inject(NOW);
+  private readonly toasts = inject(ToastService);
+  /** What the person did on a row during the visit, by key, said in place of its reason. */
+  protected readonly said = signal<ReadonlyMap<string, string>>(new Map());
+  /** The rows whose follow toggle is on its way. */
+  private readonly following = new Set<string>();
   private readonly person = inject(SessionStore).person;
   protected readonly me = computed(() => this.person()?.id ?? '');
   protected readonly words = forYouWords;
@@ -417,6 +426,58 @@ export class ForYouPage {
       () => void this.client.look(result.data.readAt).then(() => this.probe.cleared()),
       { injector: this.injector },
     );
+  }
+
+  /** F (For you design, "Keyboard"): Follow or Stop following the issue of the focused row, outside every field, menu and dialog; the row says so in place and the toast offers Undo. (With the pane, the open issue's F is the pane's own.) */
+  protected followKey(event: KeyboardEvent): void {
+    const row = (event.target as Element | null)?.closest?.('li[data-for-you]');
+    // With the pane open, F is the open issue's; else the focused row's.
+    const key = this.peek() ?? row?.getAttribute('data-for-you');
+    if (!key || !opensOnKey(event, this.dialogs.openDialogs.length, 'f', this.host)) return;
+    event.preventDefault();
+    void this.toggleFollow(key);
+  }
+
+  private async toggleFollow(key: string): Promise<void> {
+    if (this.following.has(key)) return;
+    this.following.add(key);
+    try {
+      const now = await this.client.readFollow(key);
+      const done = now.ok ? await this.client.toggleFollow(key, now.data) : { ok: false as const };
+      if (!done.ok) {
+        this.toasts.show(this.words.notChanged);
+        return;
+      }
+      this.followed(key, done.after.following);
+      this.toasts.show(followSaid(key, done.after.following), 'done', undefined, {
+        label: this.words.undo,
+        run: () => void this.followBack(key, done.undo),
+      });
+    } finally {
+      this.following.delete(key);
+    }
+  }
+
+  /** The toast's Undo: the old choice put back and the row's reason with it; focus back on the row, never the body. */
+  private async followBack(key: string, state: 'follow' | 'stop' | 'default'): Promise<void> {
+    const result = await this.client.follow(key, state);
+    if (result.ok) {
+      this.said.update((said) => {
+        const next = new Map(said);
+        next.delete(key);
+        return next;
+      });
+      this.toasts.show(followSaid(key, result.data.following), 'done');
+    } else this.toasts.show(this.words.notChanged);
+    afterNextRender(
+      () => this.host.querySelector<HTMLElement>(`li[data-for-you="${key}"] a`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** The row of `key` says the person followed or stopped following it, in place (from F here, and from the pane's own toggle). */
+  followed(key: string, following: boolean): void {
+    this.said.update((said) => new Map(said).set(key, followedLine(following)));
   }
 
   protected tryAgain(): void {

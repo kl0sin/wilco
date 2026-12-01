@@ -125,6 +125,8 @@ export const boardQuery = z.strictObject({
 export type BoardQuery = z.infer<typeof boardQuery>;
 
 export const listProjectsInput = z.strictObject({});
+// get_for_you takes nothing: it reads for the token's person (For you design, "MCP").
+export const getForYouInput = z.strictObject({});
 export const getProjectSchemaInput = z.strictObject({ project: projectInput });
 export const searchIssuesInput = z.strictObject({
   project: z.optional(projectInput),

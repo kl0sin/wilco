@@ -248,6 +248,7 @@ export {
   postStatusUpdateOutput,
   listCommentsOutput,
   listProjectsInput,
+  getForYouInput,
   listProjectsOutput,
   moveIssuesToSprintInput,
   moveIssuesToSprintOutput,
@@ -402,6 +403,9 @@ export {
   type Share,
 } from './ideas-view.js';
 export {
+  followBodySchema,
+  followSchema,
+  followWhySchema,
   forYouActKindSchema,
   forYouActSchema,
   forYouItemSchema,
@@ -416,6 +420,9 @@ export {
   type ForYouLook,
   type ForYouNew,
   type ForYouQuery,
+  type Follow,
+  type FollowBody,
+  type FollowWhy,
 } from './for-you.js';
 export {
   mentionAt,

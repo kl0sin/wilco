@@ -11,6 +11,7 @@ import { comment, forYou, moveTo, opened, probe, rowOf } from './support/for-you
 import { client, type Person } from './support/http.js';
 import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { sessionAccess } from './support/links.js';
+import { callTool, ERAS, mcpClient, tokenFor } from './support/mcp.js';
 
 // For you past the visibility rules (design "Constraints", the visibility invariant; plan task 1.4): nothing of a project the reader cannot read now, an archived project or a deleted issue reaches the read, the probe or `?project=`, by row, key, name, time or the probe's answer. Dispatch (DSP) is private to Anna K. and, for a while, Tom R.; Depot floor (DPF) and Fleet (FLT) are read by everyone.
 describe('For you leaks nowhere', () => {
@@ -204,6 +205,39 @@ describe('For you leaks nowhere', () => {
     expect((await service.read(session, {})).needs.map((item) => item.issue.key).sort()).toEqual(
       [depotWork.key, fleetWork.key].sort(),
     );
+  });
+
+  it('answers get_for_you, with a token limited to projects, from those projects only, and stamps nothing', async () => {
+    const fleetWork = await createIssue(f, {
+      title: 'Yard scale calibration',
+      assigneeId: jan.userId,
+    });
+    const depotWork = await deliveryIssue(f, 'DPF', 'Dock 7 ramp lights');
+    await as(f.anna)
+      .patch(`/issues/${depotWork.key}`, { version: depotWork.version, assigneeId: jan.userId })
+      .expect(200);
+    const token = await tokenFor(f.app, jan, { projectIds: [f.fleet.id] });
+    const stamps = async () =>
+      (
+        await one(sql<{ n: string }>`
+          select (select count(*) from issue_seen where user_id = ${jan.userId}::uuid)
+            || '/' || coalesce((select seen_at::text from for_you_look where user_id = ${jan.userId}::uuid), '-') as n`)
+      ).n;
+    const before = await stamps();
+    for (const era of ERAS) {
+      const mcp = await mcpClient(f.app, token.secret, era);
+      try {
+        const read = await callTool(mcp, 'get_for_you');
+        expect(read.isError).toBe(false);
+        expect(read.text).toContain(fleetWork.key);
+        expect(read.text).not.toContain('DPF');
+        expect(JSON.stringify(read.structured)).not.toContain('DPF');
+        expect(JSON.stringify(read)).not.toMatch(/DSP|Dispatch/);
+      } finally {
+        await mcp.close();
+      }
+    }
+    expect(await stamps()).toBe(before);
   });
 
   it('answers nothing to a person who has been disabled', async () => {

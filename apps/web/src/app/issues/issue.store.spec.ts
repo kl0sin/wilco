@@ -2042,3 +2042,43 @@ describe('IssueStore opening is reading (For you plan task 1.5)', () => {
     expect(store.issue()?.key).toBe('FLT-449');
   });
 });
+
+describe('IssueStore following (For you plan task 3.2)', () => {
+  const FOLLOWS = { following: true, why: 'assigned', hand: null, waiting: null };
+
+  it('reads the follow with the page, in its parallel batch, and keeps it through a quiet read', async () => {
+    const { store, server } = await setup({ 'GET /issues/FLT-449/follow': ok(FOLLOWS) });
+    const paths = server.calls.map((call) => call.path);
+    expect([
+      store.follow(),
+      paths.indexOf('/issues/FLT-449/follow') < paths.indexOf('/issues/FLT-449/links') + 2,
+    ]).toEqual([FOLLOWS, true]);
+    await store.load('FLT-449', true);
+    expect(store.follow()).toEqual(FOLLOWS);
+  });
+
+  it('draws no follow when its read fails, and the issue is ready all the same', async () => {
+    const { store } = await setup({ 'GET /issues/FLT-449/follow': { status: 500, body: '' } });
+    expect([store.state(), store.follow()]).toEqual(['ready', null]);
+  });
+
+  it('turns following over and answers the choice that undoes it; a failure changes nothing', async () => {
+    const { store, server } = await setup({
+      'GET /issues/FLT-449/follow': ok(FOLLOWS),
+      'PUT /issues/FLT-449/follow': [
+        ok({ following: false, why: null, hand: null, waiting: null }),
+        'offline',
+      ],
+    });
+    expect(await store.toggleFollow()).toEqual({
+      key: 'FLT-449',
+      after: { following: false, why: null, hand: null, waiting: null },
+      undo: 'default',
+    });
+    expect(await store.putFollowBack('default')).toBe('failed');
+    expect([
+      store.follow()?.following,
+      server.calls.filter((c) => c.method === 'PUT').length,
+    ]).toEqual([false, 2]);
+  });
+});

@@ -20,6 +20,8 @@ import {
   type ChildCounts,
   type Comment,
   type Deletion,
+  type Follow,
+  type FollowBody,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -214,6 +216,8 @@ export class IssueStore {
   readonly links = signal<IssueLink[]>([]);
   /** The projects the person sees (plan decision 12: `ProjectsStore` is another feature's), for the picker's marks and each cross-project row's Remove; null until read, and after a failed read. */
   readonly projects = signal<ProjectListItem[] | null>(null);
+  /** Whether the person follows the issue and why (For you design, "Following"), read with the page; null until read and after a failed read, which draws no follow line and never fails the issue. */
+  readonly follow = signal<Follow | null>(null);
   /** The ids of rows an Undo showed back, inert until its answer. */
   readonly pending = signal<ReadonlySet<string>>(new Set());
   /** Every write on its way (a save, an order, an Undo, a link or a comment call, each with the reads that follow it), until it has its answer, failures included (issue preview design, call 29). */
@@ -264,6 +268,7 @@ export class IssueStore {
       this.sprints.set(null);
       this.links.set([]);
       this.projects.set(null);
+      this.follow.set(null);
     }
     this.held = null;
     if (!quiet) this.state.set('loading');
@@ -283,11 +288,12 @@ export class IssueStore {
       this.deletion.set(null);
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const show = this.show();
-      const [project, activity, people, links] = await Promise.all([
+      const [project, activity, people, links, follow] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
         this.api.get(this.activityPath(show), streamPage),
         this.api.get(`${projectPath}/people`, projectPeopleSchema),
         this.api.get(`${path}/links`, issueLinksSchema),
+        this.forYou.readFollow(key),
       ]);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
@@ -302,6 +308,8 @@ export class IssueStore {
       this.links.set(links.data.items);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
+      // Without its answer the page still works, with no follow line.
+      this.follow.set(follow.ok ? follow.data : null);
       // A cross-project row's Remove waits for its project's role, so the list is read before the page is drawn (nothing comes in later), and only when a link needs it.
       if (this.reachesElsewhere(links.data.items.map((link) => link.issue.key))) {
         await this.readProjects(run);
@@ -320,6 +328,34 @@ export class IssueStore {
         project.data.types.some((type) => type.level === 'epic');
       if (epics) this.epicChoices.use(project.data.key);
       await Promise.all([this.readSprints(run), epics ? this.epicChoices.loadEpics() : null]);
+    });
+  }
+
+  /** F and the follow line's toggle (For you design, "Following"): the new state shown once the server answered, with the choice that puts the old one back; `failed`, nothing changed; `dropped`, answered for an issue no longer shown. */
+  toggleFollow(): Promise<
+    { key: string; after: Follow; undo: FollowBody['state'] } | 'failed' | 'dropped'
+  > {
+    const { run, key } = this;
+    const now = this.follow();
+    if (now === null) return Promise.resolve('dropped');
+    return this.trackWrite(async () => {
+      const outcome = await this.forYou.toggleFollow(key, now);
+      if (this.run !== run) return 'dropped';
+      if (!outcome.ok) return 'failed';
+      this.follow.set(outcome.after);
+      return { key, after: outcome.after, undo: outcome.undo };
+    });
+  }
+
+  /** The Undo of a toggle: the old choice put back. */
+  putFollowBack(state: FollowBody['state']): Promise<'ok' | 'failed' | 'dropped'> {
+    const { run, key } = this;
+    return this.trackWrite(async () => {
+      const result = await this.forYou.follow(key, state);
+      if (this.run !== run) return 'dropped';
+      if (!result.ok) return 'failed';
+      this.follow.set(result.data);
+      return 'ok';
     });
   }
 

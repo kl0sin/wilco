@@ -12,7 +12,7 @@ async function rpc(response: APIResponse): Promise<{ result?: { tools?: { name: 
   };
 }
 
-test('a person creates a read-only token, an assistant lists ten tools with it, and a revoke stops it', async ({
+test('a person creates a read-only token, an assistant lists eleven tools with it, and a revoke stops it', async ({
   page,
   context,
   request,
@@ -98,6 +98,7 @@ test('a person creates a read-only token, an assistant lists ten tools with it, 
       'find_users',
       'get_board',
       'get_comment',
+      'get_for_you',
       'get_issue',
       'get_issue_history',
       'get_project_schema',

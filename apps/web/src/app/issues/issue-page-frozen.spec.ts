@@ -172,6 +172,8 @@ const fleetRoutes = (
     items: [issueLink('FLT-451', 'blocks'), issueLink('FLT-452', 'relates', { done: true })],
   }),
   'GET /projects/FLT/people': ok([ANNA_REF, PIOTR_REF]),
+  // The follow line (For you plan task 3.2): the page's one addition since the snapshot was taken.
+  'GET /issues/FLT-449/follow': ok({ following: true, why: 'reported', hand: null, waiting: null }),
   'GET /projects/FLT/sprints': ok(SPRINTS),
   'GET /projects/FLT/epics?limit=100': ok({ items: [], complete: true }),
   'GET /projects/FLT/issues?epic=FLT-449&limit=100': ok({ items: [], nextCursor: null }),
@@ -196,6 +198,7 @@ const ideaRoutes = (onBoard: boolean): Record<string, Reply> => ({
   'GET /issues/IDEA-3/updates?limit=20': ok({ items: [], nextCursor: null }),
   'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
   'GET /issues/IDEA-3/links': ok({ items: [] }),
+  'GET /issues/IDEA-3/follow': ok({ following: false, why: null, hand: null, waiting: null }),
   'GET /ideas': ok(pageBoard({ you: { onBoard, admin: false } })),
   'GET /ideas/IDEA-3': ok(ideaState(3)),
 });

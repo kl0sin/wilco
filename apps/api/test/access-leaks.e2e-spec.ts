@@ -99,6 +99,8 @@ describe('a private project leaks nowhere', () => {
       '/projects/NOPE/views/VIEW/restore',
       { version: 1 },
     ],
+    ['GET', '/issues/SEC-1/follow', '/issues/NOPE-1/follow', undefined],
+    ['PUT', '/issues/SEC-1/follow', '/issues/NOPE-1/follow', { state: 'follow' }],
   ] as const)('%s %s answers exactly like a missing key', async (method, hidden, missing, body) => {
     const fill = (path: string) =>
       path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId).replace('VIEW', secView);

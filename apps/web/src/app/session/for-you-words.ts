@@ -187,6 +187,14 @@ export function actedLine(
   }
 }
 
+/** The toast after F or the follow toggle, and after its Undo (For you design, "Toasts"); here, so the issue's follow line and For you's page say it in the same words. */
+export const followSaid = (key: string, following: boolean): string =>
+  following ? $localize`You follow ${key}:key:.` : $localize`You no longer follow ${key}:key:.`;
+
+/** A row's line in place of its reason after F on it (For you design, "After P acts during the visit"). */
+export const followedLine = (following: boolean): string =>
+  following ? $localize`You follow it again` : $localize`You stopped following it`;
+
 /** The page's own sentences. */
 export const forYouWords = {
   title: $localize`For you`,
@@ -197,4 +205,6 @@ export const forYouWords = {
   nothing: $localize`Nothing needs you.`,
   older: $localize`Older moves are in each issue's Activity.`,
   failed: $localize`For you could not be loaded.`,
+  undo: $localize`Undo`,
+  notChanged: $localize`Your change was not saved. Try again.`,
 };

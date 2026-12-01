@@ -150,6 +150,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
             (shown)="said($event)"
             (changed)="change($event)"
             (commented)="commented.emit($event)"
+            (followed)="followed.emit($event)"
             (gone)="removed($event)"
           />
         </div>
@@ -210,6 +211,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
               (shown)="said($event)"
               (changed)="change($event)"
               (commented)="commented.emit($event)"
+              (followed)="followed.emit($event)"
               (gone)="removed($event)"
             />
           </div>
@@ -377,6 +379,8 @@ export class IssuePreview {
   readonly shown = output<Issue>();
   /** A comment was sent in the frame, by its issue's key (For you's row says it); it changes nothing the view reads again. */
   readonly commented = output<string>();
+  /** The person followed or stopped following the frame's issue (For you's row says it). */
+  readonly followed = output<{ key: string; following: boolean }>();
   /** The frame has closed and every write on its issue has its answer; true when anything changed meanwhile. */
   readonly closed = output<boolean>();
   /** The person moved the grip: the pane's width now, for the view's reserve. */

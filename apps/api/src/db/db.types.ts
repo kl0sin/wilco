@@ -190,6 +190,13 @@ export interface IssueEvent {
   visibility: Generated<string>;
 }
 
+export interface IssueFollow {
+  changed_at: Generated<Timestamp>;
+  issue_id: string;
+  state: string;
+  user_id: string;
+}
+
 export interface IssueLink {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -215,6 +222,7 @@ export interface IssueMention {
 
 export interface IssueSeen {
   issue_id: string;
+  released_at: Timestamp | null;
   seen_at: Generated<Timestamp>;
   user_id: string;
 }
@@ -359,6 +367,7 @@ export interface DB {
   issue: Issue;
   issue_comment: IssueComment;
   issue_event: IssueEvent;
+  issue_follow: IssueFollow;
   issue_link: IssueLink;
   issue_mention: IssueMention;
   issue_seen: IssueSeen;

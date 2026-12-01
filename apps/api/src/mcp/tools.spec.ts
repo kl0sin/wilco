@@ -117,3 +117,40 @@ describe('the tools that write text', () => {
     ).toEqual([]);
   });
 });
+
+describe('get_for_you', () => {
+  it('is a read tool for every token, reading For you for the token’s person and stamping nothing', async () => {
+    type Handler = (args: object, ctx: ServerContext) => Promise<{ content: { text: string }[] }>;
+    const tools = new Map<
+      string,
+      { config: { annotations?: { readOnlyHint?: boolean } }; run: Handler }
+    >();
+    const server = {
+      registerTool: (
+        name: string,
+        config: { annotations?: { readOnlyHint?: boolean } },
+        run: Handler,
+      ) => tools.set(name, { config, run }),
+      registerResource: () => undefined,
+      registerPrompt: () => undefined,
+    };
+    const read = vi.fn().mockResolvedValue({
+      readAt: '2026-11-30T09:00:00.000Z',
+      look: null,
+      needs: [],
+      follow: [],
+      older: { needs: false, follow: false },
+    });
+    const look = vi.fn();
+    registerTools(server as never, { ...context(null), forYou: { read, look } } as never);
+    const tool = tools.get('get_for_you');
+    expect(tool?.config.annotations?.readOnlyHint).toBe(true);
+    const answer = await tool?.run({}, call());
+    expect(answer?.content[0]?.text).toBe('Nothing needs you.');
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ caller: expect.objectContaining({ userId: 'u-1' }) }),
+      {},
+    );
+    expect(look).not.toHaveBeenCalled();
+  });
+});

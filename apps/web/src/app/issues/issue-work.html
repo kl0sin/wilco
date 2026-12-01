@@ -131,6 +131,8 @@
                 [idea]="isIdea()"
                 [kicker]="idea()?.kicker ?? null"
                 [level]="level()"
+                [follow]="top.held ? null : store.follow()"
+                (toggleFollow)="toggleFollow()"
               >
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {

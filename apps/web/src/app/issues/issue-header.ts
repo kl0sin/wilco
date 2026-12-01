@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Issue, Status } from '@wilco/contracts';
+import type { Follow, Issue, Status } from '@wilco/contracts';
 
 /** What the header draws of an issue: the whole issue once it is read, or the same shape built from a row's seed while it is read (issue preview design, call 34). */
 export type HeaderIssue = Pick<
@@ -38,6 +38,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { copyLine } from './board-words';
 import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
+import { FollowLine } from './follow-line';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
 
@@ -64,6 +65,7 @@ import { StatusControl } from './status-control';
     MenuPanel,
     MenuItem,
     MenuHeld,
+    FollowLine,
   ],
   template: `
     <div class="keyline">
@@ -148,6 +150,19 @@ import { StatusControl } from './status-control';
         >
       </p>
     }
+    @if (idea()) {
+      <!-- The follow line (For you design, "Following"); while a seed stands for the issue, its room, so nothing under it moves when the issue lands. -->
+      @if (follow(); as shown) {
+        <app-follow-line
+          class="follow"
+          [follow]="shown"
+          [held]="held()"
+          (turn)="toggleFollow.emit()"
+        />
+      } @else if (held()) {
+        <div class="follow room" aria-hidden="true"></div>
+      }
+    }
     <!-- An idea's own header (its pitch, share and latest update) is the deferred idea part the page puts here. -->
     <ng-content />
     @if (!idea()) {
@@ -209,6 +224,17 @@ import { StatusControl } from './status-control';
             ><app-person-label [person]="issue().assignee" [size]="22" /></span
         ></span>
       </div>
+      <!-- The follow line (For you design, "Following"); while a seed stands for the issue, its room, so nothing under it moves when the issue lands. -->
+      @if (follow(); as shown) {
+        <app-follow-line
+          class="follow"
+          [follow]="shown"
+          [held]="held()"
+          (turn)="toggleFollow.emit()"
+        />
+      } @else if (held()) {
+        <div class="follow room" aria-hidden="true"></div>
+      }
     }
     @if (copyable() && copyFailures()) {
       <app-code-block
@@ -367,8 +393,12 @@ import { StatusControl } from './status-control';
     app-copy-button {
       font-weight: var(--fw-semibold);
     }
-    .by-hand {
+    .by-hand,
+    .follow {
       margin-block-start: var(--space-12);
+    }
+    .room {
+      block-size: var(--control-sm);
     }
     /* An idea's stage: the 32 px control inside the line's 20, as the "⋯" sits. */
     .stage {
@@ -444,6 +474,9 @@ export class IssueHeader {
   readonly idea = input(false);
   /** The title's heading level, passed to `app-issue-title`: 1 on the page, 2 in a preview. */
   readonly level = input<1 | 2>(1);
+  /** Whether the person follows the issue and why; null draws no follow line (not read yet, or its read failed). */
+  readonly follow = input<Follow | null>(null);
+  readonly toggleFollow = output();
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;

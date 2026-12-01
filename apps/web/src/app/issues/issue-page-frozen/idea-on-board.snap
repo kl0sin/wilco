@@ -37,6 +37,18 @@
                     <button class="title-button" id="title-button" type="button">
                       <span class="title-text">
                         "Drivers can work a whole shift without signal"
+                <app-follow-line class="follow">
+                  <span class="words">
+                    "You do not follow it."
+                  <button appbutton="ghost" aria-keyshortcuts="F" aria-pressed="false" class="toggle wl-btn wl-btn--ghost wl-btn--sm" size="sm" type="button">
+                    <app-icon aria-hidden="true" name="eye">
+                      <svg fill="none" height="14" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 14 14" width="14">
+                        <path d="M1.5 7S3.5 3.2 7 3.2 12.5 7 12.5 7 10.5 10.8 7 10.8 1.5 7 1.5 7Z">
+                        <circle cx="7" cy="7" r="1.7">
+                    "Follow"
+                  <app-key-cap aria-hidden="true" class="cap">
+                    <kbd>
+                      "F"
                 <app-idea-head class="shown wl-idea-sections">
                   <p class="pitch">
                     "The driver app keeps the day’s stops, photos and signatures, and sends them the moment signal is back."

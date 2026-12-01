@@ -793,6 +793,8 @@ test.describe('the pane on the issue list', () => {
     const boxes = () =>
       header.evaluate((el) =>
         [...el.querySelectorAll('.keyline, app-issue-title, .row, .row *')]
+          // The follow line lands in its held room (For you plan, delivery 3): its own box is the room's, its parts are new.
+          .filter((part) => !part.parentElement?.closest('app-follow-line'))
           .map((part) => part.getBoundingClientRect())
           .filter((box) => box.width > 0)
           .map((box) => [box.x, box.y, box.width, box.height].map(Math.round)),

@@ -2,7 +2,35 @@ import { type RawBuilder, sql } from 'kysely';
 
 // The one classification of For you (design "The read, exactly", step 3; call 38), shared by the read and the probe: each event row reaching a person P on a row issue becomes `needs`, `follow` or `never`, with its act's kind. TypeScript only folds what this answers into acts; it filters nothing.
 //
-// `events` is a CTE with one row per (row issue, event): row_id (the issue the row is about), rel ('own': the event is on the row's issue; 'blocker': on an issue that blocks it; 'delivery': on work that delivers it), the row issue's assignee_id, reporter_id, resolved_at and project_kind, and the event's own columns, its person values as text (new_v, old_v). `horizon` is the start of the read's six weeks. The mention branches come with mentions; until then no mention is read.
+// `events` is a CTE with one row per (row issue, event): row_id (the issue the row is about), rel ('own': the event is on the row's issue; 'blocker': on an issue that blocks it; 'delivery': on work that delivers it), the row issue's assignee_id, reporter_id, resolved_at and project_kind, and the event's own columns, its person values as text (new_v, old_v). `horizon` is the start of the read's six weeks. The mention branches come with mentions; until then no mention is read. Who follows is `followWhy`, the one rule GET /issues/:key/follow answers too.
+/**
+ * Why P follows an issue (design "Involvement" and "Following"), or null when P does not: one SQL expression, used by the classification below and by the follow read, so the line on the issue and the read never disagree. `issue` names the issue's columns in the query it stands in; `hand` is P's `issue_follow.state` for it (null without a row).
+ * A hand stop ends every reason; the default reasons hold on an issue not resolved before the horizon, in the table's order (the assignee or owner, the reporter or raiser, a writer on it, live or deleted); a hand follow is the last reason, and holds on any issue P reads, resolved long ago or not.
+ */
+export function followWhy(
+  user: string,
+  issue: {
+    id: RawBuilder<unknown>;
+    assigneeId: RawBuilder<unknown>;
+    reporterId: RawBuilder<unknown>;
+    resolvedAt: RawBuilder<unknown>;
+    projectKind: RawBuilder<unknown>;
+  },
+  hand: RawBuilder<unknown>,
+  horizon: RawBuilder<unknown>,
+): RawBuilder<string | null> {
+  const me = sql`${user}::uuid`;
+  const live = sql`(${issue.resolvedAt} is null or ${issue.resolvedAt} > ${horizon})`;
+  const idea = sql`${issue.projectKind} = 'ideas'`;
+  return sql<string | null>`case
+    when ${hand} is not distinct from 'stop' then null
+    when ${live} and ${issue.assigneeId} = ${me} then case when ${idea} then 'owner' else 'assigned' end
+    when ${live} and ${issue.reporterId} = ${me} then case when ${idea} then 'raised' else 'reported' end
+    when ${live} and exists (select from issue_comment w where w.author_id = ${me} and w.issue_id = ${issue.id}) then 'wrote'
+    when ${hand} is not distinct from 'follow' then 'chosen'
+  end`;
+}
+
 export function classified(
   events: RawBuilder<unknown>,
   user: string,
@@ -26,17 +54,19 @@ export function classified(
         when k.kind in ('assigned_you', 'created_assigned_you', 'answered') then 'needs'
         when k.kind in ('commented', 'updated', 'health') and f.assigned then 'needs'
         when k.kind = 'health' and f.idea and f.reported then 'needs'
+        -- A hand stop holds whatever else is true; Needs you, above, still reaches.
+        when hf.state = 'stop' then 'never'
         -- Heard once, though P no longer follows it.
         when k.kind = 'took_off_you' then 'follow'
-        -- Who follows by default (design "Involvement"): the assignee or owner, the reporter or raiser, a writer on it; not an issue resolved before the horizon. Asked here, so only for the acts that get this far.
-        when (x.resolved_at is null or x.resolved_at > ${horizon})
-          and (f.assigned or f.reported
-            or exists (select from issue_comment w where w.author_id = ${me} and w.issue_id = x.row_id)) then 'follow'
+        -- Who follows (followWhy): asked here, so only for the acts that get this far.
+        when ${followWhy(user, { id: sql`x.row_id`, assigneeId: sql`x.assignee_id`, reporterId: sql`x.reporter_id`, resolvedAt: sql`x.resolved_at`, projectKind: sql`x.project_kind` }, sql`hf.state`, horizon)} is not null then 'follow'
         else 'never'
       end as part
     from ${events} x
     -- Each lookup by its key, lateral and limited (so the planner cannot pull it up into a join it guesses badly): an index probe per act.
     left join lateral (select cm.health from issue_comment cm where cm.id = x.comment_id limit 1) cm on true
+    -- P's hand choice on the row's issue, by its key.
+    left join lateral (select hf.state from issue_follow hf where hf.user_id = ${me} and hf.issue_id = x.row_id limit 1) hf on true
     -- Compared as text, so no other kind's value is ever cast; a plain join, so the few statuses are hashed once.
     left join status ns on x.kind = 'transitioned' and ns.id::text = x.new_v
     cross join lateral (

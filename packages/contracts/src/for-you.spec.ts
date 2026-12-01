@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import {
+  followBodySchema,
+  followSchema,
   forYouLookSchema,
   forYouNewSchema,
   forYouQuery,
@@ -101,5 +103,38 @@ describe('the probe, the look and the query', () => {
     expect(z.safeParse(forYouQuery, { since: 'yesterday' }).success).toBe(false);
     expect(z.safeParse(forYouQuery, { project: 'dsp' }).success).toBe(false);
     expect(z.safeParse(forYouQuery, { limit: '5' }).success).toBe(false);
+  });
+});
+
+describe('following', () => {
+  it('takes follow, stop and default, nothing else', () => {
+    for (const state of ['follow', 'stop', 'default'])
+      expect(z.safeParse(followBodySchema, { state }).success).toBe(true);
+    expect(z.safeParse(followBodySchema, { state: 'mute' }).success).toBe(false);
+    expect(z.safeParse(followBodySchema, { state: 'stop', user: ANNA.id }).success).toBe(false);
+  });
+
+  it('answers whether and why, the hand choice or null, and the waiting comment or null', () => {
+    expect(
+      z.safeParse(followSchema, { following: true, why: 'reported', hand: null, waiting: null })
+        .success,
+    ).toBe(true);
+    expect(
+      z.safeParse(followSchema, {
+        following: false,
+        why: null,
+        hand: 'stop',
+        waiting: { commentId: '019aa0c0-0000-7000-8000-0000000000c1', since: AT },
+      }).success,
+    ).toBe(true);
+    expect(
+      z.safeParse(followSchema, { following: true, why: 'watched', hand: null, waiting: null })
+        .success,
+    ).toBe(false);
+    expect(z.safeParse(followSchema, { following: true, why: 'chosen' }).success).toBe(false);
+    expect(
+      z.safeParse(followSchema, { following: true, why: 'chosen', hand: 'mute', waiting: null })
+        .success,
+    ).toBe(false);
   });
 });

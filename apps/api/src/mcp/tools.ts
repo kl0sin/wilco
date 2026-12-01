@@ -20,6 +20,8 @@ import {
   getBoardOutput,
   getCommentInput,
   getCommentOutput,
+  getForYouInput,
+  forYouSchema,
   getIssueHistoryInput,
   getIssueHistoryOutput,
   getIssueInput,
@@ -37,6 +39,7 @@ import {
   postStatusUpdateOutput,
   sortIdeas,
   type ActivityItem,
+  type Follow,
   type IdeaState,
   type Issue,
   type IssueLink,
@@ -74,6 +77,8 @@ import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
 import type { CommentService } from '../issues/comment.service.js';
+import type { FollowService } from '../for-you/follow.service.js';
+import type { ForYouService } from '../for-you/for-you.service.js';
 import type { LinkService } from '../issues/link.service.js';
 import type { PlanningService } from '../issues/planning.service.js';
 import type { MembershipService } from '../people/membership.service.js';
@@ -85,6 +90,7 @@ import {
   briefText,
   commentHead,
   commentLines,
+  forYouLines,
   type CustomContext,
   cleanClientName,
   HEALTH,
@@ -116,6 +122,8 @@ export type ToolContext = {
   planning: PlanningService;
   board: BoardService;
   people: MembershipService;
+  forYou: ForYouService;
+  follows: FollowService;
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
 };
@@ -151,6 +159,7 @@ function shown(
   links?: readonly IssueLink[],
   idea: IdeaState | null = null,
   names: ReadonlyMap<string, string> = new Map(),
+  follow: Follow | null = null,
 ): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   const structured = {
@@ -164,6 +173,7 @@ function shown(
       custom,
       links,
       idea,
+      follow,
     ),
     structured:
       links === undefined
@@ -197,7 +207,19 @@ const READ = {
 
 // Registers the read tools for every token and the write tools for issues:write only (decision 31). One registerTool call per tool, so each handler's arguments are typed from its own schema. Each structured result is built from its output contract, never by spreading a service object: the SDK neither strips nor refuses keys beyond the outputSchema.
 export function registerTools(server: McpServer, context: ToolContext): void {
-  const { projects, issues, comments, links, ideas, planning, board, people, logger } = context;
+  const {
+    projects,
+    issues,
+    comments,
+    links,
+    ideas,
+    planning,
+    board,
+    people,
+    forYou,
+    follows,
+    logger,
+  } = context;
 
   server.registerTool(
     'list_projects',
@@ -351,7 +373,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       runTool(async () => {
         const access = callAccess(context, ctx);
         const issue = await issues.get(access, key);
-        // The links the caller may see, as GET /issues/:key/links answers them; an idea's state as GET /ideas/:key answers it.
+        // The links the caller may see, as GET /issues/:key/links answers them; an idea's state as GET /ideas/:key answers it; the follow line as GET /issues/:key/follow answers it (read-only).
         return shown(
           issue,
           descriptionCursor,
@@ -359,6 +381,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           await links.list(access, issue.key),
           issue.projectKind === 'ideas' ? await ideas.idea(access, issue.key) : null,
           await mentionNames(context, access, issue.key, [issue.description]),
+          await follows.answer(access.caller.userId, issue.id),
         );
       }, logger),
   );
@@ -377,6 +400,25 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       runTool(async () => {
         const page = await issues.history(callAccess(context, ctx), key, cursor);
         return { text: historyLines(page), structured: z.parse(getIssueHistoryOutput, page) };
+      }, logger),
+  );
+
+  server.registerTool(
+    'get_for_you',
+    {
+      title: 'What needs you',
+      description:
+        'What needs you and what moved on what you follow, as the app\'s For you page says it: "Needs you:" (what was given to you, asked of you, answered to you, or done on your work) and "On what you follow:", one line per issue with its key, title, what happened in words and when. Reading it marks nothing as read. Only projects this token may read.',
+      inputSchema: withJsonSchema(getForYouInput),
+      outputSchema: withJsonSchema(forYouSchema),
+      annotations: READ,
+    },
+    (_args, ctx) =>
+      runTool(async () => {
+        const access = callAccess(context, ctx);
+        // The read only: never the look, never the seen stamp.
+        const read = await forYou.read(access, {});
+        return { text: forYouLines(read, access.caller.userId), structured: read };
       }, logger),
   );
 

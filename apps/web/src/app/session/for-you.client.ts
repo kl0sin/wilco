@@ -1,5 +1,11 @@
 import { Injectable, inject } from '@angular/core';
-import { forYouSchema, type ForYou } from '@wilco/contracts';
+import {
+  followSchema,
+  forYouSchema,
+  type Follow,
+  type FollowBody,
+  type ForYou,
+} from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 
 /** A 204's answer, whatever it carries: the stamp is not read back. */
@@ -21,6 +27,27 @@ export class ForYouClient {
       (since === undefined ? '' : `?since=${encodeURIComponent(since)}`) +
       (visit === undefined ? '' : `&visit=${encodeURIComponent(visit)}`);
     return this.api.get(`/me/for-you${query}`, forYouSchema);
+  }
+
+  /** Whether the person follows the issue, and why (design "Following"). */
+  readFollow(key: string): Promise<ApiResult<Follow>> {
+    return this.api.get(`/issues/${encodeURIComponent(key)}/follow`, followSchema);
+  }
+
+  /** A hand choice: follow, stop, or `default` to take the choice back. */
+  follow(key: string, state: FollowBody['state']): Promise<ApiResult<Follow>> {
+    return this.api.put(`/issues/${encodeURIComponent(key)}/follow`, { state }, followSchema);
+  }
+
+  /** F and the toggle: follows the issue when the person does not, else stops; answers the new state and the choice that puts the old one back for Undo, or the failure. Undo puts back exactly the stored hand choice from before (`default` when there was none), so a stop or a hand follow hidden behind a default reason is never lost. */
+  async toggleFollow(
+    key: string,
+    now: Follow,
+  ): Promise<{ ok: true; after: Follow; undo: FollowBody['state'] } | { ok: false }> {
+    const result = await this.follow(key, now.following ? 'stop' : 'follow');
+    if (!result.ok) return { ok: false };
+    const undo = now.hand ?? 'default';
+    return { ok: true, after: result.data, undo };
   }
 
   /** Stamps the look with the read's own time, once the page drew the whole read. */

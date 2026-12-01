@@ -17,37 +17,8 @@ export class SeenService {
 
   /** Stamps `issue_seen` with the database's now(), never moving back. A malformed, missing or hidden key, or a deleted issue for anyone but the project's Admins, answers the missing issue's 404; a deleted issue's Admin gets the 204 with nothing written (it leaves the read anyway). */
   async seen(access: Access, key: string): Promise<void> {
-    const parsed = parseIssueKey(key);
-    if (!parsed) throw issueNotFound();
-    const project = await readableProject(this.db, access, parsed.projectKey).catch(
-      (error: unknown) => {
-        throw isApiError(error, 'project_not_found') ? issueNotFound() : error;
-      },
-    );
-    const issue = await this.db
-      .selectFrom('issue')
-      .select(['id', 'deleted_at'])
-      .where('project_id', '=', project.id)
-      .where('number', '=', parsed.number)
-      .executeTakeFirst();
-    if (!issue) throw issueNotFound();
-    const row = { id: project.id, visibility: project.visibility };
-    if (issue.deleted_at !== null) {
-      if (allowed(access.ability, 'administer', subject('Project', row))) return;
-      throw issueNotFound();
-    }
-    if (
-      !allowed(
-        access.ability,
-        'read',
-        subject('Issue', {
-          id: issue.id,
-          projectId: project.id,
-          projectVisibility: project.visibility,
-        }),
-      )
-    )
-      throw issueNotFound();
+    const issue = await readerIssue(this.db, access, key, true);
+    if (issue.deleted) return;
     await sql`
       insert into issue_seen (user_id, issue_id, seen_at)
       values (${access.caller.userId}::uuid, ${issue.id}::uuid, now())
@@ -55,4 +26,44 @@ export class SeenService {
       this.db,
     );
   }
+}
+
+/** The issue of `key` for a reader of it, as every For you route on an issue finds it: a malformed, missing or hidden key, or a deleted issue, answers the missing issue's 404 (`readableProject` first, so a hidden project is a missing one). `adminDeleted`: a deleted issue is answered `deleted` to its project's Admins instead (the seen stamp's 204 with nothing written). */
+export async function readerIssue(
+  db: Kysely<DB>,
+  access: Access,
+  key: string,
+  adminDeleted = false,
+): Promise<{ id: string; deleted: boolean }> {
+  const parsed = parseIssueKey(key);
+  if (!parsed) throw issueNotFound();
+  const project = await readableProject(db, access, parsed.projectKey).catch((error: unknown) => {
+    throw isApiError(error, 'project_not_found') ? issueNotFound() : error;
+  });
+  const issue = await db
+    .selectFrom('issue')
+    .select(['id', 'deleted_at'])
+    .where('project_id', '=', project.id)
+    .where('number', '=', parsed.number)
+    .executeTakeFirst();
+  if (!issue) throw issueNotFound();
+  const row = { id: project.id, visibility: project.visibility };
+  if (issue.deleted_at !== null) {
+    if (adminDeleted && allowed(access.ability, 'administer', subject('Project', row)))
+      return { id: issue.id, deleted: true };
+    throw issueNotFound();
+  }
+  if (
+    !allowed(
+      access.ability,
+      'read',
+      subject('Issue', {
+        id: issue.id,
+        projectId: project.id,
+        projectVisibility: project.visibility,
+      }),
+    )
+  )
+    throw issueNotFound();
+  return { id: issue.id, deleted: false };
 }

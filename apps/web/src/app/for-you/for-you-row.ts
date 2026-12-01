@@ -14,7 +14,11 @@ import { ListRow } from '../ui/molecules/list-row';
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'li[appForYouRow]',
   imports: [RouterLink, ListRow, Face, IssueKey, StatusGlyph, TypeIcon, RelativeTimePipe],
-  host: { class: 'wl-row', '[class.unread]': 'unread()' },
+  host: {
+    class: 'wl-row',
+    '[class.unread]': 'unread()',
+    '[attr.data-for-you]': 'item().issue.key',
+  },
   template: `
     @let issue = item().issue;
     <span class="glyph">
@@ -39,7 +43,7 @@ import { ListRow } from '../ui/molecules/list-row';
     }}</time>
     <p class="why" [id]="ids().why">
       <!-- Once the person acted, the reason keeps its room unseen and the act's line stands over it, so the row keeps its height and nothing under it moves. -->
-      <span class="said" [class.gone]="acted()" [attr.aria-hidden]="acted() ? 'true' : null">
+      <span class="said" [class.gone]="line()" [attr.aria-hidden]="line() ? 'true' : null">
         @if (face(); as face) {
           <app-face [person]="face" [size]="16" decorative />
         }
@@ -53,8 +57,8 @@ import { ListRow } from '../ui/molecules/list-row';
           }
         </span>
       </span>
-      @if (acted(); as line) {
-        <span class="acted">{{ line }}</span>
+      @if (line(); as words) {
+        <span class="acted">{{ words }}</span>
       }
     </p>
   `,
@@ -164,6 +168,10 @@ export class ForYouRow {
   readonly opened = input(false);
   /** What the person did on it during the visit ("You commented at 09:41"), in place of the reason. */
   readonly acted = input<string | null>(null);
+  /** What the person did on the row during the visit, said in place of its reason ("You stopped following it"); null keeps the reason. */
+  readonly said = input<string | null>(null);
+  /** The one line that stands in place of the reason: the follow words when F was pressed on the row, else the act in the pane. */
+  protected readonly line = computed(() => this.said() ?? this.acted());
   /** Not opened since its newest act, or a mention still waits: the title at 600. */
   protected readonly unread = computed(
     () => !(this.item().opened || this.opened()) || this.item().waits !== null,

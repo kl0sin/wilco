@@ -369,6 +369,7 @@ class MentionSample {
           [canUpdate]="true"
           [canMove]="true"
           [level]="2"
+          [follow]="following"
         />
         <app-details-rail
           [narrow]="narrow()"
@@ -576,6 +577,13 @@ export class IssueParts {
   protected readonly people = [ANNA, PIOTR, JAN, TOM];
   protected readonly issue = fleetIssue();
   protected readonly closed = status('Closed');
+  /** The follow line under the status row (For you plan task 3.2). */
+  protected readonly following = {
+    following: true,
+    why: 'reported' as const,
+    hand: null,
+    waiting: null,
+  };
   protected readonly full = fleetIssue({
     assignee: PIOTR,
     priority: 'highest',

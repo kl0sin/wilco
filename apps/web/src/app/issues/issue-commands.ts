@@ -43,6 +43,8 @@ export interface IssueCommandSources {
   commenting: boolean;
   /** The link picker is open: no Link. */
   linking: boolean;
+  /** Whether the person follows the issue (For you design, "Following"); null while unknown (not read, or its read failed): no Follow. */
+  following?: boolean | null;
   /** An idea's page (ideas design, "The issue page's own parts on an idea"): no sprint, no parent and no colour, whatever has been read. */
   idea?: boolean;
   /** An idea's "Post an update…" (ideas design): the caret in its composer; absent where the person may not post one. */
@@ -61,6 +63,8 @@ export interface IssueCommandHandlers {
   comment(): void;
   /** Opens the link picker and brings the section into view. */
   link(): void;
+  /** Follow or Stop following, with its toast and Undo. */
+  follow?(): void;
   remove(): void;
 }
 
@@ -188,6 +192,19 @@ export function issueCommands(
       icon: 'link',
       keys: 'L',
       open: () => handlers.link(),
+    });
+  // Follow or Stop following (For you design, "Following"), for anyone who reads the issue, once its follow line is drawn.
+  const follow = handlers.follow;
+  if (sources.state === 'ready' && typeof sources.following === 'boolean' && follow)
+    verbs.push({
+      id: 'follow',
+      label: sources.following
+        ? $localize`Stop following ${key}:key:`
+        : $localize`Follow ${key}:key:`,
+      synonyms: words($localize`follow, watch, unfollow, mute, notifications`),
+      icon: 'eye',
+      keys: 'F',
+      open: () => follow(),
     });
   // Delete, for whoever administers the project (spec section 9): typed only, as a destructive row never shows in the empty list; it opens the app's confirm dialog. The menu is its only place until a visible one is approved.
   if (sources.canUpdate && project?.role === 'Admin')

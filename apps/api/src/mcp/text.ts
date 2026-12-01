@@ -4,6 +4,11 @@ import {
   type Comment,
   type getBoardOutput,
   type CustomValue,
+  type Follow,
+  type FollowWhy,
+  type ForYou,
+  type ForYouAct,
+  type ForYouItem,
   type getProjectSchemaOutput,
   type HistoryChange,
   type HistoryPage,
@@ -239,12 +244,163 @@ export function issueText(
   custom: CustomContext = NO_CUSTOM,
   links?: readonly IssueLink[],
   idea: IdeaState | null = null,
+  follow: Follow | null = null,
 ): string {
   return issueBlock(issue, description, custom, [
     ...(idea === null ? [] : ideaStateLines(idea)),
     ...deliversLines(issue),
     ...(links === undefined ? [] : linkLines(links)),
+    ...(follow === null ? [] : [followLine(follow)]),
   ]);
+}
+
+// The issue's follow line in the app's words (For you design, "The issue's follow line").
+const FOLLOW_WHY: Record<FollowWhy, string> = {
+  assigned: 'you are assigned',
+  owner: 'you own it',
+  reported: 'you reported it',
+  raised: 'you raised it',
+  wrote: 'you wrote on it',
+  mentioned: 'you were mentioned',
+  chosen: 'you chose to follow it',
+};
+
+/** get_issue's line: "You follow it: you reported it." or "You do not follow it." */
+export const followLine = ({ why }: Follow): string =>
+  why === null ? 'You do not follow it.' : `You follow it: ${FOLLOW_WHY[why]}.`;
+
+const PRIORITY_NAME: Readonly<Record<string, string>> = {
+  highest: 'Highest',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+  lowest: 'Lowest',
+};
+
+// One act as a verb phrase without its subject, the web's words for each kind (session/for-you-words.ts); null for a kind not told yet (the mentions).
+function forYouPhrase(act: ForYouAct): string | null {
+  const name = (who: ForYouAct['person']) => (who ? oneLine(who.name) : '');
+  const value = oneLine(act.value ?? '');
+  const was = oneLine(act.was ?? '');
+  switch (act.kind) {
+    case 'assigned_you':
+      return 'assigned it to you';
+    case 'created_assigned_you':
+      return 'created it and assigned it to you';
+    case 'took_off_you':
+      return act.person ? `took it off you and gave it to ${name(act.person)}` : 'took it off you';
+    case 'took':
+      return 'took it';
+    case 'answered':
+      return 'answered you';
+    case 'commented':
+      return 'commented';
+    case 'updated':
+    case 'health':
+      return act.health ? `set it to ${HEALTH[act.health]}` : 'posted an update';
+    case 'moved':
+      return `moved it to ${oneLine(act.status ?? '')}`;
+    case 'blocker_closed':
+      return `closed ${act.blocker?.key ?? ''}, which blocked it`;
+    case 'delivered':
+      return `closed ${act.delivery?.key ?? ''}, which delivers this idea`;
+    case 'created':
+      return 'created it';
+    case 'restored':
+      return 'restored it';
+    case 'changed':
+      switch (act.field) {
+        case 'assignee':
+          return act.value
+            ? `assigned it to ${name(act.person) || value}`
+            : `took it off ${name(act.person)}`;
+        case 'title':
+          return 'renamed it';
+        case 'description':
+          return 'changed the description';
+        case 'type':
+          return `changed the type to ${value}`;
+        case 'priority':
+          return `changed the priority to ${PRIORITY_NAME[act.value ?? ''] ?? value}`;
+        case 'size':
+          return `changed the size to ${value}`;
+        case 'labels':
+          return 'changed the labels';
+        case 'color':
+          return 'changed the colour';
+        case 'custom':
+          return `changed ${value}`;
+        case 'sprint':
+          return act.value ? `added it to ${value}` : `took it out of ${was}`;
+        case 'parent':
+          return act.value ? `put it in ${value}` : `took it out of ${was}`;
+        default:
+          return null;
+      }
+    default:
+      return null;
+  }
+}
+
+// A person's phrases joined as the row joins them: "a and b", "a, b and c", "…and made other changes".
+function forYouJoined(phrases: readonly string[], other: boolean): string {
+  const [a = '', b = '', c = ''] = phrases;
+  if (other || phrases.length > 3)
+    return phrases.length === 1
+      ? `${a} and made other changes`
+      : `${a}, ${b} and made other changes`;
+  if (phrases.length === 1) return a;
+  if (phrases.length === 2) return `${a} and ${b}`;
+  return `${a}, ${b} and ${c}`;
+}
+
+const QUOTED_KINDS: readonly ForYouAct['kind'][] = ['commented', 'answered', 'updated', 'health'];
+
+/** A row's reason as For you's row says it (design "The sentence on each row"): the acts oldest first, one clause per person in a row, joined by "; " and cut after three people, the newest comment's words after the clause that holds them, the person's own token as "You …, over MCP". */
+export function forYouReason(item: ForYouItem, me: string): string {
+  const runs: { actor: string | null; mine: boolean; phrases: string[]; quoted: boolean }[] = [];
+  const lastQuoted = item.acts.map((act) => QUOTED_KINDS.includes(act.kind)).lastIndexOf(true);
+  for (const [index, act] of item.acts.entries()) {
+    const said = forYouPhrase(act);
+    if (said === null) continue;
+    const mine = act.viaMcp && act.actor?.id === me;
+    const last = runs.at(-1);
+    const run =
+      last && last.actor === (act.actor?.id ?? null) && last.mine === mine
+        ? last
+        : { actor: act.actor?.id ?? null, mine, phrases: [] as string[], quoted: false };
+    if (run !== last) runs.push(run);
+    if (run.phrases.at(-1) !== said) run.phrases.push(said);
+    if (index === lastQuoted) run.quoted = true;
+  }
+  const names = new Map(item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? '']));
+  const quote = item.quote === null ? null : oneLine(item.quote.text);
+  const clauses = runs.slice(0, 3).map((run, index) => {
+    const acts = forYouJoined(run.phrases, item.more && index === runs.length - 1);
+    const said = run.mine
+      ? `You ${acts}, over MCP`
+      : `${oneLine(names.get(run.actor) ?? '')} ${acts}`;
+    return run.quoted && quote ? `${said}: “${quote}”` : said;
+  });
+  return clauses.join('; ') + (runs.length > 3 ? '; others changed it too' : '');
+}
+
+/** get_for_you's text (design "MCP"): "Needs you:" and "On what you follow:", one line per issue, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits; the parts' cut said in words, never as a number. */
+export function forYouLines(read: ForYou, me: string): string {
+  const line = (item: ForYouItem) =>
+    `${item.issue.key} ${oneLine(item.issue.title)}: ${forYouReason(item, me)} (${when(item.at)})${item.waits === null ? '' : ', waiting on your answer'}`;
+  const part = (heading: string, items: readonly ForYouItem[], older: boolean) => [
+    heading,
+    ...(items.length === 0 ? ['Nothing.'] : items.map(line)),
+    ...(older ? ["Older moves are in each issue's Activity."] : []),
+  ];
+  if (read.needs.length === 0 && read.follow.length === 0) return 'Nothing needs you.';
+  return [
+    ...part('Needs you:', read.needs, read.older.needs),
+    ...(read.follow.length === 0
+      ? []
+      : ['', ...part('On what you follow:', read.follow, read.older.follow)]),
+  ].join('\n');
 }
 
 // The health's names, fixed (Ideas design, "Calls made while writing" 4).

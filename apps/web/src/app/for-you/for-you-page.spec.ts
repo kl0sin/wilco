@@ -563,3 +563,95 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
 
 const keysOf = (el: HTMLElement) =>
   [...el.querySelectorAll<HTMLAnchorElement>('li.wl-row a')].map((each) => each.dataset['peek']);
+
+describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const follow = (following: boolean, why: string | null, hand: string | null = null): Reply => ({
+    status: 200,
+    body: { following, why, hand, waiting: null },
+  });
+
+  it('stops following the focused row’s issue, says so on the row in place with Undo, and Undo brings its reason back', async () => {
+    const key = FY_FOLLOW[0]!.issue.key;
+    const { el, fixture, server, tick } = await render({
+      [READ]: ok(fyMonday()),
+      [`GET /issues/${key}/follow`]: follow(true, 'wrote'),
+      [`PUT /issues/${key}/follow`]: [follow(false, null), follow(true, 'wrote')],
+    });
+    document.body.append(el);
+    const row = () => el.querySelector<HTMLElement>(`li[data-for-you="${key}"]`)!;
+    const reason = words(row().querySelector('.why'));
+    const link = row().querySelector<HTMLElement>('a')!;
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await tick(0);
+    await fixture.whenStable();
+    const toasts = TestBed.inject(ToastService);
+    // The words stand over the reason, which keeps its room unseen (the row never changes height).
+    expect([
+      words(row().querySelector('.why .acted')),
+      toasts.message(),
+      keys(part(el, 'On what you follow'))[0],
+      document.activeElement,
+    ]).toEqual(['You stopped following it', `You no longer follow ${key}.`, key, link]);
+    toasts.current()?.action?.run();
+    await tick(0);
+    await fixture.whenStable();
+    expect([
+      words(row().querySelector('.why')),
+      toasts.message(),
+      server.calls.filter((call) => call.method === 'PUT').map((call) => call.body),
+      document.activeElement === row().querySelector('a'),
+    ]).toEqual([reason, `You follow ${key}.`, [{ state: 'stop' }, { state: 'default' }], true]);
+  });
+
+  // With the pane open, F is the open issue's, whichever row holds the focus (the join of deliveries 2b and 3).
+  it('follows the issue open in the pane, not the focused row’s, while the pane is open', async () => {
+    const [focused, open] = [FY_NEEDS[0]!.issue.key, FY_FOLLOW[0]!.issue.key];
+    const { el, fixture, server, tick } = await render(
+      {
+        [READ]: ok(fyMonday()),
+        [`GET /issues/${open}/follow`]: follow(true, 'wrote'),
+        [`PUT /issues/${open}/follow`]: follow(false, null),
+      },
+      undefined,
+      `/?peek=${open}`,
+      DeferBlockBehavior.Manual,
+    );
+    document.body.append(el);
+    const link = el.querySelector<HTMLElement>(`li[data-for-you="${focused}"] a`)!;
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await tick(0);
+    await fixture.whenStable();
+    expect([
+      server.calls.filter((call) => call.method === 'PUT').map((call) => call.path),
+      words(el.querySelector(`li[data-for-you="${open}"] .why .acted`)),
+      el.querySelector(`li[data-for-you="${focused}"] .why .acted`),
+    ]).toEqual([[`/issues/${open}/follow`], 'You stopped following it', null]);
+  });
+
+  it('says "You follow it again" after following a row again, and nothing without a focused row', async () => {
+    const key = FY_NEEDS[0]!.issue.key;
+    const { el, fixture, server, tick } = await render({
+      [READ]: ok(fyMonday()),
+      [`GET /issues/${key}/follow`]: follow(false, null),
+      [`PUT /issues/${key}/follow`]: follow(true, 'chosen'),
+    });
+    document.body.append(el);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await tick(0);
+    expect(server.calls.some((call) => call.path.endsWith('/follow'))).toBe(false);
+    const link = el.querySelector<HTMLElement>(`li[data-for-you="${key}"] a`)!;
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+    await tick(0);
+    await fixture.whenStable();
+    expect(words(el.querySelector(`li[data-for-you="${key}"] .why .acted`))).toBe(
+      'You follow it again',
+    );
+  });
+});

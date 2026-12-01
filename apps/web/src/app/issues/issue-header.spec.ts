@@ -394,6 +394,50 @@ describe('IssueHeader, on an idea', () => {
   });
 });
 
+// For you plan task 3.2: the follow line, one part in every holder, under the status row (an idea's under its title).
+describe('IssueHeader, the follow line', () => {
+  const FOLLOWING = { following: true, why: 'reported' as const, hand: null, waiting: null };
+
+  it('draws the line under the status row when the follow was read, and nothing when it was not', async () => {
+    const { el, fixture } = await render(fleetIssue());
+    expect(el.querySelector('app-follow-line')).toBeNull();
+    fixture.componentRef.setInput('follow', FOLLOWING);
+    await fixture.whenStable();
+    expect([
+      el.querySelector('.row + app-follow-line.follow') !== null,
+      el.querySelector('app-follow-line .words')?.textContent,
+    ]).toEqual([true, 'You follow it: you reported it.']);
+  });
+
+  it('keeps the line’s room while a seed stands for the issue, so nothing under it moves', async () => {
+    const { el } = await render(fleetIssue(), { held: true });
+    expect([
+      el.querySelector('.row + .follow.room')?.getAttribute('aria-hidden'),
+      el.querySelector('app-follow-line'),
+    ]).toEqual(['true', null]);
+  });
+
+  it('draws an idea’s line under its title, before the idea’s own part', async () => {
+    const { el, fixture } = await render(fleetIssue({ projectKind: 'ideas' }));
+    fixture.componentRef.setInput('idea', true);
+    fixture.componentRef.setInput('follow', FOLLOWING);
+    await fixture.whenStable();
+    expect(el.querySelector('app-issue-title + app-follow-line') !== null).toBe(true);
+  });
+
+  it('asks the page to turn it, and keeps its look while the page answers', async () => {
+    const { el, fixture } = await render(fleetIssue());
+    fixture.componentRef.setInput('follow', FOLLOWING);
+    await fixture.whenStable();
+    let asked = 0;
+    fixture.componentInstance.toggleFollow.subscribe(() => asked++);
+    const button = el.querySelector<HTMLButtonElement>('app-follow-line button')!;
+    button.click();
+    await fixture.whenStable();
+    expect([asked, button.getAttribute('aria-disabled')]).toEqual([1, null]);
+  });
+});
+
 // Ideas plan task 4.5: the way back (ideas design, "The web: where Ideas sits", a delivery issue's page).
 describe('IssueHeader, on work that delivers an idea', () => {
   const IDEA = { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' };

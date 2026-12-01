@@ -166,7 +166,7 @@ export class ForYouService {
     const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
     const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
       e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
-    // Drive 2: the issues with an event in the window (`moved`), kept when the person follows them by default (assigned, reporter, a writer: one hashed set from the person's own indexes, so no issue is read for the rest), then their events in the window.
+    // Drive 2: the issues with an event in the window (`moved`), kept when the person may follow them (assigned, reporter, a writer, a hand follow: one hashed set from the person's own indexes, so no issue is read for the rest; the classification's followWhy decides, a hand stop included), then their events in the window.
     const follows =
       projectId === null
         ? sql`
@@ -180,13 +180,16 @@ export class ForYouService {
               select i.id from issue i where i.reporter_id = ${me} and i.deleted_at is null
               union all
               select c.issue_id from issue_comment c where c.author_id = ${me}
+              union all
+              select h.issue_id from issue_follow h where h.user_id = ${me} and h.state = 'follow'
             )
           ) moved
           cross join lateral (
             select r.id, r.assignee_id, r.reporter_id, r.resolved_at, (select kind from vis where vis.id = r.project_id) as kind
             from issue r
             where r.id = moved.issue_id and r.deleted_at is null
-              and (r.resolved_at is null or r.resolved_at > ${horizon})
+              and (r.resolved_at is null or r.resolved_at > ${horizon}
+                or exists (select from issue_follow h where h.user_id = ${me} and h.issue_id = r.id and h.state = 'follow'))
             limit 1
           ) f
           cross join lateral (

@@ -571,16 +571,17 @@ describe('IssuePage', () => {
     await fixture.whenStable();
     expect([toasts.message(), lines().length]).toEqual([null, 2]);
   });
-  it('asks for the issue, its project, its history, its people and its links by encoded key', async () => {
+  it('asks for the issue, its project, its history, its people, its links and its follow by encoded key', async () => {
     const { fixture, server } = await render({ 'GET /issues/A%2FB-1': ok(issue) });
     fixture.componentRef.setInput('key', 'A/B-1');
     await fixture.whenStable();
-    expect(server.calls.map((call) => call.path).slice(-5)).toEqual([
+    expect(server.calls.map((call) => call.path).slice(-6)).toEqual([
       '/issues/A%2FB-1',
       '/projects/FLT',
       '/issues/A%2FB-1/activity',
       '/projects/FLT/people',
       '/issues/A%2FB-1/links',
+      '/issues/A%2FB-1/follow',
     ]);
   });
 });

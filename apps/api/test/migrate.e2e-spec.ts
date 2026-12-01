@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with saved views (0022)', () => {
-    expect(migrationNames().at(-1)).toBe('0022_project_views');
+  it('ends with following (0023)', () => {
+    expect(migrationNames().at(-1)).toBe('0023_issue_follow');
   });
 
   it('applies nothing the second time', async () => {

@@ -2,6 +2,8 @@ import type {
   Board,
   BoardCard,
   Comment,
+  ForYou,
+  ForYouItem,
   getProjectSchemaOutput,
   HistoryChange,
   IdeaRow,
@@ -20,6 +22,8 @@ import {
   commentLines,
   namedMentions,
   deliveryWords,
+  followLine,
+  forYouLines,
   historyLines,
   ideaListLines,
   ideaStateLines,
@@ -1536,5 +1540,104 @@ describe('namedMentions', () => {
       `Ask @Anna Kowal and @Olek B.; \`[@Anna K.](mention:user/${anna})\` is the form.`,
     );
     expect(namedMentions('No mention here.', new Map())).toBe('No mention here.');
+  });
+});
+
+describe('For you in the text (get_for_you, get_issue)', () => {
+  const ANNA = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Anna K.', image: null };
+  const PIOTR = { id: '00000000-0000-4000-8000-0000000000a2', name: 'Piotr', image: null };
+  const JAN = { id: '00000000-0000-4000-8000-0000000000a3', name: 'Jan S.', image: null };
+  const AT = '2026-11-30T08:52:00.000Z';
+  const item = (key: string, title: string, more: Partial<ForYouItem>): ForYouItem => ({
+    issue: {
+      key,
+      title,
+      kind: 'issue',
+      type: { name: 'Task', icon: 'task' },
+      status: { name: 'Review', color: 'st-review', category: 'in_progress' },
+      projectKey: 'DSP',
+    },
+    at: AT,
+    opened: false,
+    waits: null,
+    acts: [],
+    more: false,
+    quote: null,
+    ...more,
+  });
+  const act = (kind: ForYouItem['acts'][number]['kind'], actor = PIOTR, more = {}) => ({
+    kind,
+    actor,
+    viaMcp: false,
+    at: AT,
+    ...more,
+  });
+
+  it('says the follow line in the app’s words', () => {
+    expect(followLine({ following: true, why: 'reported', hand: null, waiting: null })).toBe(
+      'You follow it: you reported it.',
+    );
+    expect(followLine({ following: true, why: 'chosen', hand: null, waiting: null })).toBe(
+      'You follow it: you chose to follow it.',
+    );
+    expect(followLine({ following: false, why: null, hand: null, waiting: null })).toBe(
+      'You do not follow it.',
+    );
+  });
+
+  it('says each part, one line per issue, as the row says it, with the time', () => {
+    const read: ForYou = {
+      readAt: '2026-11-30T09:00:00.000Z',
+      look: null,
+      needs: [
+        item('DSP-221', 'Route sheet prints the old depot', {
+          acts: [act('moved', PIOTR, { status: 'Review' }), act('commented')],
+          quote: { commentId: '00000000-0000-7000-8000-0000000000c1', text: 'Can you read it?' },
+        }),
+        item('DSP-224', 'Dock 4 door sensor', {
+          acts: [
+            act('took', ANNA, { viaMcp: true }),
+            act('moved', ANNA, { viaMcp: true, status: 'In progress' }),
+          ],
+        }),
+      ],
+      follow: [
+        item('DPF-140', 'Pallet weights', {
+          acts: [
+            act('changed', JAN, { field: 'priority', value: 'high' }),
+            act('changed', PIOTR, { field: 'sprint', value: 'Sprint 14' }),
+          ],
+          more: true,
+        }),
+      ],
+      older: { needs: false, follow: true },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'DSP-221 Route sheet prints the old depot: Piotr moved it to Review and commented: “Can you read it?” (2026-11-30 08:52 UTC)',
+      'DSP-224 Dock 4 door sensor: You took it and moved it to In progress, over MCP (2026-11-30 08:52 UTC)',
+      '',
+      'On what you follow:',
+      'DPF-140 Pallet weights: Jan S. changed the priority to High; Piotr added it to Sprint 14 and made other changes (2026-11-30 08:52 UTC)',
+      "Older moves are in each issue's Activity.",
+    ]);
+  });
+
+  it('says nothing needs the person, and Nothing. for an empty Needs you, with no number anywhere', () => {
+    const empty: ForYou = {
+      readAt: AT,
+      look: AT,
+      needs: [],
+      follow: [],
+      older: { needs: false, follow: false },
+    };
+    expect(forYouLines(empty, ANNA.id)).toBe('Nothing needs you.');
+    const followed = {
+      ...empty,
+      follow: [item('DSP-1', 'Yard map', { acts: [act('created')] })],
+    };
+    const text = forYouLines(followed, ANNA.id);
+    expect(text.split('\n').slice(0, 2)).toEqual(['Needs you:', 'Nothing.']);
+    expect(text.replace(/DSP-1|\(.*UTC\)/g, '')).not.toMatch(/\d/);
   });
 });

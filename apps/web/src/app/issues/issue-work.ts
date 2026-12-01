@@ -52,6 +52,7 @@ import { DescriptionCard } from './description-card';
 import { DetailsRail, narrowWindow } from './details-rail';
 import { ID_PREFIX } from './id-prefix';
 import { IssueEditor, type EditResult } from './issue-editor';
+import { followSaid } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
@@ -183,7 +184,7 @@ let frames = 0;
     { provide: HOLDER_HEADING, useFactory: () => inject(IssueWork).heading },
   ],
   host: {
-    '(document:keydown)': 'linkKey($event)',
+    '(document:keydown)': 'linkKey($event); followKey($event)',
     '[attr.data-key-holder]': "holder() === 'page' ? null : ''",
   },
   templateUrl: './issue-work.html',
@@ -375,6 +376,8 @@ export class IssueWork {
   readonly gone = output<string>();
   readonly deletedAgain = output<string>();
   readonly commentLink = output<string>();
+  /** The person followed or stopped following the issue here (F, the toggle, or its Undo), once the server answered: For you's row says so in place. */
+  readonly followed = output<{ key: string; following: boolean }>();
   protected readonly crumbs = contentChild<TemplateRef<CrumbContext>>(TemplateRef);
   /** What the crumbs are drawn with. A signal, not an object literal in the template: a literal of three values would bring Angular's three-value pure function into the initial bundle. */
   protected readonly crumbContext = computed<CrumbContext | null>(() => {
@@ -484,6 +487,8 @@ export class IssueWork {
   private readonly deleting = signal<string | null>(null);
   /** The issue's own delete is on its way (the key line's "⋯" is held meanwhile). */
   protected readonly removing = signal(false);
+  /** A follow toggle or its Undo is on its way: a second press sends nothing (the toggle keeps its look, so nothing blinks). */
+  protected readonly followBusy = signal(false);
   /** In a frame the key line draws no "⋯": its Delete issue… stands in the frame head's menu, after the click setting (polish 2, point 2). Offered by the page's rule (`top.admin`); `held` while the seed stands or a delete runs. Null on the page, or where it is not offered. */
   readonly frameDelete = computed(() => {
     const top = this.top();
@@ -620,6 +625,7 @@ export class IssueWork {
         moving: this.editor.moving() !== null,
         commenting: this.editor.composerOpen(),
         linking: this.linking(),
+        following: this.store.follow()?.following ?? null,
         idea: this.isIdea(),
         postUpdate: this.idea()?.compose ?? null,
       },
@@ -634,6 +640,7 @@ export class IssueWork {
         edit: () => this.editDescription(),
         comment: () => this.openComposer(),
         link: () => this.openLinking(true),
+        follow: () => void this.toggleFollow(),
         remove: () => void this.removeIssue('command'),
       },
     ),
@@ -1466,6 +1473,52 @@ export class IssueWork {
     if (!row) return;
     row.classList.add('wl-new');
     row.addEventListener('animationend', () => row.classList.remove('wl-new'), { once: true });
+  }
+
+  /** F (For you design, "Keyboard"): Follow or Stop following, in this holder, outside every field, menu and dialog; only once the follow line is drawn. */
+  protected followKey(event: KeyboardEvent): void {
+    if (
+      this.store.state() !== 'ready' ||
+      this.store.follow() === null ||
+      !opensOnKey(event, this.dialogs.openDialogs.length, 'f', this.host)
+    )
+      return;
+    event.preventDefault();
+    void this.toggleFollow();
+  }
+
+  /** The follow line's toggle, F and the command menu's verb: the toast says the new state with Undo; a failure says the page's own words. Focus stays where it was (the toggle is one button). */
+  protected async toggleFollow(): Promise<void> {
+    if (this.followBusy()) return;
+    this.followBusy.set(true);
+    const done = await this.store.toggleFollow().finally(() => this.followBusy.set(false));
+    if (done === 'dropped') return;
+    if (done === 'failed') {
+      this.toasts.show(SAVE_MESSAGES.not_saved);
+      return;
+    }
+    this.followed.emit({ key: done.key, following: done.after.following });
+    this.toasts.show(followSaid(done.key, done.after.following), 'done', undefined, {
+      label: UNDO,
+      run: () => void this.followBack(done.key, done.undo),
+    });
+  }
+
+  /** The toast's Undo: the old choice put back, said without an Undo; focus on the toggle, never the body. */
+  private async followBack(key: string, state: 'follow' | 'stop' | 'default'): Promise<void> {
+    this.followBusy.set(true);
+    const done = await this.store.putFollowBack(state).finally(() => this.followBusy.set(false));
+    if (done === 'dropped') return;
+    const now = this.store.follow();
+    if (done === 'ok' && now) {
+      this.followed.emit({ key, following: now.following });
+      this.toasts.show(followSaid(key, now.following), 'done');
+    } else this.toasts.show(SAVE_MESSAGES.not_saved);
+    this.soon(() => {
+      const toggle = this.host.querySelector<HTMLElement>('app-follow-line button');
+      if (toggle) toggle.focus();
+      else focusHeading(this.host, this.heading);
+    });
   }
 
   /** L (links design "L"): opens the picker from anywhere on the page, outside every field, editor, menu and dialog, or moves focus to its field when it is open. */
