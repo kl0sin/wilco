@@ -102,6 +102,9 @@ const paneMoving = (page: Page) =>
         .filter((animation) => animation.playState === 'running').length,
   );
 
+/** The gap the list's card keeps short of the docked pane: the backlog's gap between its two cards (the owner, 2026-12-01). */
+const GAP = 24;
+
 /** The pane's box against the sheet's (`main`): flush with its right edge, its top under the view's header and Showing line (or the sheet's or the window's) on the list's card's top, its bottom the sheet's or the window's. */
 const docking = (page: Page) =>
   page.evaluate(() => {
@@ -215,7 +218,7 @@ test.describe('the pane on the issue list', () => {
         top: 0,
         covered: 0,
         bottom: 0,
-        cardEnd: 0,
+        cardEnd: GAP,
         sideways: 0,
       });
     await expect
@@ -687,7 +690,7 @@ test.describe('the pane on the issue list', () => {
             top: 0,
             covered: 0,
             bottom: 0,
-            cardEnd: 0,
+            cardEnd: GAP,
             sideways: 0,
           });
         await checkAccessibility(page, `the pane open at ${width}, ${colorScheme}`);
@@ -892,7 +895,7 @@ test.describe('the pane on the issue list', () => {
     expect(dragged).toBeGreaterThan(540);
     expect(dragged).toBeLessThan(580);
     expect((await docking(page)).width).toBe(dragged);
-    expect((await docking(page)).cardEnd).toBe(0);
+    expect((await docking(page)).cardEnd).toBe(GAP);
     // The width changes at once: nothing animates on the pane.
     expect(await paneMoving(page)).toBe(0);
     await grip.focus();
@@ -910,7 +913,7 @@ test.describe('the pane on the issue list', () => {
     await expect(grip).toHaveAttribute('aria-valuenow', most!);
     const sheet = await page.locator('main').evaluate((el) => el.getBoundingClientRect().width);
     expect(Number(most)).toBe(Math.min(760, Math.round(sheet - 300)));
-    expect((await docking(page)).cardEnd).toBe(0);
+    expect((await docking(page)).cardEnd).toBe(GAP);
     await page.reload();
     await expect(paneTitle(page)).toHaveText(TITLES[1]);
     expect((await docking(page)).width).toBe(Number(most));
