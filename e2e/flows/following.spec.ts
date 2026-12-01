@@ -160,7 +160,8 @@ test('Following: the line in every holder, F with Undo, F on a For you row, and 
   await row.getByRole('link', { name: ROUTE }).focus();
   await you.keyboard.press('f');
   await put;
-  await expect(row.locator('.why')).toHaveText('You stopped following it');
+  // The words stand over the reason, which keeps its room unseen so the row never changes height.
+  await expect(row.locator('.why .acted')).toHaveText('You stopped following it');
   await expect(row.getByRole('link', { name: ROUTE })).toBeFocused();
   await expect(
     you.getByRole('status').filter({ hasText: `You no longer follow ${key}.` }),
