@@ -326,7 +326,7 @@ for (const [width, colorScheme] of [
       ...(reduced ? { reducedMotion: 'reduce' } : {}),
     });
     const piotr = await person(browser, `piotr-pane-${width}`, `Piotr ${run}`);
-    // Piotr gives Ewa three issues, then asks on the first at length, so its reason wraps (its row keeps its lines and its height when the pane opens); she has not looked yet.
+    // Piotr gives Ewa three issues, then asks on the first at length, so its reason wraps; she has not looked yet.
     const given: Record<string, unknown>[] = [];
     for (const title of ['Retry queue stalls', 'Signature pad offset', 'Bay screen lags'])
       given.push(
@@ -356,7 +356,7 @@ for (const [width, colorScheme] of [
     /** Nothing moves but the logo's own beacon, which rings at full motion on every page. */
     const still = async () => (await moving(you)).filter((name) => name !== 'wl-beacon');
 
-    // Delivery 2b's faults, mended in 4c: with the pane open every row keeps its place and height (the title and the reason keep their line counts), and only the pane's own key hint shows, the page's fading out.
+    // With the pane open the list is narrower and each row takes the form its room gives it, words whole (the owner's choice, 2026-12-01); only the pane's own key hint shows, the page's fading out.
     const closed = await boxes(you);
     const hint = you.locator('.since .hint');
     await expect(hint).toHaveCSS('opacity', '1');
@@ -370,8 +370,14 @@ for (const [width, colorScheme] of [
     await expect.poll(still).toEqual([]);
     await expect(hint).toHaveCSS('opacity', '0');
     await expect(pane(you).locator('.walk')).toBeVisible();
-    // Every row keeps its place and its height beside the pane (the title and the reason keep their line counts), at 1440 and at 1100 alike.
-    expect(await boxes(you)).toEqual(closed);
+    // Beside the pane every title is whole: nothing is cut with an ellipsis.
+    expect(
+      await you
+        .locator('li.wl-row .title')
+        .evaluateAll(
+          (titles) => titles.filter((title) => title.scrollWidth > title.clientWidth + 1).length,
+        ),
+    ).toBe(0);
     // The rows as they stand beside the pane: no act may move one from here.
     const drawn = await boxes(you);
 

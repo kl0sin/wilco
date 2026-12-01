@@ -131,60 +131,55 @@ const PANE_UNDER = 'app-page-header, .since';
                 <span i18n="key hint on For you">opens</span>
               </span>
             </div>
-            <!-- The list's room: its width is the card's with the pane closed, so the pane never turns a row into its narrow form. -->
-            <div class="room">
-              <div class="wl-card parts wl-fade-in" data-pane-onto [class.reserve]="reserve()">
+            <div class="wl-card parts wl-fade-in" data-pane-onto [class.reserve]="reserve()">
+              <section>
+                <h2 id="wl-fy-needs">{{ words.needs }}</h2>
+                @if (read.needs.length > 0) {
+                  <ul class="wl-list" aria-labelledby="wl-fy-needs">
+                    @for (item of read.needs; track item.issue.key) {
+                      <li
+                        appForYouRow
+                        [item]="item"
+                        [me]="me()"
+                        [open]="item.issue.key === peek()"
+                        [opened]="touched().has(item.issue.key)"
+                        [acted]="touched().get(item.issue.key) ?? null"
+                        [said]="said().get(item.issue.key) ?? null"
+                        [place]="placeOf(item)"
+                        (release)="releaseRow($event)"
+                      ></li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="note">{{ words.nothing }}</p>
+                }
+                @if (read.older.needs) {
+                  <p class="note">{{ words.older }}</p>
+                }
+              </section>
+              @if (read.follow.length > 0) {
                 <section>
-                  <h2 id="wl-fy-needs">{{ words.needs }}</h2>
-                  @if (read.needs.length > 0) {
-                    <ul class="wl-list" aria-labelledby="wl-fy-needs">
-                      @for (item of read.needs; track item.issue.key) {
-                        <li
-                          appForYouRow
-                          [item]="item"
-                          [me]="me()"
-                          [open]="item.issue.key === peek()"
-                          [opened]="touched().has(item.issue.key)"
-                          [acted]="touched().get(item.issue.key) ?? null"
-                          [said]="said().get(item.issue.key) ?? null"
-                          [place]="placeOf(item)"
-                          [kept]="reserve() ? (kept().get(item.issue.key) ?? null) : null"
-                          (release)="releaseRow($event)"
-                        ></li>
-                      }
-                    </ul>
-                  } @else {
-                    <p class="note">{{ words.nothing }}</p>
-                  }
-                  @if (read.older.needs) {
+                  <h2 id="wl-fy-follow">{{ words.follow }}</h2>
+                  <ul class="wl-list" aria-labelledby="wl-fy-follow">
+                    @for (item of read.follow; track item.issue.key) {
+                      <li
+                        appForYouRow
+                        [item]="item"
+                        [me]="me()"
+                        [open]="item.issue.key === peek()"
+                        [opened]="touched().has(item.issue.key)"
+                        [acted]="touched().get(item.issue.key) ?? null"
+                        [said]="said().get(item.issue.key) ?? null"
+                        [place]="placeOf(item)"
+                        (release)="releaseRow($event)"
+                      ></li>
+                    }
+                  </ul>
+                  @if (read.older.follow) {
                     <p class="note">{{ words.older }}</p>
                   }
                 </section>
-                @if (read.follow.length > 0) {
-                  <section>
-                    <h2 id="wl-fy-follow">{{ words.follow }}</h2>
-                    <ul class="wl-list" aria-labelledby="wl-fy-follow">
-                      @for (item of read.follow; track item.issue.key) {
-                        <li
-                          appForYouRow
-                          [item]="item"
-                          [me]="me()"
-                          [open]="item.issue.key === peek()"
-                          [opened]="touched().has(item.issue.key)"
-                          [acted]="touched().get(item.issue.key) ?? null"
-                          [said]="said().get(item.issue.key) ?? null"
-                          [place]="placeOf(item)"
-                          [kept]="reserve() ? (kept().get(item.issue.key) ?? null) : null"
-                          (release)="releaseRow($event)"
-                        ></li>
-                      }
-                    </ul>
-                    @if (read.older.follow) {
-                      <p class="note">{{ words.older }}</p>
-                    }
-                  </section>
-                }
-              </div>
+              }
             </div>
           } @else {
             <p class="calm wl-fade-in">{{ words.nothing }}</p>
@@ -260,10 +255,9 @@ const PANE_UNDER = 'app-page-header, .since';
         display: none;
       }
     }
-    .room {
-      container: for-you-list / inline-size;
-    }
+    /* The list's own width decides a row's form: beside the docked pane a narrow list draws each row in its narrow form, the whole title on its line (the owner chose whole words over rows that keep their height, 2026-12-01). */
     .parts {
+      container: for-you-list / inline-size;
       padding-block: var(--space-2) var(--space-6);
     }
     /* While the pane is open the card ends at its edge (none on a sheet under 700, where the pane lies over the rows), as the issue list's. */
@@ -403,8 +397,6 @@ export class ForYouPage {
   /** The row focus goes back to: the one that opened the pane, or the one a walk moved to. */
   protected readonly origin = signal<HTMLElement | null>(null);
   protected readonly reserve = signal(false);
-  /** Each row's line counts (title, reason) as drawn before the pane docked, kept on the rows while it is docked. */
-  protected readonly kept = signal<ReadonlyMap<string, { title: number; why: number }>>(new Map());
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
   protected readonly paneAt = signal<number | null>(null);
   protected readonly under = PANE_UNDER;
@@ -432,7 +424,6 @@ export class ForYouPage {
         }
         this.arriving.add(peek);
         if (order.includes(peek)) this.touch(peek);
-        if (!this.reserve()) this.kept.set(lineCounts(this.host));
         this.fit();
         afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
       });
@@ -749,21 +740,4 @@ export class ForYouPage {
     this.paneWidth.set(fitWidth(storedWidth(this.person()?.id), width));
     this.paneAt.set(paneTop(sheet, PANE_UNDER));
   }
-}
-
-/** Each row's line counts as drawn now: its title's and its reason's height over their line height. */
-function lineCounts(host: HTMLElement): ReadonlyMap<string, { title: number; why: number }> {
-  const lines = (element: Element | null) => {
-    if (!(element instanceof HTMLElement)) return 1;
-    const height = parseFloat(getComputedStyle(element).lineHeight);
-    return height > 0
-      ? Math.max(1, Math.round(element.getBoundingClientRect().height / height))
-      : 1;
-  };
-  return new Map(
-    [...host.querySelectorAll<HTMLElement>('li[data-for-you]')].map((row) => [
-      row.dataset['forYou'] ?? '',
-      { title: lines(row.querySelector('.title')), why: lines(row.querySelector('.words')) },
-    ]),
-  );
 }

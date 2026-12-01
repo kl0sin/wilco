@@ -13,7 +13,7 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { RelativeTimePipe } from '../ui/format/relative-time';
 import { ListRow } from '../ui/molecules/list-row';
 
-/** One row of For you (For you design, "The page": the row), on the host `li.wl-row` of a `ul.wl-list`: built from the lists' own parts, never a card. The first line holds the status glyph (an idea's Ideas glyph), the key, the title (the row's stretched link to the issue's or the idea's page, both `/issues/<key>`) and the newest act's time; the second the last actor's face and the reason in words, or, once the person acted on it in the pane, what they did ("You commented at 09:41"). The link is an opener of the issue preview (`data-peek`), current while the pane shows it. A row not opened yet (or whose mention still waits) has its title at 600, the rest at 400 in `--text2`, the change a colour fade; no mark on a row. Nothing is cut while the list is whole: the title and the reason wrap; under 560 px of the list's room the title takes the whole first line, the key and time go under it. With the pane docked beside the list (`kept`), the row keeps the lines it had (plan invariant 4: a row never moves): the title and the reason each keep to their line count, cut with an ellipsis, the whole sentence still in the link's description. The list (`ul`) may lay the rows on its own grid as a subgrid: the page does, so the keys line up. */
+/** One row of For you (For you design, "The page": the row), on the host `li.wl-row` of a `ul.wl-list`: built from the lists' own parts, never a card. The first line holds the status glyph (an idea's Ideas glyph), the key, the title (the row's stretched link to the issue's or the idea's page, both `/issues/<key>`) and the newest act's time; the second the last actor's face and the reason in words, or, once the person acted on it in the pane, what they did ("You commented at 09:41"). The link is an opener of the issue preview (`data-peek`), current while the pane shows it. A row not opened yet (or whose mention still waits) has its title at 600, the rest at 400 in `--text2`, the change a colour fade; no mark on a row. Nothing is cut while the list is whole: the title and the reason wrap; under 560 px of the list's room the title takes the whole first line, the key and time go under it. Beside the docked pane the list is narrower and a row takes the form its room gives it, words whole (the owner chose whole words over rows that keep their height, 2026-12-01). The list (`ul`) may lay the rows on its own grid as a subgrid: the page does, so the keys line up. */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'li[appForYouRow]',
@@ -30,9 +30,6 @@ import { ListRow } from '../ui/molecules/list-row';
   host: {
     class: 'wl-row',
     '[class.unread]': 'unread()',
-    '[class.kept]': '!!kept()',
-    '[style.--title-lines]': 'kept()?.title',
-    '[style.--why-lines]': 'kept()?.why',
     '[attr.data-for-you]': 'item().issue.key',
   },
   template: `
@@ -169,24 +166,6 @@ import { ListRow } from '../ui/molecules/list-row';
       margin-inline-start: var(--space-6);
       color: var(--text2);
     }
-    /* While the pane is docked the list is narrower: the title and the reason keep the line counts they had, cut with an ellipsis, Nothing to answer after the reason's last line, so no row grows or shrinks when the pane opens or closes (the whole sentence stays in the link's description). */
-    :host(.kept) .title,
-    :host(.kept) .reason {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: var(--title-lines);
-      overflow: hidden;
-    }
-    :host(.kept) .reason {
-      -webkit-line-clamp: var(--why-lines);
-    }
-    :host(.kept) .words {
-      display: flex;
-      align-items: last baseline;
-    }
-    :host(.kept) .release {
-      flex: none;
-    }
     .why b {
       font-weight: var(--fw-semibold);
       color: var(--text);
@@ -232,8 +211,6 @@ export class ForYouRow {
   readonly acted = input<string | null>(null);
   /** What the person did on the row during the visit, said in place of its reason ("You stopped following it"); null keeps the reason. */
   readonly said = input<string | null>(null);
-  /** The pane is docked: the line counts the title and the reason had before it opened, kept while it is open; null lets them wrap. */
-  readonly kept = input<{ title: number; why: number } | null>(null);
   /** "Nothing to answer" pressed on the row. */
   readonly release = output<string>();
   private readonly now = inject(NOW);

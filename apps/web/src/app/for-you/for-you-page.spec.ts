@@ -816,16 +816,10 @@ describe('ForYouPage, a mention that waits (For you plan task 4c.3)', () => {
     ]).toEqual(['You commented at 09:40', null, false]);
   });
 
-  // Delivery 2b's two faults, mended here: the reason keeps to one line while the pane is open, and only the pane's own key hint shows.
-  it('keeps each row’s line counts while the pane is docked, none under a sheet too narrow to dock it, and fades the page’s hint', async () => {
+  // Delivery 2b's second fault, mended in 4c: only the pane's own key hint shows while it is docked.
+  it('fades the page’s key hint while the pane is docked, and shows it again when the pane closes', async () => {
     const { el, tick } = await render({ [READ]: ok(WAITING) });
-    const kept = () =>
-      [...el.querySelectorAll<HTMLElement>('li.wl-row')].map((each) => [
-        each.classList.contains('kept'),
-        each.style.getPropertyValue('--why-lines'),
-      ]);
     expect(el.querySelector('.since')?.classList.contains('paned')).toBe(false);
-    expect(kept().every(([on]) => on === false)).toBe(true);
     // A sheet wide enough to dock the pane beside the card.
     const main = document.createElement('main');
     document.body.append(main);
@@ -834,11 +828,9 @@ describe('ForYouPage, a mention that waits (For you plan task 4c.3)', () => {
     await TestBed.inject(Router).navigateByUrl('/?peek=DSP-221');
     await tick(0);
     expect(el.querySelector('.since')?.classList.contains('paned')).toBe(true);
-    expect(kept().length).toBeGreaterThan(0);
-    expect(kept().every(([on, why]) => on === true && why === '1')).toBe(true);
     await TestBed.inject(Router).navigateByUrl('/');
     await tick(0);
-    expect(kept().every(([on]) => on === false)).toBe(true);
+    expect(el.querySelector('.since')?.classList.contains('paned')).toBe(false);
     main.remove();
   });
 });
