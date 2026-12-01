@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Settings › General's Ideas part in the styleguide (Ideas per project design, "Switching on"; plan task 2.7): one quiet ring like the archive card, nothing boxed inside it, no orange, no digit, every state in words; light and dark, 1440 and 390, with no sideways scroll.
+// Settings › General's Ideas part in the styleguide (Ideas per project design, "Switching on"; plan task 2.7): a plain row with no frame (the owner, 2026-12-01), nothing boxed inside it, orange on Start alone as on the page's own Start, no digit, every state in words; light and dark, 1440 and 390, with no sideways scroll.
 const parts = (page: Page) => page.locator('section[aria-labelledby="styleguide-ideas-part"]');
 
 for (const width of [1440, 390]) {
@@ -42,7 +42,7 @@ for (const width of [1440, 390]) {
         );
       });
 
-      test('is one quiet ring: no box, fill or orange inside it, nothing wider than the page', async ({
+      test('is a plain row: no frame, box or fill, orange on Start alone, nothing wider than the page', async ({
         page,
       }) => {
         const looks = await parts(page)
@@ -64,12 +64,20 @@ for (const width of [1440, 390]) {
                 ring: own.boxShadow !== 'none',
                 fill: own.backgroundColor,
                 inner: inner.length,
-                accent: node.querySelector('[appButton="accent"], .accent') !== null,
+                accent: [...node.querySelectorAll('[appButton="accent"], .accent')].map((each) =>
+                  each.textContent?.trim().startsWith('Start Ideas for'),
+                ),
               };
             }),
           );
         for (const look of looks)
-          expect(look).toEqual({ ring: true, fill: 'rgba(0, 0, 0, 0)', inner: 0, accent: false });
+          expect({ ...look, accent: look.accent.every(Boolean) }).toEqual({
+            ring: false,
+            fill: 'rgba(0, 0, 0, 0)',
+            inner: 0,
+            accent: true,
+          });
+        expect(looks.flatMap((look) => look.accent).length).toBeGreaterThan(0);
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
         ).toBeLessThanOrEqual(0);

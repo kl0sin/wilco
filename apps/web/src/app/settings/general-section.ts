@@ -60,10 +60,13 @@ type Field = 'name' | 'description' | 'visibility';
       justify-content: space-between;
       flex-wrap: wrap;
       gap: var(--space-12) var(--space-24);
-      margin-block-start: var(--space-24);
+      /* A plain row under the form, no frame (the owner, 2026-12-01); a hairline parts it from the Ideas row above it. */
+      margin-block-start: var(--space-8);
       padding: var(--space-20) var(--space-24);
-      border-radius: var(--radius-card);
-      box-shadow: var(--ring-frame);
+    }
+    app-ideas-part + .danger {
+      margin-block-start: 0;
+      box-shadow: var(--divider);
     }
 
     .words {

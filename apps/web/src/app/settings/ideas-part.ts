@@ -41,7 +41,7 @@ export type IdeasPartState = 'started' | 'start' | 'none';
       } @else if (state() === 'start') {
         <button
           type="button"
-          appButton="line"
+          appButton="accent"
           data-ideas-start
           [busy]="busy()"
           (click)="start.emit()"
@@ -60,10 +60,9 @@ export type IdeasPartState = 'started' | 'start' | 'none';
       justify-content: space-between;
       flex-wrap: wrap;
       gap: var(--space-12) var(--space-24);
-      margin-block-start: var(--space-24);
+      /* A plain row under the form, no frame (the owner, 2026-12-01): its words start where the form's fields do. */
+      margin-block-start: var(--space-8);
       padding: var(--space-20) var(--space-24);
-      border-radius: var(--radius-card);
-      box-shadow: var(--ring-frame);
     }
     .words {
       flex: 1 1 var(--ideas-words);
