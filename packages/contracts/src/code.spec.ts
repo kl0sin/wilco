@@ -7,6 +7,8 @@ import {
   codeConnectionSchema,
   codeEnvironmentCreateSchema,
   codeIssueSchema,
+  codeReachedHowSchema,
+  codeRefusalSchema,
   codeReleaseCutSchema,
   codeReleasePatchSchema,
   codeReleaseSchema,
@@ -120,7 +122,7 @@ describe('refusals', () => {
       state: 'installed',
       app: {
         slug: 'wilco-dispatch',
-        installUrl: 'https://github.com/apps/wilco-dispatch/installations/new',
+        installUrl: 'https://wilco.dispatch.test/api/v1/code/github/install?project=DSP',
       },
       account: 'dispatch-team',
       since: '2026-11-12T09:00:00.000Z',
@@ -158,6 +160,7 @@ describe('refusals', () => {
       shippedAt: null,
       from: null,
       to: SHA,
+      toBranch: 'release/staging',
       compareUrl: null,
       description: '',
       issues: [],
@@ -166,6 +169,8 @@ describe('refusals', () => {
     expect(codeReleaseSchema.safeParse(release).success).toBe(true);
     expect(codeReleaseSchema.safeParse({ ...release, state: 'draft' }).success).toBe(false);
     expect(codeReleaseSchema.safeParse({ ...release, to: '9f2c1e0' }).success).toBe(false);
+    const { toBranch: _, ...noBranch } = release;
+    expect(codeReleaseSchema.safeParse(noBranch).success).toBe(false);
   });
 
   it('refuses a repository twice, a release name that cannot stand in an address, and a pull request state it does not know', () => {
@@ -204,7 +209,13 @@ describe('refusals', () => {
     expect(codeIssueSchema.safeParse({ ...issue, pullRequests: [reopened] }).success).toBe(false);
   });
 
-  it('leaves For you’s release untouched', () => {
+  it('leaves For you’s release untouched, its `nothing_waits` too', () => {
     expect(releaseSchema.safeParse({ previous: null }).success).toBe(true);
+    expect(codeRefusalSchema.safeParse('nothing_waits').success).toBe(false);
+    expect(codeRefusalSchema.safeParse('nothing_to_cut').success).toBe(true);
+  });
+
+  it('names a promotion as a way an issue reaches an environment', () => {
+    expect(codeReachedHowSchema.safeParse('promotion').success).toBe(true);
   });
 });
