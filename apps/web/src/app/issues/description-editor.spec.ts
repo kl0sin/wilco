@@ -1,5 +1,7 @@
 import { Component, signal, viewChild, type Provider } from '@angular/core';
+import { CdkConnectedOverlay } from '@angular/cdk/overlay';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import type { Editor } from '@tiptap/core';
 import type { PersonRef } from '@wilco/contracts';
 import { fakeServer } from '../api/testing';
@@ -355,6 +357,20 @@ describe('the description editor', () => {
       await fixture.whenStable();
       expect(rows()).toEqual(['>Piotr']);
       expect(server.calls.map((call) => call.path)).toEqual(['/users']);
+    });
+
+    it('places the panel again when the typed letters change what it lists', async () => {
+      const { type, fixture } = await typing();
+      await type('@');
+      const panel = fixture.debugElement
+        .queryAllNodes(By.directive(CdkConnectedOverlay))
+        .map((node) => node.injector.get(CdkConnectedOverlay))
+        .find((overlay) => overlay.open)!;
+      const placed = vi.spyOn(panel.overlayRef, 'updatePosition');
+      await type('a');
+      await fixture.whenStable();
+      expect(rows()).toEqual(['>Anna K.']);
+      expect(placed).toHaveBeenCalled();
     });
 
     it('names the people who match and cannot read the project, offers nobody, and closes at a space after a name that matches nobody', async () => {

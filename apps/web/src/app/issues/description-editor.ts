@@ -163,6 +163,7 @@ export class MentionDirectory {
       />
     </ng-template>
     <ng-template
+      #pickerPanel="cdkConnectedOverlay"
       cdkConnectedOverlay
       [cdkConnectedOverlayOrigin]="picking()?.at ?? host"
       [cdkConnectedOverlayOpen]="!!choices()"
@@ -234,6 +235,7 @@ export class DescriptionEditor {
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
   private readonly toolbar = viewChild(DescriptionToolbar);
+  private readonly pickerPanel = viewChild<CdkConnectedOverlay>('pickerPanel');
   private readonly sourceField = viewChild<ElementRef<HTMLTextAreaElement>>('sourceField');
   private base: Baseline | null = null;
   /** The Markdown last sent (or loaded): what `value` is compared with. */
@@ -267,6 +269,13 @@ export class DescriptionEditor {
       // Read-only, the text stays an editing host, so it keeps its tab stop and its caret (its only focus mark: the text has no ring, the owner's ruling) to read and select by keyboard; the guard below takes no change.
       if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true');
       else editor.view.dom.removeAttribute('aria-readonly');
+    });
+    // The picker's panel is placed again whenever what it lists changes: its height changes with the typed letters, and a panel placed once for the whole list could stand over the line being typed, or far above it, once the list was short.
+    effect(() => {
+      if (!this.choices()) return;
+      afterNextRender(() => this.pickerPanel()?.overlayRef?.updatePosition(), {
+        injector: this.injector,
+      });
     });
     // The text keeps the caret while the picker is open and points at its chosen row.
     effect(() => {
