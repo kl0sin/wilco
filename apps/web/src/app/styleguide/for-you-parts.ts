@@ -18,10 +18,11 @@ import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Icon } from '../ui/atoms/icon';
 import { NOW } from '../ui/format/now';
 
+const WAITING = '019aa0c0-0000-7000-8000-0000000007c9';
 const key = (wanted: string) =>
   [...FY_NEEDS, ...FY_FOLLOW].find((item) => item.issue.key === wanted) as ForYouItem;
 
-/** For you's parts (For you design, "The page" and "The mark on the sidebar's row"), on Anna K.'s Monday: the row new, opened, an idea, a visible delivery, the person's own token over MCP, a long title and reason, in the page's card and in a 390 px list; then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
+/** For you's parts (For you design, "The page" and "The mark on the sidebar's row"), on Anna K.'s Monday: the row new, opened, waiting on an answer with Nothing to answer, an idea, a visible delivery, the person's own token over MCP, a long title and reason, in the page's card and in a 390 px list; then the sidebar's row with and without the mark, folded to icons and as the slim top line's button, drawn with the shell's own classes (shell.css). Invented data only. */
 @Component({
   selector: 'app-for-you-parts',
   imports: [ForYouRow, ChangedMark, Icon, RouterLink],
@@ -108,6 +109,22 @@ export class ForYouParts {
   protected readonly label = $localize`For you`;
   protected readonly newLabel = $localize`Something new for you`;
   protected readonly rows: ForYouItem[] = [
+    // Opened, and its mention still waits (rule (c)): "Waiting on your answer since …" with Nothing to answer.
+    {
+      ...fyItem(
+        'DSP-221',
+        'Retry queue stalls after 200 photos',
+        [fyAct('mentioned', FY_PIOTR, fyAt(30, 8, 52))],
+        {
+          opened: true,
+          waits: { since: fyAt(30, 8, 52), by: FY_PIOTR, commentId: WAITING },
+        },
+      ),
+      quote: {
+        commentId: WAITING,
+        text: 'can you check whether the lock is released on the tablets too? I can only test on phones.',
+      },
+    },
     key('DSP-253'),
     key('DSP-266'),
     key('IDEA-3'),

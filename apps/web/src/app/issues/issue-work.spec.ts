@@ -838,3 +838,200 @@ describe('IssueWork, the follow line (For you plan, task 3.2)', () => {
     ]);
   });
 });
+
+describe('IssueWork, Nothing to answer (For you plan, task 4c.3)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+    document.body.replaceChildren();
+  });
+  const ASK = '019aa0c0-0000-7000-8000-000000000911';
+  const OTHER = '019aa0c0-0000-7000-8000-000000000912';
+  const note = (key: string, id: string) => ({
+    type: 'comment',
+    id,
+    issueKey: key,
+    author: { id: PIOTR.user.id, name: 'Piotr', image: null },
+    occurredAt: '2026-11-27T08:52:00.000Z',
+    via: 'web',
+    clientName: null,
+    body: 'Can you check the tablets?',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    health: null,
+  });
+  const waiting = (commentId: string | null) =>
+    ok({
+      following: true,
+      why: 'mentioned',
+      hand: null,
+      waiting: commentId && { commentId, since: '2026-11-27T08:52:00.000Z' },
+    });
+  const routes = {
+    'GET /issues/FLT-449/activity': ok({
+      items: [note('FLT-449', ASK), note('FLT-449', OTHER)],
+      nextCursor: null,
+    }),
+    'GET /issues/FLT-450/activity': ok({ items: [note('FLT-450', ASK)], nextCursor: null }),
+    'GET /issues/FLT-449/follow': waiting(ASK),
+    'GET /issues/FLT-450/follow': waiting(null),
+  };
+  const answers = (holder: HTMLElement) =>
+    [...holder.querySelectorAll('li[appCommentEntry]')].map(
+      (entry) => entry.querySelector('button.answer')?.textContent?.trim() ?? null,
+    );
+  const releases = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+    server.calls
+      .filter((call) => call.path.includes('/release'))
+      .map((call) => [call.path, call.body]);
+
+  for (const holder of ['pane', 'modal'] as const)
+    it(`draws it beside the waiting comment only, on the page and in the ${holder} alike`, async () => {
+      const { fixture, page, pane } = await render({
+        routes: { ...routes, 'GET /issues/FLT-450/follow': waiting(ASK) },
+      });
+      fixture.componentInstance.holder.set(holder);
+      await fixture.whenStable();
+      expect([answers(page()), answers(pane())]).toEqual([
+        ['Nothing to answer', null],
+        ['Nothing to answer'],
+      ]);
+    });
+
+  it('releases with X in its own holder only where a mention waits, says so with Undo, and Undo brings the button back', async () => {
+    const { fixture, page, pane, server } = await render({
+      routes: {
+        ...routes,
+        'POST /issues/FLT-449/release': ok({ previous: '2026-11-20T08:00:00.000001Z' }),
+        'POST /issues/FLT-449/release/undo': { status: 204 },
+      },
+    });
+    document.body.append(fixture.nativeElement as HTMLElement);
+    // Nothing waits in the pane: X there does nothing.
+    const title = pane().querySelector<HTMLElement>('h2')!;
+    title.tabIndex = -1;
+    title.focus();
+    press(title, 'x');
+    await fixture.whenStable();
+    expect(releases(server)).toEqual([]);
+    const button = page().querySelector<HTMLElement>('button.answer')!;
+    button.focus();
+    press(button, 'x');
+    await fixture.whenStable();
+    const toasts = TestBed.inject(ToastService);
+    expect([answers(page()), toasts.message(), document.activeElement?.tagName]).toEqual([
+      [null, null],
+      'Nothing to answer on FLT-449.',
+      'H1',
+    ]);
+    toasts.current()?.action?.run();
+    await fixture.whenStable();
+    expect([releases(server), answers(page())]).toEqual([
+      [
+        ['/issues/FLT-449/release', {}],
+        ['/issues/FLT-449/release/undo', { previous: '2026-11-20T08:00:00.000001Z' }],
+      ],
+      ['Nothing to answer', null],
+    ]);
+  });
+
+  it('takes the button away once a comment of the person is posted, which answers', async () => {
+    const MINE = '019aa0c0-0000-7000-8000-000000000913';
+    const { instances, fixture, page } = await render({
+      second: null,
+      routes: {
+        ...routes,
+        'POST /issues/FLT-449/comments': ok({
+          ...note('FLT-449', MINE),
+          type: undefined,
+          body: 'On it.',
+        }),
+      },
+    });
+    await fixture.whenStable();
+    expect(answers(page())).toContain('Nothing to answer');
+    const work = instances()[0]!.componentInstance as unknown as {
+      editor: IssueEditor;
+      sendComment(): Promise<void>;
+    };
+    work.editor.openComposer();
+    work.editor.typeComment('On it.');
+    await work.sendComment();
+    await fixture.whenStable();
+    expect(answers(page())).not.toContain('Nothing to answer');
+  });
+
+  it('offers Nothing to answer in the command menu only while a mention waits', async () => {
+    const { instances, fixture, page } = await render({
+      second: null,
+      routes: {
+        ...routes,
+        'POST /issues/FLT-449/release': ok({ previous: null }),
+      },
+    });
+    await fixture.whenStable();
+    const work = instances()[0]!.componentInstance as unknown as {
+      commands(): { verbs: { id: string; label: string; keys?: string }[] };
+    };
+    expect(work.commands().verbs.filter((verb) => verb.id === 'release')).toEqual([
+      expect.objectContaining({ label: 'Nothing to answer on FLT-449', keys: 'X' }),
+    ]);
+    page().querySelector<HTMLElement>('button.answer')!.click();
+    await fixture.whenStable();
+    expect(work.commands().verbs.filter((verb) => verb.id === 'release')).toEqual([]);
+  });
+});
+
+describe('IssueWork, Nothing to answer once already answered', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    sessionStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  it('takes the button away quietly when the server says nothing waits any more', async () => {
+    const ASK = '019aa0c0-0000-7000-8000-000000000921';
+    const { fixture, page } = await render({
+      second: null,
+      routes: {
+        'GET /issues/FLT-449/activity': ok({
+          items: [
+            {
+              type: 'comment',
+              id: ASK,
+              issueKey: 'FLT-449',
+              author: { id: PIOTR.user.id, name: 'Piotr', image: null },
+              occurredAt: '2026-11-27T08:52:00.000Z',
+              via: 'web',
+              clientName: null,
+              body: 'Can you check?',
+              version: 1,
+              editedAt: null,
+              deleted: null,
+              health: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+        'GET /issues/FLT-449/follow': ok({
+          following: true,
+          why: 'mentioned',
+          hand: null,
+          waiting: { commentId: ASK, since: '2026-11-27T08:52:00.000Z' },
+        }),
+        'POST /issues/FLT-449/release': {
+          status: 409,
+          body: { statusCode: 409, code: 'nothing_waits', message: 'Nothing waits.' },
+        },
+      },
+    });
+    page().querySelector<HTMLElement>('button.answer')!.click();
+    await fixture.whenStable();
+    expect([page().querySelector('button.answer'), TestBed.inject(ToastService).message()]).toEqual(
+      [null, null],
+    );
+  });
+});

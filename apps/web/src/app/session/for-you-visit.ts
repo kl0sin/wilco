@@ -44,10 +44,15 @@ export class ForYouVisit {
     return this.held.get(this.key())?.touched ?? new Map();
   }
 
-  /** `key` was opened during the visit, and `line` says the person's act on it (kept when none is given). */
-  touch(key: string, line?: string): void {
+  /** `key` was opened during the visit, and `line` says the person's act on it (kept when none is given; null takes it away, as an Undo does). */
+  touch(key: string, line?: string | null): void {
     const touched = this.held.get(this.key())?.touched;
-    touched?.set(key, line ?? touched.get(key) ?? null);
+    touched?.set(key, line === undefined ? (touched.get(key) ?? null) : line);
+  }
+
+  /** `key` is no longer touched during the visit: Undo of an act on a row that was not opened. */
+  forget(key: string): void {
+    this.held.get(this.key())?.touched.delete(key);
   }
 
   /** The rows to draw for a read during the visit: those drawn before keep their places, with what the read now says of them; rows new to the visit go after them, in the read's order; a row the read no longer holds leaves (one that can no longer be read: a carried-over one opened during the visit stays, the read keeps it). The result is held as drawn. */

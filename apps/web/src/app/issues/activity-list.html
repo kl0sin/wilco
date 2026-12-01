@@ -442,6 +442,7 @@
         [editReadOnly]="open && !!rules?.editReadOnly"
         [editRestored]="open && !!rules?.editRestored"
         [editKept]="!open && !!rules?.mayWork && mine && !!rules?.kept?.includes(entry.id)"
+        [waiting]="!open && !entry.deleted && rules?.waiting === entry.id"
         (copied)="copied.emit($event)"
         (follow)="follow.emit($event)"
         (edit)="edit.emit($event)"
@@ -450,6 +451,7 @@
         (editSave)="editSave.emit()"
         (editCancel)="editCancel.emit()"
         (editEscape)="editEscape.emit()"
+        (nothingToAnswer)="nothingToAnswer.emit($event)"
       ></li>
     } @else {
       <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier went with it), or a row a link landed on. -->

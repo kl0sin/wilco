@@ -2,9 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import {
   followSchema,
   forYouSchema,
+  releaseSchema,
   type Follow,
   type FollowBody,
   type ForYou,
+  type Release,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 
@@ -48,6 +50,16 @@ export class ForYouClient {
     if (!result.ok) return { ok: false };
     const undo = now.hand ?? 'default';
     return { ok: true, after: result.data, undo };
+  }
+
+  /** "Nothing to answer" (design "Answered"): releases the mention that waits on the person; answers the previous release time, for Undo. */
+  release(key: string): Promise<ApiResult<Release>> {
+    return this.api.post(`/issues/${encodeURIComponent(key)}/release`, {}, releaseSchema);
+  }
+
+  /** The release's Undo: the previous time written back exactly. */
+  undoRelease(key: string, previous: Release['previous']): Promise<ApiResult<null>> {
+    return this.api.post(`/issues/${encodeURIComponent(key)}/release/undo`, { previous }, IGNORED);
   }
 
   /** Stamps the look with the read's own time, once the page drew the whole read. */

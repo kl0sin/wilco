@@ -1,8 +1,9 @@
+import type { MentionSource } from '@wilco/contracts';
 import { type RawBuilder, sql } from 'kysely';
 
 // The one classification of For you (design "The read, exactly", step 3; call 38), shared by the read and the probe: each event row reaching a person P on a row issue becomes `needs`, `follow` or `never`, with its act's kind. TypeScript only folds what this answers into acts; it filters nothing.
 //
-// `events` is a CTE with one row per (row issue, event): row_id (the issue the row is about), rel ('own': the event is on the row's issue; 'blocker': on an issue that blocks it; 'delivery': on work that delivers it), the row issue's assignee_id, reporter_id, resolved_at and project_kind, and the event's own columns, its person values as text (new_v, old_v). `horizon` is the start of the read's six weeks. The mention branches come with mentions; until then no mention is read. Who follows is `followWhy`, the one rule GET /issues/:key/follow answers too.
+// `events` is a CTE with one row per (row issue, event): row_id (the issue the row is about), rel ('own': the event is on the row's issue; 'blocker': on an issue that blocks it; 'delivery': on work that delivers it), the row issue's assignee_id, reporter_id, resolved_at and project_kind, and the event's own columns, its person values as text (new_v, old_v). `horizon` is the start of the read's six weeks. A mention is the event its text came with (a comment, its edit, a description's change or a creation) carrying an issue_mention row of P, while the text still names P. `waiting` is WAITING_SOURCES (waits.ts), the one rule of which mentions wait, passed in. Who follows is `followWhy`, and what still waits `waitingMentions`: the one rules GET /issues/:key/follow answers too.
 /**
  * Why P follows an issue (design "Involvement" and "Following"), or null when P does not: one SQL expression, used by the classification below and by the follow read, so the line on the issue and the read never disagree. `issue` names the issue's columns in the query it stands in; `hand` is P's `issue_follow.state` for it (null without a row).
  * A hand stop ends every reason; the default reasons hold on an issue not resolved before the horizon, in the table's order (the assignee or owner, the reporter or raiser, a writer on it, live or deleted); a hand follow is the last reason, and holds on any issue P reads, resolved long ago or not.
@@ -27,14 +28,44 @@ export function followWhy(
     when ${live} and ${issue.assigneeId} = ${me} then case when ${idea} then 'owner' else 'assigned' end
     when ${live} and ${issue.reporterId} = ${me} then case when ${idea} then 'raised' else 'reported' end
     when ${live} and exists (select from issue_comment w where w.author_id = ${me} and w.issue_id = ${issue.id}) then 'wrote'
+    when ${live} and exists (select from issue_mention m where m.user_id = ${me} and m.issue_id = ${issue.id}) then 'mentioned'
     when ${hand} is not distinct from 'follow' then 'chosen'
   end`;
+}
+
+/** The text of a mention of `user`, as a body or a description holds it while it still names them. */
+const naming = (user: string) => `(mention:user/${user})`;
+
+/**
+ * P's mentions on one issue that still wait for P's answer (design "Which mentions wait", "Answered"; rule (c)): one of `waiting`'s sources, within the horizon, its comment live and still naming P; no act of P's on the issue after it (any event but a reorder or an import, made in the app or with P's token); not released by P since. The read's `pending` and the follow read's `waiting` both come from here.
+ */
+export function waitingMentions(
+  user: string,
+  issueId: RawBuilder<unknown>,
+  horizon: RawBuilder<unknown>,
+  waiting: readonly MentionSource[],
+): RawBuilder<unknown> {
+  const me = sql`${user}::uuid`;
+  return sql`
+    select m.comment_id, m.occurred_at, m.author_id from issue_mention m
+    join issue_comment c on c.id = m.comment_id and c.deleted_at is null and strpos(c.body, ${naming(user)}) > 0
+    where m.user_id = ${me} and m.issue_id = ${issueId}
+      and m.source = any(${[...waiting]}::text[])
+      and m.occurred_at > ${horizon} and m.occurred_at <= now()
+      and not exists (
+        select from issue_event a
+        where a.issue_id = m.issue_id and a.actor_id = ${me} and a.occurred_at > m.occurred_at
+          and a.via <> 'import' and a.field_key is distinct from 'rank')
+      and not exists (
+        select from issue_seen s
+        where s.user_id = ${me} and s.issue_id = m.issue_id and s.released_at >= m.occurred_at)`;
 }
 
 export function classified(
   events: RawBuilder<unknown>,
   user: string,
   horizon: RawBuilder<unknown>,
+  waiting: readonly MentionSource[],
 ): RawBuilder<unknown> {
   const me = sql`${user}::uuid`;
   const meText = sql`${user}::text`;
@@ -42,6 +73,17 @@ export function classified(
     select x.row_id, x.rel, x.id as event_id, x.issue_id as on_id, x.occurred_at as at, x.actor_id,
       x.via = 'mcp' as via_mcp, x.field_key, x.new_display, x.old_display, x.new_v, x.old_v, x.comment_id,
       cm.health,
+      -- A mention with a move names the status it was moved to: the writer's newest move at or before it.
+      case when k.kind = 'mentioned' and mn.source = 'comment_with_move' then (
+        select t.new_display from issue_event t
+        where t.issue_id = x.issue_id and t.kind = 'transitioned' and t.field_key = 'status'
+          and t.actor_id = x.actor_id and t.occurred_at <= x.occurred_at
+        order by t.occurred_at desc, t.id desc limit 1)
+      end as moved_to,
+      -- A mention that waits (rule (c)): true while it still does, false once answered or released; null for every other act.
+      case when k.kind = 'mentioned' and mn.source = any(${[...waiting]}::text[]) then exists (
+        select from (${waitingMentions(user, sql`x.issue_id`, horizon, waiting)}) w where w.comment_id = x.comment_id)
+      end as pending,
       case x.rel when 'blocker' then 'blocker_closed' when 'delivery' then 'delivered' else k.kind end as kind,
       case
         when k.kind is null then 'never'
@@ -51,7 +93,7 @@ export function classified(
         -- P's own act: only one made with P's token on P's work, which P should look at.
         when x.actor_id = ${me} then
           case when x.via = 'mcp' and f.assigned then 'needs' else 'never' end
-        when k.kind in ('assigned_you', 'created_assigned_you', 'answered') then 'needs'
+        when k.kind in ('assigned_you', 'created_assigned_you', 'answered', 'mentioned', 'mentioned_in_description') then 'needs'
         when k.kind in ('commented', 'updated', 'health') and f.assigned then 'needs'
         when k.kind = 'health' and f.idea and f.reported then 'needs'
         -- A hand stop holds whatever else is true; Needs you, above, still reaches.
@@ -64,7 +106,26 @@ export function classified(
       end as part
     from ${events} x
     -- Each lookup by its key, lateral and limited (so the planner cannot pull it up into a join it guesses badly): an index probe per act.
-    left join lateral (select cm.health from issue_comment cm where cm.id = x.comment_id limit 1) cm on true
+    left join lateral (
+      select cm.health, cm.deleted_at is null and strpos(cm.body, ${naming(user)}) > 0 as names_me
+      from issue_comment cm where cm.id = x.comment_id limit 1
+    ) cm on true
+    -- P's mention row written with this text, in its transaction (so at its time): a comment's or its edit's by the comment, a description's by the issue.
+    left join lateral (
+      select mn.source from issue_mention mn
+      where x.rel = 'own' and mn.user_id = ${me} and mn.occurred_at = x.occurred_at and mn.issue_id = x.issue_id
+        and case
+          when x.kind in ('commented', 'comment_edited') then mn.comment_id = x.comment_id
+          when x.kind = 'created' or x.field_key = 'description' then mn.comment_id is null
+          else false
+        end
+      limit 1
+    ) mn on true
+    -- A description mention reaches while the description still names P.
+    left join lateral (
+      select strpos(coalesce(d.description, ''), ${naming(user)}) > 0 as names_me
+      from issue d where mn.source = 'description' and d.id = x.issue_id
+    ) dn on true
     -- P's hand choice on the row's issue, by its key.
     left join lateral (select hf.state from issue_follow hf where hf.user_id = ${me} and hf.issue_id = x.row_id limit 1) hf on true
     -- Compared as text, so no other kind's value is ever cast; a plain join, so the few statuses are hashed once.
@@ -94,8 +155,12 @@ export function classified(
     ) born on true
     cross join lateral (
       select case
-        when x.actor_id is null or x.via = 'import' or x.link_id is not null
-          or x.field_key in ('rank', 'resolution')
+        when x.actor_id is null or x.via = 'import' or x.link_id is not null then null
+        -- A mention, while its text still names P; one in a description that came with a creation assigned to P is told as that.
+        when mn.source <> 'description' and cm.names_me then 'mentioned'
+        when mn.source = 'description' and dn.names_me
+          and not (x.kind = 'created' and born.person is not distinct from ${meText}) then 'mentioned_in_description'
+        when x.field_key in ('rank', 'resolution')
           or x.kind not in ('created', 'field_changed', 'transitioned', 'commented', 'restored') then null
         when x.kind = 'transitioned' then 'moved'
         when x.kind = 'commented' then

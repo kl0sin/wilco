@@ -15,7 +15,17 @@ import { ANNA, PIOTR } from '../session/testing';
 import { fakeClock } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { ForYouPage } from './for-you-page';
-import { FY_FOLLOW, FY_NEEDS, FY_NOW, fyCalm, fyMonday } from './testing';
+import {
+  FY_FOLLOW,
+  FY_NEEDS,
+  FY_NOW,
+  FY_PIOTR,
+  fyAct,
+  fyAt,
+  fyCalm,
+  fyItem,
+  fyMonday,
+} from './testing';
 
 const READ = 'GET /me/for-you';
 const LOOK = 'POST /me/for-you/look';
@@ -653,5 +663,182 @@ describe('ForYouPage, F on a row (For you plan task 3.2)', () => {
     expect(words(el.querySelector(`li[data-for-you="${key}"] .why .acted`))).toBe(
       'You follow it again',
     );
+  });
+});
+
+describe('ForYouPage, a mention that waits (For you plan task 4c.3)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const COMMENT = '019aa0c0-0000-7000-8000-0000000007c1';
+  const asked = (key: string, opened: boolean) => ({
+    ...fyItem(key, `Tablet lock ${key}`, [fyAct('mentioned', FY_PIOTR, fyAt(30, 8, 52))], {
+      opened,
+      waits: { since: fyAt(30, 8, 52), by: FY_PIOTR, commentId: COMMENT },
+    }),
+    quote: { commentId: COMMENT, text: 'can you check the tablets?' },
+  });
+  const WAITING = fyMonday({
+    needs: [asked('DSP-221', false), asked('DSP-230', true), ...FY_NEEDS],
+  });
+  const row = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLElement>(`li[data-for-you="${key}"]`)!;
+  const releases = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+    server.calls
+      .filter((call) => call.path.includes('/release'))
+      .map((call) => [call.path, call.body]);
+  const press = (target: HTMLElement, key: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+  it('says the mention on an unopened row, and on an opened one that it waits, with Nothing to answer', async () => {
+    const { el } = await render({ [READ]: ok(WAITING) });
+    expect([
+      words(row(el, 'DSP-221').querySelector('.why')),
+      row(el, 'DSP-221').querySelector('button'),
+      row(el, 'DSP-221').classList.contains('unread'),
+    ]).toEqual(['Piotr mentioned you: “can you check the tablets?”', null, true]);
+    expect([
+      words(row(el, 'DSP-230').querySelector('.why')),
+      words(row(el, 'DSP-230').querySelector('button.release')),
+      row(el, 'DSP-230').classList.contains('unread'),
+    ]).toEqual([
+      'Waiting on your answer since 08:52 · Piotr mentioned you: “can you check the tablets?” Nothing to answer',
+      'Nothing to answer',
+      true,
+    ]);
+  });
+
+  it('releases the focused row with X only where a mention waits, says so in place with the toast, and Undo brings it back', async () => {
+    const { el, fixture, server, tick } = await render({
+      [READ]: ok(WAITING),
+      'POST /issues/DSP-221/release': { status: 200, body: { previous: null } },
+      'POST /issues/DSP-221/release/undo': { status: 204 },
+    });
+    document.body.append(el);
+    const quiet = row(el, FY_NEEDS[2]!.issue.key).querySelector<HTMLElement>('a')!;
+    quiet.focus();
+    press(quiet, 'x');
+    await tick(0);
+    expect(releases(server)).toEqual([]);
+    const link = row(el, 'DSP-221').querySelector<HTMLElement>('a')!;
+    link.focus();
+    press(link, 'x');
+    await tick(0);
+    await fixture.whenStable();
+    const toasts = TestBed.inject(ToastService);
+    expect([
+      words(row(el, 'DSP-221').querySelector('.why .acted')),
+      row(el, 'DSP-221').classList.contains('unread'),
+      toasts.message(),
+      keys(part(el, 'Needs you'))[0],
+    ]).toEqual([
+      'You said there was nothing to answer at 09:40',
+      false,
+      'Nothing to answer on DSP-221.',
+      'DSP-221',
+    ]);
+    // Released, nothing waits: X again does nothing.
+    press(link, 'x');
+    await tick(0);
+    toasts.current()?.action?.run();
+    await tick(0);
+    await fixture.whenStable();
+    expect([
+      releases(server),
+      row(el, 'DSP-221').querySelector('.why .acted'),
+      row(el, 'DSP-221').classList.contains('unread'),
+      document.activeElement === row(el, 'DSP-221').querySelector('a'),
+    ]).toEqual([
+      [
+        ['/issues/DSP-221/release', {}],
+        ['/issues/DSP-221/release/undo', { previous: null }],
+      ],
+      null,
+      true,
+      true,
+    ]);
+  });
+
+  it('releases with the row’s own button, focus going to the row as the button leaves', async () => {
+    const { el, fixture, server, tick } = await render({
+      [READ]: ok(WAITING),
+      'POST /issues/DSP-230/release': { status: 200, body: { previous: null } },
+    });
+    document.body.append(el);
+    const button = row(el, 'DSP-230').querySelector<HTMLButtonElement>('button.release')!;
+    button.focus();
+    button.click();
+    await tick(0);
+    await fixture.whenStable();
+    await tick(0);
+    expect([
+      releases(server).map(([path]) => path),
+      row(el, 'DSP-230').querySelector('button.release'),
+      document.activeElement === row(el, 'DSP-230').querySelector('a'),
+    ]).toEqual([['/issues/DSP-230/release'], null, true]);
+  });
+
+  it('releases the issue open in the pane, not the focused row’s, while the pane is open', async () => {
+    const { el, fixture, server, tick } = await render(
+      {
+        [READ]: ok(WAITING),
+        'POST /issues/DSP-230/release': { status: 200, body: { previous: null } },
+      },
+      undefined,
+      '/?peek=DSP-230',
+      DeferBlockBehavior.Manual,
+    );
+    document.body.append(el);
+    const link = row(el, 'DSP-221').querySelector<HTMLElement>('a')!;
+    link.focus();
+    press(link, 'x');
+    await tick(0);
+    await fixture.whenStable();
+    expect([
+      releases(server).map(([path]) => path),
+      words(row(el, 'DSP-230').querySelector('.why .acted')),
+    ]).toEqual([['/issues/DSP-230/release'], 'You said there was nothing to answer at 09:40']);
+  });
+
+  it('takes a comment in the pane as the answer: the row says so, quiet, with no button', async () => {
+    const { el, fixture, tick } = await render(
+      { [READ]: ok(WAITING) },
+      undefined,
+      '/?peek=DSP-230',
+    );
+    (fixture.componentInstance as unknown as { commented(key: string): void }).commented('DSP-230');
+    await tick(0);
+    expect([
+      words(row(el, 'DSP-230').querySelector('.why .acted')),
+      row(el, 'DSP-230').querySelector('button.release'),
+      row(el, 'DSP-230').classList.contains('unread'),
+    ]).toEqual(['You commented at 09:40', null, false]);
+  });
+
+  // Delivery 2b's two faults, mended here: the reason keeps to one line while the pane is open, and only the pane's own key hint shows.
+  it('keeps each row’s line counts while the pane is docked, none under a sheet too narrow to dock it, and fades the page’s hint', async () => {
+    const { el, tick } = await render({ [READ]: ok(WAITING) });
+    const kept = () =>
+      [...el.querySelectorAll<HTMLElement>('li.wl-row')].map((each) => [
+        each.classList.contains('kept'),
+        each.style.getPropertyValue('--why-lines'),
+      ]);
+    expect(el.querySelector('.since')?.classList.contains('paned')).toBe(false);
+    expect(kept().every(([on]) => on === false)).toBe(true);
+    // A sheet wide enough to dock the pane beside the card.
+    const main = document.createElement('main');
+    document.body.append(main);
+    main.append(el);
+    vi.spyOn(main, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1200, 900));
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-221');
+    await tick(0);
+    expect(el.querySelector('.since')?.classList.contains('paned')).toBe(true);
+    expect(kept().length).toBeGreaterThan(0);
+    expect(kept().every(([on, why]) => on === true && why === '1')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/');
+    await tick(0);
+    expect(kept().every(([on]) => on === false)).toBe(true);
+    main.remove();
   });
 });

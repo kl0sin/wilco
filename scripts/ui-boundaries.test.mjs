@@ -449,9 +449,11 @@ const KEY_CLAIMS = {
   u: ['ideas/idea-row.ts'],
   // V saves the open filters as a view (views design, "The Showing line's acts").
   v: ['issues/view-line.ts'],
+  // X says there is nothing to answer, where a mention waits: like F, the issue's own in each holder, and on For you the open issue's or the focused row's (For you plan, task 4c.3).
+  x: ['for-you/for-you-page.ts', 'issues/issue-work.ts'],
 };
 
-test('every single-letter key has the claimants the table names: R is For you’s alone, F is the follow’s, X and N are free (For you design call 51)', () => {
+test('every single-letter key has the claimants the table names: R is For you’s alone, F is the follow’s, X is Nothing to answer’s, N is free (For you design call 51)', () => {
   const root = 'apps/web/src/app';
   const files = Object.fromEntries(
     readdirSync(root, { recursive: true, withFileTypes: true })
@@ -464,5 +466,5 @@ test('every single-letter key has the claimants the table names: R is For you’
   );
   const claims = keyClaims(files);
   assert.deepEqual(claims, KEY_CLAIMS);
-  for (const letter of ['x', 'n']) assert.equal(claims[letter], undefined, letter);
+  assert.equal(claims.n, undefined, 'n');
 });

@@ -151,6 +151,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
             (changed)="change($event)"
             (commented)="commented.emit($event)"
             (followed)="followed.emit($event)"
+            (released)="released.emit($event)"
             (gone)="removed($event)"
           />
         </div>
@@ -212,6 +213,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
               (changed)="change($event)"
               (commented)="commented.emit($event)"
               (followed)="followed.emit($event)"
+              (released)="released.emit($event)"
               (gone)="removed($event)"
             />
           </div>
@@ -381,6 +383,13 @@ export class IssuePreview {
   readonly commented = output<string>();
   /** The person followed or stopped following the frame's issue (For you's row says it). */
   readonly followed = output<{ key: string; following: boolean }>();
+  /** The person said there was nothing to answer on the frame's issue, or took it back (For you's row says it). */
+  readonly released = output<{ key: string; released: boolean }>();
+
+  /** Nothing to answer on the frame's issue, asked by its view (For you's X or row button with focus on the page): the frame's own release, so its comment's button, toast and Undo are the frame's. False when nothing waits in it (or it is not drawn yet). */
+  release(): boolean {
+    return this.work()?.releaseHere() ?? false;
+  }
   /** The frame has closed and every write on its issue has its answer; true when anything changed meanwhile. */
   readonly closed = output<boolean>();
   /** The person moved the grip: the pane's width now, for the view's reserve. */

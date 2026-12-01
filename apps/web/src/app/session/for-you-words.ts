@@ -36,11 +36,24 @@ const PRIORITY: Readonly<Record<string, () => string>> = {
 };
 
 /** The acts that carry the newest comment's words: the quote goes after the run that holds the newest of them. */
-const QUOTED: readonly ForYouAct['kind'][] = ['commented', 'answered', 'updated', 'health'];
+const QUOTED: readonly ForYouAct['kind'][] = [
+  'mentioned',
+  'commented',
+  'answered',
+  'updated',
+  'health',
+];
 
 /** One act as a verb phrase without its subject ("moved it to Review"); null for a kind this delivery does not tell. */
 function phrase(act: ForYouAct): string | null {
   switch (act.kind) {
+    case 'mentioned':
+      // A mention that came with a move names the status; one with an assignment joins it: "assigned it to you and mentioned you".
+      return act.status
+        ? $localize`moved it to ${act.status}:status: and mentioned you`
+        : $localize`mentioned you`;
+    case 'mentioned_in_description':
+      return $localize`mentioned you in the description`;
     case 'assigned_you':
       return $localize`assigned it to you`;
     case 'created_assigned_you':
@@ -73,7 +86,6 @@ function phrase(act: ForYouAct): string | null {
     case 'changed':
       return changed(act);
     default:
-      // The mention kinds come with mentions (delivery 4c).
       return null;
   }
 }
@@ -167,6 +179,28 @@ export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
   return parts(sentence);
 }
 
+/** An opened row whose mention still waits (design "Every sentence a person reads"): "Waiting on your answer since {time} · {X} mentioned you: “{q}”", told from the waiting mention alone, its words quoted when the quote is its comment's; null when nothing waits. `time` comes in as words. */
+export function waitingOf(item: ForYouItem, me: string, time: string): ReasonPart[] | null {
+  const waits = item.waits;
+  if (!waits) return null;
+  const asked = item.acts.filter(
+    (act) => act.kind === 'mentioned' && act.actor?.id === waits.by.id && act.at === waits.since,
+  );
+  const said = reasonOf(
+    {
+      ...item,
+      acts:
+        asked.length > 0
+          ? asked.slice(-1)
+          : [{ kind: 'mentioned', actor: waits.by, viaMcp: false, at: waits.since }],
+      more: false,
+      quote: item.quote?.commentId === waits.commentId ? item.quote : null,
+    },
+    me,
+  );
+  return [{ text: $localize`Waiting on your answer since ${time}:time: · ` }, ...said];
+}
+
 /** The face before the reason: the last actor's. */
 export const faceOf = (item: ForYouItem): PersonRef | null => item.acts.at(-1)?.actor ?? null;
 
@@ -186,6 +220,14 @@ export function actedLine(
       return $localize`You changed it at ${act.time}:time:`;
   }
 }
+
+/** "Nothing to answer" (design, "Toasts" and "After P acts during the visit"): the button's words, the toast, the command row and the row's line after it. */
+export const releaseWords = {
+  button: $localize`Nothing to answer`,
+  toast: (key: string) => $localize`Nothing to answer on ${key}:key:.`,
+  command: (key: string) => $localize`Nothing to answer on ${key}:key:`,
+  line: (time: string) => $localize`You said there was nothing to answer at ${time}:time:`,
+};
 
 /** The toast after F or the follow toggle, and after its Undo (For you design, "Toasts"); here, so the issue's follow line and For you's page say it in the same words. */
 export const followSaid = (key: string, following: boolean): string =>

@@ -1,4 +1,4 @@
-import type { Issue } from '@wilco/contracts';
+import { type Issue, mentionForm } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { defineAbilityFor } from '../src/access/ability.js';
 import type { Access } from '../src/access/access.js';
@@ -272,5 +272,35 @@ describe('For you leaks nowhere', () => {
     expect(gone.status).toBe(404);
     await as(f.anna).post(`/issues/${deleted.key}/seen`).expect(204);
     expect(await seen()).toBe(before);
+  });
+
+  // Mentions (plan task 4c.1): a mention reaches only a reader of the issue now, and a mention of a non-reader writes nothing to reach anyone with (taken over from mentions.e2e-spec.ts).
+  it('never tells a mention to a person who has since lost the project, nor writes one for a non-reader', async () => {
+    await as(f.anna).put(`/projects/DSP/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    const asked = await dispatchIssue('Night depot alarm codes');
+    await comment(f.app, f.anna, asked.key, `${mentionForm(tom.userId, 'Tom R.')} can you check?`);
+    expect(rowOf(await forYou(f.app, tom), asked.key)?.item.waits).not.toBeNull();
+    await as(f.anna).delete(`/projects/DSP/members/${tom.userId}`).expect(204);
+    // The read checks its probe agrees with it, so the probe says nothing of the mention either.
+    expectNoLeak(await forYou(f.app, tom));
+    const [follow, missing] = [
+      await as(tom).get(`/issues/${asked.key}/follow`),
+      await as(tom).get('/issues/DSP-999/follow'),
+    ];
+    expect([follow.status, follow.body]).toEqual([missing.status, missing.body]);
+
+    // Jan never read Dispatch: a mention of him there is no row, and nothing of it reaches him.
+    const named = await dispatchIssue('Night depot fuel cards');
+    await comment(f.app, f.anna, named.key, `${mentionForm(jan.userId, 'Jan S.')} see this`);
+    expect(
+      (
+        await one(
+          sql<{
+            n: number;
+          }>`select count(*)::int as n from issue_mention where user_id = ${jan.userId}::uuid`,
+        )
+      ).n,
+    ).toBe(0);
+    expectNoLeak(await forYou(f.app, jan));
   });
 });

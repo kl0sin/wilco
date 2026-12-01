@@ -14,6 +14,7 @@ import type {
   CommandVerb,
   PageCommands,
 } from '../commands/command-registry';
+import { releaseWords } from '../session/for-you-words';
 import { daysLeft, formatDay } from '../ui/atoms/sprint-meter';
 import { COLOUR_NAMES, COLOURS, colourSwatch } from './epic-words';
 import { orderTargets } from './move-order';
@@ -45,6 +46,8 @@ export interface IssueCommandSources {
   linking: boolean;
   /** Whether the person follows the issue (For you design, "Following"); null while unknown (not read, or its read failed): no Follow. */
   following?: boolean | null;
+  /** A mention of the person waits for their answer here (the follow read's `waiting`): Nothing to answer. */
+  waiting?: boolean;
   /** An idea's page (ideas design, "The issue page's own parts on an idea"): no sprint, no parent and no colour, whatever has been read. */
   idea?: boolean;
   /** An idea's "Post an update…" (ideas design): the caret in its composer; absent where the person may not post one. */
@@ -65,6 +68,8 @@ export interface IssueCommandHandlers {
   link(): void;
   /** Follow or Stop following, with its toast and Undo. */
   follow?(): void;
+  /** Nothing to answer, with its toast and Undo. */
+  release?(): void;
   remove(): void;
 }
 
@@ -205,6 +210,17 @@ export function issueCommands(
       icon: 'eye',
       keys: 'F',
       open: () => follow(),
+    });
+  // Nothing to answer (For you design, "Keyboard"), only where a mention of the person waits.
+  const release = handlers.release;
+  if (sources.state === 'ready' && sources.waiting && release)
+    verbs.push({
+      id: 'release',
+      label: releaseWords.command(key),
+      synonyms: words($localize`release, mention, answered, done, nothing`),
+      icon: 'check',
+      keys: 'X',
+      open: () => release(),
     });
   // Delete, for whoever administers the project (spec section 9): typed only, as a destructive row never shows in the empty list; it opens the app's confirm dialog. The menu is its only place until a visible one is approved.
   if (sources.canUpdate && project?.role === 'Admin')

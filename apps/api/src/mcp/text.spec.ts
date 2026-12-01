@@ -1623,6 +1623,41 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     ]);
   });
 
+  it('says the mentions as the row says them, and where one waits on an answer', () => {
+    const read: ForYou = {
+      readAt: '2026-11-30T09:00:00.000Z',
+      look: null,
+      needs: [
+        item('DSP-221', 'Route sheet prints the old depot', {
+          acts: [act('mentioned')],
+          waits: { since: AT, by: PIOTR, commentId: '00000000-0000-7000-8000-0000000000c1' },
+          quote: { commentId: '00000000-0000-7000-8000-0000000000c1', text: 'Can you read it?' },
+        }),
+        item('DSP-216', 'Crew switcher', {
+          acts: [act('mentioned', JAN, { status: 'Review' })],
+          quote: { commentId: '00000000-0000-7000-8000-0000000000c2', text: 'Ready.' },
+        }),
+        item('DSP-253', 'Signature pad', {
+          acts: [act('assigned_you'), act('mentioned')],
+          quote: { commentId: '00000000-0000-7000-8000-0000000000c3', text: 'Yours now.' },
+        }),
+        item('DPF-93', 'Bay screen', { acts: [act('mentioned_in_description')] }),
+      ],
+      follow: [],
+      older: { needs: false, follow: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'DSP-221 Route sheet prints the old depot: Piotr mentioned you: “Can you read it?” (2026-11-30 08:52 UTC), waiting on your answer',
+      'DSP-216 Crew switcher: Jan S. moved it to Review and mentioned you: “Ready.” (2026-11-30 08:52 UTC)',
+      'DSP-253 Signature pad: Piotr assigned it to you and mentioned you: “Yours now.” (2026-11-30 08:52 UTC)',
+      'DPF-93 Bay screen: Piotr mentioned you in the description (2026-11-30 08:52 UTC)',
+    ]);
+    expect(followLine({ following: true, why: 'mentioned', hand: null, waiting: null })).toBe(
+      'You follow it: you were mentioned.',
+    );
+  });
+
   it('says nothing needs the person, and Nothing. for an empty Needs you, with no number anywhere', () => {
     const empty: ForYou = {
       readAt: AT,

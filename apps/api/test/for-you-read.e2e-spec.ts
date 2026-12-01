@@ -1,4 +1,10 @@
-import { type CustomField, customFieldSchema, type Issue, issueLinkSchema } from '@wilco/contracts';
+import {
+  type CustomField,
+  customFieldSchema,
+  type Issue,
+  issueLinkSchema,
+  mentionForm,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { seedComment } from './support/comments.js';
@@ -20,7 +26,7 @@ import { client, type Person } from './support/http.js';
 import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
-// For you's read (design "What reaches a person, and what never does", "The read, exactly"; plan task 1.3 and 1.4): every row of the reach table but mentions, every "never", the token exception, the windows, the order and the cap, the probe beside each read. Live rows throughout: the database stamps their time, the horizon is set in seconds, the look and the opens are stamped through their routes.
+// For you's read (design "What reaches a person, and what never does", "The read, exactly"; plan task 1.3 and 1.4): every row of the reach table (the mentions and rule (c) in their own describe, plan task 4c.1), every "never", the token exception, the windows, the order and the cap, the probe beside each read. Live rows throughout: the database stamps their time, the horizon is set in seconds, the look and the opens are stamped through their routes.
 describe('For you, the read', () => {
   let f: Fleet;
   let tom: Person;
@@ -506,5 +512,239 @@ describe('For you, the read', () => {
     const flt = await forYou(f.app, ewa, '?project=FLT');
     expect(flt.needs).toHaveLength(101);
     expect(flt.follow).toEqual([]);
+  });
+
+  // Mentions (plan task 4c.1 and 4c.2; design "Which mentions wait", rule (c) of waits.ts). The cases titled `rule (c)` are the rule's: changing WAITING_SOURCES changes them.
+  describe('mentions', () => {
+    let olek: Person;
+    const named = (who: Person) => mentionForm(who.userId, 'Olek B.');
+    const ask = (key: string, words = 'can you check the tablets?', who: Person = f.piotr) =>
+      comment(f.app, who, key, `${named(olek)} ${words}`);
+    const release = (key: string) => as(olek).post(`/issues/${key}/release`);
+    const releasedAt = async (issueId: string) =>
+      (
+        await one(
+          sql<{
+            at: string | null;
+          }>`select released_at::text as at from issue_seen where user_id = ${olek.userId}::uuid and issue_id = ${issueId}::uuid`,
+        )
+      ).at;
+
+    beforeAll(async () => {
+      olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+    });
+
+    it('rule (c): a comment mention waits through an open and carries to the next look, asks first', async () => {
+      const asked = await create({ title: 'Tablet lock on the depot screens' });
+      const id = await ask(asked.key);
+      const newer = await create({ title: 'Kerb survey photos', assigneeId: olek.userId }, f.piotr);
+      const read = await forYou(f.app, olek);
+      const row = rowOf(read, asked.key);
+      expect([row?.part, row?.item.acts.map((a) => a.kind)]).toEqual(['needs', ['mentioned']]);
+      expect(row?.item.waits).toEqual({
+        since: row?.item.at,
+        by: expect.objectContaining({ name: 'Piotr' }),
+        commentId: id,
+      });
+      // A leading mention of the person is dropped from the quote.
+      expect(row?.item.quote?.text).toBe('can you check the tablets?');
+      // Asks first: the waiting row stands before the newer assignment.
+      const keys = read.needs.map((item) => item.issue.key);
+      expect(keys.indexOf(asked.key)).toBeLessThan(keys.indexOf(newer.key));
+
+      await opened(f.app, olek, asked.key);
+      await lookAt(f.app, olek);
+      const next = rowOf(await forYou(f.app, olek), asked.key);
+      expect([next?.part, next?.item.opened, next?.item.waits?.commentId]).toEqual([
+        'needs',
+        true,
+        id,
+      ]);
+      // Opened, nothing is new: no mark.
+      expect(await probe(f.app, olek)).toBe(false);
+    });
+
+    it('rule (c): answered by a comment, a status change and a field change, not by a rank', async () => {
+      const byComment = await create({ title: 'Scanner battery report' });
+      const byMove = await create({ title: 'Scanner charging rack' });
+      const byField = await create({ title: 'Scanner straps' });
+      const byRank = await create({ title: 'Scanner holsters' });
+      for (const issue of [byComment, byMove, byField, byRank]) await ask(issue.key);
+      await comment(f.app, olek, byComment.key, 'Checked: all fine.');
+      await moveTo(f.app, olek, byMove.key, 'In progress');
+      await change(f.app, olek, byField.key, { priority: 'high' });
+      // Before byComment, so a rank row is really written; and an imported act of Olek's after the mention.
+      await place(f, { keys: [byRank.key], before: byComment.key }, olek);
+      expect(
+        await rows(
+          sql`select 1 from issue_event where issue_id = ${byRank.id}::uuid and actor_id = ${olek.userId}::uuid and field_key = 'rank'`,
+        ),
+      ).toHaveLength(1);
+      const byImport = await create({ title: 'Scanner lanyards' });
+      await ask(byImport.key);
+      await rows(sql`insert into issue_event (issue_id, project_id, occurred_at, actor_id, actor_kind, via, request_id, kind, field_key, old_display, new_display, source, external_id)
+        values (${byImport.id}::uuid, ${f.fleet.id}::uuid, now(), ${olek.userId}::uuid, 'user', 'import', gen_random_uuid(), 'transitioned', 'status', 'To do', 'In progress', 'test', ${`fy-import-${byImport.key}`})`);
+      const read = await forYou(f.app, olek);
+      expect(rowOf(read, byImport.key)?.item.waits).not.toBeNull();
+      expect(
+        [byComment, byMove, byField, byRank].map((issue) => rowOf(read, issue.key)?.item.waits),
+      ).toEqual([null, null, null, expect.objectContaining({ by: expect.anything() })]);
+      await lookAt(f.app, olek);
+      const next = await forYou(f.app, olek);
+      expect([byComment, byMove, byField].map((issue) => rowOf(next, issue.key))).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(rowOf(next, byRank.key)?.item.waits).not.toBeNull();
+    });
+
+    it("rule (c): answered by the person's own token over MCP, told as theirs", async () => {
+      const work = await create({ title: 'Depot wifi survey', assigneeId: olek.userId }, f.piotr);
+      await ask(work.key);
+      const token = await tokenFor(f.app, olek, { scope: 'issues:write' });
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        expect(
+          (await callTool(mcp, 'add_comment', { key: work.key, body: 'On it.' })).isError,
+        ).toBe(false);
+      } finally {
+        await mcp.close();
+      }
+      const row = rowOf(await forYou(f.app, olek), work.key);
+      expect(row?.item.waits).toBeNull();
+      expect(row?.item.acts.map((a) => [a.kind, a.viaMcp])).toEqual([
+        ['created_assigned_you', false],
+        ['mentioned', false],
+        ['commented', true],
+      ]);
+    });
+
+    it('rule (c): a mention with a move waits and names the status; one with an assignment clears when opened', async () => {
+      const moved = await create({ title: 'Gate camera night mode' });
+      await moveTo(f.app, f.piotr, moved.key, 'In progress');
+      await ask(moved.key, 'please review.');
+      const given = await create({ title: 'Gate camera mount' });
+      await assign(f.piotr, given.key, olek);
+      await ask(given.key, 'yours now.');
+      const read = await forYou(f.app, olek);
+      const withMove = rowOf(read, moved.key)?.item;
+      expect(withMove?.acts.map((a) => [a.kind, a.status])).toEqual([['mentioned', 'In progress']]);
+      expect(withMove?.waits).not.toBeNull();
+      const withGift = rowOf(read, given.key)?.item;
+      expect(withGift?.acts.map((a) => a.kind)).toEqual(['assigned_you', 'mentioned']);
+      expect(withGift?.waits).toBeNull();
+      for (const issue of [moved, given]) await opened(f.app, olek, issue.key);
+      await lookAt(f.app, olek);
+      const next = await forYou(f.app, olek);
+      expect(rowOf(next, moved.key)?.item.waits).not.toBeNull();
+      expect(rowOf(next, given.key)).toBeNull();
+    });
+
+    it('rule (c): a description mention reaches and clears when opened, from a creation and a change', async () => {
+      const born = await create(
+        { title: 'Pallet labels', description: `For ${named(olek)} to read.` },
+        f.piotr,
+      );
+      const later = await create({ title: 'Pallet weights' });
+      await change(f.app, f.piotr, later.key, { description: `Ask ${named(olek)} first.` });
+      const read = await forYou(f.app, olek);
+      for (const issue of [born, later]) {
+        const row = rowOf(read, issue.key);
+        expect([row?.part, row?.item.acts.map((a) => a.kind), row?.item.waits]).toEqual([
+          'needs',
+          ['mentioned_in_description'],
+          null,
+        ]);
+        await opened(f.app, olek, issue.key);
+      }
+      await lookAt(f.app, olek);
+      const next = await forYou(f.app, olek);
+      expect([rowOf(next, born.key), rowOf(next, later.key)]).toEqual([null, null]);
+    });
+
+    it('reaches with an edit that adds the mention; never once the comment is deleted or edited away, nor a description edited away', async () => {
+      const added = await create({ title: 'Yard light timers' });
+      const later = await comment(f.app, f.piotr, added.key, 'Timers are set.');
+      await as(f.piotr)
+        .patch(`/comments/${later}`, { version: 1, body: `Timers are set. ${named(olek)}?` })
+        .expect(200);
+      const row = rowOf(await forYou(f.app, olek), added.key);
+      expect([row?.part, row?.item.waits?.commentId]).toEqual(['needs', later]);
+
+      const deleted = await create({ title: 'Yard light sensors' });
+      const gone = await ask(deleted.key);
+      await as(f.piotr).delete(`/comments/${gone}`).expect(204);
+      const edited = await create({ title: 'Yard light poles' });
+      const away = await ask(edited.key);
+      await as(f.piotr).patch(`/comments/${away}`, { version: 1, body: 'Never mind.' }).expect(200);
+      const wiped = await create({
+        title: 'Yard light cables',
+        description: `For ${named(olek)} to read.`,
+      });
+      await change(f.app, f.piotr, wiped.key, { description: 'For the yard crew.' });
+      const read = await forYou(f.app, olek);
+      expect(rowOf(read, wiped.key)?.item.acts.map((a) => a.kind) ?? []).not.toContain(
+        'mentioned_in_description',
+      );
+      for (const issue of [deleted, edited]) {
+        const told = rowOf(read, issue.key);
+        expect(told?.part).not.toBe('needs');
+        expect(told?.item.acts.map((a) => a.kind) ?? []).not.toContain('mentioned');
+      }
+    });
+
+    it('of two releases at once, one writes and the other answers 409', async () => {
+      // Five times: the race is not forced.
+      for (let n = 1; n <= 5; n++) {
+        const asked = await create({ title: `Forklift mirror ${n}` });
+        await ask(asked.key);
+        const answers = await Promise.all([
+          release(asked.key).then((r) => r),
+          release(asked.key).then((r) => r),
+        ]);
+        expect(answers.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409]);
+        expect(answers.find((r) => r.status === 200)?.body).toEqual({ previous: null });
+        expect(answers.find((r) => r.status === 409)?.body.code).toBe('nothing_waits');
+      }
+    });
+
+    it('releases only where a mention waits, and its Undo writes the previous value back exactly', async () => {
+      const asked = await create({ title: 'Forklift horn volume' });
+      await ask(asked.key);
+      expect((await release(asked.key).expect(200)).body).toEqual({ previous: null });
+      // Never opened, it is not opened by the release: the release alone answers.
+      const read = await forYou(f.app, olek);
+      expect([rowOf(read, asked.key)?.item.waits, rowOf(read, asked.key)?.item.opened]).toEqual([
+        null,
+        false,
+      ]);
+      const first = await releasedAt(asked.id);
+      expect(first).not.toBeNull();
+      // Nothing waits any more: refused, nothing written.
+      expect((await release(asked.key).expect(409)).body.code).toBe('nothing_waits');
+      const plain = await create({ title: 'Forklift seat' });
+      await release(plain.key).expect(409);
+
+      await ask(asked.key, 'and the reverse beep?');
+      const { previous } = (await release(asked.key).expect(200)).body as { previous: string };
+      expect(previous).not.toBeNull();
+      await as(olek).post(`/issues/${asked.key}/release/undo`, { previous }).expect(204);
+      expect(await releasedAt(asked.id)).toBe(first);
+      expect(rowOf(await forYou(f.app, olek), asked.key)?.item.waits).not.toBeNull();
+      await as(olek).post(`/issues/${asked.key}/release/undo`, { previous: null }).expect(204);
+      expect(await releasedAt(asked.id)).toBeNull();
+
+      // A release keeps the row for the page's visit, gone on the next look: looked at before, so only the release during the visit holds it.
+      await lookAt(f.app, olek);
+      const before = await forYou(f.app, olek);
+      expect(rowOf(before, asked.key)?.item.waits).not.toBeNull();
+      await release(asked.key).expect(200);
+      const visit = `?since=${encodeURIComponent(before.look ?? '2000-01-01T00:00:00.000Z')}&visit=${encodeURIComponent(before.readAt)}`;
+      expect(rowOf(await forYou(f.app, olek, visit), asked.key)?.item.waits).toBeNull();
+      expect(rowOf(await forYou(f.app, olek, visit), asked.key)).not.toBeNull();
+      await lookAt(f.app, olek);
+      expect(rowOf(await forYou(f.app, olek), asked.key)).toBeNull();
+    });
   });
 });

@@ -7,6 +7,7 @@ import {
   forYouNewSchema,
   forYouQuery,
   forYouSchema,
+  releaseSchema,
   type ForYou,
 } from './for-you.js';
 
@@ -136,5 +137,15 @@ describe('following', () => {
       z.safeParse(followSchema, { following: true, why: 'chosen', hand: 'mute', waiting: null })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('the release', () => {
+  it('carries the previous release time to the microsecond, or null, and nothing else', () => {
+    for (const previous of [null, '2026-11-30T08:52:01.123456Z'])
+      expect(z.safeParse(releaseSchema, { previous }).success).toBe(true);
+    expect(z.safeParse(releaseSchema, {}).success).toBe(false);
+    expect(z.safeParse(releaseSchema, { previous: 'yesterday' }).success).toBe(false);
+    expect(z.safeParse(releaseSchema, { previous: null, at: AT }).success).toBe(false);
   });
 });

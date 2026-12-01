@@ -277,12 +277,16 @@ const PRIORITY_NAME: Readonly<Record<string, string>> = {
   lowest: 'Lowest',
 };
 
-// One act as a verb phrase without its subject, the web's words for each kind (session/for-you-words.ts); null for a kind not told yet (the mentions).
+// One act as a verb phrase without its subject, the web's words for each kind (session/for-you-words.ts); null for a kind not told.
 function forYouPhrase(act: ForYouAct): string | null {
   const name = (who: ForYouAct['person']) => (who ? oneLine(who.name) : '');
   const value = oneLine(act.value ?? '');
   const was = oneLine(act.was ?? '');
   switch (act.kind) {
+    case 'mentioned':
+      return act.status ? `moved it to ${oneLine(act.status)} and mentioned you` : 'mentioned you';
+    case 'mentioned_in_description':
+      return 'mentioned you in the description';
     case 'assigned_you':
       return 'assigned it to you';
     case 'created_assigned_you':
@@ -354,7 +358,13 @@ function forYouJoined(phrases: readonly string[], other: boolean): string {
   return `${a}, ${b} and ${c}`;
 }
 
-const QUOTED_KINDS: readonly ForYouAct['kind'][] = ['commented', 'answered', 'updated', 'health'];
+const QUOTED_KINDS: readonly ForYouAct['kind'][] = [
+  'mentioned',
+  'commented',
+  'answered',
+  'updated',
+  'health',
+];
 
 /** A row's reason as For you's row says it (design "The sentence on each row"): the acts oldest first, one clause per person in a row, joined by "; " and cut after three people, the newest comment's words after the clause that holds them, the person's own token as "You …, over MCP". */
 export function forYouReason(item: ForYouItem, me: string): string {

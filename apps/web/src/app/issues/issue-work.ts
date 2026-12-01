@@ -52,7 +52,7 @@ import { DescriptionCard } from './description-card';
 import { DetailsRail, narrowWindow } from './details-rail';
 import { ID_PREFIX } from './id-prefix';
 import { IssueEditor, type EditResult } from './issue-editor';
-import { followSaid } from '../session/for-you-words';
+import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
@@ -185,7 +185,7 @@ let frames = 0;
     { provide: HOLDER_HEADING, useFactory: () => inject(IssueWork).heading },
   ],
   host: {
-    '(document:keydown)': 'linkKey($event); followKey($event)',
+    '(document:keydown)': 'linkKey($event); followKey($event); releaseKey($event)',
     '[attr.data-key-holder]': "holder() === 'page' ? null : ''",
   },
   templateUrl: './issue-work.html',
@@ -379,6 +379,8 @@ export class IssueWork {
   readonly commentLink = output<string>();
   /** The person followed or stopped following the issue here (F, the toggle, or its Undo), once the server answered: For you's row says so in place. */
   readonly followed = output<{ key: string; following: boolean }>();
+  /** The person said there was nothing to answer here (X, the button beside the comment, the command), or took it back with Undo, once the server answered: For you's row says so in place. */
+  readonly released = output<{ key: string; released: boolean }>();
   protected readonly crumbs = contentChild<TemplateRef<CrumbContext>>(TemplateRef);
   /** What the crumbs are drawn with. A signal, not an object literal in the template: a literal of three values would bring Angular's three-value pure function into the initial bundle. */
   protected readonly crumbContext = computed<CrumbContext | null>(() => {
@@ -490,6 +492,8 @@ export class IssueWork {
   protected readonly removing = signal(false);
   /** A follow toggle or its Undo is on its way: a second press sends nothing (the toggle keeps its look, so nothing blinks). */
   protected readonly followBusy = signal(false);
+  /** A release or its Undo is on its way: a second press sends nothing. */
+  private releaseBusy = false;
   /** In a frame the key line draws no "⋯": its Delete issue… stands in the frame head's menu, after the click setting (polish 2, point 2). Offered by the page's rule (`top.admin`); `held` while the seed stands or a delete runs. Null on the page, or where it is not offered. */
   readonly frameDelete = computed(() => {
     const top = this.top();
@@ -540,6 +544,7 @@ export class IssueWork {
         item.author.id !== me,
       editRestored: this.editor.editRestored(),
       kept: this.editor.editKept(),
+      waiting: this.store.follow()?.waiting?.commentId ?? null,
       deleting: this.deleting(),
     };
   });
@@ -627,6 +632,7 @@ export class IssueWork {
         commenting: this.editor.composerOpen(),
         linking: this.linking(),
         following: this.store.follow()?.following ?? null,
+        waiting: !!this.store.follow()?.waiting,
         idea: this.isIdea(),
         postUpdate: this.idea()?.compose ?? null,
       },
@@ -642,6 +648,7 @@ export class IssueWork {
         comment: () => this.openComposer(),
         link: () => this.openLinking(true),
         follow: () => void this.toggleFollow(),
+        release: () => void this.release(),
         remove: () => void this.removeIssue('command'),
       },
     ),
@@ -685,7 +692,11 @@ export class IssueWork {
   }
 
   constructor() {
-    this.store.onConfirmed = (issue) => this.changed.emit(issue);
+    this.store.onConfirmed = (issue) => {
+      // The person's own save answers a mention that waits on them.
+      this.store.answered();
+      this.changed.emit(issue);
+    };
     effect(() => {
       const key = this.key();
       untracked(() => {
@@ -1277,6 +1288,8 @@ export class IssueWork {
         this.activity()?.composerRow()?.focusButton();
       });
       announcePolitely(this.injector, ADDED);
+      // A comment answers a mention that waits on the person.
+      this.store.answered();
       // After the focus above was asked for, so a holder's view may put focus elsewhere after it.
       this.commented.emit(key);
       return;
@@ -1341,6 +1354,8 @@ export class IssueWork {
     if (id === undefined) return;
     const outcome = await this.editor.saveEdit();
     if (outcome.ok) {
+      // An edit of the person's comment is their act: it answers a mention that waits on them.
+      this.store.answered();
       this.editStatus.set(null);
       if (isSaveMessage(this.toasts.message())) this.toasts.dismiss();
       this.soon(() => this.activity()?.entry(id)?.focusMore());
@@ -1442,6 +1457,7 @@ export class IssueWork {
       return;
     }
     if (outcome.ok) {
+      this.store.answered();
       if (this.toasts.message() === NOT_DELETED) this.toasts.dismiss();
       announcePolitely(this.injector, DELETED);
     } else if (outcome.reason === 'gone') this.toasts.show(DELETE_GONE);
@@ -1522,6 +1538,68 @@ export class IssueWork {
       const toggle = this.host.querySelector<HTMLElement>('app-follow-line button');
       if (toggle) toggle.focus();
       else focusHeading(this.host, this.heading);
+    });
+  }
+
+  /** X (For you design, "Keyboard"): Nothing to answer, in this holder, outside every field, menu and dialog, only while a mention of the person waits here; otherwise the key does nothing. */
+  protected releaseKey(event: KeyboardEvent): void {
+    if (
+      this.store.state() !== 'ready' ||
+      !this.store.follow()?.waiting ||
+      !opensOnKey(event, this.dialogs.openDialogs.length, 'x', this.host)
+    )
+      return;
+    event.preventDefault();
+    void this.release();
+  }
+
+  /** Nothing to answer asked by the holder's view (For you's X on a row with this frame open): true when a mention waits here and the release started. */
+  releaseHere(): boolean {
+    if (this.store.state() !== 'ready' || !this.store.follow()?.waiting) return false;
+    void this.release();
+    return true;
+  }
+
+  /** Nothing to answer (X, the button beside the waiting comment, the command menu): the toast says so with Undo; the button leaves, so focus that was on it goes to the heading, never the body. */
+  protected async release(): Promise<void> {
+    if (this.releaseBusy) return;
+    this.releaseBusy = true;
+    const done = await this.store.release().finally(() => (this.releaseBusy = false));
+    if (done === 'dropped') return;
+    if (done === 'failed') {
+      this.toasts.show(SAVE_MESSAGES.not_saved);
+      return;
+    }
+    this.released.emit({ key: done.key, released: true });
+    this.keepFocus();
+    this.toasts.show(releaseWords.toast(done.key), 'done', undefined, {
+      label: UNDO,
+      run: () => void this.releaseBack(done.key, done.previous, done.waiting),
+    });
+  }
+
+  /** The release's Undo: the comment waits again, its button back; focus on it, never the body. */
+  private async releaseBack(
+    key: string,
+    previous: string | null,
+    waiting: { commentId: string; since: string },
+  ): Promise<void> {
+    const done = await this.store.putReleaseBack(previous, waiting);
+    if (done === 'dropped') return;
+    if (done === 'ok') this.released.emit({ key, released: false });
+    else this.toasts.show(SAVE_MESSAGES.not_saved);
+    this.soon(() => {
+      const button = this.host.querySelector<HTMLElement>('li[appCommentEntry] button.answer');
+      if (button) button.focus();
+      else this.keepFocus();
+    });
+  }
+
+  /** After a control that had focus left: focus on the heading, never the body. */
+  private keepFocus(): void {
+    this.soon(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || !at.isConnected) focusHeading(this.host, this.heading);
     });
   }
 
@@ -1702,6 +1780,8 @@ export class IssueWork {
 
   /** A link written or removed: the holder hears it as a change (the issue as last confirmed), so a page under a pane reads its own links again (issue preview plan, call 13). */
   private linkChanged(): void {
+    // A link is the person's act on the issue: it answers a mention that waits on them.
+    this.store.answered();
     const issue = this.store.issue();
     if (issue) this.changed.emit(issue);
   }

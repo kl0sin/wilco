@@ -326,7 +326,7 @@ for (const [width, colorScheme] of [
       ...(reduced ? { reducedMotion: 'reduce' } : {}),
     });
     const piotr = await person(browser, `piotr-pane-${width}`, `Piotr ${run}`);
-    // Piotr gives Ewa three issues, then asks on the first at length, so its reason wraps (the row she answers keeps its height); she has not looked yet.
+    // Piotr gives Ewa three issues, then asks on the first at length, so its reason wraps (its row keeps its lines and its height when the pane opens); she has not looked yet.
     const given: Record<string, unknown>[] = [];
     for (const title of ['Retry queue stalls', 'Signature pad offset', 'Bay screen lags'])
       given.push(
@@ -356,6 +356,11 @@ for (const [width, colorScheme] of [
     /** Nothing moves but the logo's own beacon, which rings at full motion on every page. */
     const still = async () => (await moving(you)).filter((name) => name !== 'wl-beacon');
 
+    // Delivery 2b's faults, mended in 4c: with the pane open every row keeps its place and height (the title and the reason keep their line counts), and only the pane's own key hint shows, the page's fading out.
+    const closed = await boxes(you);
+    const hint = you.locator('.since .hint');
+    await expect(hint).toHaveCSS('opacity', '1');
+
     // A click opens the pane on the first row, which turns quiet in place.
     await opener(you, first).click();
     await expect(pane(you).locator('h2.title')).toHaveText(firstTitle);
@@ -363,6 +368,10 @@ for (const [width, colorScheme] of [
     await expect(opener(you, first)).toHaveAttribute('aria-current', 'true');
     await expect(opener(you, first).locator('xpath=..')).not.toHaveClass(/unread/);
     await expect.poll(still).toEqual([]);
+    await expect(hint).toHaveCSS('opacity', '0');
+    await expect(pane(you).locator('.walk')).toBeVisible();
+    // Every row keeps its place and its height beside the pane (the title and the reason keep their line counts), at 1440 and at 1100 alike.
+    expect(await boxes(you)).toEqual(closed);
     // The rows as they stand beside the pane: no act may move one from here.
     const drawn = await boxes(you);
 
@@ -473,6 +482,158 @@ for (const [width, colorScheme] of [
     await expect.poll(() => peekOf(you)).toBeNull();
     await expect(opener(you, third)).toBeFocused();
     await expect(pane(you)).toBeHidden();
+    // And when it closes, every row is where it was and as high as it was.
+    expect(await boxes(you)).toEqual(closed);
 
     await archive(page, KEY);
   });
+
+// For you plan, task 4c.4: a question in a comment waits through an open and the next look until it is answered, a second is released with X and comes back with Undo, "Nothing to answer" stands beside the comment that asked, a description mention clears when opened. At 1440 with reduced motion.
+test('For you, a mention that waits: through an open and the next look, answered with R, released with X and Undo, a description mention cleared by opening', async ({
+  browser,
+  page,
+}) => {
+  test.slow();
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const KEY = `M${tail}`;
+  await send(page, '/projects', {
+    key: KEY,
+    name: `Dispatch asks ${run}`,
+    template: 'software',
+    visibility: 'organisation',
+  });
+  // Not another Anna: issue-details.spec.ts types "Anna" into the assignee's search on the same database and expects one person.
+  const ewa = await person(browser, 'ewa-asks', `Ewa ${run}`, {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  });
+  const piotr = await person(browser, 'piotr-asks', `Piotr ${run}`);
+  const named = `[@${ewa.name}](mention:user/${ewa.id})`;
+  const [ASK, SECOND, DESC] = [
+    `Tablet lock after a restart ${run}`,
+    `Scanner battery report ${run}`,
+    `Bay screen handover notes ${run}`,
+  ];
+  // Piotr asks Ewa on two issues (the second, older ask first) and names her in a third's description.
+  const second = await send(piotr.page, `/projects/${KEY}/issues`, { title: SECOND });
+  await send(piotr.page, `/issues/${String(second.key)}/comments`, {
+    body: `${named} is the report right? ${run}`,
+  });
+  const desc = await send(piotr.page, `/projects/${KEY}/issues`, {
+    title: DESC,
+    description: `For ${named} to read before Friday.`,
+  });
+  const ask = await send(piotr.page, `/projects/${KEY}/issues`, { title: ASK });
+  await send(piotr.page, `/issues/${String(ask.key)}/comments`, {
+    body: `${named} can you check the lock on the tablets? ${run}`,
+  });
+  const [askKey, secondKey, descKey] = [String(ask.key), String(second.key), String(desc.key)];
+
+  // Ewa looks: the asks first, newest first, each saying who mentioned her and what was asked.
+  const you = ewa.page;
+  await openForYou(you);
+  const needs = part(you, 'Needs you');
+  await expect(needs.locator('li app-issue-key')).toHaveText([askKey, secondKey, descKey]);
+  await expect(row(you, ASK).locator('.why')).toHaveText(
+    `${piotr.name} mentioned you: “can you check the lock on the tablets? ${run}”`,
+  );
+  await expect(row(you, DESC).locator('.why')).toHaveText(
+    `${piotr.name} mentioned you in the description`,
+  );
+  await expectNoCount(you);
+  await checkAccessibility(you, 'For you with mentions');
+
+  // Opened in the pane, the ask waits: the row says since when, with Nothing to answer, as does the comment in the pane.
+  await opener(you, askKey).click();
+  await expect(pane(you).locator('h2.title')).toHaveText(ASK);
+  await expect(row(you, ASK).locator('.why')).toContainText(
+    new RegExp(`Waiting on your answer since \\d\\d:\\d\\d\\s*·\\s*${piotr.name}\\s+mentioned you`),
+  );
+  await expect(row(you, ASK).getByRole('button', { name: 'Nothing to answer' })).toBeVisible();
+  await expect(row(you, ASK)).toHaveClass(/unread/);
+  await expect(
+    pane(you).locator('li[appCommentEntry]').getByRole('button', { name: 'Nothing to answer' }),
+  ).toBeVisible();
+  await checkAccessibility(you, 'For you with a waiting mention and the pane');
+  // The description mention clears when opened.
+  await opener(you, descKey).click();
+  await expect(pane(you).locator('h2.title')).toHaveText(DESC);
+  await expect(row(you, DESC)).not.toHaveClass(/unread/);
+  await you.keyboard.press('Escape');
+  await expect.poll(() => peekOf(you)).toBeNull();
+
+  // The next look (a new app session): the opened ask still waits, the unopened one carries over, the description mention is gone.
+  let looked = you.waitForResponse((response) => response.url().endsWith('/me/for-you/look'));
+  await you.reload();
+  await looked;
+  await expect(row(you, ASK).locator('.why')).toContainText('Waiting on your answer since');
+  await expect(row(you, SECOND).locator('.why')).toHaveText(
+    `${piotr.name} mentioned you: “is the report right? ${run}”`,
+  );
+  await expect(you.locator('li.wl-row', { hasText: DESC })).toHaveCount(0);
+
+  // X on the second row says there is nothing to answer, in place, with the toast; its Undo brings the ask back.
+  const link = opener(you, secondKey);
+  await link.focus();
+  let released = you.waitForResponse(
+    (response) => response.url().endsWith(`/issues/${secondKey}/release`) && response.ok(),
+  );
+  await you.keyboard.press('x');
+  await released;
+  await expect(row(you, SECOND).locator('.why .acted')).toHaveText(
+    /^You said there was nothing to answer at \d\d:\d\d$/,
+  );
+  const toast = you.getByRole('status').filter({ hasText: `Nothing to answer on ${secondKey}.` });
+  await expect(toast).toBeVisible();
+  released = you.waitForResponse(
+    (response) => response.url().endsWith(`/issues/${secondKey}/release/undo`) && response.ok(),
+  );
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await released;
+  await expect(row(you, SECOND).locator('.why .acted')).toHaveCount(0);
+  await expect(row(you, SECOND).locator('.why')).toHaveText(
+    `${piotr.name} mentioned you: “is the report right? ${run}”`,
+  );
+  await expect(link).toBeFocused();
+
+  // On the issue's page, "Nothing to answer" stands beside the comment that asked.
+  await link.press('Enter');
+  await expect(you.getByRole('heading', { level: 1 })).toHaveText(SECOND);
+  await expect(
+    you.locator('li[appCommentEntry]', { hasText: 'is the report right?' }).getByRole('button', {
+      name: 'Nothing to answer',
+    }),
+  ).toBeVisible();
+  await checkAccessibility(you, 'the issue page with Nothing to answer beside a comment');
+  await you.goBack();
+  await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
+
+  // R and ⌘/Ctrl Enter in the pane answer the ask: the row says so, and the next look drops it.
+  await opener(you, askKey).click();
+  await expect(pane(you).locator('h2.title')).toHaveText(ASK);
+  await opener(you, askKey).focus();
+  await you.keyboard.press('r');
+  await expect(pane(you).locator('app-comment-composer :focus')).toHaveCount(1);
+  await you.keyboard.type(`Checked, it holds ${run}`);
+  const posted = you.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/issues/${askKey}/comments`) &&
+      response.request().method() === 'POST',
+  );
+  await you.keyboard.press('ControlOrMeta+Enter');
+  expect((await posted).ok()).toBe(true);
+  await expect(row(you, ASK).locator('.why .acted')).toHaveText(/^You commented at \d\d:\d\d$/);
+  await expect(row(you, ASK)).not.toHaveClass(/unread/);
+  await expect(
+    pane(you).locator('li[appCommentEntry]').getByRole('button', { name: 'Nothing to answer' }),
+  ).toHaveCount(0);
+  // Reduced motion: nothing moves.
+  expect((await moving(you)).filter((name) => name !== 'wl-beacon')).toEqual([]);
+  looked = you.waitForResponse((response) => response.url().endsWith('/me/for-you/look'));
+  await you.reload();
+  await looked;
+  await expect(you.locator('li.wl-row', { hasText: ASK })).toHaveCount(0);
+  await expect(row(you, SECOND).locator('.why')).toContainText('Waiting on your answer since');
+
+  await archive(page, KEY);
+});

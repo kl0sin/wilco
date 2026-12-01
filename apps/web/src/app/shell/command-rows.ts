@@ -82,7 +82,7 @@ export type Lookup =
   | { key: string; state: 'pending' | 'missing' | 'failed' }
   | { key: string; state: 'found'; hit: IssueHit };
 
-/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first ten belong to the issue on screen (Parent… after Sprint, or Colour… on an epic, epics design; Comment, from the comments design's "Later", after Edit; an idea's Post an update… after Comment; Link, from the links design's "The command menu", after Comment; Follow or Stop following, from the For you design, after Link; Delete last and typed only), the rest to the current project. */
+/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first ten belong to the issue on screen (Parent… after Sprint, or Colour… on an epic, epics design; Comment, from the comments design's "Later", after Edit; an idea's Post an update… after Comment; Link, from the links design's "The command menu", after Comment; Follow or Stop following, from the For you design, after Link, and Nothing to answer after it; Delete last and typed only), the rest to the current project. */
 export const VERB_ORDER: readonly VerbId[] = [
   'move',
   'assign',
@@ -95,6 +95,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'post-update',
   'link',
   'follow',
+  'release',
   'delete',
   'new-issue',
   'new-idea',
@@ -113,6 +114,7 @@ const SUBJECT_VERBS: readonly VerbId[] = [
   'post-update',
   'link',
   'follow',
+  'release',
   'delete',
 ];
 /** Other projects in the empty list; the rest are found by typing. */
@@ -706,7 +708,7 @@ function localList(words: string): string[] {
     .filter(Boolean);
 }
 
-function onThisPage(key: 'C' | 'E' | 'L' | 'F'): string {
+function onThisPage(key: 'C' | 'E' | 'L' | 'F' | 'X'): string {
   switch (key) {
     case 'C':
       return $localize`(C on this page)`;
@@ -716,6 +718,8 @@ function onThisPage(key: 'C' | 'E' | 'L' | 'F'): string {
       return $localize`(L on this page)`;
     case 'F':
       return $localize`(F on this page)`;
+    case 'X':
+      return $localize`(X on this page)`;
   }
 }
 

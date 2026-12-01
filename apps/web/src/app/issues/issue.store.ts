@@ -359,6 +359,51 @@ export class IssueStore {
     });
   }
 
+  /** "Nothing to answer" (For you design, "Answered"): releases the mention that waits on the person here; answers the previous release for Undo and the waiting comment it took away; `failed`, nothing changed; `dropped`, nothing waits or the issue is no longer shown. */
+  release(): Promise<
+    | { key: string; previous: string | null; waiting: { commentId: string; since: string } }
+    | 'failed'
+    | 'dropped'
+  > {
+    const { run, key } = this;
+    const waiting = this.follow()?.waiting;
+    if (!waiting) return Promise.resolve('dropped');
+    return this.trackWrite(async () => {
+      const result = await this.forYou.release(key);
+      if (this.run !== run) return 'dropped';
+      if (!result.ok) {
+        // The person already answered (an act the page did not tell the store of): nothing waits, and nothing failed.
+        if (result.error.code === 'nothing_waits') {
+          this.answered();
+          return 'dropped';
+        }
+        return 'failed';
+      }
+      this.answered();
+      return { key, previous: result.data.previous, waiting };
+    });
+  }
+
+  /** The release's Undo: the previous release written back, and the comment waits again. */
+  putReleaseBack(
+    previous: string | null,
+    waiting: { commentId: string; since: string },
+  ): Promise<'ok' | 'failed' | 'dropped'> {
+    const { run, key } = this;
+    return this.trackWrite(async () => {
+      const result = await this.forYou.undoRelease(key, previous);
+      if (this.run !== run) return 'dropped';
+      if (!result.ok) return 'failed';
+      this.follow.update((follow) => follow && { ...follow, waiting });
+      return 'ok';
+    });
+  }
+
+  /** The person acted on the issue (a save, a comment, a release): no mention waits on them here any more (an act answers it, rule (c)). */
+  answered(): void {
+    this.follow.update((follow) => (follow?.waiting ? { ...follow, waiting: null } : follow));
+  }
+
   /** The deleted issue, for an Admin (`GET /issues/:key/deleted`): its page read-only; a 404 is the missing page, any other failure the failed one (Try again reads both again). */
   private async readDeleted(path: string, run: number): Promise<void> {
     const deleted = await this.api.get(`${path}/deleted`, deletedIssueSchema);

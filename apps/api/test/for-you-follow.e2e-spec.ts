@@ -1,4 +1,4 @@
-import { type Follow, followSchema } from '@wilco/contracts';
+import { type Follow, followSchema, mentionForm } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { one, rows } from './support/db.js';
@@ -267,5 +267,54 @@ describe('Following', () => {
     await as(f.anna).delete(`/issues/${gone.key}`).expect(204);
     await as(f.anna).get(`/issues/${gone.key}/follow`).expect(404);
     await as(f.anna).put(`/issues/${gone.key}/follow`, { state: 'follow' }).expect(404);
+  });
+});
+
+// The follow read's mention (plan task 4c.1): "you were mentioned" from issue_mention, and `waiting` from the read's own pending rule (rule (c)).
+describe('Following a mention', () => {
+  let f: Fleet;
+  let maja: Person;
+  const as = (who: Person) => client(f.app, who);
+  const followOf = async (who: Person, key: string): Promise<Follow> =>
+    followSchema.parse((await as(who).get(`/issues/${key}/follow`).expect(200)).body);
+  const ask = (key: string) =>
+    comment(f.app, f.piotr, key, `${mentionForm(maja.userId, 'Maja W.')} can you check?`);
+
+  beforeAll(async () => {
+    f = await startFleet();
+    maja = await signInAs(f.app, 'maja@example.com', 'Maja W.');
+  });
+  afterAll(() => f?.app.close());
+
+  it('rule (c): follows a mentioned issue and names the waiting comment until it is answered', async () => {
+    const asked = await createIssue(f, { title: 'Dock 7 shutter sticks' });
+    const id = await ask(asked.key);
+    const read = rowOf(await forYou(f.app, maja), asked.key)?.item;
+    expect(await followOf(maja, asked.key)).toEqual({
+      following: true,
+      why: 'mentioned',
+      hand: null,
+      waiting: { commentId: id, since: read?.waits?.since },
+    });
+    await comment(f.app, maja, asked.key, 'Oiled it.');
+    // Now she wrote on it, which the table names first; nothing waits.
+    expect(await followOf(maja, asked.key)).toMatchObject({ why: 'wrote', waiting: null });
+  });
+
+  it('rule (c): names no waiting comment once released, nor for a deleted comment or a description', async () => {
+    const released = await createIssue(f, { title: 'Dock 8 shutter sticks' });
+    await ask(released.key);
+    await as(maja).post(`/issues/${released.key}/release`).expect(200);
+    const deleted = await createIssue(f, { title: 'Dock 9 shutter sticks' });
+    await as(f.piotr)
+      .delete(`/comments/${await ask(deleted.key)}`)
+      .expect(204);
+    const described = await createIssue(
+      f,
+      { title: 'Dock 10 shutter', description: `${mentionForm(maja.userId, 'Maja W.')} ok?` },
+      f.piotr,
+    );
+    for (const issue of [released, deleted, described])
+      expect(await followOf(maja, issue.key)).toMatchObject({ why: 'mentioned', waiting: null });
   });
 });

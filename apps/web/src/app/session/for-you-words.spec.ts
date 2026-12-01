@@ -1,5 +1,13 @@
 import type { ForYouAct, ForYouItem, PersonRef } from '@wilco/contracts';
-import { actedLine, faceOf, forYouWords, reasonOf, type ReasonPart } from './for-you-words';
+import {
+  actedLine,
+  faceOf,
+  forYouWords,
+  reasonOf,
+  releaseWords,
+  waitingOf,
+  type ReasonPart,
+} from './for-you-words';
 
 const ME = '019aa0c0-0000-7000-8000-000000000001';
 const person = (n: number, name: string): PersonRef => ({
@@ -276,5 +284,50 @@ describe('For you words: the page and the acted lines', () => {
       'You sent it to Ready for QA at 09:42',
     );
     expect(actedLine({ kind: 'changed', time: '09:42' })).toBe('You changed it at 09:42');
+  });
+});
+
+describe('For you words: mentions (plan task 4c.3)', () => {
+  it('says each mention sentence, with the quote', () => {
+    expect(say([act('mentioned', PIOTR)], 'can you check the tablets?')).toBe(
+      '**Piotr** mentioned you: “can you check the tablets?”',
+    );
+    expect(say([act('mentioned', JAN, { status: 'Review' })], 'ready.')).toBe(
+      '**Jan S.** moved it to Review and mentioned you: “ready.”',
+    );
+    expect(say([act('assigned_you', MAJA), act('mentioned', MAJA)], 'yours now.')).toBe(
+      '**Maja W.** assigned it to you and mentioned you: “yours now.”',
+    );
+    expect(say([act('mentioned_in_description', TOM)])).toBe(
+      '**Tom R.** mentioned you in the description',
+    );
+  });
+
+  it('says an opened waiting mention as waiting since its time, from that mention alone', () => {
+    const waiting: ForYouItem = {
+      ...item(
+        [act('assigned_you', MAJA, { at: '2026-11-30T08:00:00.000Z' }), act('mentioned', PIOTR)],
+        'can you check?',
+      ),
+      waits: { since: AT, by: PIOTR, commentId: '019aa0c0-0000-7000-8000-0000000000c1' },
+    };
+    expect(read(waitingOf(waiting, ME, '08:52') ?? [])).toBe(
+      'Waiting on your answer since 08:52 · **Piotr** mentioned you: “can you check?”',
+    );
+    expect(waitingOf(item([act('mentioned', PIOTR)]), ME, '08:52')).toBeNull();
+  });
+
+  it('says Nothing to answer, its toast, its command row and the line after it', () => {
+    expect([
+      releaseWords.button,
+      releaseWords.toast('DSP-221'),
+      releaseWords.command('DSP-221'),
+      releaseWords.line('09:43'),
+    ]).toEqual([
+      'Nothing to answer',
+      'Nothing to answer on DSP-221.',
+      'Nothing to answer on DSP-221',
+      'You said there was nothing to answer at 09:43',
+    ]);
   });
 });

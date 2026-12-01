@@ -408,7 +408,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'What needs you',
       description:
-        'What needs you and what moved on what you follow, as the app\'s For you page says it: "Needs you:" (what was given to you, asked of you, answered to you, or done on your work) and "On what you follow:", one line per issue with its key, title, what happened in words and when. Reading it marks nothing as read. Only projects this token may read.',
+        'What needs you and what moved on what you follow, as the app\'s For you page says it: "Needs you:" (what was given to you, asked of you, answered to you, where you were mentioned, or done on your work; "waiting on your answer" where a mention of you in a comment waits until you answer on the issue) and "On what you follow:", one line per issue with its key, title, what happened in words and when. Reading it marks nothing as read. Only projects this token may read.',
       inputSchema: withJsonSchema(getForYouInput),
       outputSchema: withJsonSchema(forYouSchema),
       annotations: READ,

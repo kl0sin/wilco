@@ -6,6 +6,8 @@ import {
   type ForYouNew,
   type ForYouQuery,
   forYouQuery,
+  type Release,
+  releaseSchema,
 } from '@wilco/contracts';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
@@ -47,5 +49,21 @@ export class ForYouController {
   @HttpCode(204)
   seen(@CurrentAccess() access: Access, @Param('key') key: string): Promise<void> {
     return this.seenStamp.seen(access, key);
+  }
+
+  @Post('issues/:key/release')
+  @HttpCode(200)
+  release(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Release> {
+    return this.seenStamp.release(access, key);
+  }
+
+  @Post('issues/:key/release/undo')
+  @HttpCode(204)
+  undoRelease(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(releaseSchema)) body: Release,
+  ): Promise<void> {
+    return this.seenStamp.undoRelease(access, key, body);
   }
 }

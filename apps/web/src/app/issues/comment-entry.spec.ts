@@ -57,6 +57,8 @@ const ATTACKS = [
       [editReadOnly]="editReadOnly()"
       [editRestored]="editRestored()"
       [editKept]="editKept()"
+      [waiting]="waiting()"
+      (nothingToAnswer)="events.push('nothing:' + $event)"
       [(editText)]="editText"
       (copied)="copied.push($event)"
       (follow)="followed.push($event)"
@@ -83,6 +85,7 @@ class Host {
   readonly editReadOnly = signal(false);
   readonly editRestored = signal(false);
   readonly editKept = signal(false);
+  readonly waiting = signal(false);
   readonly editText = signal('');
   readonly entry = viewChild.required(CommentEntry);
   readonly events: string[] = [];
@@ -117,6 +120,23 @@ async function described(source: string): Promise<string> {
 }
 
 describe('CommentEntry', () => {
+  // For you plan task 4c.3: the quiet release beside the comment whose mention of the person waits.
+  it('draws "Nothing to answer" after the body only while its mention waits, and says which comment', async () => {
+    const { fixture, row, text, host } = await render(comment());
+    expect(row.querySelector('button.answer')).toBeNull();
+    host.waiting.set(true);
+    await fixture.whenStable();
+    const button = row.querySelector<HTMLButtonElement>('button.answer')!;
+    expect([
+      text(button),
+      button.getAttribute('aria-keyshortcuts'),
+      button.classList.contains('wl-link'),
+      button.previousElementSibling?.tagName,
+    ]).toEqual(['Nothing to answer', 'X', true, 'APP-MARKDOWN']);
+    button.click();
+    expect(host.events).toEqual([`nothing:${ID}`]);
+  });
+
   it('is the li itself, named by the comment id and focusable from script only', async () => {
     const { row } = await render(comment());
     expect([

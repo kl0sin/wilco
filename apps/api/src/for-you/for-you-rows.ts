@@ -25,6 +25,10 @@ export type ActRow = {
   n: number | string;
   row_at: Date;
   row_opened: boolean;
+  /** A mention that waits: true while it still does (rule (c)), false once answered or released; null for any other act. */
+  pending: boolean | null;
+  /** The status a mention with a move named. */
+  moved_to: string | null;
   event_id: string;
   kind: ForYouActKind;
   at: Date;
@@ -77,6 +81,8 @@ function actOf(row: ActRow): ForYouAct {
   switch (row.kind) {
     case 'moved':
       return { ...act, status: row.new_display ?? '' };
+    case 'mentioned':
+      return row.moved_to === null ? act : { ...act, status: row.moved_to };
     case 'took_off_you':
       return { ...act, person: next };
     case 'blocker_closed':
@@ -102,9 +108,9 @@ function actOf(row: ActRow): ForYouAct {
   }
 }
 
-/** A comment's words as plain text: Markdown marks dropped, at most 280 characters, cut at a word with "…". */
-export function quoteOf(markdown: string): string {
-  const text = markdown
+/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks dropped (a mention as "@" and its stored words), at most 280 characters, cut at a word with "…". */
+export function quoteOf(markdown: string, me?: string): string {
+  const text = (me ? markdown.replace(leadingMention(me), '') : markdown)
     .replace(/```[^\n]*\n?/g, ' ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -119,10 +125,17 @@ export function quoteOf(markdown: string): string {
   return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-function itemOf(rows: ActRow[]): ForYouItem {
+// The reader's own mention at the very start of a comment ("@Anna K. can you…"), with what follows it up to the words.
+const leadingMention = (me: string) =>
+  new RegExp(String.raw`^\s*\[@(?:[^\\\[\]\n]|\\[\\\[\]])+\]\(mention:user\/${me}\)[\s,:]*`);
+
+function itemOf(rows: ActRow[], me: string): ForYouItem {
   const first = rows[0] as ActRow;
   const shown = rows.slice(-ACTS_CAP);
   const said = [...rows].reverse().find((row) => row.comment_id !== null && row.body);
+  // The newest mention still waiting on the person.
+  const ask = [...rows].reverse().find((row) => row.pending === true);
+  const by = ask && person(ask.actor_id, ask.actor_name, ask.actor_image);
   return {
     issue: {
       key: first.key,
@@ -138,18 +151,25 @@ function itemOf(rows: ActRow[]): ForYouItem {
     },
     at: first.row_at.toISOString(),
     opened: first.row_opened,
-    waits: null,
+    waits:
+      ask && by && ask.comment_id
+        ? { since: ask.at.toISOString(), by, commentId: ask.comment_id }
+        : null,
     acts: shown.map(actOf),
     more: rows.length > shown.length,
     quote:
       said?.comment_id && said.body
-        ? { commentId: said.comment_id, text: quoteOf(said.body) }
+        ? { commentId: said.comment_id, text: quoteOf(said.body, me) }
         : null,
   };
 }
 
 /** The rows of the read, in its order (part, the row's place, the act's time), folded into the two parts. Rows placed past `cap` say only that older moves exist; with `cap` null nothing is past it. */
-export function fold(rows: readonly ActRow[], cap: number | null): Omit<ForYou, 'readAt' | 'look'> {
+export function fold(
+  rows: readonly ActRow[],
+  cap: number | null,
+  me: string,
+): Omit<ForYou, 'readAt' | 'look'> {
   const groups = new Map<string, ActRow[]>();
   for (const row of rows) {
     const group = groups.get(row.row_id);
@@ -164,7 +184,7 @@ export function fold(rows: readonly ActRow[], cap: number | null): Omit<ForYou, 
   for (const group of groups.values()) {
     const first = group[0] as ActRow;
     if (cap !== null && Number(first.n) > cap) answer.older[first.part] = true;
-    else answer[first.part].push(itemOf(group));
+    else answer[first.part].push(itemOf(group, me));
   }
   return answer;
 }

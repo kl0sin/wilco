@@ -145,6 +145,9 @@ describe('get_for_you', () => {
     registerTools(server as never, { ...context(null), forYou: { read, look } } as never);
     const tool = tools.get('get_for_you');
     expect(tool?.config.annotations?.readOnlyHint).toBe(true);
+    // It says where the person was mentioned and what waits on their answer, as the page does.
+    const described = tool ? (tool.config as { description?: string }).description : undefined;
+    expect(described).toMatch(/where you were mentioned.*"waiting on your answer"/);
     const answer = await tool?.run({}, call());
     expect(answer?.content[0]?.text).toBe('Nothing needs you.');
     expect(read).toHaveBeenCalledWith(

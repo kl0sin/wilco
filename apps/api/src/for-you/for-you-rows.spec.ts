@@ -14,6 +14,8 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
   n: 1,
   row_at: new Date('2026-11-30T08:52:00Z'),
   row_opened: false,
+  pending: null,
+  moved_to: null,
   event_id: String(++serial),
   kind: 'commented',
   at: new Date(Date.UTC(2026, 10, 30, 8, serial % 60)),
@@ -52,7 +54,7 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
 });
 
 const answer = (rows: ActRow[], cap: number | null = 100) => {
-  const folded = { readAt: '2026-11-30T09:00:00.000Z', look: null, ...fold(rows, cap) };
+  const folded = { readAt: '2026-11-30T09:00:00.000Z', look: null, ...fold(rows, cap, ANNA) };
   expect(z.safeParse(forYouSchema, folded).success).toBe(true);
   return folded;
 };
@@ -139,7 +141,40 @@ describe('fold', () => {
   });
 });
 
+describe('fold, mentions', () => {
+  it('says the newest mention that still waits, and the status a mention with a move named', () => {
+    const [item] = answer([
+      act({ kind: 'mentioned', comment_id: COMMENT, body: 'x', pending: false }),
+      act({
+        kind: 'mentioned',
+        comment_id: COMMENT,
+        body: `[@Anna K.](mention:user/${ANNA}), can you read it?`,
+        pending: true,
+        moved_to: 'Review',
+      }),
+    ]).needs;
+    expect(item?.waits).toEqual({
+      since: item?.acts[1]?.at,
+      by: { id: PIOTR, name: 'Piotr', image: null },
+      commentId: COMMENT,
+    });
+    expect(item?.acts.map((a) => [a.kind, a.status])).toEqual([
+      ['mentioned', undefined],
+      ['mentioned', 'Review'],
+    ]);
+    // The reader's own leading mention is dropped from the quote.
+    expect(item?.quote?.text).toBe('can you read it?');
+    expect(answer([act({ kind: 'mentioned', pending: false })]).needs[0]?.waits).toBeNull();
+  });
+});
+
 describe('quoteOf', () => {
+  it('drops a leading mention of the reader only, and draws another as its words', () => {
+    const other = `[@Piotr](mention:user/${PIOTR})`;
+    expect(quoteOf(`[@Anna K.](mention:user/${ANNA}): ask ${other}`, ANNA)).toBe('ask @Piotr');
+    expect(quoteOf(`${other} ask`, ANNA)).toBe('@Piotr ask');
+  });
+
   it('drops the Markdown marks and keeps the words', () => {
     expect(
       quoteOf(

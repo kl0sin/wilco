@@ -267,6 +267,31 @@ describe('rootRows', () => {
       ]);
     });
 
+    // For you plan, task 4c.3: Nothing to answer belongs to the issue on screen, after Follow, with its X cap.
+    it('puts Nothing to answer after Follow among the issue’s verbs, with its key cap', () => {
+      const verb = (id: 'follow' | 'release', label: string, keys: 'F' | 'X') => ({
+        id,
+        label,
+        synonyms: [],
+        icon: id === 'follow' ? 'eye' : 'check',
+        keys,
+      });
+      const page = {
+        subject: { key: 'DSP-14', title: 'Offline queue' },
+        verbs: [
+          verb('release', 'Nothing to answer on DSP-14', 'X'),
+          verb('follow', 'Stop following DSP-14', 'F'),
+        ],
+      };
+      const rows = rootRows(sources('/issues/DSP-14', { page })).filter((row) =>
+        row.id.startsWith('verb-'),
+      );
+      expect(rows.slice(0, 2).map((row) => [row.view.label, row.view.keyCap])).toEqual([
+        ['Stop following DSP-14', 'F'],
+        ['Nothing to answer on DSP-14', 'X'],
+      ]);
+    });
+
     it('draws Parent…’s epic as its tag before the name, as Move draws its status', () => {
       const epic = { key: 'DSP-29', title: 'Driver app works offline', color: 'violet' as const };
       const page = {

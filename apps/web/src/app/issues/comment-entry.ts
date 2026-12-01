@@ -3,9 +3,11 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, input, model, output, viewChild } from '@angular/core';
 import type { Comment } from '@wilco/contracts';
+import { releaseWords } from '../session/for-you-words';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { CommentForm } from './comment-form';
 import { MarkdownView } from './markdown-view';
@@ -33,6 +35,7 @@ const SAVING = $localize`Saving the comment…`;
     MenuPanel,
     MarkdownView,
     CommentForm,
+    LinkDirective,
   ],
   host: {
     '[attr.id]': "'comment-' + comment().id",
@@ -139,6 +142,18 @@ const SAVING = $localize`Saving the comment…`;
         />
       } @else {
         <app-markdown class="text" [source]="shown.body" />
+        @if (waiting()) {
+          <!-- Its mention of the person still waits (For you design, "Which mentions wait"): the quiet release, text and not a pill, beside the comment that asked. -->
+          <button
+            type="button"
+            appLink
+            class="answer"
+            [attr.aria-keyshortcuts]="xKey"
+            (click)="nothingToAnswer.emit(shown.id)"
+          >
+            {{ nothing }}
+          </button>
+        }
       }
     }
 
@@ -247,6 +262,12 @@ const SAVING = $localize`Saving the comment…`;
       min-inline-size: 0;
       margin-block-start: var(--space-6);
     }
+    .answer {
+      grid-column: 2 / -1;
+      justify-self: start;
+      margin-block-start: var(--space-4);
+      color: var(--text2);
+    }
     /* "Draft kept" in the third cell, the restored line's look (editor-foot.ts) in the time's 16 px line, so the row does not grow. */
     .kept {
       display: inline-flex;
@@ -315,6 +336,12 @@ const SAVING = $localize`Saving the comment…`;
 })
 export class CommentEntry {
   readonly comment = input.required<Comment>();
+  /** Its mention of the person still waits for their answer (the follow read's `waiting`): "Nothing to answer" is drawn after its body. */
+  readonly waiting = input(false);
+  /** "Nothing to answer" pressed, with the comment's id. */
+  readonly nothingToAnswer = output<string>();
+  protected readonly nothing = releaseWords.button;
+  protected readonly xKey = 'X';
   /** The absolute address of this comment, for Copy link and the time's href. */
   readonly link = input.required<string>();
   /** The clipboard's answer, for the page's toast. */

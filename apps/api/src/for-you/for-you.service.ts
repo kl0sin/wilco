@@ -10,6 +10,7 @@ import type { DB } from '../db/db.types.js';
 import { countingLink } from '../issues/delivers.js';
 import { classified } from './classify.js';
 import { type ActRow, FOR_YOU_CAP, fold } from './for-you-rows.js';
+import { WAITING_SOURCES } from './waits.js';
 
 /** The six weeks nothing older than reaches a person (design call 2), in seconds; one provider, so the end-to-end specs set it in seconds. 4a adds COMES_WITH beside it. */
 export const FOR_YOU_SETTINGS = Symbol('FOR_YOU_SETTINGS');
@@ -63,12 +64,16 @@ export class ForYouService {
         const cap = project ? null : FOR_YOU_CAP;
         const { rows } = await sql<ActRow>`
           ${this.acts(trx, access, window)},
+          -- Asks first (a mention still waiting on the person), newest ask first; then newest first.
           per_row as (
             select row_id, part, max(at) as row_at, bool_and(opened) as opened,
-              row_number() over (partition by part order by max(at) desc, row_id) as n
+              row_number() over (
+                partition by part
+                order by max(at) filter (where pending) desc nulls last, max(at) desc, row_id
+              ) as n
             from picked group by row_id, part
           )
-          select a.row_id, a.part, w.n, w.row_at, w.opened as row_opened,
+          select a.row_id, a.part, w.n, w.row_at, w.opened as row_opened, a.pending, a.moved_to,
             a.event_id, a.kind, a.at, a.via_mcp, a.field_key, a.new_display, a.old_display, a.health,
             a.actor_id, actor.name as actor_name, actor.image as actor_image,
             a.new_v, nu.name as new_name, nu.image as new_image,
@@ -96,7 +101,11 @@ export class ForYouService {
           where ${cap === null ? sql`a.part = 'needs'` : sql`w.n <= ${cap + 1}`}
           order by a.part, w.n, a.at, a.event_id`.execute(trx);
         for (const row of rows) this.checkRead(access, row);
-        return { readAt: now.toISOString(), look: look?.toISOString() ?? null, ...fold(rows, cap) };
+        return {
+          readAt: now.toISOString(),
+          look: look?.toISOString() ?? null,
+          ...fold(rows, cap, access.caller.userId),
+        };
       });
   }
 
@@ -159,10 +168,11 @@ export class ForYouService {
     const meText = sql`${access.caller.userId}::text`;
     const horizon = sql`(now() - make_interval(secs => ${this.settings.horizonSeconds}))`;
     const since = sql`greatest(${look}, ${horizon})`;
+    // Opened, or released, during the page's visit.
     const openedInVisit =
       visit === undefined
         ? sql`false`
-        : sql`coalesce(seen.seen_at >= ${visit}::timestamptz, false)`;
+        : sql`coalesce(seen.seen_at >= ${visit}::timestamptz or seen.released_at >= ${visit}::timestamptz, false)`;
     const inProject = projectId === null ? sql`true` : sql`r.project_id = ${projectId}::uuid`;
     const columns = sql`e.id, e.issue_id, e.occurred_at, e.actor_id, e.via, e.kind, e.field_key,
       e.new_value #>> '{}' as new_v, e.old_value #>> '{}' as old_v, e.new_display, e.old_display, e.comment_id, e.link_id`;
@@ -182,6 +192,8 @@ export class ForYouService {
               select c.issue_id from issue_comment c where c.author_id = ${me}
               union all
               select h.issue_id from issue_follow h where h.user_id = ${me} and h.state = 'follow'
+              union all
+              select m.issue_id from issue_mention m where m.user_id = ${me}
             )
           ) moved
           cross join lateral (
@@ -228,6 +240,9 @@ export class ForYouService {
         select e.issue_id from issue_event e
         where e.field_key = 'assignee' and (e.old_value #>> '{}') = ${meText}
           and e.occurred_at > ${horizon} and e.occurred_at <= now()
+        union
+        select m.issue_id from issue_mention m
+        where m.user_id = ${me} and m.occurred_at > ${horizon} and m.occurred_at <= now()
       ),
       -- Each issue by its key, then the projects hashed once against all of them.
       mine_rows as materialized (
@@ -273,13 +288,13 @@ export class ForYouService {
         ) e
         ${follows}
       ),
-      acts as (${classified(events, access.caller.userId, horizon)}),
+      acts as (${classified(events, access.caller.userId, horizon, WAITING_SOURCES)}),
       shown as (
         select a.*, coalesce(seen.seen_at >= a.at, false) as opened, a.at > ${since} as fresh
         from acts a
         left join issue_seen seen on seen.user_id = ${me} and seen.issue_id = a.row_id
-        -- Needs you: new since the look, or older within the horizon and not opened since (the carry-over), or opened during the page's visit (it stays, quiet, until the next visit). On what you follow: there for one look.
-        where (a.part = 'needs' and (a.at > ${since} or not coalesce(seen.seen_at >= a.at, false) or ${openedInVisit}))
+        -- Needs you: new since the look, or older within the horizon and still pending (not opened since; a waiting mention until answered or released: the carry-over), or opened during the page's visit (it stays, quiet, until the next visit). On what you follow: there for one look.
+        where (a.part = 'needs' and (a.at > ${since} or coalesce(a.pending, not coalesce(seen.seen_at >= a.at, false)) or ${openedInVisit}))
           or (a.part = 'follow' and a.at > ${since})
       ),
       -- One part per row: Needs you when any act shown needs the person, and then only those acts are told.

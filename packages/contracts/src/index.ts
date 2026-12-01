@@ -414,6 +414,7 @@ export {
   forYouNewSchema,
   forYouQuery,
   forYouSchema,
+  releaseSchema,
   type ForYou,
   type ForYouAct,
   type ForYouActKind,
@@ -424,6 +425,7 @@ export {
   type Follow,
   type FollowBody,
   type FollowWhy,
+  type Release,
 } from './for-you.js';
 export {
   mentionAt,

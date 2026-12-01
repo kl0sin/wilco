@@ -7,7 +7,7 @@ import { dbDateTime } from './sprints.js';
 
 // For you (design 2026-11-30-wilco-for-you, "The API and the contracts"): what needs a person and what moved on what they follow, worked out when they look. The API answers acts as data; the words are built in the web.
 
-/** What one act on a row is. `delivered` is only ever visible work (design open question 3); the mention kinds come with mentions. */
+/** What one act on a row is. `delivered` is only ever visible work (design open question 3); `mentioned` is a comment naming the person (with `status` when it came with a move), `mentioned_in_description` a description that came to name them. */
 export const forYouActKindSchema = z.enum([
   'mentioned',
   'mentioned_in_description',
@@ -48,7 +48,7 @@ export const forYouActSchema = z.strictObject({
 });
 export type ForYouAct = z.infer<typeof forYouActSchema>;
 
-/** One row: the issue, its newest act, whether it was opened since, the acts oldest first (at most twelve; `more` when there were others) and the newest comment's words. `waits` stays null until mentions wait. */
+/** One row: the issue, its newest act, whether it was opened since, the acts oldest first (at most twelve; `more` when there were others) and the newest comment's words. `waits`: the newest mention of the person on it that still waits for their answer (`WAITING_SOURCES`, rule (c)), its time, its writer and its comment; null when none waits. */
 export const forYouItemSchema = z.strictObject({
   issue: z.strictObject({
     key: z.string().check(z.regex(ISSUE_KEY)),
@@ -113,7 +113,7 @@ export const followBodySchema = z.strictObject({
 });
 export type FollowBody = z.infer<typeof followBodySchema>;
 
-/** `GET` and `PUT /issues/:key/follow`: whether the person follows the issue and why (null when they do not); `hand`, their stored hand choice (null without one), which Undo puts back exactly; `waiting`, the comment whose mention of them still waits (null until mentions wait). */
+/** `GET` and `PUT /issues/:key/follow`: whether the person follows the issue and why (null when they do not); `hand`, their stored hand choice (null without one), which Undo puts back exactly; `waiting`, the comment whose mention of them still waits (rule (c)), or null. */
 export const followSchema = z.strictObject({
   following: z.boolean(),
   why: z.nullable(followWhySchema),
@@ -121,3 +121,7 @@ export const followSchema = z.strictObject({
   waiting: z.nullable(z.strictObject({ commentId: z.uuid(), since: z.iso.datetime() })),
 });
 export type Follow = z.infer<typeof followSchema>;
+
+/** `POST /issues/:key/release` answers it, and `POST /issues/:key/release/undo` takes it back: the person's previous "Nothing to answer" time on the issue, to the microsecond (the database's own text), or null; Undo writes exactly it back (design call 50). */
+export const releaseSchema = z.strictObject({ previous: z.nullable(dbDateTime) });
+export type Release = z.infer<typeof releaseSchema>;

@@ -152,6 +152,7 @@ function release(card: HTMLElement, shrunk: number): void {
             (editSave)="editSave.emit()"
             (editCancel)="editCancel.emit()"
             (editEscape)="editEscape.emit()"
+            (nothingToAnswer)="nothingToAnswer.emit($event)"
           />
           @if (toPage(); as to) {
             <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
@@ -284,6 +285,8 @@ export class ActivitySection {
   readonly editSave = output();
   readonly editCancel = output();
   readonly editEscape = output();
+  /** "Nothing to answer" beside the comment whose mention of the person waits. */
+  readonly nothingToAnswer = output<string>();
   private readonly list = viewChild(ActivityList);
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;

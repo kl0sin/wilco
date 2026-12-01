@@ -32,7 +32,8 @@ describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
   afterEach(() => document.body.replaceChildren());
 
   // R (For you plan, task 2b.3) is the For you page's own, asked with the page's holder.
-  for (const letter of ['e', 'l', 'a', 'r', 'f']) {
+  // X (For you plan, task 4c.3): Nothing to answer, asked like F by the page's holder and each frame's.
+  for (const letter of ['e', 'l', 'a', 'r', 'f', 'x']) {
     it(`answers ${letter.toUpperCase()} for the page's part with focus on the page or nowhere, not the frame's`, () => {
       const { page, frame, pageButton } = screen();
       expect([
@@ -125,15 +126,15 @@ describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
       return find;
     }
 
-    it('answers E, L, A and F for its parts with focus on the dialog element, its head or its parts', () => {
+    it('answers E, L, A, F and X for its parts with focus on the dialog element, its head or its parts', () => {
       const find = modal();
       expect(
-        ['e', 'l', 'a', 'f'].flatMap((letter) => [
+        ['e', 'l', 'a', 'f', 'x'].flatMap((letter) => [
           opensOnKey(key(find('.modal'), letter), 1, letter, find('.part')),
           opensOnKey(key(find('.open'), letter), 1, letter, find('.part')),
           opensOnKey(key(find('.edit'), letter), 1, letter, find('.part')),
         ]),
-      ).toEqual(Array(12).fill(true));
+      ).toEqual(Array(15).fill(true));
     });
 
     it('refuses with another dialog over it, in a menu over it, for a part outside it, and for C', () => {

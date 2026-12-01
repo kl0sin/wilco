@@ -9,6 +9,7 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -28,9 +29,15 @@ import {
 import { IssuePreview } from '../issues/issue-preview';
 import { ForYouProbe } from '../session/for-you-probe';
 import { ForYouVisit } from '../session/for-you-visit';
-import { actedLine, followSaid, followedLine, forYouWords } from '../session/for-you-words';
-import { ForYouClient } from '../session/for-you.client';
+import {
+  actedLine,
+  followSaid,
+  followedLine,
+  forYouWords,
+  releaseWords,
+} from '../session/for-you-words';
 import { ideasPlaceWords, ideasPlaces } from '../session/ideas-places';
+import { ForYouClient } from '../session/for-you.client';
 import { SessionStore } from '../session/session.store';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -73,7 +80,7 @@ const PANE_UNDER = 'app-page-header, .since';
   providers: [PreviewGesture],
   host: {
     class: 'wl-for-you',
-    '(document:keydown)': 'keys($event); followKey($event)',
+    '(document:keydown)': 'keys($event); followKey($event); releaseKey($event)',
     '(window:resize)': 'resized()',
     '[style.--preview-at.px]': 'paneWidth()',
     '[style.--preview-top.px]': 'paneAt()',
@@ -107,7 +114,7 @@ const PANE_UNDER = 'app-page-header, .since';
         @case ('ready') {
           @let read = answer();
           @if (read && (read.needs.length > 0 || read.follow.length > 0)) {
-            <div class="since">
+            <div class="since" [class.paned]="!!peek()">
               @if (look(); as look) {
                 <p class="showing" i18n>
                   Since your last look,
@@ -124,53 +131,60 @@ const PANE_UNDER = 'app-page-header, .since';
                 <span i18n="key hint on For you">opens</span>
               </span>
             </div>
-            <div class="wl-card parts wl-fade-in" data-pane-onto [class.reserve]="reserve()">
-              <section>
-                <h2 id="wl-fy-needs">{{ words.needs }}</h2>
-                @if (read.needs.length > 0) {
-                  <ul class="wl-list" aria-labelledby="wl-fy-needs">
-                    @for (item of read.needs; track item.issue.key) {
-                      <li
-                        appForYouRow
-                        [item]="item"
-                        [me]="me()"
-                        [open]="item.issue.key === peek()"
-                        [opened]="touched().has(item.issue.key)"
-                        [acted]="touched().get(item.issue.key) ?? null"
-                        [said]="said().get(item.issue.key) ?? null"
-                        [place]="placeOf(item)"
-                      ></li>
-                    }
-                  </ul>
-                } @else {
-                  <p class="note">{{ words.nothing }}</p>
-                }
-                @if (read.older.needs) {
-                  <p class="note">{{ words.older }}</p>
-                }
-              </section>
-              @if (read.follow.length > 0) {
+            <!-- The list's room: its width is the card's with the pane closed, so the pane never turns a row into its narrow form. -->
+            <div class="room">
+              <div class="wl-card parts wl-fade-in" data-pane-onto [class.reserve]="reserve()">
                 <section>
-                  <h2 id="wl-fy-follow">{{ words.follow }}</h2>
-                  <ul class="wl-list" aria-labelledby="wl-fy-follow">
-                    @for (item of read.follow; track item.issue.key) {
-                      <li
-                        appForYouRow
-                        [item]="item"
-                        [me]="me()"
-                        [open]="item.issue.key === peek()"
-                        [opened]="touched().has(item.issue.key)"
-                        [acted]="touched().get(item.issue.key) ?? null"
-                        [said]="said().get(item.issue.key) ?? null"
-                        [place]="placeOf(item)"
-                      ></li>
-                    }
-                  </ul>
-                  @if (read.older.follow) {
+                  <h2 id="wl-fy-needs">{{ words.needs }}</h2>
+                  @if (read.needs.length > 0) {
+                    <ul class="wl-list" aria-labelledby="wl-fy-needs">
+                      @for (item of read.needs; track item.issue.key) {
+                        <li
+                          appForYouRow
+                          [item]="item"
+                          [me]="me()"
+                          [open]="item.issue.key === peek()"
+                          [opened]="touched().has(item.issue.key)"
+                          [acted]="touched().get(item.issue.key) ?? null"
+                          [said]="said().get(item.issue.key) ?? null"
+                          [place]="placeOf(item)"
+                          [kept]="reserve() ? (kept().get(item.issue.key) ?? null) : null"
+                          (release)="releaseRow($event)"
+                        ></li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="note">{{ words.nothing }}</p>
+                  }
+                  @if (read.older.needs) {
                     <p class="note">{{ words.older }}</p>
                   }
                 </section>
-              }
+                @if (read.follow.length > 0) {
+                  <section>
+                    <h2 id="wl-fy-follow">{{ words.follow }}</h2>
+                    <ul class="wl-list" aria-labelledby="wl-fy-follow">
+                      @for (item of read.follow; track item.issue.key) {
+                        <li
+                          appForYouRow
+                          [item]="item"
+                          [me]="me()"
+                          [open]="item.issue.key === peek()"
+                          [opened]="touched().has(item.issue.key)"
+                          [acted]="touched().get(item.issue.key) ?? null"
+                          [said]="said().get(item.issue.key) ?? null"
+                          [place]="placeOf(item)"
+                          [kept]="reserve() ? (kept().get(item.issue.key) ?? null) : null"
+                          (release)="releaseRow($event)"
+                        ></li>
+                      }
+                    </ul>
+                    @if (read.older.follow) {
+                      <p class="note">{{ words.older }}</p>
+                    }
+                  </section>
+                }
+              </div>
             </div>
           } @else {
             <p class="calm wl-fade-in">{{ words.nothing }}</p>
@@ -190,6 +204,7 @@ const PANE_UNDER = 'app-page-header, .since';
           (changed)="patch($event)"
           (commented)="commented($event)"
           (followed)="followed($event.key, $event.following)"
+          (released)="released($event.key, $event.released)"
           (resized)="paneWidth.set($event)"
         />
       } @loading (minimum 0) {
@@ -231,6 +246,11 @@ const PANE_UNDER = 'app-page-header, .since';
       align-items: center;
       gap: var(--space-4);
       color: var(--text3);
+      transition: opacity var(--dur-fast) var(--curve-out);
+    }
+    /* With the pane open only its own hint shows ("J K walk"): this one fades, nothing moves. */
+    .paned .hint {
+      opacity: 0;
     }
     .hint app-key-cap + span {
       margin-inline-end: var(--space-6);
@@ -240,8 +260,10 @@ const PANE_UNDER = 'app-page-header, .since';
         display: none;
       }
     }
-    .parts {
+    .room {
       container: for-you-list / inline-size;
+    }
+    .parts {
       padding-block: var(--space-2) var(--space-6);
     }
     /* While the pane is open the card ends at its edge (none on a sheet under 700, where the pane lies over the rows), as the issue list's. */
@@ -338,6 +360,12 @@ export class ForYouPage {
   protected readonly said = signal<ReadonlyMap<string, string>>(new Map());
   /** The rows whose follow toggle is on its way. */
   private readonly following = new Set<string>();
+  /** The rows whose release is on its way. */
+  private readonly releasing = new Set<string>();
+  /** The rows released during the visit, and whether they were not opened before it, for Undo. */
+  private readonly unopened = new Map<string, boolean>();
+  /** The pane's frame, once drawn: X on a row with the pane open is its issue's, released by the frame itself. */
+  private readonly preview = viewChild(IssuePreview);
   private readonly session = inject(SessionStore);
   private readonly person = this.session.person;
   /** An idea's place, named when the person reads more than one Ideas (Ideas per project design, "For you"). */
@@ -375,6 +403,8 @@ export class ForYouPage {
   /** The row focus goes back to: the one that opened the pane, or the one a walk moved to. */
   protected readonly origin = signal<HTMLElement | null>(null);
   protected readonly reserve = signal(false);
+  /** Each row's line counts (title, reason) as drawn before the pane docked, kept on the rows while it is docked. */
+  protected readonly kept = signal<ReadonlyMap<string, { title: number; why: number }>>(new Map());
   protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
   protected readonly paneAt = signal<number | null>(null);
   protected readonly under = PANE_UNDER;
@@ -402,6 +432,7 @@ export class ForYouPage {
         }
         this.arriving.add(peek);
         if (order.includes(peek)) this.touch(peek);
+        if (!this.reserve()) this.kept.set(lineCounts(this.host));
         this.fit();
         afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
       });
@@ -488,6 +519,80 @@ export class ForYouPage {
   /** The row of `key` says the person followed or stopped following it, in place (from F here, and from the pane's own toggle). */
   followed(key: string, following: boolean): void {
     this.said.update((said) => new Map(said).set(key, followedLine(following)));
+  }
+
+  /** X (For you design, "Keyboard"): Nothing to answer on the open issue in the pane, else the focused row, outside every field, menu and dialog, only where a mention of the person waits; otherwise nothing happens. (With focus in the pane, X is the pane's own.) */
+  protected releaseKey(event: KeyboardEvent): void {
+    const row = (event.target as Element | null)?.closest?.('li[data-for-you]');
+    const key = this.peek() ?? row?.getAttribute('data-for-you');
+    if (!key || !this.waitsOn(key)) return;
+    if (!opensOnKey(event, this.dialogs.openDialogs.length, 'x', this.host)) return;
+    event.preventDefault();
+    void this.releaseRow(key);
+  }
+
+  /** A mention waits on the person on the row of `key`, and they have not acted on it during the visit. */
+  private waitsOn(key: string): boolean {
+    return !!this.item(key)?.waits && (this.touched().get(key) ?? null) === null;
+  }
+
+  /** Nothing to answer on a row (X, or its button): with the pane open on it, the frame releases it (its comment's button and toast are its own); else here, with the toast and Undo. The row says so in place; focus never on the body. */
+  protected async releaseRow(key: string): Promise<void> {
+    if (this.releasing.has(key) || !this.waitsOn(key)) return;
+    if (key === this.peek() && this.preview()?.release()) return;
+    this.releasing.add(key);
+    try {
+      const done = await this.client.release(key);
+      if (!done.ok) {
+        // Already answered elsewhere: nothing waits, and nothing failed.
+        if (done.error.code !== 'nothing_waits') this.toasts.show(this.words.notChanged);
+        return;
+      }
+      this.released(key, true);
+      this.focusRow(key);
+      this.toasts.show(releaseWords.toast(key), 'done', undefined, {
+        label: this.words.undo,
+        run: () => void this.releaseBack(key, done.data.previous),
+      });
+    } finally {
+      this.releasing.delete(key);
+    }
+  }
+
+  /** The toast's Undo: the mention waits again, the row's reason back; focus on the row. */
+  private async releaseBack(key: string, previous: string | null): Promise<void> {
+    const result = await this.client.undoRelease(key, previous);
+    if (result.ok) this.released(key, false);
+    else this.toasts.show(this.words.notChanged);
+    // As F's Undo: focus on the row, never the body or the toast that leaves.
+    afterNextRender(() => this.row(key)?.focus(), { injector: this.injector });
+  }
+
+  /** The row of `key` says the person said there was nothing to answer, in place (here, or in the pane), or waits again after Undo. */
+  protected released(key: string, released: boolean): void {
+    if (!this.item(key)) return;
+    if (released) {
+      this.unopened.set(key, !this.touched().has(key));
+      this.touch(key, releaseWords.line(this.clock()));
+      return;
+    }
+    // Undo puts the row back as it was: opened during the visit or not.
+    if (this.unopened.get(key)) this.visit.forget(key);
+    else this.visit.touch(key, null);
+    this.unopened.delete(key);
+    this.touched.set(new Map(this.visit.touched()));
+  }
+
+  /** After the row's button left: focus on the row's link when it fell to the body. */
+  private focusRow(key: string): void {
+    afterNextRender(
+      () => {
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        this.row(key)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected tryAgain(): void {
@@ -644,4 +749,21 @@ export class ForYouPage {
     this.paneWidth.set(fitWidth(storedWidth(this.person()?.id), width));
     this.paneAt.set(paneTop(sheet, PANE_UNDER));
   }
+}
+
+/** Each row's line counts as drawn now: its title's and its reason's height over their line height. */
+function lineCounts(host: HTMLElement): ReadonlyMap<string, { title: number; why: number }> {
+  const lines = (element: Element | null) => {
+    if (!(element instanceof HTMLElement)) return 1;
+    const height = parseFloat(getComputedStyle(element).lineHeight);
+    return height > 0
+      ? Math.max(1, Math.round(element.getBoundingClientRect().height / height))
+      : 1;
+  };
+  return new Map(
+    [...host.querySelectorAll<HTMLElement>('li[data-for-you]')].map((row) => [
+      row.dataset['forYou'] ?? '',
+      { title: lines(row.querySelector('.title')), why: lines(row.querySelector('.words')) },
+    ]),
+  );
 }

@@ -24,6 +24,7 @@ export type VerbId =
   | 'post-update'
   | 'link'
   | 'follow'
+  | 'release'
   | 'delete'
   | 'new-issue'
   | 'new-idea'
@@ -41,7 +42,7 @@ export interface CommandVerb {
   /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural. */
   daysLeft?: number;
   /** Only where that key works on this page. */
-  keys?: 'C' | 'E' | 'L' | 'F';
+  keys?: 'C' | 'E' | 'L' | 'F' | 'X';
   /** End the sprint, Delete the issue: found only by these phrases, never in the empty list. */
   typedOnly?: { phrases: readonly string[] };
   /** Data changes only through a step. */

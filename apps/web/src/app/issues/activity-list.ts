@@ -42,6 +42,8 @@ export interface CommentWriting {
   editRestored: boolean;
   /** The comments whose edit draft Escape closed, each waiting for its Edit ("Draft kept"). */
   kept?: readonly string[];
+  /** The comment whose mention of the person still waits (For you's rule (c)): "Nothing to answer" beside it. */
+  waiting?: string | null;
   deleting: string | null;
 }
 
@@ -214,6 +216,8 @@ export class ActivityList {
   readonly editSave = output();
   readonly editCancel = output();
   readonly editEscape = output();
+  /** "Nothing to answer" beside the waiting comment. */
+  readonly nothingToAnswer = output<string>();
   private readonly entries = viewChildren(CommentEntry);
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */
