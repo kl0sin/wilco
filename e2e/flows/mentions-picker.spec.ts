@@ -212,12 +212,16 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
       const { top, bottom } = getSelection()!.getRangeAt(0).getBoundingClientRect();
       return { top, bottom };
     });
-    const box = (await picker(narrow.page).boundingBox())!;
-    expect(box.y >= caret.bottom || box.y + box.height <= caret.top).toBe(true);
-    // A tap on a row chooses it, the caret staying in the text, once the panel has dropped in.
+    // Measured at rest: the panel drops in by a few pixels of transform, and is placed again when its list changes.
     await picker(narrow.page).evaluate((node) =>
       Promise.all(node.getAnimations().map((running) => running.finished)),
     );
+    const box = (await picker(narrow.page).boundingBox())!;
+    expect(
+      box.y >= caret.bottom || box.y + box.height <= caret.top,
+      `the panel ${JSON.stringify(box)} against the caret's line ${JSON.stringify(caret)}`,
+    ).toBe(true);
+    // A tap on a row chooses it, the caret staying in the text.
     await option(narrow.page, ewa.name).tap();
     await expect(picker(narrow.page)).toHaveCount(0);
     await expect(small.locator('.wl-mention')).toHaveText(`@${ewa.name}`);
