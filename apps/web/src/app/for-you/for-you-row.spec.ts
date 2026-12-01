@@ -9,20 +9,34 @@ import { FY_ANNA, FY_FOLLOW, FY_NEEDS, FY_NOW } from './testing';
 @Component({
   imports: [ForYouRow],
   template: `<ul class="wl-list">
-    <li appForYouRow [item]="item()" [me]="me"></li>
+    <li
+      appForYouRow
+      [item]="item()"
+      [me]="me"
+      [open]="open()"
+      [opened]="opened()"
+      [acted]="acted()"
+    ></li>
   </ul>`,
 })
 class Host {
   readonly item = input.required<ForYouItem>();
+  readonly open = input(false);
+  readonly opened = input(false);
+  readonly acted = input<string | null>(null);
   protected readonly me = FY_ANNA.id;
 }
 
-async function render(item: ForYouItem) {
+async function render(
+  item: ForYouItem,
+  more: { open?: boolean; opened?: boolean; acted?: string | null } = {},
+) {
   TestBed.configureTestingModule({
     providers: [provideRouter([]), { provide: NOW, useValue: () => FY_NOW }],
   });
   const fixture = TestBed.createComponent(Host);
   fixture.componentRef.setInput('item', item);
+  for (const [name, value] of Object.entries(more)) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
   return (fixture.nativeElement as HTMLElement).querySelector('li') as HTMLLIElement;
 }
@@ -74,6 +88,38 @@ describe('ForYouRow (For you design, "The page": the row)', () => {
     TestBed.resetTestingModule();
     const opened = await render(byKey('DPF-88'));
     expect(opened.classList.contains('unread')).toBe(false);
+  });
+
+  // For you plan, task 2b.1 and 2b.2: the row opens the pane and turns quiet in place.
+  it('opens the pane: its link is an opener of the issue preview, current while the pane shows it', async () => {
+    const closed = await render(byKey('DSP-253'));
+    expect(closed.querySelector('a')?.dataset['peek']).toBe('DSP-253');
+    expect(closed.querySelector('a')?.getAttribute('aria-current')).toBeNull();
+    TestBed.resetTestingModule();
+    const open = await render(byKey('DSP-253'), { open: true });
+    expect(open.querySelector('a')?.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('turns quiet once opened during the visit, and says what the person did in place of the reason', async () => {
+    const opened = await render(byKey('DSP-253'), { opened: true });
+    expect(opened.classList.contains('unread')).toBe(false);
+    expect(words(opened.querySelector('.why'))).toBe('Maja W. assigned it to you');
+    TestBed.resetTestingModule();
+    const acted = await render(byKey('DSP-253'), {
+      opened: true,
+      acted: 'You commented at 09:41',
+    });
+    expect(words(acted.querySelector('.why .acted'))).toBe('You commented at 09:41');
+    // The reason keeps its room unseen and unsaid, so the row keeps its height.
+    const said = acted.querySelector('.why .said');
+    expect([said?.classList.contains('gone'), said?.getAttribute('aria-hidden')]).toEqual([
+      true,
+      'true',
+    ]);
+    expect(words(said)).toBe('Maja W. assigned it to you');
+    // The line stays the row's describer: the whole row is still said.
+    const link = acted.querySelector('a');
+    expect(link?.getAttribute('aria-describedby')).toContain(acted.querySelector('.why')?.id);
   });
 
   it('says the person’s own token as You, over MCP', async () => {

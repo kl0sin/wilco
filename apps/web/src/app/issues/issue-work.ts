@@ -370,6 +370,8 @@ export class IssueWork {
   readonly shown = output<Issue>();
   /** Every issue the server confirmed for a save, an Undo or a read again after one, as answered, even after the frame moved on (issue preview design, call 29): the view patches its row from it. */
   readonly changed = output<Issue>();
+  /** The key of an issue a comment was sent on from the composer, once the server took it (For you's row says "You commented at …"); a comment changes no field, so it is not a `changed`. */
+  readonly commented = output<string>();
   readonly gone = output<string>();
   readonly deletedAgain = output<string>();
   readonly commentLink = output<string>();
@@ -1251,6 +1253,7 @@ export class IssueWork {
 
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
   protected async sendComment(): Promise<void> {
+    const key = this.key();
     const outcome = await this.editor.sendComment();
     if (outcome.ok) {
       this.composerStatus.set(null);
@@ -1263,6 +1266,8 @@ export class IssueWork {
         this.activity()?.composerRow()?.focusButton();
       });
       announcePolitely(this.injector, ADDED);
+      // After the focus above was asked for, so a holder's view may put focus elsewhere after it.
+      this.commented.emit(key);
       return;
     }
     switch (outcome.reason) {

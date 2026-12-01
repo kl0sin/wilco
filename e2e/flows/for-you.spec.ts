@@ -1,7 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
 
-// For you in the shell and its page (For you plan, delivery 2a): another person's acts light the mark on the sidebar's For you row, the page says in words what needs the person and what moved on what they follow, the mark goes once the page was shown, a return to the tab lights it again, a row goes to the issue's page and Back keeps the row's place, a reload empties On what you follow; a business reader sees only ideas, a person with nothing the calm page; no count anywhere. Every person is new on each run and every title carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
+// For you in the shell and its page (For you plan, delivery 2a): another person's acts light the mark on the sidebar's For you row, the page says in words what needs the person and what moved on what they follow, the mark goes once the page was shown, a return to the tab lights it again, a row goes to the issue's page (Enter; a click opens the pane) and Back keeps the row's place, a reload empties On what you follow; a business reader sees only ideas, a person with nothing the calm page; no count anywhere. The pane (delivery 2b): a click opens it, J and K walk the drawn order with each row turning quiet in place, R answers in the pane and the row says so, Send to likewise, Escape closes it. Every person is new on each run and every title carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
 const run = Date.now().toString(36);
 const tail = run.slice(-6).toUpperCase();
 
@@ -166,8 +167,8 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
   await again;
   await expect(mark(you)).toBeVisible();
 
-  // A row's click goes to the issue's page; Back returns to the visit, the row quiet and in its place.
-  await row(you, RETRY).getByRole('link', { name: RETRY }).click();
+  // Enter on a row goes to the issue's page (a click opens the pane); Back returns to the visit, the row quiet and in its place.
+  await row(you, RETRY).getByRole('link', { name: RETRY }).press('Enter');
   await expect(you.getByRole('heading', { level: 1 })).toHaveText(RETRY);
   await you.goBack();
   await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
@@ -187,7 +188,7 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
   const seen = you.waitForResponse(
     (response) => response.url().endsWith(`/issues/${String(pad.key)}/seen`) && response.ok(),
   );
-  await row(you, PAD).getByRole('link', { name: PAD }).click();
+  await row(you, PAD).getByRole('link', { name: PAD }).press('Enter');
   await expect(you.getByRole('heading', { level: 1 })).toHaveText(PAD);
   await seen;
   await you.goBack();
@@ -286,3 +287,192 @@ test('For you at 390 × 844 with touch: the slim top line’s button, no sideway
 
   await archive(page, KEY);
 });
+
+const pane = (page: Page) => page.getByRole('region', { name: /^Preview of / });
+const peekOf = (page: Page) => new URL(page.url()).searchParams.get('peek');
+const opener = (page: Page, key: string) => page.locator(`li.wl-row a[data-peek="${key}"]`);
+/** Each row's top and height: a row that moved, jumped or changed its height shows here. */
+const boxes = (page: Page) =>
+  page.locator('li.wl-row').evaluateAll((rows) =>
+    rows.map((each) => {
+      const box = each.getBoundingClientRect();
+      return [Math.round(box.top), Math.round(box.height)];
+    }),
+  );
+
+// For you plan, task 2b.4: the issue preview's pane on For you, at 1440 in light and 1100 in dark with reduced motion.
+for (const [width, colorScheme] of [
+  [1440, 'light'],
+  [1100, 'dark'],
+] as const)
+  test(`For you with the pane at ${width}, ${colorScheme}: a click opens it, J and K walk in place, R answers, Send to, Escape`, async ({
+    browser,
+    page,
+  }) => {
+    test.slow();
+    const reduced = colorScheme === 'dark';
+    await signIn(page, 'anna@example.com', 'Anna K.');
+    const KEY = `P${tail}${width === 1440 ? 'L' : 'D'}`;
+    await send(page, '/projects', {
+      key: KEY,
+      name: `Dispatch pane ${run} ${width}`,
+      template: 'software',
+      visibility: 'organisation',
+    });
+    // Not another Anna: issue-details.spec.ts types "Anna" into the assignee's search on the same database and expects one person.
+    const ewa = await person(browser, `ewa-pane-${width}`, `Ewa ${run}`, {
+      viewport: { width, height: 900 },
+      colorScheme,
+      ...(reduced ? { reducedMotion: 'reduce' } : {}),
+    });
+    const piotr = await person(browser, `piotr-pane-${width}`, `Piotr ${run}`);
+    // Piotr gives Ewa three issues, then asks on the first at length, so its reason wraps (the row she answers keeps its height); she has not looked yet.
+    const given: Record<string, unknown>[] = [];
+    for (const title of ['Retry queue stalls', 'Signature pad offset', 'Bay screen lags'])
+      given.push(
+        await send(piotr.page, `/projects/${KEY}/issues`, {
+          title: `${title} ${run}`,
+          assigneeId: ewa.id,
+        }),
+      );
+    await send(piotr.page, `/issues/${String(given[0]?.['key'])}/comments`, {
+      body: `Seen again on the depot's older tablets this morning, after the night shift's restart: the queue holds the photos but never sends them until the driver signs out and in again. Can you check the lock? ${run}`,
+    });
+
+    const you = ewa.page;
+    let reads = 0;
+    you.on('request', (request) => {
+      if (request.method() === 'GET' && /\/me\/for-you(\?|$)/.test(request.url())) reads += 1;
+    });
+    await openForYou(you);
+    const links = you.locator('li.wl-row a[data-peek]');
+    await expect(links).toHaveCount(3);
+    const keys = await links.evaluateAll((each) =>
+      each.map((link) => (link as HTMLElement).dataset['peek'] ?? ''),
+    );
+    const titles = await links.allTextContents();
+    const [first = '', second = ''] = keys;
+    const [firstTitle = '', secondTitle = ''] = titles.map((title) => title.trim());
+    /** Nothing moves but the logo's own beacon, which rings at full motion on every page. */
+    const still = async () => (await moving(you)).filter((name) => name !== 'wl-beacon');
+
+    // A click opens the pane on the first row, which turns quiet in place.
+    await opener(you, first).click();
+    await expect(pane(you).locator('h2.title')).toHaveText(firstTitle);
+    expect(peekOf(you)).toBe(first);
+    await expect(opener(you, first)).toHaveAttribute('aria-current', 'true');
+    await expect(opener(you, first).locator('xpath=..')).not.toHaveClass(/unread/);
+    await expect.poll(still).toEqual([]);
+    // The rows as they stand beside the pane: no act may move one from here.
+    const drawn = await boxes(you);
+
+    // J and K walk the drawn order, focus on the walked row, each turning quiet where it stands.
+    await expect(opener(you, first)).toBeFocused();
+    await you.keyboard.press('j');
+    await expect.poll(() => peekOf(you)).toBe(second);
+    await expect(pane(you).locator('h2.title')).toHaveText(secondTitle);
+    await expect(opener(you, second)).toBeFocused();
+    await expect(opener(you, second).locator('xpath=..')).not.toHaveClass(/unread/);
+    await expect.poll(still).toEqual([]);
+    expect(await boxes(you)).toEqual(drawn);
+    await you.keyboard.press('k');
+    await expect.poll(() => peekOf(you)).toBe(first);
+    await expect(pane(you).locator('h2.title')).toHaveText(firstTitle);
+    await expect(opener(you, first)).toBeFocused();
+    await checkAccessibility(you, `For you with the pane at ${width}, ${colorScheme}`);
+
+    // R puts the caret in the pane's comment; Escape in the empty composer leaves the pane open, focus in it.
+    const composing = pane(you).locator('app-comment-composer :focus');
+    await you.keyboard.press('r');
+    await expect(composing).toHaveCount(1);
+    await you.keyboard.press('Escape');
+    // The composer closes back to its "Write a comment", in the pane, which stays open.
+    await expect(pane(you).locator('app-comment-composer button.write')).toBeFocused();
+    await expect(pane(you)).toBeVisible();
+    expect(peekOf(you)).toBe(first);
+
+    // From the row again, R and ⌘/Ctrl Enter post: the row says so in place, no toast, focus on the pane's title.
+    await opener(you, first).focus();
+    await you.keyboard.press('r');
+    await expect(composing).toHaveCount(1);
+    await you.keyboard.type(`On it ${run}`);
+    const posted = you.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/issues/${first}/comments`) &&
+        response.request().method() === 'POST',
+    );
+    await you.keyboard.press('ControlOrMeta+Enter');
+    expect((await posted).ok()).toBe(true);
+    await expect(opener(you, first).locator('xpath=..').locator('.why .acted')).toHaveText(
+      /^You commented at \d\d:\d\d$/,
+    );
+    await expect(pane(you).locator('h2.title')).toBeFocused();
+    await expect(you.locator('app-toasts .toast')).toHaveCount(0);
+
+    // J from the pane walks on; Send to in the pane: "You sent it to …".
+    await you.keyboard.press('j');
+    await expect.poll(() => peekOf(you)).toBe(second);
+    await expect(pane(you).locator('h2.title')).toHaveText(secondTitle);
+    const sendTo = pane(you).getByRole('button', { name: /^Send to / });
+    const target = ((await sendTo.textContent()) ?? '').replace(/^\s*Send to\s*/, '').trim();
+    const moved = you.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/issues/${second}/transition`) &&
+        response.request().method() === 'POST',
+    );
+    await sendTo.click();
+    expect((await moved).ok()).toBe(true);
+    await expect(opener(you, second).locator('xpath=..').locator('.why .acted')).toHaveText(
+      new RegExp(`^You sent it to ${target} at \\d\\d:\\d\\d$`),
+    );
+
+    // Piotr moves the third row's issue after the page was drawn; Ewa changes only its priority in the pane: her row says she changed it, never his move as hers (review 1).
+    const third = keys[2] ?? '';
+    const { statuses } = (await (
+      await piotr.page.request.get(`/api/v1/projects/${KEY}`)
+    ).json()) as {
+      statuses: { id: string; name: string }[];
+    };
+    const { version } = (await (
+      await piotr.page.request.get(`/api/v1/issues/${third}`)
+    ).json()) as {
+      version: number;
+    };
+    await send(piotr.page, `/issues/${third}/transition`, {
+      version,
+      toStatusId: statuses.find((status) => status.name === 'In progress')?.id,
+    });
+    await opener(you, second).focus();
+    await you.keyboard.press('j');
+    await expect.poll(() => peekOf(you)).toBe(third);
+    const details = pane(you).getByRole('complementary', { name: 'Details' });
+    await details.getByRole('button', { name: /^Priority: / }).click();
+    const prioritised = you.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/issues/${third}`) && response.request().method() === 'PATCH',
+    );
+    await you
+      .getByRole('option', { name: /^High$/ })
+      .first()
+      .click();
+    expect((await prioritised).ok()).toBe(true);
+    await expect(opener(you, third).locator('xpath=..').locator('.why .acted')).toHaveText(
+      /^You changed it at \d\d:\d\d$/,
+    );
+
+    // Nothing moved, nothing left, nothing was read again.
+    await expect.poll(still).toEqual([]);
+    expect(await boxes(you)).toEqual(drawn);
+    expect(
+      await links.evaluateAll((each) => each.map((link) => (link as HTMLElement).dataset['peek'])),
+    ).toEqual(keys);
+    expect(reads).toBe(1);
+
+    // Escape closes the pane by the preview's ladder; focus on the row.
+    await you.keyboard.press('Escape');
+    await expect.poll(() => peekOf(you)).toBeNull();
+    await expect(opener(you, third)).toBeFocused();
+    await expect(pane(you)).toBeHidden();
+
+    await archive(page, KEY);
+  });

@@ -17,6 +17,7 @@ import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
 import { readShow } from './activity-show';
 import { IssuePage } from './issue-page';
+import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
 import { By } from '@angular/platform-browser';
 import { LinksSection } from './links-section';
@@ -2900,6 +2901,24 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         true,
         'Comment added.',
       ]);
+    });
+
+    // For you plan, task 2b.2: a sent comment is told to the holder's view (For you's row says "You commented at …"); a comment changes no field, so it is not a `changed`.
+    it('tells its holder a comment was sent, by the issue’s key, and only once it was', async () => {
+      const added = note('019aa0c0-0000-7000-8000-000000000920', { body: NEW_ID_BODY, version: 1 });
+      const p = await page({
+        [ADD]: [refused(500, 'internal_error'), { status: 201, body: added }],
+      });
+      const work = p.fixture.debugElement.query(By.directive(IssueWork))
+        .componentInstance as IssueWork;
+      const told: string[] = [];
+      const changed: unknown[] = [];
+      work.commented.subscribe((key) => told.push(key));
+      work.changed.subscribe((issue) => changed.push(issue));
+      await p.send();
+      expect(told).toEqual([]);
+      await p.commit(p.area(p.composer())!);
+      expect([told, changed]).toEqual([['FLT-449'], []]);
     });
 
     it('reads Everything when a comment is sent under Changes, remembers it, and puts the comment first (plan decision 12)', async () => {

@@ -9,7 +9,7 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { RelativeTimePipe } from '../ui/format/relative-time';
 import { ListRow } from '../ui/molecules/list-row';
 
-/** One row of For you (For you design, "The page": the row), on the host `li.wl-row` of a `ul.wl-list`: built from the lists' own parts, never a card. The first line holds the status glyph (an idea's Ideas glyph), the key, the title (the row's stretched link to the issue's or the idea's page, both `/issues/<key>`) and the newest act's time; the second the last actor's face and the reason in words. A row not opened yet (or whose mention still waits) has its title at 600, the rest at 400 in `--text2`, the change a colour fade; no mark on a row. Nothing is cut: the title and the reason wrap; under 560 px of list width the title takes the whole first line, the key and time go under it. The list (`ul`) may lay the rows on its own grid as a subgrid: the page does, so the keys line up. */
+/** One row of For you (For you design, "The page": the row), on the host `li.wl-row` of a `ul.wl-list`: built from the lists' own parts, never a card. The first line holds the status glyph (an idea's Ideas glyph), the key, the title (the row's stretched link to the issue's or the idea's page, both `/issues/<key>`) and the newest act's time; the second the last actor's face and the reason in words, or, once the person acted on it in the pane, what they did ("You commented at 09:41"). The link is an opener of the issue preview (`data-peek`), current while the pane shows it. A row not opened yet (or whose mention still waits) has its title at 600, the rest at 400 in `--text2`, the change a colour fade; no mark on a row. Nothing is cut: the title and the reason wrap; under 560 px of list width the title takes the whole first line, the key and time go under it. The list (`ul`) may lay the rows on its own grid as a subgrid: the page does, so the keys line up. */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'li[appForYouRow]',
@@ -25,25 +25,37 @@ import { ListRow } from '../ui/molecules/list-row';
       }
     </span>
     <app-issue-key class="key" size="sm" [key]="issue.key" [id]="ids().key" />
-    <a appListRow class="title" [routerLink]="['/issues', issue.key]" [details]="ids().all">{{
-      issue.title
-    }}</a>
+    <a
+      appListRow
+      class="title"
+      [routerLink]="['/issues', issue.key]"
+      [attr.data-peek]="issue.key"
+      [attr.aria-current]="open() ? 'true' : null"
+      [details]="ids().all"
+      >{{ issue.title }}</a
+    >
     <time class="when" [id]="ids().when" [attr.datetime]="item().at">{{
       item().at | relativeTime
     }}</time>
     <p class="why" [id]="ids().why">
-      @if (face(); as face) {
-        <app-face [person]="face" [size]="16" decorative />
-      }
-      <span>
-        @for (part of reason(); track $index) {
-          @if (part.strong) {
-            <b>{{ part.text }}</b>
-          } @else {
-            {{ part.text }}
-          }
+      <!-- Once the person acted, the reason keeps its room unseen and the act's line stands over it, so the row keeps its height and nothing under it moves. -->
+      <span class="said" [class.gone]="acted()" [attr.aria-hidden]="acted() ? 'true' : null">
+        @if (face(); as face) {
+          <app-face [person]="face" [size]="16" decorative />
         }
+        <span>
+          @for (part of reason(); track $index) {
+            @if (part.strong) {
+              <b>{{ part.text }}</b>
+            } @else {
+              {{ part.text }}
+            }
+          }
+        </span>
       </span>
+      @if (acted(); as line) {
+        <span class="acted">{{ line }}</span>
+      }
     </p>
   `,
   styles: `
@@ -86,15 +98,24 @@ import { ListRow } from '../ui/molecules/list-row';
     }
     .why {
       grid-column: 3 / -1;
-      display: flex;
-      align-items: flex-start;
-      gap: var(--space-6);
+      display: grid;
       min-inline-size: 0;
       margin: 0;
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       color: var(--text2);
       text-wrap: pretty;
+    }
+    .why > * {
+      grid-area: 1 / 1;
+    }
+    .said {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-6);
+    }
+    .said.gone {
+      visibility: hidden;
     }
     .why app-face {
       margin-block-start: var(--space-2);
@@ -137,8 +158,16 @@ export class ForYouRow {
   readonly item = input.required<ForYouItem>();
   /** The person looking: their own token's acts read "You …, over MCP". */
   readonly me = input.required<string>();
+  /** The pane shows this row's issue: its link is current, the row in the list's open fill. */
+  readonly open = input(false);
+  /** Opened during the visit (the pane, a walk): quiet in place, whatever the read said. */
+  readonly opened = input(false);
+  /** What the person did on it during the visit ("You commented at 09:41"), in place of the reason. */
+  readonly acted = input<string | null>(null);
   /** Not opened since its newest act, or a mention still waits: the title at 600. */
-  protected readonly unread = computed(() => !this.item().opened || this.item().waits !== null);
+  protected readonly unread = computed(
+    () => !(this.item().opened || this.opened()) || this.item().waits !== null,
+  );
   protected readonly reason = computed(() => reasonOf(this.item(), this.me()));
   protected readonly face = computed(() => faceOf(this.item()));
   protected readonly ids = computed(() => {

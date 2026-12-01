@@ -61,6 +61,8 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
         [fitted]="fitted()"
         [originRow]="originRow"
         (changed)="changed.push($event.title)"
+        (commented)="commented.push($event)"
+        (shown)="shown.push($event.key)"
         (resized)="widths.push($event)"
         (closed)="closed.push($event)"
       />
@@ -73,6 +75,8 @@ class View {
   waited = false;
   origin: HTMLElement | null = null;
   readonly changed: string[] = [];
+  readonly commented: string[] = [];
+  readonly shown: string[] = [];
   readonly closed: boolean[] = [];
   readonly widths: number[] = [];
   readonly seed = signal<IssueSeed | null>(null);
@@ -233,6 +237,25 @@ describe('IssuePreview, the pane (issue preview plan, task 2a.3)', () => {
     await tick(0);
     await fixture.whenStable();
     expect(fixture.componentInstance.closed).toEqual([false]);
+  });
+
+  // For you plan, task 2b.2: a comment sent in the frame is handed on for the view's row; it changes no field, so the view reads nothing again on close.
+  it('hands on a comment sent in the frame by its key, and says closed with nothing changed', async () => {
+    const { fixture, work, tick } = await render();
+    (work().componentInstance as IssueWork).commented.emit('FLT-450');
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    await fixture.whenStable();
+    expect([fixture.componentInstance.commented, fixture.componentInstance.closed]).toEqual([
+      ['FLT-450'],
+      [false],
+    ]);
+  });
+
+  // For you review 1: the issue the frame drew is handed on, so For you tells a status the person sent from one someone else moved since its read.
+  it('hands on each issue the frame drew', async () => {
+    const { fixture } = await render();
+    expect(fixture.componentInstance.shown).toContain('FLT-450');
   });
 
   it('draws the missing state with the head’s Close and no Open', async () => {

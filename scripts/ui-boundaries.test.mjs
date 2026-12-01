@@ -117,6 +117,8 @@ const FEATURE_DOORS = [
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
   // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
   { from: 'ideas/ideas-page.ts', to: 'issues/issue-preview.ts' },
+  // For you defers the issue preview's pane beside its rows, as the issue list does (For you design, "Constraints"; plan 2b.1).
+  { from: 'for-you/for-you-page.ts', to: 'issues/issue-preview.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {
@@ -224,6 +226,7 @@ test('allows what the table of section 6.4 allows', () => {
       'ideas/columns-panel.ts': "import { F } from '../settings/field-form';",
       'ideas/idea-sections.ts': "import { I } from '../issues/id-prefix';",
       'ideas/ideas-page.ts': "import { P } from '../issues/issue-preview';",
+      'for-you/for-you-page.ts': "import { P } from '../issues/issue-preview';",
     }),
     [],
   );
@@ -305,6 +308,11 @@ test('refuses each import the table forbids', () => {
       "import { P } from '../issues/issue-preview';",
       'a feature never imports another feature',
     ],
+    // Only For you's page defers the pane: its row never imports the frame.
+    'for-you/for-you-row.ts': [
+      "import { P } from '../issues/issue-preview';",
+      'a feature never imports another feature',
+    ],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],
     // Double quotes and backticks, which Prettier would rewrite but this test must not rely on.
     'ui/atoms/n.ts': ['import { S } from "../../session/store";', 'ui/ imports only ui/'],
@@ -354,4 +362,93 @@ test('the production build swaps the dev routes for an empty list', () => {
   assert.deepEqual(production.fileReplacements, [
     { replace: 'src/app/dev-routes.ts', with: 'src/app/dev-routes.prod.ts' },
   ]);
+});
+
+/**
+ * For you design call 51: every single-letter key the web app claims, by the files claiming it (non-spec .ts of apps/web/src/app): `opensOnKey(…, 'x', …)`, `walkKey(` (J and K), a handler's `event.key === 'x'` or `!== 'x'`, a template's `keydown.x`. A letter claimed through a variable is not seen (the board's arrows): such a claim names its letters in a literal.
+ */
+function keyClaims(files) {
+  const claims = {};
+  const claim = (letter, path) => (claims[letter.toLowerCase()] ??= new Set()).add(path);
+  for (const [path, text] of Object.entries(files)) {
+    if (path === 'commands/page-keys.ts') continue;
+    for (const call of text.matchAll(/(?<!function )opensOnKey\(([^;]*?)\)\s*(?:[;&|)?:]|$)/gm))
+      for (const [, letter] of call[1].matchAll(/['"]([a-zA-Z])['"]/g)) claim(letter, path);
+    if (/(?<!function )walkKey\(/.test(text)) for (const letter of ['j', 'k']) claim(letter, path);
+    for (const [, letter] of text.matchAll(
+      /\.key(?:\.toLowerCase\(\))?\s*[!=]==\s*['"]([a-zA-Z])['"]/g,
+    ))
+      claim(letter, path);
+    for (const [, letter] of text.matchAll(/keydown\.([a-zA-Z])(?![a-zA-Z])/g)) claim(letter, path);
+  }
+  return Object.fromEntries(
+    Object.entries(claims)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([letter, paths]) => [letter, [...paths].sort()]),
+  );
+}
+
+test('finds a key claim in each of its shapes', () => {
+  assert.deepEqual(
+    keyClaims({
+      'issues/issue-work.ts':
+        "if (opensOnKey(event, this.dialogs.openDialogs.length, 'r', this.host)) {",
+      'ideas/idea-row.ts': "if (event.key !== 'f' && event.key !== 'F') return;",
+      'issues/x-page.ts': 'const step = walkKey(event, open);',
+      'shell/y.ts': "host: { '(keydown.n)': 'n()' }",
+    }),
+    {
+      f: ['ideas/idea-row.ts'],
+      j: ['issues/x-page.ts'],
+      k: ['issues/x-page.ts'],
+      n: ['shell/y.ts'],
+      r: ['issues/issue-work.ts'],
+    },
+  );
+});
+
+/** Who holds each letter today. A new claimant changes this table on purpose, after checking that no two of a letter's claimants answer one press (one holder: the page, or one frame). */
+const KEY_CLAIMS = {
+  a: ['ideas/delivered-by.ts'],
+  c: ['ideas/ideas-page.ts', 'issues/new-issue.ts'],
+  e: ['issues/description-card.ts'],
+  j: [
+    'commands/preview-gesture.ts',
+    'for-you/for-you-page.ts',
+    'ideas/ideas-page.ts',
+    'issues/backlog-page.ts',
+    'issues/board-page.ts',
+    'issues/issue-list-page.ts',
+    'issues/issue-page.ts',
+  ],
+  k: [
+    'commands/preview-gesture.ts',
+    'for-you/for-you-page.ts',
+    'ideas/ideas-page.ts',
+    'issues/backlog-page.ts',
+    'issues/board-page.ts',
+    'issues/issue-list-page.ts',
+    'issues/issue-page.ts',
+    // ⌘K, the command launcher: with a modifier, never a single key.
+    'shell/command-launcher.ts',
+  ],
+  l: ['issues/issue-work.ts'],
+  r: ['for-you/for-you-page.ts'],
+  u: ['ideas/idea-row.ts'],
+};
+
+test('every single-letter key has the claimants the table names: R is For you’s alone, F, X and N are free (For you design call 51)', () => {
+  const root = 'apps/web/src/app';
+  const files = Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+      .filter((entry) => !entry.name.endsWith('.spec.ts'))
+      .map((entry) => {
+        const path = `${entry.parentPath}/${entry.name}`;
+        return [path.slice(root.length + 1), readFileSync(path, 'utf8')];
+      }),
+  );
+  const claims = keyClaims(files);
+  assert.deepEqual(claims, KEY_CLAIMS);
+  for (const letter of ['f', 'x', 'n']) assert.equal(claims[letter], undefined, letter);
 });

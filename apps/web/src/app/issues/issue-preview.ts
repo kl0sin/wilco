@@ -149,6 +149,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
             [seed]="seed()"
             (shown)="said($event)"
             (changed)="change($event)"
+            (commented)="commented.emit($event)"
             (gone)="removed($event)"
           />
         </div>
@@ -208,6 +209,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
               [seed]="seed()"
               (shown)="said($event)"
               (changed)="change($event)"
+              (commented)="commented.emit($event)"
               (gone)="removed($event)"
             />
           </div>
@@ -371,6 +373,10 @@ export class IssuePreview {
   /** The issue page the frame lies over (a reading place): a link to it goes to that page (design call 40). */
   readonly hostKey = input<string | null>(null);
   readonly changed = output<Issue>();
+  /** The frame drew an issue: once it is loaded, and again with each change made in it (For you tells a status the person sent from what the pane showed). */
+  readonly shown = output<Issue>();
+  /** A comment was sent in the frame, by its issue's key (For you's row says it); it changes nothing the view reads again. */
+  readonly commented = output<string>();
   /** The frame has closed and every write on its issue has its answer; true when anything changed meanwhile. */
   readonly closed = output<boolean>();
   /** The person moved the grip: the pane's width now, for the view's reserve. */
@@ -550,6 +556,7 @@ export class IssuePreview {
   }
 
   protected said(issue: Issue): void {
+    this.shown.emit(issue);
     if (issue.key === this.shownKey()) this.land();
     if (this.say === null || issue.key !== this.shownKey()) return;
     const since = this.sayAfter?.said() ?? false;

@@ -31,7 +31,8 @@ const key = (target: Element, letter: string) => {
 describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
   afterEach(() => document.body.replaceChildren());
 
-  for (const letter of ['e', 'l', 'a']) {
+  // R (For you plan, task 2b.3) is the For you page's own, asked with the page's holder.
+  for (const letter of ['e', 'l', 'a', 'r']) {
     it(`answers ${letter.toUpperCase()} for the page's part with focus on the page or nowhere, not the frame's`, () => {
       const { page, frame, pageButton } = screen();
       expect([
@@ -57,6 +58,17 @@ describe('opensOnKey, by holder (issue preview plan, task 1b.3)', () => {
       opensOnKey(key(row, 'e'), 0, 'e', frame),
       opensOnKey(key(row, 'e'), 0, 'e', page),
     ]).toEqual([false, true]);
+  });
+
+  // For you design call 51: one press is never claimed by two holders, so a key added to a page and to a frame never both answer. Which files claim each letter is kept by scripts/ui-boundaries.test.mjs, which reads the app's source.
+  it('never lets the page’s part and the frame’s part both answer one press, for any key and any focus', () => {
+    const { page, frame, row, pageButton, frameButton } = screen();
+    for (const letter of ['c', 'e', 'l', 'a', 'j', 'k', 'r', 'f', 'x', 'n'])
+      for (const focus of [document.body, row, pageButton, frameButton]) {
+        const event = key(focus, letter);
+        const claims = [opensOnKey(event, 0, letter, page), opensOnKey(event, 0, letter, frame)];
+        expect(claims.filter(Boolean).length, `${letter} on ${focus.className}`).toBe(1);
+      }
   });
 
   it('stays silent while a dialog is open, in any holder, as before', () => {

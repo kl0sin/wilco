@@ -1,8 +1,12 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { ForYou } from '@wilco/contracts';
+import { By } from '@angular/platform-browser';
+import type { ForYou, Issue } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { PreviewGesture } from '../commands/preview-gesture';
+import { IssuePreview } from '../issues/issue-preview';
+import { ToastService } from '../toasts/toast.service';
 import { ForYouProbe } from '../session/for-you-probe';
 import { ForYouVisit } from '../session/for-you-visit';
 import { SessionClient } from '../session/session.client';
@@ -19,8 +23,13 @@ const ok = (body: ForYou): Reply => ({ status: 200, body });
 /** A later entry's query: since the visit's look, and when the visit began (the first read's time). */
 const VISIT = `&visit=${encodeURIComponent(FY_NOW.toISOString())}`;
 
-/** The page on Monday 09:40; `gate` holds the read's answer until it resolves. */
-async function render(routes: Record<string, Reply | readonly Reply[]>, gate?: Promise<void>) {
+/** The page on Monday 09:40; `gate` holds the read's answer until it resolves; `url`, the address it opens on (`?peek=…`); `defer`, how the pane's deferred block runs. */
+async function render(
+  routes: Record<string, Reply | readonly Reply[]>,
+  gate?: Promise<void>,
+  url?: string,
+  defer = DeferBlockBehavior.Playthrough,
+) {
   const server = fakeServer({ [LOOK]: { status: 204 }, ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     if (gate && String(input).startsWith('/api/v1/me/for-you')) await gate;
@@ -28,6 +37,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, gate?: P
   });
   const probe = { isNew: signal(true), cleared: vi.fn() };
   TestBed.configureTestingModule({
+    deferBlockBehavior: defer,
     providers: [
       provideRouter([{ path: 'issues/:key', children: [] }]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
@@ -36,6 +46,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, gate?: P
     ],
   });
   await TestBed.inject(SessionStore).load();
+  if (url !== undefined) await TestBed.inject(Router).navigateByUrl(url);
   const fixture = TestBed.createComponent(ForYouPage);
   const tick = fakeClock(fixture);
   await tick(0);
@@ -241,8 +252,9 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(probe.cleared).toHaveBeenCalledTimes(1);
   });
 
-  it('goes to the issue’s page on a click (Enter follows the same link)', async () => {
+  it('goes to the issue’s page on Enter (a click with no pointer count is the link’s)', async () => {
     const { el, tick } = await render({ [READ]: ok(fyMonday()) });
+    // `click()` is the click Enter makes on a link (detail 0): the gesture leaves it to the link.
     el.querySelector<HTMLAnchorElement>('a[href="/issues/DSP-253"]')?.click();
     await tick(0);
     expect(TestBed.inject(Router).url).toBe('/issues/DSP-253');
@@ -257,3 +269,297 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(line.textContent).not.toMatch(/\d/);
   });
 });
+
+// For you plan, delivery 2b: the issue preview's pane on For you, as the issue list hosts it.
+describe('ForYouPage with the issue preview’s pane (For you design, "The page": walking)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const url = () => TestBed.inject(Router).url;
+  const link = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLAnchorElement>(`a[data-peek="${key}"]`)!;
+  const press = (target: Element, key: string, more: KeyboardEventInit = {}) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }),
+    );
+  const reads = (server: { calls: { method: string; path: string }[] }) =>
+    server.calls.filter((call) => call.method === 'GET' && call.path.startsWith('/me/for-you'));
+  /** The walk's order: Needs you, then On what you follow, as drawn. */
+  const ORDER = [...FY_NEEDS, ...FY_FOLLOW].map((item) => item.issue.key);
+
+  it('provides the preview’s gesture and hosts its pane on ?peek, the row current in the list’s fill', async () => {
+    const { el, fixture } = await render(
+      { [READ]: ok(fyMonday()) },
+      undefined,
+      '/?peek=DSP-253',
+      DeferBlockBehavior.Manual,
+    );
+    expect(fixture.debugElement.injector.get(PreviewGesture)).toBeInstanceOf(PreviewGesture);
+    // The deferred block, as the issue list's: its loading surface with Close, then the preview itself.
+    const [pane] = await fixture.getDeferBlocks();
+    await pane!.render(DeferBlockState.Loading);
+    expect(el.querySelector('.pane-waiting button')?.getAttribute('aria-label')).toBe(
+      'Close the preview',
+    );
+    await pane!.render(DeferBlockState.Complete);
+    expect(el.querySelector('app-issue-preview')).not.toBeNull();
+    expect(
+      [...el.querySelectorAll<HTMLAnchorElement>('li.wl-row a')].map((each) => [
+        each.dataset['peek'],
+        each.getAttribute('aria-current'),
+      ]),
+    ).toEqual(ORDER.map((key) => [key, key === 'DSP-253' ? 'true' : null]));
+  });
+
+  it('draws no pane without ?peek: its chunk is only asked for when the page is idle', async () => {
+    const { el } = await render({ [READ]: ok(fyMonday()) });
+    expect(el.querySelector('app-issue-preview')).toBeNull();
+  });
+
+  it('opens the pane with a plain click, Space and Alt-click, carrying ?peek in the address', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) });
+    link(el, 'DSP-253').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, button: 0 }),
+    );
+    await tick(0);
+    expect(url()).toBe('/?peek=DSP-253');
+    // Space on the open row closes it, on another walks to it.
+    link(el, 'DSP-224').focus();
+    press(link(el, 'DSP-224'), ' ');
+    await tick(0);
+    expect(url()).toBe('/?peek=DSP-224');
+    link(el, 'IDEA-11').dispatchEvent(
+      new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0, altKey: true }),
+    );
+    await tick(0);
+    expect(url()).toBe('/?peek=IDEA-11');
+  });
+
+  it('walks with J and K in the frozen order, Needs you then On what you follow, focus on the walked row', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DPF-88');
+    link(el, 'DPF-88').focus();
+    press(link(el, 'DPF-88'), 'j');
+    await tick(0);
+    expect([url(), document.activeElement === link(el, 'IDEA-11')]).toEqual([
+      '/?peek=IDEA-11',
+      true,
+    ]);
+    press(link(el, 'IDEA-11'), 'k');
+    await tick(0);
+    expect(url()).toBe('/?peek=DPF-88');
+    // The last row: said, nothing walks.
+    await TestBed.inject(Router).navigateByUrl('/?peek=DPF-84');
+    await tick(0);
+    press(link(el, 'DPF-84'), 'j');
+    await tick(100);
+    expect([url(), document.querySelector('[aria-live="polite"]')?.textContent]).toEqual([
+      '/?peek=DPF-84',
+      'DPF-84 is the last issue here.',
+    ]);
+  });
+
+  it('closes the pane with Escape on a row, by the preview’s close rule', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DSP-253');
+    link(el, 'DSP-253').focus();
+    press(link(el, 'DSP-253'), 'Escape');
+    await tick(0);
+    expect(url()).toBe('/');
+  });
+
+  it('has no pane under 900 px: ?peek goes to the issue’s page', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 900px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DSP-253');
+    await tick(0);
+    expect(url()).toBe('/issues/DSP-253');
+  });
+
+  it('turns a row quiet in place when the pane opens it, never reading the list again', async () => {
+    const { el, server, tick } = await render({ [READ]: ok(fyMonday()) });
+    const row = () => link(el, 'DSP-253').closest('li');
+    expect(row()?.classList.contains('unread')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-253');
+    await tick(0);
+    expect(row()?.classList.contains('unread')).toBe(false);
+    expect(keysOf(el)).toEqual(ORDER);
+    expect(reads(server)).toHaveLength(1);
+  });
+
+  it('says each act in the pane on its row in place: a comment, a status sent, another change; no toast, no move, no read', async () => {
+    const { el, fixture, server, tick } = await render(
+      { [READ]: ok(fyMonday()) },
+      undefined,
+      '/?peek=DSP-253',
+    );
+    const page = fixture.componentInstance as unknown as {
+      patch(issue: Issue): void;
+      commented(key: string): void;
+    };
+    const why = (key: string) => words(link(el, key).closest('li')?.querySelector('.why .acted'));
+    const issue = (key: string, status: string) =>
+      ({ key, status: { name: status } }) as unknown as Issue;
+    page.commented('DSP-253');
+    await tick(0);
+    expect(why('DSP-253')).toBe('You commented at 09:40');
+    page.patch(issue('DSP-224', 'Ready for QA'));
+    await tick(0);
+    expect(why('DSP-224')).toBe('You sent it to Ready for QA at 09:40');
+    // The same status again (a title, a field): another change.
+    page.patch(issue('DSP-224', 'Ready for QA'));
+    page.patch(issue('DPF-88', 'In progress'));
+    await tick(0);
+    expect([why('DSP-224'), why('DPF-88')]).toEqual([
+      'You changed it at 09:40',
+      'You changed it at 09:40',
+    ]);
+    // An issue For you does not list is nobody's row.
+    page.patch(issue('DSP-999', 'Done'));
+    await tick(0);
+    expect(keysOf(el)).toEqual(ORDER);
+    expect(TestBed.inject(ToastService).message()).toBeNull();
+    expect(reads(server)).toHaveLength(1);
+  });
+
+  // Review 1 (blocker): the line tells the person's act from what the pane drew, never from the read's status, which someone else may have moved since.
+  it('tells a status sent from what the pane drew: a move by someone else since the read is not the person’s', async () => {
+    const { el, fixture, tick } = await render(
+      { [READ]: ok(fyMonday()) },
+      undefined,
+      '/?peek=DSP-253',
+    );
+    const page = fixture.componentInstance as unknown as {
+      drew(issue: Issue): void;
+      patch(issue: Issue): void;
+    };
+    const why = () => words(link(el, 'DSP-253').closest('li')?.querySelector('.why .acted'));
+    const issue = (status: string) =>
+      ({ key: 'DSP-253', status: { name: status } }) as unknown as Issue;
+    // Read with To do; Piotr moved it meanwhile, so the pane draws In progress; a priority save.
+    page.drew(issue('In progress'));
+    page.drew(issue('In progress'));
+    page.patch(issue('In progress'));
+    await tick(0);
+    expect(why()).toBe('You changed it at 09:40');
+    // A status sent: the pane draws it before the answer, and that drawing is the save's own.
+    page.drew(issue('Ready for QA'));
+    page.patch(issue('Ready for QA'));
+    await tick(0);
+    expect(why()).toBe('You sent it to Ready for QA at 09:40');
+    // Closed, moved again by someone else, opened again: the new drawing is what the person saw.
+    await TestBed.inject(Router).navigateByUrl('/');
+    await tick(0);
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-253');
+    await tick(0);
+    page.drew(issue('Review'));
+    page.patch(issue('Review'));
+    await tick(0);
+    expect(why()).toBe('You changed it at 09:40');
+  });
+
+  it('keeps an act’s line when its row is opened again', async () => {
+    const { el, fixture, tick } = await render({ [READ]: ok(fyMonday()) });
+    (fixture.componentInstance as unknown as { commented(key: string): void }).commented('DSP-224');
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-224');
+    await tick(0);
+    expect(words(link(el, 'DSP-224').closest('li')?.querySelector('.why .acted'))).toBe(
+      'You commented at 09:40',
+    );
+  });
+
+  // Review 1: as the issue list's, J and K never walk from an issue that is not a row (a pasted address, a row gone).
+  it('walks nowhere and says nothing while the pane shows an issue that is not a row', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DSP-999');
+    const live = () => document.querySelector('[aria-live="polite"]');
+    live()?.replaceChildren();
+    link(el, 'DSP-253').focus();
+    press(link(el, 'DSP-253'), 'j');
+    press(link(el, 'DSP-253'), 'k');
+    await tick(100);
+    expect([url(), live()?.textContent ?? '']).toEqual(['/?peek=DSP-999', '']);
+  });
+
+  it('tells the pane whether its issue is an idea', async () => {
+    const { fixture, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=IDEA-11');
+    const idea = () =>
+      (
+        fixture.debugElement.query(By.directive(IssuePreview)).componentInstance as IssuePreview
+      ).idea();
+    expect(idea()).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-253');
+    await tick(0);
+    expect(idea()).toBe(false);
+  });
+
+  it('keeps the acts for the visit: a return draws the same lines', async () => {
+    const since = `${READ}?since=${encodeURIComponent(fyMonday().look ?? '')}${VISIT}`;
+    const first = await render({ [READ]: ok(fyMonday()), [since]: ok(fyMonday()) });
+    (first.fixture.componentInstance as unknown as { commented(key: string): void }).commented(
+      'DSP-224',
+    );
+    first.fixture.destroy();
+    const again = TestBed.createComponent(ForYouPage);
+    const settle = fakeClock(again);
+    await settle(0);
+    await settle(0);
+    const el = again.nativeElement as HTMLElement;
+    expect(words(link(el, 'DSP-224').closest('li')?.querySelector('.why .acted'))).toBe(
+      'You commented at 09:40',
+    );
+  });
+
+  it('answers R on the page with the pane open: the caret into the pane’s comment, as Write a comment opens it', async () => {
+    const { el, fixture, tick } = await render(
+      { [READ]: ok(fyMonday()) },
+      undefined,
+      '/?peek=DSP-253',
+    );
+    // The pane's composer row, as the issue's Activity draws it.
+    const composer = document.createElement('app-comment-composer');
+    const write = document.createElement('button');
+    write.className = 'write';
+    const clicked = vi.fn();
+    write.addEventListener('click', clicked);
+    composer.append(write);
+    // Inside the pane's own holder, where its Activity stands.
+    const pane = el.querySelector('app-issue-preview [data-key-holder]')!;
+    pane.append(composer);
+    const title = document.createElement('h1');
+    title.className = 'title';
+    const titled = document.createElement('app-issue-title');
+    titled.append(title);
+    pane.append(titled);
+    link(el, 'DSP-253').focus();
+    // A comment R did not open leaves focus where it is.
+    (fixture.componentInstance as unknown as { commented(key: string): void }).commented('DSP-253');
+    await tick(0);
+    expect(document.activeElement).toBe(link(el, 'DSP-253'));
+    press(link(el, 'DSP-253'), 'r');
+    await tick(0);
+    expect(clicked).toHaveBeenCalledTimes(1);
+    // Posted: focus on the pane's title, so J walks on at once.
+    (fixture.componentInstance as unknown as { commented(key: string): void }).commented('DSP-253');
+    await tick(0);
+    expect(document.activeElement).toBe(title);
+    // Not in a field, with a modifier, or with focus inside the pane (another holder).
+    press(link(el, 'DSP-253'), 'r', { metaKey: true });
+    write.focus();
+    press(write, 'r');
+    const field = document.createElement('input');
+    el.append(field);
+    press(field, 'r');
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves R alone without the pane', async () => {
+    const { el } = await render({ [READ]: ok(fyMonday()) });
+    link(el, 'DSP-253').focus();
+    expect(press(link(el, 'DSP-253'), 'r')).toBe(true);
+  });
+});
+
+const keysOf = (el: HTMLElement) =>
+  [...el.querySelectorAll<HTMLAnchorElement>('li.wl-row a')].map((each) => each.dataset['peek']);
