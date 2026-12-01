@@ -346,6 +346,21 @@ export async function saveConnection(
     client_secret: seal(config.authSecret, app.clientSecret),
     created_by: userId,
   };
+  // Another App replaces the old one: the old App's installations no longer hear anything, so they end, and the person installs the new App.
+  await trx
+    .updateTable('code_installation')
+    .set({ removed_at: sql<Date>`now()` })
+    .where('removed_at', 'is', null)
+    .where(
+      'connection_id',
+      'in',
+      trx
+        .selectFrom('code_connection')
+        .select('id')
+        .where('org_id', '=', orgId)
+        .where('app_id', '!=', app.appId),
+    )
+    .execute();
   const { id } = await trx
     .insertInto('code_connection')
     .values({ ...values, org_id: orgId })

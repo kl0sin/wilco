@@ -257,11 +257,11 @@ export function issueText(
   ]);
 }
 
-/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none, direct commits by where they were pushed, then the branch name "Copy branch name" gives; nothing while the project uses no repository. No count: the Code section's head is the only place one shows. */
+/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none, direct commits by where they were pushed, then the branch name "Copy branch name" gives (alone while the project uses no repository). No count: the Code section's head is the only place one shows. */
 export function codeLines(code: CodeIssue): string[] {
-  // A project that uses no repository has no Code section on the page, and no code lines here.
-  if (!code.connected) return [];
   const branchLine = `Branch name: ${oneLine(code.branchName)}`;
+  // A project that uses no repository has no Code section on the page; "Copy branch name" is there all the same.
+  if (!code.connected) return [branchLine];
   const parts = [
     ...code.pullRequests.map((pr) => {
       const head = `#${pr.number}`;

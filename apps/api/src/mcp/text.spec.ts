@@ -1758,7 +1758,7 @@ describe("an issue's code in the text (get_issue)", () => {
     ]);
   });
 
-  it('names branches with no pull request, says when there is no code, and says nothing while no repository is used', () => {
+  it('names branches with no pull request, says when there is no code, and gives only the branch name while no repository is used', () => {
     const branch = {
       repository: 'dispatch-team/dispatch-web',
       name: 'hotfix/DSP-221',
@@ -1774,6 +1774,8 @@ describe("an issue's code in the text (get_issue)", () => {
       'Code: none yet.',
       'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
     ]);
-    expect(codeLines(code({ connected: false }))).toEqual([]);
+    expect(codeLines(code({ connected: false }))).toEqual([
+      'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
+    ]);
   });
 });

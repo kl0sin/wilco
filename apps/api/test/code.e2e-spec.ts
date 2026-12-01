@@ -720,10 +720,9 @@ describe('code linked to issues', () => {
       ]);
       const read = await project();
       expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
-      expect(read.connection).toMatchObject({
-        state: 'installed',
-        app: { slug: 'wilco-dispatch' },
-      });
+      // The new App is not installed yet: the old App's installation ended with it.
+      expect(read.connection).toMatchObject({ state: 'created', app: { slug: 'wilco-dispatch' } });
+      expect(read.repositories).toEqual([]);
     });
 
     it('installs through a one-use state and records the installation GitHub lists', async () => {
@@ -744,9 +743,9 @@ describe('code linked to issues', () => {
       await as(f.anna)
         .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
         .expect(404);
-      expect((await project()).repositories.map((r) => r.fullName)).toContain(
-        'dispatch-team/dispatch-ops',
-      );
+      const installed = await project();
+      expect(installed.connection.state).toBe('installed');
+      expect(installed.repositories.map((r) => r.fullName)).toEqual(['dispatch-team/dispatch-ops']);
       expect(
         (await auditRows()).slice(before).map((e) => [e.action, e.actor_kind, e.details]),
       ).toEqual([['code_installation_added', 'user', { installationId: '8800101' }]]);
