@@ -1,12 +1,11 @@
-import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { WEBHOOK_SECRET, postWebhook, pushEvent } from '../github.js';
 
 // Code and releases, delivery 4 (plan, "Delivery 4"): the issue's Details "Environment" and "Release" rows with the one hover card, the sidebar's Releases row, the Releases page (Next release, Cut release in the accent, On dev, every release), the release page (the description drafted from the issues under the hinted first line, saved, copied as Markdown) and Settings' environments. At 1440 and 390, light and dark, axe on each.
 //
 // Part 1 answers the code reads in the contracts' shapes (strict schemas), so it runs without lane API's delivery 3; part 2 drives the real API (a connection through the dev route, three environments added in Settings, signed pushes to main, release/staging and production) and skips itself until delivery 3 is on the stack. Each test makes its own project (a key new on every run) and archives it at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Jan S., Tom R., Maja W.
 
-const SECRET = 'e2e-code-webhook-secret';
 const WEB = { id: 910_001, name: 'dispatch-web', full_name: 'dispatch-team/dispatch-web' };
 
 async function signIn(page: Page, email = 'anna@example.com', name = 'Anna K.'): Promise<void> {
@@ -390,22 +389,6 @@ for (const viewport of [
 
 /* ===== Part 2: the real API (lane API's delivery 3 on the stack) ===== */
 
-/** Posts one GitHub event to the stack's webhook, signed as GitHub signs it. */
-async function deliver(page: Page, appId: number, event: string, body: object): Promise<void> {
-  const raw = JSON.stringify(body);
-  const answer = await page.request.post('/api/v1/code/github/webhook', {
-    data: raw,
-    headers: {
-      'content-type': 'application/json',
-      'x-github-event': event,
-      'x-github-delivery': randomUUID(),
-      'x-github-hook-installation-target-id': String(appId),
-      'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}`,
-    },
-  });
-  expect(answer.ok(), `${event} answered ${answer.status()}`).toBe(true);
-}
-
 for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
@@ -432,10 +415,10 @@ for (const viewport of [
       const installation = appId + 1;
       await post(page, '/dev/code/connection', {
         appId,
-        webhookSecret: SECRET,
+        webhookSecret: WEBHOOK_SECRET,
         account: 'dispatch-team',
         installationId: installation,
-        repositories: [{ id: WEB.id, fullName: WEB.full_name, defaultBranch: 'main' }],
+        repositories: [{ id: WEB.id, fullName: WEB.full_name }],
       });
       await page.goto(`/projects/${key}/settings/code`);
       const tick = page.getByRole('checkbox', { name: /^dispatch-web / });
@@ -466,34 +449,31 @@ for (const viewport of [
       if (viewport.width < 640) await noSideScroll(page, viewport.width);
 
       // 2. Pushes: the issue's commit lands on main (dev), then release/staging is created at it (staging).
-      const repository = {
-        ...WEB,
-        owner: { login: 'dispatch-team' },
-        default_branch: 'main',
-        html_url: `https://github.com/${WEB.full_name}`,
-        pushed_at: Math.floor(Date.now() / 1000),
-      };
+      const repo = { id: WEB.id, fullName: WEB.full_name };
       const one = sha('4e1a9c2');
-      const push = (ref: string, created: boolean, commits: object[]) =>
-        deliver(page, appId, 'push', {
-          ref: `refs/heads/${ref}`,
-          before: created ? '0'.repeat(40) : sha('1111111'),
-          after: one,
-          created,
-          deleted: false,
-          forced: false,
-          repository,
-          pusher: { name: 'jan-s' },
-          installation: { id: installation },
-          commits,
-        });
+      const push = (
+        ref: string,
+        created: boolean,
+        commits: { sha: string; message: string; author: { name: string; username: string } }[],
+      ) =>
+        postWebhook(
+          page.request,
+          'push',
+          {
+            ...(pushEvent(repo, ref, commits, installation, { created }) as Record<
+              string,
+              unknown
+            >),
+            before: created ? '0'.repeat(40) : sha('1111111'),
+            after: one,
+          },
+          appId,
+        );
       await push('main', false, [
         {
-          id: one,
+          sha: one,
           message: `Measure the pad from its own box (${issue})`,
-          timestamp: new Date().toISOString(),
-          url: `https://github.com/${WEB.full_name}/commit/${one}`,
-          author: { name: 'Jan S.', email: 'jan@example.com', username: 'jan-s' },
+          author: { name: 'Jan S.', username: 'jan-s' },
         },
       ]);
       await push('release/staging', true, []);
@@ -527,8 +507,8 @@ for (const viewport of [
 
       // 4. A push to production carrying the cut's commit ships it.
       await push('production', true, []);
-      await page.reload();
-      await expect(page.getByText(/^Shipped /)).toBeVisible();
+      await page.goto(`/projects/${key}/releases/1.0`);
+      await expect(page.locator('.bar .state')).toHaveText(/^Shipped /);
       await checkAccessibility(page, `a shipped release at ${viewport.width}`);
     } finally {
       if (key) await archive(page, key);
