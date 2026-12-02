@@ -1,5 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
+import { categoryChecks } from '../checks.js';
+
+// The styleguide's ideas page (/styleguide/ideas): the checks every page takes, then its own.
+categoryChecks('ideas');
 
 // The Ideas board's parts in the styleguide (ideas plan, delivery 2): the health and the scale ticks first, measured against the approved prototype's "1. Two zones" row (.superpowers/prototypes/ideas, row=1) and the design's weights.
 const parts = (page: Page) => page.locator('app-ideas-parts');
@@ -42,7 +46,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/ideas');
         await expect(
           page.getByRole('heading', { level: 2, name: 'Ideas: health and scale' }),
         ).toBeVisible();
@@ -161,7 +165,7 @@ for (const [width, zone, gutter] of [
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/ideas');
         await expect(page.getByRole('heading', { level: 2, name: 'Ideas: the row' })).toBeVisible();
         await expect(rows(page)).toHaveCount(8);
       });
@@ -294,7 +298,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/ideas');
         await expect(
           page.getByRole('heading', { level: 2, name: 'Ideas: the composer' }),
         ).toBeVisible();
@@ -418,7 +422,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/ideas');
         await expect(page.getByRole('heading', { level: 2, name: 'Ideas: filters' })).toBeVisible();
       });
 
@@ -430,9 +434,12 @@ for (const width of [1440, 390]) {
             const style = getComputedStyle(node);
             return [style.fontSize, style.lineHeight, style.color];
           });
-        const app = page.locator('app-people-controls app-result-summary').first();
+        // The app's result summary is a people and filter control, drawn on the controls' page: read there, then back.
+        await page.goto('/styleguide/controls');
+        const app = await look(page.locator('app-people-controls app-result-summary').first());
+        await page.goto('/styleguide/ideas');
         const lines = filters(page).locator('app-ideas-showing');
-        expect(await look(lines.first().locator('app-result-summary'))).toEqual(await look(app));
+        expect(await look(lines.first().locator('app-result-summary'))).toEqual(app);
         const line = await box(lines.first().locator('p.summary'));
         expect(line.height).toBe(24);
         expect(
@@ -457,7 +464,6 @@ for (const width of [1440, 390]) {
         page,
       }) => {
         const rest = filters(page).locator('[data-sample="rest"] app-ideas-filter-bar');
-        const boardPill = page.locator('app-board-parts app-filter-pill .pill').first();
         const pillLook = (locator: Locator) =>
           locator.evaluate((node) => {
             const style = getComputedStyle(node);
@@ -467,9 +473,13 @@ for (const width of [1440, 390]) {
               style.borderRadius,
             ];
           });
-        expect(await pillLook(rest.locator('app-filter-pill .pill').first())).toEqual(
-          await pillLook(boardPill),
+        // The board's pill is drawn on the board's page: read there, then back.
+        await page.goto('/styleguide/board');
+        const boardPill = await pillLook(
+          page.locator('app-board-parts app-filter-pill .pill').first(),
         );
+        await page.goto('/styleguide/ideas');
+        expect(await pillLook(rest.locator('app-filter-pill .pill').first())).toEqual(boardPill);
         const middles = await rest.locator('app-search-field, app-filter-pill').evaluateAll((all) =>
           all.map((node) => {
             const box = node.getBoundingClientRect();
@@ -498,7 +508,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/ideas');
         await expect(page.getByRole('heading', { level: 2, name: 'Ideas: view' })).toBeVisible();
       });
 

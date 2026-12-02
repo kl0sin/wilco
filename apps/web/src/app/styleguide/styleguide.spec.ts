@@ -1,11 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ThemeService } from '../theme/theme.service';
-import { Styleguide } from './styleguide';
+import { CATEGORIES, Styleguide, type StyleguideCategory } from './styleguide';
 
-async function render() {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+/** Draws one category's page, or with none the index. */
+async function render(category?: StyleguideCategory) {
   const fixture = TestBed.createComponent(Styleguide);
+  if (category) fixture.componentRef.setInput('category', category);
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -19,13 +20,14 @@ function button(el: HTMLElement, name: string): HTMLButtonElement {
 }
 
 describe('Styleguide', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
   afterEach(() => {
     document.documentElement.removeAttribute('data-theme');
     localStorage.clear();
   });
 
   it('shows the select’s pill look in a row: set values filled, unset ones as an outline', async () => {
-    const { el } = await render();
+    const { el } = await render('controls');
     const row = el.querySelector(
       'section[aria-labelledby="styleguide-property-controls"] .pills',
     ) as HTMLElement;
@@ -44,7 +46,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the shell: the sidebar rows with the current one and the beacon; the board parts the folded Done rail', async () => {
-    const { el, fixture } = await render();
+    const { el } = await render('layout-and-shell');
     const section = el.querySelector('section[aria-labelledby="styleguide-shell"]') as HTMLElement;
     expect([
       section.querySelector('h2')?.textContent?.trim(),
@@ -61,19 +63,22 @@ describe('Styleguide', () => {
       ],
       true,
     ]);
-    const board = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
+    const boardPage = await render('board');
+    const board = boardPage.el.querySelector(
+      'section[aria-labelledby="styleguide-board"]',
+    ) as HTMLElement;
     const rail = board.querySelector<HTMLButtonElement>('app-board-done-rail button');
     expect([rail?.getAttribute('aria-label'), rail?.getAttribute('aria-expanded')]).toEqual([
       'Show the Done column',
       'false',
     ]);
     rail?.click();
-    await fixture.whenStable();
+    await boardPage.fixture.whenStable();
     expect(board.textContent).toContain('Opened here: nothing changes in the styleguide.');
   });
 
   it('shows the issue parts as they are: status controls, four rails, the move panel on demand, the banner and the issue rows', async () => {
-    const { el, fixture } = await render();
+    const { el, fixture } = await render('issue');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-issue-parts"]',
     ) as HTMLElement;
@@ -101,7 +106,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the planning parts: meters, tallies, backlog rows for a planner, with labels and for a Viewer, three sprint cards, and the dialog and the busy confirm on demand', async () => {
-    const { el, fixture } = await render();
+    const { el, fixture } = await render('backlog');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-planning"]',
     ) as HTMLElement;
@@ -114,7 +119,9 @@ describe('Styleguide', () => {
       section.querySelectorAll('app-sprint-card').length,
       // The cards add the active meter, the planned cards' tallies and the empty one's drop sentence.
       section.textContent?.includes('Drop issues here, or use Move to on an issue.'),
-      el.querySelector('[aria-labelledby="styleguide-glyphs"] app-sprint-meter'),
+      (await render('foundations')).el.querySelector(
+        '[aria-labelledby="styleguide-glyphs"] app-sprint-meter',
+      ),
       // Each meter sample says its state under it, so the samples tell apart by eye.
       [...section.querySelectorAll('.meter .caption')].map((caption) =>
         caption.textContent?.trim(),
@@ -149,7 +156,7 @@ describe('Styleguide', () => {
     await fixture.whenStable();
   });
   it('dates the history sample’s changes as the Changes section does, and puts focus on the first change that arrived when the foot goes', async () => {
-    const { el, fixture } = await render();
+    const { el, fixture } = await render('settings');
     const history = el.querySelector(
       'section[aria-labelledby="styleguide-config-parts"] ol.wl-entries',
     ) as HTMLElement;
@@ -181,7 +188,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the configuration parts of milestone 7: banners, the history foot, rail values, compact swatches, held and described controls', async () => {
-    const { el, fixture } = await render();
+    const { el, fixture } = await render('settings');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-config-parts"]',
     ) as HTMLElement | null;
@@ -279,7 +286,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the settings controls’ later states: a switch with a description, a list inside a card with a line under its rows', async () => {
-    const { el } = await render();
+    const { el } = await render('settings');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-settings-controls"]',
     ) as HTMLElement;
@@ -299,7 +306,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the organisation’s time zone picker: the saved zone with its offset and time, named by its field', async () => {
-    const { el } = await render();
+    const { el } = await render('settings');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-settings-controls"]',
     ) as HTMLElement;
@@ -319,7 +326,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the icons milestone 7, the organisation’s settings and the Ideas board added among the others', async () => {
-    const { el } = await render();
+    const { el } = await render('foundations');
     const drawn = [...el.querySelectorAll('[aria-labelledby="styleguide-project-atoms"] app-icon')];
     expect(drawn.length).toBe(2 * 20);
   });
@@ -330,10 +337,33 @@ describe('Styleguide', () => {
       'Styleguide',
     ]);
     expect(el.classList).toContain('wl-styleguide');
+    const board = (await render('board')).el;
+    expect([...board.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual(['Board']);
+    expect(board.classList).toContain('wl-styleguide');
+  });
+
+  it('the index links every category and draws no part; a category draws only its own sections', async () => {
+    const { el } = await render();
+    expect([...el.querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toEqual(
+      CATEGORIES.map((each) => `/styleguide/${each.path}`),
+    );
+    expect(el.querySelectorAll('section').length).toBe(0);
+    const drawn: string[] = [];
+    for (const { path } of CATEGORIES) {
+      const page = (await render(path)).el;
+      expect(page.querySelector('a[href="/styleguide"]')?.textContent?.trim()).toBe('Styleguide');
+      drawn.push(
+        ...[...page.querySelectorAll(':scope > section')].map(
+          (section) => section.getAttribute('aria-labelledby') ?? '',
+        ),
+      );
+    }
+    // Each of the one long page's 31 sections on exactly one category's page.
+    expect([drawn.length, new Set(drawn).size]).toEqual([31, 31]);
   });
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {
-    const { el } = await render();
+    const { el } = await render('foundations');
     const glyphs = [
       ...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-status-glyph svg'),
     ].map((svg) => svg.getAttribute('data-glyph'));
@@ -351,7 +381,7 @@ describe('Styleguide', () => {
   });
 
   it('shows every value label, Unassigned, and the sixteen face looks', async () => {
-    const { el } = await render();
+    const { el } = await render('foundations');
     const section = el.querySelector('[aria-labelledby="styleguide-labels"]');
     const texts = (selector: string) =>
       [...(section?.querySelectorAll(selector) ?? [])].map((node) =>
@@ -384,7 +414,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the type icons, the priorities in both forms, every size, keys and the four faces', async () => {
-    const { el } = await render();
+    const { el } = await render('foundations');
     // In the glyphs section: the property selects further down draw glyphs and chips too.
     const named = (selector: string) =>
       [...el.querySelectorAll(`[aria-labelledby="styleguide-glyphs"] ${selector}`)].map((node) =>
@@ -438,7 +468,7 @@ describe('Styleguide', () => {
   });
 
   it('shows every button variant at every size, and the button states', async () => {
-    const { el } = await render();
+    const { el } = await render('buttons-and-fields');
     const looks = [...el.querySelectorAll('#styleguide-sizes .wl-btn')].map((node) =>
       [...node.classList].filter((name) => name !== 'wl-btn').join(' '),
     );
@@ -463,7 +493,7 @@ describe('Styleguide', () => {
   });
 
   it('makes the sample button busy and free again', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render('buttons-and-fields');
     const sample = button(el, 'Create project');
     expect(sample.hasAttribute('aria-busy')).toBe(false);
     button(el, 'Make it busy').click();
@@ -475,7 +505,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the link in every tone, on a link and on a button', async () => {
-    const { el } = await render();
+    const { el } = await render('buttons-and-fields');
     expect(
       [...el.querySelectorAll('[aria-labelledby="styleguide-controls"] .wl-link')].map((node) => [
         node.tagName,
@@ -490,7 +520,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the new-project parts: radio tiles named by their headings, a flow, keys in three sizes', async () => {
-    const { el } = await render();
+    const { el } = await render('buttons-and-fields');
     const section = el.querySelector('section:has(#styleguide-new-project)') as HTMLElement;
     const radios = [...section.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     expect(
@@ -511,7 +541,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the field in every shape and state, each control named', async () => {
-    const { el } = await render();
+    const { el } = await render('buttons-and-fields');
     const section = el.querySelector('section:has(#styleguide-fields)') as HTMLElement;
     const controls = [...section.querySelectorAll<HTMLInputElement>('.wl-input')];
     const named = controls.map((control) => [
@@ -537,7 +567,7 @@ describe('Styleguide', () => {
   });
 
   it('describes the samples with their hint and error, and gives same-named fields their own ids', async () => {
-    const { el } = await render();
+    const { el } = await render('buttons-and-fields');
     const section = el.querySelector('section:has(#styleguide-fields)') as HTMLElement;
     const controls = [...section.querySelectorAll<HTMLInputElement>('.wl-input')];
     const describe = (control: HTMLInputElement) =>
@@ -561,7 +591,7 @@ describe('Styleguide', () => {
   });
 
   it('replays the enter and exit motion on a sample', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render('foundations');
     const toggle = button(el, 'Show the sample');
     const sample = () => el.querySelector('p.sample')?.textContent?.trim() ?? null;
     expect([sample(), toggle.getAttribute('aria-pressed')]).toEqual([null, 'false']);
@@ -577,7 +607,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the toast in both tones without a session, and dismisses it', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render('foundations');
     const toast = () =>
       [...el.querySelectorAll('app-toasts [role]')].map((node) => [
         node.getAttribute('role'),
@@ -633,7 +663,7 @@ describe('Styleguide', () => {
   });
 
   it('links every page-level sample and shows the list, the split and the skeleton', async () => {
-    const { el } = await render();
+    const { el } = await render('layout-and-shell');
     const links = [...el.querySelectorAll('a[href^="/styleguide/pages/"]')].map((a) =>
       a.getAttribute('href'),
     );
@@ -665,7 +695,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only) and with labels, a column, an empty one and one refusing a card, the folded Done column lit and refusing, the done panel, and the copy parts', async () => {
-    const { el } = await render();
+    const { el } = await render('board');
     const section = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
     const text = section.textContent?.replace(/\s+/g, ' ') ?? '';
     expect([
@@ -712,7 +742,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the project list atoms with their edge data', async () => {
-    const { el } = await render();
+    const { el } = await render('foundations');
     const text = (node: Element | null | undefined) =>
       node?.textContent?.replace(/\s+/g, ' ').trim();
     const section = el.querySelector('[aria-labelledby="styleguide-project-atoms"]');
@@ -765,7 +795,7 @@ describe('Styleguide', () => {
   });
 
   it('shows the shared controls of milestone 5 in their states, and asks a confirm question', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render('controls');
     const section = el.querySelector('[aria-labelledby="styleguide-shared-controls"]');
     const boxes = [
       ...(section?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []),

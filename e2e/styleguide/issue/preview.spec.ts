@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // The issue preview's head in the styleguide (issue preview plan, task 2a.3): 52 px with its hairline under it, the key caps beside the buttons and never inside a ringed one, at 1440 and 390, light and dark.
 const head = (page: Page, which: 'pane' | 'modal' | 'idea' | 'missing') =>
@@ -11,7 +11,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/issue');
         // The whole styleguide draws first: longer than an assertion's 5 s on a busy machine.
         await expect(page.getByRole('heading', { level: 2, name: 'Issue preview' })).toBeVisible({
           timeout: 15_000,

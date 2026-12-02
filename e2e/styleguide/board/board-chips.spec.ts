@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // The board card's one chip line in the styleguide (links plan task 3.4): one line inside the card in a 314 px column, no card taller for being blocked, the blocked chip's contrast, every word kept in the card link's description whatever form the stuck chip takes, forced colours and the popover's edge.
 const parts = (page: Page) => page.locator('app-board-parts');
@@ -60,7 +60,7 @@ for (const width of [1280, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/board');
         // The whole styleguide draws first: longer than an assertion's 5 s on a busy machine.
         await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible({
           timeout: 15_000,
@@ -209,7 +209,7 @@ test('open, the blocked chip takes its open look with the pointer gone, drawn ap
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/board');
   const button = chip(page, 'DSP-214').locator('button');
   const look = () => button.locator('app-chip').evaluate((node) => getComputedStyle(node).filter);
   await button.scrollIntoViewIfNeeded();
@@ -241,13 +241,13 @@ test('at 390 px with touch a tap just under the blocked chip opens its blockers,
   });
   try {
     const page = await context.newPage();
-    await page.goto('/styleguide');
+    await page.goto('/styleguide/board');
     const button = chip(page, 'DSP-214').locator('button');
     await button.scrollIntoViewIfNeeded();
     const box = (await button.boundingBox())!;
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + 1);
     await expect(page.locator('.wl-blocked-pop')).toBeVisible();
-    await expect(page).toHaveURL(/\/styleguide$/);
+    await expect(page).toHaveURL(/\/styleguide\/board$/);
   } finally {
     await context.close();
   }
@@ -257,7 +257,7 @@ test('on a short window the popover of many blockers stays inside it, its headin
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/board');
   const open = chip(page, 'DSP-217').locator('button');
   await open.scrollIntoViewIfNeeded();
   await open.click();
@@ -279,7 +279,7 @@ test('forced colours: the blocked chip’s words and glyph stand out from the ca
   page,
 }) => {
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/board');
   const blocked = chip(page, 'DSP-214');
   const seen = await blocked.evaluate((host) => {
     const words = host.querySelector('app-chip')!;
@@ -319,7 +319,7 @@ for (const width of [1280, 390] as const)
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/styleguide');
+    await page.goto('/styleguide/board');
     const card = (key: string) => page.locator(`.epic-cards li[data-key="${key}"] app-board-card`);
     await card('DPF-223').scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready);

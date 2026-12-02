@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // The issue's files in the styleguide (attachments plan, delivery B, task 9): what jsdom cannot measure. Take B's strip under the description (128 × 96 tiles that wrap, three across at 390), the rows, an upload at its final size, the still drag words, the composer's rows, the viewer on an image, a PDF and a video, with Escape giving focus back; no count anywhere and no sideways scroll; axe. The files' bytes are the prototype's invented media, served for the styleguide's ids.
-const FIXTURES = new URL('../fixtures/attachments/', import.meta.url);
+const FIXTURES = new URL('../../fixtures/attachments/', import.meta.url);
 const id = (n: number) => `019ad2c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const FILES: Record<string, [string, string]> = {
   [id(1)]: ['pad-after-fix.png', 'image/png'],
@@ -38,7 +38,7 @@ for (const width of [1440, 390] as const)
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
       await serveFiles(page);
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const card = sample(page, 'with');
       await card.scrollIntoViewIfNeeded();
       const tiles = card.locator('.tiles .tile');
@@ -82,7 +82,7 @@ test('the viewer opens on an image, a PDF and a video, walks with the arrows and
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await serveFiles(page);
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/issue');
   const opens = sample(page, 'viewer');
   const viewer = opens.locator('dialog.viewer');
   const image = opens.getByRole('button', { name: 'pad-after-fix.png' });

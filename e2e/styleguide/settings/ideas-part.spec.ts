@@ -9,7 +9,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/settings');
         await expect(
           page.getByRole('heading', { level: 2, name: "A project's own Ideas in Settings" }),
         ).toBeVisible();

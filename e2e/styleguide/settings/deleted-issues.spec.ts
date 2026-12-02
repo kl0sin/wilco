@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { checkAccessibility } from '../../accessibility.js';
+import { moving } from '../../motion.js';
 
 // Settings, Deleted issues in the styleguide (deleted issues plan task 2.7): its rows against the issue list's, the one grid of cells, the cut title, the quiet words' contrast, the banner's action against Unarchive, and the row that leaves in the reorder motion.
 const parts = (page: Page) => page.locator('app-deleted-parts');
@@ -37,7 +37,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/settings');
         // The project's expect timeout covers the long page's first draw (playwright.config.ts).
         await expect(page.getByRole('heading', { level: 2, name: 'Deleted issues' })).toBeVisible();
       });
@@ -46,9 +46,13 @@ for (const width of [1440, 390]) {
         page,
       }) => {
         const rows = card(page, 'rows').locator('li.wl-row');
-        const issueRow = page.locator('app-link-parts .compare app-issue-list .wl-row').first();
         if (width > 640) {
-          expect((await box(rows.nth(0))).height).toBe((await box(issueRow)).height);
+          // The issue list's row is drawn on the issue category's page: measured there, then back.
+          await page.goto('/styleguide/issue');
+          const issueRow = page.locator('app-link-parts .compare app-issue-list .wl-row').first();
+          const issueHeight = (await box(issueRow)).height;
+          await page.goto('/styleguide/settings');
+          expect((await box(rows.nth(0))).height).toBe(issueHeight);
           // Every cell on one grid: the key, the title, the face and the time start at one x in every row.
           for (const cell of ['app-issue-key.key', '.title', 'app-person-label', 'time'])
             expect(new Set(await lefts(rows, cell)).size, cell).toBe(1);

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // The issue page's "Linked issues" section in the styleguide (links plan task 2.8): its rows against the issue list's, the one grid of keys, the section's gaps, the "Blocked by" label's contrast, square corners mid-card, the wording pills, forced colours and 390 px.
 const parts = (page: Page) => page.locator('app-link-parts');
@@ -33,7 +33,7 @@ for (const width of [1280, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/issue');
         // The project's expect timeout covers the long page's first draw (playwright.config.ts).
         await expect(
           page.getByRole('heading', { level: 2, name: 'Links between issues' }),
@@ -207,7 +207,7 @@ for (const width of [1280, 390]) {
 
 test('forced colours: the chosen wording pill differs from the others', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/issue');
   const group = sample(page, 'picking').locator('fieldset.wl-choice');
   const chosen = await style(group.locator('label:has(input:checked)'), 'background-color');
   const other = await style(
@@ -218,7 +218,7 @@ test('forced colours: the chosen wording pill differs from the others', async ({
 });
 
 test('the note line says each refusal in turn', async ({ page }) => {
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/issue');
   const note = sample(page, 'picking').locator('.note');
   await expect(note).toHaveText('DSP-212 is already linked: blocks.');
   await parts(page).getByRole('button', { name: 'Next refusal in the note line' }).click();

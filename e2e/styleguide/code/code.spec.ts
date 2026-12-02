@@ -1,5 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
+import { categoryChecks } from '../checks.js';
+
+// The styleguide's code page (/styleguide/code): the checks every page takes, then its own.
+categoryChecks('code');
 
 // The issue's Code section in the styleguide (code-and-releases plan, delivery 2, task 7): what jsdom cannot measure. The head is one line of round 2's 56 px; the fold opens at once and only fades (nothing animates height); the empty state is one line; nothing scrolls sideways at 390. Light and dark.
 const sample = (page: Page, name: 'folded' | 'open' | 'draft' | 'empty') =>
@@ -14,7 +18,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/code');
       const folded = sample(page, 'folded');
       await folded.scrollIntoViewIfNeeded();
       const head = folded.locator('.head');
@@ -55,7 +59,7 @@ for (const width of [1280, 390] as const)
     test(`the hover card of where an issue is, ${colorScheme} at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/code');
       const row = page.locator('app-code-parts app-where-card.row button');
       await row.scrollIntoViewIfNeeded();
       await expect(row).toHaveText('staging · since yesterday');
@@ -94,7 +98,7 @@ for (const width of [1280, 390] as const)
 // Review 4 of delivery 4: Settings' environments while GitHub is not connected read in the quiet inks, not through an opacity, so they keep their contrast (axe, light and dark).
 test('Settings’ environments, not connected, keep their contrast', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/code');
   const list = page.locator('app-code-parts app-code-environments.not-connected');
   await list.scrollIntoViewIfNeeded();
   await expect(list.locator('.lead')).toHaveText(

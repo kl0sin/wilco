@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
+import { categoryChecks } from '../checks.js';
+
+// The styleguide's for-you page (/styleguide/for-you): the checks every page takes, then its own.
+categoryChecks('for-you');
 
 // For you's parts in the styleguide (For you plan, task 2a.5): the row is the lists' own row, never a card; the sidebar's mark sits inside its row's box; no digit in the row's chrome; every word reads at 4.5:1 or more; light and dark, 1440 and 390.
 const parts = (page: Page) => page.locator('app-for-you-parts');
@@ -23,7 +27,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/for-you');
         await expect(
           page.getByRole('heading', { level: 2, name: 'For you: the row' }),
         ).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // The backlog's Showing line (filters design, "The web: the page"; plan Task 3.2): the board's line and rules, measured where jsdom cannot. The samples sit in the Planning section, filtered, one epic, updating, a first filter on its way and failed.
 const samples = (page: Page) =>
@@ -27,7 +27,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/backlog');
       const lines = samples(page);
       await expect(lines).toHaveCount(4);
       // The failed line is an alert: the styleguide shows it on demand.

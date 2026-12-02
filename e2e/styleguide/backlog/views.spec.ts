@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { checkAccessibility } from '../accessibility.js';
+import { checkAccessibility } from '../../accessibility.js';
 
 // Saved views in the styleguide (design 2026-11-30-wilco-views): the head's crumb in the title row, a long name wrapping whole at 390, each state of the Showing line's view part, the bare name field, the options panel, an empty lane and the since-line's outside sentence, in both themes, with no count and no sideways scroll.
 const parts = (page: Page) => page.locator('app-views-parts');
@@ -17,7 +17,7 @@ for (const width of [1440, 390]) {
       test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
-        await page.goto('/styleguide');
+        await page.goto('/styleguide/backlog');
         await expect(page.getByRole('heading', { level: 2, name: 'Saved views' })).toBeVisible();
       });
 

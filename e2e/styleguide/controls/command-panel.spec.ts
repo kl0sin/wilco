@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { catchMotion, caught, moving } from '../motion.js';
+import { catchMotion, caught, moving } from '../../motion.js';
 
 // The command menu's panel in the styleguide (plan 2026-11-24 part 2, task 2.3): what jsdom cannot judge, layout, media queries and motion. Samples in the section's order: 0 the live issue page, 1 the board, 2 a typed list, 3 Move, 4 resolution, 5 sprint, 6 End sprint, 7 and 8 no match, 9 a missing key, 10 the lookup row.
 
@@ -7,7 +7,7 @@ const section = (page: Page) => page.locator('section[aria-labelledby="styleguid
 const panel = (page: Page, index: number) => section(page).locator('app-command-panel').nth(index);
 
 async function open(page: Page) {
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/controls');
   await expect(page.getByRole('heading', { level: 2, name: 'Command menu' })).toBeVisible();
   await page.waitForFunction(() =>
     document
@@ -233,6 +233,8 @@ test.describe('motion', () => {
     expect(await moving(page)).toEqual([]);
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
+    // A step is a new view element: read the one Enter brought, not the one it replaces (detached, it has no computed style).
+    await expect(live.locator('.view')).toHaveAttribute('data-slide', 'forward');
     expect(await moving(page)).toEqual([]);
     expect(await style(live.locator('.view'), 'transform')).toBe('none');
     await page.keyboard.press('Escape');

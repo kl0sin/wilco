@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { catchMotion, caught } from '../motion.js';
+import { catchMotion, caught } from '../../motion.js';
 
-// The shared styles of the issue's Activity and a project's settings Changes (comments plan, Task 2.4): layout is checked here, since jsdom has none. The numbers were measured on the styleguide's history card before entries.css changed (1280 and 390, light and dark), so a change row must draw exactly as it did.
+// The issue's Activity (comments plan, Task 2.4): layout is checked here, since jsdom has none. A project's settings Changes, which shares its styles, is checked on the settings page (settings/changes.spec.ts).
 const style = (locator: Locator, property: string, pseudo?: string) =>
   locator.evaluate(
     (node, [name, after]) => getComputedStyle(node, after ?? null).getPropertyValue(name as string),
@@ -18,81 +18,6 @@ const resolved = (page: Page, value: string) =>
     return result;
   }, value);
 
-/** What a change row measured before the change, by width. */
-const BEFORE = {
-  1280: {
-    padding: '14px 20px',
-    columns: /^24px [\d.]+px [\d.]+px$/,
-    rule: '20px',
-    timePad: '2px',
-    timeColumn: 'auto',
-    timeEnd: 20,
-  },
-  390: {
-    padding: '14px 16px',
-    columns: /^24px [\d.]+px$/,
-    rule: '16px',
-    timePad: '6px',
-    timeColumn: '2',
-    timeEnd: 16,
-  },
-} as const;
-/** The time face, size and colour, by scheme. */
-const TIME = {
-  light: 'rgb(84, 94, 118)',
-  dark: 'rgb(161, 170, 193)',
-} as const;
-
-for (const width of [1280, 390] as const)
-  for (const colorScheme of ['light', 'dark'] as const)
-    test(`settings Changes' rows draw as before, ${colorScheme} at ${width} px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
-      const row = page.getByRole('list', { name: 'Sample changes' }).locator(':scope > li').nth(1);
-      await expect(row).toBeVisible();
-      const before = BEFORE[width];
-      expect(await style(row, 'padding')).toBe(before.padding);
-      expect(await style(row, 'grid-template-columns')).toMatch(before.columns);
-      expect(await style(row, 'column-gap')).toBe('12px');
-      expect(await style(row, 'left', '::before')).toBe(before.rule);
-      expect(await style(row, 'right', '::before')).toBe(before.rule);
-      expect(await style(row, 'background-color', '::before')).toBe(
-        await resolved(page, 'var(--hairline2)'),
-      );
-      const time = row.locator('time');
-      expect(await style(time, 'font-family')).toContain('Martian Mono');
-      expect(await style(time, 'font-size')).toBe('11px');
-      expect(await style(time, 'line-height')).toBe('16px');
-      expect(await style(time, 'font-variant-numeric')).toBe('tabular-nums');
-      expect(await style(time, 'color')).toBe(TIME[colorScheme]);
-      expect(await style(time, 'padding-top')).toBe(before.timePad);
-      expect(await style(time, 'grid-column-start')).toBe(before.timeColumn);
-      const [rowBox, timeBox] = [await row.boundingBox(), await time.boundingBox()];
-      expect(
-        Math.round(
-          (rowBox?.x ?? 0) + (rowBox?.width ?? 0) - (timeBox?.x ?? 0) - (timeBox?.width ?? 0),
-        ),
-      ).toBe(before.timeEnd);
-    });
-
-test('forced colours: the chosen segmented tab is told apart from the others', async ({ page }) => {
-  await page.emulateMedia({ forcedColors: 'active' });
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
-  const tabs = page.getByRole('tablist', { name: 'Assistant' }).getByRole('tab');
-  await expect(tabs.first()).toBeVisible();
-  const chosen = tabs.and(page.locator('[aria-selected="true"]'));
-  const other = tabs.and(page.locator('[aria-selected="false"]')).first();
-  expect(await style(chosen, 'background-color')).toBe(await resolved(page, 'Highlight'));
-  expect(await style(chosen, 'background-color')).not.toBe(await style(other, 'background-color'));
-  // The label reads in the pair: without opting out, the browser draws a Canvas backplate behind HighlightText and the label vanishes.
-  expect(await style(chosen, 'color')).toBe(await resolved(page, 'HighlightText'));
-  expect(await style(chosen, 'forced-color-adjust')).toBe('none');
-});
-
 // The issue's Activity samples (comments plan Task 2.8): the first stream in the issue parts, Everything, with comment rows, deleted lines and change rows.
 const stream = (page: Page) => page.locator('app-issue-parts app-activity-section').first();
 
@@ -103,7 +28,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const rows = stream(page).locator('ol.wl-entries > li');
       const comment = rows.and(page.locator('[id^="comment-"]:not(.deleted)')).nth(1);
       const change = rows.and(page.locator(':not([id])')).first();
@@ -152,18 +77,24 @@ for (const width of [1280, 390] as const)
 
 test('the pressed filter looks exactly like a chosen segmented tab', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
-  const pressed = stream(page).getByRole('button', { name: 'Everything', pressed: true });
+  const properties = ['background-color', 'color', 'font-weight', 'box-shadow', 'height'];
+  // The chosen tab is a shared control, the filter an issue part: each on its category's page.
+  await page.goto('/styleguide/controls');
   const tab = page.getByRole('tablist', { name: 'Assistant' }).locator('[aria-selected="true"]');
-  for (const property of ['background-color', 'color', 'font-weight', 'box-shadow', 'height'])
-    expect(await style(pressed, property)).toBe(await style(tab, property));
+  const chosen: string[] = [];
+  for (const property of properties) chosen.push(await style(tab, property));
+  await page.goto('/styleguide/issue');
+  const pressed = stream(page).getByRole('button', { name: 'Everything', pressed: true });
+  const seen: string[] = [];
+  for (const property of properties) seen.push(await style(pressed, property));
+  expect(seen).toEqual(chosen);
 });
 
 test('the landed ring runs once and goes, and stands still under reduced motion', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/issue');
   const row = stream(page).locator('ol.wl-entries > li[id^="comment-"]').first();
   // Focused as the issue page focuses a landed row: the base styles hide the outline of such a row, so the ring is the only mark.
   await row.evaluate((node) => {
@@ -187,7 +118,7 @@ test('forced colours: the pressed filter is told apart, and a landed row shows a
 }) => {
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/styleguide');
+  await page.goto('/styleguide/issue');
   const filter = stream(page).getByRole('group', { name: 'Show' });
   const pressed = filter.getByRole('button', { pressed: true });
   const other = filter.getByRole('button', { pressed: false }).first();
@@ -229,7 +160,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const section = writing(page);
       const composer = section.locator('app-comment-composer');
       const row = section.locator('ol.wl-entries > li[id^="comment-"]:not(.deleted)').first();
@@ -325,7 +256,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ reducedMotion });
-    await page.goto('/styleguide');
+    await page.goto('/styleguide/issue');
     const section = writing(page);
     const write = section.getByRole('button', { name: 'Write a comment' });
     await write.scrollIntoViewIfNeeded();
@@ -431,7 +362,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const card = page.locator('app-issue-parts app-description-card.kept-description');
       const drafts = page.locator('app-issue-parts app-activity-section.kept-drafts');
       await card.scrollIntoViewIfNeeded();
@@ -473,7 +404,7 @@ for (const width of [1280, 390] as const)
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto('/styleguide');
+    await page.goto('/styleguide/issue');
     const why = page.locator('app-issue-parts app-description-card.kept-why');
     await why.scrollIntoViewIfNeeded();
     const height = (locator: Locator) =>
@@ -513,7 +444,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const sample = page.locator('app-issue-parts app-mention-sample');
       await sample.scrollIntoViewIfNeeded();
       const mentions = sample.locator('.wl-mention');
@@ -548,7 +479,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/issue');
       const pickers = page.locator('app-issue-parts app-mention-picker');
       await expect(pickers).toHaveCount(4);
       await pickers.first().scrollIntoViewIfNeeded();

@@ -1,4 +1,4 @@
-import { Component, Injectable, inject, signal } from '@angular/core';
+import { Component, Injectable, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Priority, Size } from '@wilco/contracts';
 import { themeOptions } from '../theme/theme-options';
@@ -68,7 +68,52 @@ class SampleToasts {
   }
 }
 
-/** Every part in every state, light and dark, for development and the styleguide e2e checks. Invented data only. */
+/** The styleguide's categories, each a page of its own at /styleguide/<path> that draws only its parts, so a check of one part loads and scans one category, not every part. */
+export const CATEGORIES = [
+  {
+    path: 'foundations',
+    name: $localize`Foundations`,
+    holds: $localize`Glyphs, value labels and face looks, project list atoms, motion and toasts`,
+  },
+  {
+    path: 'buttons-and-fields',
+    name: $localize`Buttons and fields`,
+    holds: $localize`Buttons and links, fields, the new project's radio tiles and status flows`,
+  },
+  {
+    path: 'layout-and-shell',
+    name: $localize`Layout and shell`,
+    holds: $localize`The page-level samples, list rows, the split, the skeleton, the sidebar`,
+  },
+  {
+    path: 'controls',
+    name: $localize`Menus, pickers and dialogs`,
+    holds: $localize`Shared controls, people and filter controls, property selects, the command menu`,
+  },
+  {
+    path: 'settings',
+    name: $localize`Settings`,
+    holds: $localize`Settings controls, configuration parts, a project's own Ideas, deleted issues`,
+  },
+  {
+    path: 'issue',
+    name: $localize`Issue`,
+    holds: $localize`The issue page's parts, links between issues, files, the issue preview`,
+  },
+  { path: 'backlog', name: $localize`Backlog`, holds: $localize`Planning, saved views` },
+  { path: 'board', name: $localize`Board`, holds: $localize`The board's parts, epics` },
+  {
+    path: 'ideas',
+    name: $localize`Ideas`,
+    holds: $localize`Health and scale, the row, the composer, filters, the view`,
+  },
+  { path: 'for-you', name: $localize`For you`, holds: $localize`The row` },
+  { path: 'code', name: $localize`Code`, holds: $localize`Branches, pull requests, environments` },
+] as const;
+
+export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
+
+/** Every part in every state, light and dark, for development and the styleguide e2e checks, one category per page (the index at /styleguide lists them). Invented data only. */
 @Component({
   selector: 'app-styleguide',
   imports: [
@@ -136,6 +181,12 @@ class SampleToasts {
       flex-direction: column;
       gap: var(--space-32);
       padding: var(--page-pad-top) var(--gutter) var(--page-pad-bottom);
+    }
+    .head {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-8);
     }
     h1 {
       margin: 0;
@@ -274,6 +325,12 @@ class SampleToasts {
   `,
 })
 export class Styleguide {
+  /** The category drawn, from the route's data; none is the index. */
+  readonly category = input<StyleguideCategory>();
+  protected readonly categories = CATEGORIES;
+  protected readonly shown = computed(() =>
+    CATEGORIES.find((each) => each.path === this.category()),
+  );
   protected readonly theme = inject(ThemeService);
   private readonly toasts = inject(SampleToasts);
   protected readonly sample = signal(false);

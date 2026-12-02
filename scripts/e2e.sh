@@ -20,6 +20,28 @@ else
   exit 1
 fi
 
+# The styleguide's project drives the development server that e2e/playwright.config.ts starts, never the app on the stack: a run of that project alone (`--project styleguide`, a category's folder given or not, e.g. `pnpm run e2e styleguide/board/ --project styleguide`) brings up no stack and builds no image. The names after --project run up to the next option, as Playwright reads them.
+styleguide_only() {
+  local names=() args=("$@") i j
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    if [[ ${args[i]} == --project=* ]]; then
+      names+=("${args[i]#--project=}")
+    elif [[ ${args[i]} == --project ]]; then
+      for ((j = i + 1; j < ${#args[@]}; j++)); do
+        [[ ${args[j]} == -* ]] && break
+        names+=("${args[j]}")
+      done
+    fi
+  done
+  ((${#names[@]})) || return 1
+  for i in "${names[@]}"; do [[ $i == styleguide ]] || return 1; done
+}
+if styleguide_only "$@"; then
+  rm -rf apps/web/.angular/cache/*/web/dev-server
+  if [[ -z ${WILCO_E2E_CHANNEL:-} ]]; then pnpm --filter @wilco/e2e exec playwright install --only-shell chromium; fi
+  exec pnpm --filter @wilco/e2e run e2e "$@"
+fi
+
 # Drops the run's database, and with `create` makes it again with the statements of docker/postgres/init.sql. WITH (FORCE) ends the connections a stopped run left open.
 database() {
   {

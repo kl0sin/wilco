@@ -25,7 +25,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/board');
       const tags = section(page).locator('.tags app-epic-tag, .cut app-epic-tag');
       await expect(tags).toHaveCount(11);
       for (const tag of await tags.all()) {
@@ -69,7 +69,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/board');
       const card = (key: string) =>
         page.locator(`.epic-cards li[data-key="${key}"] app-board-card`);
       await card('DPF-221').scrollIntoViewIfNeeded();
@@ -106,7 +106,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/board');
       await page.evaluate(() => document.fonts.ready);
       for (const rail of ['parent-long', 'parent-none', 'parent-read']) {
         const details = section(page).locator(`app-details-rail.${rail}`);
@@ -157,7 +157,7 @@ for (const width of [1280, 390] as const)
     }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
-      await page.goto('/styleguide');
+      await page.goto('/styleguide/board');
       await page.evaluate(() => document.fonts.ready);
       for (const rail of ['colour-admin', 'colour-read']) {
         const details = section(page).locator(`app-details-rail.${rail}`);
