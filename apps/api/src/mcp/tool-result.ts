@@ -1,7 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { HttpException, type Logger } from '@nestjs/common';
 
-export type ToolOutcome = { text: string; structured: Record<string, unknown> };
+export type ToolOutcome = {
+  text: string;
+  structured: Record<string, unknown>;
+  image?: { data: string; mimeType: string }; // get_attachment's picture, after the text
+};
 
 type ErrorBody = {
   code: string;
@@ -92,8 +96,11 @@ export async function runTool(
   read = 'get_issue',
 ): Promise<CallToolResult> {
   try {
-    const { text, structured } = await work();
-    return { content: [{ type: 'text', text }], structuredContent: structured };
+    const { text, structured, image } = await work();
+    return {
+      content: [{ type: 'text', text }, ...(image ? [{ type: 'image' as const, ...image }] : [])],
+      structuredContent: structured,
+    };
   } catch (error) {
     return toolError(error, logger, read);
   }

@@ -56,6 +56,26 @@ export interface ApiToken {
   user_id: string;
 }
 
+export interface Attachment {
+  added_at: Generated<Timestamp>;
+  comment_id: string | null;
+  deleted_at: Timestamp | null;
+  deleted_by: string | null;
+  held_until: Timestamp | null;
+  id: Generated<string>;
+  in_description: Generated<boolean>;
+  issue_id: string;
+  kind: string;
+  name: string;
+  project_id: string;
+  purged_at: Timestamp | null;
+  removal_id: string | null;
+  sha256: Buffer;
+  size: Int8;
+  thumb: Generated<boolean>;
+  uploader_id: string;
+}
+
 export interface AuditLog {
   action: string;
   actor_id: string | null;
@@ -515,6 +535,7 @@ export interface WorkflowTransition {
 export interface DB {
   account: Account;
   api_token: ApiToken;
+  attachment: Attachment;
   audit_log: AuditLog;
   board_view: BoardView;
   board_visit: BoardVisit;

@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { TEST_APP_URL, freshDatabase, rows } from './support/db.js';
 
-// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. A change here is a change to what the API may write.
+// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. 0027's attachments are added through named columns and then change only where they are used, whether they are held, their thumbnail, their delete and their purge: never deleted, never moved to another issue or uploader. A change here is a change to what the API may write.
 describe('the rights of the application role', () => {
   beforeAll(() => freshDatabase());
 
@@ -174,6 +174,32 @@ describe('the rights of the application role', () => {
           'user_id',
         ],
         UPDATE: ['last_used_at', 'revoked_at'],
+      },
+      attachment: {
+        table: ['SELECT'],
+        INSERT: [
+          'comment_id',
+          'held_until',
+          'id',
+          'issue_id',
+          'kind',
+          'name',
+          'project_id',
+          'sha256',
+          'size',
+          'thumb',
+          'uploader_id',
+        ],
+        UPDATE: [
+          'comment_id',
+          'deleted_at',
+          'deleted_by',
+          'held_until',
+          'in_description',
+          'purged_at',
+          'removal_id',
+          'thumb',
+        ],
       },
       audit_log: {
         table: ['SELECT'],

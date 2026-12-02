@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { z } from 'zod';
 
 export const CONFIG: unique symbol = Symbol('CONFIG');
@@ -19,6 +19,8 @@ export type Config = {
   trustedProxies: false | number | string[];
   // Where GitHub is (code and releases design, "Security"): read only when a connection is made, then kept on it. Tests point both at a local stub.
   github: { url: string; apiUrl: string };
+  // Where the files of attachments are kept and how large one may be (attachments design, "Volume and backups"): the directory absolute, the limit in bytes.
+  attachments: { dir: string; maxBytes: number };
 };
 
 export class ConfigError extends Error {
@@ -26,6 +28,7 @@ export class ConfigError extends Error {
 }
 
 const portError = 'must be an integer from 1 to 65535';
+const maxMbError = 'must be a whole number of MB from 1 to 1024';
 const required = { error: 'is required' };
 
 // Better Auth's public default, which signs nothing anyone could not forge.
@@ -167,6 +170,17 @@ const schema = z.object({
     .optional(),
   GITHUB_URL: githubUrl('https://github.com'),
   GITHUB_API_URL: githubUrl('https://api.github.com'),
+  ATTACHMENT_MAX_MB: z.coerce
+    .number({ error: maxMbError })
+    .int(maxMbError)
+    .min(1, maxMbError)
+    .max(1024, maxMbError)
+    .default(25),
+  // Created at start (main.ts), relative to the API's working directory outside the image.
+  ATTACHMENTS_DIR: z
+    .string()
+    .default('.data/attachments')
+    .transform((path) => resolve(path)),
   // The migration role's credentials stay with the migrate command.
   MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
   // Better Auth reads these on its own, past the settings: the first replaces the secret, the second adds trusted origins, the third lets telemetry send.
@@ -246,5 +260,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     devSignIn: data.DEV_SIGN_IN,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
+    attachments: { dir: data.ATTACHMENTS_DIR, maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024 },
   };
 }

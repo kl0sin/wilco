@@ -30,6 +30,7 @@ import * as z from 'zod';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { commentNotFound, readComments } from './comment-rows.js';
+import { bindToComment, removeWithComment } from './attachment.service.js';
 import { actorColumns } from './history-rows.js';
 import { COMES_WITH, addedMentions, writeMentionRows } from './mention-rows.js';
 import { idConflict, issueNotFound } from './issue.service.js';
@@ -71,7 +72,12 @@ export class CommentService {
   private async post(
     access: Access,
     issueKey: string,
-    input: { id?: string | undefined; body: string; health: IdeaHealth | null },
+    input: {
+      id?: string | undefined;
+      body: string;
+      health: IdeaHealth | null;
+      attachments?: string[] | undefined;
+    },
   ): Promise<{ comment: Comment; created: boolean }> {
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
@@ -176,6 +182,8 @@ export class CommentService {
           commentId: inserted.id,
           comesWith: this.comesWith,
         });
+        // The files it carries and the pictures its text took (attachments design, "Routes"), after the repeat rule: a retry answered above has them already.
+        await bindToComment(trx, caller, issue.id, inserted.id, input.body, input.attachments);
         return { comment: await this.readOne(trx, inserted.id, key), created: true };
       }),
     );
@@ -245,6 +253,8 @@ export class CommentService {
           .where('id', '=', current.id)
           .execute();
         await this.event(trx, access, current, 'comment_edited');
+        // A picture pasted while editing: the caller's held files the new text links.
+        await bindToComment(trx, access.caller, current.issue_id, current.id, body);
         // Only the people the edit adds: a mention already there was heard when it was written.
         await writeMentionRows(trx, {
           issueId: current.issue_id,
@@ -271,6 +281,8 @@ export class CommentService {
         .where('id', '=', current.id)
         .execute();
       await this.event(trx, access, current, 'comment_deleted');
+      // Its files go with it (owner's choice 8).
+      await removeWithComment(trx, access.caller, current.id);
     });
   }
 

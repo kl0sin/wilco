@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
+import { attachmentSchema } from './attachments.js';
 import { codeIssueSchema } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
 import {
@@ -253,6 +254,7 @@ export const getIssueOutput = z.object({
   links: z.array(issueLinkSchema),
   idea: z.nullable(ideaStateSchema), // an idea's state, with the transparency exception; null on any other issue
   code: z.optional(codeIssueSchema), // a delivery issue's code, as GET /issues/:key/code answers it; absent on an idea
+  attachments: z.optional(z.array(attachmentSchema)), // the issue's files, newest first, held ones left out (attachments design, "MCP")
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),
@@ -323,6 +325,9 @@ export const listCommentsOutput = z.object({
   comments: z.array(z.extend(commentSchema, { bodyCut: z.boolean() })),
   nextCursor: z.nullable(z.string()),
 });
+// get_attachment (attachments design, "MCP"): one file by id, read by its issue's rule; a malformed id is "not found", as a missing one.
+export const getAttachmentInput = z.strictObject({ id: z.string().check(z.maxLength(100)) });
+export const getAttachmentOutput = z.object({ attachment: attachmentSchema });
 export const getCommentOutput = z.object({
   comment: commentSchema,
   bodyNextCursor: z.nullable(z.string()),

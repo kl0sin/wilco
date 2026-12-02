@@ -228,6 +228,8 @@ export {
   findUsersOutput,
   getBoardInput,
   getBoardOutput,
+  getAttachmentInput,
+  getAttachmentOutput,
   getCommentInput,
   getCommentOutput,
   getIssueHistoryInput,

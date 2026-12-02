@@ -18,6 +18,7 @@ import type * as z from 'zod/mini';
 import {
   boardLines,
   boardOutput,
+  fileLines,
   briefText,
   cleanClientName,
   codeLines,
@@ -330,6 +331,25 @@ describe('historyLines', () => {
     [
       { field: 'color', oldDisplay: 'violet', newDisplay: 'indigo' },
       'changed the colour from violet to indigo',
+    ],
+    // Attachments design, "MCP": the file's name as it was.
+    [
+      {
+        kind: 'attachment_added' as const,
+        field: null,
+        oldDisplay: null,
+        newDisplay: 'pad-after-fix.png',
+      },
+      'added pad-after-fix.png',
+    ],
+    [
+      {
+        kind: 'attachment_removed' as const,
+        field: null,
+        oldDisplay: 'pad-sizes.csv',
+        newDisplay: null,
+      },
+      'removed pad-sizes.csv',
     ],
   ])('says %o as %s', (change, words) => {
     const page = {
@@ -1826,5 +1846,36 @@ describe('where an issue is in the text (get_issue)', () => {
         openPullRequests: [],
       }),
     ).toEqual(['Release 1.0, shipped.']);
+  });
+});
+
+describe("an issue's files in the text (get_issue)", () => {
+  const file = (name: string, look: 'image' | 'file', size: number) => ({
+    id: '019ad2c0-0000-7000-8000-000000000001',
+    issueKey: 'DSP-221',
+    name,
+    kind: look === 'image' ? ('png' as const) : ('csv' as const),
+    look,
+    size,
+    thumb: look === 'image',
+    inDescription: false,
+    commentId: null,
+    uploader: { id: '019ad2c0-0000-7000-8000-0000000000a1', name: 'Anna K.', image: null },
+    addedAt: '2026-12-02T09:36:00.000Z',
+    mayDelete: true,
+    held: false,
+  });
+  it('lists each file with its look, size, uploader and id, and nothing when there are none', () => {
+    expect(
+      fileLines([
+        file('pad-after-fix.png', 'image', 640 * 1024),
+        file('pad-sizes.csv', 'file', 4000),
+      ]),
+    ).toEqual([
+      'Files:',
+      'pad-after-fix.png  image  640 KB  Anna K.  019ad2c0-0000-7000-8000-000000000001',
+      'pad-sizes.csv  file  4 KB  Anna K.  019ad2c0-0000-7000-8000-000000000001',
+    ]);
+    expect(fileLines([])).toEqual([]);
   });
 });

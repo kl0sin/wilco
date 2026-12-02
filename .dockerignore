@@ -10,3 +10,4 @@ pb.html
 **/test-results
 **/playwright-report
 **/.wilco-import
+**/.data

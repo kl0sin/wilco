@@ -1,4 +1,5 @@
 import {
+  type Attachment,
   type CodeIssue,
   type CodeIssueEnvironments,
   type Board,
@@ -28,6 +29,7 @@ import {
   type ProjectDetail,
   shareOf,
   sizeSchema,
+  sizeWords,
   type Status,
   type Via,
   withMentions,
@@ -249,11 +251,13 @@ export function issueText(
   follow: Follow | null = null,
   code: CodeIssue | null = null,
   where: CodeIssueEnvironments | null = null,
+  files: readonly Attachment[] = [],
 ): string {
   return issueBlock(issue, description, custom, [
     ...(idea === null ? [] : ideaStateLines(idea)),
     ...deliversLines(issue),
     ...(links === undefined ? [] : linkLines(links)),
+    ...fileLines(files),
     ...(code === null ? [] : codeLines(code)),
     ...(where === null ? [] : whereLines(where)),
     ...(follow === null ? [] : [followLine(follow)]),
@@ -634,6 +638,18 @@ export function linkSentence(key: string, as: LinkAs, other: string, when = ''):
 const linkedLine = ({ issue }: IssueLink, withAssignee = false) =>
   `${issue.key} ${oneLine(issue.title)} (${oneLine(issue.status.name)}${withAssignee ? `, ${issue.assignee === null ? 'unassigned' : oneLine(issue.assignee.name)}` : ''})`;
 
+/** get_issue's files (attachments design, "MCP"), newest first, held ones already left out: "pad-after-fix.png  image  640 KB  Anna K.  <id>", the id for get_attachment; nothing when there are none. */
+export function fileLines(files: readonly Attachment[]): string[] {
+  if (files.length === 0) return [];
+  return [
+    'Files:',
+    ...files.map(
+      (file) =>
+        `${oneLine(file.name)}  ${file.look}  ${sizeWords(file.size)}  ${oneLine(file.uploader.name)}  ${file.id}`,
+    ),
+  ];
+}
+
 // The "Links:" block of get_issue, one line a link in the order the list answers (the page's groups), or "No links.".
 export function linkLines(links: readonly IssueLink[]): string[] {
   if (links.length === 0) return ['No links.'];
@@ -694,6 +710,10 @@ function changeWords(change: HistoryChange): string {
       : 'another issue';
     return `${change.kind === 'link_added' ? 'linked this issue' : 'removed a link'}: ${said}`;
   }
+  // The name as it was when the file was added or removed (the file may be gone).
+  if (change.kind === 'attachment_added') return `added ${oneLine(change.newDisplay ?? 'a file')}`;
+  if (change.kind === 'attachment_removed')
+    return `removed ${oneLine(change.oldDisplay ?? 'a file')}`;
   switch (change.field) {
     case 'resolution':
       return to === null ? 'cleared the resolution' : `set the resolution to ${to}`;

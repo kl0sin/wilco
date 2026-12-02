@@ -8,6 +8,7 @@ import { callTool, ERAS, mcpClient, mcpPost, tokenFor } from './support/mcp.js';
 
 const READ_TOOLS = [
   'find_users',
+  'get_attachment',
   'get_board',
   'get_comment',
   'get_for_you',

@@ -8,4 +8,7 @@ networks:
 services:
   db:
     volumes: !reset []
+  # Nor does it start `app`, whose `files` volume the reset below removes.
+  app:
+    volumes: !reset []
 volumes: !reset {}

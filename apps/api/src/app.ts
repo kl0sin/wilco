@@ -15,6 +15,8 @@ import { AUTH, type Auth } from './auth/auth.js';
 import type { Config } from './config/config.js';
 import { genericBody, sendError } from './http/error-body.js';
 import { requestContext } from './http/request-context.js';
+import { ensureWritable } from './attachments/storage.js';
+import { uploadType } from './attachments/upload-type.js';
 import { WebhookHandler } from './code/webhook.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 
@@ -90,7 +92,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
 };
 
 export function configureApp(app: INestApplication, config: Config): void {
@@ -101,6 +103,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     use(path: string, handler: ReturnType<typeof toNodeHandler> | typeof authBodyLimit): void;
     use(path: string, handler: McpHandler['middleware']): void;
     use(path: string, handler: WebhookHandler['middleware']): void;
+    use(handler: typeof uploadType): void;
   };
   express.disable('x-powered-by');
   // Node closes an idle kept-alive socket after 5 s, and a client reusing it at that moment gets a reset: the socket outlives common clients' and proxies' idle pools (60 s), and the headers' timeout stands just above it, as Node asks.
@@ -122,12 +125,16 @@ export function configureApp(app: INestApplication, config: Config): void {
   express.use('/mcp', app.get(McpHandler).middleware);
   // GitHub's webhook, also before Nest's body parser: its HMAC is checked on the raw body (code and releases design, "Security").
   express.use('/api/v1/code/github/webhook', app.get(WebhookHandler).middleware);
+  // Also before Nest's body parser: a file's upload is read by its route as a stream, so no parser may read it first (attachments design, "Routes").
+  express.use(uploadType);
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ErrorFilter());
 }
 
 export async function createApp(config: Config): Promise<INestApplication> {
+  // The attachments directory, created when missing; the API does not start when it cannot write there.
+  ensureWritable(config.attachments.dir);
   const app = await NestFactory.create(AppModule.forRoot(config), {
     // Tests keep the errors only: an unexpected 500 then prints its cause instead of nothing.
     logger: config.nodeEnv === 'test' ? ['error'] : new ConsoleLogger({ json: true }),

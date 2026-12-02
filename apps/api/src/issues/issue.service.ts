@@ -75,6 +75,7 @@ import { hasLiveChild, letGoOldChildren, liveParents, lockEpic, nextEpicColor } 
 import { countingIdeas } from './delivers.js';
 import { parseIssueKey } from './issue-key.js';
 import { addedMentions, writeMentionRows } from './mention-rows.js';
+import { bindToDescription, visibleAttachmentEvent } from './attachment.service.js';
 import { fillLinks, visibleLinkEvent } from './link-rows.js';
 import { childCounts, epicList, NO_CHILDREN } from './epic-rows.js';
 import { epicRef, listRows, openSprint, toListItem, withEpic } from './list-rows.js';
@@ -593,6 +594,9 @@ export class IssueService {
               })),
             )
             .execute();
+          // The files its text links (attachments design, "Routes": the description's save).
+          if (set.description !== undefined)
+            await bindToDescription(trx, caller, current.id, set.description);
           // Only the people the new description names and the stored one did not: saving it again asks nobody again.
           if (set.description !== undefined)
             await writeMentionRows(trx, {
@@ -1301,6 +1305,7 @@ export class IssueService {
       .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted'])
       // A link event only when the reader may see its other end, filtered here so pages stay full.
       .where(visibleLinkEvent(db, access, 'issue_event'))
+      .where(visibleAttachmentEvent('issue_event'))
       .groupBy(['request_id', 'occurred_at'])
       .$if(after !== undefined, (query) =>
         query.having(
@@ -1476,6 +1481,7 @@ export class IssueService {
       .where('comment_id', 'is', null)
       // The page's own condition again, so a hidden link event that shares a request with a visible change never rides along.
       .where(visibleLinkEvent(db, access, 'issue_event'))
+      .where(visibleAttachmentEvent('issue_event'))
       .where(
         'request_id',
         'in',
@@ -1505,8 +1511,12 @@ export class IssueService {
     );
     const isPerson = (field: string | null) =>
       field === 'assignee' || (field !== null && customFields.get(field)?.type === 'user');
-    const ids = (field: string | null, value: unknown) =>
-      (ID_FIELDS.has(field ?? '') || isPerson(field)) && typeof value === 'string' ? value : null;
+    // An attachment's row has no field: its value is the file's id.
+    const ids = (field: string | null, value: unknown, kind?: string) =>
+      (ID_FIELDS.has(field ?? '') || isPerson(field) || kind?.startsWith('attachment_')) &&
+      typeof value === 'string'
+        ? value
+        : null;
     const people = new Set<string>();
     for (const row of found) {
       if (row.actor_id !== null) people.add(row.actor_id);
@@ -1550,8 +1560,8 @@ export class IssueService {
         via: first.via as Via,
         clientName: first.client_name,
         changes: own.map((row): HistoryChange => {
-          const oldId = ids(row.field_key, row.old_value);
-          const newId = ids(row.field_key, row.new_value);
+          const oldId = ids(row.field_key, row.old_value, row.kind);
+          const newId = ids(row.field_key, row.new_value, row.kind);
           const person = isPerson(row.field_key);
           const note = (row.meta as { note?: unknown } | null)?.note;
           const fieldName =
@@ -1882,6 +1892,7 @@ export function activityPageQuery(
     where e.issue_id = ${issueId}::uuid
       and e.kind not in ('comment_edited', 'comment_deleted')
       and ${visibleLinkEvent(db, access, 'e')}
+      and ${visibleAttachmentEvent('e')}
       ${shown}
     group by e.request_id, e.occurred_at, e.comment_id
     ${bound}

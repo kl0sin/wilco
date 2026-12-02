@@ -42,6 +42,7 @@ describe('audit details', () => {
       comment_deleted: ['key', 'commentId'],
       issue_linked: ['key', 'otherId', 'as'],
       issue_unlinked: ['key', 'linkId'],
+      attachment_deleted: ['key', 'attachmentId'],
       project_member_added: ['projectId', 'role'],
       project_member_role_changed: ['projectId', 'from', 'to'],
       project_member_removed: ['projectId', 'role', 'tokensRevoked'],

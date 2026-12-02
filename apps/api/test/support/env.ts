@@ -1,9 +1,15 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config/config.js';
 import { TEST_APP_URL } from './db.js';
 
 export const TEST_ORIGIN = 'http://localhost:3000';
+
+// The files of the test applications' attachments: a directory of this run's own, never the checkout's .data.
+export const TEST_ATTACHMENTS_DIR = mkdtempSync(join(tmpdir(), 'wilco-attachments-'));
 
 // The environment every test application starts from. An override of `undefined` removes a setting.
 export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -17,6 +23,7 @@ export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     DEV_SIGN_IN: 'true',
     GOOGLE_CLIENT_ID: 'test-client-id',
     GOOGLE_CLIENT_SECRET: 'test-client-secret',
+    ATTACHMENTS_DIR: TEST_ATTACHMENTS_DIR,
     ...overrides,
   };
   return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined));

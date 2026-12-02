@@ -63,7 +63,7 @@ The composer is the app's ("Write a comment"). Opened, its toolbar gets the clip
 - The board card is unchanged: no clip, no count, no thumbnail.
 - At 390: the strip shows three tiles across (4:3, filling the width); a row takes two lines (the name whole on the first; "640 KB", the face and "09:36" on the second); "⋯" always shows; no sideways scroll on any screen.
 
-## What is stored (migration `0026_attachments`)
+## What is stored (migration `0027_attachments`)
 
 `attachment`: `id uuid` (v7) primary key; `issue_id`, `project_id` (foreign key to `issue (project_id, id)`, as `issue_event`); `comment_id uuid null` (foreign key to `issue_comment (issue_id, id)`); `in_description boolean not null default false`; `uploader_id` (user); `name text` (1 to 255); `kind text` (the contract's kinds, a check); `size bigint > 0`; `sha256 bytea`; `thumb boolean`; `added_at timestamptz default now()`; `size` and `sha256` are the stored original's (after owner's choice 7); `held_until timestamptz null` (a held file); `deleted_at`, `deleted_by`, `removal_id uuid` (the removal an Undo names); `purged_at timestamptz null` (the bytes are gone). Index on `(issue_id, added_at desc) where deleted_at is null and held_until is null`, and partial indexes for the sweep on `held_until` and on `deleted_at where purged_at is null`. The app role inserts and updates by named columns and never deletes a row: history points to it ("nothing that history points to is hard-deleted"); only the bytes go.
 

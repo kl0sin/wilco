@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConfigError, EXAMPLE_SECRETS, loadConfig } from './config.js';
 
@@ -42,7 +43,18 @@ describe('loadConfig', () => {
       devSignIn: true,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
+      attachments: { dir: resolve('.data/attachments'), maxBytes: 25 * 1024 * 1024 },
     });
+  });
+  it('reads the attachments limit in MB, 1 to 1024, and the directory as an absolute path', () => {
+    expect(
+      loadConfig({ ...valid, ATTACHMENT_MAX_MB: '2', ATTACHMENTS_DIR: '/data/attachments' })
+        .attachments,
+    ).toEqual({ dir: '/data/attachments', maxBytes: 2 * 1024 * 1024 });
+    for (const value of ['0', '1025', '2.5', 'many'])
+      expect(failure({ ...valid, ATTACHMENT_MAX_MB: value })).toBe(
+        'ATTACHMENT_MAX_MB: must be a whole number of MB from 1 to 1024',
+      );
   });
   it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
     expect(

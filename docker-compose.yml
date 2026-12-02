@@ -43,6 +43,9 @@ services:
       DEV_SIGN_IN: 'true'
     ports:
       - '127.0.0.1:3000:3000'
+    volumes:
+      # The attachments' files: back it up with the database (README, "Backups").
+      - files:/data/attachments
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -85,6 +88,9 @@ services:
       DEV_SIGN_IN: 'true'
     ports:
       - '127.0.0.1:${WILCO_E2E_PORT:-3100}:3000'
+    # The attachments' files in memory: every run starts with none, as with its fresh database.
+    tmpfs:
+      - /data/attachments:mode=1777
     depends_on:
       migrate-e2e:
         condition: service_completed_successfully
@@ -102,3 +108,4 @@ services:
 
 volumes:
   db-data:
+  files:

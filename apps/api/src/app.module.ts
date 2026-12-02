@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import type { Kysely } from 'kysely';
 import { AuthGuard } from './access/auth.guard.js';
 import { SessionController } from './access/session.controller.js';
+import { AttachmentSweep } from './attachments/sweep.js';
 import { AuditLogService } from './audit/audit-log.service.js';
 import { AUTH, createAuth } from './auth/auth.js';
 import { CodeController, CodeDevController } from './code/code.controller.js';
@@ -26,6 +27,8 @@ import { ReadinessService } from './health/readiness.service.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
+import { AttachmentService } from './issues/attachment.service.js';
+import { AttachmentsController } from './issues/attachments.controller.js';
 import { BoardController } from './issues/board.controller.js';
 import { BoardService } from './issues/board.service.js';
 import { CommentService } from './issues/comment.service.js';
@@ -58,6 +61,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectsController,
     IssuesController,
     CommentsController,
+    AttachmentsController,
     LinksController,
     IdeasController,
     ProjectIdeasController,
@@ -80,6 +84,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectWorkflowService,
     IssueService,
     CommentService,
+    AttachmentService,
+    AttachmentSweep,
     LinkService,
     IdeasService,
     PlanningService,

@@ -1,3 +1,4 @@
+import { AttachmentService } from '../issues/attachment.service.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { hostHeaderValidation, originValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import {
@@ -87,6 +88,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly follows: FollowService,
     private readonly code: CodeService,
     private readonly releases: ReleasesService,
+    private readonly attachments: AttachmentService,
   ) {
     // The base URL's hostname, any port (decision 6).
     const hostname = new URL(config.baseUrl).hostname;
@@ -215,6 +217,7 @@ export class McpHandler implements OnApplicationShutdown {
       follows: this.follows,
       code: this.code,
       releases: this.releases,
+      attachments: this.attachments,
       calls: this.perToken,
       logger: this.logger,
     });

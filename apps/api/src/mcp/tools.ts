@@ -16,6 +16,9 @@ import {
   editCommentInput,
   findUsersInput,
   findUsersOutput,
+  type Attachment,
+  getAttachmentInput,
+  getAttachmentOutput,
   getBoardInput,
   getBoardOutput,
   getCommentInput,
@@ -68,6 +71,7 @@ import {
   writeCommentOutput,
   writeIssueOutput,
   mentionsIn,
+  sizeWords,
 } from '@wilco/contracts';
 import * as z from 'zod/mini';
 import type { Access } from '../access/access.js';
@@ -78,6 +82,8 @@ import { assigneeIds, type IssueService, resolveMe, SEARCH_PAGE } from '../issue
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
+import type { AttachmentService } from '../issues/attachment.service.js';
+import { readHead, scaled } from '../attachments/storage.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { CodeService } from '../code/code.service.js';
 import type { ReleasesService } from '../code/releases.service.js';
@@ -110,6 +116,7 @@ import {
   placedLines,
   projectLines,
   schemaLines,
+  SLICE,
   sliceText,
   when,
 } from './text.js';
@@ -130,6 +137,7 @@ export type ToolContext = {
   follows: FollowService;
   code: CodeService;
   releases: ReleasesService;
+  attachments: AttachmentService;
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
 };
@@ -168,6 +176,7 @@ function shown(
   follow: Follow | null = null,
   code: CodeIssue | null = null,
   where: CodeIssueEnvironments | null = null,
+  files: readonly Attachment[] | null = null,
 ): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   const structured = {
@@ -184,6 +193,7 @@ function shown(
       follow,
       code,
       where,
+      files ?? [],
     ),
     structured:
       links === undefined
@@ -193,6 +203,7 @@ function shown(
             links,
             idea,
             ...(code === null ? {} : { code }),
+            ...(files === null ? {} : { attachments: files }),
           }),
   };
 }
@@ -402,7 +413,49 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           issue.projectKind === 'ideas'
             ? null
             : await context.releases.issueEnvironments(access, issue.key),
+          // Its files as GET /issues/:key/attachments answers them, held ones left out.
+          (await context.attachments.list(access, issue.key, false)).items,
         );
+      }, logger),
+  );
+
+  server.registerTool(
+    'get_attachment',
+    {
+      title: 'Get a file',
+      description:
+        "One file of an issue by its id (get_issue lists them under Files:): a picture as an image at most 1024 px wide, a PDF's first page or a video's first frame when there is one, the start of a text, CSV or JSON file, and for anything else its kind and size.",
+      inputSchema: withJsonSchema(getAttachmentInput),
+      outputSchema: withJsonSchema(getAttachmentOutput),
+      annotations: READ,
+    },
+    ({ id }, ctx) =>
+      runTool(async () => {
+        const { attachment, path } = await context.attachments.get(callAccess(context, ctx), id);
+        const head = `${oneLine(attachment.name)}: ${attachment.look}, ${sizeWords(attachment.size)}, added by ${oneLine(attachment.uploader.name)} ${when(attachment.addedAt)}`;
+        const structured = z.parse(getAttachmentOutput, { attachment });
+        const picture =
+          attachment.look === 'image' ? `${path}.view` : attachment.thumb ? `${path}.thumb` : null;
+        if (picture !== null)
+          return {
+            text: head,
+            structured,
+            image: {
+              data: (await scaled(picture, 1024)).toString('base64'),
+              mimeType: 'image/png',
+            },
+          };
+        if (['text', 'csv', 'json'].includes(attachment.kind)) {
+          // At most the bytes of one slice, never the whole file.
+          const bytes = await readHead(path, SLICE * 4);
+          const slice = sliceText(new TextDecoder().decode(bytes, { stream: true }));
+          const more = slice.next !== null || bytes.length < attachment.size;
+          return {
+            text: `${head}\n\n${slice.text}${more ? '\n\nThe file continues; this is its start.' : ''}`,
+            structured,
+          };
+        }
+        return { text: `${head}. Its contents are not shown here.`, structured };
       }, logger),
   );
 
