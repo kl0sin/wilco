@@ -124,21 +124,25 @@ const toast = (page: Page) => page.locator('app-toasts');
 
 /** Picks the row `key` up by its body and brings it over (x, y) in one approach, as a hand does, holding it there; the caller reads the words under it, then lets go or presses Escape. Nothing the row passes makes room (the slot is a line that takes none), so the target stays where it was aimed at: no second approach. */
 async function lift(page: Page, key: string, to: () => Promise<{ x: number; y: number }>) {
-  // What the last step slid (an Undo's rows, a group read back) stands still before it is aimed at; loops (the logo's beacon) never end and are left out.
+  // What the last step slid (an Undo's rows, a group read back) stands still before it is aimed at: no view transition and no animation running for five frames on end. A reorder's slide is a view transition that starts only after the motions before it end (the page's `settled`), so a moment with no animation is not yet the end; a press made during the slide is held until it ends (PointerDrag), and the moves after it went nowhere. Loops (the logo's beacon) never end and are left out.
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          document
+      page.evaluate(async () => {
+        for (let frame = 0; frame < 5; frame++) {
+          const moving = document
             .getAnimations()
-            .filter(
+            .some(
               (animation) =>
                 animation.playState === 'running' &&
                 animation.effect?.getComputedTiming().iterations !== Infinity,
-            ).length,
-      ),
+            );
+          if (moving || document.activeViewTransition) return false;
+          await new Promise(requestAnimationFrame);
+        }
+        return true;
+      }),
     )
-    .toBe(0);
+    .toBe(true);
   const from = await page.locator(`li[data-key="${key}"]`).boundingBox();
   expect(from).toBeTruthy();
   const x = from!.x + from!.width * 0.5;
@@ -495,6 +499,13 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
 
   // Into the empty epic: its share replaces "No issues yet" without a reload.
   move = answered(page, s.key, 'order');
+  // A join that keeps its place reads the group again and slides the answer in: the next lift waits for that read, then for the slide (`lift`).
+  const readBack = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.url().includes(`/api/v1/projects/${s.key}/issues?`) &&
+      response.url().includes(`epic=${s.stop}&`),
+  );
   await lift(page, d6!, onHead(page, STOP));
   await expect(words(page)).toHaveText(`Joins ${STOP}, keeps its place`);
   await page.mouse.up();
@@ -503,6 +514,7 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
     sprint: null,
     parent: s.stop,
   });
+  expect((await readBack).ok()).toBe(true);
   await expect(group(page, STOP)).not.toContainText('No issues yet');
   await expect(group(page, STOP)).toContainText('0% done');
 

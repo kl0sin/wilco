@@ -134,7 +134,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await press(keys.queue);
   await expect(page).toHaveURL(new RegExp(`[?&]epic=${keys.driver}(&|$)`));
   await expect(card(keys.map)).toHaveCount(0);
-  await expect(page.getByText(/^Showing the issues of/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/^Showing the issues of/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the epic' })).toHaveAttribute(
     'href',
     `/issues/${keys.driver}`,
@@ -169,7 +169,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(page).toHaveURL(/[?&]epic=none(&|$)/);
   await expect(card(keys.map)).toBeVisible();
   await expect(card(keys.queue)).toHaveCount(0);
-  await expect(page.getByText('Showing issues without an epic.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Showing issues without an epic.')).toBeVisible();
   await expect(epicPill).toBeFocused();
   await toggle('No epic');
   await expect(page).not.toHaveURL(/[?&]epic=/);
@@ -179,7 +179,9 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(card(keys.queue)).toBeVisible();
   await expect(card(keys.shift)).toBeVisible();
   await expect(card(keys.map)).toHaveCount(0);
-  await expect(page.getByText(`Showing the issues of ${DRIVER}, ${HANDOVER}.`)).toBeVisible();
+  await expect(
+    page.getByRole('main').getByText(`Showing the issues of ${DRIVER}, ${HANDOVER}.`),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Clear the epic filter' }).click();
   await expect(page).not.toHaveURL(/[?&]epic=/);
 

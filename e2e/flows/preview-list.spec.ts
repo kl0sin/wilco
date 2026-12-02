@@ -852,7 +852,8 @@ test.describe('the pane on the issue list', () => {
     await expect(pane(page)).toHaveAttribute('aria-label', `Preview of ${second}`);
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
-    // The close's own step back has landed: focus back on the row.
+    // The close's own step back has landed in the app, not only in the address bar: the router takes a Back a timer later, and a key (which the browser runs before timers) pressed in between still finds the frame open, walks it, and is undone by that Back. The row is no longer the open one, and focus is on it (where the Alt-click left it).
+    await expect(row(page, second)).not.toHaveAttribute('aria-current', 'true');
     await expect(row(page, second)).toBeFocused();
     await peek(page, first, TITLES[3]);
     await page.keyboard.press('Escape');
