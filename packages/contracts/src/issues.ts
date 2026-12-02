@@ -196,6 +196,8 @@ export const historyChangeSchema = z.object({
     'restored',
     'link_added',
     'link_removed',
+    'attachment_added', // newId the attachment's id, newDisplay its name (attachments design)
+    'attachment_removed', // oldId the attachment's id, oldDisplay its name
   ]),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),

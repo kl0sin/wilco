@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
+import { attachmentIdsSchema } from './attachments.js';
 import { historyEntrySchema, versionSchema, viaSchema } from './issues.js';
 import { storable } from './projects.js';
 
@@ -20,6 +21,7 @@ export const commentBodySchema = z.string().check(
 export const createCommentSchema = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())), // a retry with the same id and body answers the first comment
   body: commentBodySchema,
+  attachments: z.optional(attachmentIdsSchema), // the caller's held files the comment carries as rows (attachments design); a pasted picture is bound by its link in the body
 });
 export type CreateComment = z.infer<typeof createCommentSchema>;
 export const updateCommentSchema = z.strictObject({
