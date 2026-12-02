@@ -1,5 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AttachmentsStore } from '../attachments/attachments.store';
 import { DescriptionCard } from './description-card';
 import { ID_PREFIX } from './id-prefix';
 
@@ -174,6 +176,43 @@ describe('DescriptionCard', () => {
       1,
     ]);
     expect(el.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('waits for a file still uploading into the text before it saves, saying "Uploading…" in the foot', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const files = TestBed.inject(AttachmentsStore);
+    let land!: (stored: null) => void;
+    files.uploads.set([
+      {
+        id: '019ad2c0-0000-7000-8000-000000000041',
+        name: 'bay-7-photo.jpg',
+        look: 'image',
+        size: 10,
+        target: 'description',
+        preview: null,
+        progress: signal(0.5),
+        done: new Promise((resolve) => (land = resolve)),
+      },
+    ]);
+    const { el, text, button, save, fixture } = await render({
+      canEdit: true,
+      editing: true,
+      draft: 'Pad moved.',
+    });
+    button('Save')?.click();
+    await fixture.whenStable();
+    expect([save.mock.calls.length, text(el.querySelector('app-editor-foot'))]).toEqual([
+      0,
+      expect.stringContaining('Uploading…'),
+    ]);
+    land(null);
+    await files.settled('description');
+    files.uploads.set([]);
+    await fixture.whenStable();
+    expect([save.mock.calls.length, text(el.querySelector('app-editor-foot'))]).toEqual([
+      1,
+      expect.not.stringContaining('Uploading…'),
+    ]);
   });
 
   it('opens on E outside fields and dialogs, and names the shortcut on Edit', async () => {

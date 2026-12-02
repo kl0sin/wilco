@@ -1,0 +1,132 @@
+/* At 390: three tiles across (4:3), a row on two lines, its name whole on the first. */
+@media (width < 640px) {
+  :host {
+    --strip-pad: var(--space-16);
+    --strip-foot: 18px;
+  }
+  .tiles {
+    gap: var(--space-8);
+  }
+  .tiles > li {
+    inline-size: calc((100% - 2 * var(--space-8)) / 3);
+  }
+  .tile {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .rows {
+    padding-inline: var(--space-8);
+  }
+  .row {
+    grid-template-columns: var(--space-16) minmax(0, 1fr) var(--control-sm);
+    row-gap: var(--space-2);
+    align-items: start;
+    padding-block: var(--space-8);
+  }
+  .row + .row::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto var(--space-8);
+    block-size: var(--hair);
+    background: var(--hairline);
+  }
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    grid-column: 2;
+    grid-row: 2;
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+  }
+  .in {
+    flex-basis: 100%;
+    order: 9;
+  }
+  .in .dot {
+    display: none;
+  }
+  .row .end {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin: 0;
+    opacity: 1;
+  }
+  .row time {
+    min-inline-size: 0;
+    opacity: 1;
+    font: inherit;
+  }
+  .up .meta {
+    margin: 0;
+  }
+}
+/* The same narrow look in a preview, by its frame's width (issue preview plan, task 1b.4). */
+@container frame (width < 640px) {
+  :host {
+    --strip-pad: var(--space-16);
+    --strip-foot: 18px;
+  }
+  .tiles {
+    gap: var(--space-8);
+  }
+  .tiles > li {
+    inline-size: calc((100% - 2 * var(--space-8)) / 3);
+  }
+  .tile {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .rows {
+    padding-inline: var(--space-8);
+  }
+  .row {
+    grid-template-columns: var(--space-16) minmax(0, 1fr) var(--control-sm);
+    row-gap: var(--space-2);
+    align-items: start;
+    padding-block: var(--space-8);
+  }
+  .row + .row::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto var(--space-8);
+    block-size: var(--hair);
+    background: var(--hairline);
+  }
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    grid-column: 2;
+    grid-row: 2;
+    flex-wrap: wrap;
+    gap: 0 var(--space-8);
+  }
+  .in {
+    flex-basis: 100%;
+    order: 9;
+  }
+  .in .dot {
+    display: none;
+  }
+  .row .end {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin: 0;
+    opacity: 1;
+  }
+  .row time {
+    min-inline-size: 0;
+    opacity: 1;
+    font: inherit;
+  }
+  .up .meta {
+    margin: 0;
+  }
+}

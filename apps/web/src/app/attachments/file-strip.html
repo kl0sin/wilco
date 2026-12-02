@@ -1,0 +1,130 @@
+@if (tiles().length || rows().length) {
+  <div class="strip">
+    @if (tiles().length) {
+      <ul class="tiles" aria-label="Pictures and documents" i18n-aria-label>
+        @for (shown of tiles(); track shown.file.id) {
+          @let file = shown.file;
+          <li [attr.data-file]="file.id">
+            @if (shown.up) {
+              <span class="tile" role="img" [attr.aria-label]="openLabel(file)" [title]="file.name">
+                @if (shown.file.preview; as preview) {
+                  @if (file.look === 'video') {
+                    <video [src]="preview" muted [preload]="'metadata'"></video>
+                  } @else {
+                    <img [src]="preview" alt="" />
+                  }
+                } @else {
+                  <span class="glyph"><app-file-glyph [name]="file.look" [size]="24" /></span>
+                }
+                <span class="bar" [style.--p]="shown.file.progress()"></span>
+              </span>
+            } @else {
+              <button
+                type="button"
+                class="tile"
+                [attr.aria-label]="openLabel(file)"
+                [title]="openLabel(file)"
+                (click)="open(shown.file, $event)"
+              >
+                @if (shown.file.thumb) {
+                  <img [src]="thumb(file.id)" alt="" [class.page]="file.look === 'pdf'" />
+                } @else {
+                  <span class="glyph"><app-file-glyph [name]="file.look" [size]="24" /></span>
+                }
+                @if (file.look === 'video') {
+                  <span class="play"><app-file-glyph name="play" [size]="14" /></span>
+                }
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (rows().length) {
+      <ul class="rows">
+        @for (shown of rows(); track shown.file.id) {
+          @let file = shown.file;
+          <li class="row" [class.up]="shown.up" [attr.data-file]="file.id">
+            <app-file-glyph class="look" [name]="file.look" />
+            @if (shown.up) {
+              <span class="name">{{ file.name }}</span>
+              <span class="meta"><span class="size" i18n>Uploading</span></span>
+              <button
+                type="button"
+                class="end"
+                appButton="ghost"
+                size="sm"
+                [attr.aria-label]="stopLabel(file.name)"
+                (click)="files.stop(file.id)"
+              >
+                <app-icon name="close" [size]="10" />
+              </button>
+              <span class="bar" [style.--p]="shown.file.progress()"></span>
+            } @else {
+              @let place = where(shown.file);
+              <a
+                class="name"
+                [href]="download(file.id)"
+                download
+                [attr.aria-label]="downloadLabel(shown.file)"
+                >{{ file.name }}</a
+              >
+              <span class="meta"
+                ><span class="size"
+                  >{{ sizeWords(file.size) }}
+                  @if (place) {
+                    &ngsp;<span class="in"
+                      ><span class="dot" aria-hidden="true">·</span>&ngsp;{{ inWords(place) }}</span
+                    >
+                  }</span
+                ><app-face
+                  class="face"
+                  [person]="shown.file.uploader"
+                  [size]="16"
+                  decorative
+                /><time [attr.datetime]="shown.file.addedAt">{{
+                  shown.file.addedAt | date: 'EEE HH:mm'
+                }}</time></span
+              >
+              <button
+                type="button"
+                class="end more"
+                appButton="ghost"
+                size="sm"
+                [cdkMenuTriggerFor]="menu"
+                [cdkMenuTriggerData]="{ $implicit: shown.file }"
+                [cdkMenuPosition]="positions"
+                [attr.aria-label]="moreLabel(file.name)"
+              >
+                <app-icon name="more" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}
+
+<ng-template #menu let-file>
+  <div cdkMenu appMenuPanel class="menu">
+    <a cdkMenuItem appMenuItem [href]="download(file.id)" download
+      ><app-file-glyph name="download" /><ng-container i18n>Download</ng-container></a
+    >
+    <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="files.copyLink(file)">
+      <app-icon name="link" /><ng-container i18n>Copy link</ng-container>
+    </button>
+    @if (file.mayDelete) {
+      <div class="separator" role="separator"></div>
+      <button
+        type="button"
+        cdkMenuItem
+        appMenuItem
+        tone="danger"
+        (cdkMenuItemTriggered)="remove(file)"
+      >
+        <app-file-glyph name="trash" /><ng-container i18n>Delete</ng-container>
+      </button>
+    }
+  </div>
+</ng-template>

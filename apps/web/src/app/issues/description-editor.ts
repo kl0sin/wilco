@@ -15,12 +15,19 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Editor, Extension, type Range } from '@tiptap/core';
+import { Editor, Extension, type JSONContent, type Range } from '@tiptap/core';
 import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state';
 import { Placeholder } from '@tiptap/extensions';
 import { exitSuggestion } from '@tiptap/suggestion';
-import { type PersonRef, type UserListItem, userListSchema } from '@wilco/contracts';
+import {
+  ATTACHMENT_ACCEPT,
+  attachmentPath,
+  type PersonRef,
+  type UserListItem,
+  userListSchema,
+} from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
+import { AttachmentsStore, pastedFiles, type FileTarget } from '../attachments/attachments.store';
 import { DescriptionLink } from './description-link';
 import {
   LOADING,
@@ -29,7 +36,7 @@ import {
   saveDescription,
   type Baseline,
 } from './description-save';
-import { descriptionExtensions } from './description-schema';
+import { descriptionExtensions, type FileDrawing } from './description-schema';
 import { IssueStore } from './issue.store';
 import {
   MENTION_PICKER,
@@ -128,12 +135,24 @@ export class MentionDirectory {
         [state]="state()"
         [source]="source()"
         [readOnly]="readOnly()"
+        [attach]="!!filesTarget()"
         (link)="openLink($event)"
+        (attachPressed)="picker.click()"
         (sourceToggled)="toggleSource()"
         (back)="focus()"
         (commit)="flush(); commit.emit()"
       />
     }
+    <input
+      #picker
+      type="file"
+      class="tw:sr-only"
+      tabindex="-1"
+      aria-hidden="true"
+      multiple
+      [accept]="accept"
+      (change)="picked(picker)"
+    />
     <div #surface class="wl-editor-surface" [hidden]="source()"></div>
     @if (source()) {
       <textarea
@@ -194,6 +213,8 @@ export class DescriptionEditor {
   readonly locked = input(false);
   /** A release's description (code-and-releases design, "The release page"): an empty first line above the loaded text, the caret in it and this hint over it ("One line on what it brings"), so the draft carries no blank line of its own. Null on an issue: nothing changes. The line is not an edit; left empty it is not saved. */
   readonly leadLine = input<string | null>(null);
+  /** Where a file put in this text goes (attachments design): the description, a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file (the New issue dialog). */
+  readonly files = input<FileTarget | null>(null);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
   readonly commit = output();
@@ -251,12 +272,29 @@ export class DescriptionEditor {
   /** The Markdown as it was when the source mode opened: the endings the text area's LF are given back from. */
   private sourceFrom = '';
   private readonly injector = inject(Injector);
+  private readonly store = inject(AttachmentsStore, { optional: true });
+  protected readonly accept = ATTACHMENT_ACCEPT;
+  protected readonly filesTarget = computed(() => (this.store ? this.files() : null));
+  /** The views of the files' pictures in the text, drawn again whenever a file's state may have changed. */
+  private readonly redraws = new Set<() => void>();
+  /** The open editor's card (the description's, the comment being written): the drop veil raises all of it. */
+  private card: Element | null = null;
+  /** A file dropped on the card but off the text (its head, toolbar or foot) goes into the text at its end, as the raised card said; a drop on the text was taken by `handleDrop` first. Heard before the document's veil, which would attach it to the issue. */
+  private readonly cardDrop = (event: Event) => {
+    const dropped = [...((event as DragEvent).dataTransfer?.files ?? [])];
+    const editor = this.editor();
+    if (event.defaultPrevented || !dropped.length || !editor || !this.takesFiles()) return;
+    event.preventDefault();
+    editor.commands.focus('end');
+    this.insertFiles(dropped, null);
+  };
 
   constructor() {
     const onHide = () => this.flush();
     afterNextRender(() => this.create());
     addEventListener('pagehide', onHide);
     inject(DestroyRef).onDestroy(() => {
+      this.card?.removeEventListener('drop', this.cardDrop);
       removeEventListener('pagehide', onHide);
       this.flush();
       this.editor()?.destroy();
@@ -267,6 +305,14 @@ export class DescriptionEditor {
         const editor = this.editor();
         if (editor && value !== this.sent) this.reload(editor, value);
       });
+    });
+    // A file's upload moved on, landed, stopped or was deleted: its picture in the text is drawn again.
+    effect(() => {
+      const store = this.store;
+      if (!store) return;
+      store.live();
+      for (const upload of store.uploads()) upload.progress();
+      untracked(() => this.redraws.forEach((redraw) => redraw()));
     });
     effect(() => {
       const readOnly = this.readOnly();
@@ -418,37 +464,40 @@ export class DescriptionEditor {
     });
     const editor: Editor = new Editor({
       element: this.surface().nativeElement,
-      extensions: descriptionExtensions([
-        keys,
-        guard,
-        lead === null
-          ? Placeholder.configure({ placeholder: this.placeholder() })
-          : Placeholder.configure({
-              placeholder: ({ pos }) => (pos === 0 ? lead : ''),
-              showOnlyCurrent: false,
-            }),
-        mentionPicking({
-          // Without the readers (their read failed) the picker would name readers as people who cannot open the project: @ stays text.
-          allowed: () => !!this.issue?.project() && !!this.issue.people().length && !refused(),
-          naming: (query) => stillNaming(query, this.issue?.people() ?? []),
-          show: (query, range, at) => {
-            const before = this.picking();
-            if (!before) void this.directory.ask();
-            if (before?.query !== query) this.chosen.set(0);
-            const box = at instanceof Element ? at : (at ?? new DOMRect());
-            this.picking.set({
-              query,
-              range,
-              at:
-                box instanceof Element
-                  ? box
-                  : { x: box.left, y: box.top, width: box.width, height: box.height },
-            });
-          },
-          hide: () => this.picking.set(null),
-          key: (event) => this.pickerKey(event),
-        }),
-      ]),
+      extensions: descriptionExtensions(
+        [
+          keys,
+          guard,
+          lead === null
+            ? Placeholder.configure({ placeholder: this.placeholder() })
+            : Placeholder.configure({
+                placeholder: ({ pos }) => (pos === 0 ? lead : ''),
+                showOnlyCurrent: false,
+              }),
+          mentionPicking({
+            // Without the readers (their read failed) the picker would name readers as people who cannot open the project: @ stays text.
+            allowed: () => !!this.issue?.project() && !!this.issue.people().length && !refused(),
+            naming: (query) => stillNaming(query, this.issue?.people() ?? []),
+            show: (query, range, at) => {
+              const before = this.picking();
+              if (!before) void this.directory.ask();
+              if (before?.query !== query) this.chosen.set(0);
+              const box = at instanceof Element ? at : (at ?? new DOMRect());
+              this.picking.set({
+                query,
+                range,
+                at:
+                  box instanceof Element
+                    ? box
+                    : { x: box.left, y: box.top, width: box.width, height: box.height },
+              });
+            },
+            hide: () => this.picking.set(null),
+            key: (event) => this.pickerKey(event),
+          }),
+        ],
+        this.drawing(),
+      ),
       injectCSS: false,
       editorProps: {
         attributes: {
@@ -460,12 +509,29 @@ export class DescriptionEditor {
           // Already a stop as an editing host; said, so it stays one read-only and counts where stops are listed.
           tabindex: '0',
         },
+        // A pasted or dropped file lands in the text, at the caret or the pointer (attachments design, "Adding a file").
         handlePaste: (_view, event) => {
+          const pasted = pastedFiles(event);
+          if (pasted.length && this.takesFiles()) {
+            event.preventDefault();
+            this.insertFiles(pasted, null);
+            return true;
+          }
           const text = event.clipboardData?.getData('text/plain');
           const html = event.clipboardData?.getData('text/html');
           if (!text || editor.isActive('codeBlock') || editor.isActive('rawMarkdown')) return false;
           if ((html && FORMATTED_HTML.test(html)) || !LOOKS_LIKE_MARKDOWN.test(text)) return false;
           return editor.chain().focus().insertContent(pastedNodes(editor, text)).run();
+        },
+        handleDrop: (view, event) => {
+          const dropped = [...(event.dataTransfer?.files ?? [])];
+          if (!dropped.length || !this.takesFiles()) return false;
+          event.preventDefault();
+          this.insertFiles(
+            dropped,
+            view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null,
+          );
+          return true;
         },
       },
       onTransaction: () => this.state.update((count) => count + 1),
@@ -480,10 +546,80 @@ export class DescriptionEditor {
     this.sent = this.value();
     this.lead(editor);
     this.editor.set(editor);
+    this.card = this.host.nativeElement.closest('app-comment-composer, app-description-card');
+    this.card?.addEventListener('drop', this.cardDrop);
     if (this.wantsFocus) {
       this.wantsFocus = false;
       editor.commands.focus(lead === null ? 'end' : 'start');
     }
+  }
+
+  /** How the schema's image draws a file of the issue; none without the issue's files. */
+  private drawing(): FileDrawing | undefined {
+    const store = this.store;
+    if (!store) return undefined;
+    return {
+      state: (id) => {
+        const upload = untracked(store.uploads).find((each) => each.id === id);
+        if (upload)
+          return { upload: { preview: upload.preview, progress: untracked(upload.progress) } };
+        return untracked(store.live).has(id) ? 'live' : 'none';
+      },
+      watch: (redraw) => {
+        this.redraws.add(redraw);
+        return () => this.redraws.delete(redraw);
+      },
+    };
+  }
+
+  private takesFiles(): boolean {
+    return !!this.filesTarget() && !this.readOnly() && !this.locked() && !this.source();
+  }
+
+  protected picked(picker: HTMLInputElement): void {
+    if (this.takesFiles()) this.insertFiles([...(picker.files ?? [])], null);
+    picker.value = '';
+  }
+
+  /** Sends the files (checked first; a refusal goes in this editor's foot) and puts each in the text at `at`, else at the caret, under its final address from the first moment: a picture as an image, any other file as a link with its name, in a comment being written as a row under the text instead. A stopped or failed upload takes its picture or link out again. */
+  insertFiles(list: readonly File[], at: number | null): void {
+    const editor = this.editor();
+    const target = this.filesTarget();
+    if (!editor || !this.store || !target) return;
+    const content: JSONContent[] = [];
+    for (const upload of this.store.attach(list, target)) {
+      const src = attachmentPath(upload.id);
+      if (upload.look === 'image')
+        content.push({ type: 'image', attrs: { src, alt: upload.name } });
+      else if (target !== 'comment')
+        content.push(
+          { type: 'text', text: upload.name, marks: [{ type: 'link', attrs: { href: src } }] },
+          { type: 'text', text: ' ' },
+        );
+      void upload.done.then((stored) => stored || this.dropFile(src));
+    }
+    if (!content.length) return;
+    const chain = editor.chain().focus();
+    (at === null ? chain.insertContent(content) : chain.insertContentAt(at, content)).run();
+  }
+
+  /** Takes a file's picture and links out of the text. */
+  private dropFile(src: string): void {
+    const editor = this.editor();
+    if (!editor || editor.isDestroyed) return;
+    const ranges: [number, number][] = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (
+        (node.type.name === 'image' && node.attrs['src'] === src) ||
+        (node.isText &&
+          node.marks.some((mark) => mark.type.name === 'link' && mark.attrs['href'] === src))
+      )
+        ranges.push([pos, pos + node.nodeSize]);
+    });
+    if (!ranges.length) return;
+    const tr = editor.state.tr;
+    for (const [from, to] of ranges.reverse()) tr.delete(from, to);
+    editor.view.dispatch(tr);
   }
 
   private rest(): void {

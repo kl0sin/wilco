@@ -19,6 +19,7 @@ const FEATURES = [
   'ideas',
   'for-you',
   'code',
+  'attachments',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
@@ -77,6 +78,12 @@ const STYLEGUIDE_SHOWS = [
   'settings/settings.store.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',
+  'attachments/attachments.store.ts',
+  'attachments/file-strip.ts',
+  'attachments/file-viewer.ts',
+  'attachments/drop-veil.ts',
+  'attachments/composer-files.ts',
+  'attachments/testing.ts',
 ];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */
@@ -139,6 +146,21 @@ const FEATURE_DOORS = [
   { from: 'issues/issue-work.ts', to: 'code/code-section.ts' },
   { from: 'issues/issue-work.ts', to: 'code/code.store.ts' },
   { from: 'issues/issue-header.ts', to: 'code/code-words.ts' },
+  // The issue's files (attachments design): the issue's holder provides their store and mounts the drop veil and the viewer; the description card draws the strip and Attach a file; the editors take files into their text and the comment form its rows; the reader and a comment draw them.
+  { from: 'issues/issue-work.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/issue-work.ts', to: 'attachments/drop-veil.ts' },
+  { from: 'issues/issue-work.ts', to: 'attachments/file-viewer.ts' },
+  { from: 'issues/description-card.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/description-card.ts', to: 'attachments/file-glyph.ts' },
+  { from: 'issues/description-card.ts', to: 'attachments/file-strip.ts' },
+  { from: 'issues/description-card.ts', to: 'attachments/glide.ts' },
+  { from: 'issues/description-field.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/description-editor.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/comment-form.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/comment-form.ts', to: 'attachments/composer-files.ts' },
+  { from: 'issues/comment-entry.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/comment-entry.ts', to: 'attachments/comment-files.ts' },
+  { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },

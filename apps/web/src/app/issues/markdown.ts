@@ -1,4 +1,4 @@
-import { mentionAt } from '@wilco/contracts';
+import { attachmentIdOf, attachmentPath, mentionAt } from '@wilco/contracts';
 import {
   Lexer,
   Marked,
@@ -59,6 +59,11 @@ class BoundedLexer<P, R> extends Lexer<P, R> {
 
 /** Person ids to current names for the render under way (set by `renderMarkdown`, which is synchronous). */
 let names: ReadonlyMap<string, string> = new Map();
+/** The issue's live files for the render under way: a link to any other file draws nothing (attachments design). */
+let files: ReadonlySet<string> = new Set();
+/** The pictures' sizes where the server gave them: the `<img>` reserves its box before it loads. */
+let sizes: ReadonlyMap<string, readonly [number, number]> = new Map();
+const OPEN = (name: string) => $localize`Open ${name}:name:`;
 
 /** A mention in the stored form (For you design, "Reading"), read before the link tokenizer with the matcher every side shares: drawn as text, "@" and the person's current name, or the stored label, quiet, when the id is not among `names` (a person who has left, been disabled, or no longer reads the project). Never a link; the id never reaches the page. */
 export const mentionToken: TokenizerAndRendererExtension = {
@@ -108,8 +113,21 @@ const markdown = new Marked({
     table(token) {
       return `<div class="table" tabindex="0">${Renderer.prototype.table.call(this, token)}</div>\n`;
     },
-    image: ({ href, text }) => (/^https:\/\//i.test(href) ? false : escapeHtml(text)), // false: marked's own <img>
+    image: ({ href, text }) => {
+      // A file of the issue (by the raw address, never a resolved one): a picture that opens the viewer, only while the file is live; nothing otherwise.
+      const file = attachmentIdOf(href);
+      if (file) {
+        const size = sizes.get(file);
+        const box = size ? ` width="${size[0]}" height="${size[1]}"` : '';
+        return files.has(file)
+          ? `<img src="${attachmentPath(file)}"${box} alt="${escapeHtml(text)}" class="wl-file" role="button" tabindex="0" aria-label="${escapeHtml(OPEN(text))}">`
+          : '';
+      }
+      return /^https:\/\//i.test(href) ? false : escapeHtml(text); // false: marked's own <img>
+    },
     link(token) {
+      const file = attachmentIdOf(token.href);
+      if (file && !files.has(file)) return '';
       if (!LINK_ADDRESS.test(token.href)) return this.parser.parseInline(token.tokens);
       return Renderer.prototype.link
         .call(this, token)
@@ -118,17 +136,23 @@ const markdown = new Marked({
   },
 });
 
-/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. `people` names the mentioned (id to current name). */
+/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. `people` names the mentioned (id to current name); `live` holds the ids of the issue's files a text may draw; `pictures` their sizes, where known. */
 export function renderMarkdown(
   source: string,
   people: ReadonlyMap<string, string> = new Map(),
+  live: ReadonlySet<string> = new Set(),
+  pictures: ReadonlyMap<string, readonly [number, number]> = new Map(),
 ): string {
   names = people;
+  files = live;
+  sizes = pictures;
   try {
     return markdown.parse(source, { async: false });
   } catch {
     return `<p>${escapeHtml(source)}</p>`;
   } finally {
     names = new Map();
+    files = new Set();
+    sizes = new Map();
   }
 }

@@ -9,6 +9,11 @@ export interface ToastAction {
   label: string;
   run: () => void;
 }
+/** The words as parts, a file's name in bold ("Deleted **pad-sizes.csv**"); `text` stays their plain join. */
+export interface ToastPart {
+  text: string;
+  bold?: boolean;
+}
 
 /** One message at a time; a new one replaces the last. A message belongs to the page and the person it was shown for: every completed navigation clears it, it shows only while that person is signed in, and nothing is shown to nobody (a request that met an ended session answers after the sign-in page opened). */
 @Injectable({ providedIn: 'root' })
@@ -21,6 +26,7 @@ export class ToastService {
     link?: readonly string[];
     action?: ToastAction | undefined;
     mono?: string;
+    parts?: readonly ToastPart[];
   } | null>(null);
   /** The message shown to the person signed in now, with its tone. */
   readonly current = computed(() => {
@@ -32,6 +38,7 @@ export class ToastService {
           link: shown.link,
           action: shown.action,
           mono: shown.mono,
+          parts: shown.parts,
         }
       : null;
   });
@@ -46,13 +53,14 @@ export class ToastService {
   }
 
   /** Every caller so far reports a failure, so that is the default. */
-  /** `link`: a route the toast offers as "Open" (a created issue); `action`: a button such as Undo; `mono`: a name said after the text in the mono face (a branch name). */
+  /** `link`: a route the toast offers as "Open" (a created issue); `action`: a button such as Undo; `mono`: a name said after the text in the mono face (a branch name); `parts`: the text drawn in parts, a name in bold. */
   show(
     text: string,
     tone: ToastTone = 'failure',
     link?: readonly string[],
     action?: ToastAction,
     mono?: string,
+    parts?: readonly ToastPart[],
   ): void {
     const personId = this.session.person()?.id;
     if (personId)
@@ -63,6 +71,7 @@ export class ToastService {
         ...(link ? { link } : {}),
         ...(action ? { action } : {}),
         ...(mono ? { mono } : {}),
+        ...(parts ? { parts } : {}),
       });
   }
 

@@ -3,7 +3,7 @@ import { CdkConnectedOverlay } from '@angular/cdk/overlay';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import type { Editor } from '@tiptap/core';
-import type { PersonRef } from '@wilco/contracts';
+import type { Attachment, PersonRef } from '@wilco/contracts';
 import { fakeServer } from '../api/testing';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
@@ -976,5 +976,191 @@ describe('the description editor', () => {
     await fixture.whenStable();
     editor.commands.insertContent('!');
     expect(editor.state.doc.eq(before)).toBe(false);
+  });
+});
+
+describe('files in the text (attachments design, "Adding a file")', () => {
+  @Component({
+    imports: [DescriptionField],
+    template: `<app-description-field [(value)]="value" [files]="'description'" />`,
+  })
+  class FilesHost {
+    readonly value = signal('Before.');
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('puts a pasted picture in the text under its final address from the first moment, never a blob:, and takes it out when its upload stops', async () => {
+    const { AttachmentsStore } = await import('../attachments/attachments.store');
+    const { FakeXhr, fileList, provideFakeXhr } = await import('../attachments/testing');
+    const { provideRouter } = await import('@angular/router');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fakeServer({ 'GET /issues/DSP-221/attachments': { status: 200, body: fileList([]) } }).fetch,
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DESCRIPTION_EDITOR, useValue: realEditor },
+        provideRouter([]),
+        AttachmentsStore,
+        provideFakeXhr(),
+      ],
+    });
+    const files = TestBed.inject(AttachmentsStore);
+    await files.load('DSP-221');
+    const fixture = TestBed.createComponent(FilesHost);
+    document.body.append(fixture.nativeElement as HTMLElement);
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect((fixture.nativeElement as HTMLElement).querySelector('.ProseMirror')).not.toBeNull(),
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    const editor = (el.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+    editor.commands.focus('end');
+    const photo = new File(['x'], 'bay]7.jpg');
+    const event = {
+      clipboardData: { files: [photo], getData: () => '' },
+      preventDefault: () => undefined,
+    } as unknown as ClipboardEvent;
+    expect(
+      editor.view.someProp('handlePaste', (paste) =>
+        paste(editor.view, event, editor.state.doc.slice(0)),
+      ),
+    ).toBe(true);
+    const id = FakeXhr.made[0]!.query()['id']!;
+    editor.commands.blur();
+    await vi.waitFor(() =>
+      expect(fixture.componentInstance.value()).toBe(
+        `Before.![bay\\]7.jpg](/api/v1/attachments/${id})`,
+      ),
+    );
+    expect(FakeXhr.made[0]!.query()['held']).toBe('true');
+    FakeXhr.made[0]!.abort();
+    await vi.waitFor(() => expect(el.querySelector('.ProseMirror img')).toBeNull());
+    fixture.nativeElement.remove();
+  });
+
+  /** The open editor in a card as the description's stands (its head above the text), over the issue's files. */
+  @Component({ selector: 'app-description-card', template: `<ng-content />` })
+  class Card {}
+  @Component({
+    imports: [Card, DescriptionField],
+    template: `<app-description-card
+      ><h2 i18n>Description</h2>
+      <app-description-field [(value)]="value" [files]="target()"
+    /></app-description-card>`,
+  })
+  class CardHost {
+    readonly value = signal('Before.');
+    readonly target = signal<'description' | 'comment'>('description');
+  }
+
+  async function inCard(
+    value = 'Before.',
+    target: 'description' | 'comment' = 'description',
+    items: readonly Attachment[] = [],
+  ) {
+    const { AttachmentsStore } = await import('../attachments/attachments.store');
+    const { FakeXhr, fileList, provideFakeXhr } = await import('../attachments/testing');
+    const { provideRouter } = await import('@angular/router');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      fakeServer({ 'GET /issues/DSP-221/attachments': { status: 200, body: fileList(items) } })
+        .fetch,
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DESCRIPTION_EDITOR, useValue: realEditor },
+        provideRouter([]),
+        AttachmentsStore,
+        provideFakeXhr(),
+      ],
+    });
+    const files = TestBed.inject(AttachmentsStore);
+    await files.load('DSP-221');
+    const fixture = TestBed.createComponent(CardHost);
+    fixture.componentInstance.value.set(value);
+    fixture.componentInstance.target.set(target);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(el.querySelector('.ProseMirror')).not.toBeNull());
+    const editor = (el.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+    editor.commands.focus('end');
+    const paste = (files: File[], data: Record<string, string> = {}) =>
+      editor.view.someProp('handlePaste', (handle) =>
+        handle(
+          editor.view,
+          {
+            clipboardData: { files, getData: (type: string) => data[type] ?? '' },
+            preventDefault: () => undefined,
+          } as unknown as ClipboardEvent,
+          editor.state.doc.slice(0),
+        ),
+      ) ?? false;
+    return { el, editor, files, fixture, paste, made: () => FakeXhr.made };
+  }
+
+  afterEach(() => document.body.replaceChildren());
+
+  it('takes a pasted file unless the paste carries text: a copied table’s picture beside its text pastes the text', async () => {
+    const { paste, made } = await inCard();
+    const shot = new File(['x'], 'screenshot.png');
+    expect([
+      paste([shot]),
+      made().length,
+      paste([shot], { 'text/html': '<meta charset="utf-8"><img src="https://example.com/a.png">' }),
+      made().length,
+      paste([shot], { 'text/plain': 'pad-sizes.csv' }),
+      made().length,
+    ]).toEqual([true, 1, true, 2, true, 3]);
+    paste([shot], {
+      'text/html': '<style>td { color: red }</style><table><tr><td>Bay 7</td></tr></table>',
+      'text/plain': 'Bay 7',
+    });
+    expect(made().length).toBe(3);
+  });
+
+  it('puts a file dropped on the card off its text (the head, the toolbar) into the text, at its end', async () => {
+    const { el, made, fixture } = await inCard();
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', {
+      value: { types: ['Files'], files: [new File(['x'], 'bay-7-photo.jpg')] },
+    });
+    el.querySelector('h2')!.dispatchEvent(drop);
+    const id = made()[0]?.query()['id'];
+    expect([drop.defaultPrevented, made()[0]?.query()['held']]).toEqual([true, 'true']);
+    await vi.waitFor(() =>
+      expect(fixture.componentInstance.value()).toBe(
+        `Before.![bay-7-photo.jpg](/api/v1/attachments/${id})`,
+      ),
+    );
+  });
+
+  it('draws a file of the issue only while it is live; any other file draws nothing', async () => {
+    const { PAD_AFTER_FIX } = await import('../attachments/testing');
+    const GHOST = '019ad2c0-0000-7000-8000-0000000000ee';
+    const { el } = await inCard(
+      `![pad-after-fix.png](/api/v1/attachments/${PAD_AFTER_FIX.id}) ![ghost.png](/api/v1/attachments/${GHOST})`,
+      'description',
+      [PAD_AFTER_FIX],
+    );
+    expect(
+      [...el.querySelectorAll<HTMLElement>('.wl-file-image')].map((view) => [
+        view.hidden,
+        view.querySelector('img')?.getAttribute('src') ?? null,
+      ]),
+    ).toEqual([
+      [false, `/api/v1/attachments/${PAD_AFTER_FIX.id}`],
+      [true, null],
+    ]);
+  });
+
+  it('in a comment being written, a file that is not a picture stands as a row, never a link in the text', async () => {
+    const { paste, files, editor } = await inCard('Sizes:', 'comment');
+    paste([new File(['x'], 'pad-sizes.csv')]);
+    expect([files.composerIds().length, editor.getText(), editor.getHTML()]).toEqual([
+      1,
+      'Sizes:',
+      expect.not.stringContaining('/api/v1/attachments/'),
+    ]);
   });
 });

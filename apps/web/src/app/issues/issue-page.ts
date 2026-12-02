@@ -78,6 +78,7 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
       <app-issue-work
         [key]="key()"
         [land]="land()"
+        [file]="file()"
         (shown)="remember($event)"
         (gone)="leave($event)"
         (deletedAgain)="forget($event)"
@@ -228,6 +229,8 @@ export class IssuePage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
+  /** A file to open in the viewer (`?file=<id>`, a file's Copy link; attachments design). */
+  protected readonly file = computed(() => this.params().get('file'));
   /** The issue the pane shows (`?peek`); never the page's own, which one tab never holds twice (design call 40). */
   protected readonly peek = computed(() => {
     const peek = this.params().get('peek');

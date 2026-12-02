@@ -25,6 +25,8 @@ import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
 import { CODE_PROJECT, CODE_PROJECT_ENVIRONMENTS, DSP_221_WHERE } from '../code/testing';
 import { fakeClock } from '../ui/atoms/testing';
+import { AttachmentsStore } from '../attachments/attachments.store';
+import { FakeXhr, provideFakeXhr } from '../attachments/testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PAGE = fleetIssue({ description: 'Sign in on a tablet.' });
@@ -1201,5 +1203,62 @@ describe('IssueWork, where its code has landed', () => {
     await tick(0);
     expect(rows(page())).not.toContain('Environment');
     expect(value(page(), 'Release')).toBe('1.0 · shipped');
+  });
+});
+
+describe('IssueWork, files (attachments design)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  it('draws the drop veil on the page only: with a preview open, a file pasted on the page goes to the page’s issue', async () => {
+    TestBed.configureTestingModule({ providers: [provideFakeXhr()] });
+    const { fixture, el } = await render();
+    document.body.append(fixture.nativeElement as HTMLElement);
+    const paste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [new File(['x'], 'bay-7-photo.jpg')], getData: () => '' },
+    });
+    document.body.dispatchEvent(paste);
+    expect([
+      el.querySelectorAll('app-drop-veil').length,
+      el.querySelector('app-issue-work.first app-drop-veil') !== null,
+      FakeXhr.made.map((xhr) => xhr.url.split('?')[0]),
+    ]).toEqual([1, true, ['/api/v1/issues/FLT-449/attachments']]);
+  });
+
+  it('sends a comment with the files it carries as rows', async () => {
+    const CSV = '019aa0c0-0000-7000-8000-000000000941';
+    const { instances, server } = await render({
+      second: null,
+      routes: {
+        'POST /issues/FLT-449/comments': ok({
+          id: '019aa0c0-0000-7000-8000-000000000942',
+          issueKey: 'FLT-449',
+          author: { id: ANNA.user.id, name: ANNA.user.name, image: null },
+          occurredAt: '2026-11-27T09:00:00.000Z',
+          via: 'web',
+          clientName: null,
+          body: 'Sizes attached.',
+          version: 1,
+          editedAt: null,
+          deleted: null,
+          health: null,
+        }),
+      },
+    });
+    const work = instances()[0]!;
+    work.injector.get(AttachmentsStore).composerIds.set([CSV]);
+    const api = work.componentInstance as unknown as {
+      editor: IssueEditor;
+      sendComment(): Promise<void>;
+    };
+    api.editor.openComposer();
+    api.editor.typeComment('Sizes attached.');
+    await api.sendComment();
+    expect(
+      server.calls.find((call) => call.method === 'POST' && call.path.endsWith('/comments'))?.body,
+    ).toEqual({ id: expect.any(String), body: 'Sizes attached.', attachments: [CSV] });
   });
 });

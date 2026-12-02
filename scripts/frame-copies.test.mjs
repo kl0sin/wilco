@@ -56,8 +56,8 @@ test('finds a copy that drifted from its media block, and one that is missing', 
 
 test('every frame copy equals its media block, file by file', () => {
   const copies = files('apps/web/src').filter((file) => readFileSync(file, 'utf8').includes(FRAME));
-  // The corrected list's parts as delivery 1b built them, and the Code section's commits (code and releases, delivery 2): a file that loses its copy fails here instead of dropping out of the check.
-  assert.equal(copies.length, 20, 'files with a frame copy');
+  // The corrected list's parts as delivery 1b built them, and the Code section's commits (code and releases, delivery 2), and the files' strip (attachments, delivery B): a file that loses its copy fails here instead of dropping out of the check.
+  assert.equal(copies.length, 21, 'files with a frame copy');
   const drifted = copies
     .map((file) => [file, driftOf(readFileSync(file, 'utf8'))])
     .filter(([, why]) => why !== null);

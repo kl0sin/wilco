@@ -1,6 +1,7 @@
 import {
   Component,
   ElementRef,
+  computed,
   Injector,
   effect,
   inject,
@@ -10,6 +11,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { Dialog } from '@angular/cdk/dialog';
+import { ATTACHMENT_ACCEPT } from '@wilco/contracts';
+import { AttachmentsStore, UPLOADING_FOOT } from '../attachments/attachments.store';
+import { FileGlyph } from '../attachments/file-glyph';
+import { FileStrip } from '../attachments/file-strip';
+import { glideBelow } from '../attachments/glide';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -28,7 +34,16 @@ const SAVING = $localize`Saving the description…`;
 /** The description (issue-c frames 01, 16, 17 and 18): a page card (`.wl-card`) headed "Description" with its Markdown, "No description." when empty, and for a person who may edit it a quiet Edit (or E) that opens the description editor (`DescriptionField`, design 2026-11-24) with Cancel and Save (or Ctrl/⌘+Enter). Escape closes the editor and asks the page to keep the draft, Cancel to throw it away (issue preview design, "What changes on the issue page"); while a draft Escape closed waits, "Draft kept" stands beside Edit, as text with the restored line's clock. A count in the last tenth before the 50,000-character limit, past which Save is unavailable. A draft that came back from storage says so beside the actions, once aloud. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
 @Component({
   selector: 'app-description-card',
-  imports: [ButtonDirective, DescriptionField, EditorFoot, Icon, KeyCap, MarkdownView],
+  imports: [
+    ButtonDirective,
+    DescriptionField,
+    EditorFoot,
+    FileGlyph,
+    FileStrip,
+    Icon,
+    KeyCap,
+    MarkdownView,
+  ],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <section class="wl-card">
@@ -39,6 +54,30 @@ const SAVING = $localize`Saving the description…`;
           <h2 i18n>Description</h2>
         }
         @if (canEdit() && !editing()) {
+          @if (files) {
+            <!-- Attach a file (attachments design, take B): the system's picker; no key of its own. -->
+            <button
+              type="button"
+              class="edit attach"
+              appButton="ghost"
+              size="sm"
+              (click)="picker.click()"
+            >
+              <app-file-glyph name="clip" [size]="14" /><ng-container i18n
+                >Attach a file</ng-container
+              >
+            </button>
+            <input
+              #picker
+              type="file"
+              class="tw:sr-only"
+              tabindex="-1"
+              aria-hidden="true"
+              multiple
+              [accept]="accept"
+              (change)="picked(picker)"
+            />
+          }
           @if (kept()) {
             <span class="kept" [class.titled]="!!heading()"
               ><app-icon name="clock" [size]="12" /><span class="kept-words" i18n
@@ -73,6 +112,7 @@ const SAVING = $localize`Saving the description…`;
           [value]="draft()"
           [readOnly]="!canEdit()"
           [leadLine]="leadLine()"
+          [files]="files ? 'description' : null"
           (valueChange)="typed.emit($event)"
           (commit)="commit()"
           (escaped)="escape()"
@@ -80,6 +120,7 @@ const SAVING = $localize`Saving the description…`;
         <app-editor-foot
           [length]="draft().length"
           [restored]="restored()"
+          [status]="footLine()"
           [action]="saveText"
           [busyLabel]="savingText"
           [busy]="saving()"
@@ -92,6 +133,9 @@ const SAVING = $localize`Saving the description…`;
       } @else {
         <!-- A release's card puts its own empty state here ("No description yet." and "Draft from the issues"). -->
         <ng-content select="[empty]"><p class="none" i18n>No description.</p></ng-content>
+      }
+      @if (files && (files.tiles().length || files.rows().length || files.issueUploads().length)) {
+        <app-file-strip />
       }
     </section>
   `,
@@ -126,6 +170,13 @@ const SAVING = $localize`Saving the description…`;
       font-size: var(--fs-small);
       font-weight: var(--fw-semibold);
       color: var(--text2);
+    }
+    /* Attach a file beside Edit: Attach takes the push to the end, Edit follows it. */
+    .attach {
+      margin-inline-end: var(--space-6);
+    }
+    .attach + input + :is(.kept, .edit) {
+      margin-inline-start: 0;
     }
     .edit:hover,
     .edit:focus-visible {
@@ -256,6 +307,14 @@ export class DescriptionCard {
   readonly closeEditor = output();
   /** Escape in the editor, what was typed last already written: the page closes it keeping the draft. */
   readonly escaped = output();
+  /** The issue's files, where its holder provides them (the issue page and its preview; not the styleguide's plain card). */
+  protected readonly files = inject(AttachmentsStore, { optional: true });
+  protected readonly accept = ATTACHMENT_ACCEPT;
+  /** A refusal of a file put in the open editor, or "Uploading…" while Save waits for one. */
+  protected readonly footLine = computed(() => {
+    const line = this.files?.footLine();
+    return line?.target === 'description' ? line.text : null;
+  });
   protected readonly saveText = SAVE;
   protected readonly savingText = SAVING;
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
@@ -264,9 +323,12 @@ export class DescriptionCard {
   private readonly dialogs = inject(Dialog);
   private readonly injector = inject(Injector);
   private readonly limit = 50_000;
+  private waiting = false;
 
   constructor() {
     const injector = this.injector;
+    // A file coming or going: the strip's neighbours and the sections below glide (attachments design).
+    if (this.files) glideBelow(this.files, this.host, injector);
     // The line is seen beside the actions; the page opened with the editor already there, so it is also said once.
     effect(() => {
       if (this.restored() && this.editing())
@@ -286,8 +348,18 @@ export class DescriptionCard {
   }
 
   /** Save, from its button or Ctrl/⌘+Enter in the text: what was typed last is written first. Nothing over the limit. */
-  protected commit(): void {
-    if (!this.canEdit() || this.saving()) return;
+  protected async commit(): Promise<void> {
+    if (!this.canEdit() || this.saving() || this.waiting) return;
+    // A file pasted into the text is still on its way: Save waits for it, saying so in the foot (attachments design, "The address comes first").
+    const files = this.files;
+    if (files?.uploads().some((each) => each.target === 'description')) {
+      this.waiting = true;
+      files.footLine.set({ target: 'description', text: UPLOADING_FOOT });
+      await files.settled('description');
+      this.waiting = false;
+      if (files.footLine()?.text === UPLOADING_FOOT) files.footLine.set(null);
+      if (!this.editing()) return;
+    }
     this.field()?.flush();
     if (this.draft().length > this.limit) {
       // Save is unavailable then; Ctrl/⌘+Enter says why, once.
@@ -295,6 +367,12 @@ export class DescriptionCard {
       return;
     }
     this.save.emit();
+  }
+
+  /** Files chosen with Attach a file go to the issue. */
+  protected picked(picker: HTMLInputElement): void {
+    this.files?.attach([...(picker.files ?? [])], 'issue');
+    picker.value = '';
   }
 
   protected escape(): void {

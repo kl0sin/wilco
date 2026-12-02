@@ -140,6 +140,14 @@ const TOOLS: readonly Tool[] = [
     active: (e) => e.isActive('codeBlock'),
     can: (e) => e.can().toggleCodeBlock(),
   },
+  // Attach a file (attachments design): into the text, as a paste or a drop; only where the editor takes files.
+  {
+    id: 'attach',
+    icon: 'clip',
+    label: $localize`Attach a file`,
+    keys: '',
+    group: 5,
+  },
   {
     id: 'undo',
     icon: 'undo',
@@ -191,6 +199,7 @@ const ABOVE: ConnectedPosition[] = [
     '(scroll)': 'tip.set(null)',
   },
   template: `
+    @let tools = attach() ? withAttach : this.tools;
     @for (tool of tools; track tool.id; let i = $index) {
       @if (i > 0 && tool.group !== tools[i - 1]?.group && !tool.end) {
         <span class="sep" aria-hidden="true"></span>
@@ -335,14 +344,19 @@ export class DescriptionToolbar {
   readonly state = input(0);
   readonly source = input(false);
   readonly readOnly = input(false);
+  /** The clip tool is offered: the editor takes files here. */
+  readonly attach = input(false);
   /** Link was pressed: the popover opens at this button. */
   readonly link = output<HTMLElement>();
+  /** Attach a file was pressed: the editor opens the picker. */
+  readonly attachPressed = output();
   readonly sourceToggled = output();
   /** Escape in the toolbar: back to the text. */
   readonly back = output();
   /** Ctrl/⌘+Enter on a button: save or create, as from the text. */
   readonly commit = output();
-  protected readonly tools = TOOLS;
+  protected readonly tools = TOOLS.filter((tool) => tool.id !== 'attach');
+  protected readonly withAttach = TOOLS;
   protected readonly label = $localize`Formatting`;
   protected readonly description = $localize`Alt+F10 in the text comes here, Escape goes back.`;
   protected readonly above = ABOVE;
@@ -381,6 +395,7 @@ export class DescriptionToolbar {
     const editor = this.editor();
     if (!editor) return;
     if (tool.id === 'link') this.link.emit(button);
+    else if (tool.id === 'attach') this.attachPressed.emit();
     else if (tool.id === 'source') this.sourceToggled.emit();
     else tool.run?.(editor);
   }

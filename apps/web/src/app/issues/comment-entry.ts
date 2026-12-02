@@ -3,6 +3,8 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, input, model, output, viewChild } from '@angular/core';
 import type { Comment } from '@wilco/contracts';
+import { AttachmentsStore } from '../attachments/attachments.store';
+import { CommentFiles } from '../attachments/comment-files';
 import { releaseWords } from '../session/for-you-words';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
@@ -35,6 +37,7 @@ const SAVING = $localize`Saving the comment…`;
     MenuPanel,
     MarkdownView,
     CommentForm,
+    CommentFiles,
     LinkDirective,
   ],
   host: {
@@ -136,12 +139,16 @@ const SAVING = $localize`Saving the comment…`;
           [restored]="editRestored()"
           [status]="editStatus()"
           [readOnly]="editReadOnly()"
+          [target]="'edit'"
           (act)="editSave.emit()"
           (cancelled)="editCancel.emit()"
           (escaped)="editEscape.emit()"
         />
       } @else {
         <app-markdown class="text" [source]="shown.body" />
+        @if (files?.carries(shown.id)) {
+          <app-comment-files class="text files" [comment]="shown.id" [body]="shown.body" />
+        }
         @if (waiting()) {
           <!-- Its mention of the person still waits (For you design, "Which mentions wait"): the quiet release, text and not a pill, beside the comment that asked. -->
           <button
@@ -262,6 +269,9 @@ const SAVING = $localize`Saving the comment…`;
       min-inline-size: 0;
       margin-block-start: var(--space-6);
     }
+    .files {
+      margin-block-start: 0;
+    }
     .answer {
       grid-column: 2 / -1;
       justify-self: start;
@@ -381,6 +391,7 @@ export class CommentEntry {
   private readonly more = viewChild<ElementRef<HTMLButtonElement>>('more');
   private readonly form = viewChild<CommentForm>('form');
   private readonly clipboard = inject(Clipboard);
+  protected readonly files = inject(AttachmentsStore, { optional: true });
   protected readonly via = VIA;
   protected readonly positions = MENU_POSITIONS;
 

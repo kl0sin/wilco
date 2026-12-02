@@ -70,6 +70,47 @@
     outline: none;
   }
 
+  /* A file of the issue in the text (attachments design): its local preview at 55 % with the 2 px accent bar at its foot while it uploads, then full strength; nothing when it is not in the issue's list. */
+  .wl-editor-body .wl-file-image {
+    position: relative;
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
+  .wl-editor-body .wl-file-image[hidden] {
+    display: none;
+  }
+
+  .wl-editor-body .wl-file-image.up img {
+    opacity: 0.55;
+  }
+
+  .wl-editor-body .wl-file-image img {
+    transition: opacity var(--dur-base) var(--curve-out);
+  }
+
+  .wl-editor-body .wl-file-bar {
+    --file-bar: 3px;
+    position: absolute;
+    inset: auto var(--space-10) calc(var(--space-12) + var(--space-10));
+    block-size: var(--file-bar);
+    border-radius: var(--radius-xs);
+    background: var(--accent);
+    transform: scaleX(var(--p, 0));
+    transform-origin: 0 50%;
+    transition: transform var(--dur-base) var(--curve-out);
+  }
+
+  /* An open editor under a dragged file rises above the issue's dim as a whole card (attachments design; drop-veil.ts). */
+  .wl-droplit {
+    --droplit-z: 61;
+    position: relative;
+    z-index: var(--droplit-z);
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--card-shadow);
+  }
+
   img.ProseMirror-separator {
     display: inline !important;
     border: none !important;

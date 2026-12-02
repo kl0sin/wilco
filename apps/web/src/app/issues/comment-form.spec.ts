@@ -1,5 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AttachmentsStore, type FileTarget } from '../attachments/attachments.store';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { fakeClock } from '../ui/atoms/testing';
 import { CommentForm } from './comment-form';
@@ -16,6 +18,7 @@ import { DESCRIPTION_EDITOR } from './description-field';
     [restored]="restored()"
     [status]="status()"
     [readOnly]="readOnly()"
+    [target]="target()"
     (act)="acts = acts + 1"
     (cancelled)="cancels = cancels + 1"
     (escaped)="escapes = escapes + 1"
@@ -27,6 +30,7 @@ class Host {
   readonly restored = signal(false);
   readonly status = signal<string | null>(null);
   readonly readOnly = signal(false);
+  readonly target = signal<FileTarget | null>(null);
   readonly form = viewChild.required(CommentForm);
   acts = 0;
   cancels = 0;
@@ -111,6 +115,36 @@ describe('CommentForm', () => {
     key({ key: 'Enter', metaKey: true });
     button('Comment')?.click();
     expect(host.acts).toBe(3);
+  });
+
+  it('waits for a file still uploading into the comment before it acts, saying "Uploading…" in the foot', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const { el, host, button, settle } = await render('Sizes attached.');
+    const files = TestBed.inject(AttachmentsStore);
+    let land!: (stored: null) => void;
+    files.uploads.set([
+      {
+        id: '019ad2c0-0000-7000-8000-000000000042',
+        name: 'sizes.csv',
+        look: 'file',
+        size: 10,
+        target: 'comment',
+        preview: null,
+        progress: signal(0.5),
+        done: new Promise((resolve) => (land = resolve)),
+      },
+    ]);
+    host.target.set('comment');
+    await settle();
+    button('Comment')?.click();
+    await settle();
+    const foot = () => el.querySelector('app-editor-foot')?.textContent ?? '';
+    expect([host.acts, foot()]).toEqual([0, expect.stringContaining('Uploading…')]);
+    land(null);
+    await files.settled('comment');
+    files.uploads.set([]);
+    await settle();
+    expect([host.acts, foot()]).toEqual([1, expect.not.stringContaining('Uploading…')]);
   });
 
   it('does not act while busy', async () => {

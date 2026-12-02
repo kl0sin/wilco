@@ -4362,6 +4362,7 @@ const FROZEN_DELIVERY_PAGE = {
     'app-custom-field-property',
     'app-form-field',
     'app-description-card',
+    'app-file-glyph',
     'app-key-cap',
     'app-markdown',
     'app-links-section',

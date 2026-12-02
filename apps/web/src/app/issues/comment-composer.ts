@@ -74,6 +74,7 @@ function slide(
             [restored]="restored()"
             [status]="status()"
             [readOnly]="readOnly()"
+            [target]="'comment'"
             (valueChange)="typed.emit($event)"
             (act)="send.emit()"
             (cancelled)="cancelled.emit()"

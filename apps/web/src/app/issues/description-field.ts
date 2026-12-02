@@ -18,6 +18,7 @@ import {
   type OutputRef,
   type Type,
 } from '@angular/core';
+import type { FileTarget } from '../attachments/attachments.store';
 import { restoreEndings, toLF } from './line-endings';
 
 /** What the field asks of the loaded editor (`description-editor.ts`). */
@@ -171,6 +172,8 @@ export class DescriptionField {
   readonly locked = input(false);
   /** The editor's `leadLine`: a release's hinted first line; null everywhere else. */
   readonly leadLine = input<string | null>(null);
+  /** Where a file pasted, dropped or attached in the text goes; null where the text takes none. */
+  readonly files = input<FileTarget | null>(null);
   /** Ctrl/⌘+Enter in the text. */
   readonly commit = output();
   /** Escape in the text (the link popover takes its own Escape first). */
@@ -244,6 +247,7 @@ export class DescriptionField {
         editor.setInput('readOnly', this.readOnly());
         editor.setInput('locked', this.locked());
         editor.setInput('leadLine', this.leadLine());
+        editor.setInput('files', this.files());
       },
       { injector: this.injector },
     );

@@ -209,4 +209,8 @@
     border-radius: var(--radius-md);
     box-shadow: var(--ring-hairline);
   }
+
+  .prose img.wl-file {
+    cursor: zoom-in;
+  }
 }

@@ -1,0 +1,331 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page, type Response } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+
+// Attachments, delivery B (attachments plan, "Delivery B"; take B of the prototype): files on an issue through the page. Attach a file through the picker, a drop, a paste into the description and into a comment, Save while a paste uploads (the stored text holds the /api address, never a blob:), a name with "]", both refusals before any request, an upload's end that moves nothing, the viewer's walk and Escape with focus back, a video's Range, Delete and Undo with Activity where it stood, the board card unchanged, 390 with no sideways scroll, axe. Each test makes its own project (a key new on every run), so a retry on the same database starts clean. Invented files from e2e/fixtures/attachments/ (the prototype's media); invented people: Anna K.
+//
+// The API's shape, as the design writes it, lives in API below and nowhere else: when delivery A's e2e/attachments.ts helpers are on main, these few lines move to them.
+
+const FIXTURES = new URL('../fixtures/attachments/', import.meta.url);
+const bytes = (name: string) => readFileSync(new URL(name, FIXTURES));
+
+const API = {
+  /** The upload's answer, as the web sends it (POST …/attachments?id=…&name=…). */
+  isUpload: (response: Response, name: string) =>
+    response.request().method() === 'POST' &&
+    /\/api\/v1\/issues\/[^/]+\/attachments\?/.test(response.url()) &&
+    new URL(response.url()).searchParams.get('name') === name,
+  /** Any request that would store a file. */
+  isAnyUpload: (url: string, method: string) =>
+    method === 'POST' && /\/api\/v1\/issues\/[^/]+\/attachments\?/.test(url),
+  file: (id: string) => `/api/v1/attachments/${id}`,
+  issue: (key: string) => `/api/v1/issues/${key}`,
+};
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+/** A project of its own with one issue, its description given; answers the issue's key. */
+async function seed(page: Page, description: string): Promise<string> {
+  const key = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const project = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Dispatch', template: 'software' },
+    headers: origin(page),
+  });
+  expect(project.ok()).toBe(true);
+  const issue = await page.request.post(`/api/v1/projects/${key}/issues`, {
+    data: { title: 'The signature line sits left of the pen', description },
+    headers: origin(page),
+  });
+  expect(issue.ok()).toBe(true);
+  return ((await issue.json()) as { key: string }).key;
+}
+
+async function openIssue(page: Page, key: string): Promise<void> {
+  await page.goto(`/issues/${key}`);
+  await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+}
+
+/** Every request that would store a file, from now on. */
+function uploadsSeen(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request) => {
+    if (API.isAnyUpload(request.url(), request.method())) seen.push(request.url());
+  });
+  return seen;
+}
+
+/** Drops files on `selector` as a browser does: a DataTransfer through dragenter, dragover and drop at its middle. */
+async function drop(
+  page: Page,
+  selector: string,
+  files: { name: string; type: string; data: Buffer }[],
+  release = true,
+) {
+  await page.evaluate(
+    ({ selector, files, release }) => {
+      const target = document.querySelector(selector)!;
+      const box = target.getBoundingClientRect();
+      const transfer = new DataTransfer();
+      for (const file of files)
+        transfer.items.add(
+          new File([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], file.name, {
+            type: file.type,
+          }),
+        );
+      const at = {
+        clientX: box.left + box.width / 2,
+        clientY: box.top + Math.min(box.height / 2, 80),
+      };
+      const fire = (type: string) =>
+        target.dispatchEvent(
+          new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer, ...at }),
+        );
+      fire('dragenter');
+      fire('dragover');
+      if (release) fire('drop');
+    },
+    {
+      selector,
+      release,
+      files: files.map((file) => ({ ...file, data: file.data.toString('base64') })),
+    },
+  );
+}
+
+/** Pastes a file into `selector` as the clipboard would. */
+async function paste(page: Page, selector: string, name: string, type: string) {
+  await page.evaluate(
+    ({ selector, name, type, data }) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }),
+      );
+      document
+        .querySelector(selector)!
+        .dispatchEvent(
+          new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }),
+        );
+    },
+    { selector, name, type, data: bytes('pad-after-fix.png').toString('base64') },
+  );
+}
+
+const noSideScroll = async (page: Page, width: number) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
+
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+test('refuses a file of a kind not allowed and one too large before any request; a dragged file dims the issue with the words, and nothing counts', async ({
+  page,
+}) => {
+  await signIn(page);
+  const key = await seed(page, 'On the 8-inch tablets the line appears left of the pen.');
+  await openIssue(page, key);
+  const seen = uploadsSeen(page);
+  const card = page.locator('app-description-card');
+  await expect(card.getByRole('button', { name: 'Attach a file', exact: true })).toBeVisible();
+  // No key cap beside it (no single-letter key in v1).
+  await expect(card.locator('.attach + input + app-key-cap')).toHaveCount(0);
+
+  // Both refusals, from the picker, in one toast, each after its names in bold.
+  const big = Buffer.alloc(26 * 1024 * 1024);
+  await card.locator('input[type=file]').setInputFiles([
+    { name: 'run.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') },
+    { name: 'walkthrough.mp4', mimeType: 'video/mp4', buffer: big },
+  ]);
+  const toast = page.getByRole('alert');
+  await expect(toast).toContainText(
+    'run.exe This kind is not allowed. walkthrough.mp4 Too large: 25 MB at most.',
+  );
+  await expect(toast.locator('b')).toHaveText(['run.exe', 'walkthrough.mp4']);
+  await toast.getByRole('button', { name: 'Dismiss' }).click();
+  expect(seen).toEqual([]);
+
+  // A dragged file: the sheet dims, the signal mark and the words in its middle; no dashed box, no ring.
+  await drop(
+    page,
+    'main',
+    [{ name: 'pad-after-fix.png', type: 'image/png', data: bytes('pad-after-fix.png') }],
+    false,
+  );
+  const veil = page.locator('app-drop-veil .veil');
+  await expect(veil).toBeVisible();
+  await expect(veil.locator('.words p')).toHaveText([`Drop to attach to ${key}`, '25 MB at most']);
+  expect(
+    await veil.evaluate((el) => [
+      getComputedStyle(el).borderTopWidth,
+      getComputedStyle(el).outlineStyle,
+    ]),
+  ).toEqual(['0px', 'none']);
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['x'], 'x.png'));
+    document
+      .querySelector('main')!
+      .dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: transfer }));
+  });
+  await expect(veil).toHaveCount(0);
+  expect(seen).toEqual([]);
+  // The board card is unchanged: no clip, no count, no thumbnail (the prototype's notes, "The board").
+  await page.goto(`/projects/${key}/board`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(
+    page.locator('app-board-card :is(app-file-glyph, img, [class*=attach])'),
+  ).toHaveCount(0);
+});
+
+test('files through the picker, a drop and pastes; the viewer; Delete and Undo; a comment with files; 390 and axe', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  const key = await seed(page, 'On the 8-inch tablets the line appears left of the pen.');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await openIssue(page, key);
+  const card = page.locator('app-description-card');
+  const activity = page.locator('app-activity-section');
+
+  // Attach a file through the picker: a tile at once, named for what it opens; the server's answer, then its thumbnail.
+  const picked = page.waitForResponse((response) => API.isUpload(response, 'pad-after-fix.png'));
+  await card
+    .locator('input[type=file]')
+    .setInputFiles(new URL('pad-after-fix.png', FIXTURES).pathname);
+  const tile = card.getByRole('button', { name: /^Open pad-after-fix\.png, image, \d+ KB$/ });
+  expect((await picked).status()).toBe(201);
+  await expect(tile).toBeVisible();
+
+  // A row's upload ends and nothing moves: Activity stands where it stood.
+  const before = await activity.boundingBox();
+  const zipped = page.waitForResponse((response) => API.isUpload(response, 'signature-trace.zip'));
+  await card
+    .locator('input[type=file]')
+    .setInputFiles(new URL('signature-trace.zip', FIXTURES).pathname);
+  const during = await activity.boundingBox();
+  expect((await zipped).status()).toBe(201);
+  await expect(
+    card.getByRole('link', { name: /^Download signature-trace\.zip, file/ }),
+  ).toBeVisible();
+  expect((await activity.boundingBox())?.y).toBe(during?.y);
+  expect(during?.y).toBeGreaterThan(before?.y ?? 0);
+
+  // A drop anywhere on the issue attaches the file to it.
+  const dropped = page.waitForResponse((response) =>
+    API.isUpload(response, 'tablet-8in-depot.jpg'),
+  );
+  await drop(page, 'app-activity-section', [
+    { name: 'tablet-8in-depot.jpg', type: 'image/jpeg', data: bytes('tablet-8in-depot.jpg') },
+  ]);
+  expect((await dropped).status()).toBe(201);
+  await expect(
+    card.getByRole('button', { name: /^Open tablet-8in-depot\.jpg, image/ }),
+  ).toBeVisible();
+
+  // A video and a PDF; the video seeks with Range (206).
+  const video = page.waitForResponse((response) =>
+    API.isUpload(response, 'rotation-riverside.mp4'),
+  );
+  await card
+    .locator('input[type=file]')
+    .setInputFiles([
+      new URL('rotation-riverside.mp4', FIXTURES).pathname,
+      new URL('handover-sheet-riverside.pdf', FIXTURES).pathname,
+    ]);
+  const videoId = ((await (await video).json()) as { id: string }).id;
+  const ranged = await page.request.get(API.file(videoId), { headers: { Range: 'bytes=0-99' } });
+  expect([ranged.status(), ranged.headers()['content-range']?.startsWith('bytes 0-99/')]).toEqual([
+    206,
+    true,
+  ]);
+  await expect(
+    card.getByRole('button', { name: /^Open handover-sheet-riverside\.pdf, PDF/ }),
+  ).toBeVisible();
+
+  // A paste into the description, Save while it uploads: the stored text holds the /api address, never a blob:; a name with "]" saves escaped.
+  await card.getByRole('button', { name: 'Edit description' }).click();
+  const text = card.locator('.ProseMirror');
+  await expect(text).toBeFocused();
+  await page.keyboard.press('End');
+  const pasted = page.waitForResponse((response) => API.isUpload(response, 'bay]7.png'));
+  await paste(page, 'app-description-card .ProseMirror', 'bay]7.png', 'image/png');
+  await expect(text.locator('img')).toHaveCount(1);
+  expect(await text.locator('img').getAttribute('src')).not.toMatch(/^blob:/);
+  await card.getByRole('button', { name: /^Save/ }).click();
+  const pastedId = ((await (await pasted).json()) as { id: string }).id;
+  await expect(card.locator('app-description-field')).toHaveCount(0);
+  const stored = (await (await page.request.get(API.issue(key))).json()) as { description: string };
+  expect(stored.description).toContain(`![bay\\]7.png](${API.file(pastedId)})`);
+  expect(stored.description).not.toContain('blob:');
+  await expect(card.locator('.prose img.wl-file')).toHaveAttribute('aria-label', 'Open bay]7.png');
+
+  // The viewer: from a tile, ← → walk, no "3 of 7", Escape gives focus back and the page unlocks.
+  await tile.click();
+  const viewer = page.locator('dialog.viewer');
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator('.name')).toHaveText('pad-after-fix.png');
+  await page.keyboard.press('ArrowRight');
+  await expect(viewer.locator('.name')).not.toHaveText('pad-after-fix.png');
+  await page.keyboard.press('ArrowLeft');
+  await expect(viewer.locator('.name')).toHaveText('pad-after-fix.png');
+  expect(await viewer.textContent()).not.toMatch(/\d+ of \d+/);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(tile).toBeFocused();
+
+  // Delete and Undo: the row leaves, the toast offers Undo, the row comes back and Activity stands where it stood.
+  const row = card.locator('li.row', { hasText: 'signature-trace.zip' });
+  const stood = await activity.boundingBox();
+  await row.hover();
+  await row.getByRole('button', { name: 'More for signature-trace.zip' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0);
+  const deleted = page.getByRole('status').filter({ hasText: 'Deleted signature-trace.zip' });
+  await expect(deleted).toBeVisible();
+  await deleted.getByRole('button', { name: 'Undo' }).click();
+  await expect(card.locator('li.row', { hasText: 'signature-trace.zip' })).toBeVisible();
+  await expect.poll(async () => (await activity.boundingBox())?.y).toBe(stood?.y);
+
+  // A comment with files: a pasted picture in its text, a file as a row under it; Comment needs text.
+  await page.getByRole('button', { name: 'Write a comment' }).click();
+  const composer = page.locator('app-comment-composer');
+  await expect(composer.locator('.ProseMirror')).toBeFocused();
+  await page.keyboard.type('Same at Mill Lane. The photo, and the pad sizes from there:');
+  const inComment = page.waitForResponse((response) => API.isUpload(response, 'mill-lane.png'));
+  await paste(page, 'app-comment-composer .ProseMirror', 'mill-lane.png', 'image/png');
+  expect((await inComment).status()).toBe(201);
+  const csv = page.waitForResponse((response) => API.isUpload(response, 'pad-sizes.csv'));
+  await composer
+    .locator('input[type=file]')
+    .setInputFiles(new URL('pad-sizes.csv', FIXTURES).pathname);
+  expect((await csv).status()).toBe(201);
+  await expect(composer.locator('app-composer-files li')).toHaveText(/pad-sizes\.csv/);
+  const sent = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' && response.url().endsWith(`/issues/${key}/comments`),
+  );
+  await composer.getByRole('button', { name: /^Comment/ }).click();
+  const body = (await sent).request().postDataJSON() as { attachments?: string[] };
+  expect(body.attachments).toHaveLength(1);
+  const entry = page.locator('ol.wl-entries > li[appcommententry]').first();
+  await expect(entry.locator('app-comment-files .line')).toHaveText(/pad-sizes\.csv\s+4 KB/);
+  await expect(card.locator('li.row', { hasText: 'pad-sizes.csv' })).toContainText(
+    "in Anna K.'s comment",
+  );
+
+  // 390: three tiles across, rows on two lines, no sideways scroll; axe in both themes.
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideScroll(page, 390);
+  await checkAccessibility(page, 'the issue with its files at 390');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await checkAccessibility(page, 'the issue with its files at 1440');
+});

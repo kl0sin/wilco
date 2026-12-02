@@ -11,6 +11,7 @@ import type { Node as ProseNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { Marked, type marked } from 'marked';
+import { attachmentIdOf, attachmentPath, escapeLabel } from '@wilco/contracts';
 import { Mention, mentionsInMarkedRuns } from './mention-node';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
@@ -406,8 +407,81 @@ function authorsHardBreak() {
   });
 }
 
-/** The editor's schema and its Markdown: what the description editor edits and what the save module and the corpus test parse and write with. `extra` adds the component's own keys and placeholder. */
-export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[] {
+/** How the editor draws a file of the issue in its text (attachments design, "The link in stored text"): `upload` while it is on its way (its local preview and how far it got), `live` once stored, `none` when the file is not in the issue's list (deleted, another issue's, never there), which draws nothing. Only drawing asks this: parsing and writing never do, so the Markdown keeps every link. `watch` calls back whenever an answer may have changed. */
+export interface FileDrawing {
+  state(id: string): { upload: { preview: string | null; progress: number } } | 'live' | 'none';
+  watch(redraw: () => void): () => void;
+}
+
+/** The image as written back: its alt through the contracts' `escapeLabel`, so a name like `bay]7.jpg` saves the same bytes however it got into the text (Tiptap's own writes it raw). */
+const imageMarkdown = (node: JSONContent): string => {
+  const src = String(node.attrs?.['src'] ?? '');
+  const alt = escapeLabel(String(node.attrs?.['alt'] ?? ''));
+  const title = node.attrs?.['title'];
+  return title ? `![${alt}](${src} "${String(title)}")` : `![${alt}](${src})`;
+};
+
+/** Draws an image of the editor's text: a file of the issue by its state (its local preview at 55 % with the bar at its foot while it uploads; nothing when it is not live), any other image as itself. The `src` attribute is only ever the stored address; a `blob:` lives in this view alone. */
+function fileImageView(files: FileDrawing) {
+  return ({ node }: { node: ProseNode }) => {
+    let current = node;
+    const dom = document.createElement('span');
+    dom.className = 'wl-file-image';
+    const img = document.createElement('img');
+    const bar = document.createElement('span');
+    bar.className = 'wl-file-bar';
+    dom.append(img);
+    const draw = () => {
+      const src = String(current.attrs['src'] ?? '');
+      const id = attachmentIdOf(src);
+      const state = id ? files.state(id) : 'live';
+      img.alt = String(current.attrs['alt'] ?? '');
+      if (current.attrs['title']) img.title = String(current.attrs['title']);
+      dom.hidden = state === 'none';
+      if (state === 'none') {
+        img.removeAttribute('src');
+        return;
+      }
+      if (state === 'live') {
+        img.setAttribute('src', id ? attachmentPath(id) : src);
+        dom.classList.remove('up');
+        bar.remove();
+        return;
+      }
+      if (state.upload.preview && img.getAttribute('src') !== state.upload.preview)
+        img.setAttribute('src', state.upload.preview);
+      dom.classList.add('up');
+      bar.style.setProperty('--p', String(state.upload.progress));
+      if (!bar.isConnected) dom.append(bar);
+    };
+    const stop = files.watch(draw);
+    draw();
+    return {
+      dom,
+      update: (next: ProseNode) => {
+        if (next.type !== current.type) return false;
+        current = next;
+        draw();
+        return true;
+      },
+      destroy: stop,
+      ignoreMutation: () => true,
+    };
+  };
+}
+
+/** Tiptap's image, inline, written back with its alt escaped; with `files`, a file of the issue is drawn by its state. */
+const fileImage = (files?: FileDrawing) =>
+  Image.extend({
+    renderMarkdown: imageMarkdown,
+    ...(files ? { addNodeView: () => fileImageView(files) } : {}),
+  }).configure({ inline: true });
+
+/** The editor's schema and its Markdown: what the description editor edits and what the save module and the corpus test parse and write with. `extra` adds the component's own keys and placeholder; `files` draws the issue's files (the issue page's editors; none in the New issue dialog and the corpus test). */
+export function descriptionExtensions(
+  extra: AnyExtension[] = [],
+  files?: FileDrawing,
+): AnyExtension[] {
   return [
     StarterKit.configure({
       paragraph: false, // replaced above
@@ -447,7 +521,7 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
     InlineTableCell,
     InlineTableHeader,
     NoRuleInCell,
-    Image.configure({ inline: true }),
+    fileImage(files),
     Mention,
     // Its own marked (the app's 18.2.1: pnpm-workspace.yaml overrides the extension's 17): the extension registers its tokenizers with `use()`, which on marked's shared instance would pile up with every editor made.
     Markdown.extend({

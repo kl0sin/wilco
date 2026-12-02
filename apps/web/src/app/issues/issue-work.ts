@@ -35,6 +35,9 @@ import {
   type UpdateIssue,
 } from '@wilco/contracts';
 import { DeletedIssues } from '../api/deleted-issues';
+import { AttachmentsStore } from '../attachments/attachments.store';
+import { DropVeil } from '../attachments/drop-veil';
+import { FileViewer } from '../attachments/file-viewer';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
 import { NOW } from '../ui/format/now';
@@ -183,10 +186,13 @@ let frames = 0;
     IdeaHead,
     IdeaHealth,
     IdeaBody,
+    DropVeil,
+    FileViewer,
   ],
   providers: [
     IssueStore,
     IssueEditor,
+    AttachmentsStore,
     LinkSearch,
     IdeaPageState,
     { provide: ID_PREFIX, useFactory: () => inject(IssueWork).ids },
@@ -343,6 +349,8 @@ export class IssueWork {
   readonly holder = input<IssueHolder>('page');
   /** A comment to land on (`#comment-<uuid>` on the page's address). */
   readonly land = input<string | null>(null);
+  /** A file to open in the viewer once the issue's files are read (`?file=<id>`, attachments design). */
+  readonly file = input<string | null>(null);
   /** What a frame's opener row knows of the issue (issue preview design, call 34): its header is drawn from it at once, held, while the issue is read. Taken when the key changes, for that key only, so one arriving later never swaps a skeleton for a header. */
   readonly seed = input<IssueSeed | null>(null);
   private readonly seedNow = signal<IssueSeed | null>(null);
@@ -418,6 +426,9 @@ export class IssueWork {
   protected readonly store = inject(IssueStore);
   protected readonly editor = inject(IssueEditor);
   private readonly toasts = inject(ToastService);
+  /** The issue's files (attachments design): read once the issue is, and again after each text that may take or let go of one is saved or sent. */
+  protected readonly files = inject(AttachmentsStore);
+  protected readonly viewerOn = signal(false);
   private readonly injector = inject(Injector);
   private readonly app = inject(ApplicationRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -789,6 +800,33 @@ export class IssueWork {
           void this.code.loadEnvironments(key);
         });
     });
+    // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
+    const filesKey = computed(() =>
+      this.store.state() === 'ready' && !this.held() ? (this.store.issue()?.key ?? null) : null,
+    );
+    effect(() => {
+      const key = filesKey();
+      if (key) untracked(() => void this.files.load(key));
+    });
+    // " · in Tom R.'s comment": who wrote each comment, from the stream as read.
+    effect(() => {
+      const authors = new Map<string, string>();
+      for (const entry of this.store.activity())
+        if (entry.type === 'comment') authors.set(entry.id, entry.author.name);
+      untracked(() => this.files.commenters.set(authors));
+    });
+    // The viewer is drawn from the first time a file is opened on.
+    effect(() => {
+      if (this.files.viewing()) untracked(() => this.viewerOn.set(true));
+    });
+    // `?file=<id>` opens the viewer on that file once the list holds it, once per address.
+    let opened: string | null = null;
+    effect(() => {
+      const id = this.file();
+      if (!id || id === opened || !this.files.walk().some((each) => each.id === id)) return;
+      opened = id;
+      untracked(() => this.files.viewing.set({ id, opener: null }));
+    });
     // The issue shown, and again with what each change made of it (its title, its status): the page's Recent.
     effect(() => {
       const issue = this.store.issue();
@@ -1137,6 +1175,7 @@ export class IssueWork {
   protected async saveDescription(): Promise<void> {
     const result = await this.editor.saveDescription();
     if (result === null) return;
+    if (result.ok) void this.files.load(this.key());
     // The save ends after Activity is read again: focus the person moved elsewhere meanwhile stays there.
     if (result.ok)
       this.soon(() => {
@@ -1348,8 +1387,13 @@ export class IssueWork {
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
   protected async sendComment(): Promise<void> {
     const key = this.key();
-    const outcome = await this.editor.sendComment();
+    const carried = this.files
+      .composerIds()
+      .filter((id) => !this.files.uploads().some((up) => up.id === id));
+    const outcome = await this.editor.sendComment(carried);
     if (outcome.ok) {
+      this.files.composerIds.set([]);
+      void this.files.load(key);
       this.composerStatus.set(null);
       // A send that worked after one that failed takes that failure's toast away, as a save that worked does (`settle`).
       if (this.toasts.message() === NOT_SENT) this.toasts.dismiss();
@@ -1393,6 +1437,7 @@ export class IssueWork {
 
   /** Cancel and Close: the text and its draft go, except after a lost role, when Close keeps the draft for when the right comes back. Focus goes to "Write a comment", or the heading when there is none. */
   protected closeComposer(): void {
+    this.files.composerIds.set([]);
     this.editor.closeComposer(this.composerStop() === 'role' || !this.canUpdate());
     this.composerStatus.set(null);
     this.composerStop.set(null);
@@ -1426,6 +1471,7 @@ export class IssueWork {
     if (id === undefined) return;
     const outcome = await this.editor.saveEdit();
     if (outcome.ok) {
+      void this.files.load(this.key());
       // An edit of the person's comment is their act: it answers a mention that waits on them.
       this.store.answered();
       this.editStatus.set(null);
@@ -1529,6 +1575,8 @@ export class IssueWork {
       return;
     }
     if (outcome.ok) {
+      // A deleted comment takes its files with it (owner's choice 8).
+      void this.files.load(this.key());
       this.store.answered();
       if (this.toasts.message() === NOT_DELETED) this.toasts.dismiss();
       announcePolitely(this.injector, DELETED);

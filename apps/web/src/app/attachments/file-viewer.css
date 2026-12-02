@@ -1,0 +1,209 @@
+/* The viewer (attachments prototype, att.css .lbx): the whole window, near-opaque ink in both themes; the bar in a card at the top; the file whole in the middle; the arrows at the sides, at the foot under 900. */
+:host {
+  --nav: 44px;
+  --stage-pad: 80px;
+  --page-w: 760px;
+  --video-w: 960px;
+  --bar-room: 120px;
+  --shadow-drop: 0 24px 60px var(--viewer-backdrop);
+}
+.viewer {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  overflow: hidden;
+}
+.viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  animation: wl-fade-in var(--dur-base) var(--curve-out);
+}
+.viewer::backdrop {
+  background: var(--viewer-backdrop);
+}
+.viewer[open]::backdrop {
+  animation: wl-fade-in var(--dur-base) var(--curve-out);
+}
+.viewer.out,
+.viewer.out::backdrop {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--curve-in);
+}
+.viewer:focus {
+  outline: none;
+}
+.bar {
+  position: relative;
+  z-index: var(--z-bar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-inline-size: 0;
+  margin: var(--space-12) var(--space-12) 0;
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-14);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--menu-shadow);
+}
+.look {
+  color: var(--text3);
+}
+.title {
+  flex: 1;
+  min-inline-size: 0;
+}
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text3);
+  white-space: nowrap;
+}
+.acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.acts [appButton] {
+  gap: var(--space-6);
+}
+.delete {
+  color: var(--danger-text);
+}
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  padding: var(--space-24) var(--stage-pad);
+  overflow: auto;
+  animation: wl-fade-in var(--dur-base) var(--curve-out);
+}
+.stage.from-right > * {
+  animation: from-right var(--dur-base) var(--curve-out);
+}
+.stage.from-left > * {
+  animation: from-left var(--dur-base) var(--curve-out);
+}
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--shift-md));
+  }
+}
+@keyframes from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--shift-md)));
+  }
+}
+.one {
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - var(--bar-room));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-drop);
+}
+video.one {
+  inline-size: min(var(--video-w), 100%);
+  background: var(--viewer-backdrop);
+}
+.pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  inline-size: min(var(--page-w), 100%);
+  align-self: start;
+}
+.pages img {
+  display: block;
+  inline-size: 100%;
+  border-radius: var(--radius-xs);
+  background: var(--card);
+}
+.failed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-16) var(--space-20);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.nav {
+  position: fixed;
+  inset-block-start: calc(50% - var(--nav) / 2);
+  z-index: var(--z-bar);
+  inline-size: var(--nav);
+  block-size: var(--nav);
+  padding: 0;
+  border-radius: var(--radius-round);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--menu-shadow);
+  transition:
+    transform var(--dur-fast) var(--curve-out),
+    opacity var(--dur-fast);
+}
+.nav:hover {
+  background: var(--card);
+  transform: scale(1.04);
+}
+.nav:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.prev {
+  inset-inline-start: var(--space-20);
+}
+.next {
+  inset-inline-end: var(--space-20);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage > * {
+    animation: none !important;
+  }
+}
+@media (width < 900px) {
+  .stage {
+    padding: var(--space-16) var(--space-16) calc(var(--nav) + var(--space-40));
+  }
+  .nav {
+    inset-block: auto var(--space-20);
+  }
+  .prev {
+    inset-inline-start: calc(50% - var(--nav) - var(--space-12));
+  }
+  .next {
+    inset-inline-end: calc(50% - var(--nav) - var(--space-12));
+  }
+}
+@media (width < 640px) {
+  :host {
+    --bar-room: 220px;
+  }
+  .bar {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    margin: var(--space-8) var(--space-8) 0;
+    padding: var(--space-6) var(--space-6) var(--space-4) var(--space-12);
+  }
+  .acts {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline-start: calc(-1 * var(--space-6));
+  }
+}

@@ -947,10 +947,16 @@ export class IssueStore {
   }
 
   /** Adds a comment with the draft's id, so a second send of a lost answer makes no second comment (the server answers that repeat 200 with the stored one). Patches the list from the answer, never re-reads it: the comment replaces an entry with its id, else goes first where the list's filter shows comments (under Changes the page reads Everything, plan decision 12). Never rejects. */
-  addComment(body: string, id: string): Promise<CommentOutcome> {
+  addComment(
+    body: string,
+    id: string,
+    attachments: readonly string[] = [],
+  ): Promise<CommentOutcome> {
     const path = `/issues/${encodeURIComponent(this.key)}/comments`;
+    // The files the comment carries as rows (attachments design); a picture in its text is bound by its link.
+    const sent = attachments.length ? { id, body, attachments } : { id, body };
     return this.comment(
-      () => this.api.post(path, { id, body }, oneComment),
+      () => this.api.post(path, sent, oneComment),
       (comment) => {
         const item: CommentItem = { ...comment, type: 'comment' };
         if (this.activity().some((each) => each.type === 'comment' && each.id === comment.id))

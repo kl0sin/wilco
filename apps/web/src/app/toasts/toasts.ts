@@ -17,7 +17,7 @@ import { ToastService } from './toast.service';
       >
         <!-- One line, so the words carry no space at either end; the name (a branch) after one space, in mono. -->
         <!-- prettier-ignore -->
-        <p>{{ toast.text }}@if (toast.mono) {&ngsp;<span class="mono">{{ toast.mono }}</span>}</p>
+        <p>@if (toast.parts; as parts) {@for (part of parts; track $index) {@if (part.bold) {<b>{{ part.text }}</b>} @else {{{ part.text }}}}} @else {{{ toast.text }}}@if (toast.mono) {&ngsp;<span class="mono">{{ toast.mono }}</span>}</p>
         @if (toast.link; as link) {
           <a class="open" [routerLink]="link" i18n>Open</a>
         }
@@ -60,6 +60,10 @@ import { ToastService } from './toast.service';
     p {
       margin: 0;
       color: var(--on-ink);
+    }
+    b {
+      font-weight: var(--fw-semibold);
+      overflow-wrap: anywhere;
     }
     .mono {
       font-family: var(--font-mono);

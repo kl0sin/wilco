@@ -1,6 +1,7 @@
 import {
   Component,
   Injector,
+  computed,
   effect,
   inject,
   input,
@@ -9,6 +10,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import {
+  AttachmentsStore,
+  UPLOADING_FOOT,
+  type FileTarget,
+} from '../attachments/attachments.store';
+import { ComposerFiles } from '../attachments/composer-files';
 import { announcePolitely } from '../ui/atoms/announce';
 import { DescriptionField } from './description-field';
 import { EditorFoot } from './editor-foot';
@@ -22,7 +29,7 @@ const WRITTEN = /\S/;
 /** Where a comment is written (comments design "The composer" and "Editing in place"; plan Task 3.5): the description editor in the `comment` look over the description card's foot, one place for the composer and the in-place edit so the two look and behave alike, and like the description (one look of the editor everywhere: toolbar on top, no frame, the caret alone). Ctrl/⌘+Enter acts as the action does; Escape asks to close keeping the draft (`escaped`, what was typed last written first) and Cancel to throw it away (issue preview design, "Drafts"; the link popover takes its own Escape first); the action is unavailable while the text is blank or past 50,000 characters, and Ctrl/⌘+Enter past the limit says why, once. A restored draft is said once aloud, here, so the page does not say it too. Read-only, the text stays to read and select, with Close only. Sends nothing itself. */
 @Component({
   selector: 'app-comment-form',
-  imports: [DescriptionField, EditorFoot],
+  imports: [ComposerFiles, DescriptionField, EditorFoot],
   template: `
     <app-description-field
       #field
@@ -31,15 +38,19 @@ const WRITTEN = /\S/;
       [placeholder]="placeholder"
       [readOnly]="readOnly()"
       [locked]="busy()"
+      [files]="files ? target() : null"
       [(value)]="value"
       (commit)="commit()"
       (escaped)="escape()"
     />
+    @if (files && target() === 'comment') {
+      <app-composer-files />
+    }
     <app-editor-foot
       [length]="value().length"
       [limit]="limit"
       [restored]="restored()"
-      [status]="status()"
+      [status]="status() ?? footLine()"
       [action]="action()"
       [busyLabel]="busyLabel()"
       [busy]="busy()"
@@ -73,6 +84,8 @@ export class CommentForm {
   /** A refusal's line in the foot (the `id_conflict`, `too_large` and conflict lines). */
   readonly status = input<string | null>(null);
   readonly readOnly = input(false);
+  /** Where a file put in the text goes: the comment being written (any file but a picture as a row) or a comment's edit (all in the text); null where none goes. */
+  readonly target = input<FileTarget | null>(null);
   readonly act = output();
   /** Cancel, or Close when read-only (named as the house names it: `cancel` is a DOM event). */
   readonly cancelled = output();
@@ -82,6 +95,13 @@ export class CommentForm {
   protected readonly limit = LIMIT;
   private readonly field = viewChild.required<DescriptionField>('field');
   private readonly injector = inject(Injector);
+  protected readonly files = inject(AttachmentsStore, { optional: true });
+  /** A refusal of a file put in this text, or "Uploading…" while the action waits for one. */
+  protected readonly footLine = computed(() => {
+    const line = this.files?.footLine();
+    return line && line.target === this.target() ? line.text : null;
+  });
+  private waiting = false;
 
   constructor() {
     effect(() => {
@@ -108,8 +128,18 @@ export class CommentForm {
   }
 
   /** The action, from its button or Ctrl/⌘+Enter: what was typed last is written first. Nothing while busy, read-only, blank or over the limit, which Ctrl/⌘+Enter says. */
-  protected commit(): void {
-    if (this.readOnly() || this.busy()) return;
+  protected async commit(): Promise<void> {
+    if (this.readOnly() || this.busy() || this.waiting) return;
+    // A file put in this text is still on its way: the action waits for it, saying so in the foot (attachments design, "The address comes first").
+    const files = this.files;
+    const target = this.target();
+    if (files && target && files.uploads().some((each) => each.target === target)) {
+      this.waiting = true;
+      files.footLine.set({ target, text: UPLOADING_FOOT });
+      await files.settled(target);
+      this.waiting = false;
+      if (files.footLine()?.text === UPLOADING_FOOT) files.footLine.set(null);
+    }
     this.field().flush();
     if (this.value().length > LIMIT) {
       announcePolitely(this.injector, OVER_LIMIT, () => !this.readOnly());

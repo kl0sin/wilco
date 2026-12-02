@@ -10,6 +10,17 @@
     @case ('restored') {
       <ng-container i18n>restored this issue</ng-container>
     }
+    <!-- A file's name as plain text, never a link: the file may be gone (attachments design, "Activity"). -->
+    @case ('attachment_added') {
+      <ng-container i18n
+        >added <span class="value">{{ change.newDisplay }}</span></ng-container
+      >
+    }
+    @case ('attachment_removed') {
+      <ng-container i18n
+        >removed <span class="value">{{ change.oldDisplay }}</span></ng-container
+      >
+    }
     @case ('link_added') {
       @if (change.link; as link) {
         @switch (link.as) {

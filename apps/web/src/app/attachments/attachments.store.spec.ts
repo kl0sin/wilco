@@ -1,0 +1,237 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA as SIGNED_IN } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { AttachmentsStore } from './attachments.store';
+import {
+  DSP_221_FILES,
+  FakeXhr,
+  MB,
+  PAD_AFTER_FIX,
+  PAD_OFF_CENTRE,
+  PAD_SIZES,
+  fileList,
+  provideFakeXhr,
+  stored,
+} from './testing';
+
+async function setUp(routes: Record<string, Reply | readonly Reply[]> = {}) {
+  const server = fakeServer({
+    'GET /issues/DSP-221/attachments': { status: 200, body: fileList() },
+    ...routes,
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(SIGNED_IN) } },
+      AttachmentsStore,
+      provideFakeXhr(),
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const files = TestBed.inject(AttachmentsStore);
+  await files.load('DSP-221');
+  return { files, server, toasts: TestBed.inject(ToastService) };
+}
+
+const named = (name: string, bytes = 10) => new File([new Uint8Array(bytes)], name);
+const toastParts = (toasts: ToastService) =>
+  toasts
+    .current()
+    ?.parts?.map((part) => (part.bold ? `**${part.text}**` : part.text))
+    .join('');
+
+describe('AttachmentsStore', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the list; the strip leaves out the description’s own picture, pictures as tiles and other files as rows', async () => {
+    const { files } = await setUp();
+    expect([
+      files.tiles().map((each) => each.name),
+      files.rows().map((each) => each.name),
+      files.walk().map((each) => each.name),
+    ]).toEqual([
+      [
+        'pad-after-fix.png',
+        'rotation-riverside.mp4',
+        'tablet-8in-depot.jpg',
+        'handover-sheet-riverside.pdf',
+      ],
+      ['signature-trace.zip', 'pad-sizes.csv'],
+      [
+        'pad-after-fix.png',
+        'rotation-riverside.mp4',
+        'tablet-8in-depot.jpg',
+        'handover-sheet-riverside.pdf',
+        'pad-off-centre.png',
+      ],
+    ]);
+  });
+
+  it('keeps the uploader’s held files out of the strip, the rows and the viewer’s walk, though a draft still draws them', async () => {
+    const { files } = await setUp();
+    const heldPicture = {
+      ...PAD_AFTER_FIX,
+      id: '019ad2c0-0000-7000-8000-0000000000a1',
+      held: true,
+    };
+    const heldFile = { ...PAD_SIZES, id: '019ad2c0-0000-7000-8000-0000000000a2', held: true };
+    files.items.set([heldPicture, heldFile, ...DSP_221_FILES]);
+    const ids = (list: readonly { id: string }[]) => list.map((each) => each.id);
+    expect([
+      ids([...files.tiles(), ...files.rows(), ...files.walk()]).filter((id) =>
+        [heldPicture.id, heldFile.id].includes(id),
+      ),
+      files.live().has(heldPicture.id),
+    ]).toEqual([[], true]);
+  });
+
+  it('gives a picture’s size where the server sent it', async () => {
+    const { files } = await setUp();
+    files.items.set([{ ...PAD_AFTER_FIX, width: 1280, height: 853 }, PAD_SIZES]);
+    expect([...files.sizes()]).toEqual([[PAD_AFTER_FIX.id, [1280, 853]]]);
+  });
+
+  it('draws nothing and says nothing when the list cannot be read', async () => {
+    const { files, toasts } = await setUp({ 'GET /issues/DSP-221/attachments': { status: 404 } });
+    expect([files.items().length, toasts.current()]).toEqual([0, null]);
+  });
+
+  it('refuses before anything is sent: one toast, each reason after its names in bold', async () => {
+    const { files, toasts } = await setUp();
+    const started = files.attach(
+      [named('a.exe'), named('b.exe'), named('walkthrough.mp4', 26 * MB)],
+      'issue',
+    );
+    expect([started.length, FakeXhr.made.length, toastParts(toasts)]).toEqual([
+      0,
+      0,
+      '**a.exe**, **b.exe** This kind is not allowed. **walkthrough.mp4** Too large: 25 MB at most.',
+    ]);
+  });
+
+  it('says an editor’s refusal in that editor’s foot instead of a toast', async () => {
+    const { files, toasts } = await setUp();
+    files.attach([named('run.bat')], 'comment');
+    expect([files.footLine(), toasts.current()]).toEqual([
+      { target: 'comment', text: 'run.bat: This kind is not allowed.' },
+      null,
+    ]);
+  });
+
+  it('sends the raw file under a v7 id it chose, with its own type, held from an editor; progress, then the stored file in its place', async () => {
+    const { files } = await setUp();
+    const [upload] = files.attach([named('bay-7-photo.jpg')], 'description');
+    const xhr = FakeXhr.made[0]!;
+    expect([
+      xhr.method,
+      xhr.url.split('?')[0],
+      xhr.headers,
+      xhr.query()['name'],
+      xhr.query()['held'],
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7/.test(xhr.query()['id'] ?? ''),
+      xhr.query()['id'] === upload?.id,
+      files.live().has(upload!.id),
+    ]).toEqual([
+      'POST',
+      '/api/v1/issues/DSP-221/attachments',
+      { 'Content-Type': 'application/octet-stream' },
+      'bay-7-photo.jpg',
+      'true',
+      true,
+      true,
+      true,
+    ]);
+    xhr.progress(0.5);
+    expect(upload!.progress()).toBe(0.5);
+    xhr.answer(201, stored(xhr));
+    expect(await upload!.done).toMatchObject({ id: upload!.id, held: true });
+    expect([files.uploads().length, files.items()[0]?.id]).toEqual([0, upload!.id]);
+  });
+
+  it('a file of the issue is not held; Stop aborts it, it leaves and the toast says so', async () => {
+    const { files, toasts } = await setUp();
+    const [upload] = files.attach([named('bay-6-tablet.jpg')], 'issue');
+    const xhr = FakeXhr.made[0]!;
+    expect(xhr.query()['held']).toBeUndefined();
+    files.stop(upload!.id);
+    expect([xhr.aborted, await upload!.done, files.uploads().length, toastParts(toasts)]).toEqual([
+      true,
+      null,
+      0,
+      'Stopped **bay-6-tablet.jpg**',
+    ]);
+  });
+
+  it('the server’s 413 and 415 give the same words', async () => {
+    const { files, toasts } = await setUp();
+    files.attach([named('scan.pdf')], 'issue');
+    FakeXhr.made[0]!.answer(415, { statusCode: 415, code: 'kind_not_allowed', message: 'x' });
+    expect(toastParts(toasts)).toBe('**scan.pdf** This kind is not allowed.');
+  });
+
+  it('a comment’s file that is not a picture is a row of the comment; a picture is not', async () => {
+    const { files } = await setUp();
+    const [csv, photo] = files.attach([named('sizes.csv'), named('mill-lane.jpg')], 'comment');
+    expect(files.composerIds()).toEqual([csv!.id]);
+    expect(photo).toBeDefined();
+  });
+
+  it('Delete takes the file out at once and offers Undo; Undo puts it back in its place', async () => {
+    const removal = '019ad2c0-0000-7000-8000-0000000000f1';
+    const { files, toasts, server } = await setUp({
+      [`DELETE /attachments/${PAD_SIZES.id}`]: {
+        status: 200,
+        body: { id: PAD_SIZES.id, removal, until: '2026-12-02T12:00:00.000Z' },
+      },
+      [`POST /attachments/${PAD_SIZES.id}/restore`]: { status: 200, body: PAD_SIZES },
+    });
+    const deleting = files.remove(PAD_SIZES.id);
+    expect(files.rows().map((each) => each.name)).toEqual(['signature-trace.zip']);
+    await deleting;
+    expect(toastParts(toasts)).toBe('Deleted **pad-sizes.csv**');
+    toasts.current()?.action?.run();
+    await vi.waitFor(() =>
+      expect(files.items().map((each) => each.id)).toEqual(DSP_221_FILES.map((each) => each.id)),
+    );
+    expect(server.calls.at(-1)).toEqual({
+      method: 'POST',
+      path: `/attachments/${PAD_SIZES.id}/restore`,
+      body: { removal },
+    });
+  });
+
+  it('a refused delete puts the file back and says why', async () => {
+    const { files, toasts } = await setUp({
+      [`DELETE /attachments/${PAD_AFTER_FIX.id}`]: {
+        status: 404,
+        body: { statusCode: 404, code: 'attachment_not_found', message: 'The file is not there.' },
+      },
+    });
+    await files.remove(PAD_AFTER_FIX.id);
+    expect([files.items()[0]?.id, toasts.message()]).toEqual([
+      PAD_AFTER_FIX.id,
+      'The file is not there.',
+    ]);
+  });
+
+  it('a link is live only while its file is in the list or on its way', async () => {
+    const { files } = await setUp({
+      [`DELETE /attachments/${PAD_OFF_CENTRE.id}`]: {
+        status: 200,
+        body: {
+          id: PAD_OFF_CENTRE.id,
+          removal: PAD_OFF_CENTRE.id,
+          until: '2026-12-02T12:00:00.000Z',
+        },
+      },
+    });
+    expect(files.live().has(PAD_OFF_CENTRE.id)).toBe(true);
+    await files.remove(PAD_OFF_CENTRE.id);
+    expect(files.live().has(PAD_OFF_CENTRE.id)).toBe(false);
+  });
+});

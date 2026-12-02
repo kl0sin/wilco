@@ -203,8 +203,8 @@ const tally = (kind: Kind) => {
 };
 
 describe('the description corpus', () => {
-  it('has the 63 documents of the spike and the 43 of the review', () => {
-    expect([corpus.length, hostile.length]).toEqual([63, 43]);
+  it('has the 63 documents of the spike, the 3 of the files and the 43 of the review', () => {
+    expect([corpus.length, hostile.length]).toEqual([66, 43]);
   });
 
   it('gives back every document byte for byte when it is opened and saved untouched, line endings included', () => {
@@ -291,8 +291,8 @@ describe('the description corpus with mentions', () => {
 
 /** Every typed place of the documents above, all clean. */
 const TALLY = [
-  'paragraph: 73 of 73',
-  'middle: 56 of 56',
+  'paragraph: 76 of 76',
+  'middle: 59 of 59',
   'two paragraphs: 41 of 41',
   'list item: 109 of 109',
   'table cell: 76 of 76',

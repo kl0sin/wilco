@@ -158,3 +158,30 @@ describe('a mention in the stored form', () => {
     expect(renderMarkdown('[@Anna K.](mention:user/not-an-id)', names)).toBe('<p>@Anna K.</p>\n');
   });
 });
+
+describe('files in the text (attachments design, "The link in stored text")', () => {
+  const LIVE = '019ad2c0-0000-7000-8000-000000000007';
+  const GONE = '019ad2c0-0000-7000-8000-000000000008';
+  const source = `![pad-off-centre.png](/api/v1/attachments/${LIVE}) ![old.png](/api/v1/attachments/${GONE})\n\n[pad-sizes.csv](/api/v1/attachments/${LIVE}) and [gone.csv](/api/v1/attachments/${GONE} "title")`;
+
+  it('draws a live file’s picture as a button that opens it, and its link; a file not in the list draws nothing', () => {
+    const html = renderMarkdown(source, new Map(), new Set([LIVE]));
+    expect(html).toContain(
+      `<img src="/api/v1/attachments/${LIVE}" alt="pad-off-centre.png" class="wl-file" role="button" tabindex="0" aria-label="Open pad-off-centre.png">`,
+    );
+    expect(html).toContain(
+      `<a href="/api/v1/attachments/${LIVE}" rel="noopener noreferrer">pad-sizes.csv</a>`,
+    );
+    expect(html).not.toContain(GONE);
+    expect(html).not.toMatch(/old\.png|gone\.csv/);
+  });
+
+  it('gives a picture its size where known, so its box stands before it loads', () => {
+    const html = renderMarkdown(source, new Map(), new Set([LIVE]), new Map([[LIVE, [1280, 853]]]));
+    expect(html).toContain(`<img src="/api/v1/attachments/${LIVE}" width="1280" height="853" alt=`);
+  });
+
+  it('draws no file without the list (a text read outside its issue)', () => {
+    expect(renderMarkdown(source)).not.toContain('/api/v1/attachments/');
+  });
+});

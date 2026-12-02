@@ -21,6 +21,8 @@
   --ink: #0d1426;
   --ink-ring: #0d1426;
   --on-ink: #f4f6fa;
+  --viewer-backdrop: #0b1020; /* the file viewer's near-opaque ground (attachments design) */
+  --play-fill: #0d1426b3; /* a video's play mark over its first frame */
   --meter-past: #0d1426b3;
   --meter-future: #848ca0;
   --toast-text2: #b7bfd2;
@@ -120,6 +122,8 @@
   --ink: #33416a;
   --ink-ring: #53628f;
   --on-ink: #f1f4fb;
+  --viewer-backdrop: #03060e;
+  --play-fill: #0d1426b3;
   --meter-past: #eaeef8b3;
   --meter-future: #7e88a3;
   --toast-text2: #bac2d6;
@@ -217,6 +221,8 @@
     --ink: #33416a;
     --ink-ring: #53628f;
     --on-ink: #f1f4fb;
+    --viewer-backdrop: #03060e;
+    --play-fill: #0d1426b3;
     --meter-past: #eaeef8b3;
     --meter-future: #7e88a3;
     --toast-text2: #bac2d6;

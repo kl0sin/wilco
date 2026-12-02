@@ -318,6 +318,15 @@
           </div>
         }
       </div>
+      <!-- Files (attachments design): a file dragged over the issue, and the viewer once a file was opened. The veil listens on the whole document, so only the page draws it: a preview's would take the page's drop and paste for another issue. -->
+      @if (store.issue(); as dropOn) {
+        @if (canUpdate() && !deletion && holder() === 'page') {
+          <app-drop-veil [issueKey]="dropOn.key" />
+        }
+      }
+      @if (viewerOn()) {
+        <app-file-viewer />
+      }
     }
   }
 }

@@ -786,6 +786,34 @@ describe('ActivityList', () => {
       ]).toEqual([3, 1]);
     });
   });
+  describe('files', () => {
+    it.each([
+      [
+        change(
+          'attachment_added',
+          null,
+          null,
+          'pad-after-fix.png',
+          null,
+          '019ad2c0-0000-7000-8000-000000000001',
+        ),
+        'added pad-after-fix.png',
+      ],
+      [
+        change(
+          'attachment_removed',
+          null,
+          'pad-sizes.csv',
+          null,
+          '019ad2c0-0000-7000-8000-000000000002',
+        ),
+        'removed pad-sizes.csv',
+      ],
+    ])('says %j as %j, the name plain text', async (one, line) => {
+      const { el, text } = await render([entry([one])]);
+      expect([text('.line'), el.querySelectorAll('.line a').length]).toEqual([[line], 0]);
+    });
+  });
   describe('links', () => {
     const DPF_41 = { key: 'DPF-41', title: 'Scanner drops reads at the loading bay' };
     const linked = (

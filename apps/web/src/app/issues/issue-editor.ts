@@ -496,14 +496,14 @@ export class IssueEditor {
   }
 
   /** Sends the composer's text with the draft's id; only a sent comment closes it. `id_conflict` (the id already holds another text) keeps the text and gives the draft a new id, kept at once, so the next send adds it as a new comment. */
-  async sendComment(): Promise<CommentOutcome> {
+  async sendComment(attachments: readonly string[] = []): Promise<CommentOutcome> {
     if (this.sending() || !this.composerOpen()) return COMMENT_DROPPED;
     const visit = this.visit;
     const turn = this.composerTurn;
     this.sending.set(true);
     try {
       const outcome = await this.settleComment(
-        this.store.addComment(clean(this.composerDraft()), this.composerId),
+        this.store.addComment(clean(this.composerDraft()), this.composerId, attachments),
         visit,
       );
       // Cancelled meanwhile: its draft is already gone, and a composer opened since is not this one. Kept by Escape meanwhile and sent: it is no draft any more.

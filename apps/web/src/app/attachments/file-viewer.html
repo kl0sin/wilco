@@ -1,0 +1,109 @@
+<dialog
+  #dialog
+  tabindex="-1"
+  class="viewer"
+  [class.out]="closing()"
+  [attr.aria-label]="file() ? label(file()!) : null"
+  (cancel)="cancel($event)"
+  (keydown)="key($event)"
+>
+  @if (file(); as file) {
+    <div class="bar">
+      <app-file-glyph class="look" [name]="file.look" />
+      <div class="title">
+        <p class="name">{{ file.name }}</p>
+        <p class="meta">
+          {{ sizeWords(file.size) }}&ngsp;<span aria-hidden="true">·</span>&ngsp;{{
+            file.uploader.name
+          }}&ngsp;<span aria-hidden="true">·</span>&ngsp;{{ file.addedAt | date: 'HH:mm' }}
+        </p>
+      </div>
+      <span class="acts">
+        <a appButton="ghost" size="md" [href]="download(file.id)" download
+          ><app-file-glyph name="download" /><ng-container i18n>Download</ng-container></a
+        >
+        <button type="button" appButton="ghost" size="md" (click)="files.copyLink(file)">
+          <app-icon name="link" /><ng-container i18n>Copy link</ng-container>
+        </button>
+        @if (file.mayDelete) {
+          <button type="button" appButton="ghost" size="md" class="delete" (click)="remove(file)">
+            <app-file-glyph name="trash" /><ng-container i18n>Delete</ng-container>
+          </button>
+        }
+      </span>
+      <button
+        type="button"
+        class="close"
+        appButton="ghost"
+        size="md"
+        aria-label="Close"
+        i18n-aria-label
+        (click)="close()"
+      >
+        <app-icon name="close" [size]="12" />
+      </button>
+    </div>
+    @let way = walked();
+    @for (shown of [file.id]; track shown) {
+      <!-- A PDF's pages scroll: the keyboard reaches them too. -->
+      <div
+        class="stage"
+        [class.from-right]="way > 0"
+        [class.from-left]="way < 0"
+        [attr.tabindex]="file.look === 'pdf' ? 0 : null"
+        [attr.role]="file.look === 'pdf' ? 'group' : null"
+        [attr.aria-label]="file.look === 'pdf' ? file.name : null"
+      >
+        @switch (file.look) {
+          @case ('image') {
+            <img class="one" [src]="path(file.id)" [alt]="file.name" />
+          }
+          @case ('video') {
+            <video
+              class="one"
+              controls
+              playsinline
+              [src]="path(file.id)"
+              [attr.aria-label]="file.name"
+            ></video>
+          }
+          @default {
+            @let drawn = pages();
+            @if (drawn === 'failed') {
+              <p class="failed">
+                <app-file-glyph [name]="'pdf'" [size]="24" />
+                <a [href]="download(file.id)" download>{{ file.name }}</a>
+              </p>
+            } @else {
+              <div class="pages" [attr.aria-busy]="drawn === null ? 'true' : null">
+                @for (page of drawn ?? []; track $index) {
+                  <img [src]="page" [alt]="pageLabel(file, $index + 1)" />
+                }
+              </div>
+            }
+          }
+        }
+      </div>
+    }
+    <button
+      type="button"
+      class="nav prev"
+      appButton="ghost"
+      [disabled]="!previous()"
+      [attr.aria-label]="previousLabel(previous())"
+      (click)="walk(-1)"
+    >
+      <app-icon name="chevron-left" [size]="16" />
+    </button>
+    <button
+      type="button"
+      class="nav next"
+      appButton="ghost"
+      [disabled]="!next()"
+      [attr.aria-label]="nextLabel(next())"
+      (click)="walk(1)"
+    >
+      <app-icon name="chevron-right" [size]="16" />
+    </button>
+  }
+</dialog>

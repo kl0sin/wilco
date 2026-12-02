@@ -15,7 +15,8 @@ export type FormatIconName =
   | 'code-block'
   | 'undo'
   | 'redo'
-  | 'markdown';
+  | 'markdown'
+  | 'clip';
 
 /** The formatting icons of the description editor (docs/design/directions/d-beacon-signal/editor/prototype.html), on the shell icons' 16 px grid at the icon atom's line: a sibling of `Icon` rather than more cases in it, so they load with the editor's chunk and the initial bundle stays as it was. Hidden from screen readers: the button carries the name. */
 @Component({
@@ -33,6 +34,11 @@ export type FormatIconName =
       stroke-linejoin="round"
     >
       @switch (name()) {
+        @case ('clip') {
+          <path
+            d="M13 7.6 8.1 12.5a3.2 3.2 0 0 1-4.6-4.6l5.2-5.2a2.1 2.1 0 0 1 3 3L6.6 10.8a1 1 0 0 1-1.5-1.5l4.6-4.6"
+          ></path>
+        }
         @case ('bold') {
           <path
             d="M5 3.4h3.4a2.25 2.25 0 0 1 0 4.5H5zM5 7.9h4a2.35 2.35 0 0 1 0 4.7H5z"

@@ -1,0 +1,83 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AttachmentsStore } from './attachments.store';
+import { DropVeil } from './drop-veil';
+
+/** A drag event as a browser sends it, carrying `files` (jsdom has no DragEvent). */
+function drag(type: string, target: EventTarget, files: File[] = [], kinds = ['Files']): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'dataTransfer', {
+    value: { types: kinds, files, dropEffect: 'none' },
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+async function render() {
+  TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+  const files = TestBed.inject(AttachmentsStore);
+  const attach = vi.spyOn(files, 'attach').mockReturnValue([]);
+  const fixture = TestBed.createComponent(DropVeil);
+  fixture.componentRef.setInput('issueKey', 'DSP-221');
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const words = () => [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim());
+  return { el, fixture, attach, words };
+}
+
+describe('DropVeil', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('dims the sheet only for a dragged file, says where it lands and the limit, and counts enter and leave so it never flickers', async () => {
+    const { el, fixture, words } = await render();
+    drag('dragenter', document.body, [], ['text/plain']);
+    await fixture.whenStable();
+    expect(el.querySelector('.veil')).toBeNull();
+    const child = document.body.appendChild(document.createElement('p'));
+    drag('dragenter', document.body);
+    drag('dragenter', child);
+    drag('dragleave', document.body);
+    await fixture.whenStable();
+    expect(words()).toEqual(['Drop to attach to DSP-221', '25 MB at most']);
+    drag('dragleave', child);
+    await fixture.whenStable();
+    expect(el.querySelector('.veil')).toBeNull();
+    child.remove();
+  });
+
+  it('attaches a drop anywhere to the issue, and leaves one an editor took to the editor', async () => {
+    const { attach, fixture, el } = await render();
+    const photo = new File(['x'], 'bay-7-photo.jpg');
+    drag('dragenter', document.body, [photo]);
+    const taken = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(taken, 'dataTransfer', { value: { types: ['Files'], files: [photo] } });
+    taken.preventDefault();
+    document.body.dispatchEvent(taken);
+    expect(attach).not.toHaveBeenCalled();
+    drag('dragenter', document.body, [photo]);
+    const dropped = drag('drop', document.body, [photo]);
+    await fixture.whenStable();
+    expect([dropped.defaultPrevented, attach.mock.calls, el.querySelector('.veil')]).toEqual([
+      true,
+      [[[photo], 'issue']],
+      null,
+    ]);
+  });
+
+  it('attaches a file pasted outside every field to the issue, and leaves a field’s paste to it', async () => {
+    const { attach } = await render();
+    const shot = new File(['x'], 'screenshot.png');
+    const paste = (target: Element) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [shot], getData: () => '' },
+      });
+      target.dispatchEvent(event);
+    };
+    const field = document.body.appendChild(document.createElement('textarea'));
+    paste(field);
+    paste(document.body);
+    expect(attach.mock.calls).toEqual([[[shot], 'issue']]);
+    field.remove();
+  });
+});

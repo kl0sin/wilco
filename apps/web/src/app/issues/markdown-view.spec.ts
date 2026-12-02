@@ -194,3 +194,46 @@ it('draws a mention with the current name of one of the issue’s people, and th
   await fixture.whenStable();
   expect(drawn()[0]).toEqual(['wl-mention', '@Anna Kowal']);
 });
+
+it('draws a live file’s picture past the sanitizer, opens the viewer on it by its raw address, and draws nothing for any other', async () => {
+  const { AttachmentsStore } = await import('../attachments/attachments.store');
+  const live = '019ad2c0-0000-7000-8000-000000000007';
+  const gone = '019ad2c0-0000-7000-8000-000000000008';
+  TestBed.resetTestingModule();
+  const viewing = { set: vi.fn() };
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: AttachmentsStore,
+        useValue: {
+          live: () => new Set([live]),
+          sizes: () => new Map([[live, [1280, 853]]]),
+          viewing,
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(MarkdownView);
+  fixture.componentRef.setInput(
+    'source',
+    `![pad-off-centre.png](/api/v1/attachments/${live})\n\n![old.png](/api/v1/attachments/${gone})`,
+  );
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const pictures = [...el.querySelectorAll('img')];
+  expect(
+    pictures.map((image) => [
+      image.getAttribute('src'),
+      image.getAttribute('role'),
+      image.getAttribute('tabindex'),
+      image.getAttribute('aria-label'),
+      // Its box reserved before it loads.
+      image.getAttribute('width'),
+      image.getAttribute('height'),
+    ]),
+  ).toEqual([
+    [`/api/v1/attachments/${live}`, 'button', '0', 'Open pad-off-centre.png', '1280', '853'],
+  ]);
+  pictures[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(viewing.set).toHaveBeenCalledWith({ id: live, opener: pictures[0] });
+});

@@ -250,5 +250,17 @@
   {
     "name": "Assistant wrote this",
     "markdown": "## Summary\n\nThe sync job fails when a label contains a pipe. Root cause and fix below.\n\n| Step | Status | Duration |\n|:-----|:------:|---------:|\n| fetch | ok | 120 ms |\n| parse | **failed** | 4 ms |\n\nDetails are in the run log.[^log]\n\n[^log]: Run 4512, attached to the pipeline.\n\n<details>\n<summary>Full stack trace</summary>\n\n```\nError: unexpected token |\n    at parse (sync.ts:41)\n```\n\n</details>\n\nLine one of the address\nLine two of the address\n\nAutolink: <https://example.com/runs/4512>\n\nEscaped: \\*not bold\\* and 1\\. not a list\n"
+  },
+  {
+    "name": "A file's picture with a bracket in its name",
+    "markdown": "The pad after the fix:\n\n![bay\\]7 \\[left\\].jpg](/api/v1/attachments/019ad2c0-0000-7000-8000-000000000011)\n"
+  },
+  {
+    "name": "A file's link with brackets in its name",
+    "markdown": "Sizes in [pad-sizes \\[mill lane\\].csv](/api/v1/attachments/019ad2c0-0000-7000-8000-000000000012) for each tablet.\n"
+  },
+  {
+    "name": "A file's picture with a title",
+    "markdown": "![pad-after-fix.png](/api/v1/attachments/019ad2c0-0000-7000-8000-000000000013 \"Pad after the fix\") on the 8-inch tablet.\n"
   }
 ]
