@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, createReadStream, createWriteStream, mkdirSync } from 'node:fs';
-import { open, rename, stat, unlink } from 'node:fs/promises';
+import { open, rename, unlink } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import type { AttachmentKind } from '@wilco/contracts';
@@ -121,8 +121,11 @@ function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 const input = (path: string, animated: boolean) =>
   sharp(path, { animated, limitInputPixels: MAX_PIXELS, failOn: 'warning' });
 
-/** An image's checks and files (design, "Routes" and owner's choice 7): its header read first (too many pixels or frames, or anything sharp cannot read, is BadImage); a JPEG, PNG or WebP original rewritten in place at full size, turned by its EXIF and without any metadata; then `<tmp>.view` (WebP, turned, at most 2560 px, animation kept) and `<tmp>.thumb` (WebP, 256 × 192, cover). Answers the stored original's size. */
-export function prepareImage(tmp: string, kind: AttachmentKind): Promise<number> {
+/** An image's checks and files (design, "Routes" and owner's choice 7): its header read first (too many pixels or frames, or anything sharp cannot read, is BadImage); a JPEG, PNG or WebP original rewritten in place at full size, turned by its EXIF and without any metadata; then `<tmp>.view` (WebP, turned, at most 2560 px, animation kept) and `<tmp>.thumb` (WebP, 256 × 192, cover). Answers the stored original's size in pixels (one frame of an animation), so a reader reserves its box before it loads. */
+export function prepareImage(
+  tmp: string,
+  kind: AttachmentKind,
+): Promise<{ width: number; height: number }> {
   return oneAtATime(async () => {
     try {
       const meta = await sharp(tmp, { animated: true, limitInputPixels: false }).metadata();
@@ -149,7 +152,9 @@ export function prepareImage(tmp: string, kind: AttachmentKind): Promise<number>
         .webp({ quality: 85 })
         .toFile(`${tmp}.view`);
       await thumbnail(input(tmp, false).rotate(), `${tmp}.thumb`);
-      return (await stat(tmp)).size;
+      // Read from the file as stored, one frame: a rewritten original is already turned; a GIF is never turned and carries no EXIF.
+      const stored = await sharp(tmp).metadata();
+      return { width: stored.width, height: stored.height };
     } catch (error) {
       await Promise.all([`${tmp}.clean`, `${tmp}.view`, `${tmp}.thumb`].map(unlinkQuiet));
       throw error instanceof BadImage ? error : new BadImage(String(error));

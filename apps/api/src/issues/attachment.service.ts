@@ -66,6 +66,8 @@ type Row = {
   kind: string;
   size: string;
   thumb: boolean;
+  width: number | null;
+  height: number | null;
   added_at: Date;
   held_until: Date | null;
 };
@@ -80,6 +82,8 @@ const COLUMNS = [
   'a.kind',
   'a.size',
   'a.thumb',
+  'a.width',
+  'a.height',
   'a.added_at',
   'a.held_until',
 ] as const;
@@ -174,7 +178,9 @@ export class AttachmentService {
       const kind = sniffKind(await readHead(tmp), query.name);
       if (kind === null) throw kindNotAllowed();
       const image = lookOf(kind) === 'image';
-      if (image) await prepareImage(tmp, kind).catch(() => Promise.reject(kindNotAllowed()));
+      const pixels = image
+        ? await prepareImage(tmp, kind).catch(() => Promise.reject(kindNotAllowed()))
+        : null;
       const size = (await stat(tmp)).size;
       const sha256 = await sha256Of(tmp);
       const held = query.held === 'true';
@@ -193,6 +199,8 @@ export class AttachmentService {
             size: String(size),
             sha256,
             thumb: image,
+            width: pixels?.width ?? null,
+            height: pixels?.height ?? null,
             held_until: held ? HELD_FOR : null,
           })
           .onConflict((conflict) => conflict.column('id').doNothing())
@@ -557,6 +565,8 @@ export class AttachmentService {
         },
         addedAt: row.added_at.toISOString(),
         mayDelete: mayDelete(access, at, row.uploader_id),
+        width: row.width,
+        height: row.height,
         held: row.held_until !== null,
       };
     });

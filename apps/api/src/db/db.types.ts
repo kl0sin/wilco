@@ -61,6 +61,7 @@ export interface Attachment {
   comment_id: string | null;
   deleted_at: Timestamp | null;
   deleted_by: string | null;
+  height: number | null;
   held_until: Timestamp | null;
   id: Generated<string>;
   in_description: Generated<boolean>;
@@ -74,6 +75,7 @@ export interface Attachment {
   size: Int8;
   thumb: Generated<boolean>;
   uploader_id: string;
+  width: number | null;
 }
 
 export interface AuditLog {

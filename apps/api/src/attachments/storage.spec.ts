@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { IncomingMessage } from 'node:http';
 import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -44,8 +44,7 @@ describe('prepareImage', () => {
   it('turns a PNG by its EXIF and keeps no EXIF in the original or the view', async () => {
     const tmp = file(await solid(40, 20).png().withMetadata({ orientation: 6 }).toBuffer());
     expect((await sharp(tmp).metadata()).orientation).toBe(6);
-    const size = await prepareImage(tmp, 'png');
-    expect(size).toBe((await stat(tmp)).size);
+    expect(await prepareImage(tmp, 'png')).toEqual({ width: 20, height: 40 });
     for (const path of [tmp, `${tmp}.view`]) {
       const meta = await sharp(path).metadata();
       expect([meta.width, meta.height, meta.exif, meta.orientation]).toEqual([
@@ -91,7 +90,7 @@ describe('prepareImage', () => {
         .toBuffer(),
     );
     expect((await sharp(tmp, { animated: true }).metadata()).pages).toBe(3);
-    await prepareImage(tmp, 'gif');
+    expect(await prepareImage(tmp, 'gif')).toEqual({ width: 8, height: 8 });
     expect((await sharp(`${tmp}.view`, { animated: true }).metadata()).pages).toBe(3);
   });
 

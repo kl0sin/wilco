@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import type { Migration } from 'kysely/migration';
 
-// Attachments (design 2026-12-02-wilco-attachments, "What is stored"): one row per file on an issue, its bytes on the attachments volume under its id. A comment's files name their comment; a description's pictures are marked `in_description`. A held file (pasted into an open editor or an unsent comment) carries `held_until` until a save takes it. A delete stamps `deleted_at`, `deleted_by` and the removal an Undo names; the bytes go after the Undo time and `purged_at` says so. Nothing that history points to is hard-deleted: the application role never deletes a row. issue_event gains nothing: `attachment_added` and `attachment_removed` exist since 0003.
+// Attachments (design 2026-12-02-wilco-attachments, "What is stored"): one row per file on an issue, its bytes on the attachments volume under its id. A comment's files name their comment; a description's pictures are marked `in_description`. A held file (pasted into an open editor or an unsent comment) carries `held_until` until a save takes it. A picture keeps its stored size in pixels (`width`, `height`, null for any other file) so a reader reserves its box before it loads. A delete stamps `deleted_at`, `deleted_by` and the removal an Undo names; the bytes go after the Undo time and `purged_at` says so. Nothing that history points to is hard-deleted: the application role never deletes a row. issue_event gains nothing: `attachment_added` and `attachment_removed` exist since 0003.
 export function attachments(appRole: string): Migration {
   const app = sql.ref(appRole);
   return {
@@ -20,6 +20,8 @@ export function attachments(appRole: string): Migration {
             size bigint not null check (size > 0),
             sha256 bytea not null check (octet_length(sha256) = 32),
             thumb boolean not null default false,
+            width integer check (width > 0),
+            height integer check (height > 0),
             added_at timestamptz not null default now(),
             held_until timestamptz,
             deleted_at timestamptz,
@@ -38,7 +40,7 @@ export function attachments(appRole: string): Migration {
         sql`create index attachment_comment on attachment (comment_id) where comment_id is not null`,
         // The default privileges (0001) granted select, insert, update and delete: the role keeps SELECT, adds a file through named columns, and changes only where it is used, whether it is held, its thumbnail, its delete and its purge. Never a delete.
         sql`revoke insert, update, delete, truncate on attachment from ${app}`,
-        sql`grant insert (id, issue_id, project_id, comment_id, uploader_id, name, kind, size, sha256, thumb, held_until) on attachment to ${app}`,
+        sql`grant insert (id, issue_id, project_id, comment_id, uploader_id, name, kind, size, sha256, thumb, width, height, held_until) on attachment to ${app}`,
         sql`grant update (comment_id, in_description, held_until, thumb, deleted_at, deleted_by, removal_id, purged_at) on attachment to ${app}`,
       ];
       for (const statement of statements) await statement.execute(db);

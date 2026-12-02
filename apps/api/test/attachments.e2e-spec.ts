@@ -111,6 +111,17 @@ describe('attachments over /api/v1', () => {
     );
   });
 
+  it('gives a picture its stored size in pixels and any other file none, in the upload’s answer and the list', async () => {
+    const key = await newIssue('Bay 7 pad sizes');
+    const png = await added(key, 'pad-after-fix.png', files.png);
+    const pdf = await added(key, 'handover-sheet-riverside.pdf', files.pdf);
+    expect([png.width, png.height, pdf.width, pdf.height]).toEqual([64, 48, null, null]);
+    expect((await list(key)).items.map((item) => [item.name, item.width, item.height])).toEqual([
+      ['handover-sheet-riverside.pdf', null, null],
+      ['pad-after-fix.png', 64, 48],
+    ]);
+  });
+
   it('refuses by the bytes whatever the name says, and a type other than octet-stream', async () => {
     const key = await newIssue('Refusals');
     const refused = async (name: string, bytes: Buffer, type?: string) =>
