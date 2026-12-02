@@ -452,13 +452,30 @@ export const RELEASES_EMPTY: CodeReleases = {
   next: { open: null, issues: [] },
   earlier: [{ environment: ref(ENVIRONMENTS[0]!), issues: [] }],
 };
-/** Fewer than two environments: no cut, no release. */
-export const RELEASES_NONE: CodeReleases = {
+/** Fewer than two environments: releases by Done (design, "Releases without environments"): two issues Done since 2.3.1 was cut, "Cut release" offered, no On dev part. */
+export const RELEASES_BY_DONE: CodeReleases = {
   cutFrom: null,
   shipsTo: null,
-  next: null,
+  next: {
+    open: null,
+    issues: [
+      issue('DSP-219', 'Show when the stop list was last synced', false, 'done', at(0, '10:12')),
+      issue(
+        'DSP-226',
+        'Driver app drops the last stop after a call',
+        true,
+        'done',
+        at(-1, '15:05'),
+      ),
+    ],
+  },
   earlier: [],
-  releases: [],
+  releases: SHIPPED,
+};
+/** By Done, nothing Done since 2.3.1 was cut. */
+export const RELEASES_BY_DONE_EMPTY: CodeReleases = {
+  ...RELEASES_BY_DONE,
+  next: { open: null, issues: [] },
 };
 
 /** Release 2.4, open: cut yesterday 16:00 by Maja W. from release/staging, no description yet, DSP-219 done with pull request 135 still open. */
@@ -520,4 +537,18 @@ export const RELEASE_24_SHIPPED: CodeRelease = {
 export const DRAFT_24 = {
   description:
     '### New\n\n- Print the handover sheet from the tablet (DSP-230)\n- Show when the stop list was last synced (DSP-219)\n\n### Fixes\n\n- Signature pad draws off-centre on small tablets (DSP-221)\n',
+};
+/** 2.4 cut by Done: shipped at its cut, no environment and no commits, its issues on no environment. */
+export const RELEASE_24_BY_DONE: CodeRelease = {
+  ...RELEASE_24,
+  state: 'shipped',
+  cutFrom: null,
+  shipsTo: null,
+  shippedAt: RELEASE_24.cutAt,
+  from: null,
+  to: null,
+  toBranch: null,
+  compareUrl: null,
+  issues: RELEASES_BY_DONE.next.issues.map((one) => ({ ...one, where: null })),
+  warnings: [],
 };

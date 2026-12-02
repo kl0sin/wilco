@@ -36,7 +36,7 @@ export const CUT_REFUSED: Readonly<Record<string, string>> = {
 };
 
 /**
- * A project's Releases (code-and-releases design, "Releases"; round 2's `releasesView2`): "Next release", what a cut would take (on the environment a cut is taken from, not on the one it ships to), with "Cut release" in the accent at its heading's end while nothing is open and something waits, or "Next release 2.4 · open" once cut; then one section per environment before that one ("On dev", what is not on the next one yet); then every release as rows, newest first: the name large, the description's first line, its state in words and when. No counts anywhere. With fewer than two environments, one line says what releases need. Every issue's arrival time opens the shared hover card.
+ * A project's Releases (code-and-releases design, "Releases"; round 2's `releasesView2`): "Next release", what a cut would take (on the environment a cut is taken from, not on the one it ships to), with "Cut release" in the accent at its heading's end while nothing is open and something waits, or "Next release 2.4 · open" once cut; then one section per environment before that one ("On dev", what is not on the next one yet); then every release as rows, newest first: the name large, the description's first line, its state in words and when. No counts anywhere. Every issue's arrival time opens the shared hover card. With fewer than two environments the project releases by Done (design, "Releases without environments"): "Next release" lists the issues Done since the newest release with when each was Done in plain words, no "On dev", and one quiet line points to Settings › Code and environments; never a block.
  */
 @Component({
   selector: 'app-releases-page',
@@ -127,7 +127,10 @@ export class ReleasesPage {
     if (outcome.ok) {
       const { name, toBranch } = outcome.release;
       await this.router.navigate(['/projects', key, 'releases', name]);
-      this.toasts.show($localize`Cut ${name}:name: from`, 'done', undefined, undefined, toBranch);
+      if (toBranch === null)
+        this.toasts.show($localize`Cut ${name}:name: from the Done issues`, 'done');
+      else
+        this.toasts.show($localize`Cut ${name}:name: from`, 'done', undefined, undefined, toBranch);
       return;
     }
     this.toasts.show(

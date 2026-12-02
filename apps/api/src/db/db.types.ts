@@ -202,16 +202,16 @@ export interface CodePullRequest {
 export interface CodeRelease {
   cut_at: Generated<Timestamp>;
   cut_by: string | null;
-  cut_from_id: string;
+  cut_from_id: string | null;
   description: Generated<string>;
   from_sha: string | null;
   id: Generated<string>;
   name: string;
   project_id: string;
   shipped_at: Timestamp | null;
-  ships_to_id: string;
-  to_branch: string;
-  to_sha: string;
+  ships_to_id: string | null;
+  to_branch: string | null;
+  to_sha: string | null;
   version: Generated<number>;
 }
 

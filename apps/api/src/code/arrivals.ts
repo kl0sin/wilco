@@ -457,7 +457,7 @@ async function grow(trx: Kysely<DB>, environmentId: string, push: boolean): Prom
   if (!open) return;
   await sql`
     insert into code_release_issue (release_id, issue_id, added)
-    select ${open.id}::uuid, s.id, 'after' from (${cutSet(trx, open.project_id, open.cut_from_id, open.ships_to_id)}) s
+    select ${open.id}::uuid, s.id, 'after' from (${cutSet(trx, open.project_id, environmentId, open.ships_to_id!)}) s
     on conflict do nothing`.execute(trx);
   if (push)
     await sql`
@@ -483,12 +483,13 @@ async function ship(
     .forUpdate()
     .executeTakeFirst();
   if (!open) return;
-  let to = open.to_sha;
+  // Found by its ships-to environment, so it was cut by environments: it has a last commit and a branch.
+  let to = open.to_sha!;
   let carried = false;
-  if (how !== null && 'shas' in how) carried = how.shas.includes(open.to_sha);
+  if (how !== null && 'shas' in how) carried = how.shas.includes(to);
   if (how !== null && 'pr' in how) {
     const head = how.pr.headSha;
-    if (head === open.to_sha) carried = true;
+    if (head === to) carried = true;
     else {
       const { rows } = await sql<{ later: boolean }>`
         select h.seen > t.seen as later

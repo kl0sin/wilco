@@ -282,7 +282,7 @@ export const codeReleaseNameSchema = z
 /** `branch`: the environment's branch or pattern as set (`release/*`). */
 const environmentRef = z.strictObject({ id, name: z.string(), branch: z.string() });
 
-/** An issue on a Releases row or a release. `section`: `fixes` for a type whose icon is `bug`, `new` for the rest (epics never join a release). `reachedAt`: when it reached the environment the row is about. */
+/** An issue on a Releases row or a release. `section`: `fixes` for a type whose icon is `bug`, `new` for the rest (epics never join a release). `reachedAt`: when it reached the environment the row is about; in a project releasing by Done (fewer than two environments), when it reached Done. */
 export const codeReleaseIssueSchema = z.strictObject({
   key: issueKey,
   title: z.string(),
@@ -303,16 +303,14 @@ export const codeReleaseRowSchema = z.strictObject({
 });
 export type CodeReleaseRow = z.infer<typeof codeReleaseRowSchema>;
 
-/** `GET /projects/:key/releases` (every reader). With fewer than two environments `cutFrom`, `shipsTo` and `next` are null and `earlier` empty. `next`: exactly what "Cut release" would take (on `cutFrom`, not on `shipsTo`, in no release, not an epic, not deleted), or the open release's issues once one is cut, newest arrival first; so "Cut release" shows only when the cut has something to take. `earlier`: for each environment before `cutFrom`, nearest first, what is on it and not on the next one. `releases`: newest first, at most 100. */
+/** `GET /projects/:key/releases` (every reader). `next`: exactly what "Cut release" would take (on `cutFrom`, not on `shipsTo`, in no release, not an epic, not deleted), or the open release's issues once one is cut, newest arrival first; so "Cut release" shows only when the cut has something to take. With fewer than two environments the project releases by Done (design, "Releases without environments"): `cutFrom` and `shipsTo` are null, `earlier` empty, and `next` the Done issues in no release, not an epic, not deleted, newest Done first; never open. `earlier`: for each environment before `cutFrom`, nearest first, what is on it and not on the next one. `releases`: newest first, at most 100. */
 export const codeReleasesSchema = z.strictObject({
   cutFrom: z.nullable(environmentRef),
   shipsTo: z.nullable(environmentRef),
-  next: z.nullable(
-    z.strictObject({
-      open: z.nullable(z.strictObject({ name: z.string() })),
-      issues: z.array(codeReleaseIssueSchema),
-    }),
-  ),
+  next: z.strictObject({
+    open: z.nullable(z.strictObject({ name: z.string() })),
+    issues: z.array(codeReleaseIssueSchema),
+  }),
   earlier: z.array(
     z.strictObject({ environment: environmentRef, issues: z.array(codeReleaseIssueSchema) }),
   ),
@@ -343,19 +341,19 @@ export const codeReleaseWarningSchema = z.strictObject({
 });
 export type CodeReleaseWarning = z.infer<typeof codeReleaseWarningSchema>;
 
-/** `GET /projects/:key/releases/:name` (every reader). `description`: Markdown, '' when none is written. `from`: the previous release and its last commit; `to`: the last commit of the cut environment it holds, `toBranch` the branch it was on (on a pattern environment, the branch of the last push: "To 9f2c1e0 on release/staging", the cut's toast "Cut 2.4 from release/staging"). `compareUrl`: GitHub's compare of the range, null without a previous release. `issues`: each with the furthest environment it reached (`where`). `version`: sent back by the description patch. */
+/** `GET /projects/:key/releases/:name` (every reader). `description`: Markdown, '' when none is written. `from`: the previous release and its last commit; `to`: the last commit of the cut environment it holds, `toBranch` the branch it was on (on a pattern environment, the branch of the last push: "To 9f2c1e0 on release/staging", the cut's toast "Cut 2.4 from release/staging"). `compareUrl`: GitHub's compare of the range, null without a previous release. `issues`: each with the furthest environment it reached (`where`). `version`: sent back by the description patch. A release cut by Done (fewer than two environments) has no environments and no commits: `cutFrom`, `shipsTo`, `to`, `toBranch`, `from` and `compareUrl` null, shipped at its cut. */
 export const codeReleaseSchema = z.strictObject({
   name: z.string(),
   version: versionSchema,
   state: codeReleaseStateSchema,
-  cutFrom: environmentRef,
-  shipsTo: environmentRef,
+  cutFrom: z.nullable(environmentRef),
+  shipsTo: z.nullable(environmentRef),
   cutAt: dbDateTime,
   cutBy: z.nullable(personRefSchema),
   shippedAt: z.nullable(dbDateTime),
   from: z.nullable(z.strictObject({ release: z.string(), sha })),
-  to: sha,
-  toBranch: z.string(),
+  to: z.nullable(sha),
+  toBranch: z.nullable(z.string()),
   compareUrl: z.nullable(url),
   description: z.string(),
   issues: z.array(z.extend(codeReleaseIssueSchema, { where: z.nullable(z.string()) })),
@@ -363,7 +361,7 @@ export const codeReleaseSchema = z.strictObject({
 });
 export type CodeRelease = z.infer<typeof codeReleaseSchema>;
 
-/** `POST /projects/:key/releases` (project Member or Admin): cuts from `cutFrom`'s head. Without `name`, the newest release's name with its second number raised and the rest dropped (2.3.1 → 2.4; none → 1.0). Refused (409) with `release_open`, `nothing_to_cut` or `release_name_taken`. Answers `codeReleaseSchema` with 201. */
+/** `POST /projects/:key/releases` (project Member or Admin): cuts from `cutFrom`'s head, or, with fewer than two environments, the Done issues `next` lists, shipped at once. Without `name`, the newest release's name with its second number raised and the rest dropped (2.3.1 → 2.4; none → 1.0). Refused (409) with `release_open`, `nothing_to_cut` or `release_name_taken`. Answers `codeReleaseSchema` with 201. */
 export const codeReleaseCutSchema = z.strictObject({ name: z.optional(codeReleaseNameSchema) });
 export type CodeReleaseCut = z.infer<typeof codeReleaseCutSchema>;
 

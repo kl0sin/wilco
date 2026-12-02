@@ -1052,7 +1052,7 @@ describe('IssueWork, Nothing to answer once already answered', () => {
   });
 });
 
-// Code and releases, review 4 of delivery 4: where the issue's code has landed is read only in a project with environments, and nothing in Details moves when the reads land.
+// Code and releases, review 4 of delivery 4: where the issue's code has landed is read for every delivery issue (without environments for its Release row alone), and nothing in Details moves when the reads land.
 describe('IssueWork, where its code has landed', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -1067,13 +1067,38 @@ describe('IssueWork, where its code has landed', () => {
       ?.textContent?.replace(/\s+/g, ' ')
       .trim();
 
-  it('reads it only in a project with environments, and draws Environment and Release together', async () => {
+  it('reads it in every delivery project: without environments only the Release row, once a release holds the issue; with them Environment and Release together', async () => {
     const none = await render({
       second: null,
-      routes: { 'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }) },
+      routes: {
+        'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
+        'GET /issues/FLT-449/environments': ok({
+          environments: [],
+          release: null,
+          openPullRequests: [],
+        }),
+      },
     });
-    expect(none.server.calls.some((call) => call.path.endsWith('/environments'))).toBe(false);
+    expect(
+      none.server.calls.filter((call) => call.path === '/issues/FLT-449/environments'),
+    ).toHaveLength(1);
     expect(rows(none.page())).not.toContain('Environment');
+    expect(rows(none.page())).not.toContain('Release');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const shipped = await render({
+      second: null,
+      routes: {
+        'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
+        'GET /issues/FLT-449/environments': ok({
+          environments: [],
+          release: { name: '1.0', state: 'shipped' },
+          openPullRequests: [],
+        }),
+      },
+    });
+    expect(rows(shipped.page())).not.toContain('Environment');
+    expect(value(shipped.page(), 'Release')).toBe('1.0 · shipped');
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const some = await render({
@@ -1141,5 +1166,40 @@ describe('IssueWork, where its code has landed', () => {
     await tick(0);
     expect(rows(page())).toEqual(reading);
     expect(value(page(), 'Environment')).toMatch(/^staging · /);
+  });
+
+  it('keeps the body’s skeleton in a project without environments until it knows which release holds the issue, so the Release row never comes in late', async () => {
+    const { fixture, page, server } = await render({
+      second: null,
+      routes: {
+        'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
+        'GET /issues/FLT-450/environments': ok({
+          environments: [],
+          release: { name: '1.0', state: 'shipped' },
+          openPullRequests: [],
+        }),
+      },
+    });
+    let answer!: () => void;
+    const wait = new Promise<void>((done) => (answer = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/issues/FLT-450/environments')) await wait;
+      return server.fetch(input, init);
+    });
+    const tick = fakeClock(fixture);
+    fixture.componentInstance.first.set('FLT-450');
+    await tick(0);
+    await tick(0);
+    // The issue and the project's code settings are in; only which release holds it is not.
+    expect(page().querySelector('app-issue-header')?.textContent).toContain(
+      'Token expiry on a cold start',
+    );
+    expect(page().querySelector('app-details-rail')).toBeNull();
+    expect(page().querySelector('app-issue-skeleton')).not.toBeNull();
+    answer();
+    await tick(0);
+    await tick(0);
+    expect(rows(page())).not.toContain('Environment');
+    expect(value(page(), 'Release')).toBe('1.0 · shipped');
   });
 });

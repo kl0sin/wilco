@@ -12,6 +12,7 @@ import {
   codeReleaseCutSchema,
   codeReleasePatchSchema,
   codeReleaseSchema,
+  codeReleasesSchema,
   codeRepositoriesPutSchema,
   codeSettingsPatchSchema,
   issueKeysIn,
@@ -171,6 +172,27 @@ describe('refusals', () => {
     expect(codeReleaseSchema.safeParse({ ...release, to: '9f2c1e0' }).success).toBe(false);
     const { toBranch: _, ...noBranch } = release;
     expect(codeReleaseSchema.safeParse(noBranch).success).toBe(false);
+    // A release cut by Done (design, "Releases without environments"): no environments, no commits, shipped at its cut.
+    const byDone = {
+      ...release,
+      state: 'shipped',
+      cutFrom: null,
+      shipsTo: null,
+      shippedAt: release.cutAt,
+      to: null,
+      toBranch: null,
+    };
+    expect(codeReleaseSchema.safeParse(byDone).success).toBe(true);
+    // Releases always answer "Next release"; without two environments it is the Done issues.
+    const list = {
+      cutFrom: null,
+      shipsTo: null,
+      next: { open: null, issues: [] },
+      earlier: [],
+      releases: [],
+    };
+    expect(codeReleasesSchema.safeParse(list).success).toBe(true);
+    expect(codeReleasesSchema.safeParse({ ...list, next: null }).success).toBe(false);
   });
 
   it('refuses a repository twice, a release name that cannot stand in an address, and a pull request state it does not know', () => {

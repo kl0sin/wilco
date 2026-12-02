@@ -327,13 +327,13 @@ export class DetailsRail {
   /** The rail as a closed disclosure (owner's default, issue-c frame 09): its host's call, the window under 640 on the page (`narrowWindow`); a preview's rail is always open (issue preview design, call 25). */
   readonly narrow = input(false);
   protected readonly open = signal(false);
-  /** Where the issue's code has landed (`GET /issues/:key/environments`): the Environment and Release rows, only when the project has environments (code-and-releases design, "Details, the Environment row"); null draws none. */
+  /** Where the issue's code has landed (`GET /issues/:key/environments`): the Environment and Release rows when the project has environments (code-and-releases design, "Details, the Environment row"), the Release row alone when it has none and a release holds the issue ("The issue's release without environments"); null draws none. */
   readonly environments = input<CodeIssueEnvironments | null | undefined>(null);
   /** `undefined` above: a project with environments still reads where the issue is; the two rows hold their room. */
   protected readonly reading = computed(() => this.environments() === undefined);
   protected readonly where = computed(() => {
     const where = this.environments();
-    return where?.environments.length ? where : null;
+    return where?.environments.length || where?.release ? where : null;
   });
   /** "staging · since yesterday": the furthest environment reached; null says "None yet". */
   protected readonly landed = computed(() => {

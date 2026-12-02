@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with environments and releases (0025)', () => {
-    expect(migrationNames().at(-1)).toBe('0025_environments');
+  it('ends with releases by Done (0026)', () => {
+    expect(migrationNames().at(-1)).toBe('0026_releases_by_done');
   });
 
   it('applies nothing the second time', async () => {

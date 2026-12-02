@@ -30,7 +30,7 @@
           </p>
         </app-page-header>
         <div class="bar">
-          @if (release.state === 'open') {
+          @if (release.state === 'open' && release.shipsTo) {
             <span class="state open" i18n>Open, ships to {{ release.shipsTo.name }}</span>
           } @else {
             <span class="state" i18n>Shipped {{ time(release.shippedAt ?? release.cutAt) }}</span>
@@ -55,10 +55,13 @@
       <aside class="wl-card rail" aria-labelledby="release-details">
         <h2 id="release-details" i18n>Details</h2>
         <dl>
-          <div>
-            <dt i18n>Environment</dt>
-            <dd>{{ release.shipsTo.name }}</dd>
-          </div>
+          <!-- A release cut by Done has no environment and no commits (design, "Releases without environments"). -->
+          @if (release.shipsTo; as shipsTo) {
+            <div>
+              <dt i18n>Environment</dt>
+              <dd>{{ shipsTo.name }}</dd>
+            </div>
+          }
           <div>
             <dt i18n>Cut</dt>
             <dd>{{ time(release.cutAt) }}</dd>
@@ -77,14 +80,16 @@
               </dd>
             </div>
           }
-          <div>
-            <dt i18n>To</dt>
-            <dd>
-              <span class="sha">{{ short(release.to) }}</span>&ngsp;<span class="quiet" i18n
-                >on {{ release.toBranch }}</span
-              >
-            </dd>
-          </div>
+          @if (release.to && release.toBranch) {
+            <div>
+              <dt i18n>To</dt>
+              <dd>
+                <span class="sha">{{ short(release.to) }}</span>&ngsp;<span class="quiet" i18n
+                  >on {{ release.toBranch }}</span
+                >
+              </dd>
+            </div>
+          }
         </dl>
       </aside>
       <div class="body">

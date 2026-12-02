@@ -10,7 +10,14 @@ import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
 import { ReleasePage, releaseMarkdown } from './release-page';
-import { CODE_NOW, DRAFT_24, RELEASE_24, RELEASE_24_SHIPPED, RELEASE_24_WRITTEN } from './testing';
+import {
+  CODE_NOW,
+  DRAFT_24,
+  RELEASE_24,
+  RELEASE_24_BY_DONE,
+  RELEASE_24_SHIPPED,
+  RELEASE_24_WRITTEN,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const BASE = '/projects/DSP/releases/2.4';
@@ -99,6 +106,29 @@ describe('ReleasePage', () => {
     ]);
     expect(text(sections[1]!.querySelector('.row app-where-card'))).toBe('on staging');
     expect(text(el.querySelector('app-description-card'))).toContain('No description yet.');
+  });
+
+  it('reads a release cut by Done: shipped from the start, no Compare, no Environment, From or To, its issues on no environment', async () => {
+    const { el, text, button } = await render({
+      [`GET ${BASE}`]: ok(RELEASE_24_BY_DONE),
+      [`GET ${BASE}/draft`]: ok(DRAFT_24),
+    });
+    expect(text(el.querySelector('.bar .state'))).toBe('Shipped yesterday 16:00');
+    expect(el.querySelector('.bar .state.open')).toBeNull();
+    expect(el.querySelector('.bar a')).toBeNull();
+    expect(
+      [...el.querySelectorAll('dl > div')].map(
+        (row) => `${text(row.querySelector('dt'))} ${text(row.querySelector('dd'))}`,
+      ),
+    ).toEqual(['Cut yesterday 16:00', 'Cut by Maja W.']);
+    const issues = el.querySelector('section[aria-labelledby="release-issues"]')!;
+    expect([...issues.querySelectorAll('.row')].map((row) => text(row))).toEqual([
+      'DSP-219 Show when the stop list was last synced',
+      'DSP-226 Driver app drops the last stop after a call',
+    ]);
+    expect(issues.querySelector('app-where-card')).toBeNull();
+    expect(button('Draft from the issues')).toBeDefined();
+    expect(button('Copy as Markdown')).toBeDefined();
   });
 
   it('drafts from the issues into the editor under the hinted line, and saves it', async () => {

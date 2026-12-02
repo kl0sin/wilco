@@ -114,7 +114,22 @@ export class ReleasesService {
       cutAt: r.cut_at.toISOString(),
       shippedAt: iso(r.shipped_at),
     }));
-    if (envs.length < 2) return { cutFrom: null, shipsTo: null, next: null, earlier: [], releases };
+    // Fewer than two environments: the project releases by Done (design, "Releases without environments").
+    if (envs.length < 2)
+      return {
+        cutFrom: null,
+        shipsTo: null,
+        next: {
+          open: null,
+          issues: await releaseIssues(
+            this.db,
+            project.key,
+            await doneSet(this.db, project.id).execute(),
+          ),
+        },
+        earlier: [],
+        releases,
+      };
     const cutFrom = envs.at(-2)!;
     const shipsTo = envs.at(-1)!;
     const open = await this.db
@@ -198,39 +213,52 @@ export class ReleasesService {
     return { description: draftOf(await releaseIssues(this.db, project.key, rows, 'number')) };
   }
 
-  /** `POST /projects/:key/releases` (design, "Cutting and filling a release"). */
+  /** `POST /projects/:key/releases` (design, "Cutting and filling a release"; with fewer than two environments, "Releases without environments": the Done issues, shipped at the cut, no environments and no commits). */
   async cut(access: Access, key: string, body: CodeReleaseCut): Promise<CodeRelease> {
     const project = await this.mayWrite(access, key, { action: 'code_release_cut', details: {} });
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
+        // The project's row serialises two cuts (a cut by Done locks no environment).
         const archived = await trx
           .selectFrom('project')
           .select('archived_at')
           .where('id', '=', project.id)
-          .forKeyShare()
+          .forNoKeyUpdate()
           .executeTakeFirstOrThrow();
         if (archived.archived_at !== null) throw settingsError.archived();
         const envs = await environmentsOf(trx, project.id);
-        if (envs.length < 2) throw refuse.nothing();
-        const cutFrom = envs.at(-2)!;
-        const shipsTo = envs.at(-1)!;
-        // Its row first, as arrivals take it: an issue arriving meanwhile is either in this cut or joins the open release after it.
-        const head = await trx
-          .selectFrom('code_environment')
-          .select(['head_sha', 'head_branch'])
-          .where('id', '=', cutFrom.id)
-          .forUpdate()
-          .executeTakeFirstOrThrow();
-        const open = await trx
-          .selectFrom('code_release')
-          .select('id')
-          .where('project_id', '=', project.id)
-          .where('shipped_at', 'is', null)
-          .executeTakeFirst();
-        if (open) throw refuse.open();
-        const taking = await cutSet(trx, project.id, cutFrom.id, shipsTo.id).execute();
-        if (taking.length === 0 || head.head_sha === null || head.head_branch === null)
-          throw refuse.nothing();
+        let range: { cutFrom: string; shipsTo: string; to: string; toBranch: string } | null = null;
+        let taking: { id: string }[];
+        if (envs.length < 2) {
+          taking = await doneSet(trx, project.id).execute();
+          if (taking.length === 0) throw refuse.nothing();
+        } else {
+          const cutFrom = envs.at(-2)!;
+          const shipsTo = envs.at(-1)!;
+          // Its row first, as arrivals take it: an issue arriving meanwhile is either in this cut or joins the open release after it.
+          const head = await trx
+            .selectFrom('code_environment')
+            .select(['head_sha', 'head_branch'])
+            .where('id', '=', cutFrom.id)
+            .forUpdate()
+            .executeTakeFirstOrThrow();
+          const open = await trx
+            .selectFrom('code_release')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('shipped_at', 'is', null)
+            .executeTakeFirst();
+          if (open) throw refuse.open();
+          taking = await cutSet(trx, project.id, cutFrom.id, shipsTo.id).execute();
+          if (taking.length === 0 || head.head_sha === null || head.head_branch === null)
+            throw refuse.nothing();
+          range = {
+            cutFrom: cutFrom.id,
+            shipsTo: shipsTo.id,
+            to: head.head_sha,
+            toBranch: head.head_branch,
+          };
+        }
         const names = new Set(
           (
             await trx
@@ -258,15 +286,23 @@ export class ReleasesService {
           .values({
             project_id: project.id,
             name,
-            cut_from_id: cutFrom.id,
-            ships_to_id: shipsTo.id,
-            from_sha: previous?.to_sha ?? null,
-            to_sha: head.head_sha,
-            to_branch: head.head_branch,
+            cut_from_id: range?.cutFrom ?? null,
+            ships_to_id: range?.shipsTo ?? null,
+            // A release by Done records no commit, so the first one by environments after it has no range.
+            from_sha: range === null ? null : (previous?.to_sha ?? null),
+            to_sha: range?.to ?? null,
+            to_branch: range?.toBranch ?? null,
             cut_by: access.caller.userId,
           })
           .returning('id')
           .executeTakeFirstOrThrow();
+        // By Done it ships at its cut.
+        if (range === null)
+          await trx
+            .updateTable('code_release')
+            .set((eb) => ({ shipped_at: eb.ref('cut_at') }))
+            .where('id', '=', id)
+            .execute();
         await trx
           .insertInto('code_release_issue')
           .values(taking.map((t) => ({ release_id: id, issue_id: t.id, added: 'cut' })))
@@ -354,6 +390,28 @@ export class ReleasesService {
   }
 }
 
+/** What a cut by Done takes, and "Next release" lists, in a project with fewer than two environments (design, "Releases without environments"): its Done issues (`resolved_at` set) in no release, not an epic, not deleted. No bound by the newest cut: an issue Done again with its earlier time (an undone reopen, a restore) or Done by a transition that committed after a cut read this set would otherwise be in no release ever; "in no release" alone keeps an issue from shipping twice. `reached_at` is when it reached Done. */
+function doneSet(db: Kysely<DB>, projectId: string) {
+  return db
+    .selectFrom('issue as i')
+    .innerJoin('issue_type as t', 't.id', 'i.type_id')
+    .select(['i.id', 'i.resolved_at as reached_at'])
+    .where('i.project_id', '=', projectId)
+    .where('i.deleted_at', 'is', null)
+    .where('t.level', '!=', 'epic')
+    .where('i.resolved_at', 'is not', null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('code_release_issue as r')
+            .select('r.issue_id')
+            .whereRef('r.issue_id', '=', 'i.id'),
+        ),
+      ),
+    );
+}
+
 async function environmentsOf(db: Kysely<DB>, projectId: string): Promise<Env[]> {
   return db
     .selectFrom('code_environment')
@@ -439,8 +497,9 @@ async function releaseOf(
     .where('r.id', '=', id)
     .executeTakeFirstOrThrow();
   const envs = await environmentsOf(db, project.id);
-  const cutFrom = envs.find((e) => e.id === r.cut_from_id)!;
-  const shipsTo = envs.find((e) => e.id === r.ships_to_id)!;
+  // A release by Done points at no environment.
+  const cutFrom = envs.find((e) => e.id === r.cut_from_id);
+  const shipsTo = envs.find((e) => e.id === r.ships_to_id);
   const previous = await db
     .selectFrom('code_release')
     .select(['name', 'to_sha'])
@@ -458,14 +517,17 @@ async function releaseOf(
     previous !== undefined && r.from_sha !== null
       ? { release: previous.name, sha: r.from_sha }
       : null;
-  const github = await db
-    .selectFrom('code_environment as e')
-    .innerJoin('code_repository as repo', 'repo.id', 'e.repository_id')
-    .innerJoin('code_installation as i', 'i.id', 'repo.installation_id')
-    .innerJoin('code_connection as c', 'c.id', 'i.connection_id')
-    .select(['c.github_url', 'repo.full_name'])
-    .where('e.id', '=', r.cut_from_id)
-    .executeTakeFirst();
+  const github =
+    cutFrom === undefined
+      ? undefined
+      : await db
+          .selectFrom('code_environment as e')
+          .innerJoin('code_repository as repo', 'repo.id', 'e.repository_id')
+          .innerJoin('code_installation as i', 'i.id', 'repo.installation_id')
+          .innerJoin('code_connection as c', 'c.id', 'i.connection_id')
+          .select(['c.github_url', 'repo.full_name'])
+          .where('e.id', '=', cutFrom.id)
+          .executeTakeFirst();
 
   // Each issue with the furthest environment it reached.
   const members = await db
@@ -559,8 +621,8 @@ async function releaseOf(
     name: r.name,
     version: r.version,
     state: r.shipped_at === null ? 'open' : 'shipped',
-    cutFrom: ref(cutFrom),
-    shipsTo: ref(shipsTo),
+    cutFrom: cutFrom === undefined ? null : ref(cutFrom),
+    shipsTo: shipsTo === undefined ? null : ref(shipsTo),
     cutAt: r.cut_at.toISOString(),
     cutBy:
       r.cut_by === null
@@ -571,7 +633,7 @@ async function releaseOf(
     to: r.to_sha,
     toBranch: r.to_branch,
     compareUrl:
-      from === null || github === undefined
+      from === null || github === undefined || r.to_sha === null
         ? null
         : `${github.github_url}/${github.full_name}/compare/${from.sha}...${r.to_sha}`,
     description: r.description,

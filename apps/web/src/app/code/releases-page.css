@@ -1,5 +1,6 @@
-.need {
-  margin: 0;
+.later {
+  margin-block-start: var(--space-10);
+  font-size: var(--fs-small);
   color: var(--text2);
 }
 .list {

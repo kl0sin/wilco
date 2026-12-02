@@ -149,7 +149,7 @@ export class ReleasePage {
   protected warningTitle(kind: CodeReleaseWarning['kind'], release: CodeRelease): string {
     return kind === 'done_pull_request_open'
       ? $localize`Done, but its pull request is still open`
-      : $localize`On ${release.shipsTo.name}:environment:, but not Done`;
+      : $localize`On ${release.shipsTo?.name ?? ''}:environment:, but not Done`;
   }
 
   /** "#N waits for Maja W.", "#N is still open", or the status's name. */

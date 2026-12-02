@@ -13,9 +13,11 @@ import {
   CODE_NOW,
   RELEASES,
   RELEASES_CUT,
+  RELEASES_BY_DONE,
+  RELEASES_BY_DONE_EMPTY,
   RELEASES_EMPTY,
-  RELEASES_NONE,
   RELEASE_24,
+  RELEASE_24_BY_DONE,
   RELEASE_24_SHIPPED,
   RELEASE_24_WRITTEN,
 } from './testing';
@@ -63,9 +65,15 @@ describe('ReleasesPage', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('fixtures parse through the contracts', () => {
-    for (const one of [RELEASES, RELEASES_CUT, RELEASES_EMPTY, RELEASES_NONE])
+    for (const one of [
+      RELEASES,
+      RELEASES_CUT,
+      RELEASES_EMPTY,
+      RELEASES_BY_DONE,
+      RELEASES_BY_DONE_EMPTY,
+    ])
       expect(codeReleasesSchema.safeParse(one).success).toBe(true);
-    for (const one of [RELEASE_24, RELEASE_24_WRITTEN, RELEASE_24_SHIPPED])
+    for (const one of [RELEASE_24, RELEASE_24_WRITTEN, RELEASE_24_SHIPPED, RELEASE_24_BY_DONE])
       expect(codeReleaseSchema.safeParse(one).success).toBe(true);
   });
 
@@ -116,7 +124,7 @@ describe('ReleasesPage', () => {
     expect(el.querySelector('.release .state.open')).not.toBeNull();
   });
 
-  it('says nothing waits when both are even, and what releases need with fewer than two environments', async () => {
+  it('says nothing waits when both are even', async () => {
     const even = await render({ 'GET /projects/DSP/releases': ok(RELEASES_EMPTY) });
     expect([...even.el.querySelectorAll('.none')].map((one) => even.text(one))).toEqual([
       'Nothing waits. Production has all of staging.',
@@ -125,11 +133,61 @@ describe('ReleasesPage', () => {
     expect(
       [...even.el.querySelectorAll('button')].some((b) => even.text(b) === 'Cut release'),
     ).toBe(false);
-    TestBed.resetTestingModule();
-    const none = await render({ 'GET /projects/DSP/releases': ok(RELEASES_NONE) });
-    expect(none.text(none.el.querySelector('.need'))).toBe(
-      'Releases need two environments: where a cut is taken and where it ships. Set them in Settings.',
+    expect(even.el.querySelector('.later')).toBeNull();
+  });
+
+  it('releases by Done with fewer than two environments: the Done issues with Cut release in the accent, no On dev, a quiet line to Settings, never a block', async () => {
+    const { el, text } = await render({ 'GET /projects/DSP/releases': ok(RELEASES_BY_DONE) });
+    const sections = [...el.querySelectorAll('section')];
+    expect(sections.map((one) => text(one.querySelector('h2')))).toEqual([
+      'Next release',
+      'Every release',
+    ]);
+    const cut = [...el.querySelectorAll('button')].find((b) => text(b) === 'Cut release');
+    expect(cut?.classList).toContain('wl-btn--accent');
+    expect(text(sections[0]!.querySelector('.sub'))).toBe('Done since 2.3.1');
+    // When each was Done, plain words: no environment to show in a hover card.
+    expect([...sections[0]!.querySelectorAll('.row')].map((row) => text(row))).toEqual([
+      'DSP-219 Show when the stop list was last synced 10:12',
+      'DSP-226 Driver app drops the last stop after a call yesterday 15:05',
+    ]);
+    expect(sections[0]!.querySelectorAll('app-where-card')).toHaveLength(0);
+    const later = sections[0]!.querySelector('.later');
+    expect(text(later)).toBe(
+      'Where each issue is shows once the project has environments in Settings › Code and environments.',
     );
+    expect(later?.querySelector('a')?.getAttribute('href')).toBe('/projects/DSP/settings/code');
+    expect(el.querySelector('.need')).toBeNull();
+    expect(text(el)).not.toMatch(/\(\d+\)|\b\d+ issues?\b/);
+  });
+
+  it('by Done, says nothing waits since the newest release, or before the first one', async () => {
+    const since = await render({ 'GET /projects/DSP/releases': ok(RELEASES_BY_DONE_EMPTY) });
+    expect(since.text(since.el.querySelector('.none'))).toBe(
+      'Nothing waits. No issue is Done since 2.3.1.',
+    );
+    expect(
+      [...since.el.querySelectorAll('button')].some((b) => since.text(b) === 'Cut release'),
+    ).toBe(false);
+    TestBed.resetTestingModule();
+    const first = await render({
+      'GET /projects/DSP/releases': ok({ ...RELEASES_BY_DONE_EMPTY, releases: [] }),
+    });
+    expect(first.text(first.el.querySelector('.sub'))).toBe('Done, in no release yet');
+    expect(first.text(first.el.querySelector('.none'))).toBe(
+      'Nothing waits. No issue is Done yet.',
+    );
+  });
+
+  it('by Done, cuts at once, opens the new release and says it was cut from the Done issues', async () => {
+    const { el, text, show, harness } = await render({
+      'GET /projects/DSP/releases': [ok(RELEASES_BY_DONE), ok(RELEASES_BY_DONE_EMPTY)],
+      'POST /projects/DSP/releases': { status: 201, body: RELEASE_24_BY_DONE },
+    });
+    [...el.querySelectorAll('button')].find((b) => text(b) === 'Cut release')!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/projects/DSP/releases/2.4');
+    expect(show).toHaveBeenCalledWith('Cut 2.4 from the Done issues', 'done');
   });
 
   it('gives a Viewer no Cut release, and answers a refused read as a missing project', async () => {

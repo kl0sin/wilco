@@ -286,9 +286,12 @@ export function codeLines(code: CodeIssue): string[] {
   return [parts.length === 0 ? 'Code: none yet.' : `Code: ${parts.join('; ')}`, branchLine];
 }
 
-/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; nothing for a project without environments. */
+/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; in a project without environments (design, "The issue's release without environments") only the release that holds it, "Release 1.0, shipped.", and nothing while none does. */
 export function whereLines(where: CodeIssueEnvironments): string[] {
-  if (where.environments.length === 0) return [];
+  if (where.environments.length === 0)
+    return where.release === null
+      ? []
+      : [`Release ${oneLine(where.release.name)}, ${where.release.state}.`];
   const furthest = where.environments.findLast((e) => e.reached !== null);
   const release =
     where.release === null

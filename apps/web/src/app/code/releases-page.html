@@ -26,16 +26,10 @@
       />
     } @else if (!releases) {
       <app-page-state kind="loading" message="Loading the releases…" i18n-message />
-    } @else if (!releases.next || !releases.cutFrom || !releases.shipsTo) {
-      <p class="need">
-        <ng-container i18n
-          >Releases need two environments: where a cut is taken and where it ships.</ng-container
-        >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
-          >Set them in Settings.</a
-        >
-      </p>
     } @else {
       @let next = releases.next;
+      <!-- Fewer than two environments: the project releases by Done (design, "Releases without environments"); `since` is the newest release. -->
+      @let since = releases.releases[0]?.name;
       <div class="sections">
         <section aria-labelledby="releases-next">
           <div class="head">
@@ -62,21 +56,48 @@
             }
           </div>
           <div class="wl-card card">
-            <p class="sub" i18n>
-              On {{ releases.cutFrom.name }}, not on {{ releases.shipsTo.name }}
+            <p class="sub">
+              @if (releases.cutFrom && releases.shipsTo) {
+                <ng-container i18n
+                  >On {{ releases.cutFrom.name }}, not on {{ releases.shipsTo.name }}</ng-container
+                >
+              } @else if (since) {
+                <ng-container i18n>Done since {{ since }}</ng-container>
+              } @else {
+                <ng-container i18n>Done, in no release yet</ng-container>
+              }
             </p>
             @if (next.issues.length) {
               <ng-container
                 [ngTemplateOutlet]="rows"
-                [ngTemplateOutletContext]="{ $implicit: next.issues }"
+                [ngTemplateOutletContext]="{ $implicit: next.issues, byDone: !releases.cutFrom }"
               />
             } @else {
-              <p class="none" i18n>
-                Nothing waits. {{ cap(releases.shipsTo.name) }} has all of
-                {{ releases.cutFrom.name }}.
+              <p class="none">
+                @if (releases.cutFrom && releases.shipsTo) {
+                  <ng-container i18n
+                    >Nothing waits. {{ cap(releases.shipsTo.name) }} has all of
+                    {{ releases.cutFrom.name }}.</ng-container
+                  >
+                } @else if (since) {
+                  <ng-container i18n
+                    >Nothing waits. No issue is Done since {{ since }}.</ng-container
+                  >
+                } @else {
+                  <ng-container i18n>Nothing waits. No issue is Done yet.</ng-container>
+                }
               </p>
             }
           </div>
+          @if (!releases.cutFrom) {
+            <p class="later">
+              <ng-container i18n
+                >Where each issue is shows once the project has environments in</ng-container
+              >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
+                >Settings › Code and environments</a
+              >.
+            </p>
+          }
         </section>
         @for (one of earlier(); track one.environment.id) {
           <section [attr.aria-labelledby]="'releases-on-' + one.environment.id">
@@ -135,7 +156,7 @@
   }
 </app-page>
 
-<ng-template #rows let-issues>
+<ng-template #rows let-issues let-byDone="byDone">
   <ul class="rows">
     @for (issue of issues; track issue.key) {
       <li class="row">
@@ -146,7 +167,12 @@
           >{{ issue.title }}</a
         >&ngsp;
         @if (issue.reachedAt) {
-          <app-where-card class="at" [issueKey]="issue.key" [words]="time(issue.reachedAt)" />
+          <!-- By Done: when it was Done, plain words; there is no environment for the hover card. -->
+          @if (byDone) {
+            <span class="at">{{ time(issue.reachedAt) }}</span>
+          } @else {
+            <app-where-card class="at" [issueKey]="issue.key" [words]="time(issue.reachedAt)" />
+          }
         }
       </li>
     }

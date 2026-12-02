@@ -515,3 +515,126 @@ for (const viewport of [
       await context.close();
     }
   });
+
+/* ===== Part 3: releases without environments, no GitHub at all (design, "Releases without environments") ===== */
+
+for (const [viewport, colorScheme] of [
+  [{ width: 1440, height: 900 }, 'light'],
+  [{ width: 390, height: 844 }, 'dark'],
+] as const)
+  test(`releases by Done without environments: the Done issues, Cut release, shipped at once, ${colorScheme} at ${viewport.width}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport, colorScheme });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const page = await context.newPage();
+    let key = '';
+    try {
+      await signIn(page);
+      const seeded = await seed(page, [
+        'Label printer queue',
+        'Driver app drops the last stop after a call',
+      ]);
+      key = seeded.key;
+      // Both Done through the real transition; the software template allows any move and Done asks for no resolution.
+      const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
+        statuses: { id: string; name: string }[];
+      };
+      const done = project.statuses.find((status) => status.name === 'Done')!.id;
+      for (const issue of seeded.issues) {
+        const { version } = (await (await page.request.get(`/api/v1/issues/${issue}`)).json()) as {
+          version: number;
+        };
+        await post(page, `/issues/${issue}/transition`, { version, toStatusId: done });
+      }
+
+      // 1. Releases, from the sidebar's row at 1440: Next release with the Done issues and Cut release in the accent, no On dev, one quiet line to Settings; no block.
+      await page.goto(`/projects/${key}`);
+      if (viewport.width < 640) await page.goto(`/projects/${key}/releases`);
+      else await page.getByRole('link', { name: 'Releases', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Next release']);
+      await expect(page.locator('.sub')).toHaveText('Done, in no release yet');
+      await expect(page.locator('.row app-issue-key')).toHaveText(
+        [...seeded.issues].reverse().map((one) => new RegExp(one)),
+      );
+      const later = page.locator('.later');
+      await expect(later).toHaveText(
+        'Where each issue is shows once the project has environments in Settings › Code and environments.',
+      );
+      await expect(later.getByRole('link')).toHaveAttribute(
+        'href',
+        `/projects/${key}/settings/code`,
+      );
+      const cut = page.getByRole('button', { name: 'Cut release' });
+      await expect(cut).toHaveClass(/wl-btn--accent/);
+      await checkAccessibility(page, `Releases by Done at ${viewport.width}`);
+      await shot(page, '6-releases-by-done', colorScheme);
+      if (viewport.width < 640) await noSideScroll(page, viewport.width);
+
+      // 2. Cut release: 1.0, shipped at once, from the Done issues; no Compare, no Environment, From or To.
+      const cutDone = page.waitForResponse(
+        (r) => r.url().endsWith(`/projects/${key}/releases`) && r.request().method() === 'POST',
+      );
+      await cut.click();
+      expect((await cutDone).status()).toBe(201);
+      await expect(page).toHaveURL(new RegExp(`/projects/${key}/releases/1\\.0$`));
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Cut 1.0 from the Done issues' }),
+      ).toBeVisible();
+      await expect(page.locator('.bar .state')).toHaveText(/^Shipped /);
+      await expect(page.getByRole('link', { name: /^Compare / })).toHaveCount(0);
+      await expect(page.locator('.rail dt')).toHaveText(['Cut', 'Cut by']);
+
+      // 3. Draft from the issues, one line, saved; Copy as Markdown.
+      await page.getByRole('button', { name: 'Draft from the issues' }).click();
+      const text = page.getByRole('textbox', { name: 'Description' });
+      await expect(text.locator('h3')).toHaveText(['New']);
+      await expect(text).toBeFocused();
+      await page.keyboard.type('The depot prints its own labels.');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Saved the description of 1.0' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Copy as Markdown' }).click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+        /^## Dispatch 1\.0\n\nThe depot prints its own labels\.\n/,
+      );
+      await checkAccessibility(page, `a release by Done at ${viewport.width}`);
+      await shot(page, '6-release-by-done', colorScheme);
+      if (viewport.width < 640) await noSideScroll(page, viewport.width);
+
+      // 4. The issue's Details: the Release row alone, "1.0 · shipped" after Sprint, linking to the release; no Environment row.
+      await page.goto(`/issues/${seeded.issues[0]}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Label printer queue');
+      if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
+      const shipped = page
+        .locator('app-details-rail dl > div')
+        .filter({ has: page.locator('dt', { hasText: /^\s*Release\s*$/ }) })
+        .locator('dd');
+      await expect(shipped).toHaveText(/^1\.0\s·\sshipped$/);
+      const terms = page.locator('app-details-rail dt');
+      const names = (await terms.allTextContents()).map((term) => term.trim());
+      expect(names.slice(names.indexOf('Sprint'), names.indexOf('Sprint') + 2)).toEqual([
+        'Sprint',
+        'Release',
+      ]);
+      expect(names).not.toContain('Environment');
+      await expect(shipped.getByRole('link', { name: '1.0' })).toHaveAttribute(
+        'href',
+        `/projects/${key}/releases/1.0`,
+      );
+      await checkAccessibility(page, `the Release row by Done at ${viewport.width}`);
+
+      // 5. Back on Releases: nothing waits since 1.0, which is Shipped.
+      await page.goto(`/projects/${key}/releases`);
+      await expect(page.locator('.none')).toHaveText('Nothing waits. No issue is Done since 1.0.');
+      await expect(page.getByRole('button', { name: 'Cut release' })).toHaveCount(0);
+      await expect(page.locator('.release')).toHaveText([
+        /^1\.0\s*The depot prints its own labels\.\s*Shipped/,
+      ]);
+    } finally {
+      if (key) await archive(page, key);
+      await context.close();
+    }
+  });

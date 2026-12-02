@@ -1814,10 +1814,17 @@ describe('where an issue is in the text (get_issue)', () => {
     ).toEqual(['On dev since 2026-12-01 16:00 UTC']);
   });
 
-  it('says when it is nowhere yet, and nothing for a project without environments', () => {
+  it('says when it is nowhere yet, and only its release for a project without environments', () => {
     expect(
       whereLines({ environments: [env('dev', null)], release: null, openPullRequests: [] }),
     ).toEqual(['Not on any environment yet.']);
     expect(whereLines({ environments: [], release: null, openPullRequests: [] })).toEqual([]);
+    expect(
+      whereLines({
+        environments: [],
+        release: { name: '1.0', state: 'shipped' },
+        openPullRequests: [],
+      }),
+    ).toEqual(['Release 1.0, shipped.']);
   });
 });

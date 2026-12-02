@@ -130,12 +130,13 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     await expect(page.locator('app-page-header')).toContainText(
       `What ${NAME} is weighing, before it becomes work.`,
     );
-    // Its row in the project's pages, after Board, current.
+    // Its row in the project's pages, after Board (and the delivery project's Releases), current.
     const nav = page.getByRole('navigation', { name: 'Project' });
     await expect(nav.getByRole('link')).toHaveText([
       'Issues',
       'Backlog',
       'Board',
+      'Releases',
       'Ideas',
       'Members',
       'Settings',

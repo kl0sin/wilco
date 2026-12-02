@@ -5,9 +5,10 @@ import {
   codeReleaseSchema,
   codeReleasesSchema,
 } from '@wilco/contracts';
+import { sql } from 'kysely';
 import type request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { auditRows } from './support/db.js';
+import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { pushEvent, type Repo, seedConnection, sendWebhook, sha } from './support/github.js';
 import { client, type Person } from './support/http.js';
@@ -189,8 +190,58 @@ describe('environment and release leaks', () => {
     const list = codeReleasesSchema.parse(
       (await as(f.anna).get('/projects/DSP/releases').expect(200)).body,
     );
-    expect(list.next?.issues.map((i) => i.key)).toEqual([ours.key]);
+    expect(list.next.issues.map((i) => i.key)).toEqual([ours.key]);
     await as(f.anna).get(`/issues/${gone.key}/environments`).expect(404);
+  });
+
+  it("releases by Done only the project's own live issues, hides a private one's as missing, and lets a Viewer only read", async () => {
+    // Depot floor (DPF, the organisation's) and Yard (YRD, private, Piotr a Viewer) have no environment: they release by Done.
+    for (const [key, name, visibility] of [
+      ['DPF', 'Depot floor', 'organisation'],
+      ['YRD', 'Yard', 'private'],
+    ])
+      await as(f.anna)
+        .post('/projects', { key, name, template: 'software', visibility })
+        .expect(201);
+    await as(f.anna).put(`/projects/YRD/members/${f.piotr.userId}`, { role: 'Viewer' }).expect(200);
+    const yard = await seedIssue('YRD', 'Gate log for the night shift', f.anna.userId);
+    const floor = await seedIssue('DPF', 'Label printer queue', f.anna.userId);
+    const deleted = await seedIssue('DPF', 'Old forklift list', f.anna.userId);
+    for (const one of [yard, floor, deleted])
+      await rows(
+        sql`update issue set status_id = (select s.id from status s where s.project_id = issue.project_id and s.name = 'Done'), resolved_at = now() where id = ${one.id}::uuid`,
+      );
+    await setDeleted(deleted.id, f.anna.userId);
+    const next = async (key: string, who: Person = f.anna) =>
+      codeReleasesSchema
+        .parse((await as(who).get(`/projects/${key}/releases`).expect(200)).body)
+        .next.issues.map((i) => i.key);
+    expect(await next('DPF')).toEqual([floor.key]);
+    expect(await next('YRD')).toEqual([yard.key]);
+    // Tom reads Depot floor, and Yard answers as a project that does not exist.
+    expect(await next('DPF', tom)).toEqual([floor.key]);
+    for (const [method, path, missing] of [
+      ['get', '/projects/YRD/releases', '/projects/NOPE/releases'],
+      ['post', '/projects/YRD/releases', '/projects/NOPE/releases'],
+    ] as const) {
+      const hiddenAnswer = seen(await as(tom)[method](path).send({}));
+      expect(hiddenAnswer.status).toBe(404);
+      expect(hiddenAnswer).toEqual(seen(await as(tom)[method](missing).send({})));
+    }
+    // A Viewer reads Yard's Next release and cannot cut it.
+    expect(await next('YRD', f.piotr)).toEqual([yard.key]);
+    const before = (await auditRows()).length;
+    await as(f.piotr).post('/projects/YRD/releases', {}).expect(403);
+    expect((await auditRows()).slice(before).map((e) => [e.action, e.outcome])).toEqual([
+      ['code_release_cut', 'denied'],
+    ]);
+    expect(await next('YRD')).toEqual([yard.key]);
+    // The cut takes only Depot floor's live Done issue.
+    const cut = codeReleaseSchema.parse(
+      (await as(f.anna).post('/projects/DPF/releases', {}).expect(201)).body,
+    );
+    expect(cut.issues.map((i) => i.key)).toEqual([floor.key]);
+    expect(await next('YRD')).toEqual([yard.key]);
   });
 
   it('refuses an environment a repository its project does not use, another project’s included', async () => {

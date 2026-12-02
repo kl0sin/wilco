@@ -143,6 +143,11 @@ export class CodeStore {
           personId,
           value: answer.data,
         });
+      // A release may hold the project's issues now: an issue's page opened again waits for its fresh read, so its Release row never comes in late.
+      this.whereabouts.update(
+        (map) =>
+          new Map([...map].filter(([key]) => key.slice(0, key.lastIndexOf('-')) !== project)),
+      );
       return { ok: true, release: answer.data };
     });
   }

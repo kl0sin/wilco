@@ -1,13 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import type { Me } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
-import { CODE_PROJECT, CODE_PROJECT_ENVIRONMENTS } from '../code/testing';
-import { fakeClock } from '../ui/atoms/testing';
 import { ProjectNav, projectShown } from './project-nav';
 
 const project = (key: string, archivedAt: string | null = null) => ({
@@ -91,7 +89,7 @@ describe('ProjectNav', () => {
     ['/projects/FLT/settings', 'Settings'],
     ['/projects/FLT/settings/types', 'Settings'],
   ])(
-    'shows Issues, Backlog, Board, Members and Settings for the open project and marks the current one: %s',
+    'shows Issues, Backlog, Board, Releases, Members and Settings for the open delivery project and marks the current one: %s',
     async (url, current) => {
       const { el, links } = await at(url);
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Project');
@@ -100,6 +98,7 @@ describe('ProjectNav', () => {
         ['Issues', '/projects/FLT', mark('Issues')],
         ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
         ['Board', '/projects/FLT/board', mark('Board')],
+        ['Releases', '/projects/FLT/releases', null],
         ['Members', '/projects/FLT/members', mark('Members')],
         ['Settings', '/projects/FLT/settings', mark('Settings')],
       ]);
@@ -124,6 +123,7 @@ describe('ProjectNav', () => {
         ['Issues', '/projects/FLT', mark('Issues')],
         ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
         ['Board', '/projects/FLT/board', mark('Board')],
+        ['Releases', '/projects/FLT/releases', null],
         ['Ideas', '/projects/FLT/ideas', mark('Ideas')],
         ['Members', '/projects/FLT/members', mark('Members')],
         ['Settings', '/projects/FLT/settings', mark('Settings')],
@@ -131,66 +131,23 @@ describe('ProjectNav', () => {
     },
   );
 
-  it('puts Releases after Board for a delivery project with two environments, current on Releases and a release', async () => {
-    const code = { 'GET /projects/FLT/code': { status: 200, body: CODE_PROJECT_ENVIRONMENTS } };
+  it('puts Releases after Board for every delivery project, with or without environments (design, "Releases without environments"), current on Releases and a release, without asking for its code settings', async () => {
     for (const url of ['/projects/FLT/releases', '/projects/FLT/releases/2.4']) {
-      const { links, harness } = await at(url, LIST, 'IDEA', [], code);
+      const { links, harness, server } = await at(url);
       await harness.fixture.whenStable();
       expect(links().slice(2, 5)).toEqual([
         ['Board', '/projects/FLT/board', null],
         ['Releases', '/projects/FLT/releases', 'page'],
         ['Members', '/projects/FLT/members', null],
       ]);
+      expect(server.calls.some((call) => call.path.endsWith('/code'))).toBe(false);
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
-    // One environment: no row.
-    const one = await at('/projects/FLT', LIST, 'IDEA', [], {
-      'GET /projects/FLT/code': { status: 200, body: CODE_PROJECT },
-    });
-    await one.harness.fixture.whenStable();
-    expect(one.links().map(([name]) => name)).not.toContain('Releases');
-  });
-
-  it('draws a delivery project’s rows once its code settings have answered, and holds their shape from one project to the next, so none moves when Releases comes', async () => {
-    const { harness, links, server } = await at('/for-you', LIST, 'IDEA', [], {
-      'GET /projects/FLT/code': { status: 200, body: CODE_PROJECT },
-      'GET /projects/LOGISTICS1/code': { status: 200, body: CODE_PROJECT_ENVIRONMENTS },
-    });
-    const gates = new Map<string, () => void>();
-    const waits = new Map(
-      ['/projects/LOGISTICS1/code', '/projects/FLT/code'].map((path) => [
-        path,
-        new Promise<void>((done) => gates.set(path, done)),
-      ]),
-    );
-    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
-      for (const [path, wait] of waits) if (String(input).endsWith(path)) await wait;
-      return server.fetch(input, init);
-    });
-    const tick = fakeClock(harness.fixture);
-    const go = async (url: string) => {
-      void TestBed.inject(Router).navigateByUrl(url);
-      await tick(0);
-      await tick(0);
-    };
-    const names = () => links().map(([name]) => name);
-    const withReleases = ['Issues', 'Backlog', 'Board', 'Releases', 'Members', 'Settings'];
-    // Arriving from elsewhere: nothing until the code settings answer.
-    await go('/projects/LOGISTICS1');
-    expect(links()).toEqual([]);
-    gates.get('/projects/LOGISTICS1/code')!();
-    await tick(0);
-    await tick(0);
-    expect(names()).toEqual(withReleases);
-    // To another project: the rows keep their shape, with its addresses, until its own answer.
-    await go('/projects/FLT');
-    expect(names()).toEqual(withReleases);
-    expect(links()[0]?.[1]).toBe('/projects/FLT');
-    gates.get('/projects/FLT/code')!();
-    await tick(0);
-    await tick(0);
-    expect(names()).not.toContain('Releases');
+    // An Ideas project of its own (not the sidebar's board): no Releases row.
+    const ideas = { ...project('OPS'), key: 'OPS', name: 'Operations', kind: 'ideas' };
+    const { links } = await at('/projects/OPS/backlog', { status: 200, body: [ideas] });
+    expect(links().map(([name]) => name)).not.toContain('Releases');
   });
 
   it('draws no Ideas row once Undo archived the project’s Ideas, nor for another project', async () => {
@@ -208,6 +165,7 @@ describe('ProjectNav', () => {
       '/projects/LOGISTICS1',
       '/projects/LOGISTICS1/backlog',
       '/projects/LOGISTICS1/board',
+      '/projects/LOGISTICS1/releases',
       '/projects/LOGISTICS1/members',
       '/projects/LOGISTICS1/settings',
     ]);
@@ -234,7 +192,7 @@ describe('ProjectNav', () => {
         body: [project('FLT'), { ...project('OPS'), key: 'OPS', name: 'Operations' }],
       },
     ]);
-    expect(el.querySelectorAll('nav a').length).toBe(5);
+    expect(el.querySelectorAll('nav a').length).toBe(6);
   });
 
   it('keeps the nav when the list could not be loaded', async () => {

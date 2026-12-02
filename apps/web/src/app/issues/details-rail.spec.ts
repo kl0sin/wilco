@@ -119,7 +119,7 @@ describe('DetailsRail', () => {
     vi.unstubAllGlobals();
   });
 
-  it('says where the issue’s code is after Sprint, and the release that holds it, only in a project with environments', async () => {
+  it('says where the issue’s code is after Sprint, and the release that holds it; without environments the release alone', async () => {
     const at = async (where: typeof DSP_221_WHERE | null) => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
@@ -160,6 +160,11 @@ describe('DetailsRail', () => {
     expect((await at(DSP_216_WHERE)).rows[2]).toEqual(['Release', '2.3.1 · shipped']);
     expect((await at(null)).rows[1]?.[0]).toBe('Parent');
     expect((await at({ ...DSP_224_WHERE, environments: [] })).rows[1]?.[0]).toBe('Parent');
+    expect((await at({ ...DSP_216_WHERE, environments: [] })).rows).toEqual([
+      ['Sprint', 'Backlog'],
+      ['Release', '2.3.1 · shipped'],
+      ['Parent', expect.any(String)],
+    ]);
   });
 
   it('lists the rows in the mockup’s order with their values', async () => {

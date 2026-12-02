@@ -164,8 +164,10 @@ describe('CodeStore', () => {
     ]);
   });
 
-  it('cuts, keeps the new release and reads the list again; saves a description with the version shown', async () => {
+  it('cuts, keeps the new release and reads the list again, forgets where the project’s issues are (a release may hold them now); saves a description with the version shown', async () => {
     const { store, calls } = setup({
+      'GET /issues/DSP-221/environments': ok(DSP_221_WHERE),
+      'GET /issues/FLT-449/environments': ok(DSP_221_WHERE),
       'GET /projects/DSP/releases': ok(RELEASES),
       'POST /projects/DSP/releases': [
         { status: 201, body: RELEASE_24 },
@@ -173,9 +175,14 @@ describe('CodeStore', () => {
       ],
       'PATCH /projects/DSP/releases/2.4': ok(RELEASE_24_WRITTEN),
     });
+    await store.loadEnvironments('DSP-221');
+    await store.loadEnvironments('FLT-449');
     const cut = await store.cut('DSP');
     expect(cut.ok && cut.release.name).toBe('2.4');
     expect(store.release('DSP', '2.4')?.version).toBe(3);
+    // The issue's page then waits for its fresh read, so its Release row never comes in late.
+    expect(store.environments('DSP-221')).toBeUndefined();
+    expect(store.environments('FLT-449')).toEqual(DSP_221_WHERE);
     expect(await store.cut('DSP')).toEqual({
       ok: false,
       reason: 'refused',
