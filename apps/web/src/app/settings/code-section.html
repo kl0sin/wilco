@@ -58,7 +58,9 @@
           <p class="act quiet" i18n>An organisation admin connects GitHub.</p>
         } @else if (created && connection.app) {
           <div class="act">
-            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n>Install it on GitHub</a>
+            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
+              >Install it on GitHub</a
+            >
           </div>
         } @else {
           <div class="act account-row">

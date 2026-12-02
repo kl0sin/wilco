@@ -23,9 +23,12 @@
   flex-direction: column;
   gap: var(--space-16);
 }
-/* The Code section's cards above have 28 px sides: the form starts on their edge. */
-@media (width >= 640px) {
+/* The Code section's cards above have 28 px sides: the form starts on their edge; under 640 the cards' sides narrow and the form starts on the page's. */
+.add {
+  padding-inline: var(--space-28);
+}
+@media (width < 640px) {
   .add {
-    padding-inline: var(--space-28);
+    padding-inline: 0;
   }
 }

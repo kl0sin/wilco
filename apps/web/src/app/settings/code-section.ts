@@ -55,6 +55,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       --step-gutter: calc(var(--step-mark) + var(--space-12));
       --field-width: 360px;
       --prefix-width: 240px;
+      /* The hairline that joins the steps' markers, and the marker's own ring. */
+      --step-line: 1px;
       display: block;
     }
     h2 {
@@ -94,8 +96,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       content: '';
       position: absolute;
       inset-block: calc(var(--step-mark) + var(--space-4)) calc(var(--space-4) - var(--space-24));
-      inset-inline-start: calc(var(--step-mark) / 2 - 0.5px);
-      inline-size: 1px;
+      inset-inline-start: calc(var(--step-mark) / 2 - var(--step-line) / 2);
+      inline-size: var(--step-line);
       background: var(--hairline2);
     }
     .mark {
@@ -104,7 +106,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       inline-size: var(--step-mark);
       block-size: var(--step-mark);
       border-radius: 50%;
-      box-shadow: inset 0 0 0 1px var(--hairline2);
+      box-shadow: inset 0 0 0 var(--step-line) var(--hairline2);
       font-size: var(--fs-caption);
       line-height: 1;
       font-weight: var(--fw-semibold);
