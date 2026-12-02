@@ -21,8 +21,8 @@ function cacheHeaders(webDist: string) {
   };
 }
 
-// Paths the web app never answers: everything under /api and /mcp (in any letter case, as Express routes match), and a path whose last segment has a file extension, which names a file, not a page: a file missing from the build (an old chunk asked for by a tab opened before a redeploy) gets the JSON 404, not index.html with status 200. Files that exist are served before this is consulted.
-const NOT_THE_APP = /^\/(?:api|mcp)(?:\/|$)|\.[a-z0-9]+$/i;
+// Paths the web app never answers: everything under /api and /mcp (in any letter case, as Express routes match), and a file name with an extension where the build puts its files (the root and media/), which names a file, not a page: a file missing from the build (an old chunk asked for by a tab opened before a redeploy) gets the JSON 404, not index.html with status 200. Deeper paths are pages even with a dot in their last segment: a release's page ends in its name (`/projects/DSP/releases/2.4`). Files that exist are served before this is consulted.
+const NOT_THE_APP = /^\/(?:api|mcp)(?:\/|$)|^\/(?:media\/)?[^/]*\.[a-z0-9]+$/i;
 
 // Serves the built web app, answering every other GET with its index.html so deep links work.
 @Module({})

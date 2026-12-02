@@ -138,7 +138,9 @@ for (const viewport of [
       let held = Promise.resolve();
       const hold = () => (held = new Promise<void>((done) => (release = () => done())));
       // The project's code settings answer at once: the issue's body waits for them by design (delivery 4, so Details' Environment row never pushes the rows under it); only the issue's own code read is held.
-      await page.route('**/api/v1/projects/*/code', (route) => route.fulfill({ json: PROJECT_CODE }));
+      await page.route('**/api/v1/projects/*/code', (route) =>
+        route.fulfill({ json: PROJECT_CODE }),
+      );
       await page.route('**/api/v1/issues/*/code', async (route) => {
         await held;
         const issue = decodeURIComponent(

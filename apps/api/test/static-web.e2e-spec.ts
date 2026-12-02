@@ -68,6 +68,9 @@ describe('serving the web app', () => {
     ['/index.html', '<app-root>'],
     ['/main-ABCD1234.js', ''],
     ['/projects/FLT.v2/issues', '<app-root>'],
+    // A release's page: its name ends in what looks like an extension.
+    ['/projects/DSP/releases/1.0', '<app-root>'],
+    ['/projects/DSP/releases/2.4.rc1', '<app-root>'],
   ])('still serves %s', async (path, text) => {
     const response = await request(app.getHttpServer()).get(path).expect(200);
     expect(response.text).toContain(text);

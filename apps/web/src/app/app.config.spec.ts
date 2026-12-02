@@ -37,6 +37,8 @@ describe('appConfig', () => {
       ['projects/:key', 'resolver', 1, true],
       ['projects/:key/backlog', 'resolver', 1, true],
       ['projects/:key/board', 'resolver', 1, true],
+      ['projects/:key/releases', 'resolver', 1, true],
+      ['projects/:key/releases/:name', 'resolver', 1, true],
       ['projects/:key/ideas', 'resolver', 1, true],
       ['projects/:key/members', 'resolver', 1, true],
       ['projects/:key/settings', 'resolver', 1, true],
