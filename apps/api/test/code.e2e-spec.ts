@@ -474,14 +474,59 @@ describe('code linked to issues', () => {
         'dispatch-team/dispatch-maps',
         'dispatch-team/dispatch-web',
       ]);
+      // Depot floor uses only dispatch-docs: its issue's code goes with the installation.
+      const docs = (await project('DPF')).repositories.find((r) => r.fullName === other.fullName);
+      const { version } = await project('DPF');
+      await as(f.anna)
+        .put('/projects/DPF/code/repositories', { version, repositoryIds: [docs!.id] })
+        .expect(200);
+      const depot = await issue('Dock door sensors', 'DPF');
+      await send(
+        'push',
+        pushEvent(
+          other,
+          `feature/${depot.key}-sensors`,
+          [{ message: `${depot.key} Door sensors`, author: { name: 'Ewa N.', username: 'ewa-n' } }],
+          { installationId: 7700999 },
+        ),
+      ).expect(200);
+      expect(await code(depot.key)).toMatchObject({
+        connected: true,
+        counts: { pullRequests: 0, commits: 1 },
+      });
+      // A GitHub person is named only from the repositories the issue's project uses: Ewa N. committed to dispatch-docs only, so Dispatch says her login.
+      const asked = await issue('Driver handover checklist');
+      await send(
+        'pull_request',
+        pullRequestEvent(DISPATCH_WEB, {
+          number: 160,
+          title: `${asked.key} Handover checklist`,
+          head: 'feature/handover',
+          reviewers: ['ewa-n'],
+        }),
+      ).expect(200);
+      expect((await code(asked.key)).pullRequests[0]!.waitingFor).toEqual([
+        { login: 'ewa-n', name: 'ewa-n' },
+      ]);
       await send('installation', installationEvent('deleted', [], 7700999)).expect(200);
       expect((await project()).repositories.map((r) => r.fullName)).toEqual([
         'dispatch-team/dispatch-api',
         'dispatch-team/dispatch-web',
       ]);
+      expect(await code(depot.key)).toMatchObject({
+        connected: false,
+        counts: { pullRequests: 0, commits: 0 },
+        branches: [],
+      });
+      // A removed installation's deliveries are dropped as an unrecorded one's.
+      await send(
+        'push',
+        pushEvent(other, 'main', [{ message: `${depot.key} Late` }], { installationId: 7700999 }),
+      ).expect(202);
       expect(
         (await auditRows())
           .slice(before)
+          .filter((e) => e.action !== 'code_repositories_changed')
           .map((e) => [e.action, e.actor_kind, e.via, e.target_type, e.details]),
       ).toEqual([
         [
@@ -499,6 +544,58 @@ describe('code linked to issues', () => {
           { installationId: '7700999' },
         ],
       ]);
+    });
+
+    it('keeps a project’s tick of a repository GitHub takes away, hidden and unheard, so it links again when given back', async () => {
+      const item = await issue('Route sheet margins');
+      const branch = `feature/${item.key}-margins`;
+      await send(
+        'push',
+        pushEvent(DISPATCH_API, branch, [{ message: `${item.key} Print` }]),
+      ).expect(200);
+      expect((await code(item.key)).counts.commits).toBe(1);
+      await send(
+        'installation_repositories',
+        installationRepositoriesEvent([], [DISPATCH_API]),
+      ).expect(200);
+      // Its code goes with it, and what it would send meanwhile is not worked.
+      expect(await code(item.key)).toMatchObject({
+        connected: true,
+        counts: { pullRequests: 0, commits: 0 },
+        branches: [],
+      });
+      await send(
+        'push',
+        pushEvent(DISPATCH_API, branch, [{ message: `${item.key} Margins` }]),
+      ).expect(200);
+      // An Admin saving exactly what they see keeps the hidden tick: nothing changed, nothing audited.
+      const shown = await project();
+      expect(shown.repositories.map((r) => [r.fullName, r.used])).toEqual([
+        ['dispatch-team/dispatch-web', true],
+      ]);
+      const before = (await auditRows()).length;
+      const saved = codeProjectSchema.parse(
+        (
+          await as(f.anna)
+            .put('/projects/DSP/code/repositories', {
+              version: shown.version,
+              repositoryIds: [ids.get(DISPATCH_WEB.id)],
+            })
+            .expect(200)
+        ).body,
+      );
+      expect(saved.version).toBe(shown.version);
+      expect((await auditRows()).slice(before)).toEqual([]);
+      await send('installation_repositories', installationRepositoriesEvent([DISPATCH_API])).expect(
+        200,
+      );
+      expect((await project()).repositories.map((r) => [r.fullName, r.used])).toEqual([
+        ['dispatch-team/dispatch-api', true],
+        ['dispatch-team/dispatch-web', true],
+      ]);
+      expect((await code(item.key)).branches.map((b) => b.commits.map((c) => c.firstLine))).toEqual(
+        [[`${item.key} Print`]],
+      );
     });
 
     it('works a push of 2048 commits within GitHub’s ten seconds', async () => {
@@ -734,6 +831,23 @@ describe('code linked to issues', () => {
       const state = location.searchParams.get('state') ?? '';
       await as(f.anna)
         .get('/code/github/setup?installation_id=8800101&setup_action=install')
+        .expect(404);
+      // A state serves its own purpose only (the install state is no manifest return's, and stays good) and only for ten minutes.
+      await as(f.anna)
+        .get(`/code/github/manifest-return?code=good-code&state=${state}`)
+        .expect(404);
+      const stale =
+        new URL(
+          (await as(f.anna).get('/code/github/install?project=DSP').expect(302)).headers.location ??
+            '',
+        ).searchParams.get('state') ?? '';
+      expect(
+        await rows(
+          sql`update verification set expires_at = now() - interval '1 second' where identifier = ${`code-github:${stale}`} returning identifier`,
+        ),
+      ).toHaveLength(1);
+      await as(f.anna)
+        .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${stale}`)
         .expect(404);
       const before = (await auditRows()).length;
       const back = await as(f.anna)

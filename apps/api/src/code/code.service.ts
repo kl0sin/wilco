@@ -144,7 +144,8 @@ export class CodeService {
         ).map((r) => r.repository_id);
         const wanted = new Set(body.repositoryIds);
         const added = body.repositoryIds.filter((id) => !used.includes(id));
-        const removed = used.filter((id) => !wanted.has(id));
+        // Only among the repositories shown: a tick of one GitHub took away stays, hidden, so it links again when given back.
+        const removed = used.filter((id) => ids.has(id) && !wanted.has(id));
         if (added.length === 0 && removed.length === 0) return false;
         if (removed.length > 0)
           await trx
@@ -533,9 +534,11 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     await db
       .selectFrom('project_repository as pr')
       .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
+      .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
       .select(['r.id', 'r.full_name'])
       .where('pr.project_id', '=', issue.project_id)
       .where('r.removed_at', 'is', null)
+      .where('i.removed_at', 'is', null)
       .execute()
   ).map((r) => [r.id, r.full_name] as const);
   if (used.length === 0) return answer;
