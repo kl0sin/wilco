@@ -145,6 +145,12 @@
     } @else {
       <p class="mono read">{{ code.branchPrefix || '—' }}</p>
     }
+    <app-code-environments
+      [project]="key()"
+      [projectName]="project.name"
+      [code]="code"
+      [editable]="store.editable()"
+    />
   } @else if (code === null) {
     <p class="quiet" i18n>The code settings could not be loaded.</p>
     <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>

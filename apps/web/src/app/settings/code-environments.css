@@ -1,0 +1,34 @@
+.heading {
+  margin: var(--space-28) 0 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+}
+.lead {
+  margin-block: var(--space-4) var(--space-12);
+}
+.env {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-10);
+  min-inline-size: 0;
+}
+.where {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
+/* Not connected: the rows read as what will be used, not what is used now, in the quiet inks (an opacity would fail the contrast). */
+.dimmed .env > b {
+  color: var(--text2);
+}
+.dimmed .where {
+  color: var(--text3);
+}
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}

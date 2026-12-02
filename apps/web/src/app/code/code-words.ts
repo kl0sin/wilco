@@ -120,3 +120,13 @@ export function copyBranchName(clipboard: Clipboard, toasts: ToastService, name:
       name,
     );
 }
+
+/** Whether a page's read came back refused (403, 404: what cannot be read answers as what does not exist) or failed; a failed read again keeps what was shown. */
+export const readState = (status: number, shown: boolean): 'ready' | 'missing' | 'failed' =>
+  status >= 200 && status < 300
+    ? 'ready'
+    : status === 403 || status === 404
+      ? 'missing'
+      : shown
+        ? 'ready'
+        : 'failed';

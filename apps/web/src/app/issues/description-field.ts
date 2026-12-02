@@ -79,7 +79,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
           maxlength="50000"
           spellcheck="true"
           [attr.aria-label]="label()"
-          [placeholder]="placeholder()"
+          [placeholder]="leadLine() ?? placeholder()"
           [readOnly]="readOnly() || locked()"
           (input)="typePlain($any($event.target).value)"
           (keydown)="key($event)"
@@ -169,6 +169,8 @@ export class DescriptionField {
   readonly readOnly = input(false);
   /** A send or save of the text is on its way: nothing typed is taken (the editor's toolbar and look stay). */
   readonly locked = input(false);
+  /** The editor's `leadLine`: a release's hinted first line; null everywhere else. */
+  readonly leadLine = input<string | null>(null);
   /** Ctrl/⌘+Enter in the text. */
   readonly commit = output();
   /** Escape in the text (the link popover takes its own Escape first). */
@@ -241,6 +243,7 @@ export class DescriptionField {
         editor.setInput('placeholder', this.placeholder());
         editor.setInput('readOnly', this.readOnly());
         editor.setInput('locked', this.locked());
+        editor.setInput('leadLine', this.leadLine());
       },
       { injector: this.injector },
     );

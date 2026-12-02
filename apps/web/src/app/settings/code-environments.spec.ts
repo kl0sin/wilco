@@ -1,0 +1,191 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { CodeProject } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import {
+  CODE_NOW,
+  CODE_PROJECT_ENVIRONMENTS,
+  CODE_PROJECT_NONE,
+  ENVIRONMENTS,
+  REPOSITORIES,
+} from '../code/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { NOW } from '../ui/format/now';
+import { environmentErrors } from './code-environments';
+import { CodeSettingsSection } from './code-section';
+import { SettingsStore } from './settings.store';
+import { FLEET_SETTINGS, settingsAs } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+
+async function render(
+  code: CodeProject,
+  more: Record<string, Reply | readonly Reply[]> = {},
+  settings: unknown = FLEET_SETTINGS,
+) {
+  const server = fakeServer({
+    'GET /projects/FLT/settings': ok(settings),
+    'GET /projects/FLT/code': ok(code),
+    ...more,
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  const confirm = vi.fn(() => Promise.resolve(true));
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      SettingsStore,
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      { provide: NOW, useValue: () => CODE_NOW },
+      { provide: ConfirmDialog, useValue: { confirm } },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  await TestBed.inject(SettingsStore).load('FLT');
+  const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
+  const fixture = TestBed.createComponent(CodeSettingsSection);
+  document.body.append(fixture.nativeElement as HTMLElement);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const part = () => el.querySelector('app-code-environments') as HTMLElement;
+  const text = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const type = (name: string, value: string) => {
+    const field = part().querySelector<HTMLInputElement>(`.add input[name="${name}"]`)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  };
+  return { el, part, text, type, fixture, calls: server.calls, toast, confirm };
+}
+
+describe('Settings › Code and environments: the environments', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document
+      .querySelectorAll('app-code-settings, .cdk-overlay-container')
+      .forEach((n) => n.remove());
+  });
+
+  it('checks a form as the contract does', () => {
+    const draft = {
+      name: 'staging',
+      repositoryId: REPOSITORIES[0]!.id,
+      branch: 'release/*',
+      url: '',
+    };
+    expect(environmentErrors(draft)).toEqual({});
+    expect(
+      environmentErrors({ name: ' ', repositoryId: '', branch: 'release/', url: 'staging' }),
+    ).toEqual({
+      name: 'Enter a name.',
+      repositoryId: 'Choose a repository the project uses.',
+      branch: 'A branch name, or a pattern with * (release/*).',
+      url: 'A full address, https://…',
+    });
+    expect(environmentErrors(draft, { name: 'taken' }).name).toBe('An environment has this name.');
+  });
+
+  it('lists them in the order code moves: name, repository, branch or pattern, address; Move and More for an Admin', async () => {
+    const { part, text } = await render(CODE_PROJECT_ENVIRONMENTS);
+    expect(text(part().querySelector('.lead'))).toBe(
+      'In the order code moves. An issue reaches an environment when a commit that names it lands on the environment’s branch.',
+    );
+    expect([...part().querySelectorAll('.env')].map((row) => text(row))).toEqual([
+      'dev dispatch-web · main · dev.dispatch.test',
+      'staging dispatch-web · release/* · staging.dispatch.test',
+      'production dispatch-web · production · app.dispatch.test',
+    ]);
+    expect(part().querySelectorAll('button[aria-label^="More for"]')).toHaveLength(3);
+    expect(text(part().querySelector('.add h3'))).toBe('Add an environment');
+  });
+
+  it('adds one with the version shown, and says a refused field under it', async () => {
+    const { part, type, fixture, calls } = await render(CODE_PROJECT_ENVIRONMENTS, {
+      'POST /projects/FLT/environments': [
+        {
+          status: 422,
+          body: {
+            statusCode: 422,
+            code: 'validation_failed',
+            message: 'x',
+            fields: { name: 'taken' },
+          },
+        },
+        ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 8 }),
+      ],
+    });
+    const submit = () =>
+      part().querySelector<HTMLButtonElement>('.add button[type="submit"]')!.click();
+    submit();
+    await fixture.whenStable();
+    expect(part().querySelector('.add')?.textContent).toContain('Enter a name.');
+    type('environment-name', 'staging');
+    type('branch', 'release/*');
+    type('url', 'https://staging.dispatch.test');
+    submit();
+    await fixture.whenStable();
+    expect(part().querySelector('.add')?.textContent).toContain('An environment has this name.');
+    submit();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      {
+        version: 7,
+        name: 'staging',
+        repositoryId: REPOSITORIES[0]!.id,
+        branch: 'release/*',
+        url: 'https://staging.dispatch.test',
+      },
+      {
+        version: 7,
+        name: 'staging',
+        repositoryId: REPOSITORIES[0]!.id,
+        branch: 'release/*',
+        url: 'https://staging.dispatch.test',
+      },
+    ]);
+    expect(
+      part().querySelector<HTMLInputElement>('.add input[name="environment-name"]')?.value,
+    ).toBe('');
+  });
+
+  it('removes one after asking, and says why a release keeps it', async () => {
+    const { part, fixture, toast, confirm, calls } = await render(CODE_PROJECT_ENVIRONMENTS, {
+      [`DELETE /projects/FLT/environments/${ENVIRONMENTS[2]!.id}`]: {
+        status: 409,
+        body: { statusCode: 409, code: 'environment_in_use', message: 'x' },
+      },
+    });
+    part().querySelectorAll<HTMLButtonElement>('button[aria-label^="More for"]')[2]!.click();
+    await fixture.whenStable();
+    const remove = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (item) => item.textContent?.includes('Remove production'),
+    )!;
+    remove.click();
+    await fixture.whenStable();
+    // The menu item is gone with its menu: the dialog gives focus back to the row's More, whether it was answered or cancelled.
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        returnTo: part().querySelectorAll('button[aria-label^="More for"]')[2],
+      }),
+    );
+    expect(calls.find((call) => call.method === 'DELETE')?.body).toEqual({ version: 7 });
+    expect(toast).toHaveBeenCalledWith('A release uses it.');
+  });
+
+  it('not connected: the reason first, the rows dimmed, nothing to add; a Member reads only', async () => {
+    const none = await render({ ...CODE_PROJECT_NONE, environments: ENVIRONMENTS });
+    expect(none.text(none.part().querySelector('.lead'))).toBe(
+      'Environments read their branches from GitHub; connect it first.',
+    );
+    expect(none.part().querySelector('.dimmed')).not.toBeNull();
+    expect(none.part().querySelector('.add, button[aria-label^="More for"]')).toBeNull();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const member = await render(CODE_PROJECT_ENVIRONMENTS, {}, settingsAs('Member'));
+    expect(member.part().querySelectorAll('.env')).toHaveLength(3);
+    expect(member.part().querySelector('.add, button[aria-label^="More for"]')).toBeNull();
+  });
+});

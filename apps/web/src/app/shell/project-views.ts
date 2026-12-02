@@ -2,7 +2,8 @@ import type { ProjectView as SavedView, ViewPage } from '@wilco/contracts';
 import { viewLink } from '../issues/views.store';
 import type { IconName } from '../ui/atoms/icon';
 
-export type ProjectViewId = 'issues' | 'backlog' | 'board' | 'ideas' | 'members' | 'settings';
+export type ProjectViewId =
+  'issues' | 'backlog' | 'board' | 'releases' | 'ideas' | 'members' | 'settings';
 export interface ProjectView {
   id: ProjectViewId;
   label: string;
@@ -12,8 +13,8 @@ export interface ProjectView {
   paths: 'exact' | 'subset';
 }
 
-/** Issues, Backlog, Board, Ideas (only with `ideas`: the project has its own live Ideas; Ideas per project design, "The project's row"), Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
-export function projectViews(key: string, ideas = false): readonly ProjectView[] {
+/** Issues, Backlog, Board, Releases (only with `releases`: a delivery project with two environments; code-and-releases design, "Releases"), Ideas (only with `ideas`: the project has its own live Ideas; Ideas per project design, "The project's row"), Members, Settings of `key`, in sidebar order, with the sidebar's labels, icons and router links. Which one is current is each caller's own rule. */
+export function projectViews(key: string, ideas = false, releases = false): readonly ProjectView[] {
   const views: ProjectView[] = [
     {
       id: 'issues',
@@ -58,6 +59,14 @@ export function projectViews(key: string, ideas = false): readonly ProjectView[]
       icon: 'idea',
       link: ['/projects', key, 'ideas'],
       paths: 'exact',
+    });
+  if (releases)
+    views.splice(3, 0, {
+      id: 'releases',
+      label: $localize`Releases`,
+      icon: 'release',
+      link: ['/projects', key, 'releases'],
+      paths: 'subset',
     });
   return views;
 }

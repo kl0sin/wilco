@@ -506,6 +506,18 @@ describe('IssuePreview, focus and the keys the review found (issue preview, revi
     expect(gesture.close).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves Escape to the word of an open hover card (where an issue’s code is): it closes the card, not the frame', async () => {
+    const { pane, gesture } = await render();
+    const word = document.createElement('button');
+    word.setAttribute('data-takes-escape', '');
+    pane().querySelector('.body')!.append(word);
+    press(word, 'Escape');
+    expect(gesture.close).not.toHaveBeenCalled();
+    word.removeAttribute('data-takes-escape');
+    press(word, 'Escape');
+    expect(gesture.close).toHaveBeenCalledTimes(1);
+  });
+
   it('takes Tab past its last control back to the row, and leaves Tab on its first alone', async () => {
     const { el, pane } = await render();
     const all = [...pane().querySelectorAll<HTMLElement>('button, a[href], [tabindex="0"]')].filter(

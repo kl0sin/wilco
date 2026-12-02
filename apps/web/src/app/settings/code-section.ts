@@ -20,6 +20,7 @@ import { InputDirective } from '../ui/atoms/input';
 import { NOW } from '../ui/format/now';
 import { relativeTime } from '../ui/format/relative-time';
 import { FormField } from '../ui/molecules/form-field';
+import { CodeEnvironments } from './code-environments';
 import { refusalText } from './refusals';
 import { SettingsStore } from './settings.store';
 
@@ -33,10 +34,10 @@ const CODE_RULES: Readonly<Record<string, string>> = {
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
 const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, and one tick per repository of the installation, saved at once; suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. The environments are delivery 4's. Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, and one tick per repository of the installation, saved at once; suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
-  imports: [ButtonDirective, CheckboxDirective, FormField, Icon, InputDirective],
+  imports: [ButtonDirective, CheckboxDirective, CodeEnvironments, FormField, Icon, InputDirective],
   templateUrl: './code-section.html',
   styles: `
     .lead {

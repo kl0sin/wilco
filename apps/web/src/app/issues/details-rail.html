@@ -172,6 +172,53 @@
           }
         </dd>
       </div>
+      <!-- Where its code has landed and the release that holds it (code-and-releases design, "Details, the Environment row"): only in a project with environments. While a project with environments reads where the issue is, the two rows hold their room, so nothing under Sprint moves when the read lands (the page draws Details once its project's code settings are known). -->
+      @if (reading()) {
+        <div>
+          <dt i18n>Environment</dt>
+          <dd><span class="value"></span></dd>
+        </div>
+        <div>
+          <dt i18n>Release</dt>
+          <dd><span class="value"></span></dd>
+        </div>
+      } @else if (where(); as where) {
+        <div>
+          <dt i18n>Environment</dt>
+          <dd>
+            <span class="value">
+              @if (landed(); as landed) {
+                <app-where-card
+                  row
+                  [issueKey]="issue().key"
+                  [where]="where"
+                  [words]="landed.name"
+                  [after]="landed.since"
+                />
+              } @else {
+                <span class="quiet" i18n>None yet</span>
+              }
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Release</dt>
+          <dd>
+            <span class="value">
+              @if (where.release; as release) {
+                <a
+                  class="release"
+                  [routerLink]="['/projects', projectKey(), 'releases', release.name]"
+                  >{{ release.name }}</a>&nbsp;<span class="quiet"
+                  >·&nbsp;{{ release.state === 'open' ? openWord : shippedWord }}</span
+                >
+              } @else {
+                <span class="quiet" i18n>None yet</span>
+              }
+            </span>
+          </dd>
+        </div>
+      }
       @if (parentShown()) {
         <div>
           <dt i18n>Parent</dt>

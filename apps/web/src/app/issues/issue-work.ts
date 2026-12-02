@@ -630,6 +630,18 @@ export class IssueWork {
       this.code.project(projectOf(issue.key))?.branchPrefix ?? CODE_BRANCH_PREFIX_DEFAULT;
     return branchName(prefix, issue.key, issue.title);
   }
+  /** Details' Environment and Release rows (code-and-releases design, "Details, the Environment row"): null draws none (not a delivery issue, a deleted one, a project with no environments, a refused read); undefined while a project with environments reads where the issue is (the two rows hold their room); `railHeld` while the project's code settings are unknown (the body's skeleton stays, as for the issue itself), so nothing in Details moves when the reads land. */
+  private readonly railProject = computed(() => {
+    const issue = this.store.issue();
+    return issue?.projectKind === 'delivery' && !this.store.deletion()
+      ? this.code.project(projectOf(issue.key))
+      : null;
+  });
+  protected readonly railHeld = computed(() => this.railProject() === undefined);
+  protected readonly railWhere = computed(() => {
+    const key = this.store.issue()?.key;
+    return key && this.railProject()?.environments.length ? this.code.environments(key) : null;
+  });
   /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
   protected readonly codeRoom = (key: string): boolean => {
     const project = this.code.project(projectOf(key));
@@ -765,6 +777,12 @@ export class IssueWork {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
         });
+    });
+    // Where its code has landed, once its project is known to have environments (code-and-releases design, "Details, the Environment row"): read each time the page opens.
+    effect(() => {
+      const key = this.codeKey();
+      if (key && this.code.project(projectOf(key))?.environments.length)
+        untracked(() => void this.code.loadEnvironments(key));
     });
     // The issue shown, and again with what each change made of it (its title, its status): the page's Recent.
     effect(() => {

@@ -1,0 +1,154 @@
+<app-page>
+  @if (state() === 'missing') {
+    <app-page-state
+      kind="missing"
+      heading="Project not found"
+      i18n-heading
+      message="There is no project with this key, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    <app-page-header
+      heading="Releases"
+      i18n-heading
+      lead="What ships next, then every release"
+      i18n-lead
+    />
+    @let releases = data();
+    @if (state() === 'failed') {
+      <app-page-state
+        kind="failed"
+        message="The releases could not be loaded."
+        i18n-message
+        (retry)="load()"
+      />
+    } @else if (!releases) {
+      <app-page-state kind="loading" message="Loading the releases…" i18n-message />
+    } @else if (!releases.next || !releases.cutFrom || !releases.shipsTo) {
+      <p class="need">
+        <ng-container i18n
+          >Releases need two environments: where a cut is taken and where it ships.</ng-container
+        >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
+          >Set them in Settings.</a
+        >
+      </p>
+    } @else {
+      @let next = releases.next;
+      <div class="sections">
+        <section aria-labelledby="releases-next">
+          <div class="head">
+            <h2 id="releases-next">
+              <ng-container i18n>Next release</ng-container>&ngsp;
+              @if (next.open; as open) {
+                <a class="open-name" [routerLink]="['/projects', key(), 'releases', open.name]">{{
+                  open.name
+                }}</a>&nbsp;<span class="quiet" i18n>· open</span>
+              }
+            </h2>
+            @if (!next.open && next.issues.length && mayCut()) {
+              <button
+                type="button"
+                appButton="accent"
+                [busy]="cutting()"
+                busyLabel="Cutting…"
+                i18n-busyLabel
+                (click)="cut()"
+                i18n
+              >
+                Cut release
+              </button>
+            }
+          </div>
+          <div class="wl-card card">
+            <p class="sub" i18n>
+              On {{ releases.cutFrom.name }}, not on {{ releases.shipsTo.name }}
+            </p>
+            @if (next.issues.length) {
+              <ng-container
+                [ngTemplateOutlet]="rows"
+                [ngTemplateOutletContext]="{ $implicit: next.issues }"
+              />
+            } @else {
+              <p class="none" i18n>
+                Nothing waits. {{ cap(releases.shipsTo.name) }} has all of
+                {{ releases.cutFrom.name }}.
+              </p>
+            }
+          </div>
+        </section>
+        @for (one of earlier(); track one.environment.id) {
+          <section [attr.aria-labelledby]="'releases-on-' + one.environment.id">
+            <div class="head">
+              <h2 [id]="'releases-on-' + one.environment.id" i18n>On {{ one.environment.name }}</h2>
+            </div>
+            <div class="wl-card card">
+              <p class="sub" i18n>Not on {{ one.next }} yet</p>
+              @if (one.issues.length) {
+                <ng-container
+                  [ngTemplateOutlet]="rows"
+                  [ngTemplateOutletContext]="{ $implicit: one.issues }"
+                />
+              } @else {
+                <p class="none" i18n>
+                  Nothing waits. {{ cap(one.next) }} has all of {{ one.environment.name }}.
+                </p>
+              }
+            </div>
+          </section>
+        }
+        @if (releases.releases.length) {
+          <section aria-labelledby="releases-every">
+            <div class="head">
+              <h2 id="releases-every" i18n>Every release</h2>
+            </div>
+            <ul class="wl-card list">
+              @for (row of releases.releases; track row.name) {
+                <li class="release">
+                  <a class="name" [routerLink]="['/projects', key(), 'releases', row.name]">{{
+                    row.name
+                  }}</a>
+                  <div>
+                    @if (row.firstLine; as line) {
+                      <p class="line">{{ line }}</p>
+                    } @else {
+                      <p class="line nothing" i18n>No description yet</p>
+                    }
+                    <p class="meta">
+                      @if (row.state === 'open') {
+                        <span class="state open" i18n>Open</span>
+                      } @else {
+                        <span class="state" i18n>Shipped</span>
+                      }
+                      <span aria-hidden="true">·</span>
+                      <span>{{ when(row) }}</span>
+                    </p>
+                  </div>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </div>
+    }
+  }
+</app-page>
+
+<ng-template #rows let-issues>
+  <ul class="rows">
+    @for (issue of issues; track issue.key) {
+      <li class="row">
+        <app-status-glyph [color]="issue.status.color" />
+        <app-issue-key [key]="issue.key" />&ngsp;<a
+          class="title"
+          [routerLink]="['/issues', issue.key]"
+          >{{ issue.title }}</a
+        >&ngsp;
+        @if (issue.reachedAt) {
+          <app-where-card class="at" [issueKey]="issue.key" [words]="time(issue.reachedAt)" />
+        }
+      </li>
+    }
+  </ul>
+</ng-template>

@@ -1,0 +1,165 @@
+<h3 class="heading" i18n>Environments</h3>
+@if (connected()) {
+  <p class="lead" i18n>
+    In the order code moves. An issue reaches an environment when a commit that names it lands on
+    the environment’s branch.
+  </p>
+} @else {
+  <p class="lead" i18n>Environments read their branches from GitHub; connect it first.</p>
+}
+@if (code().environments.length) {
+  <app-reorder-list
+    class="list"
+    [class.dimmed]="!connected()"
+    label="Environments"
+    i18n-label
+    [items]="code().environments"
+    [nameOf]="nameOf"
+    [idOf]="idOf"
+    [disabled]="!changing()"
+    [busy]="busy()"
+    [editing]="editing()"
+    (moved)="move($event)"
+  >
+    <ng-template appReorderRow [appReorderRowOf]="code().environments" let-env>
+      @if (editing() === env.id) {
+        <form class="rename" novalidate (submit)="$event.preventDefault(); save(env)">
+          <ng-container
+            [ngTemplateOutlet]="fields"
+            [ngTemplateOutletContext]="{ which: 'edit', draft: edit(), errors: editErrors() }"
+          />
+          <div class="rename-actions">
+            <button
+              type="submit"
+              appButton="ink"
+              [busy]="busy()"
+              busyLabel="Saving…"
+              i18n-busyLabel
+              i18n
+            >
+              Save
+            </button>
+            <button type="button" appButton (click)="stopEditing(env.id)" i18n>Cancel</button>
+          </div>
+        </form>
+      } @else {
+        <div class="env">
+          <b>{{ env.name }}</b>&ngsp;<span class="where">{{ where(env) }}</span>
+        </div>
+      }
+    </ng-template>
+    <ng-template
+      appReorderRowEnd
+      [appReorderRowEndOf]="code().environments"
+      let-env
+      let-index="index"
+    >
+      @if (changing() && editing() !== env.id) {
+        <button
+          type="button"
+          class="more"
+          appButton="ghost"
+          size="sm"
+          [cdkMenuTriggerFor]="menu"
+          [appMenuHeld]="busy()"
+          [cdkMenuTriggerData]="{ $implicit: env, index }"
+          [cdkMenuPosition]="positions"
+          [attr.aria-label]="moreLabel(env)"
+          [unavailable]="busy()"
+        >
+          <app-icon name="more" />
+        </button>
+      }
+    </ng-template>
+  </app-reorder-list>
+}
+
+<ng-template #menu let-env let-index="index">
+  <div cdkMenu appMenuPanel class="row-menu">
+    <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="startEditing(env)" i18n>
+      Edit
+    </button>
+    <button
+      type="button"
+      cdkMenuItem
+      appMenuItem
+      tone="danger"
+      (cdkMenuItemTriggered)="remove(env, index)"
+      i18n
+    >
+      Remove {{ env.name }}…
+    </button>
+  </div>
+</ng-template>
+
+@if (changing()) {
+  <form
+    class="add"
+    aria-labelledby="settings-add-environment"
+    novalidate
+    (submit)="$event.preventDefault(); addOne()"
+  >
+    <h3 id="settings-add-environment" class="wl-heading-small" i18n>Add an environment</h3>
+    <ng-container
+      [ngTemplateOutlet]="fields"
+      [ngTemplateOutletContext]="{ which: 'add', draft: add(), errors: addErrors() }"
+    />
+    <div>
+      <button type="submit" appButton="ink" [busy]="busy()" busyLabel="Adding…" i18n-busyLabel i18n>
+        Add
+      </button>
+    </div>
+  </form>
+}
+
+<ng-template #fields let-which="which" let-draft="draft" let-errors="errors">
+  <div class="add-grid">
+    <app-form-field class="add-name" label="Name" i18n-label [error]="errors.name ?? null">
+      <input
+        appInput
+        [name]="which === 'edit' ? 'rename' : 'environment-name'"
+        maxlength="30"
+        autocomplete="off"
+        placeholder="as people say it"
+        i18n-placeholder
+        [value]="draft.name"
+        (input)="typed(which, 'name', $any($event.target).value)"
+        (keydown.escape)="which === 'edit' && stopEditing(editing() ?? '')"
+      />
+    </app-form-field>
+    <app-form-field label="Repository" i18n-label [error]="errors.repositoryId ?? null">
+      <app-select
+        [options]="repositories()"
+        [value]="draft.repositoryId || firstRepo()"
+        (valueChange)="typed(which, 'repositoryId', $event)"
+      />
+    </app-form-field>
+    <app-form-field label="Branch or pattern" i18n-label [error]="errors.branch ?? null">
+      <input
+        appInput
+        mono
+        name="branch"
+        maxlength="100"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="release/*"
+        i18n-placeholder
+        [value]="draft.branch"
+        (input)="typed(which, 'branch', $any($event.target).value)"
+      />
+    </app-form-field>
+    <app-form-field label="Address" i18n-label optional [error]="errors.url ?? null">
+      <input
+        appInput
+        type="url"
+        name="url"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="https://staging.dispatch.test"
+        i18n-placeholder
+        [value]="draft.url"
+        (input)="typed(which, 'url', $any($event.target).value)"
+      />
+    </app-form-field>
+  </div>
+</ng-template>

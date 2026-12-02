@@ -2,6 +2,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  LOCALE_ID,
   computed,
   inject,
   input,
@@ -12,6 +13,7 @@ import {
   type Signal,
 } from '@angular/core';
 import type {
+  CodeIssueEnvironments,
   CustomValue,
   EpicRef,
   Issue,
@@ -22,6 +24,9 @@ import type {
   SprintList,
   UpdateIssue,
 } from '@wilco/contracts';
+import { RouterLink } from '@angular/router';
+import { WhereCard, furthest, sinceDay } from '../code/where-card';
+import { NOW } from '../ui/format/now';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
@@ -88,6 +93,8 @@ export type IdeaRailRow =
     SizeLabel,
     StatusLabel,
     TypeLabel,
+    RouterLink,
+    WhereCard,
   ],
   templateUrl: './details-rail.html',
   styles: `
@@ -182,6 +189,10 @@ export type IdeaRailRow =
     /* "· active" after a sprint's name, quieter (sprint frame 17); in the chosen option it takes the label's colour. */
     .quiet {
       color: var(--value-label-quiet, var(--text3));
+    }
+    .release {
+      color: var(--text);
+      font-weight: var(--fw-semibold);
     }
     .created,
     .key {
@@ -316,6 +327,30 @@ export class DetailsRail {
   /** The rail as a closed disclosure (owner's default, issue-c frame 09): its host's call, the window under 640 on the page (`narrowWindow`); a preview's rail is always open (issue preview design, call 25). */
   readonly narrow = input(false);
   protected readonly open = signal(false);
+  /** Where the issue's code has landed (`GET /issues/:key/environments`): the Environment and Release rows, only when the project has environments (code-and-releases design, "Details, the Environment row"); null draws none. */
+  readonly environments = input<CodeIssueEnvironments | null | undefined>(null);
+  /** `undefined` above: a project with environments still reads where the issue is; the two rows hold their room. */
+  protected readonly reading = computed(() => this.environments() === undefined);
+  protected readonly where = computed(() => {
+    const where = this.environments();
+    return where?.environments.length ? where : null;
+  });
+  /** "staging · since yesterday": the furthest environment reached; null says "None yet". */
+  protected readonly landed = computed(() => {
+    const where = this.where();
+    const far = where && furthest(where);
+    return far
+      ? { name: far.name, since: sinceDay(new Date(far.at), this.now(), this.locale) }
+      : null;
+  });
+  protected readonly projectKey = computed(() => {
+    const key = this.issue().key;
+    return key.slice(0, key.lastIndexOf('-'));
+  });
+  protected readonly openWord = $localize`open`;
+  protected readonly shippedWord = $localize`shipped`;
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
   private readonly labels = viewChild(LabelsProperty);
   private readonly parentProperty = viewChild(ParentProperty);
 

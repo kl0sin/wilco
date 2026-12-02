@@ -1,6 +1,9 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import type { Issue, PersonRef, SprintList } from '@wilco/contracts';
+import { provideRouter } from '@angular/router';
+import { CODE_NOW, DSP_216_WHERE, DSP_221_WHERE, DSP_224_WHERE } from '../code/testing';
+import { NOW } from '../ui/format/now';
 import { DetailsRail } from './details-rail';
 import {
   CUSTOMER,
@@ -114,6 +117,49 @@ describe('DetailsRail', () => {
   afterEach(() => {
     document.querySelector('.cdk-overlay-container')?.replaceChildren();
     vi.unstubAllGlobals();
+  });
+
+  it('says where the issue’s code is after Sprint, and the release that holds it, only in a project with environments', async () => {
+    const at = async (where: typeof DSP_221_WHERE | null) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => CODE_NOW },
+          { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        ],
+      });
+      const fixture = TestBed.createComponent(DetailsRail);
+      fixture.componentRef.setInput('issue', issue);
+      fixture.componentRef.setInput('project', FLEET);
+      fixture.componentRef.setInput('people', [ANNA_REF, PIOTR]);
+      fixture.componentRef.setInput('environments', where);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const rows = [...el.querySelectorAll('dt')].map((dt) => [
+        tidy(seen(dt)),
+        tidy(seen(dt.nextElementSibling)),
+      ]);
+      return { el, rows: rows.slice(6, 9) };
+    };
+    const on = await at(DSP_221_WHERE);
+    expect(on.rows).toEqual([
+      ['Sprint', 'Backlog'],
+      ['Environment', 'staging · since yesterday'],
+      ['Release', '2.4 · open'],
+    ]);
+    // One button, the word dotted, the hover card behind it; the release links to its page.
+    expect(tidy(on.el.querySelector('app-where-card button')?.textContent ?? '')).toBe(
+      'staging · since yesterday',
+    );
+    expect(on.el.querySelector('dd a')?.getAttribute('href')).toBe('/projects/FLT/releases/2.4');
+    expect((await at(DSP_224_WHERE)).rows.slice(1)).toEqual([
+      ['Environment', 'None yet'],
+      ['Release', 'None yet'],
+    ]);
+    expect((await at(DSP_216_WHERE)).rows[2]).toEqual(['Release', '2.3.1 · shipped']);
+    expect((await at(null)).rows[1]?.[0]).toBe('Parent');
+    expect((await at({ ...DSP_224_WHERE, environments: [] })).rows[1]?.[0]).toBe('Parent');
   });
 
   it('lists the rows in the mockup’s order with their values', async () => {

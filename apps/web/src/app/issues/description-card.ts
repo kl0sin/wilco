@@ -72,6 +72,7 @@ const SAVING = $localize`Saving the description…`;
           #field
           [value]="draft()"
           [readOnly]="!canEdit()"
+          [leadLine]="leadLine()"
           (valueChange)="typed.emit($event)"
           (commit)="commit()"
           (escaped)="escape()"
@@ -89,7 +90,8 @@ const SAVING = $localize`Saving the description…`;
       } @else if (shown() ?? description(); as source) {
         <app-markdown [source]="source" />
       } @else {
-        <p class="none" i18n>No description.</p>
+        <!-- A release's card puts its own empty state here ("No description yet." and "Draft from the issues"). -->
+        <ng-content select="[empty]"><p class="none" i18n>No description.</p></ng-content>
       }
     </section>
   `,
@@ -237,6 +239,8 @@ export class DescriptionCard {
   readonly heading = input<string | null>(null);
   readonly shown = input<string | null>(null);
   readonly hint = input<string | null>(null);
+  /** A release's hinted first line (the editor's `leadLine`); null on an issue. */
+  readonly leadLine = input<string | null>(null);
   readonly editing = input(false);
   readonly draft = input('');
   /** The editor holds a draft that came back from storage (frame 16). */

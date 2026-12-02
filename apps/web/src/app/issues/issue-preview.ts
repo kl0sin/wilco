@@ -66,10 +66,10 @@ function listen(): { said: () => boolean; stop: () => void } {
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
-/** A text field holding typed text, or a combobox with its list open (the epic's adder, a status update): its Escape clears or closes it first, a step of the ladder `IssueEditor` does not know (design, "Keyboard"). */
+/** A text field holding typed text, a combobox with its list open (the epic's adder, a status update), or a control whose card is open (`data-takes-escape`: where an issue's code is): its Escape clears or closes it first, a step of the ladder `IssueEditor` does not know (design, "Keyboard"). */
 function fieldTakesEscape(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.matches('[role="combobox"][aria-expanded="true"]')) return true;
+  if (target.matches('[role="combobox"][aria-expanded="true"], [data-takes-escape]')) return true;
   return (
     target.matches('textarea, input:not([type]), input[type="text"], input[type="search"]') &&
     (target as HTMLInputElement).value !== ''

@@ -180,7 +180,9 @@
     background: var(--hover);
   }
 
-  .wl-editor-body .ProseMirror p.is-editor-empty:first-child::before {
+  /* A release's hinted first line (leadLine) shows its hint above the loaded text too. */
+  .wl-editor-body .ProseMirror p.is-editor-empty:first-child::before,
+  .wl-editor-body.wl-lead .ProseMirror > p.is-empty:first-child::before {
     content: attr(data-placeholder);
     float: inline-start;
     block-size: 0;

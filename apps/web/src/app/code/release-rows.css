@@ -1,0 +1,121 @@
+/* Round 2's Releases and release rows (own2.css .nbox, .crow.nr, .rel2, .rstate): a section's heading row, one card with quiet sub-heads, an issue a row (status, key, title, at its end the dotted word of the hover card). Shared by the Releases page and the release page. */
+:host {
+  display: block;
+}
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-32);
+  max-inline-size: calc(var(--space-72) * 14);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-block-size: var(--control-lg);
+  margin-block-end: var(--space-10);
+}
+h2 {
+  margin: 0;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-strong);
+}
+.open-name {
+  margin-inline-start: var(--space-6);
+  color: var(--text);
+}
+.quiet {
+  font-weight: var(--fw-medium);
+  color: var(--text3);
+}
+.card {
+  padding-block: var(--space-2) var(--space-6);
+}
+.sub {
+  margin: 0;
+  padding: var(--space-14) var(--space-20) var(--space-4);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-strong);
+  color: var(--text2);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  --release-rule: 1px;
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--space-14) var(--space-72) minmax(0, 1fr) auto;
+  column-gap: var(--space-10);
+  align-items: center;
+  min-block-size: var(--control-xl);
+  padding: var(--space-4) var(--space-20);
+}
+/* An inset hairline between two rows (round 2's lists). */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--space-20);
+  block-size: var(--release-rule);
+  background: var(--hairline);
+}
+.title {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title:hover {
+  text-decoration: underline;
+}
+.at {
+  font-size: var(--fs-small);
+  color: var(--text2);
+  white-space: nowrap;
+}
+.none {
+  margin: 0;
+  padding: var(--space-6) var(--space-20) var(--space-12);
+  color: var(--text3);
+}
+/* "Open" with the orange dot before it: something is about to happen here. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-weight: var(--fw-semibold);
+  color: var(--text2);
+}
+.state.open::before {
+  content: '';
+  inline-size: var(--space-6);
+  block-size: var(--space-6);
+  border-radius: var(--radius-round);
+  background: var(--accent);
+}
+@media (width < 640px) {
+  .row {
+    grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+    padding-inline: var(--space-16);
+  }
+  .at {
+    grid-column: 3;
+    justify-self: start;
+  }
+  .row + .row::before {
+    inset-inline: var(--space-16);
+  }
+  .sub,
+  .none {
+    padding-inline: var(--space-16);
+  }
+}

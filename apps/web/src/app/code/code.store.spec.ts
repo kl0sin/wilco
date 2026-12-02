@@ -4,7 +4,17 @@ import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionStore } from '../session/session.store';
 import { CodeStore } from './code.store';
-import { CODE_PROJECT, DSP_221_CODE } from './testing';
+import {
+  CODE_PROJECT,
+  CODE_PROJECT_ENVIRONMENTS,
+  DRAFT_24,
+  DSP_221_CODE,
+  DSP_221_WHERE,
+  ENVIRONMENTS,
+  RELEASES,
+  RELEASE_24,
+  RELEASE_24_WRITTEN,
+} from './testing';
 
 const ANNA_ID = '019aa0c0-0000-7000-8000-000000000001';
 const JAN_ID = '019aa0c0-0000-7000-8000-000000000003';
@@ -117,6 +127,118 @@ describe('CodeStore', () => {
       ['PATCH', '/projects/DSP/code', { version: 7, branchPrefix: 'hotfix/' }],
       ['PATCH', '/projects/DSP/code', { version: 8, branchPrefix: 'team/' }],
       ['GET', '/projects/DSP/code', undefined],
+    ]);
+  });
+
+  it('reads where an issue is each time the page asks, and once for a list’s hover card; a release and its draft', async () => {
+    const { store, calls } = setup({
+      'GET /issues/DSP-221/environments': ok(DSP_221_WHERE),
+      'GET /projects/DSP/releases': ok(RELEASES),
+      'GET /projects/DSP/releases/2.4': ok(RELEASE_24),
+      'GET /projects/DSP/releases/2.4/draft': ok(DRAFT_24),
+      'GET /projects/DSP/releases/9.9': {
+        status: 404,
+        body: { statusCode: 404, code: 'not_found', message: 'x' },
+      },
+    });
+    await store.loadEnvironments('DSP-221', true);
+    await store.loadEnvironments('DSP-221', true);
+    await store.loadEnvironments('DSP-221');
+    expect(store.environments('DSP-221')?.release).toEqual({ name: '2.4', state: 'open' });
+    expect(await store.loadReleases('DSP')).toBe(200);
+    expect(await store.loadRelease('DSP', '2.4')).toBe(200);
+    expect(await store.loadRelease('DSP', '9.9')).toBe(404);
+    expect([store.releases('DSP')?.cutFrom?.name, store.release('DSP', '2.4')?.toBranch]).toEqual([
+      'staging',
+      'release/staging',
+    ]);
+    expect(store.release('DSP', '9.9')).toBeNull();
+    expect(await store.draft('DSP', '2.4')).toBe(DRAFT_24.description);
+    expect(calls.map((call) => call.path)).toEqual([
+      '/issues/DSP-221/environments',
+      '/issues/DSP-221/environments',
+      '/projects/DSP/releases',
+      '/projects/DSP/releases/2.4',
+      '/projects/DSP/releases/9.9',
+      '/projects/DSP/releases/2.4/draft',
+    ]);
+  });
+
+  it('cuts, keeps the new release and reads the list again; saves a description with the version shown', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/releases': ok(RELEASES),
+      'POST /projects/DSP/releases': [
+        { status: 201, body: RELEASE_24 },
+        { status: 409, body: { statusCode: 409, code: 'nothing_to_cut', message: 'x' } },
+      ],
+      'PATCH /projects/DSP/releases/2.4': ok(RELEASE_24_WRITTEN),
+    });
+    const cut = await store.cut('DSP');
+    expect(cut.ok && cut.release.name).toBe('2.4');
+    expect(store.release('DSP', '2.4')?.version).toBe(3);
+    expect(await store.cut('DSP')).toEqual({
+      ok: false,
+      reason: 'refused',
+      code: 'nothing_to_cut',
+    });
+    expect(await store.saveDescription('DSP', '2.4', 'Depot tablets print.')).toEqual({ ok: true });
+    expect(store.release('DSP', '2.4')?.description).toBe(RELEASE_24_WRITTEN.description);
+    expect(
+      calls.filter((call) => call.method !== 'GET').map((call) => [call.method, call.body]),
+    ).toEqual([
+      ['POST', {}],
+      ['POST', {}],
+      ['PATCH', { version: 3, description: 'Depot tablets print.' }],
+    ]);
+  });
+
+  it('sends the environments’ commands with the version shown, the removal’s in its body, and keeps each answer', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+      'POST /projects/DSP/environments': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 8 }),
+      [`PATCH /projects/DSP/environments/${ENVIRONMENTS[1]!.id}`]: {
+        status: 422,
+        body: {
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'x',
+          fields: { name: 'taken' },
+        },
+      },
+      'PUT /projects/DSP/environments/order': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 9 }),
+      [`DELETE /projects/DSP/environments/${ENVIRONMENTS[2]!.id}`]: {
+        status: 409,
+        body: { statusCode: 409, code: 'environment_in_use', message: 'x' },
+      },
+    });
+    await store.loadProject('DSP');
+    const staging = {
+      name: 'staging',
+      repositoryId: ENVIRONMENTS[1]!.repositoryId,
+      branch: 'release/*',
+      url: null,
+    };
+    expect(await store.addEnvironment('DSP', staging)).toEqual({ ok: true });
+    expect(store.project('DSP')?.environments).toHaveLength(3);
+    expect(await store.changeEnvironment('DSP', ENVIRONMENTS[1]!.id, { name: 'dev' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      fields: { name: 'taken' },
+    });
+    const ids = ENVIRONMENTS.map((env) => env.id).reverse();
+    expect(await store.reorderEnvironments('DSP', ids)).toEqual({ ok: true });
+    expect(await store.removeEnvironment('DSP', ENVIRONMENTS[2]!.id)).toEqual({
+      ok: false,
+      reason: 'refused',
+      code: 'environment_in_use',
+    });
+    expect(
+      calls.filter((call) => call.method !== 'GET').map((call) => [call.method, call.body]),
+    ).toEqual([
+      ['POST', { version: 7, ...staging }],
+      ['PATCH', { version: 8, name: 'dev' }],
+      ['PUT', { version: 8, ids }],
+      ['DELETE', { version: 9 }],
     ]);
   });
 });

@@ -23,6 +23,8 @@ import { FLEET, PEOPLE, fleetIssue } from './testing';
 import type { Editor } from '@tiptap/core';
 import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
+import { CODE_PROJECT, CODE_PROJECT_ENVIRONMENTS, DSP_221_WHERE } from '../code/testing';
+import { fakeClock } from '../ui/atoms/testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PAGE = fleetIssue({ description: 'Sign in on a tablet.' });
@@ -1047,5 +1049,97 @@ describe('IssueWork, Nothing to answer once already answered', () => {
     expect([page().querySelector('button.answer'), TestBed.inject(ToastService).message()]).toEqual(
       [null, null],
     );
+  });
+});
+
+// Code and releases, review 4 of delivery 4: where the issue's code has landed is read only in a project with environments, and nothing in Details moves when the reads land.
+describe('IssueWork, where its code has landed', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const rows = (page: HTMLElement) =>
+    [...page.querySelectorAll('app-details-rail dt')].map((dt) => dt.textContent?.trim());
+  const value = (page: HTMLElement, name: string) =>
+    [...page.querySelectorAll('app-details-rail dl > div')]
+      .find((row) => row.querySelector('dt')?.textContent?.trim() === name)
+      ?.querySelector('dd')
+      ?.textContent?.replace(/\s+/g, ' ')
+      .trim();
+
+  it('reads it only in a project with environments, and draws Environment and Release together', async () => {
+    const none = await render({
+      second: null,
+      routes: { 'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }) },
+    });
+    expect(none.server.calls.some((call) => call.path.endsWith('/environments'))).toBe(false);
+    expect(rows(none.page())).not.toContain('Environment');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const some = await render({
+      second: null,
+      routes: {
+        'GET /projects/FLT/code': ok(CODE_PROJECT_ENVIRONMENTS),
+        'GET /issues/FLT-449/environments': ok(DSP_221_WHERE),
+      },
+    });
+    expect(
+      some.server.calls.filter((call) => call.path === '/issues/FLT-449/environments'),
+    ).toHaveLength(1);
+    const names = rows(some.page());
+    expect(names.slice(names.indexOf('Environment'), names.indexOf('Environment') + 2)).toEqual([
+      'Environment',
+      'Release',
+    ]);
+  });
+
+  it('keeps the body’s skeleton while the project’s code settings are read, then the two rows’ room while where the issue is is read', async () => {
+    const DPF = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000612',
+      key: 'DPF-12',
+      title: 'Label the bays by aisle',
+    });
+    const { fixture, page, server } = await render({
+      second: null,
+      routes: {
+        ...routesOf(DPF),
+        'GET /projects/DPF': ok({ ...FLEET, key: 'DPF', name: 'Depot floor' }),
+        'GET /projects/DPF/people': ok([]),
+        'GET /projects/DPF/code': ok(CODE_PROJECT_ENVIRONMENTS),
+        'GET /issues/DPF-12/environments': ok(DSP_221_WHERE),
+      },
+    });
+    // Each read waits until the spec lets it answer.
+    const gates = new Map<string, () => void>();
+    const waits = new Map(
+      ['/projects/DPF/code', '/issues/DPF-12/environments'].map((path) => [
+        path,
+        new Promise<void>((done) => gates.set(path, done)),
+      ]),
+    );
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      for (const [path, wait] of waits) if (url.endsWith(path)) await wait;
+      return server.fetch(input, init);
+    });
+    const tick = fakeClock(fixture);
+    fixture.componentInstance.first.set('DPF-12');
+    await tick(0);
+    await tick(0);
+    // The code settings are unknown: the body waits in its skeleton, as for the issue itself.
+    expect(page().querySelector('app-details-rail')).toBeNull();
+    expect(page().querySelector('app-issue-skeleton')).not.toBeNull();
+    gates.get('/projects/DPF/code')!();
+    await tick(0);
+    await tick(0);
+    // A project with environments reads where the issue is: the two rows hold their room, the rows under them in place.
+    const reading = rows(page());
+    expect(reading).toEqual(expect.arrayContaining(['Environment', 'Release', 'Labels']));
+    expect(value(page(), 'Environment')).toBe('');
+    gates.get('/issues/DPF-12/environments')!();
+    await tick(0);
+    await tick(0);
+    expect(rows(page())).toEqual(reading);
+    expect(value(page(), 'Environment')).toMatch(/^staging · /);
   });
 });

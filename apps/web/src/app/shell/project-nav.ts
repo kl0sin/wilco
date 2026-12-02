@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, computed, effect, inject, linkedSignal, untracked } from '@angular/core';
 import { Router, RouterLink, isActive } from '@angular/router';
+import { CodeStore } from '../code/code.store';
 import { VIEW_WORDS, ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
@@ -28,12 +29,12 @@ export function boardFree(key: string | null, session: SessionStore): string | n
   return parentOf(ideasPlaces(session), key) ?? key;
 }
 
-/** The open project's pages in the sidebar (design 2026-11-23): Issues (the issue list, and the issue pages of the project), Backlog, Board, Ideas (when the project has its own live Ideas: its list, its ideas' pages and its own settings; Ideas per project design), Members and Settings (its sections too), the current one marked with `aria-current="page"`, in a `nav` named "Project". Then its saved views (design 2026-11-30-wilco-views), under a quiet "Views" heading shown only when it has one: a row per view with its page's glyph, folded after five with the open view always drawn, its options (⋯) on hover or focus, Alt+ArrowUp and Alt+ArrowDown to move a focused one. A view open in the address is the current row, and its page row is then not current. Shown on the project's pages and on its issues' pages. Deferred with the switcher: it reads the person's project list, which eager code may not load. */
+/** The open project's pages in the sidebar (design 2026-11-23): Issues (the issue list, and the issue pages of the project), Backlog, Board, Ideas (when the project has its own live Ideas: its list, its ideas' pages and its own settings; Ideas per project design), Members and Settings (its sections too), Releases after Board for a delivery project with two environments (the rows wait for its code settings), the current one marked with `aria-current="page"`, in a `nav` named "Project". Then its saved views (design 2026-11-30-wilco-views), under a quiet "Views" heading shown only when it has one: a row per view with its page's glyph, folded after five with the open view always drawn, its options (⋯) on hover or focus, Alt+ArrowUp and Alt+ArrowDown to move a focused one. A view open in the address is the current row, and its page row is then not current. Shown on the project's pages and on its issues' pages. Deferred with the switcher: it reads the person's project list, which eager code may not load. */
 @Component({
   selector: 'app-project-nav',
   imports: [RouterLink, Icon, ViewRows],
   template: `
-    @if (shown() ? links() : null; as links) {
+    @if (shown() && settled() ? links() : null; as links) {
       <nav class="wl-nav" aria-label="Project" i18n-aria-label>
         @for (link of links; track link.label) {
           <a
@@ -94,33 +95,61 @@ export class ProjectNav {
     const ideas = ideasOfProject(ideasPlaces(this.session), key);
     const inIdeas = computed(() => ideas !== null && projectKeyOf(this.url()) === ideas.key);
     const onIssue = computed(() => this.url().startsWith('/issues/') && !inIdeas());
-    return projectViews(key, ideas !== null).map(({ label, icon, link, paths, id }) => {
-      const active = isActive(this.router.createUrlTree([...link]), this.router, {
-        paths,
-        queryParams: 'ignored',
-        fragment: 'ignored',
-        matrixParams: 'ignored',
-      });
-      return {
-        label,
-        icon,
-        link,
-        current: computed(
-          () =>
-            this.openView() === null &&
-            (id === 'issues'
-              ? active() || onIssue()
-              : id === 'ideas'
-                ? active() || inIdeas()
-                : active() && !inIdeas()),
-        ),
-      };
-    });
+    return projectViews(key, ideas !== null, this.releases()).map(
+      ({ label, icon, link, paths, id }) => {
+        const active = isActive(this.router.createUrlTree([...link]), this.router, {
+          paths,
+          queryParams: 'ignored',
+          fragment: 'ignored',
+          matrixParams: 'ignored',
+        });
+        return {
+          label,
+          icon,
+          link,
+          current: computed(
+            () =>
+              this.openView() === null &&
+              (id === 'issues'
+                ? active() || onIssue()
+                : id === 'ideas'
+                  ? active() || inIdeas()
+                  : active() && !inIdeas()),
+          ),
+        };
+      },
+    );
   });
+  private readonly code = inject(CodeStore);
+  /** "Releases" for a delivery project with two environments (code-and-releases design, "Releases"), from its code settings, read once per project; undefined while they (or the project list) are unread, and off a project's pages. */
+  private readonly releasesNow = computed(() => {
+    const key = this.key();
+    if (key === null) return undefined;
+    if (this.store.failed()) return false;
+    if (this.store.projects() === null) return undefined;
+    if (this.project()?.kind !== 'delivery') return false;
+    const code = this.code.project(key);
+    return code === undefined ? undefined : (code?.environments.length ?? 0) >= 2;
+  });
+  /** From one project to another, what the last one drew holds while the next one's code settings are read (a switch moves no row); arriving from elsewhere, the rows wait for them (`settled`), so nothing under Board moves when Releases comes. */
+  private readonly releasesShown = linkedSignal<
+    { key: string | null; now: boolean | undefined },
+    boolean | undefined
+  >({
+    source: () => ({ key: this.key(), now: this.releasesNow() }),
+    computation: ({ key, now }, previous) => (key === null ? undefined : (now ?? previous?.value)),
+  });
+  private readonly releases = computed(() => this.releasesShown() ?? false);
+  protected readonly settled = computed(() => this.releasesShown() !== undefined);
   /** The project the list was asked for again because it did not hold it (a project made visible after the list was read): once per key. */
   private askedAgainFor: string | null = null;
 
   constructor() {
+    effect(() => {
+      const key = this.key();
+      if (key && this.project()?.kind === 'delivery')
+        untracked(() => void this.code.loadProject(key));
+    });
     effect(() => {
       const key = this.key();
       const projects = this.store.projects();

@@ -1,0 +1,188 @@
+<app-page width="reading">
+  @if (state() === 'missing') {
+    <app-page-state
+      kind="missing"
+      heading="Release not found"
+      i18n-heading
+      message="There is no release with this name in the project, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink [routerLink]="['/projects', key(), 'releases']" i18n>All releases</a>
+    </app-page-state>
+  } @else if (state() === 'failed') {
+    <app-page-state
+      kind="failed"
+      heading="Release"
+      i18n-heading
+      message="The release could not be loaded."
+      i18n-message
+      (retry)="load()"
+    />
+  } @else if (release(); as release) {
+    <div class="layout">
+      <div class="top">
+        <app-page-header [heading]="release.name">
+          <p crumb class="kicker">
+            <app-icon name="release" [size]="14" /><span i18n>Release of</span>&ngsp;<a
+              [routerLink]="['/projects', key(), 'releases']"
+              >{{ projectName() }}</a
+            >
+          </p>
+        </app-page-header>
+        <div class="bar">
+          @if (release.state === 'open') {
+            <span class="state open" i18n>Open, ships to {{ release.shipsTo.name }}</span>
+          } @else {
+            <span class="state" i18n>Shipped {{ time(release.shippedAt ?? release.cutAt) }}</span>
+          }
+          <button type="button" appButton="ghost" size="md" (click)="copy(release)">
+            <app-icon name="copy" /><span i18n>Copy as Markdown</span>
+          </button>
+          @if (release.compareUrl && release.from) {
+            <a
+              appButton="ghost"
+              size="md"
+              [href]="release.compareUrl"
+              target="_blank"
+              [attr.rel]="'noopener noreferrer'"
+              ><app-code-glyph name="out" /><span i18n
+                >Compare {{ release.from.release }}…{{ release.name }}</span
+              ></a
+            >
+          }
+        </div>
+      </div>
+      <aside class="wl-card rail" aria-labelledby="release-details">
+        <h2 id="release-details" i18n>Details</h2>
+        <dl>
+          <div>
+            <dt i18n>Environment</dt>
+            <dd>{{ release.shipsTo.name }}</dd>
+          </div>
+          <div>
+            <dt i18n>Cut</dt>
+            <dd>{{ time(release.cutAt) }}</dd>
+          </div>
+          @if (release.cutBy; as by) {
+            <div>
+              <dt i18n>Cut by</dt>
+              <dd><app-person-label [person]="by" [size]="20" /></dd>
+            </div>
+          }
+          @if (release.from; as from) {
+            <div>
+              <dt i18n>From</dt>
+              <dd>
+                {{ from.release }}&ngsp;<span class="sha">{{ short(from.sha) }}</span>
+              </dd>
+            </div>
+          }
+          <div>
+            <dt i18n>To</dt>
+            <dd>
+              <span class="sha">{{ short(release.to) }}</span>&ngsp;<span class="quiet" i18n
+                >on {{ release.toBranch }}</span
+              >
+            </dd>
+          </div>
+        </dl>
+      </aside>
+      <div class="body">
+        <app-description-card
+          [description]="release.description"
+          [canEdit]="mayWrite()"
+          [editing]="editing()"
+          [draft]="text()"
+          [saving]="saving()"
+          [leadLine]="lead()"
+          [kept]="kept() !== null"
+          [restored]="restored()"
+          (edit)="edit()"
+          (typed)="text.set($event)"
+          (save)="save()"
+          (closeEditor)="close()"
+          (escaped)="keep()"
+        >
+          <div empty class="empty">
+            <p i18n>No description yet.</p>
+            <!-- While a draft Escape kept waits for Edit, nothing else may replace it. -->
+            @if (mayWrite() && kept() === null) {
+              <button
+                type="button"
+                appButton="line"
+                size="sm"
+                [busy]="drafting()"
+                (click)="draft()"
+              >
+                <app-icon name="issues" [size]="14" /><span i18n>Draft from the issues</span>
+              </button>
+            }
+          </div>
+        </app-description-card>
+        @if (release.warnings.length) {
+          <section aria-labelledby="release-warnings">
+            <h2 id="release-warnings" class="section">
+              @if (release.state === 'open') {
+                <ng-container i18n>Before it ships</ng-container>
+              } @else {
+                <ng-container i18n>Still to settle</ng-container>
+              }
+            </h2>
+            <div class="wl-card card">
+              @for (warning of release.warnings; track warning.kind) {
+                <p class="sub warn">
+                  <app-icon name="warning" [size]="14" />{{ warningTitle(warning.kind, release) }}
+                </p>
+                <ul class="rows">
+                  @for (issue of warning.issues; track issue.key) {
+                    <li class="row">
+                      <app-status-glyph [color]="issue.status.color" />
+                      <app-issue-key [key]="issue.key" />&ngsp;<a
+                        class="title"
+                        [routerLink]="['/issues', issue.key]"
+                        >{{ issue.title }}</a
+                      >&ngsp;<span class="at">{{ why(issue) }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          </section>
+        }
+        <section aria-labelledby="release-issues">
+          <h2 id="release-issues" class="section" i18n>Issues</h2>
+          <div class="wl-card card">
+            @for (group of groups(); track group.title) {
+              <p class="sub">{{ group.title }}</p>
+              <ul class="rows">
+                @for (issue of group.issues; track issue.key) {
+                  <li class="row">
+                    <app-status-glyph [color]="issue.status.color" />
+                    <app-issue-key [key]="issue.key" />&ngsp;<a
+                      class="title"
+                      [routerLink]="['/issues', issue.key]"
+                      >{{ issue.title }}</a
+                    >&ngsp;
+                    @if (issue.where; as where) {
+                      <app-where-card class="at" [issueKey]="issue.key" [words]="onWords(where)" />
+                    }
+                  </li>
+                }
+              </ul>
+            } @empty {
+              <p class="none" i18n>No issue is in this release.</p>
+            }
+          </div>
+        </section>
+      </div>
+    </div>
+  } @else {
+    <app-page-state
+      kind="loading"
+      heading="Release"
+      i18n-heading
+      message="Loading the release…"
+      i18n-message
+    />
+  }
+</app-page>

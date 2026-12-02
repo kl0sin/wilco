@@ -1,0 +1,101 @@
+/* The issue's reading grid (issue-work.ts): the header and the body in the main column, Details beside them; one column on a narrow sheet, Details under the header. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-panel);
+  grid-template-areas: 'top rail' 'body rail';
+  gap: var(--space-28) var(--space-32);
+  align-items: start;
+}
+.top {
+  grid-area: top;
+  min-inline-size: 0;
+}
+.rail {
+  grid-area: rail;
+  padding: var(--space-16);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.body {
+  grid-area: body;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-28);
+  min-inline-size: 0;
+}
+app-page-header {
+  --page-header-space: var(--space-12);
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  color: var(--text2);
+}
+.kicker a {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+.bar .state {
+  margin-inline-end: var(--space-8);
+  color: var(--text);
+}
+.rail h2 {
+  margin: 0 0 var(--space-8) var(--space-8);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+}
+dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+dl > div {
+  display: grid;
+  grid-template-columns: calc(var(--space-48) * 2) minmax(0, 1fr);
+  min-block-size: var(--control-sm);
+  align-items: center;
+  padding-inline: var(--space-8);
+}
+dt {
+  color: var(--text2);
+}
+dd {
+  margin: 0;
+  min-inline-size: 0;
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.sha {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-xs);
+}
+.empty p {
+  margin: 0 0 var(--space-12);
+  color: var(--text3);
+}
+.section {
+  margin-block-end: var(--space-10);
+}
+.warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text);
+}
+@container sheet (width < 960px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'top' 'rail' 'body';
+    row-gap: var(--space-24);
+  }
+}

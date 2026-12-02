@@ -2,9 +2,14 @@ import type {
   CodeActor,
   CodeBranch,
   CodeCommit,
+  CodeEnvironment,
   CodeIssue,
+  CodeIssueEnvironments,
   CodeProject,
   CodePullRequest,
+  CodeRelease,
+  CodeReleaseIssue,
+  CodeReleases,
 } from '@wilco/contracts';
 
 /** For specs and the styleguide: the Code section's invented data (round 2 of the code-and-releases prototype), typed by the contracts. Dispatch's GitHub organisation dispatch-team with dispatch-web and dispatch-api; Thu 3 Dec 2026 at 11:40, so two days back is a Tuesday. */
@@ -263,4 +268,256 @@ export const CODE_PROJECT_CREATED: CodeProject = {
 export const CODE_PROJECT_SUSPENDED: CodeProject = {
   ...CODE_PROJECT,
   connection: { ...CODE_PROJECT.connection, state: 'suspended' },
+};
+
+/* ===== Delivery 4: environments, where an issue is, releases (round 2's story: 2.3.1 shipped Mon 30 Nov 16:10; DSP-219, DSP-230 and DSP-221 reached staging yesterday 09:40 with 9f2c1e0) ===== */
+
+const sha40 = (short: string) => short.padEnd(40, '0');
+const env = (n: number, name: string, branch: string, url: string | null): CodeEnvironment => ({
+  id: `e0e0e0e0-0000-4000-8000-00000000000${n}`,
+  name,
+  repositoryId: REPOSITORIES[0]!.id,
+  repository: 'dispatch-team/dispatch-web',
+  branch,
+  url,
+  headSha: null,
+  lastArrivalAt: null,
+});
+/** Dispatch's three environments, in the order code moves. */
+export const ENVIRONMENTS: CodeEnvironment[] = [
+  env(1, 'dev', 'main', 'https://dev.dispatch.test'),
+  env(2, 'staging', 'release/*', 'https://staging.dispatch.test'),
+  env(3, 'production', 'production', 'https://app.dispatch.test'),
+];
+/** Connected, with the three environments: the Releases row shows. */
+export const CODE_PROJECT_ENVIRONMENTS: CodeProject = {
+  ...CODE_PROJECT,
+  environments: ENVIRONMENTS,
+};
+/** Maja W., heard from a commit she wrote: named. */
+export const MAJA = person('maja-w', 'Maja W.');
+const ref = (e: CodeEnvironment) => ({ id: e.id, name: e.name, branch: e.branch });
+const where = (
+  e: CodeEnvironment,
+  reached: NonNullable<CodeIssueEnvironments['environments'][number]['reached']> | null,
+) => ({ id: e.id, name: e.name, branch: e.branch, url: e.url, reached });
+
+/** DSP-221: on dev since Tue 14:02 (pull request 128 merged by Jan S.), on staging since yesterday 09:40 (promoted by maja-w, a login-only person), production next with 2.4; pull request 133 still open, waiting for Tom R. */
+export const DSP_221_WHERE: CodeIssueEnvironments = {
+  environments: [
+    where(ENVIRONMENTS[0]!, {
+      at: at(-2, '14:02'),
+      sha: sha40('4e1a9c2'),
+      how: 'merge_commit',
+      pullRequest: { number: 128, url: PR_128.url },
+      by: JAN,
+    }),
+    where(ENVIRONMENTS[1]!, {
+      at: at(-1, '09:40'),
+      sha: sha40('9f2c1e0'),
+      how: 'promotion',
+      pullRequest: null,
+      by: MAJA_LOGIN,
+    }),
+    where(ENVIRONMENTS[2]!, null),
+  ],
+  release: { name: '2.4', state: 'open' },
+  openPullRequests: [{ number: 133, url: PR_133.url, waitingFor: [TOM] }],
+};
+/** DSP-224: no code anywhere yet. */
+export const DSP_224_WHERE: CodeIssueEnvironments = {
+  environments: ENVIRONMENTS.map((e) => where(e, null)),
+  release: null,
+  openPullRequests: [],
+};
+/** DSP-216: on production with 2.3.1, shipped. */
+export const DSP_216_WHERE: CodeIssueEnvironments = {
+  environments: [
+    where(ENVIRONMENTS[0]!, {
+      at: at(-6, '10:12'),
+      sha: sha40('a41c0d2'),
+      how: 'key_in_message',
+      pullRequest: null,
+      by: ANNA,
+    }),
+    where(ENVIRONMENTS[1]!, {
+      at: at(-6, '11:30'),
+      sha: sha40('a41c0d2'),
+      how: 'promotion',
+      pullRequest: null,
+      by: MAJA,
+    }),
+    where(ENVIRONMENTS[2]!, {
+      at: at(-3, '16:10'),
+      sha: sha40('a90c3f1'),
+      how: 'promotion',
+      pullRequest: null,
+      by: MAJA,
+    }),
+  ],
+  release: { name: '2.3.1', state: 'shipped' },
+  openPullRequests: [],
+};
+
+const STATUS = {
+  progress: { name: 'In progress', color: 'st-progress', category: 'in_progress' },
+  qa: { name: 'Ready for QA', color: 'st-readyqa', category: 'in_progress' },
+  done: { name: 'Done', color: 'st-done', category: 'done' },
+} as const;
+const TASK = { name: 'Task', icon: 'task' } as const;
+const BUG = { name: 'Bug', icon: 'bug' } as const;
+const issue = (
+  key: string,
+  title: string,
+  bug: boolean,
+  status: keyof typeof STATUS,
+  reachedAt: string | null,
+): CodeReleaseIssue => ({
+  key,
+  title,
+  type: bug ? BUG : TASK,
+  status: STATUS[status],
+  section: bug ? 'fixes' : 'new',
+  reachedAt,
+});
+const ON_STAGING = [
+  issue('DSP-221', 'Signature pad draws off-centre on small tablets', true, 'qa', at(-1, '09:40')),
+  issue('DSP-230', 'Print the handover sheet from the tablet', false, 'qa', at(-1, '09:40')),
+  issue('DSP-219', 'Show when the stop list was last synced', false, 'done', at(-1, '09:40')),
+];
+const SHIPPED = [
+  {
+    name: '2.3.1',
+    firstLine: 'Proof-of-delivery photos wait for signal instead of failing.',
+    state: 'shipped' as const,
+    cutAt: at(-3, '11:00'),
+    shippedAt: at(-3, '16:10'),
+  },
+  {
+    name: '2.3',
+    firstLine: 'The driver app keeps its route after a restart.',
+    state: 'shipped' as const,
+    cutAt: new Date(2026, 10, 18, 15, 0).toISOString(),
+    shippedAt: new Date(2026, 10, 19, 10, 30).toISOString(),
+  },
+  {
+    name: '2.2',
+    firstLine: null,
+    state: 'shipped' as const,
+    cutAt: new Date(2026, 10, 4, 15, 0).toISOString(),
+    shippedAt: new Date(2026, 10, 5, 11, 0).toISOString(),
+  },
+];
+
+/** Releases before the cut: three issues on staging wait, two on dev, "Cut release" offered. */
+export const RELEASES: CodeReleases = {
+  cutFrom: ref(ENVIRONMENTS[1]!),
+  shipsTo: ref(ENVIRONMENTS[2]!),
+  next: { open: null, issues: ON_STAGING },
+  earlier: [
+    {
+      environment: ref(ENVIRONMENTS[0]!),
+      issues: [
+        issue(
+          'DSP-244',
+          'Group stops by depot on the route map',
+          false,
+          'progress',
+          at(0, '10:12'),
+        ),
+        issue(
+          'DSP-240',
+          'Driver app forgets the filter after a call',
+          true,
+          'progress',
+          at(-1, '15:05'),
+        ),
+      ],
+    },
+  ],
+  releases: SHIPPED,
+};
+/** After "Cut release": 2.4 open, holding the three; no button. */
+export const RELEASES_CUT: CodeReleases = {
+  ...RELEASES,
+  next: { open: { name: '2.4' }, issues: ON_STAGING },
+  releases: [
+    { name: '2.4', firstLine: null, state: 'open', cutAt: at(-1, '16:00'), shippedAt: null },
+    ...SHIPPED,
+  ],
+};
+/** After production was promoted: nothing waits on staging or on dev. */
+export const RELEASES_EMPTY: CodeReleases = {
+  ...RELEASES,
+  next: { open: null, issues: [] },
+  earlier: [{ environment: ref(ENVIRONMENTS[0]!), issues: [] }],
+};
+/** Fewer than two environments: no cut, no release. */
+export const RELEASES_NONE: CodeReleases = {
+  cutFrom: null,
+  shipsTo: null,
+  next: null,
+  earlier: [],
+  releases: [],
+};
+
+/** Release 2.4, open: cut yesterday 16:00 by Maja W. from release/staging, no description yet, DSP-219 done with pull request 135 still open. */
+export const RELEASE_24: CodeRelease = {
+  name: '2.4',
+  version: 3,
+  state: 'open',
+  cutFrom: ref(ENVIRONMENTS[1]!),
+  shipsTo: ref(ENVIRONMENTS[2]!),
+  cutAt: at(-1, '16:00'),
+  cutBy: { id: '019aa0c0-0000-7000-8000-000000000005', name: 'Maja W.', image: null },
+  shippedAt: null,
+  from: { release: '2.3.1', sha: sha40('a90c3f1') },
+  to: sha40('9f2c1e0'),
+  toBranch: 'release/staging',
+  compareUrl: gh('dispatch-team/dispatch-web/compare/a90c3f1...9f2c1e0'),
+  description: '',
+  issues: ON_STAGING.map((one) => ({ ...one, where: 'staging' })),
+  warnings: [
+    {
+      kind: 'done_pull_request_open',
+      issues: [
+        {
+          key: 'DSP-219',
+          title: 'Show when the stop list was last synced',
+          status: STATUS.done,
+          pullRequest: { number: 135, waitingFor: [MAJA] },
+        },
+      ],
+    },
+  ],
+};
+/** 2.4 with its description written. */
+export const RELEASE_24_WRITTEN: CodeRelease = {
+  ...RELEASE_24,
+  version: 4,
+  description:
+    'Depot tablets: the handover sheet prints, and the pad sits under the pen.\n\n### New\n\n- Print the handover sheet from the tablet (DSP-230)\n- Show when the stop list was last synced (DSP-219)\n\n### Fixes\n\n- Signature pad draws off-centre on small tablets (DSP-221)\n',
+};
+/** 2.4 shipped: two issues on production are not Done yet. */
+export const RELEASE_24_SHIPPED: CodeRelease = {
+  ...RELEASE_24_WRITTEN,
+  state: 'shipped',
+  shippedAt: at(0, '11:38'),
+  issues: RELEASE_24.issues.map((one) => ({ ...one, where: 'production' })),
+  warnings: [
+    {
+      kind: 'shipped_not_done',
+      issues: ON_STAGING.slice(0, 2).map(({ key, title, status }) => ({
+        key,
+        title,
+        status,
+        pullRequest: null,
+      })),
+    },
+  ],
+};
+/** "Draft from the issues" for 2.4: headings and items only. */
+export const DRAFT_24 = {
+  description:
+    '### New\n\n- Print the handover sheet from the tablet (DSP-230)\n- Show when the stop list was last synced (DSP-219)\n\n### Fixes\n\n- Signature pad draws off-centre on small tablets (DSP-221)\n',
 };

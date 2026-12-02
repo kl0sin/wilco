@@ -69,9 +69,12 @@ const STYLEGUIDE_SHOWS = [
   'for-you/for-you-row.ts',
   'for-you/testing.ts',
   'code/code-section.ts',
+  'code/where-card.ts',
   'code/testing.ts',
+  'settings/code-environments.ts',
   'settings/deleted-row.ts',
   'settings/ideas-part.ts',
+  'settings/settings.store.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',
 ];
@@ -139,6 +142,12 @@ const FEATURE_DOORS = [
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
+  // Delivery 4: the Details rail's Environment row opens the one hover card; Settings' environments write through the code store; a release's description is the issue's description card and editor; Releases and a release take the project's name and role from the shell's project list (code-and-releases design, "Details, the Environment row", "The release page").
+  { from: 'issues/details-rail.ts', to: 'code/where-card.ts' },
+  { from: 'settings/code-environments.ts', to: 'code/code.store.ts' },
+  { from: 'code/release-page.ts', to: 'issues/description-card.ts' },
+  { from: 'code/release-page.ts', to: 'projects/projects.store.ts' },
+  { from: 'code/releases-page.ts', to: 'projects/projects.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {

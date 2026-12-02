@@ -16,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Editor, Extension, type Range } from '@tiptap/core';
-import { EditorState, Plugin } from '@tiptap/pm/state';
+import { EditorState, Plugin, TextSelection } from '@tiptap/pm/state';
 import { Placeholder } from '@tiptap/extensions';
 import { exitSuggestion } from '@tiptap/suggestion';
 import { type PersonRef, type UserListItem, userListSchema } from '@wilco/contracts';
@@ -120,7 +120,7 @@ export class MentionDirectory {
 @Component({
   selector: 'app-description-editor',
   imports: [CdkConnectedOverlay, DescriptionLink, DescriptionToolbar, MentionPicker],
-  host: { class: 'wl-editor-body' },
+  host: { class: 'wl-editor-body', '[class.wl-lead]': 'leadLine() !== null' },
   template: `
     @if (!readOnly()) {
       <app-description-toolbar
@@ -192,6 +192,8 @@ export class DescriptionEditor {
   readonly readOnly = input(false);
   /** A send or save of this text is on its way: nothing typed is taken, so nothing typed meanwhile can be lost when it lands; the toolbar and the look stay as they are. */
   readonly locked = input(false);
+  /** A release's description (code-and-releases design, "The release page"): an empty first line above the loaded text, the caret in it and this hint over it ("One line on what it brings"), so the draft carries no blank line of its own. Null on an issue: nothing changes. The line is not an edit; left empty it is not saved. */
+  readonly leadLine = input<string | null>(null);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
   readonly commit = output();
@@ -338,7 +340,7 @@ export class DescriptionEditor {
     }
     if (this.source()) this.sourceField()?.nativeElement.focus();
     else {
-      editor.commands.focus('end');
+      editor.commands.focus(this.leadLine() === null ? 'end' : 'start');
       // The command focuses on the next frame: a key typed before it (as the plain text area gives way to the editor) would fall to the page, where E opens the description. Focused now, no key lands in between.
       editor.view.focus();
     }
@@ -390,6 +392,7 @@ export class DescriptionEditor {
     });
     const readOnly = () => untracked(this.readOnly);
     const refused = () => readOnly() || untracked(this.locked);
+    const lead = untracked(this.leadLine);
     // ponytail: composition text (IME) cannot be cancelled before it lands; the guard refuses the change it makes, and the next transaction draws the text again.
     const guard = Extension.create({
       name: 'readOnlyGuard',
@@ -418,7 +421,12 @@ export class DescriptionEditor {
       extensions: descriptionExtensions([
         keys,
         guard,
-        Placeholder.configure({ placeholder: this.placeholder() }),
+        lead === null
+          ? Placeholder.configure({ placeholder: this.placeholder() })
+          : Placeholder.configure({
+              placeholder: ({ pos }) => (pos === 0 ? lead : ''),
+              showOnlyCurrent: false,
+            }),
         mentionPicking({
           // Without the readers (their read failed) the picker would name readers as people who cannot open the project: @ stays text.
           allowed: () => !!this.issue?.project() && !!this.issue.people().length && !refused(),
@@ -470,10 +478,11 @@ export class DescriptionEditor {
     });
     this.base = loadDescription(editor, this.value());
     this.sent = this.value();
+    this.lead(editor);
     this.editor.set(editor);
     if (this.wantsFocus) {
       this.wantsFocus = false;
-      editor.commands.focus('end');
+      editor.commands.focus(lead === null ? 'end' : 'start');
     }
   }
 
@@ -491,7 +500,19 @@ export class DescriptionEditor {
     this.text.set(markdown);
     const { doc, plugins, schema } = editor.state;
     editor.view.updateState(EditorState.create({ doc, plugins, schema }));
+    this.lead(editor);
     this.state.update((count) => count + 1);
+  }
+
+  /** With `leadLine`, an empty first paragraph above a loaded text and the caret in it; not an edit (no update, nothing to undo), and an empty text keeps its one paragraph. */
+  private lead(editor: Editor): void {
+    if (untracked(this.leadLine) === null || editor.isEmpty) return;
+    const { tr, schema } = editor.state;
+    tr.insert(0, schema.nodes['paragraph']!.create());
+    tr.setSelection(TextSelection.create(tr.doc, 1));
+    editor.view.dispatch(
+      tr.setMeta(LOADING, true).setMeta('addToHistory', false).setMeta('preventUpdate', true),
+    );
   }
 
   /** ↑ ↓ choose, Enter or Tab inserts the chosen person; with nobody offered, and with a modifier, the keys are the text's. Escape is the picker plugin's own: it closes the picker only. */

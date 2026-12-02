@@ -48,3 +48,59 @@ for (const width of [1280, 390] as const)
       if (colorScheme === 'light')
         await checkAccessibility(page, `the Code section at ${width} px`);
     });
+
+// Delivery 4: the one hover card, opened on hover and on focus (the keyboard reaches it), entering with the menu's motion (opacity and transform only); a press at 390 opens it too. Light and dark.
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the hover card of where an issue is, ${colorScheme} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const row = page.locator('app-code-parts app-where-card.row button');
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toHaveText('staging · since yesterday');
+      const card = page.getByRole('tooltip');
+      // At 390 a press opens it (a finger's tap is a click); at 1280 the pointer's hover.
+      if (width === 390) await row.click();
+      else await row.hover();
+      await expect(card).toBeVisible();
+      await expect(card.locator('.head')).toHaveText('On staging since yesterday 09:40');
+      await expect(card.locator('li')).toHaveText([
+        /^dev\s*main\s*Tue 14:02\s*#128 · 4e1a9c2 · merged by Jan S\.$/,
+        /^staging\s*release\/\*\s*yesterday 09:40\s*9f2c1e0 · promoted by maja-w$/,
+        /^production\s*production\s*next, with 2\.4$/,
+      ]);
+      await expect(card.locator('.open')).toHaveText('#133 open, not merged, waiting for Tom R.');
+      const panel = card;
+      expect(await style(panel, 'transition-property')).toMatch(/^opacity, transform$/);
+      await page.keyboard.press('Escape');
+      if (width === 1280) {
+        await page.mouse.move(0, 0);
+        await expect(card).toHaveCount(0);
+        // The keyboard: focus opens it; the word carries the card's words as its description.
+        const word = page.locator('app-code-parts app-where-card.word button');
+        await word.focus();
+        await expect(card).toBeVisible();
+        await expect(word).toHaveAccessibleDescription(
+          /^On staging since yesterday 09:40\. dev main/,
+        );
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      if (colorScheme === 'light') await checkAccessibility(page, `the hover card at ${width} px`);
+    });
+
+// Review 4 of delivery 4: Settings' environments while GitHub is not connected read in the quiet inks, not through an opacity, so they keep their contrast (axe, light and dark).
+test('Settings’ environments, not connected, keep their contrast', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/styleguide');
+  const list = page.locator('app-code-parts app-code-environments.not-connected');
+  await list.scrollIntoViewIfNeeded();
+  await expect(list.locator('.lead')).toHaveText(
+    'Environments read their branches from GitHub; connect it first.',
+  );
+  await expect(list.locator('.env > b')).toHaveText(['dev', 'staging', 'production']);
+  expect(await style(list.locator('.list'), 'opacity')).toBe('1');
+  await checkAccessibility(page, 'Settings’ environments, not connected');
+});

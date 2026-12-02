@@ -159,7 +159,8 @@
           }
         </div>
         @let issue = store.issue();
-        @if (top.held || !issue) {
+        <!-- A delivery issue's body waits for its project's code settings too (read once per project), so Details' Environment row never pushes the rows under it. -->
+        @if (top.held || !issue || railHeld()) {
           <p role="status" class="tw:sr-only" i18n>Loading the issue…</p>
           <app-issue-skeleton
             [part]="'body'"
@@ -189,6 +190,7 @@
             (labelsSave)="saveLabels($event)"
             (labelsCancel)="cancelLabels()"
             [ideaGroups]="idea()?.rail ?? []"
+            [environments]="railWhere()"
           >
             @if (isIdea()) {
               <span health>

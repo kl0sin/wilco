@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 
 export type IconName =
+  | 'release'
   | 'chevron-down'
   | 'chevron-left'
   | 'chevron-right'
@@ -176,6 +177,7 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   ],
   updown: [p('M5 6l3-3 3 3M5 10l3 3 3-3')],
   // A git branch ("Copy branch name", the Code section's branch folds; code-and-releases prototype).
+  release: [p('M2.5 3.5v4.1l6 6 5-5-6-6h-4a1 1 0 0 0-1 1Z'), c(5.6, 5.6, 0.9)],
   branch: [
     c(4.5, 3.5, 1.6),
     c(4.5, 12.5, 1.6),
