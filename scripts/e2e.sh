@@ -50,8 +50,16 @@ rm -rf apps/web/.angular/cache/*/web/dev-server
 [[ -n $("${db[@]}" ps -q --status running db) ]] || "${db[@]}" up -d --wait db
 "${e2e[@]}" rm -sf app-e2e migrate-e2e
 database create
+# The image is built only when what it is built from changed: every file the build context sends (tracked or new, not ignored, less .dockerignore's docs and .superpowers), by content, uncommitted changes included. The flows' own files (e2e/, but its package.json) go into the context but never into the image, so a changed flow does not rebuild it. The hash is the image's label wilco.inputs; WILCO_E2E_BUILD=1 builds it anyway.
+inputs=$(git ls-files -co --exclude-standard -- . ':!docs' ':!.superpowers' | awk '!/^e2e\// || $0 == "e2e/package.json"' |
+  while IFS= read -r f; do [[ -f $f ]] && echo "$f"; done | sort -u)
+inputs=$(paste <(echo "$inputs") <(echo "$inputs" | git hash-object --stdin-paths) | shasum -a 256 | cut -c1-16)
+if [[ ${WILCO_E2E_BUILD:-} == 1 || $(docker image inspect -f '{{index .Config.Labels "wilco.inputs"}}' "$WILCO_E2E_IMAGE" 2>/dev/null) != "$inputs" ]]; then
+  docker build --label wilco.inputs="$inputs" -t "$WILCO_E2E_IMAGE" .
+else
+  echo "$WILCO_E2E_IMAGE is built from these sources already ($inputs): no build"
+fi
 # --no-deps, so this run never creates or recreates `db` or `app`.
-"${e2e[@]}" build app-e2e
 "${e2e[@]}" up --no-deps --exit-code-from migrate-e2e migrate-e2e
 "${e2e[@]}" up -d --wait --no-deps app-e2e
 # The guard's second half (the first is in e2e/playwright.config.ts): the app the flows will drive must sit on the run's database.

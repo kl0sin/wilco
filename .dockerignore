@@ -11,3 +11,4 @@ pb.html
 **/playwright-report
 **/.wilco-import
 **/.data
+**/test-results-*

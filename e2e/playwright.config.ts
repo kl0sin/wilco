@@ -21,6 +21,14 @@ if (slot && new URL(baseURL).port !== port)
     `WILCO_E2E_URL is ${baseURL}: slot ${slot}'s stack, on its database wilco_e2e_${slot}, is on port ${port} (scripts/e2e.sh).`,
   );
 const styleguidePort = 4300 + shift;
+// Playwright starts web servers for the whole run, not per project, so the styleguide's server starts only when its project runs: no --project given, or one that names it (or a pattern with *). The names after --project run up to the next option, as Playwright reads them.
+const projects = process.argv.flatMap((arg, i, args) => {
+  if (arg.startsWith('--project=')) return [arg.slice('--project='.length)];
+  if (arg !== '--project') return [];
+  const end = args.findIndex((next, j) => j > i && next.startsWith('-'));
+  return args.slice(i + 1, end < 0 ? undefined : end);
+});
+const styleguideRuns = !projects.length || projects.some((name) => /styleguide|\*/i.test(name));
 
 // scripts/ci.sh sets WILCO_E2E_RETRIES=1: a test that fails is run once more, and one that passes only then is listed by name at the end of the CI output (scripts/flaky-flows.mjs reads the JSON report), so it gets fixed rather than hidden. A flow run by hand is not retried.
 const retries = Number(process.env['WILCO_E2E_RETRIES'] ?? 0);
@@ -67,13 +75,14 @@ export default defineConfig({
       },
     },
   ],
-  // Playwright starts web servers for the whole run, not per project: the flows start it too, which costs a few seconds.
-  webServer: {
-    // No watching and no reload client: a file saved during the run (or a rebuild) must not reload a page under test, as it did once inside an axe check.
-    command: `pnpm --filter @wilco/web exec ng serve --port ${styleguidePort} --watch=false --live-reload=false --hmr=false`,
-    stdout: 'pipe',
-    url: `http://localhost:${styleguidePort}/styleguide`,
-    reuseExistingServer: !process.env['CI'],
-    timeout: 120_000,
-  },
+  ...(styleguideRuns && {
+    webServer: {
+      // No watching and no reload client: a file saved during the run (or a rebuild) must not reload a page under test, as it did once inside an axe check.
+      command: `pnpm --filter @wilco/web exec ng serve --port ${styleguidePort} --watch=false --live-reload=false --hmr=false`,
+      stdout: 'pipe',
+      url: `http://localhost:${styleguidePort}/styleguide`,
+      reuseExistingServer: !process.env['CI'],
+      timeout: 120_000,
+    },
+  }),
 });
