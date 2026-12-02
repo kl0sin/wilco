@@ -130,6 +130,8 @@ describe('appConfig', () => {
       ['statuses', true, 0],
       ['workflow', true, 1],
       ['fields', true, 0],
+      // Code and environments (code and releases design): GitHub, the repositories, the branch prefix.
+      ['code', true, 0],
       ['changes', true, 0],
       // Deleted issues (deleted issues design): its own chunk, for the project's Admins.
       ['deleted', true, 0],
