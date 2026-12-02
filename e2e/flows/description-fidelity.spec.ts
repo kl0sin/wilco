@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { stampNow } from '../stamp.js';
 
 // What a person types into a description changes that description by exactly what was typed (with the delimiters of a mark it took from the text before it) (design 2026-11-24, decision 1; review fix round 1, I4): every document of the editor's corpus and of the review's hostile set is opened in the real editor in Chrome, typed into with the keyboard at one place (the end or the middle of a paragraph, a list item, a table cell, in turn), saved with Ctrl/⌘+Enter and read back through the API. The stored text less the typed words must be the document byte for byte, line endings and final newline included. Typing in a browser is what the unit corpus cannot do: it is where ProseMirror reads the DOM again, the way soft line breaks once turned into hard ones.
 
-const KEY = `Q${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `Q${stampNow().toString(36).toUpperCase().slice(-7)}`;
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 const read = (file: string) =>
   JSON.parse(

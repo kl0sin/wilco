@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Epics plan task 2.10, delivery 2: the tag everywhere, the Parent row and the Epic filter, at 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics and people.
 // A new key for each walk: the four walks share a worker, and a key once made is taken.
@@ -110,7 +111,7 @@ for (const viewport of [
     });
 
 async function walk(page: Page, width: number, touch: boolean): Promise<void> {
-  DSP = `T${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  DSP = `T${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await signIn(page);
   const keys = await seed(page);
   const narrow = width < 640;
@@ -324,7 +325,7 @@ async function viewerReads(
   width: number,
   touch: boolean,
 ): Promise<void> {
-  const run = Date.now().toString(36);
+  const run = stampNow().toString(36);
   const context = await browser.newContext({
     viewport: { width, height: touch ? 844 : 900 },
     hasTouch: touch,

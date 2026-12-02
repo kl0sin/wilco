@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { WEBHOOK_SECRET, postWebhook, pushEvent } from '../github.js';
+import { stampNow } from '../stamp.js';
 
 // Code and releases, delivery 4 (plan, "Delivery 4"): the issue's Details "Environment" and "Release" rows with the one hover card, the sidebar's Releases row, the Releases page (Next release, Cut release in the accent, On dev, every release), the release page (the description drafted from the issues under the hinted first line, saved, copied as Markdown) and Settings' environments. At 1440 and 390, light and dark, axe on each.
 //
@@ -37,7 +38,7 @@ async function archive(page: Page, key: string): Promise<void> {
 
 /** A project with issues; its key and the issues' keys. */
 async function seed(page: Page, titles: string[]): Promise<{ key: string; issues: string[] }> {
-  const key = `R${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const key = `R${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await post(page, '/projects', { key, name: 'Dispatch', template: 'software' });
   const issues: string[] = [];
   for (const title of titles)

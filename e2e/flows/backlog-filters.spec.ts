@@ -2,9 +2,10 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue } from '../issues.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Backlog filters plan task 3.5, delivery 3: the board's filter bar on the backlog, at 1440 and at 390 x 844 with touch, light and dark. The address opens filtered in both views and survives the switch, a reload, Back and Forward; the Showing line; both panes narrowed by one filter, a filtered-empty group and sprint, as Anna K. and as a Viewer; the Epic filter choosing the groups; every move under a filter with its request read off the wire, the row's place read from the API unfiltered afterwards, and its Undo; a filter change while Undo stands; New issue hidden by the filter; a failed update and its Try again; Open board with the filter; reduced motion. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data only.
-const stamp = Date.now().toString(36).toUpperCase().slice(-6);
+const stamp = stampNow().toString(36).toUpperCase().slice(-6);
 const DRIVER = 'Driver app works offline in tunnels and car parks';
 const HANDOVER = 'Depot handover';
 const BILLING = 'Billing export';
@@ -534,7 +535,7 @@ async function viewer(
   width: number,
   touch: boolean,
 ): Promise<void> {
-  const run = Date.now().toString(36);
+  const run = stampNow().toString(36);
   const context = await browser.newContext({
     viewport: { width, height: touch ? 844 : 1000 },
     hasTouch: touch,

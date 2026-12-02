@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // Saved views on the Backlog and on the Ideas list (design 2026-11-30-wilco-views, delivery B). The Backlog's views live on a project the flow makes with the run's stamp; the Ideas views live on the seeded organisation's Ideas, which every run shares, so every name carries the stamp and the flow removes what it made, also when an earlier run stopped half way. A value no board has is a well-formed id nobody made, so nothing is retired on the shared board.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const KEY = `B${run.slice(-6).toUpperCase()}`;
 const NAME = `Dispatch ${run}`;
 const NOT_PLANNED = `Bugs not planned ${run}`;

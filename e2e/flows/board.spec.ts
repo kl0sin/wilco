@@ -2,6 +2,7 @@ import { expect, test, type APIResponse, type Locator, type Page } from '@playwr
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
 // The backlog's parts of these flows are One list's (epics plan Task 3.5): the view set to One list in the setup.
@@ -9,7 +10,7 @@ test.beforeEach(({ page }) => oneList(page));
 
 let made = 0;
 const keyFor = (letter: string) =>
-  `${letter}${(Date.now() + made++).toString(36).toUpperCase().slice(-7)}`;
+  `${letter}${(stampNow() + 8 * made++).toString(36).toUpperCase().slice(-7)}`;
 
 interface StatusRef {
   id: string;
@@ -785,7 +786,7 @@ test('since your last visit: another person changes two cards; the line, the mar
   browser,
 }) => {
   const KEY = keyFor('V');
-  const run = Date.now().toString(36);
+  const run = stampNow().toString(36);
   const PIOTR = { email: `piotr.b.${run}@example.com`, name: `Piotr ${run}` };
   const second = await browser.newContext();
   await signIn(page, 'anna@example.com', 'Anna K.');

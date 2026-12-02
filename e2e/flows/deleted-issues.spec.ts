@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Deleted issues plan task 2.8: Settings, Deleted issues and a deleted issue's page, on the real stack. Its own projects (Dispatch and Depot floor, keys new on every run), archived at the end, as the other flows do: the setup deletes its own issues through the API, so nothing depends on the demo seed's time. Anna made the projects, so she administers them; Piotr reads Dispatch as a Member.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const STAMP = run.slice(-5).toUpperCase();
 const PIOTR = `Piotr ${run}`;
 const ROUTE = 'Route screen forgets the route after a phone call';
@@ -281,9 +282,11 @@ for (const width of [1440, 390]) {
         await piotr.page.waitForLoadState('networkidle');
         return {
           text: await piotr.page.locator('app-issue-page').innerText(),
+          // Compared as a set: the reads are not one chain (`/projects/KEY/views` is sent by the sidebar's deferred project nav once its chunk has loaded), and under load `/projects/KEY` and `/projects/KEY/views` were seen starting in either order (both 1440 tests of one run with seven browsers at once, 2026-12-02).
           requests: asked
             .filter((path) => path.startsWith('/api/v1/'))
-            .map((path) => path.replace(issue, 'KEY')),
+            .map((path) => path.replace(issue, 'KEY'))
+            .sort(),
         };
       };
       expect(await pageOf(offline)).toEqual(await pageOf(`${key}-9999`));

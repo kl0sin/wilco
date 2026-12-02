@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // A project's own Ideas (Ideas per project design; plan task 2.7), on a project the flow makes with the run's stamp, so a second run starts clean and no other flow meets it: Anna K. starts its Ideas from Settings (the caret in the adder), puts an idea in, takes the start back with Undo and starts again; Kuba L., its bound Member, opens them from the sidebar and drives the list, Briefing, the idea's page and the preview; Lena P., a bound Viewer, reads them on a phone with nothing to put in; the project made private, Nina E. pastes its Ideas' address and an idea's and meets what a missing project shows, nothing naming it. Workspace › Ideas (plan task 3.3): Anna meets the organisation's and the project's places and opens each, a pasted `/ideas` with filters and Briefing lands on the organisation's list with them, the old Board address too, and a start line starts a second stamped project's Ideas, whose place then appears; Kuba and Lena see the places at 1440 and 390; Nina, once the project is private and the second archived, gets what her places say: the list straight away with one. At 1440 and 390 × 844 with touch, light and dark; axe on each; no digit in the sidebar outside the stamped names and keys. Every step waits for the server's answer (and for each sign-in's). The project is archived at the end, as the other flows do.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const KEY = `Y${run.slice(-6).toUpperCase()}`;
 const NAME = `Yard ${run}`;
 const IDEA = `Gate staff see the next van before it arrives ${run}`;

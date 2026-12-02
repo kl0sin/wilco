@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: every test makes a project of its own, so no test writes to data another flow reads.
-const run = Date.now().toString(36).toUpperCase();
+const run = stampNow().toString(36).toUpperCase();
 const keyFor = (letter: string) => `${letter}${run.slice(-7)}`;
 
 async function signIn(page: Page): Promise<void> {

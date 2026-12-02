@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stampNow } from '../stamp.js';
 
 // Epics plan task 1.10: delivery 1 gives the API and MCP parents and colours, and the web only parses them. Anna puts an issue in an epic through the API; the issue page, the board, the backlog and the issue list still load every answer that carries it; Undo puts it back. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do.
-const stamp = Date.now().toString(36).toUpperCase().slice(-7);
+const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `E${stamp}`;
 const DRIVER = 'Driver app works offline in tunnels and car parks';
 

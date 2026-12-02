@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Issue preview plan, task 3.3: the board's modal. A plain click on a card opens the issue in a modal over the dimmed board, drawn by the page's own container, its box by the rule against the measured sheet and lane heads; J and K walk the lane, ← → cross the lanes, a change moves the card behind the veil, Escape, the veil, Back and a reload behave, and below 900 px a tap goes to the page. Its own project (a key new on every run), so a run on the same database never meets another's. Invented data only.
-const run = Date.now().toString(36).toUpperCase().slice(-6);
+const run = stampNow().toString(36).toUpperCase().slice(-6);
 const DSP = `PB${run}`;
 const TOM = { email: `tom.${run.toLowerCase()}@example.com`, name: `Tom R. ${run}` };
 const ANNA = { email: 'anna@example.com', name: 'Anna K.' };

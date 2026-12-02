@@ -2,9 +2,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { createIssue } from '../issues.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
-const KEY = `B${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `B${stampNow().toString(36).toUpperCase().slice(-7)}`;
 const SYNC = 'Sync stalls when the device clock changes';
 const CREW = 'Crew switcher in the header';
 const MAP = 'Dark map style';
@@ -424,7 +425,7 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
 test('scrolls the page while a row is dragged near the window’s edge, faster nearer it, never far from it, slowly under reduced motion, stopped by Escape, and drops where the preview showed', async ({
   page,
 }) => {
-  const key = `S${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const key = `S${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await signIn(page);
   const created = await page.request.post('/api/v1/projects', {
     data: { key, name: 'Depot floor', template: 'software', visibility: 'organisation' },
@@ -557,7 +558,7 @@ test('scrolls the page while a row is dragged near the window’s edge, faster n
 test('Undo after every drag on the backlog: a reorder, into a sprint, out of one and between two, pressed from the keyboard, sending only the drag’s own move, the order read from the API; refused after another person’s move', async ({
   page,
 }) => {
-  const key = `V${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const key = `V${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await signIn(page);
   const post = async (path: string, data: object) => {
     const answer = await page.request.post(`/api/v1/projects/${key}${path}`, {

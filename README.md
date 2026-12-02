@@ -256,6 +256,8 @@ pnpm demo:seed
 pnpm run e2e
 ```
 
+The flows run side by side: the project `chromium` on three workers (`WILCO_E2E_FLOW_WORKERS` sets how many), each file on one worker in its order, every flow on projects and people of its own, stamped with its run. The flows that change what the organisation has only one of (the demo seed's Dispatch, Depot floor and Ideas board; the GitHub connection) are the project `chromium-shared`, one at a time beside them; `e2e/playwright.config.ts` names them and says why. A run of chosen flow files names both projects: `pnpm run e2e flows/backlog.spec.ts flows/ideas-row.spec.ts --project chromium chromium-shared`.
+
 The first run downloads Playwright's Chromium. On Linux, install the browser's system libraries once with `pnpm --filter @wilco/e2e exec playwright install --with-deps --only-shell chromium`. To use an installed Google Chrome instead, which skips the download, set `WILCO_E2E_CHANNEL=chrome`: `WILCO_E2E_CHANNEL=chrome pnpm run e2e`, and the same for `pnpm run ci`.
 
 #### A second stack from a worktree

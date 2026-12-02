@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stampNow } from '../stamp.js';
 
 // Ideas plan task 1.10: delivery 1 gives the API and MCP the Ideas board, and the web only parses its answers. Anna makes the board (or finds it: one per organisation, and the flows share one database during a run), puts an idea in, posts a status update and attaches an epic of her own Dispatch project (a key new on every run) through the routes; the idea's page, the epic's page, the backlog and the board still load, and the idea's Activity says the update in one line. Dispatch is archived at the end, as the other flows do; the board stays for the flows after it.
-const stamp = Date.now().toString(36).toUpperCase().slice(-7);
+const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `I${stamp}`;
 // With the run's stamp: the seed has an idea and an epic of these words, and the flows after this one find theirs by title.
 const IDEA = `Drivers can work a whole shift without signal (${stamp})`;

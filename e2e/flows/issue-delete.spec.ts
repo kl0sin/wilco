@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Anna creates it, so she administers it.
-const stamp = Date.now().toString(36).toUpperCase().slice(-7);
+const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `X${stamp}`;
 
 async function signIn(page: Page): Promise<void> {
@@ -95,7 +96,7 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
 });
 
 // Deleted issues plan task 3.4: the visible Delete and the delete's Undo, at 1440 and at 390 × 844 with touch, light and dark. Each run makes its own Dispatch (a key new on every run), archived at the end. Anna made it, so she administers it; Piotr reads it as a Member.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const ROUTE = 'Route screen forgets the route after a phone call';
 const EPIC = 'Driver app works offline in tunnels and car parks';
 

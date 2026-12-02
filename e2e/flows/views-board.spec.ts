@@ -1,15 +1,16 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // Saved views on the Board and the Issues list (design 2026-11-30-wilco-views, delivery A). The flows share one database during a run and nothing deletes a project, so the flow makes its project, its people and its views with the run's stamp, and removes the views it made at the end.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 const KEY = `V${tail}`;
 const HIDDEN = `H${tail}`;
 const NAME = `Dispatch ${run}`;
-const JAN = `Jan S. ${run}`;
-const OLEK = `Olek B. ${run}`;
-const EWA = `Ewa N. ${run}`;
+const JAN = `Jan ${run}`;
+const OLEK = `Olek ${run}`;
+const EWA = `Ewa ${run}`;
 const BUGS = `Customer bugs ${run}`;
 const RENAMED = `Bugs from customers ${run}`;
 const TABLET = `Tablet work ${run}`;

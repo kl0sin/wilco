@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Epics plan task 4.4, delivery 4: the epic's own page (the share, "Issues in this epic" by sprint, Show what is done, the adder creating and adding with Undo), the Colour row for an Admin and as text for a Member, the new colour on the board's tags after a reload, and a standard issue's page that never loads the epic section's chunk. At 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epic and people.
 let DSP = '';
@@ -119,7 +120,7 @@ for (const viewport of [
     });
 
 async function walk(page: Page, width: number, touch: boolean): Promise<void> {
-  DSP = `E${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  DSP = `E${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await signIn(page);
   const keys = await seed(page);
   const narrow = width < 640;
@@ -315,7 +316,7 @@ async function memberReads(
   width: number,
   touch: boolean,
 ): Promise<void> {
-  const run = Date.now().toString(36);
+  const run = stampNow().toString(36);
   const context = await browser.newContext({
     viewport: { width, height: touch ? 844 : 900 },
     hasTouch: touch,

@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // The foot line on the work (For you plan, delivery 5): what needs the person stands on the board's card in place of its last change (the changed mark still at its corner), under the title of the issue list's and the backlog's rows and under an idea's owner, in the same words; what merely moved says nothing there. N goes to the next one in the view's order, in the view's frame when one is open, and past the last says "Nothing else needs you here." with Open to For you. Every person is new on each run and every title and key carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 
 type Person = { page: Page; id: string; name: string };

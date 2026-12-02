@@ -466,9 +466,16 @@ for (const width of [1440, 390] as const)
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Clear filters' }).first().click();
         await expect(page.locator('.summary app-result-summary')).toHaveText('Showing all ideas.');
-        // No match: a health and an owner that no idea on the board has together, read from the board's answer.
+        // No match: a health and an owner that no idea on the board has together, read from the board's answer. The owner is one of the seed's people other than Anna: the flows running beside this one put ideas of their own on this board, unowned, Anna's or their own people's, and post updates on them, so a pair with nobody, Anna or one of theirs may be taken while this test reads it.
         const healths = ['on_track', 'at_risk', 'off_track', 'none'];
-        const owners = [...new Set(board.items.map((item) => item.owner?.id ?? 'none')), 'none'];
+        const seeded = new Set(['Piotr', 'Jan S.', 'Tom R.', 'Maja W.', 'Olek B.', 'Ewa N.']);
+        const owners = [
+          ...new Set(
+            board.items.flatMap((item) =>
+              item.owner && seeded.has(item.owner.name) ? [item.owner.id] : [],
+            ),
+          ),
+        ];
         const lonely = healths
           .flatMap((h) => owners.map((o) => [h, o] as const))
           .find(

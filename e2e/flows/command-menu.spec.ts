@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
-const stamp = Date.now().toString(36).toUpperCase().slice(-7);
+const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `D${stamp}`;
-const JAN = `Jan S. ${stamp}`;
+const JAN = `Jan ${stamp}`;
 const DPF = `P${stamp}`;
 
 async function signIn(page: Page): Promise<void> {
@@ -399,7 +400,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
     await expect(field(page)).toBeFocused();
   };
   const said = page.locator('#wl-announcer');
-  // Jan S. signs in once, so there is somebody else to assign. The name carries the run's stamp: the flows share one database, and a second plain "Jan S." there cannot be told from the seeded one in any menu of people.
+  // Jan signs in once, so there is somebody else to assign. The name carries the run's stamp and starts with no seeded person's name: the flows share one database, and a flow that picks the seeded "Jan S." from a menu of people would meet this one too.
   const janContext = await browser.newContext();
   const janPage = await janContext.newPage();
   await janPage.goto('/sign-in');

@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Issue preview plan, task 2a.6: the pane on the issue list. A plain click previews, the issue is drawn and edited by the page's own parts, J and K walk, the address carries ?peek, Back and a reload behave, and below 900 px a tap goes to the page. Its own projects (Dispatch and a private Depot floor, keys new on every run), so a run on the same database never meets another's. Invented data only.
-const run = Date.now().toString(36).toUpperCase().slice(-6);
+const run = stampNow().toString(36).toUpperCase().slice(-6);
 const DSP = `PV${run}`;
 const DPF = `PF${run}`;
 const PIOTR = { email: `piotr.${run.toLowerCase()}@example.com`, name: `Piotr ${run}` };

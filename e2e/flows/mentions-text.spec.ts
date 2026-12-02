@@ -1,3 +1,4 @@
+import { stampNow } from '../stamp.js';
 import {
   expect,
   test,
@@ -9,7 +10,7 @@ import {
 import { checkAccessibility } from '../accessibility.js';
 
 // Mentions in the text (For you plan, Task 4a.5): an assistant writes a mention in the stored form over MCP, the id read by find_users; the issue page draws it as "@" and the person's current name, not the label it was written with, never as a link or a pill and with no id in the page; a description holding a mention is edited around it in the real editor and the mention comes back byte for byte. At 1440 and at 390 with touch, light and dark. Its own project and people, stamped with the run, so a run on the same database never meets another's. Invented data only.
-const run = Date.now().toString(36).toUpperCase().slice(-6);
+const run = stampNow().toString(36).toUpperCase().slice(-6);
 const KEY = `MT${run}`;
 const ISSUE = `${KEY}-1`;
 const ANNA = { email: 'anna@example.com', name: 'Anna K.' };

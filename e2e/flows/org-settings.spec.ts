@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run, and the organisation's zone counts every project's days: this flow puts the name and the zone back as it found them, in its finally too.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const PIOTR = { email: `piotr.org.${run}@example.com`, name: `Piotr ${run}` };
 
 async function signIn(page: Page, email: string, name: string): Promise<void> {
@@ -26,8 +27,10 @@ test('organisation settings: an Owner renames it and moves its days to another z
   await signIn(page, 'anna@example.com', 'Anna K.');
   const origin = new URL(page.url()).origin;
   const before = (await (await page.request.get('/api/v1/organisation')).json()) as Organisation;
-  const zone = before.timeZone === 'Asia/Tokyo' ? 'Europe/Lisbon' : 'Asia/Tokyo';
-  const city = zone === 'Asia/Tokyo' ? 'Tokyo' : 'Lisbon';
+  // The organisation's day is every project's (sprints, "today", "a week ago"), and other flows run beside this one: so the days move to a zone whose day is the stack's (a new database has no zone: UTC). Reykjavik keeps UTC all year, so no other flow's day moves.
+  expect(before.timeZone).toBe('UTC');
+  const zone = 'Atlantic/Reykjavik';
+  const city = 'Reykjavik';
   try {
     // From the sidebar's Workspace group: Organisation, General first.
     await page

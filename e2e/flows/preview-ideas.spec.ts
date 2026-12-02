@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Issue preview plan, tasks 4b.1 and 4b.4: the pane on the Ideas list, on the seeded board (the demo seed fills this stack; a second run skips what is there). First the threshold, measured: with the sidebar open and folded, at windows of 1100, 1180, 1240, 1280, 1366 and 1440, the state zone's left edge, the gutter before it and the sheet's right edge give the width the pane takes (its left edge in the middle of the gutter, its right edge the sheet's); from 420 to 760 it fits; the figures are attached to the run and written to its output. Then, at 1440 in both themes, as Jan S. on the board: a click on the idea's title opens the pane over the state zone, under the header and the Showing line with none of their controls under it and nothing above the rows moved, the idea drawn by the page's own container; an update posted in it with the toast and Undo, an epic of the run attached with A and Undo, the owner changed (the row patched at once) and put back; J and K across the titles with the edge said; the row's own keys (↑ ↓, U, Enter) unchanged while it is open; Escape, Back and a reload; the board read again on close; axe. At 1280 (it fits) the page scrolled with the pane following the header, the sidebar folded with the pane open, its edge following the gutter, and a Briefing title going to the idea's page (no room beside Briefing's column at 1280); at 1920 a Briefing title opening the pane over the room beside the column only, the column and the clicked title standing still (polish 2, point 1); at 1000 (it does not fit) a click and a pasted address going to the idea's page; at 390 with touch a tap going there; Ewa N., off the board, reading in the pane with nothing that invites an edit; reduced motion. What the flow changes on the seeded idea it puts back (Undo, the owner), its epics carry the run's mark, and ideas are found by title through the board's answer, so it is safe when retried on the same database.
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const RUN = Date.now().toString(36);
+const RUN = stampNow().toString(36);
 const JAN = { email: 'jan@example.com', name: 'Jan S.' };
 const EWA = { email: 'ewa@example.com', name: 'Ewa N.' };
 const SHIFT = 'Drivers can work a whole shift without signal';

@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Epics plan task 3.5, delivery 3: the backlog grouped by epic, at 1440 and at 390 x 844 with touch, light and dark. Every gesture of the design's table by pointer (from 900 px), by Alt+Arrow and by Move to, each request read off the wire, each Undo; folds and the view remembered across a reload; a group that fails and its Try again; reduced motion. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics.
-const stamp = Date.now().toString(36).toUpperCase().slice(-6);
+const stamp = stampNow().toString(36).toUpperCase().slice(-6);
 const DRIVER = 'Driver app works offline in tunnels and car parks';
 const HANDOVER = 'Depot handover';
 const BILLING = 'Billing export';

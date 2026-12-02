@@ -3,10 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Issue preview plan, task 4a.3: the reading places. On an issue's page a plain click on Linked issues, an epic's issues or a key in Activity goes to that issue's page as before; Space and Alt-click open the docked pane over the page. E acts in the holder that has focus; a link removed in the pane shows on the page under it after its quiet read; a link to the page's own issue followed in the pane goes to the page. On an idea's page (the demo seed's, as Jan S.) Space on a Delivered by row opens the pane and A in it opens nothing on the page under it. Its own project for the issues (keys new on every run), so a run on the same database never meets another's; what it changes on the seeded idea it changes nothing of. Invented data only.
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const run = Date.now().toString(36).toUpperCase().slice(-6);
+const run = stampNow().toString(36).toUpperCase().slice(-6);
 const DSP = `PR${run}`;
 const ANNA = { email: 'anna@example.com', name: 'Anna K.' };
 const JAN = { email: 'jan@example.com', name: 'Jan S.' };

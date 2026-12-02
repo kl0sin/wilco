@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // Following (For you plan, delivery 3): "You follow it: …" on the issue's page, in the issue list's pane, in the board's modal and under an idea's title, the same line and toggle everywhere; F with the toast and its Undo; F on a For you row turning its line in place; a stop holding through the next comment, so the next look has no row. Every person is new on each run and every title carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 
 type Person = { page: Page; id: string; name: string };

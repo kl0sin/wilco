@@ -1,3 +1,4 @@
+import { stampNow } from '../stamp.js';
 import {
   expect,
   test,
@@ -10,7 +11,7 @@ import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
 // Links between issues, delivery 1 (links plan, task 1.10): links made through the API and over MCP show in both issues' Activity, each from its own side, and the key opens the other issue. The flows share one database during a run: the projects are new on every run.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const DSP = `L${run.slice(-6).toUpperCase()}`;
 const DPF = `M${run.slice(-6).toUpperCase()}`;
 

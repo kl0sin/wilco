@@ -37,9 +37,11 @@ if [ -n "$api" ]; then
   step api sh -c "cd apps/api && pnpm run build >/dev/null && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test_ctl TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test_ctl pnpm exec vitest run --config ./vitest.config.e2e.ts $api"
 fi
 rm -rf apps/web/.angular/cache/*/web/dev-server
-if [ ${#flows[@]} -gt 0 ]; then step flows env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${flows[@]} --project chromium; fi
+# The flow projects the branch's config has: chromium and chromium-shared since the flows run side by side, chromium alone before.
+flowProjects=(chromium); grep -q "'chromium-shared'" e2e/playwright.config.ts && flowProjects+=(chromium-shared)
+if [ ${#flows[@]} -gt 0 ]; then step flows env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${flows[@]} --project ${flowProjects[@]}; fi
 if [ $look = 1 ]; then step look env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${looks/#/styleguide/} --project styleguide; fi
 T=$(git rev-parse --short HEAD)
 git fetch -q . $branch:main || { echo "STOPPED fetch to main"; exit 1; }
-python3 .superpowers/tmp/heavy.py -- sh -c 'docker compose -p wilco build app >/dev/null 2>&1 && docker compose -p wilco run --rm --no-deps migrate 2>&1 | tail -1 && docker compose -p wilco up -d --no-deps --wait app 2>&1 | tail -1'
+python3 .superpowers/tmp/heavy.py -- sh -c 'docker compose -p wilco build app >/dev/null 2>&1 && docker compose -p wilco run --rm --no-deps migrate 2>&1 | tail -1 && docker compose -p wilco up -d --wait --no-deps app 2>&1 | tail -1'
 echo "LANDED $T on main; port 3000 rebuilt"

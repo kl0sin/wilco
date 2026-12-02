@@ -1747,7 +1747,14 @@ async function seedDepot(people, fields) {
 async function seedIdeas(people, board) {
   const { anna } = people;
   if (!board) {
-    await api(anna, 'POST', '/api/v1/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' });
+    // A flow running beside the seed may make the board after the look above: then the seed fills that one.
+    await api(anna, 'POST', '/api/v1/projects', {
+      key: 'IDEA',
+      name: 'Ideas',
+      template: 'ideas',
+    }).catch((error) => {
+      if (error.code !== 'ideas_board_exists') throw error;
+    });
     board = await api(anna, 'GET', '/api/v1/ideas');
   }
   const key = board.project.key;

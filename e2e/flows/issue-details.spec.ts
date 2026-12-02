@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue } from '../issues.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
-const KEY = `D${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `D${stampNow().toString(36).toUpperCase().slice(-7)}`;
 
 /** Waits until every save the page sent has answered, so a reload reads what was saved. */
 const saved = (page: Page) =>

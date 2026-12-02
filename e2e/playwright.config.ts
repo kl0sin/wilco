@@ -32,6 +32,27 @@ const styleguideRuns = !projects.length || projects.some((name) => /styleguide|\
 
 // scripts/ci.sh sets WILCO_E2E_RETRIES=1: a test that fails is run once more, and one that passes only then is listed by name at the end of the CI output (scripts/flaky-flows.mjs reads the JSON report), so it gets fixed rather than hidden. A flow run by hand is not retried.
 const retries = Number(process.env['WILCO_E2E_RETRIES'] ?? 0);
+// How many workers the project chromium has; chromium-shared's one runs beside them whatever this is.
+const flowWorkers = Number(process.env['WILCO_E2E_FLOW_WORKERS'] ?? 3);
+// The flows that change what the organisation has only one of run one at a time, in their own project beside the others (they never meet another flow's rows: every other flow makes its own projects and people, stamped with its run). The demo seed's Dispatch, Depot floor and Ideas board: these flows seed them, change them (Dispatch made private, an issue's resolved date set back, an idea's updates and fields) and put them back, and read them. The GitHub connection: code and releases each seed the organisation's one connection with an App of their own, which ends the other's.
+const shared = [
+  'ideas-list',
+  'ideas-page',
+  'ideas-row',
+  'ideas-views',
+  'preview-ideas',
+  'preview-reading',
+  'views-backlog-ideas',
+  'code',
+  'releases',
+].map((name) => `**/flows/${name}.spec.ts`);
+const chrome = { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) };
+// chromium alone would leave chromium-shared's flows out without a word: a run of the flows names both.
+const named = (name: string) => projects.some((each) => each.toLowerCase() === name);
+if (named('chromium') && !named('chromium-shared'))
+  throw new Error(
+    '--project chromium leaves out the flows of chromium-shared (e2e/playwright.config.ts says which and why): name both, --project chromium chromium-shared.',
+  );
 
 export default defineConfig({
   testDir: './flows',
@@ -39,8 +60,8 @@ export default defineConfig({
   retries,
   // Two runs in one checkout must not wipe each other's results, which each run clears at its start.
   ...(slot ? { outputDir: `test-results-${slot}` } : {}),
-  // The flows run one at a time (project chromium); the styleguide's three run beside them.
-  workers: 4,
+  // Browsers at once in the whole run: the flows' workers and chromium-shared's one, and the styleguide's in what is left (its own three when it runs alone). Seven at once (3 + 1 + 3, beside the app and the styleguide's server) stalled a run for minutes on 2026-12-02, with this machine's swap full; five is a ceiling, not yet a proven one.
+  workers: flowWorkers + 2,
   // A ceiling for a busy machine: quiet, the slowest test takes about 33 s; with the load average near 40 a styleguide test with many axe scans took 60 s.
   timeout: 120_000,
   // On CI the HTML report goes next to the traces in test-results, and the workflow keeps both when the flow fails.
@@ -54,23 +75,19 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    // The flows write wilco_e2e and follow one another, so one at a time.
-    {
-      name: 'chromium',
-      workers: 1,
-      use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) },
-    },
+    // The flows write wilco_e2e side by side, each file on one worker in its order.
+    { name: 'chromium', workers: flowWorkers, testIgnore: shared, use: chrome },
+    { name: 'chromium-shared', workers: 1, testMatch: shared, use: chrome },
     // The production image has no styleguide, so this project runs against the development server. It only reads its pretend server, so its tests run side by side.
     {
       name: 'styleguide',
       testDir: './styleguide',
       fullyParallel: true,
       workers: 3,
-      // The styleguide is one long page: on a busy machine it takes more than the default five seconds to draw. One ceiling for every wait after a goto, not an expected time.
+      // On a busy machine a category page takes more than the default five seconds to draw. One ceiling for every wait after a goto, not an expected time.
       expect: { timeout: 15_000 },
       use: {
-        ...devices['Desktop Chrome'],
-        ...(channel ? { channel } : {}),
+        ...chrome,
         baseURL: `http://localhost:${styleguidePort}`,
       },
     },

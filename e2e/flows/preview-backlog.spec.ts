@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Issue preview plan, task 4a.3: the pane on the backlog. A plain click on a row (the backlog grouped by epic, One list, a sprint's) opens the docked pane over the sprints, J and K walk the list the issue is in across its epic groups, and any pick-up (a row's real drag, a fast drop, an epic group's head, Alt+Arrow) closes the pane at once, the drop keeping its toast and Undo; Escape and Back close it; below 900 px a tap goes to the page. Its own project (keys new on every run), so a run on the same database never meets another's. Invented data only.
-const run = Date.now().toString(36).toUpperCase().slice(-6);
+const run = stampNow().toString(36).toUpperCase().slice(-6);
 const DSP = `PB${run}`;
 const ANNA = { email: 'anna@example.com', name: 'Anna K.' };
 const DRIVER = `Driver app works offline in tunnels and car parks, run ${run}`;

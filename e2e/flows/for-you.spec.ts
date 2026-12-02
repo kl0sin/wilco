@@ -1,9 +1,10 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // For you in the shell and its page (For you plan, delivery 2a): another person's acts light the mark on the sidebar's For you row, the page says in words what needs the person and what moved on what they follow, the mark goes once the page was shown, a return to the tab lights it again, a row goes to the issue's page (Enter; a click opens the pane) and Back keeps the row's place, a reload empties On what you follow; a business reader sees only ideas, a person with nothing the calm page; no count anywhere. The pane (delivery 2b): a click opens it, J and K walk the drawn order with each row turning quiet in place, R answers in the pane and the row says so, Send to likewise, Escape closes it. Every person is new on each run and every title carries the run's stamp, so the flow never meets another flow's rows and is safe when retried.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 
 type Person = { page: Page; id: string; name: string };

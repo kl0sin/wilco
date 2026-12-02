@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { canonical, readView, unitsTouched } from '../description-oracle.js';
+import { stampNow } from '../stamp.js';
 
 // The description editor held to the review's matrices (fix round 2) in the real app in Chrome, typed with the keyboard and saved with Ctrl/⌘+Enter, with no expectation written per case: every case is held to the two checks of `description-oracle.ts` (no line outside the touched unit changed, its ending included; the stored Markdown, drawn as the read view draws it, holds what the editor showed at save), and every document to a third: opened and saved with nothing typed, or with everything typed undone, it sends no PATCH.
 // The documents are the review's 52 (`description-documents.json`), each in LF, CRLF, mixed and CR-only endings; the edits are the review's kinds of typing, and its formatting and structure actions on one styled document. CI runs a fixed sample: every document once, with the edit kind and the endings turning with it, and every action once, its endings turning. `WILCO_DESCRIPTION_MATRIX=full` runs every pair (1,900 cases, some 5 minutes).
 
 const FULL = process.env['WILCO_DESCRIPTION_MATRIX'] === 'full';
-const KEY = `M${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `M${stampNow().toString(36).toUpperCase().slice(-7)}`;
 const PAGES = 4;
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 const DOCUMENTS = JSON.parse(

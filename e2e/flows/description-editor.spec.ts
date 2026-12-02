@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
-const KEY = `E${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `E${stampNow().toString(36).toUpperCase().slice(-7)}`;
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
 /** What an assistant might have written: a list, a table, raw HTML and a paragraph, in a style the editor would not write itself. */

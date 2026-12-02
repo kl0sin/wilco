@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { WEBHOOK_SECRET, postWebhook, pullRequestEvent, pushEvent } from '../github.js';
+import { stampNow } from '../stamp.js';
 
 // Code and releases, delivery 2 (plan, "Delivery 2"): the issue page's "Copy branch name" and "Copy line for assistant", both said by toast; then, with lane API's delivery 1 on the stack, a connection seeded through the dev route, a signed push and pull request, the Code section's head with its counts and newest words, the fold, Settings › Code and environments' tick and branch prefix, and the prefix seen in the copied name. At 1440 and 390, light and dark, axe on each. Its own project (a key new on every run), archived at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Tom R.
 //
@@ -37,7 +38,7 @@ async function archive(page: Page, key: string): Promise<void> {
 
 /** A project with one issue; its key and the issue's. */
 async function seed(page: Page, title: string): Promise<{ key: string; issue: string }> {
-  const key = `C${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const key = `C${stampNow().toString(36).toUpperCase().slice(-7)}`;
   await post(page, '/projects', { key, name: 'Dispatch', template: 'software' });
   const created = await post(page, `/projects/${key}/issues`, { title });
   return { key, issue: created.key as string };

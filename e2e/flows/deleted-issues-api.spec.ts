@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stampNow } from '../stamp.js';
 
 // Deleted issues plan task 1.6: delivery 1 gives the API the two reads of deleted issues for a project's Admins (delivery 2's web then shows the deleted page to Anna and "Issue not found" to Piotr). Anna deletes an issue through the API; her list and her read of it answer it with her name; Piotr, an organisation Member who reads the project, gets the 404 of a missing project and of a missing issue; the issue page, the issue list and the board still load. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const DSP = `D${run.slice(-7).toUpperCase()}`;
 const PIOTR = `Piotr ${run}`;
 const TITLE = 'Route screen forgets the route after a phone call';

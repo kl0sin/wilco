@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
+import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
-const KEY = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const KEY = `F${stampNow().toString(36).toUpperCase().slice(-7)}`;
 
 test('a person creates an issue, edits it and moves it, and the activity shows each change', async ({
   page,

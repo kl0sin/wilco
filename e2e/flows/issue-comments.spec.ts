@@ -2,9 +2,10 @@ import { expect, test, type APIResponse, type Browser, type Page } from '@playwr
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
 import { moving } from '../motion.js';
+import { stampNow } from '../stamp.js';
 
 // Comments on an issue (comments plan Tasks 2.9 and 3.10): comments arrive through the API and MCP, and the issue's Activity shows them among the changes, newest first, with the filter, the deleted line, the link to one comment and Copy link; then people write, edit and delete them on the page. The flows share one database during a run: the projects and the people are new on every run.
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const KEY = `C${run.slice(-6).toUpperCase()}`;
 const ISSUE = `${KEY}-1`;
 const PIOTR = `Piotr ${run}`;

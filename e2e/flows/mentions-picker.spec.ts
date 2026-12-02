@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // The @ picker (For you plan, Task 4b.3): in a private project's comment, @ offers the people who can read it (the assignee first), names a person of the organisation who cannot and never offers them, Enter inserts one mention that Backspace takes whole, Escape closes the picker only and keeps the typed text, ⌘/Ctrl Enter posts and the stored body holds the form with the person's id; the same in the description by E, and in the issue list's pane. At 1440 and at 390 with touch, light and dark. Every person and the project are new on each run, so the flow is safe when retried; it asserts on the named option, never on how many people match a few letters (other flows' people are on the same database).
-const run = Date.now().toString(36);
+const run = stampNow().toString(36);
 const tail = run.slice(-6).toUpperCase();
 const KEY = `MP${tail}`;
 const ISSUE = `${KEY}-1`;

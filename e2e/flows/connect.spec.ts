@@ -1,5 +1,6 @@
 import { expect, test, type APIResponse } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 /** The JSON-RPC answer of a /mcp POST, whether the server sent it as JSON or as one server-sent event. */
 async function rpc(response: APIResponse): Promise<{ result?: { tools?: { name: string }[] } }> {
@@ -26,7 +27,7 @@ test('a person creates a read-only token, an assistant lists eleven tools with i
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 
   // The flows share one database during a run and the cap is 20 active tokens: every run names its own token and revokes it, in the finally too.
-  const name = `Flow ${Date.now().toString(36)}`;
+  const name = `Flow ${stampNow().toString(36)}`;
   try {
     await page
       .getByRole('navigation', { name: 'Workspace' })

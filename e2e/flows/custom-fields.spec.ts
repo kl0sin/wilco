@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue } from '../issues.js';
+import { stampNow } from '../stamp.js';
 
 // Field definitions belong to the whole organisation and are never deleted, and the flows share one database during a run: each run names its fields after itself and retires them at the end (in the finally too), so no other flow and no later run meets them.
-const run = Date.now().toString(36).toUpperCase();
+const run = stampNow().toString(36).toUpperCase();
 const KEY = `C${run.slice(-7)}`;
 const CUSTOMER = `Customer ${run.slice(-5)}`;
 const DUE = `Due ${run.slice(-5)}`;
