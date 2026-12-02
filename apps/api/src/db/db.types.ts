@@ -105,6 +105,8 @@ export interface CodeBranchCommit {
   branch_id: string;
   commit_id: string;
   first_seen_at: Generated<Timestamp>;
+  pushed_at: Timestamp | null;
+  seen: Generated<Int8>;
 }
 
 export interface CodeCommit {
@@ -140,6 +142,20 @@ export interface CodeDelivery {
   event: string;
   id: string;
   received_at: Generated<Timestamp>;
+}
+
+export interface CodeEnvironment {
+  branch: string;
+  created_at: Generated<Timestamp>;
+  head_branch: string | null;
+  head_sha: string | null;
+  id: Generated<string>;
+  last_arrival_at: Timestamp | null;
+  name: string;
+  position: number;
+  project_id: string;
+  repository_id: string;
+  url: string | null;
 }
 
 export interface CodeInstallation {
@@ -181,6 +197,29 @@ export interface CodePullRequest {
   title: string;
   updated_at: Timestamp;
   url: string;
+}
+
+export interface CodeRelease {
+  cut_at: Generated<Timestamp>;
+  cut_by: string | null;
+  cut_from_id: string;
+  description: Generated<string>;
+  from_sha: string | null;
+  id: Generated<string>;
+  name: string;
+  project_id: string;
+  shipped_at: Timestamp | null;
+  ships_to_id: string;
+  to_branch: string;
+  to_sha: string;
+  version: Generated<number>;
+}
+
+export interface CodeReleaseIssue {
+  added: string;
+  added_at: Generated<Timestamp>;
+  issue_id: string;
+  release_id: string;
 }
 
 export interface CodeRepository {
@@ -262,6 +301,16 @@ export interface IssueComment {
   issue_id: string;
   project_id: string;
   version: Generated<number>;
+}
+
+export interface IssueEnvironment {
+  by_login: string | null;
+  environment_id: string;
+  how: string;
+  issue_id: string;
+  pull_request_id: string | null;
+  reached_at: Timestamp;
+  sha: string;
 }
 
 export interface IssueEvent {
@@ -474,15 +523,19 @@ export interface DB {
   code_commit: CodeCommit;
   code_connection: CodeConnection;
   code_delivery: CodeDelivery;
+  code_environment: CodeEnvironment;
   code_installation: CodeInstallation;
   code_issue_link: CodeIssueLink;
   code_pull_request: CodePullRequest;
+  code_release: CodeRelease;
+  code_release_issue: CodeReleaseIssue;
   code_repository: CodeRepository;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   for_you_look: ForYouLook;
   issue: Issue;
   issue_comment: IssueComment;
+  issue_environment: IssueEnvironment;
   issue_event: IssueEvent;
   issue_follow: IssueFollow;
   issue_link: IssueLink;

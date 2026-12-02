@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -14,13 +15,19 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  type CodeEnvironmentCreate,
+  type CodeEnvironmentPatch,
   type CodeIssue,
   type CodeProject,
   type CodeRepositoriesPut,
   type CodeSettingsPatch,
+  type Reorder,
   codeConnectQuery,
+  codeEnvironmentCreateSchema,
+  codeEnvironmentPatchSchema,
   codeRepositoriesPutSchema,
   codeSettingsPatchSchema,
+  reorderSchema,
 } from '@wilco/contracts';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
@@ -34,7 +41,11 @@ import { organisationId } from '../db/organisation.js';
 import { forbidden } from '../http/api-error.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { CodeService, saveConnection } from './code.service.js';
+import { EnvironmentsService } from './environments.service.js';
 import { recordInstallation } from './webhook.js';
+
+// A removal's version, from the query (a DELETE has no body), as a saved view's removal takes it.
+const versionQuery = new ZodPipe(z.coerce.number().int().positive());
 
 const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -49,6 +60,7 @@ const redirect = (res: ServerResponse, location: string): void => {
 export class CodeController {
   constructor(
     private readonly code: CodeService,
+    private readonly environments: EnvironmentsService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
 
@@ -78,6 +90,45 @@ export class CodeController {
     @Body(new ZodPipe(codeRepositoriesPutSchema)) body: CodeRepositoriesPut,
   ): Promise<CodeProject> {
     return this.code.repositories(access, key, body);
+  }
+
+  @Post('projects/:key/environments')
+  addEnvironment(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(codeEnvironmentCreateSchema)) body: CodeEnvironmentCreate,
+  ): Promise<CodeProject> {
+    return this.environments.add(access, key, body);
+  }
+
+  // Before `:id`, so "order" is never read as an id.
+  @Put('projects/:key/environments/order')
+  reorderEnvironments(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(reorderSchema)) body: Reorder,
+  ): Promise<CodeProject> {
+    return this.environments.reorder(access, key, body);
+  }
+
+  @Patch('projects/:key/environments/:id')
+  changeEnvironment(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Body(new ZodPipe(codeEnvironmentPatchSchema)) body: CodeEnvironmentPatch,
+  ): Promise<CodeProject> {
+    return this.environments.change(access, key, id, body);
+  }
+
+  @Delete('projects/:key/environments/:id')
+  removeEnvironment(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Query('version', versionQuery) version: number,
+  ): Promise<CodeProject> {
+    return this.environments.remove(access, key, id, { version });
   }
 
   // A page that posts the App's manifest to GitHub, with its own CSP (the app's `form-action 'self'` forbids posting to GitHub): the form may go to GitHub only, and the one script that submits it runs by its nonce.

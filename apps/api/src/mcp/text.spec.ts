@@ -21,6 +21,7 @@ import {
   briefText,
   cleanClientName,
   codeLines,
+  whereLines,
   commentLines,
   namedMentions,
   deliveryWords,
@@ -1777,5 +1778,46 @@ describe("an issue's code in the text (get_issue)", () => {
     expect(codeLines(code({ connected: false }))).toEqual([
       'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
     ]);
+  });
+});
+
+describe('where an issue is in the text (get_issue)', () => {
+  const env = (name: string, at: string | null) => ({
+    id: '00000000-0000-4000-8000-00000000000' + name.length,
+    name,
+    branch: name === 'production' ? 'production' : `release/${name}`,
+    url: null,
+    reached:
+      at === null
+        ? null
+        : { at, sha: 'a'.repeat(40), how: 'merge_commit' as const, pullRequest: null, by: null },
+  });
+
+  it('names the furthest environment reached, since when, and its release', () => {
+    expect(
+      whereLines({
+        environments: [
+          env('dev', '2026-12-01T16:00:00.000Z'),
+          env('staging', '2026-12-02T09:40:00.000Z'),
+          env('production', null),
+        ],
+        release: { name: '2.4', state: 'open' },
+        openPullRequests: [],
+      }),
+    ).toEqual(['On staging since 2026-12-02 09:40 UTC (release 2.4, open)']);
+    expect(
+      whereLines({
+        environments: [env('dev', '2026-12-01T16:00:00.000Z'), env('staging', null)],
+        release: null,
+        openPullRequests: [],
+      }),
+    ).toEqual(['On dev since 2026-12-01 16:00 UTC']);
+  });
+
+  it('says when it is nowhere yet, and nothing for a project without environments', () => {
+    expect(
+      whereLines({ environments: [env('dev', null)], release: null, openPullRequests: [] }),
+    ).toEqual(['Not on any environment yet.']);
+    expect(whereLines({ environments: [], release: null, openPullRequests: [] })).toEqual([]);
   });
 });

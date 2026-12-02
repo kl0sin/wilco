@@ -82,6 +82,11 @@ describe('audit details', () => {
       code_installation_removed: ['installationId'],
       code_repositories_changed: ['added', 'removed'],
       code_settings_changed: ['fields'],
+      environment_added: ['environmentId'],
+      environment_changed: ['environmentId', 'fields'],
+      environment_removed: ['environmentId'],
+      environments_reordered: [],
+      code_release_cut: ['releaseId'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

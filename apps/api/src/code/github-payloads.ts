@@ -30,6 +30,8 @@ export const pushPayload = z.object({
   forced: z.boolean().default(false),
   repository,
   installation,
+  // `pusher.name` is the pusher's login (design, "Privacy").
+  pusher: z.object({ name: z.string().max(100) }).nullish(),
   commits: z
     .array(
       z.object({

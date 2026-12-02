@@ -1,5 +1,6 @@
 import {
   type CodeIssue,
+  type CodeIssueEnvironments,
   type Board,
   type BoardCard,
   type Comment,
@@ -247,12 +248,14 @@ export function issueText(
   idea: IdeaState | null = null,
   follow: Follow | null = null,
   code: CodeIssue | null = null,
+  where: CodeIssueEnvironments | null = null,
 ): string {
   return issueBlock(issue, description, custom, [
     ...(idea === null ? [] : ideaStateLines(idea)),
     ...deliversLines(issue),
     ...(links === undefined ? [] : linkLines(links)),
     ...(code === null ? [] : codeLines(code)),
+    ...(where === null ? [] : whereLines(where)),
     ...(follow === null ? [] : [followLine(follow)]),
   ]);
 }
@@ -281,6 +284,21 @@ export function codeLines(code: CodeIssue): string[] {
     ),
   ];
   return [parts.length === 0 ? 'Code: none yet.' : `Code: ${parts.join('; ')}`, branchLine];
+}
+
+/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; nothing for a project without environments. */
+export function whereLines(where: CodeIssueEnvironments): string[] {
+  if (where.environments.length === 0) return [];
+  const furthest = where.environments.findLast((e) => e.reached !== null);
+  const release =
+    where.release === null
+      ? ''
+      : ` (release ${oneLine(where.release.name)}, ${where.release.state})`;
+  return [
+    furthest?.reached
+      ? `On ${oneLine(furthest.name)} since ${when(furthest.reached.at)}${release}`
+      : 'Not on any environment yet.',
+  ];
 }
 
 // The issue's follow line in the app's words (For you design, "The issue's follow line").

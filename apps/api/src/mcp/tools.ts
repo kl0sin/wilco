@@ -40,6 +40,7 @@ import {
   sortIdeas,
   type ActivityItem,
   type CodeIssue,
+  type CodeIssueEnvironments,
   type Follow,
   type IdeaState,
   type Issue,
@@ -79,6 +80,7 @@ import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { CodeService } from '../code/code.service.js';
+import type { ReleasesService } from '../code/releases.service.js';
 import type { FollowService } from '../for-you/follow.service.js';
 import type { ForYouService } from '../for-you/for-you.service.js';
 import type { LinkService } from '../issues/link.service.js';
@@ -127,6 +129,7 @@ export type ToolContext = {
   forYou: ForYouService;
   follows: FollowService;
   code: CodeService;
+  releases: ReleasesService;
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
 };
@@ -164,6 +167,7 @@ function shown(
   names: ReadonlyMap<string, string> = new Map(),
   follow: Follow | null = null,
   code: CodeIssue | null = null,
+  where: CodeIssueEnvironments | null = null,
 ): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   const structured = {
@@ -179,6 +183,7 @@ function shown(
       idea,
       follow,
       code,
+      where,
     ),
     structured:
       links === undefined
@@ -392,8 +397,11 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           issue.projectKind === 'ideas' ? await ideas.idea(access, issue.key) : null,
           await mentionNames(context, access, issue.key, [issue.description]),
           await follows.answer(access.caller.userId, issue.id),
-          // The issue's code as GET /issues/:key/code answers it; an idea has none.
+          // The issue's code as GET /issues/:key/code answers it, and where it is as GET /issues/:key/environments does; an idea has neither.
           issue.projectKind === 'ideas' ? null : await context.code.issue(access, issue.key),
+          issue.projectKind === 'ideas'
+            ? null
+            : await context.releases.issueEnvironments(access, issue.key),
         );
       }, logger),
   );

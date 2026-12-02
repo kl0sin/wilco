@@ -17,6 +17,7 @@ import {
   pullRequestPayload,
   pushPayload,
 } from './github-payloads.js';
+import { arrivePullRequest, arrivePush, environmentsFor } from './arrivals.js';
 import { issuesNamed } from './link-keys.js';
 import { openSealed } from './seal.js';
 import { signedByGitHub } from './signature.js';
@@ -241,6 +242,8 @@ export class WebhookHandler {
       const repositoryId = await this.repository(work, payload.repository);
       if (repositoryId === null) return;
       const commits = payload.commits.slice(0, PUSH_COMMITS);
+      // The push's own time; the received time without it.
+      const pushedAt = payload.repository.pushed_at ?? new Date();
       const named = await issuesNamed(trx, connection.org_id, repositoryId, [
         name,
         ...commits.map((c) => c.message),
@@ -251,15 +254,19 @@ export class WebhookHandler {
           return id === undefined ? [] : [id];
         });
       const branchIssues = issuesOf(name);
+      // An environment's branch keeps every commit it hears (design, "What is stored"): the promotion rules and the late merge-commit lookup read them.
+      const environments = payload.deleted ? [] : await environmentsFor(trx, repositoryId, name);
       const kept =
-        branchIssues.length > 0 ? commits : commits.filter((c) => issuesOf(c.message).length > 0);
+        branchIssues.length > 0 || environments.length > 0
+          ? commits
+          : commits.filter((c) => issuesOf(c.message).length > 0);
       const head = SHA.test(payload.after) && !ZERO_SHA.test(payload.after) ? payload.after : null;
       const marks = {
         deleted_at: payload.deleted ? sql<Date>`now()` : null,
         forced_at: payload.forced ? sql<Date>`now()` : undefined,
       };
       let branchId: string | null = null;
-      if (branchIssues.length > 0 || kept.length > 0) {
+      if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0) {
         const branch = await trx
           .insertInto('code_branch')
           .values({
@@ -317,15 +324,36 @@ export class WebhookHandler {
           )
           .execute();
         const idOf = new Map(ids.map((row) => [row.sha, row.id]));
-        await sql`
-          insert into code_branch_commit (branch_id, commit_id)
-          select ${branchId}::uuid, unnest(${ids.map((row) => row.id)}::uuid[])
-          on conflict do nothing`.execute(trx);
         for (const commit of kept)
           for (const issue_id of issuesOf(commit.message))
             links.push({ issue_id, commit_id: idOf.get(commit.id)!, source: 'commit_message' });
       }
+      // In the order pushed, so `seen` orders them; an environment's branch also records `after` when wilco knows it (a branch created at a commit heard elsewhere).
+      const seen = [
+        ...kept.map((c) => c.id),
+        ...(environments.length > 0 && head !== null ? [head] : []),
+      ];
+      if (seen.length > 0)
+        await sql`
+          insert into code_branch_commit (branch_id, commit_id, pushed_at)
+          select ${branchId}::uuid, c.id, ${pushedAt}::timestamptz
+          from unnest(${seen}::text[]) with ordinality as k(sha, n)
+          join code_commit c on c.repository_id = ${repositoryId}::uuid and c.sha = k.sha
+          order by k.n
+          on conflict do nothing`.execute(trx);
       await this.link(trx, links);
+      if (environments.length > 0)
+        await arrivePush(trx, environments, {
+          orgId: connection.org_id,
+          repositoryId,
+          branchId,
+          branch: name,
+          after: head,
+          created: payload.created,
+          pushedAt,
+          pusher: payload.pusher?.name ?? null,
+          commits: kept,
+        });
     };
   }
 
@@ -401,6 +429,18 @@ export class WebhookHandler {
           }),
         ),
       );
+      // A merged pull request: where its merge commit has landed already, and a promotion between environments.
+      if (merged !== null)
+        await arrivePullRequest(trx, {
+          id,
+          repositoryId,
+          headBranch: pr.head.ref,
+          baseBranch: pr.base.ref,
+          headSha: pr.head.sha,
+          mergeCommitSha: pr.merge_commit_sha ?? null,
+          mergedAt: new Date(merged),
+          mergedBy: pr.merged_by?.login ?? null,
+        });
     };
   }
 

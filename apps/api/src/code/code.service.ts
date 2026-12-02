@@ -20,7 +20,7 @@ import { type Kysely, sql } from 'kysely';
 import { allowed, highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { projectNotFound, readableProject } from '../access/visible-projects.js';
-import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { type AuditChange, AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -28,7 +28,7 @@ import { organisationId } from '../db/organisation.js';
 import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
-import { configCommandAnswering } from '../projects/config-command.js';
+import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
 import { convertManifest, installedRepositories } from './github-client.js';
 import { openSealed, seal } from './seal.js';
 import { recordInstallation } from './webhook.js';
@@ -147,6 +147,17 @@ export class CodeService {
         // Only among the repositories shown: a tick of one GitHub took away stays, hidden, so it links again when given back.
         const removed = used.filter((id) => ids.has(id) && !wanted.has(id));
         if (added.length === 0 && removed.length === 0) return false;
+        // An environment reads its branches from one of them (design, call 8).
+        if (
+          removed.length > 0 &&
+          (await trx
+            .selectFrom('code_environment')
+            .select('id')
+            .where('project_id', '=', project)
+            .where('repository_id', 'in', removed)
+            .executeTakeFirst())
+        )
+          throw apiError(409, 'repository_in_use', 'An environment reads it.');
         if (removed.length > 0)
           await trx
             .deleteFrom('project_repository')
@@ -167,28 +178,14 @@ export class CodeService {
     );
   }
 
-  private async command(
+  private command(
     access: Access,
     key: string,
     version: number,
-    refused: Parameters<typeof configCommandAnswering>[4]['refused'],
-    work: (
-      trx: Kysely<DB>,
-      projectId: string,
-      record: Parameters<Parameters<typeof configCommandAnswering>[5]>[3],
-    ) => Promise<boolean>,
+    refused: AuditChange,
+    work: CodeWork,
   ): Promise<CodeProject> {
-    // An Ideas project has no code settings: the missing project's 404, before any lock.
-    await deliveryProject(this.db, access, key);
-    return configCommandAnswering(
-      this.db,
-      this.audit,
-      access,
-      key,
-      { version, refused },
-      (trx, project, _live, record) => work(trx, project.id, record),
-      (trx, live, projectId) => codeProjectOf(trx, this.config, live, projectId),
-    );
+    return codeCommand(this.db, this.audit, this.config, access, key, version, refused, work);
   }
 
   /* ===== Connecting (organisation Owner or Admin, session only) ===== */
@@ -319,6 +316,31 @@ export class CodeService {
   }
 }
 
+type CodeWork = (trx: Kysely<DB>, projectId: string, record: RecordChange) => Promise<boolean>;
+
+/** A command on a delivery project's code settings or environments (project Admin, versioned like the other settings commands), answering `codeProjectSchema`. An Ideas project is the missing project's 404, before any lock. */
+export async function codeCommand(
+  db: Kysely<DB>,
+  audit: AuditLogService,
+  config: Config,
+  access: Access,
+  key: string,
+  version: number,
+  refused: AuditChange,
+  work: CodeWork,
+): Promise<CodeProject> {
+  await deliveryProject(db, access, key);
+  return configCommandAnswering(
+    db,
+    audit,
+    access,
+    key,
+    { version, refused },
+    (trx, project, _live, record) => work(trx, project.id, record),
+    (trx, live, projectId) => codeProjectOf(trx, config, live, projectId),
+  );
+}
+
 /** Saves the organisation's connection, its key and secrets sealed (the manifest's return and the development seed). */
 export async function saveConnection(
   trx: Kysely<DB>,
@@ -376,7 +398,7 @@ export async function saveConnection(
 }
 
 // A delivery project the caller reads; an Ideas project, hidden or missing, is the same 404.
-async function deliveryProject(
+export async function deliveryProject(
   db: Kysely<DB>,
   access: Access,
   key: string,
@@ -405,7 +427,7 @@ function installedOf(db: Kysely<DB>, orgId: string) {
     .execute();
 }
 
-/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones. Environments come with 0025. */
+/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones. Environments in the order code moves. */
 export async function codeProjectOf(
   db: Kysely<DB>,
   config: Config,
@@ -445,7 +467,34 @@ export async function codeProjectOf(
     connection: await connectionOf(db, config, project.org_id, project.key),
     repositories,
     branchPrefix: project.code_branch_prefix,
-    environments: [],
+    environments: (
+      await db
+        .selectFrom('code_environment as e')
+        .innerJoin('code_repository as r', 'r.id', 'e.repository_id')
+        .select([
+          'e.id',
+          'e.name',
+          'e.repository_id',
+          'r.full_name',
+          'e.branch',
+          'e.url',
+          'e.head_sha',
+          'e.last_arrival_at',
+        ])
+        .where('e.project_id', '=', projectId)
+        .orderBy('e.position')
+        .orderBy('e.id')
+        .execute()
+    ).map((e) => ({
+      id: e.id,
+      name: e.name,
+      repositoryId: e.repository_id,
+      repository: e.full_name,
+      branch: e.branch,
+      url: e.url,
+      headSha: e.head_sha,
+      lastArrivalAt: iso(e.last_arrival_at),
+    })),
   };
 }
 
@@ -493,6 +542,24 @@ async function connectionOf(
   };
 }
 
+/** The repositories a project uses now, on a live installation: what every read of its code shows, as [id, full name]. */
+export async function usedRepositories(
+  db: Kysely<DB>,
+  projectId: string,
+): Promise<(readonly [string, string])[]> {
+  return (
+    await db
+      .selectFrom('project_repository as pr')
+      .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
+      .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
+      .select(['r.id', 'r.full_name'])
+      .where('pr.project_id', '=', projectId)
+      .where('r.removed_at', 'is', null)
+      .where('i.removed_at', 'is', null)
+      .execute()
+  ).map((r) => [r.id, r.full_name] as const);
+}
+
 /* ===== The issue's code ===== */
 
 type CommitRow = {
@@ -530,17 +597,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     branches: [],
     direct: [],
   };
-  const used = (
-    await db
-      .selectFrom('project_repository as pr')
-      .innerJoin('code_repository as r', 'r.id', 'pr.repository_id')
-      .innerJoin('code_installation as i', 'i.id', 'r.installation_id')
-      .select(['r.id', 'r.full_name'])
-      .where('pr.project_id', '=', issue.project_id)
-      .where('r.removed_at', 'is', null)
-      .where('i.removed_at', 'is', null)
-      .execute()
-  ).map((r) => [r.id, r.full_name] as const);
+  const used = await usedRepositories(db, issue.project_id);
   if (used.length === 0) return answer;
   const repositoryName = new Map(used);
   const repositories = [...repositoryName.keys()];
@@ -756,7 +813,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
 }
 
 // GitHub people by login (design, "Privacy"): the newest stored commit author name with that login in the project's repositories, otherwise the login itself. Never a wilco person.
-async function actorNames(
+export async function actorNames(
   db: Kysely<DB>,
   repositories: readonly string[],
   logins: readonly (string | null)[],

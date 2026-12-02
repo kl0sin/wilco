@@ -112,6 +112,28 @@ describe('a private project leaks nowhere', () => {
       '/projects/NOPE/code/repositories',
       { version: 1, repositoryIds: [] },
     ],
+    ['GET', '/issues/SEC-1/environments', '/issues/NOPE-1/environments', undefined],
+    ['GET', '/projects/SEC/releases', '/projects/NOPE/releases', undefined],
+    ['POST', '/projects/SEC/releases', '/projects/NOPE/releases', {}],
+    ['GET', '/projects/SEC/releases/1.0', '/projects/NOPE/releases/1.0', undefined],
+    ['GET', '/projects/SEC/releases/1.0/draft', '/projects/NOPE/releases/1.0/draft', undefined],
+    [
+      'PATCH',
+      '/projects/SEC/releases/1.0',
+      '/projects/NOPE/releases/1.0',
+      { version: 1, description: 'Sneak' },
+    ],
+    [
+      'POST',
+      '/projects/SEC/environments',
+      '/projects/NOPE/environments',
+      {
+        version: 1,
+        name: 'Sneak',
+        repositoryId: '019aa0c0-0000-7000-8000-000000000001',
+        branch: 'main',
+      },
+    ],
   ] as const)('%s %s answers exactly like a missing key', async (method, hidden, missing, body) => {
     const fill = (path: string) =>
       path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId).replace('VIEW', secView);

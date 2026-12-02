@@ -59,7 +59,8 @@ export function pushEvent(
     author?: { name: string; username?: string };
   }[],
   installationId = INSTALLATION_ID,
-  more: { pushedAt?: number | string; forced?: boolean; created?: boolean } = {},
+  // `after`: the branch's new head when it is not the last commit given (a branch created at a commit heard elsewhere comes with no commits).
+  more: { pushedAt?: number | string; forced?: boolean; created?: boolean; after?: string } = {},
 ): object {
   const shaped = commits.map((c, at) => {
     const id = c.sha ?? sha(`${repo.fullName}:${branch}:${c.message}:${at}`);
@@ -78,7 +79,7 @@ export function pushEvent(
   return {
     ref: `refs/heads/${branch}`,
     before: '0'.repeat(40),
-    after: shaped.at(-1)?.id ?? sha(branch),
+    after: more.after ?? shaped.at(-1)?.id ?? sha(branch),
     created: more.created ?? false,
     deleted: false,
     forced: more.forced ?? false,

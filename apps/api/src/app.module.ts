@@ -7,6 +7,9 @@ import { AuditLogService } from './audit/audit-log.service.js';
 import { AUTH, createAuth } from './auth/auth.js';
 import { CodeController, CodeDevController } from './code/code.controller.js';
 import { CodeService } from './code/code.service.js';
+import { EnvironmentsService } from './code/environments.service.js';
+import { ReleasesController } from './code/releases.controller.js';
+import { ReleasesService } from './code/releases.service.js';
 import { WebhookHandler } from './code/webhook.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
@@ -65,6 +68,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     OrganisationController,
     ViewsController,
     CodeController,
+    ReleasesController,
   ],
   providers: [
     ReadinessService,
@@ -86,6 +90,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     OrganisationService,
     ViewsService,
     CodeService,
+    EnvironmentsService,
+    ReleasesService,
     WebhookHandler,
     McpHandler,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.

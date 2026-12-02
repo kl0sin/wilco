@@ -114,6 +114,15 @@ export type AuditDetails = {
   code_installation_removed: { installationId?: string };
   code_repositories_changed: { added?: string[]; removed?: string[] };
   code_settings_changed: { fields?: 'branchPrefix'[] };
+  // Environments and releases (code and releases design, "Security"): the environment and the release by id, never a name, a branch or an address. The target is the project. Not in CONFIG_ACTIONS either.
+  environment_added: { environmentId?: string };
+  environment_changed: {
+    environmentId?: string;
+    fields?: ('name' | 'repositoryId' | 'branch' | 'url')[];
+  };
+  environment_removed: { environmentId?: string };
+  environments_reordered: Record<string, never>;
+  code_release_cut: { releaseId?: string };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -198,6 +207,11 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   code_installation_removed: ['installationId'],
   code_repositories_changed: ['added', 'removed'],
   code_settings_changed: ['fields'],
+  environment_added: ['environmentId'],
+  environment_changed: ['environmentId', 'fields'],
+  environment_removed: ['environmentId'],
+  environments_reordered: [],
+  code_release_cut: ['releaseId'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.
