@@ -4,6 +4,7 @@ import type { CodeProject } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import {
   CODE_NOW,
+  CODE_PROJECT,
   CODE_PROJECT_ENVIRONMENTS,
   CODE_PROJECT_NONE,
   ENVIRONMENTS,
@@ -91,7 +92,7 @@ describe('Settings › Code and environments: the environments', () => {
   it('lists them in the order code moves: name, repository, branch or pattern, address; Move and More for an Admin', async () => {
     const { part, text } = await render(CODE_PROJECT_ENVIRONMENTS);
     expect(text(part().querySelector('.lead'))).toBe(
-      'In the order code moves. An issue reaches an environment when a commit that names it lands on the environment’s branch.',
+      'In the order code moves. An issue reaches one when a commit naming it lands on its branch.',
     );
     expect([...part().querySelectorAll('.env')].map((row) => text(row))).toEqual([
       'dev dispatch-web · main · dev.dispatch.test',
@@ -178,7 +179,7 @@ describe('Settings › Code and environments: the environments', () => {
   it('not connected: the reason first, the rows dimmed, nothing to add; a Member reads only', async () => {
     const none = await render({ ...CODE_PROJECT_NONE, environments: ENVIRONMENTS });
     expect(none.text(none.part().querySelector('.lead'))).toBe(
-      'Environments read their branches from GitHub; connect it first.',
+      'Connect GitHub first. Environments read their branches from it.',
     );
     expect(none.part().querySelector('.dimmed')).not.toBeNull();
     expect(none.part().querySelector('.add, button[aria-label^="More for"]')).toBeNull();
@@ -187,5 +188,20 @@ describe('Settings › Code and environments: the environments', () => {
     const member = await render(CODE_PROJECT_ENVIRONMENTS, {}, settingsAs('Member'));
     expect(member.part().querySelectorAll('.env')).toHaveLength(3);
     expect(member.part().querySelector('.add, button[aria-label^="More for"]')).toBeNull();
+  });
+
+  it('says there are none yet in the app’s empty state, under the reason, where nothing can be added', async () => {
+    const { part, text } = await render(CODE_PROJECT_NONE);
+    expect(text(part().querySelector('.lead'))).toBe(
+      'Connect GitHub first. Environments read their branches from it.',
+    );
+    expect(text(part().querySelector('app-empty-state'))).toBe('No environments yet.');
+    expect(part().querySelector('app-reorder-list, .add')).toBeNull();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    // Connected, an Admin: "Add an environment" under the lead in its place.
+    const admin = await render({ ...CODE_PROJECT, environments: [] });
+    expect(admin.part().querySelector('app-empty-state')).toBeNull();
+    expect(admin.text(admin.part().querySelector('.add h3'))).toBe('Add an environment');
   });
 });

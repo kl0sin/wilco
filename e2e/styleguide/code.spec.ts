@@ -98,7 +98,7 @@ test('Settings’ environments, not connected, keep their contrast', async ({ pa
   const list = page.locator('app-code-parts app-code-environments.not-connected');
   await list.scrollIntoViewIfNeeded();
   await expect(list.locator('.lead')).toHaveText(
-    'Environments read their branches from GitHub; connect it first.',
+    'Connect GitHub first. Environments read their branches from it.',
   );
   await expect(list.locator('.env > b')).toHaveText(['dev', 'staging', 'production']);
   expect(await style(list.locator('.list'), 'opacity')).toBe('1');

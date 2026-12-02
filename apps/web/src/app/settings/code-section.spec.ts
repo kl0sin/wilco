@@ -128,9 +128,13 @@ describe('CodeSettingsSection', () => {
       'Connect once, then pull requests, branches and commits that name a Fleet key show on the issue.',
     );
     expect([...el.querySelectorAll('.steps b')].map((b) => text(b))).toEqual([
-      'Create wilco’s app on GitHub.',
-      'Install it on the repositories Fleet uses.',
+      'Create wilco’s app on GitHub',
+      'Install it on your repositories',
     ]);
+    // The first step is the one to take now.
+    expect(
+      [...el.querySelectorAll('.steps > li')].map((li) => li.getAttribute('aria-current')),
+    ).toEqual(['step', null]);
     const create = [...el.querySelectorAll('a')].find((a) => text(a) === 'Create the GitHub App')!;
     expect(create.getAttribute('href')).toBe('/api/v1/code/github/connect?project=FLT');
     const field = el.querySelector<HTMLInputElement>('input[name="account"]')!;
@@ -160,6 +164,12 @@ describe('CodeSettingsSection', () => {
     const { el, text } = await render(CODE_PROJECT_CREATED);
     const install = [...el.querySelectorAll('a')].find((a) => text(a) === 'Install it on GitHub');
     expect(install?.getAttribute('href')).toBe(CODE_PROJECT.connection.app!.installUrl);
+    // The first step is ticked and said done; the second is the one to take now.
+    const steps = [...el.querySelectorAll('.steps > li')];
+    expect(steps.map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
+    expect(text(steps[0])).toBe(
+      'Create wilco’s app on GitHub Done. wilco fills in the details. You confirm on GitHub.',
+    );
     expect(el.querySelector('input[name="account"]')).toBeNull();
   });
 
@@ -175,14 +185,23 @@ describe('CodeSettingsSection', () => {
   });
 
   it('saves the branch prefix on blur with the version shown and says Saved', async () => {
-    const { el, fixture, calls } = await render(CODE_PROJECT, {
+    const { el, text, fixture, calls } = await render(CODE_PROJECT, {
       more: {
         'PATCH /projects/FLT/code': ok({ ...CODE_PROJECT, version: 8, branchPrefix: 'hotfix/' }),
       },
     });
     const field = el.querySelector<HTMLInputElement>('input[name="branchPrefix"]')!;
     expect(field.value).toBe('feature/');
+    expect(text(el.querySelector('.example'))).toBe(
+      'For example feature/flt-221-signature-pad-draws-off-centre',
+    );
     field.value = 'hotfix/';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    // The example follows the prefix as it is typed.
+    expect(text(el.querySelector('.example'))).toBe(
+      'For example hotfix/flt-221-signature-pad-draws-off-centre',
+    );
     field.dispatchEvent(new Event('blur'));
     await fixture.whenStable();
     expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([

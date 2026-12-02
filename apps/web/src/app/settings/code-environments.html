@@ -1,11 +1,10 @@
-<h3 class="heading" i18n>Environments</h3>
+<h3 class="wl-heading-section" i18n>Environments</h3>
 @if (connected()) {
   <p class="lead" i18n>
-    In the order code moves. An issue reaches an environment when a commit that names it lands on
-    the environment’s branch.
+    In the order code moves. An issue reaches one when a commit naming it lands on its branch.
   </p>
 } @else {
-  <p class="lead" i18n>Environments read their branches from GitHub; connect it first.</p>
+  <p class="lead" i18n>Connect GitHub first. Environments read their branches from it.</p>
 }
 @if (code().environments.length) {
   <app-reorder-list
@@ -72,6 +71,11 @@
       }
     </ng-template>
   </app-reorder-list>
+} @else if (!changing()) {
+  <!-- Nothing to add here (not connected, or read only): the empty state as the organisation's Fields draws it. An Admin with GitHub connected has "Add an environment" right under the lead instead. -->
+  <app-empty-state lead="No environments yet." i18n-lead>
+    <app-icon art name="branch" [size]="36" />
+  </app-empty-state>
 }
 
 <ng-template #menu let-env let-index="index">

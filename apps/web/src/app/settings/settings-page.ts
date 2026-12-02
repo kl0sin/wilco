@@ -9,8 +9,6 @@ import {
   untracked,
 } from '@angular/core';
 import { Router, RouterLink, RouterOutlet, isActive } from '@angular/router';
-import { CODE_BRANCH_PREFIX_DEFAULT, branchName } from '@wilco/contracts';
-import { CodeStore } from '../code/code.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -71,15 +69,6 @@ import { SettingsStore } from './settings.store';
     }
     aside .next {
       margin-block-start: var(--space-12);
-    }
-    aside .quiet {
-      color: var(--text3);
-    }
-    aside .mono {
-      font-family: var(--font-mono);
-      font-stretch: var(--stretch-mono);
-      font-size: var(--fs-mono-sm);
-      overflow-wrap: anywhere;
     }
     /* The preview card (d-beacon-signal settings.html): the tile with the name and key, the description, and who sees it under a hairline. */
     .preview {
@@ -224,7 +213,7 @@ export class SettingsPage {
     ),
   );
   protected readonly onDeleted = computed(() => this.deletedShown()());
-  /** Code and environments is the section shown: the aside says what it changes, with the project's branch prefix in its example. */
+  /** Code and environments is the section shown: the aside says what it changes. */
   private readonly codeShown = computed(() =>
     isActive(
       this.router.createUrlTree(['/projects', this.key(), 'settings', 'code']),
@@ -233,15 +222,6 @@ export class SettingsPage {
     ),
   );
   protected readonly onCode = computed(() => this.codeShown()());
-  private readonly code = inject(CodeStore);
-  /** The aside's example of "Copy branch name", with the project's prefix and key. */
-  protected readonly branchExample = computed(() =>
-    branchName(
-      this.code.project(this.key())?.branchPrefix ?? CODE_BRANCH_PREFIX_DEFAULT,
-      `${this.key()}-221`,
-      $localize`Signature pad draws off-centre`,
-    ),
-  );
   protected readonly asideSliding = computed(() => reordering().has('deleted-issues'));
 
   constructor() {

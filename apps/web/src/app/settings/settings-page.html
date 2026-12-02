@@ -121,17 +121,12 @@
               </h2>
               @if (onCode()) {
                 <p i18n>
-                  Code and environments apply to {{ project.name }} only. wilco reads branch names,
-                  commit messages and pull requests that name a {{ project.name }} key; it never
-                  writes to GitHub.
+                  These apply to {{ project.name }} only. wilco reads branches, commits and pull
+                  requests that name a {{ project.name }} key. It never writes to GitHub.
                 </p>
                 <p class="next" i18n>
-                  Everyone in {{ project.name }} reads these commit messages, also people who cannot
-                  open the repository on GitHub.
-                </p>
-                <p class="next quiet" i18n>
-                  “Copy branch name” on an issue gives the key and the title’s first words:
-                  <span class="mono">{{ branchExample() }}</span>
+                  Everyone in {{ project.name }} reads these commit messages, even without access to
+                  the repository.
                 </p>
               } @else if (onDeleted()) {
                 <p i18n>

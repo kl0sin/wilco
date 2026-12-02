@@ -5,41 +5,69 @@
   @if (project && code) {
     @let connection = code.connection;
     @if (connection.state === 'none' || connection.state === 'created') {
+      @let created = connection.state === 'created';
       <p class="lead" i18n>
         Connect once, then pull requests, branches and commits that name a {{ project.name }} key
         show on the issue.
       </p>
       <div class="wl-card card">
         <ol class="steps">
-          <li>
-            <b i18n>Create wilco’s app on GitHub.</b>&ngsp;<span i18n
-              >wilco fills in its name, the events it listens to and the address they go to; you
-              confirm on GitHub and come back here.</span
-            >
+          <li
+            class="step"
+            [class.done]="created"
+            [class.current]="!created"
+            [attr.aria-current]="created ? null : 'step'"
+          >
+            <span class="mark" aria-hidden="true">
+              @if (created) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                1
+              }
+            </span>
+            <div class="body">
+              <b i18n>Create wilco’s app on GitHub</b>
+              @if (created) {
+                &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
+              }
+              <p class="words" i18n>wilco fills in the details. You confirm on GitHub.</p>
+              @if (!created) {
+                <ng-container [ngTemplateOutlet]="act" />
+              }
+            </div>
           </li>
-          <li>
-            <b i18n>Install it on the repositories {{ project.name }} uses.</b>&ngsp;<span i18n
-              >You choose them on GitHub; they show here, and you pick the ones for this
-              project.</span
-            >
+          <li class="step" [class.current]="created" [attr.aria-current]="created ? 'step' : null">
+            <span class="mark" aria-hidden="true">2</span>
+            <div class="body">
+              <b i18n>Install it on your repositories</b>
+              <p class="words" i18n>
+                Choose them on GitHub. Then pick the ones for {{ project.name }} here.
+              </p>
+              @if (created) {
+                <ng-container [ngTemplateOutlet]="act" />
+              }
+            </div>
           </li>
         </ol>
+        <p class="quiet" i18n>
+          GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
+        </p>
+      </div>
+      <ng-template #act>
         @if (!orgAdmin()) {
-          <p class="quiet" i18n>An organisation admin connects GitHub.</p>
-        } @else if (connection.state === 'created' && connection.app) {
+          <p class="act quiet" i18n>An organisation admin connects GitHub.</p>
+        } @else if (created && connection.app) {
           <div class="act">
-            <a appButton="ink" size="lg" [href]="connection.app.installUrl" i18n
-              >Install it on GitHub</a
-            >
+            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n>Install it on GitHub</a>
           </div>
         } @else {
-          <div class="act">
+          <div class="act account-row">
             <app-form-field
               class="account"
               label="GitHub organisation"
               i18n-label
               optional
-              hint="dispatch-team · empty for your own account"
+              hint="Its GitHub login, as dispatch-team. Leave it empty for your own account."
               i18n-hint
               [error]="accountError()"
             >
@@ -53,15 +81,12 @@
                 (input)="account.set($any($event.target).value.trim())"
               />
             </app-form-field>
-            <a appButton="ink" size="lg" [href]="connectUrl()" (click)="connect($event)" i18n
+            <a appButton="ink" size="xl" [href]="connectUrl()" (click)="connect($event)" i18n
               >Create the GitHub App</a
             >
           </div>
         }
-        <p class="quiet" i18n>
-          GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
-        </p>
-      </div>
+      </ng-template>
     } @else {
       <p class="lead" i18n>
         Pull requests, branches and commits that name a {{ project.name }} key show on the issue.
@@ -119,32 +144,43 @@
         </ul>
       </div>
     }
-    <h3 class="prefix-heading" i18n>Branch prefix</h3>
-    @if (store.editable()) {
-      <div class="prefix">
-        <app-form-field label="Branch prefix" i18n-label hideLabel [error]="prefixError()">
-          <input
-            appInput
-            mono
-            name="branchPrefix"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="40"
-            [value]="code.branchPrefix"
-            (input)="prefixError.set(null)"
-            (keydown.enter)="savePrefix($any($event.target))"
-            (blur)="savePrefix($any($event.target))"
-          />
+    <h3 class="wl-heading-section part" i18n>Branch names</h3>
+    <p class="lead" i18n>“Copy branch name” on an issue starts with this prefix.</p>
+    <div class="wl-card card">
+      @if (store.editable()) {
+        <app-form-field label="Branch prefix" i18n-label [error]="prefixError()">
+          <div class="prefix">
+            <input
+              appInput
+              mono
+              name="branchPrefix"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="40"
+              [value]="code.branchPrefix"
+              (input)="prefixError.set(null); typedPrefix.set($any($event.target).value.trim())"
+              (keydown.enter)="savePrefix($any($event.target))"
+              (blur)="savePrefix($any($event.target))"
+            />
+            @for (save of saves(); track save) {
+              <span class="saved" animate.enter="wl-enter"
+                ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
+              >
+            }
+          </div>
         </app-form-field>
-        @for (save of saves(); track save) {
-          <span class="saved" animate.enter="wl-enter"
-            ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
-          >
-        }
-      </div>
-    } @else {
-      <p class="mono read">{{ code.branchPrefix || '—' }}</p>
-    }
+      } @else {
+        <div class="read-field">
+          <span class="wl-label" i18n>Branch prefix</span>
+          <p class="mono read">{{ code.branchPrefix || '—' }}</p>
+        </div>
+      }
+      <p class="wl-hint example">
+        <ng-container i18n>For example</ng-container>&ngsp;<span class="mono">{{
+          branchExample()
+        }}</span>
+      </p>
+    </div>
     <app-code-environments
       [project]="key()"
       [projectName]="project.name"

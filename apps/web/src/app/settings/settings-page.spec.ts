@@ -325,16 +325,15 @@ describe('SettingsPage', () => {
       el.remove();
     });
 
-    it('says beside Code and environments what it changes, with the project’s prefix in its example', async () => {
+    it('says beside Code and environments what it changes', async () => {
       const { el } = await routed(
         { 'GET /projects/FLT/settings': ok(FLEET_SETTINGS) },
         '/projects/FLT/settings/code',
       );
       expect(blocks(el.querySelector('aside'))).toEqual([
         'What this changes',
-        'Code and environments apply to Fleet only. wilco reads branch names, commit messages and pull requests that name a Fleet key; it never writes to GitHub.',
-        'Everyone in Fleet reads these commit messages, also people who cannot open the repository on GitHub.',
-        'feature/flt-221-signature-pad-draws-off-centre',
+        'These apply to Fleet only. wilco reads branches, commits and pull requests that name a Fleet key. It never writes to GitHub.',
+        'Everyone in Fleet reads these commit messages, even without access to the repository.',
       ]);
       el.remove();
     });

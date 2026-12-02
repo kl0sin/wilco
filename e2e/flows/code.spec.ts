@@ -366,7 +366,7 @@ for (const viewport of [
         await prefix.press('Enter');
         expect((await saved).ok()).toBe(true);
         await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-        await expect(page.locator('main aside')).toContainText(
+        await expect(page.locator('app-code-settings .example')).toContainText(
           `hotfix/${key.toLowerCase()}-221-signature-pad-draws-off-centre`,
         );
         await page.goBack();

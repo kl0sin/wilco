@@ -8,7 +8,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { codeBranchPrefixSchema, type CodeRepository } from '@wilco/contracts';
+import { NgTemplateOutlet } from '@angular/common';
+import { branchName, codeBranchPrefixSchema, type CodeRepository } from '@wilco/contracts';
 import { CodeStore } from '../code/code.store';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
@@ -37,67 +38,156 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 /** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, and one tick per repository of the installation, saved at once; suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
-  imports: [ButtonDirective, CheckboxDirective, CodeEnvironments, FormField, Icon, InputDirective],
+  imports: [
+    ButtonDirective,
+    CheckboxDirective,
+    CodeEnvironments,
+    FormField,
+    Icon,
+    InputDirective,
+    NgTemplateOutlet,
+  ],
   templateUrl: './code-section.html',
   styles: `
+    :host {
+      /* The steps' marker and the gap after it: every text of the card starts after them. */
+      --step-mark: var(--space-24);
+      --step-gutter: calc(var(--step-mark) + var(--space-12));
+      --field-width: 360px;
+      --prefix-width: 240px;
+      display: block;
+    }
+    h2 {
+      margin: 0;
+    }
     .lead {
       margin: var(--space-4) 0 var(--space-16);
       color: var(--text2);
     }
+    /* Branch names and Environments: the section's parts, headed as the section is, 40 px under the card above. */
+    .part,
+    app-code-environments {
+      margin-block-start: var(--space-40);
+    }
     .card {
       display: flex;
       flex-direction: column;
-      gap: var(--space-16);
-      padding: var(--space-20) var(--space-24);
+      gap: var(--space-20);
+      padding: var(--space-28);
     }
     .steps {
       display: flex;
       flex-direction: column;
-      gap: var(--space-10);
+      gap: var(--space-24);
       margin: 0;
-      padding-inline-start: var(--space-20);
+      padding: 0;
+      list-style: none;
     }
-    .steps,
-    .quiet,
-    small {
+    .step {
+      position: relative;
+      display: grid;
+      grid-template-columns: var(--step-mark) minmax(0, 1fr);
+      column-gap: var(--space-12);
+    }
+    /* A hairline from one marker to the next: the steps read as one sequence. */
+    .step:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      inset-block: calc(var(--step-mark) + var(--space-4)) calc(var(--space-4) - var(--space-24));
+      inset-inline-start: calc(var(--step-mark) / 2 - 0.5px);
+      inline-size: 1px;
+      background: var(--hairline2);
+    }
+    .mark {
+      display: grid;
+      place-items: center;
+      inline-size: var(--step-mark);
+      block-size: var(--step-mark);
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px var(--hairline2);
+      font-size: var(--fs-caption);
+      line-height: 1;
+      font-weight: var(--fw-semibold);
+      font-variant-numeric: tabular-nums;
+      color: var(--text3);
+    }
+    .current .mark {
+      background: var(--ink);
+      box-shadow: none;
+      color: var(--on-ink);
+    }
+    .done .mark {
+      color: var(--chip-ok);
+    }
+    .body {
+      min-inline-size: 0;
+    }
+    /* The title's line is the marker's height, so both share one centre. */
+    .body > b {
+      display: block;
+      line-height: var(--step-mark);
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+    }
+    .step:not(.current) .body > b {
       color: var(--text2);
+    }
+    .words {
+      margin: 0;
+      color: var(--text2);
+    }
+    .body > .act {
+      margin-block-start: var(--space-16);
+    }
+    /* The organisation field and its button: the button's box on the field's box (under the label's line), the hint and the error under the field only. One column under 640. */
+    .account-row {
+      display: grid;
+      grid-template-columns: minmax(0, var(--field-width)) max-content;
+      align-items: start;
+      gap: var(--space-12);
+    }
+    .account-row > a {
+      margin-block-start: calc(var(--lh-body) + var(--space-6));
+    }
+    .prefix {
+      display: flex;
+      align-items: center;
+      gap: var(--space-12);
+    }
+    .prefix > input {
+      flex: 0 1 var(--prefix-width);
+      min-inline-size: 0;
+    }
+    .card > .quiet {
+      margin-inline-start: var(--step-gutter);
     }
     .quiet {
       margin: 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
       color: var(--text3);
     }
-    b {
-      color: var(--text);
-    }
-    .act,
-    .connected,
-    .prefix {
+    .connected {
       display: flex;
       flex-wrap: wrap;
       align-items: flex-start;
-      gap: var(--space-12) var(--space-16);
-    }
-    .act > a {
-      margin-block-start: calc(var(--space-20) + var(--space-2));
-    }
-    .account {
-      flex: 1 1 calc(var(--space-48) * 5);
-      max-inline-size: calc(var(--space-40) * 8);
-    }
-    .connected {
       justify-content: space-between;
-      padding-block-end: var(--space-16);
+      gap: var(--space-12) var(--space-16);
+      padding-block-end: var(--space-20);
       box-shadow: var(--divider-below);
     }
     .connected p {
       margin: 0;
+    }
+    .connected b {
+      color: var(--text);
     }
     .mono {
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-sm);
     }
-    h3 {
+    h3:not(.part) {
       margin: 0;
       font-size: var(--fs-small);
       line-height: var(--lh-small);
@@ -107,7 +197,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       display: flex;
       flex-direction: column;
       gap: var(--space-8);
-      margin: 0;
+      margin: calc(var(--space-12) - var(--space-20)) 0 0;
       padding: 0;
       list-style: none;
     }
@@ -129,29 +219,41 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     .repos li:not(:has(label)) small {
       padding: 0;
     }
-    .prefix-heading {
-      margin-block: var(--space-28) var(--space-8);
-    }
-    .prefix app-form-field {
-      inline-size: calc(var(--space-48) * 5);
-    }
     .saved {
       display: inline-flex;
       align-items: center;
       gap: var(--space-6);
-      min-block-size: var(--control-xl);
       font-size: var(--fs-small);
       font-weight: var(--fw-semibold);
     }
     .saved app-icon {
       color: var(--chip-ok);
     }
+    .read-field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+    }
     .read {
       margin: 0;
     }
+    /* The example sits under the field as its hint does. */
+    .example {
+      margin-block-start: calc(var(--space-6) - var(--space-20));
+      overflow-wrap: anywhere;
+    }
     @media (width < 640px) {
       .card {
-        padding: var(--space-16);
+        padding: var(--space-20) var(--space-16);
+      }
+      .account-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .account-row > a {
+        margin-block-start: 0;
+      }
+      .act > a {
+        inline-size: 100%;
       }
     }
   `,
@@ -178,6 +280,16 @@ export class CodeSettingsSection {
     return `/api/v1/code/github/connect?project=${encodeURIComponent(this.key())}${account ? `&account=${encodeURIComponent(account)}` : ''}`;
   });
   protected readonly saving = signal(false);
+  /** The prefix as typed, for the example under the field; null until the person types. */
+  protected readonly typedPrefix = signal<string | null>(null);
+  /** "Copy branch name"'s example with the prefix shown (or typed), the project's key and an invented title. */
+  protected readonly branchExample = computed(() =>
+    branchName(
+      this.typedPrefix() ?? this.code.project(this.key())?.branchPrefix ?? '',
+      `${this.key()}-221`,
+      $localize`Signature pad draws off-centre`,
+    ),
+  );
   protected readonly prefixError = signal<string | null>(null);
   /** One item per prefix save, so "Saved" enters (and is said) again each time. */
   protected readonly saves = signal<readonly number[]>([]);
@@ -194,6 +306,7 @@ export class CodeSettingsSection {
       this.personId();
       untracked(() => {
         this.fresh.set(null);
+        this.typedPrefix.set(null);
         if (key) void this.code.loadProject(key, true).then(() => this.fresh.set(key));
       });
     });

@@ -14,6 +14,7 @@ import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
 import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
 import { Select, type SelectOption } from '../ui/molecules/select';
@@ -51,7 +52,7 @@ export function environmentErrors(
 }
 
 /**
- * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add.
+ * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add. No rows and nothing to add: the app's empty state, as the organisation's Fields draws it.
  */
 @Component({
   selector: 'app-code-environments',
@@ -60,6 +61,7 @@ export function environmentErrors(
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
+    EmptyState,
     FormField,
     Icon,
     InputDirective,
