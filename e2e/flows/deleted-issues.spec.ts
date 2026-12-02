@@ -270,11 +270,15 @@ for (const width of [1440, 390]) {
       ).toBeVisible();
       expect(asked.filter((path) => path.includes('deleted-issues'))).toEqual([]);
       const pageOf = async (issue: string) => {
+        // The page before may still be reading (the sidebar's deferred reads of the project): let it finish, so only this page's reads are counted.
+        await piotr.page.waitForLoadState('networkidle');
         asked.length = 0;
         await piotr.page.goto(`/issues/${issue}`);
         await expect(
           piotr.page.getByRole('heading', { level: 1, name: 'Issue not found' }),
         ).toBeVisible();
+        // Every read the page makes, the sidebar's deferred reads of the project included, has landed: the two pages are compared whole, not by when their reads happened to land.
+        await piotr.page.waitForLoadState('networkidle');
         return {
           text: await piotr.page.locator('app-issue-page').innerText(),
           requests: asked
