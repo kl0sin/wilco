@@ -18,6 +18,11 @@ const API = {
   /** Any request that would store a file. */
   isAnyUpload: (url: string, method: string) =>
     method === 'POST' && /\/api\/v1\/issues\/[^/]+\/attachments\?/.test(url),
+  /** The id the web chose for an upload (it sends it in the address, so its text can name the file before the answer): read from the request, since Chrome may already have let go of a response's body. */
+  idOf: (response: Response) => {
+    expect(response.status()).toBe(201);
+    return new URL(response.url()).searchParams.get('id')!;
+  },
   file: (id: string) => `/api/v1/attachments/${id}`,
   issue: (key: string) => `/api/v1/issues/${key}`,
 };
@@ -205,17 +210,41 @@ test('files through the picker, a drop and pastes; the viewer; Delete and Undo; 
   expect((await picked).status()).toBe(201);
   await expect(tile).toBeVisible();
 
-  // A row's upload ends and nothing moves: Activity stands where it stood.
+  // A row's upload ends and nothing moves: Activity stands where it stood. The upload is held until its row is drawn and still, so "during" is measured while it uploads.
+  // Every motion that ends has ended (a loading shimmer runs forever and is left out).
+  const settled = () =>
+    page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((each) => each.effect?.getComputedTiming().endTime !== Infinity)
+          .map((each) => each.finished.catch(() => undefined)),
+      ),
+    );
   const before = await activity.boundingBox();
+  let letGo!: () => void;
+  const holding = new Promise<void>((done) => (letGo = done));
+  await page.route(
+    (url) => url.searchParams.get('name') === 'signature-trace.zip',
+    async (route) => {
+      await holding;
+      await route.continue();
+    },
+  );
   const zipped = page.waitForResponse((response) => API.isUpload(response, 'signature-trace.zip'));
   await card
     .locator('input[type=file]')
     .setInputFiles(new URL('signature-trace.zip', FIXTURES).pathname);
+  await expect(card.locator('li.row.up', { hasText: 'signature-trace.zip' })).toBeVisible();
+  await settled();
   const during = await activity.boundingBox();
+  letGo();
   expect((await zipped).status()).toBe(201);
   await expect(
     card.getByRole('link', { name: /^Download signature-trace\.zip, file/ }),
   ).toBeVisible();
+  expect((await activity.boundingBox())?.y).toBe(during?.y);
+  await settled();
   expect((await activity.boundingBox())?.y).toBe(during?.y);
   expect(during?.y).toBeGreaterThan(before?.y ?? 0);
 
@@ -241,7 +270,7 @@ test('files through the picker, a drop and pastes; the viewer; Delete and Undo; 
       new URL('rotation-riverside.mp4', FIXTURES).pathname,
       new URL('handover-sheet-riverside.pdf', FIXTURES).pathname,
     ]);
-  const videoId = ((await (await video).json()) as { id: string }).id;
+  const videoId = API.idOf(await video);
   const ranged = await page.request.get(API.file(videoId), { headers: { Range: 'bytes=0-99' } });
   expect([ranged.status(), ranged.headers()['content-range']?.startsWith('bytes 0-99/')]).toEqual([
     206,
@@ -256,26 +285,60 @@ test('files through the picker, a drop and pastes; the viewer; Delete and Undo; 
   const text = card.locator('.ProseMirror');
   await expect(text).toBeFocused();
   await page.keyboard.press('End');
+  // The upload is held until Save is pressed, so the save really goes while it uploads.
+  let letPasteGo!: () => void;
+  const pasteHeld = new Promise<void>((done) => (letPasteGo = done));
+  await page.route(
+    (url) => url.searchParams.get('name') === 'bay]7.png',
+    async (route) => {
+      await pasteHeld;
+      await route.continue();
+    },
+  );
   const pasted = page.waitForResponse((response) => API.isUpload(response, 'bay]7.png'));
   await paste(page, 'app-description-card .ProseMirror', 'bay]7.png', 'image/png');
-  await expect(text.locator('img')).toHaveCount(1);
-  expect(await text.locator('img').getAttribute('src')).not.toMatch(/^blob:/);
+  // The picture's own img (ProseMirror adds an img.ProseMirror-separator after an inline node that ends its line), drawn from its local preview while it uploads.
+  await expect(text.locator('.wl-file-image.up img')).toHaveCount(1);
   await card.getByRole('button', { name: /^Save/ }).click();
-  const pastedId = ((await (await pasted).json()) as { id: string }).id;
+  letPasteGo();
+  const pastedId = API.idOf(await pasted);
   await expect(card.locator('app-description-field')).toHaveCount(0);
   const stored = (await (await page.request.get(API.issue(key))).json()) as { description: string };
   expect(stored.description).toContain(`![bay\\]7.png](${API.file(pastedId)})`);
   expect(stored.description).not.toContain('blob:');
   await expect(card.locator('.prose img.wl-file')).toHaveAttribute('aria-label', 'Open bay]7.png');
 
-  // The viewer: from a tile, ← → walk, no "3 of 7", Escape gives focus back and the page unlocks.
+  // The picture keeps its box before its bytes come (the list gives its size): with them held, Activity already stands where it stays.
+  let showPicture!: () => void;
+  const picture = new Promise<void>((done) => (showPicture = done));
+  const isPicture = (url: URL) => url.pathname === API.file(pastedId);
+  await page.route(isPicture, async (route) => {
+    await picture;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+  const inText = card.locator('.prose img.wl-file');
+  const loaded = () => inText.evaluate((img: HTMLImageElement) => img.naturalWidth);
+  await expect(inText).toHaveCount(1);
+  await settled();
+  expect(await loaded()).toBe(0);
+  const unloaded = await activity.boundingBox();
+  showPicture();
+  await expect.poll(loaded).toBeGreaterThan(0);
+  await settled();
+  expect((await activity.boundingBox())?.y).toBe(unloaded?.y);
+  await page.unroute(isPicture);
+
+  // The viewer: from a tile, ← → walk newest first (the first file added is the last, its Next disabled), no "3 of 7", Escape gives focus back and the page unlocks.
   await tile.click();
   const viewer = page.locator('dialog.viewer');
   await expect(viewer).toBeVisible();
   await expect(viewer.locator('.name')).toHaveText('pad-after-fix.png');
-  await page.keyboard.press('ArrowRight');
-  await expect(viewer.locator('.name')).not.toHaveText('pad-after-fix.png');
+  await expect(viewer.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
   await page.keyboard.press('ArrowLeft');
+  await expect(viewer.locator('.name')).toHaveText('tablet-8in-depot.jpg');
+  await page.keyboard.press('ArrowRight');
   await expect(viewer.locator('.name')).toHaveText('pad-after-fix.png');
   expect(await viewer.textContent()).not.toMatch(/\d+ of \d+/);
   await page.keyboard.press('Escape');
@@ -317,7 +380,10 @@ test('files through the picker, a drop and pastes; the viewer; Delete and Undo; 
   const body = (await sent).request().postDataJSON() as { attachments?: string[] };
   expect(body.attachments).toHaveLength(1);
   const entry = page.locator('ol.wl-entries > li[appcommententry]').first();
-  await expect(entry.locator('app-comment-files .line')).toHaveText(/pad-sizes\.csv\s+4 KB/);
+  // The fixture is 123 bytes: the line names it and rounds its size up to 1 KB.
+  const line = entry.locator('app-comment-files .line');
+  await expect(line.locator('.name')).toHaveText('pad-sizes.csv');
+  await expect(line.locator('.size')).toHaveText('1 KB');
   await expect(card.locator('li.row', { hasText: 'pad-sizes.csv' })).toContainText(
     "in Anna K.'s comment",
   );
