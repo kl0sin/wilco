@@ -1,12 +1,11 @@
-import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { WEBHOOK_SECRET, postWebhook, pullRequestEvent, pushEvent } from '../github.js';
 
 // Code and releases, delivery 2 (plan, "Delivery 2"): the issue page's "Copy branch name" and "Copy line for assistant", both said by toast; then, with lane API's delivery 1 on the stack, a connection seeded through the dev route, a signed push and pull request, the Code section's head with its counts and newest words, the fold, Settings › Code and environments' tick and branch prefix, and the prefix seen in the copied name. At 1440 and 390, light and dark, axe on each. Its own project (a key new on every run), archived at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Tom R.
 //
 // The signing and the payloads live here, small, until delivery 1's e2e/github.ts is on main; then they move to it. The dev route's body (`POST /api/v1/dev/code/connection`) is this file's guess at delivery 1's shape: the controller checks it when both lanes are stacked.
 
-const SECRET = 'e2e-code-webhook-secret';
 const WEB = { id: 910_001, name: 'dispatch-web', full_name: 'dispatch-team/dispatch-web' };
 
 async function signIn(page: Page, email = 'anna@example.com', name = 'Anna K.'): Promise<void> {
@@ -58,20 +57,6 @@ async function noSideScroll(page: Page, width: number): Promise<void> {
 }
 
 /** Posts one GitHub event to the stack's webhook, signed as GitHub signs it. */
-async function deliver(page: Page, appId: number, event: string, body: object): Promise<void> {
-  const raw = JSON.stringify(body);
-  const answer = await page.request.post('/api/v1/code/github/webhook', {
-    data: raw,
-    headers: {
-      'content-type': 'application/json',
-      'x-github-event': event,
-      'x-github-delivery': randomUUID(),
-      'x-github-hook-installation-target-id': String(appId),
-      'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}`,
-    },
-  });
-  expect(answer.ok(), `${event} answered ${answer.status()}`).toBe(true);
-}
 
 /** Dispatch's code settings in the contract's shape, dispatch-web used: the page holds the Code section's room. */
 const PROJECT_CODE = {
@@ -282,10 +267,10 @@ for (const viewport of [
         const installation = appId + 1;
         await post(page, '/dev/code/connection', {
           appId,
-          webhookSecret: SECRET,
+          webhookSecret: WEBHOOK_SECRET,
           account: 'dispatch-team',
           installationId: installation,
-          repositories: [{ id: WEB.id, fullName: WEB.full_name, defaultBranch: 'main' }],
+          repositories: [{ id: WEB.id, fullName: WEB.full_name }],
         });
         await page.goto(`/projects/${key}/settings/code`);
         await expect(page.getByRole('heading', { level: 2, name: 'GitHub' })).toBeVisible();
@@ -305,60 +290,45 @@ for (const viewport of [
         // 2. A signed push to the issue's branch and a pull request from it.
         const issue = seeded.issue;
         const ref = `feature/${issue.toLowerCase()}-pad-rotation`;
-        const repository = {
-          ...WEB,
-          owner: { login: 'dispatch-team' },
-          default_branch: 'main',
-          html_url: `https://github.com/${WEB.full_name}`,
-          pushed_at: Math.floor(Date.now() / 1000),
-        };
-        const sha = (n: number) => `${n}`.repeat(40).slice(0, 40);
-        const commit = (n: number, message: string) => ({
-          id: sha(n),
-          message,
-          timestamp: new Date().toISOString(),
-          url: `https://github.com/${WEB.full_name}/commit/${sha(n)}`,
-          author: { name: 'Anna K.', email: 'anna@example.com', username: 'anna-k' },
-        });
-        await deliver(page, appId, 'push', {
-          ref: `refs/heads/${ref}`,
-          before: '0'.repeat(40),
-          after: sha(2),
-          created: true,
-          deleted: false,
-          forced: false,
-          repository,
-          pusher: { name: 'anna-k' },
-          installation: { id: installation },
-          commits: [
-            commit(1, `Re-measure the pad on rotation (${issue})`),
-            commit(2, 'Keep the stroke under the pen after rotation'),
-          ],
-        });
-        await deliver(page, appId, 'pull_request', {
-          action: 'opened',
-          number: 133,
-          repository: { ...repository, pushed_at: new Date().toISOString() },
-          installation: { id: installation },
-          pull_request: {
-            number: 133,
-            title: 'Keep the pad centred after rotation',
-            body: `Fixes ${issue}.`,
-            state: 'open',
-            draft: false,
-            html_url: `https://github.com/${WEB.full_name}/pull/133`,
-            user: { login: 'anna-k' },
-            head: { ref, sha: sha(2) },
-            base: { ref: 'main' },
-            merged: false,
-            merge_commit_sha: null,
-            merged_by: null,
-            requested_reviewers: [{ login: 'tom-r' }],
-            created_at: new Date().toISOString(),
-            merged_at: null,
-            closed_at: null,
-          },
-        });
+        const repo = { id: WEB.id, fullName: WEB.full_name };
+        await postWebhook(
+          page.request,
+          'push',
+          pushEvent(
+            repo,
+            ref,
+            [
+              {
+                message: `Re-measure the pad on rotation (${issue})`,
+                author: { name: 'Anna K.', username: 'anna-k' },
+              },
+              {
+                message: 'Keep the stroke under the pen after rotation',
+                author: { name: 'Anna K.', username: 'anna-k' },
+              },
+            ],
+            installation,
+            { created: true },
+          ),
+          appId,
+        );
+        await postWebhook(
+          page.request,
+          'pull_request',
+          pullRequestEvent(
+            repo,
+            {
+              number: 133,
+              title: 'Keep the pad centred after rotation',
+              body: `Fixes ${issue}.`,
+              head: ref,
+              author: 'anna-k',
+              reviewers: ['tom-r'],
+            },
+            installation,
+          ),
+          appId,
+        );
 
         // 3. The issue's Code section: one line, folded, the counts and the newest words; unfolded, the pull request and the branch's commits.
         await page.goto(`/issues/${issue}`);
@@ -396,7 +366,7 @@ for (const viewport of [
         await prefix.press('Enter');
         expect((await saved).ok()).toBe(true);
         await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-        await expect(page.locator('aside')).toContainText(
+        await expect(page.locator('main aside')).toContainText(
           `hotfix/${key.toLowerCase()}-221-signature-pad-draws-off-centre`,
         );
         await page.goBack();
