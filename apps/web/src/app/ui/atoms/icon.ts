@@ -48,7 +48,8 @@ export type IconName =
   | 'collapse'
   | 'tray'
   | 'idea'
-  | 'for-you';
+  | 'for-you'
+  | 'branch';
 
 /** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -71,6 +72,7 @@ const SHELL_GRID: readonly IconName[] = [
   'tray',
   'idea',
   'for-you',
+  'branch',
 ];
 
 /** One element of a drawing: a path (`d`, and a stroke width where it differs), a circle (`cx`, `cy`, `r`) or a rect (`x`, `y`, `width`, `height`, `rx`). */
@@ -173,6 +175,13 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
     ),
   ],
   updown: [p('M5 6l3-3 3 3M5 10l3 3 3-3')],
+  // A git branch ("Copy branch name", the Code section's branch folds; code-and-releases prototype).
+  branch: [
+    c(4.5, 3.5, 1.6),
+    c(4.5, 12.5, 1.6),
+    c(11.5, 4.5, 1.6),
+    p('M4.5 5.1v5.8M11.5 6.1c0 3.2-7 2.4-7 4.8'),
+  ],
   sun: [
     c(8, 8, 2.8),
     p('M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1'),

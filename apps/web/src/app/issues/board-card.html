@@ -41,16 +41,9 @@
       <span class="tw:sr-only" [id]="ids.blocked">{{ blockedWords() }}</span>
     }
     @if (card.stuck; as stuck) {
-      <!-- Whole, short or hidden, as the line has room (the card measures it); the sentence beside it is the link's, in every form. -->
-      <app-chip tone="warn"
-        ><span class="whole" aria-hidden="true" i18n
-          >{stuck.days, plural, =1 {1 day here} other {{{ stuck.days }} days here}},
-          {stuck.usualDays, plural,
-            =0 {usually under a day}
-            =1 {usually 1 day}
-            other {usually {{ stuck.usualDays }} days}
-          }</span
-        ><span class="short" aria-hidden="true" hidden i18n>{stuck.days, plural,
+      <!-- The short form always ("7 days here", code-and-releases design, "The board"), its whole sentence in its tip and the link's description; hidden only where even it passes the line (the card measures it). -->
+      <app-chip tone="warn" [attr.title]="stuckTip()"
+        ><span aria-hidden="true" i18n>{stuck.days, plural,
           =1 {1 day here}
           other {{{ stuck.days }} days here}
         }</span></app-chip

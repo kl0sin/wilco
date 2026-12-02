@@ -22,15 +22,17 @@ import {
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import type {
-  ActivityShow,
-  EpicRef,
-  Issue,
-  IssueLink,
-  LinkAs,
-  ProjectDetail,
-  Status,
-  UpdateIssue,
+import {
+  CODE_BRANCH_PREFIX_DEFAULT,
+  branchName,
+  type ActivityShow,
+  type EpicRef,
+  type Issue,
+  type IssueLink,
+  type LinkAs,
+  type ProjectDetail,
+  type Status,
+  type UpdateIssue,
 } from '@wilco/contracts';
 import { DeletedIssues } from '../api/deleted-issues';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -91,6 +93,8 @@ import {
 } from './link-words';
 import { LinksSection } from './links-section';
 import { EpicSection } from './epic-section';
+import { CodeSection } from '../code/code-section';
+import { CodeStore } from '../code/code.store';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
@@ -136,6 +140,8 @@ const RING_MS = 700;
 /** How long a landing waits for its smooth scroll to arrive before the ring starts anyway. */
 const SCROLL_WAIT_MS = 1000;
 
+const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
+
 /** What the page gives the container to draw as its crumbs: the issue, its project once read, and whether it is an idea. */
 export interface CrumbContext {
   $implicit: Issue;
@@ -167,6 +173,7 @@ let frames = 0;
     DescriptionCard,
     LinksSection,
     EpicSection,
+    CodeSection,
     ActivitySection,
     DetailsRail,
     ConflictBanner,
@@ -271,6 +278,10 @@ let frames = 0;
           var(--epic-rows) + var(--epic-fold) + var(--epic-adder)
       );
     }
+    /* Holds the Code section's room (its folded head: one line, two under 640) while its chunk and the issue's code arrive, when the project uses a repository or is not known yet: Activity under it does not move. */
+    .code-room {
+      min-block-size: var(--space-56);
+    }
     .epic-room.headed {
       --epic-head: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
     }
@@ -285,11 +296,17 @@ let frames = 0;
       .epic-room {
         --epic-row: var(--list-row-two-line);
       }
+      .code-room {
+        min-block-size: calc(var(--space-56) + var(--space-14));
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
       .epic-room {
         --epic-row: var(--list-row-two-line);
+      }
+      .code-room {
+        min-block-size: calc(var(--space-56) + var(--space-14));
       }
     }
     /* Activity sits 36 under the description (28 and 8). */
@@ -597,6 +614,27 @@ export class IssueWork {
   protected readonly linksSliding = computed(() => reordering().has('links'));
   /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
   protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
+  protected readonly code = inject(CodeStore);
+  /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
+  protected readonly codeKey = computed(() => {
+    const issue = this.store.issue();
+    // A deleted issue's code is read by nobody (design, "Privacy").
+    return issue?.key === this.key() && issue.projectKind === 'delivery' && !this.store.deletion()
+      ? issue.key
+      : null;
+  });
+  /** What "Copy branch name" copies: the project's prefix (read once per project, the default until it is), the key and the title's first words; null on an idea and on a deleted issue. */
+  protected branchNameOf(issue: HeaderIssue): string | null {
+    if (this.isIdea() || this.store.deletion()) return null;
+    const prefix =
+      this.code.project(projectOf(issue.key))?.branchPrefix ?? CODE_BRANCH_PREFIX_DEFAULT;
+    return branchName(prefix, issue.key, issue.title);
+  }
+  /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
+  protected readonly codeRoom = (key: string): boolean => {
+    const project = this.code.project(projectOf(key));
+    return project === undefined || project?.repositories.some((repo) => repo.used) === true;
+  };
   /** What the idea's part says once it has read the idea (the kicker, the description after the pitch, Details' rows), for this key only; the body and the rail stay out of sight until then, so nothing moves when they come. */
   protected readonly idea = linkedSignal<string, IdeaParts | null>({
     source: () => this.key(),
@@ -718,6 +756,15 @@ export class IssueWork {
         this.resetLinking();
         void this.open(key);
       });
+    });
+    // The issue's code, and its project's code settings once per project (code-and-releases design, "The issue page").
+    effect(() => {
+      const key = this.codeKey();
+      if (key)
+        untracked(() => {
+          void this.code.loadProject(projectOf(key));
+          void this.code.loadIssue(key);
+        });
     });
     // The issue shown, and again with what each change made of it (its title, its status): the page's Recent.
     effect(() => {
@@ -870,11 +917,10 @@ export class IssueWork {
     // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
     const board = this.session.ideasBoard()?.key;
     const project = key.replace(/-[0-9]+$/, '');
-    this.store.show.set(
-      project === board || parentOf(ideasPlaces(this.session), project) !== null
-        ? 'comments'
-        : readShow(this.session.person()?.id),
-    );
+    const ideas = project === board || parentOf(ideasPlaces(this.session), project) !== null;
+    this.store.show.set(ideas ? 'comments' : readShow(this.session.person()?.id));
+    // The project's code settings are read beside the issue, not after it (code-and-releases design, "The issue page"): the Code section's room is known when the page draws, so Activity does not move when the section comes. The issue's own code waits for the issue (a deleted issue's is read by nobody).
+    if (!ideas) void this.code.loadProject(project);
     await this.editor.open(key, () => this.canUpdate());
     if (key !== this.key()) return;
     if (this.store.state() === 'ready') await this.reopenEdit();

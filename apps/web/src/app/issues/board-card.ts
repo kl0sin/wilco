@@ -33,21 +33,12 @@ import { LabelChips, labelSentence } from './label-chips';
 
 let cards = 0;
 
-/** The stuck chip's form on the card's one chip line (links design, "The one-line rule"), from widths alone (the line's `room`, the blocked chip's, the stuck chip's `whole` and `short` forms, and the labels' "+N", 0 without labels), never from the form shown, so a resize cannot flip it back and forth: whole when it fits after the blocked chip with "+N" after it, short when only that fits, hidden when even the short form passes the line (the blocked chip never shortens; the link keeps the whole sentence). */
-export function stuckForm(
-  room: number,
-  gap: number,
-  blocked: number,
-  whole: number,
-  short: number,
-  more: number,
-): 'whole' | 'short' | 'hidden' {
-  const before = blocked ? blocked + gap : 0;
-  if (before + whole + (more ? gap + more : 0) <= room + 0.5) return 'whole';
-  return before + short <= room + 0.5 ? 'short' : 'hidden';
+/** Whether the stuck chip's short form fits on the card's one chip line after the blocked chip (links design, "The one-line rule"), from widths alone: the line's `room`, the blocked chip's (0 without one) and the stuck chip's. The blocked chip never shortens; where the stuck chip does not fit, only its box goes (the link keeps its sentence). The labels take what is left. */
+export function stuckFits(room: number, gap: number, blocked: number, stuck: number): boolean {
+  return (blocked ? blocked + gap : 0) + stuck <= room + 0.5;
 }
 
-/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row on one line (the blocked chip, then the stuck chip whole, short or hidden as the line has room, then the labels on the rest of the line as pointer shortcuts that filter the board, giving way where even "+N" has no room; the link describing every blocker, the stuck sentence and every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), or in its place, while something on the card needs the person, the foot line (`FOOT_LINES`, For you design), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
+/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row on one line (the blocked chip, then the stuck chip in its short form ("7 days here", hidden where even it passes the line), then the labels on the rest of the line as pointer shortcuts that filter the board, giving way where even "+N" has no room; the link describing every blocker, the stuck sentence and every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), or in its place, while something on the card needs the person, the foot line (`FOOT_LINES`, For you design), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -130,6 +121,23 @@ export class BoardCardView {
       .filter(Boolean)
       .join(' ');
   });
+  /** The stuck chip's tip, its whole sentence: "7 days in Review. Usually under a day." */
+  protected readonly stuckTip = computed(() => {
+    const { stuck, status } = this.card();
+    if (!stuck) return null;
+    const name = status.name;
+    const here =
+      stuck.days === 1
+        ? $localize`1 day in ${name}:status:.`
+        : $localize`${stuck.days}:days: days in ${name}:status:.`;
+    const usual =
+      stuck.usualDays === 0
+        ? $localize`Usually under a day.`
+        : stuck.usualDays === 1
+          ? $localize`Usually 1 day.`
+          : $localize`Usually ${stuck.usualDays}:days: days.`;
+    return `${here} ${usual}`;
+  });
   /** "Blocked by DSP-212, …, In progress.": every open blocker, which the chip (a pointer shortcut) does not say. */
   protected readonly blockedWords = computed(() => blockedSentence(this.card().blockedBy));
   /** "Labels: a, b, c.": every label, which the chips (pointer shortcuts) do not say. */
@@ -162,36 +170,18 @@ export class BoardCardView {
     });
   }
 
-  /** The stuck chip's form (`stuckForm`), set on its two aria-hidden sentences and its box; unmeasured (no layout yet) it stays whole. Short, its title is the whole sentence; hidden, only its box goes (the sr-only sentence beside it stays in the description). */
+  /** The stuck chip shows when it fits (`stuckFits`), its box hidden otherwise; unmeasured (no layout yet) it shows. */
   private fit(): void {
     const line = this.host.querySelector<HTMLElement>('.chips');
     const chip = line?.querySelector<HTMLElement>(':scope > app-chip[data-tone="warn"]');
-    const whole = chip?.querySelector<HTMLElement>('.whole');
-    const short = chip?.querySelector<HTMLElement>('.short');
-    if (!line || !chip || !whole || !short) return;
-    const show = (form: 'whole' | 'short' | 'hidden') => {
-      chip.style.display = form === 'hidden' ? 'none' : '';
-      whole.hidden = form === 'short';
-      short.hidden = form !== 'short';
-    };
-    show('whole');
+    if (!line || !chip) return;
+    chip.style.display = '';
     const room = line.clientWidth;
     const wide = chip.getBoundingClientRect().width;
-    if (!room || !wide) {
-      chip.removeAttribute('title');
-      return;
-    }
-    show('short');
-    const narrow = chip.getBoundingClientRect().width;
+    if (!room || !wide) return;
     const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
     const blocked =
       line.querySelector(':scope > app-blocked-chip')?.getBoundingClientRect().width ?? 0;
-    // "+N" as the label chips measure it (their probe): 0 without labels.
-    const more = line.querySelector('app-label-chips .probe')?.getBoundingClientRect().width ?? 0;
-    const form = stuckForm(room, gap, blocked, wide, narrow, more);
-    show(form);
-    const sentence = whole.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-    if (form === 'short') chip.title = sentence;
-    else chip.removeAttribute('title');
+    if (!stuckFits(room, gap, blocked, wide)) chip.style.display = 'none';
   }
 }

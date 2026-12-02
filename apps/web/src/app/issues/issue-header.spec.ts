@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
+import { ToastService } from '../toasts/toast.service';
 import { IssueHeader } from './issue-header';
 import { FLEET, fleetIssue, status } from './testing';
 
@@ -18,11 +19,17 @@ async function render(
     next = null as Status | null,
     canDelete = false,
     held = false,
+    branchName = null as string | null,
   } = {},
 ) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
+  const show = vi.fn();
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: Clipboard, useValue: { copy } }],
+    providers: [
+      provideRouter([]),
+      { provide: Clipboard, useValue: { copy } },
+      { provide: ToastService, useValue: { show } },
+    ],
   });
   const fixture = TestBed.createComponent(IssueHeader);
   fixture.componentRef.setInput('canCopy', canCopy);
@@ -33,10 +40,11 @@ async function render(
   fixture.componentRef.setInput('next', next);
   fixture.componentRef.setInput('canDelete', canDelete);
   fixture.componentRef.setInput('held', held);
+  fixture.componentRef.setInput('branchName', branchName);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
-  return { el, text, fixture, copy };
+  return { el, text, fixture, copy, show };
 }
 
 describe('IssueHeader', () => {
@@ -70,7 +78,7 @@ describe('IssueHeader', () => {
       pill.getAttribute('aria-disabled'),
       send.getAttribute('aria-disabled'),
       el.querySelector('.more')?.getAttribute('aria-disabled'),
-      el.querySelector('app-copy-button button')?.getAttribute('aria-disabled'),
+      el.querySelector('.copies button')?.getAttribute('aria-disabled'),
       pill.getAttribute('aria-expanded'),
       document.querySelector('.cdk-overlay-container [role="menu"]'),
       sent,
@@ -107,23 +115,58 @@ describe('IssueHeader', () => {
     ]).toEqual(['Assigned to Unassigned', true]);
   });
 
-  it('offers a quiet Copy line for assistant that changes nothing', async () => {
-    const { el, fixture, copy } = await render(fleetIssue(), { canCopy: true });
-    const button = el.querySelector<HTMLButtonElement>('app-copy-button button');
+  it('offers a quiet Copy line for assistant that changes nothing and says it by toast', async () => {
+    const { el, fixture, copy, show } = await render(fleetIssue(), { canCopy: true });
+    const button = el.querySelector<HTMLButtonElement>('.copies button');
     expect([
       button?.textContent?.trim(),
       button?.classList.contains('wl-btn--accent'),
       button?.classList.contains('wl-btn--ghost'),
     ]).toEqual(['Copy line for assistant', false, true]);
     // Between the status and who it is assigned to (board-c-moves frame 24).
-    expect(
-      el.querySelector('.row app-status-control + app-copy-button + .assigned'),
-    ).not.toBeNull();
+    expect(el.querySelector('.row app-status-control + .copies + .assigned')).not.toBeNull();
     button?.click();
     await fixture.whenStable();
     expect(copy.mock.calls).toEqual([[LINE]]);
-    expect(el.querySelector('app-copy-button .copied')?.textContent?.trim()).toBe('Copied');
+    // By toast, so nothing in the row moves (code-and-releases design, "Header").
+    expect(show.mock.calls).toEqual([['Copied the line for your assistant', 'done']]);
+    expect(el.querySelector('.copied')).toBeNull();
     expect(el.textContent).not.toMatch(/\bStart\b/);
+  });
+
+  it('offers Copy branch name beside it, on a done issue too, written in the click and said by toast with the name', async () => {
+    const name = 'feature/flt-449-token-expiry';
+    const { el, fixture, copy, show, text } = await render(fleetIssue({ status: status('Done') }), {
+      canCopy: true,
+      branchName: name,
+    });
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.copies button')];
+    expect(buttons.map((b) => text(b))).toEqual(['Copy branch name']);
+    expect(buttons[0]?.classList.contains('wl-btn--ghost')).toBe(true);
+    buttons[0]?.click();
+    await fixture.whenStable();
+    expect(copy.mock.calls).toEqual([[name]]);
+    expect(show.mock.calls).toEqual([
+      ['Copied the branch name', 'done', undefined, undefined, name],
+    ]);
+    TestBed.resetTestingModule();
+    const open = await render(fleetIssue(), { canCopy: true, branchName: name });
+    expect([...open.el.querySelectorAll('.copies button')].map((b) => open.text(b))).toEqual([
+      'Copy line for assistant',
+      'Copy branch name',
+    ]);
+  });
+
+  it('holds Copy branch name while a seed stands for the issue', async () => {
+    const { el, fixture, copy } = await render(fleetIssue(), {
+      held: true,
+      branchName: 'feature/flt-449',
+    });
+    const button = el.querySelector<HTMLButtonElement>('.copies button');
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+    button?.click();
+    await fixture.whenStable();
+    expect(copy).not.toHaveBeenCalled();
   });
 
   it('offers Send to the next status beside the pill, quiet, and emits it on a press', async () => {
@@ -140,7 +183,7 @@ describe('IssueHeader', () => {
     ]).toEqual(['Send to Code review', true, true, null]);
     // After the pill, before Copy line for assistant (d-beacon-signal issue.html draws it beside the pill).
     expect(
-      el.querySelector('.row app-status-control + button.send + app-copy-button + .assigned'),
+      el.querySelector('.row app-status-control + button.send + .copies + .assigned'),
     ).not.toBeNull();
     send?.click();
     expect(sent).toEqual([review]);
@@ -153,15 +196,15 @@ describe('IssueHeader', () => {
 
   it('offers no copy line on a done issue or to a person who may not work', async () => {
     const done = await render(fleetIssue({ status: status('Done') }), { canCopy: true });
-    expect(done.el.querySelector('app-copy-button')).toBeNull();
+    expect(done.el.querySelector('.copies')).toBeNull();
     TestBed.resetTestingModule();
     const viewer = await render(fleetIssue());
-    expect(viewer.el.querySelector('app-copy-button')).toBeNull();
+    expect(viewer.el.querySelector('.copies')).toBeNull();
   });
 
   it('shows the line to copy by hand when the copy fails', async () => {
     const { el, fixture } = await render(fleetIssue(), { canCopy: true, copies: false });
-    el.querySelector<HTMLButtonElement>('app-copy-button button')?.click();
+    el.querySelector<HTMLButtonElement>('.copies button')?.click();
     await fixture.whenStable();
     const block = el.querySelector('app-code-block');
     expect(block?.querySelector('pre')?.textContent).toContain(LINE);
@@ -175,7 +218,7 @@ describe('IssueHeader', () => {
     expect(names).toContain('Copy again');
     // A second failure selects the line again, as the sentence says.
     document.getSelection()?.removeAllRanges();
-    el.querySelector<HTMLButtonElement>('app-copy-button button')?.click();
+    el.querySelector<HTMLButtonElement>('.copies button')?.click();
     await fixture.whenStable();
     expect(document.getSelection()?.toString()).toBe(LINE);
     // Another issue starts without it.
@@ -377,7 +420,7 @@ describe('IssueHeader, on an idea', () => {
     expect([
       el.querySelector('.row'),
       el.querySelector('.send'),
-      el.querySelector('app-copy-button'),
+      el.querySelector('.copies'),
     ]).toEqual([null, null, null]);
   });
 

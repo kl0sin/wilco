@@ -15,7 +15,9 @@ import { ToastService } from './toast.service';
         animate.enter="wl-enter"
         animate.leave="wl-exit"
       >
-        <p>{{ toast.text }}</p>
+        <!-- One line, so the words carry no space at either end; the name (a branch) after one space, in mono. -->
+        <!-- prettier-ignore -->
+        <p>{{ toast.text }}@if (toast.mono) {&ngsp;<span class="mono">{{ toast.mono }}</span>}</p>
         @if (toast.link; as link) {
           <a class="open" [routerLink]="link" i18n>Open</a>
         }
@@ -58,6 +60,12 @@ import { ToastService } from './toast.service';
     p {
       margin: 0;
       color: var(--on-ink);
+    }
+    .mono {
+      font-family: var(--font-mono);
+      font-stretch: var(--stretch-mono);
+      font-size: var(--fs-mono-sm);
+      overflow-wrap: anywhere;
     }
     .open,
     .act {

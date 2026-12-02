@@ -1,0 +1,154 @@
+<section aria-labelledby="settings-code-heading">
+  <h2 id="settings-code-heading" class="wl-heading-section" i18n>GitHub</h2>
+  @let project = store.project();
+  @let code = fresh() === key() ? this.code.project(key()) : undefined;
+  @if (project && code) {
+    @let connection = code.connection;
+    @if (connection.state === 'none' || connection.state === 'created') {
+      <p class="lead" i18n>
+        Connect once, then pull requests, branches and commits that name a {{ project.name }} key
+        show on the issue.
+      </p>
+      <div class="wl-card card">
+        <ol class="steps">
+          <li>
+            <b i18n>Create wilco’s app on GitHub.</b>&ngsp;<span i18n
+              >wilco fills in its name, the events it listens to and the address they go to; you
+              confirm on GitHub and come back here.</span
+            >
+          </li>
+          <li>
+            <b i18n>Install it on the repositories {{ project.name }} uses.</b>&ngsp;<span i18n
+              >You choose them on GitHub; they show here, and you pick the ones for this
+              project.</span
+            >
+          </li>
+        </ol>
+        @if (!orgAdmin()) {
+          <p class="quiet" i18n>An organisation admin connects GitHub.</p>
+        } @else if (connection.state === 'created' && connection.app) {
+          <div class="act">
+            <a appButton="ink" size="lg" [href]="connection.app.installUrl" i18n
+              >Install it on GitHub</a
+            >
+          </div>
+        } @else {
+          <div class="act">
+            <app-form-field
+              class="account"
+              label="GitHub organisation"
+              i18n-label
+              optional
+              hint="dispatch-team · empty for your own account"
+              i18n-hint
+              [error]="accountError()"
+            >
+              <input
+                appInput
+                mono
+                name="account"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="account()"
+                (input)="account.set($any($event.target).value.trim())"
+              />
+            </app-form-field>
+            <a appButton="ink" size="lg" [href]="connectUrl()" (click)="connect($event)" i18n
+              >Create the GitHub App</a
+            >
+          </div>
+        }
+        <p class="quiet" i18n>
+          GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
+        </p>
+      </div>
+    } @else {
+      <p class="lead" i18n>
+        Pull requests, branches and commits that name a {{ project.name }} key show on the issue.
+      </p>
+      <div class="wl-card card">
+        <div class="connected">
+          <div>
+            <p i18n>
+              <b>Connected</b> as the app <span class="mono">{{ connection.app?.slug }}</span> on
+              <b>{{ connection.account }}</b>
+            </p>
+            @if (connection.state === 'suspended') {
+              <p class="quiet" i18n>
+                GitHub has suspended the app on {{ connection.account }}. Nothing is heard until it
+                is unsuspended there.
+              </p>
+            } @else {
+              <p class="quiet">{{ heard(connection.since, connection.lastHeardAt) }}</p>
+            }
+          </div>
+          @if (connection.manageUrl) {
+            <a
+              appButton="line"
+              size="md"
+              [href]="connection.manageUrl"
+              target="_blank"
+              [attr.rel]="'noopener noreferrer'"
+              i18n
+              >Manage on GitHub</a
+            >
+          }
+        </div>
+        <h3 i18n>Repositories for {{ project.name }}</h3>
+        <ul class="repos">
+          @for (repo of code.repositories; track repo.id) {
+            <li>
+              @if (store.editable()) {
+                <label>
+                  <input
+                    type="checkbox"
+                    appCheckbox
+                    [checked]="repo.used"
+                    [unavailable]="saving()"
+                    (change)="tick(repo.id, $any($event.target))"
+                  />
+                  <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
+                  <small>{{ repoWords(repo, project.name) }}</small>
+                </label>
+              } @else {
+                <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
+                <small>{{ repoWords(repo, project.name) }}</small>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    }
+    <h3 class="prefix-heading" i18n>Branch prefix</h3>
+    @if (store.editable()) {
+      <div class="prefix">
+        <app-form-field label="Branch prefix" i18n-label hideLabel [error]="prefixError()">
+          <input
+            appInput
+            mono
+            name="branchPrefix"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="40"
+            [value]="code.branchPrefix"
+            (input)="prefixError.set(null)"
+            (keydown.enter)="savePrefix($any($event.target))"
+            (blur)="savePrefix($any($event.target))"
+          />
+        </app-form-field>
+        @for (save of saves(); track save) {
+          <span class="saved" animate.enter="wl-enter"
+            ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
+          >
+        }
+      </div>
+    } @else {
+      <p class="mono read">{{ code.branchPrefix || '—' }}</p>
+    }
+  } @else if (code === null) {
+    <p class="quiet" i18n>The code settings could not be loaded.</p>
+    <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
+  } @else {
+    <p class="tw:sr-only" role="status" i18n>Loading the code settings…</p>
+  }
+</section>

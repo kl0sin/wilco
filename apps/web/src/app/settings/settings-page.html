@@ -112,8 +112,28 @@
                 <p class="foot" i18n>The preview updates as you type.</p>
               }
             } @else {
-              <h2 class="wl-heading-small" i18n>What settings change</h2>
-              @if (onDeleted()) {
+              <h2 class="wl-heading-small">
+                @if (onCode()) {
+                  <ng-container i18n>What this changes</ng-container>
+                } @else {
+                  <ng-container i18n>What settings change</ng-container>
+                }
+              </h2>
+              @if (onCode()) {
+                <p i18n>
+                  Code and environments apply to {{ project.name }} only. wilco reads branch names,
+                  commit messages and pull requests that name a {{ project.name }} key; it never
+                  writes to GitHub.
+                </p>
+                <p class="next" i18n>
+                  Everyone in {{ project.name }} reads these commit messages, also people who cannot
+                  open the repository on GitHub.
+                </p>
+                <p class="next quiet" i18n>
+                  “Copy branch name” on an issue gives the key and the title’s first words:
+                  <span class="mono">{{ branchExample() }}</span>
+                </p>
+              } @else if (onDeleted()) {
                 <p i18n>
                   A deleted issue keeps its history, comments and links. Restored, it goes back to
                   its place in your order.

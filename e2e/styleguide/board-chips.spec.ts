@@ -50,8 +50,8 @@ const form = (card: Locator) =>
   card.evaluate((host) => {
     const stuck = host.querySelector<HTMLElement>('.chips > app-chip[data-tone="warn"]');
     if (!stuck) return 'none';
-    if (getComputedStyle(stuck).display === 'none') return 'hidden';
-    return stuck.querySelector<HTMLElement>('.short')?.hidden === false ? 'short' : 'whole';
+    // One form since code and releases (design, "The board"): "N days here", or hidden where even it passes the line.
+    return getComputedStyle(stuck).display === 'none' ? 'hidden' : 'short';
   });
 
 for (const width of [1280, 390]) {
@@ -79,14 +79,14 @@ for (const width of [1280, 390]) {
           // Polled: the line fits itself again once the fonts are in.
           await expect.poll(() => line(card), key).toEqual({ lines: 1, past: 0 });
         }
-        // The one-line rule (links design): blocked first and whole, stuck short beside it, hidden on the long key, whole without a blocker.
+        // The one-line rule (links design): blocked first and whole, stuck short beside it, hidden on the long key, short without a blocker too (code-and-releases design, "The board").
         await expect.poll(() => form(blockedCard(page, 'DSP-219'))).toBe('short');
         await expect.poll(() => form(blockedCard(page, 'DSP-240'))).toBe('short');
         await expect.poll(() => form(blockedCard(page, 'DSP-217'))).toBe('hidden');
-        await expect.poll(() => form(blockedCard(page, 'DSP-209'))).toBe('whole');
+        await expect.poll(() => form(blockedCard(page, 'DSP-209'))).toBe('short');
         await expect(
           blockedCard(page, 'DSP-219').locator('app-chip[data-tone="warn"]'),
-        ).toHaveAttribute('title', '4 days here, usually 2 days');
+        ).toHaveAttribute('title', '4 days in In progress. Usually 2 days.');
         // The worst card: the labels give way entirely, "+N" too; DSP-214 keeps a label and "+N".
         await expect(
           blockedCard(page, 'DSP-240').locator('app-label-chips app-chip:visible'),

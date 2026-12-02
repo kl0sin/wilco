@@ -13,6 +13,7 @@ import { NOW } from '../ui/format/now';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
 import { FLEET, fleetIssue } from './testing';
+import { CODE_PROJECT, DSP_224_CODE } from '../code/testing';
 
 // The deleted issue's own page, for Admins (deleted issues design, "The web: a deleted issue's page, for Admins"; plan task 2.5).
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -129,7 +130,9 @@ describe('IssuePage, a deleted issue', () => {
     );
     expect(buttons.map((button) => tidy(button.textContent))).toEqual([]);
     expect(el.querySelector('[role="combobox"], [aria-haspopup="listbox"]')).toBeNull();
+    // The project's code settings are asked for beside the issue (code-and-releases design, "The issue page"); the issue's own code never.
     expect(sent()).toEqual([
+      'GET /projects/FLT/code',
       'GET /issues/FLT-221',
       'GET /projects/FLT',
       'GET /issues/FLT-221/deleted',
@@ -142,7 +145,11 @@ describe('IssuePage, a deleted issue', () => {
       const { el, sent } = await render({ 'GET /projects/FLT': ok(as(role)) }, { me: PIOTR });
       expect(tidy(el.querySelector('h1')?.textContent)).toBe('Issue not found');
       expect(el.querySelector('app-banner.deleted')).toBeNull();
-      expect(sent()).toEqual(['GET /issues/FLT-221', 'GET /projects/FLT']);
+      expect(sent()).toEqual([
+        'GET /projects/FLT/code',
+        'GET /issues/FLT-221',
+        'GET /projects/FLT',
+      ]);
     },
   );
 
@@ -155,11 +162,24 @@ describe('IssuePage, a deleted issue', () => {
     });
     expect(el.querySelector('app-banner.deleted')).not.toBeNull();
     expect(el.querySelector('app-epic-section, .epic-room')).toBeNull();
+    // The project's code settings are asked for beside the issue (code-and-releases design, "The issue page"); the issue's own code never.
     expect(sent()).toEqual([
+      'GET /projects/FLT/code',
       'GET /issues/FLT-221',
       'GET /projects/FLT',
       'GET /issues/FLT-221/deleted',
     ]);
+  });
+
+  it('draws no Code section and no Copy branch name on a deleted issue, and never asks for its code', async () => {
+    const { el, sent } = await render({
+      'GET /projects/FLT/code': ok(CODE_PROJECT),
+      'GET /issues/FLT-221/code': ok(DSP_224_CODE),
+    });
+    expect(el.querySelector('app-banner.deleted')).not.toBeNull();
+    expect(el.querySelector('app-code-section, .code-room')).toBeNull();
+    expect(el.textContent).not.toContain('Copy branch name');
+    expect(sent()).not.toContain('GET /issues/FLT-221/code');
   });
 
   it('shows an Admin “Issue not found” when the deleted read answers 404 too', async () => {

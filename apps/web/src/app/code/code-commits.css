@@ -1,0 +1,152 @@
+/* The Code section's commits: the branches by repository, each a fold of its rows, the direct commits, and the narrow layout (round 2, own.css's .repo, .brh, .cmts). */
+.commits-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-end: var(--space-14);
+}
+.prs + .commits-head {
+  margin-block-start: var(--space-6);
+  box-shadow: var(--divider);
+}
+.all {
+  color: var(--text2);
+}
+.repo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-8) var(--space-20) var(--space-4);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text2);
+}
+.repo app-code-glyph,
+.fold {
+  color: var(--text3);
+}
+.quiet {
+  font-weight: var(--fw-regular);
+  color: var(--text3);
+}
+.branches {
+  padding-inline: var(--space-12);
+}
+.fold {
+  min-block-size: calc(var(--space-28) + var(--space-2));
+  max-inline-size: 100%;
+  padding: 0 var(--space-8) 0 var(--space-6);
+}
+.fold .mono {
+  font-size: var(--fs-mono-sm);
+  color: var(--text);
+}
+.branch-state {
+  margin: calc(-1 * var(--space-4)) 0 0;
+  padding: 0 0 var(--space-4) calc(var(--space-40) + var(--space-6));
+  font-size: var(--fs-caption);
+}
+.rows {
+  margin: 0 0 var(--space-6) calc(var(--space-28) + var(--space-6));
+  animation: wl-fade-in var(--dur-base) var(--curve-out) both;
+}
+.rows.direct {
+  margin: 0 var(--space-12) var(--space-4) var(--space-20);
+  animation: none;
+}
+.rows li {
+  display: grid;
+  grid-template-columns: calc(var(--space-56) + var(--space-8)) minmax(0, 1fr) auto;
+  gap: var(--space-10);
+  align-items: center;
+  min-block-size: calc(var(--space-28) + var(--space-2));
+  padding: 0 var(--space-8);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.first {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.by {
+  display: inline-flex;
+  gap: var(--space-10);
+  color: var(--text2);
+  white-space: nowrap;
+}
+time {
+  color: var(--text3);
+}
+@media (hover: hover) {
+  .head:has(.toggle:hover),
+  .fold:hover {
+    background: var(--hover-veil);
+  }
+}
+@media (width < 640px) {
+  /* The newest words take a second line; every head is as tall as that, so the page's room for the section (issue-work's .code-room) is the same whatever the issue's code is. */
+  .head {
+    flex-wrap: wrap;
+    min-block-size: calc(var(--space-56) + var(--space-14));
+    padding-inline: var(--space-20);
+  }
+  .words {
+    margin: calc(-1 * var(--space-6)) 0 0 var(--space-20);
+    white-space: normal;
+  }
+  .none .words {
+    margin: 0;
+  }
+  .rows li {
+    grid-template-columns: var(--space-56) minmax(0, 1fr);
+    align-items: baseline;
+    row-gap: 0;
+    padding-block: var(--space-4);
+  }
+  .state {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .first {
+    white-space: normal;
+  }
+  .by {
+    grid-column: 2;
+  }
+}
+/* The same in a preview, by its frame's width. */
+@container frame (width < 640px) {
+  /* The newest words take a second line; every head is as tall as that, so the page's room for the section (issue-work's .code-room) is the same whatever the issue's code is. */
+  .head {
+    flex-wrap: wrap;
+    min-block-size: calc(var(--space-56) + var(--space-14));
+    padding-inline: var(--space-20);
+  }
+  .words {
+    margin: calc(-1 * var(--space-6)) 0 0 var(--space-20);
+    white-space: normal;
+  }
+  .none .words {
+    margin: 0;
+  }
+  .rows li {
+    grid-template-columns: var(--space-56) minmax(0, 1fr);
+    align-items: baseline;
+    row-gap: 0;
+    padding-block: var(--space-4);
+  }
+  .state {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .first {
+    white-space: normal;
+  }
+  .by {
+    grid-column: 2;
+  }
+}

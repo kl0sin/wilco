@@ -20,12 +20,19 @@ export class ToastService {
     tone: ToastTone;
     link?: readonly string[];
     action?: ToastAction | undefined;
+    mono?: string;
   } | null>(null);
   /** The message shown to the person signed in now, with its tone. */
   readonly current = computed(() => {
     const shown = this.shown();
     return shown && shown.personId === this.session.person()?.id
-      ? { text: shown.text, tone: shown.tone, link: shown.link, action: shown.action }
+      ? {
+          text: shown.text,
+          tone: shown.tone,
+          link: shown.link,
+          action: shown.action,
+          mono: shown.mono,
+        }
       : null;
   });
   readonly message = computed(() => this.current()?.text ?? null);
@@ -39,12 +46,13 @@ export class ToastService {
   }
 
   /** Every caller so far reports a failure, so that is the default. */
-  /** `link`: a route the toast offers as "Open" (a created issue); `action`: a button such as Undo. */
+  /** `link`: a route the toast offers as "Open" (a created issue); `action`: a button such as Undo; `mono`: a name said after the text in the mono face (a branch name). */
   show(
     text: string,
     tone: ToastTone = 'failure',
     link?: readonly string[],
     action?: ToastAction,
+    mono?: string,
   ): void {
     const personId = this.session.person()?.id;
     if (personId)
@@ -54,6 +62,7 @@ export class ToastService {
         tone,
         ...(link ? { link } : {}),
         ...(action ? { action } : {}),
+        ...(mono ? { mono } : {}),
       });
   }
 

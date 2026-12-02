@@ -71,8 +71,10 @@ describe('SettingsPage', () => {
       '/projects/FLT/settings/statuses',
       '/projects/FLT/settings/workflow',
       '/projects/FLT/settings/fields',
+      // A delivery project's Code and environments (code-and-releases design), before Changes.
+      '/projects/FLT/settings/code',
       '/projects/FLT/settings/changes',
-      // An Admin's seventh section, last (deleted issues design).
+      // An Admin's last section (deleted issues design).
       '/projects/FLT/settings/deleted',
     ]);
     expect(nav?.querySelector('li:last-child a')?.textContent?.trim()).toBe('Deleted issues');
@@ -91,10 +93,18 @@ describe('SettingsPage', () => {
         'Statuses',
         'Workflow',
         'Fields',
+        'Code and environments',
         'Changes',
       ]);
     },
   );
+
+  it('offers no Code and environments on an Ideas project', async () => {
+    const ideas = { ...FLEET_SETTINGS, project: { ...FLEET_SETTINGS.project, kind: 'ideas' } };
+    const { el } = await render({ 'GET /projects/FLT/settings': ok(ideas) });
+    const links = [...el.querySelectorAll('nav[aria-label="Project settings"] a')];
+    expect(links.map((link) => link.textContent?.trim())).not.toContain('Code and environments');
+  });
 
   it('shows loading, failed with Try again, and missing states', async () => {
     let release: () => void = () => undefined;
@@ -221,6 +231,7 @@ describe('SettingsPage', () => {
                   { path: '', component: GeneralSection },
                   { path: 'types', component: TypesSection },
                   { path: 'deleted', component: Blank },
+                  { path: 'code', component: Blank },
                 ],
               },
             ],
@@ -311,6 +322,20 @@ describe('SettingsPage', () => {
       await TestBed.inject(Router).navigateByUrl('/projects/FLT/settings/types');
       await settle();
       expect(aside()?.querySelector('h2')?.textContent?.trim()).toBe('What settings change');
+      el.remove();
+    });
+
+    it('says beside Code and environments what it changes, with the project’s prefix in its example', async () => {
+      const { el } = await routed(
+        { 'GET /projects/FLT/settings': ok(FLEET_SETTINGS) },
+        '/projects/FLT/settings/code',
+      );
+      expect(blocks(el.querySelector('aside'))).toEqual([
+        'What this changes',
+        'Code and environments apply to Fleet only. wilco reads branch names, commit messages and pull requests that name a Fleet key; it never writes to GitHub.',
+        'Everyone in Fleet reads these commit messages, also people who cannot open the repository on GitHub.',
+        'feature/flt-221-signature-pad-draws-off-centre',
+      ]);
       el.remove();
     });
 

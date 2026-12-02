@@ -21,6 +21,7 @@ import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
 import { By } from '@angular/platform-browser';
 import { LinksSection } from './links-section';
+import { CODE_PROJECT, DSP_221_CODE } from '../code/testing';
 import {
   CUSTOMER,
   DUE,
@@ -1564,7 +1565,14 @@ describe('IssuePage editing', () => {
       null,
       null,
       null,
-      ['Everything', 'Comments', 'Changes', 'Show earlier comments and changes'],
+      // "Copy branch name" changes nothing: every reader of a delivery project's issue has it (code-and-releases design, "Header").
+      [
+        'Copy branch name',
+        'Everything',
+        'Comments',
+        'Changes',
+        'Show earlier comments and changes',
+      ],
     ]);
   });
   it("shows them to a Member of a private project whose session rules are a Member's", async () => {
@@ -2043,8 +2051,10 @@ describe('IssuePage, its states', () => {
       'GET /projects/FLT/people': ok([]),
     });
     expect([
-      el.querySelectorAll('aside button, app-description-card button, app-issue-header button')
-        .length,
+      // "Copy branch name" changes nothing, so a reader has it too (code-and-releases design, "Header").
+      el.querySelectorAll(
+        'aside button, app-description-card button, app-issue-header button:not(.copies button)',
+      ).length,
       el.querySelector('app-status-control app-status-label')?.textContent?.trim(),
       el.querySelector('app-conflict-banner'),
     ]).toEqual([0, 'To do', null]);
@@ -2064,8 +2074,10 @@ describe('IssuePage, an archived project', () => {
       banner?.querySelector('.words')?.textContent?.replace(/\s+/g, ' ').trim(),
       banner?.querySelector('a')?.textContent?.trim(),
       banner?.querySelector('a')?.getAttribute('href'),
-      el.querySelectorAll('aside button, app-description-card button, app-issue-header button')
-        .length,
+      // "Copy branch name" changes nothing, so it stays on an archived project (code-and-releases design, "Header").
+      el.querySelectorAll(
+        'aside button, app-description-card button, app-issue-header button:not(.copies button)',
+      ).length,
     ]).toEqual([
       'Fleet is archived. It is read-only.',
       'Unarchive in settings',
@@ -4305,7 +4317,8 @@ const FROZEN_DELIVERY_PAGE = {
   crumbs: ['Fleet', 'Issues', 'Driver app works offline in tunnels and car parks', 'FLT-449'],
   keyline: 'FLT-449in',
   title: 'Sign-in loop with single sign-on',
-  row: 'To do Send to ReopenedCopy line for assistantAssigned to Piotr',
+  // Code and releases, delivery 2: "Copy branch name" beside the copy line, both said by toast (the copy button's inline "Copied" no longer here).
+  row: 'To do Send to ReopenedCopy line for assistantCopy branch nameAssigned to Piotr',
   terms: [
     'Status',
     'Assignee',
@@ -4333,7 +4346,6 @@ const FROZEN_DELIVERY_PAGE = {
     'app-issue-title',
     'app-status-control',
     'app-status-glyph',
-    'app-copy-button',
     'app-person-label',
     'app-face',
     'app-details-rail',
@@ -4519,5 +4531,86 @@ describe('IssuePage, the reading places and the pane over the page', () => {
     await reading;
     await fixture.whenStable();
     expect([skeleton, reads() - before, !!el.querySelector('h1')]).toEqual([false, 2, true]);
+  });
+});
+
+// Code and releases, delivery 2 (design, "The issue page"): the Code section between Linked issues and Activity, and the header's "Copy branch name" with the project's prefix.
+describe('IssuePage, the code that names the issue', () => {
+  const ISSUE_CODE = { ...DSP_221_CODE, branchName: 'feature/flt-449-sign-in-loop-with-single' };
+  const codeRoutes = (issueCode: unknown = ISSUE_CODE, project: unknown = CODE_PROJECT) => ({
+    'GET /projects/FLT/code': ok(project),
+    'GET /issues/FLT-449/code': ok(issueCode),
+  });
+  const codeCalls = (server: { calls: Call[] }) =>
+    server.calls.filter((call) => call.path.endsWith('/code')).map((call) => call.path);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('draws the Code section between Linked issues and Activity, holding its room while the issue’s code is read', async () => {
+    const code = gate();
+    const { el, fixture, server } = await render(codeRoutes(), {
+      held: { 'GET /issues/FLT-449/code': code.promise },
+      settle: false,
+    });
+    const order = () =>
+      [
+        ...el.querySelectorAll(
+          'app-links-section, .code-room, app-code-section, app-activity-section',
+        ),
+      ].map((node) => (node.className === 'code-room' ? '.code-room' : node.localName));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(order()).toEqual(['app-links-section', '.code-room', 'app-activity-section']);
+    });
+    code.open();
+    await vi.waitFor(() => expect(el.querySelector('app-code-section')).not.toBeNull());
+    await fixture.whenStable();
+    expect(order()).toEqual(['app-links-section', 'app-code-section', 'app-activity-section']);
+    expect(
+      el.querySelector('app-code-section .counts')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('Pull requests 2 · Commits 7');
+    expect(codeCalls(server)).toEqual(['/projects/FLT/code', '/issues/FLT-449/code']);
+  });
+
+  it('draws nothing, and holds no room, when the issue’s code says it is not connected', async () => {
+    const { el } = await render(codeRoutes({ ...ISSUE_CODE, connected: false }));
+    expect(el.querySelector('app-code-section, .code-room')).toBeNull();
+  });
+
+  const ideaRoutes = {
+    ...codeRoutes(),
+    'GET /issues/FLT-449': ok({ ...issue, projectKind: 'ideas' }),
+    'GET /ideas': {
+      status: 404,
+      body: { statusCode: 404, code: 'ideas_board_not_found', message: '' },
+    },
+    'GET /ideas/FLT-449': {
+      status: 404,
+      body: { statusCode: 404, code: 'issue_not_found', message: '' },
+    },
+  };
+
+  it('asks nothing of an idea’s code, and draws neither the section nor Copy branch name', async () => {
+    const { el, server } = await render(ideaRoutes);
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Sign-in loop with single sign-on');
+    expect(codeCalls(server)).not.toContain('/issues/FLT-449/code');
+    expect(el.querySelector('app-code-section, .code-room')).toBeNull();
+    expect(el.querySelector('app-issue-header')?.textContent).not.toContain('Copy branch name');
+  });
+
+  it('asks nothing of code at all on an Ideas board the session already names', async () => {
+    const me = { ...ANNA, ideasBoard: { key: 'FLT', onBoard: true, archived: false } };
+    const { server } = await render(ideaRoutes, { me });
+    expect(codeCalls(server)).toEqual([]);
+  });
+
+  it('copies the branch name with the project’s prefix, in the click itself', async () => {
+    const { el } = await render(
+      codeRoutes(ISSUE_CODE, { ...CODE_PROJECT, branchPrefix: 'hotfix/' }),
+    );
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+    [...el.querySelectorAll<HTMLButtonElement>('app-issue-header .copies button')]
+      .find((b) => b.textContent?.trim() === 'Copy branch name')!
+      .click();
+    expect(copy).toHaveBeenCalledWith('hotfix/flt-449-sign-in-loop-with-single');
   });
 });

@@ -37,7 +37,7 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));
 
-  // From the status pill, Tab goes to "Send to" beside it (the first forward status), then to the copy line for an assistant (an open issue, P2B decision 22), then to the follow line's toggle, then into the rail: its first control is the assignee. The order the row reads in. "Send to Reopened" on a fresh To do issue is what the software template's lane order gives today (To do, Reopened, In progress); whether the first target should skip Reopened is an open question, and a change of that rule shows here.
+  // From the status pill, Tab goes to "Send to" beside it (the first forward status), then to the copy line for an assistant (an open issue, P2B decision 22), then to "Copy branch name", then to the follow line's toggle, then into the rail: its first control is the assignee. The order the row reads in. "Send to Reopened" on a fresh To do issue is what the software template's lane order gives today (To do, Reopened, In progress); whether the first target should skip Reopened is an open question, and a change of that rule shows here.
   const pill = page.getByRole('button', { name: 'To do', exact: true });
   const sendTo = page.getByRole('button', { name: 'Send to Reopened', exact: true });
   const copy = page.getByRole('button', { name: 'Copy line for assistant' });
@@ -46,6 +46,9 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await expect(sendTo).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(copy).toBeFocused();
+  // Then "Copy branch name" beside it (code-and-releases design, "Header").
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Copy branch name' })).toBeFocused();
   // Then the follow line's toggle under the row (For you plan, delivery 3), then the rail.
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: /^Follow(ing)?$/ })).toBeFocused();

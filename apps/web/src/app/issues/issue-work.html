@@ -133,6 +133,7 @@
                 [level]="level()"
                 [follow]="top.held ? null : store.follow()"
                 (toggleFollow)="toggleFollow()"
+                [branchName]="branchNameOf(top.issue)"
               >
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {
@@ -262,6 +263,23 @@
                 (link)="addLink($event)"
                 (remove)="removeLink($event)"
               />
+              @if (codeKey()) {
+                <!-- The Code section (code-and-releases design, "The issue page"): its own chunk, on a delivery project's issue whose project uses a repository; absent on a deleted issue. -->
+                @let code = this.code.issue(issue.key);
+                @if (code?.connected && code; as shown) {
+                  @defer (on immediate) {
+                    <app-code-section
+                      [code]="shown"
+                      [issueKey]="issue.key"
+                      [branchName]="branchNameOf(issue) ?? shown.branchName"
+                    />
+                  } @placeholder {
+                    <div class="code-room"></div>
+                  }
+                } @else if (code === undefined && codeRoom(issue.key)) {
+                  <div class="code-room"></div>
+                }
+              }
               <app-activity-section
                 [idea]="isIdea()"
                 [style.view-transition-name]="linksSliding() ? 'links-after' : null"

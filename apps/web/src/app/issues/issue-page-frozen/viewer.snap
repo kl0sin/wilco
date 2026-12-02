@@ -49,6 +49,16 @@
                             <circle cx="7" cy="7" r="5.4" stroke-dasharray="2.3 1.9" stroke-width="1.5" style="stroke: var(--st-todo);">
                         <span>
                           "To do"
+                  <span class="copies">
+                    <button appbutton="ghost" class="wl-btn wl-btn--ghost wl-btn--md" size="md" type="button">
+                      <app-icon aria-hidden="true" name="branch">
+                        <svg fill="none" height="14" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 16 16" width="14">
+                          <circle cx="4.5" cy="3.5" r="1.6">
+                          <circle cx="4.5" cy="12.5" r="1.6">
+                          <circle cx="11.5" cy="4.5" r="1.6">
+                          <path d="M4.5 5.1v5.8M11.5 6.1c0 3.2-7 2.4-7 4.8">
+                      <span>
+                        "Copy branch name"
                   <span class="assigned">
                     <span>
                       "Assigned to"

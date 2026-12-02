@@ -1,8 +1,10 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   Component,
   ElementRef,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
@@ -27,7 +29,6 @@ export type HeaderIssue = Pick<
 >;
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
-import { CopyButton } from '../ui/atoms/copy-button';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
@@ -36,6 +37,8 @@ import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { copyBranchName } from '../code/code-words';
+import { ToastService } from '../toasts/toast.service';
 import { copyLine } from './board-words';
 import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
 import { FollowLine } from './follow-line';
@@ -53,7 +56,6 @@ import { StatusControl } from './status-control';
     StatusControl,
     ButtonDirective,
     StatusGlyph,
-    CopyButton,
     CodeBlock,
     EpicTag,
     RouterLink,
@@ -206,18 +208,32 @@ import { StatusControl } from './status-control';
             >
           </button>
         }
-        @if (copyable()) {
-          <app-copy-button
-            kind="named"
-            size="md"
-            quiet
-            [unavailable]="held()"
-            label="Copy line for assistant"
-            i18n-label
-            [text]="line()"
-            (failed)="copyFailures.set(copyFailures() + 1)"
-            (copied)="copyFailures.set(0)"
-          />
+        @if (copyable() || branchName()) {
+          <!-- Both copies confirm by the app's toast, so nothing in the row moves (code-and-releases design, "Header"). -->
+          <span class="copies">
+            @if (copyable()) {
+              <button
+                type="button"
+                appButton="ghost"
+                size="md"
+                [unavailable]="held()"
+                (click)="held() || copyLine()"
+              >
+                <app-icon name="copy" /><span i18n>Copy line for assistant</span>
+              </button>
+            }
+            @if (branchName(); as name) {
+              <button
+                type="button"
+                appButton="ghost"
+                size="md"
+                [unavailable]="held()"
+                (click)="held() || copyBranch(name)"
+              >
+                <app-icon name="branch" /><span i18n>Copy branch name</span>
+              </button>
+            }
+          </span>
         }
         <span class="assigned"
           ><span i18n>Assigned to</span>&ngsp;<span class="who" [class.nobody]="!issue().assignee"
@@ -389,9 +405,14 @@ import { StatusControl } from './status-control';
         --button-fg: var(--text);
       }
     }
-    /* The quiet button keeps the row's control weight (board-c-moves frame 24). */
-    app-copy-button {
+    /* The quiet buttons keep the row's control weight (board-c-moves frame 24). */
+    .copies {
+      display: inline-flex;
+      flex-wrap: wrap;
       font-weight: var(--fw-semibold);
+    }
+    .copies button {
+      --button-gap: var(--space-6);
     }
     .by-hand,
     .follow {
@@ -419,8 +440,8 @@ import { StatusControl } from './status-control';
       .assigned {
         flex-basis: 100%;
       }
-      /* The quiet copy line takes its own line too, pulled back by the ghost button's inline padding (md: 14) so its icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
-      app-copy-button {
+      /* The quiet copy buttons take their own line too, pulled back by the ghost button's inline padding (md: 14) so the first icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
+      .copies {
         flex-basis: 100%;
         margin-inline-start: calc(-1 * var(--space-14));
       }
@@ -436,8 +457,8 @@ import { StatusControl } from './status-control';
       .assigned {
         flex-basis: 100%;
       }
-      /* The quiet copy line takes its own line too, pulled back by the ghost button's inline padding (md: 14) so its icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
-      app-copy-button {
+      /* The quiet copy buttons take their own line too, pulled back by the ghost button's inline padding (md: 14) so the first icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
+      .copies {
         flex-basis: 100%;
         margin-inline-start: calc(-1 * var(--space-14));
       }
@@ -497,6 +518,10 @@ export class IssueHeader {
     () => this.canCopy() && this.issue().status.category !== 'done',
   );
   protected readonly line = computed(() => copyLine(this.issue().key));
+  /** "Copy branch name" (code-and-releases design, "Header"): what it copies, on every issue of a delivery project; null draws no button (an idea). */
+  readonly branchName = input<string | null>(null);
+  private readonly clipboard = inject(Clipboard);
+  private readonly toasts = inject(ToastService);
   protected readonly epicName = computed(() => {
     const parent = this.issue().parent;
     return parent ? $localize`Epic: ${parent.title}:name:` : null;
@@ -508,6 +533,18 @@ export class IssueHeader {
   });
   private readonly title = viewChild.required(IssueTitle);
   private readonly status = viewChild.required(StatusControl);
+
+  /** Copies the line in the click itself; the toast says it, and a failure shows the line to copy by hand under the row. */
+  protected copyLine(): void {
+    if (this.clipboard.copy(this.line())) {
+      this.copyFailures.set(0);
+      this.toasts.show($localize`Copied the line for your assistant`, 'done');
+    } else this.copyFailures.set(this.copyFailures() + 1);
+  }
+
+  protected copyBranch(name: string): void {
+    copyBranchName(this.clipboard, this.toasts, name);
+  }
 
   focusTitle(): void {
     this.title().focus();

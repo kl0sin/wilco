@@ -18,6 +18,7 @@ const FEATURES = [
   'styleguide',
   'ideas',
   'for-you',
+  'code',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
@@ -67,6 +68,8 @@ const STYLEGUIDE_SHOWS = [
   'ideas/testing.ts',
   'for-you/for-you-row.ts',
   'for-you/testing.ts',
+  'code/code-section.ts',
+  'code/testing.ts',
   'settings/deleted-row.ts',
   'settings/ideas-part.ts',
   'settings/time-zones.ts',
@@ -129,6 +132,13 @@ const FEATURE_DOORS = [
   { from: 'ideas/ideas-page.ts', to: 'issues/views.store.ts' },
   // A project's own Ideas page takes its project's name and role from the shell's project list while it has no Ideas (Ideas per project design, "The page").
   { from: 'ideas/ideas-page.ts', to: 'projects/projects.store.ts' },
+  // The issue page defers the Code section from its own chunk and reads the project's branch prefix and the issue's code through the code store; the header's "Copy branch name" says it as the section's empty line does (code-and-releases design, "The issue page").
+  { from: 'issues/issue-work.ts', to: 'code/code-section.ts' },
+  { from: 'issues/issue-work.ts', to: 'code/code.store.ts' },
+  { from: 'issues/issue-header.ts', to: 'code/code-words.ts' },
+  // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
+  { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
+  { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {

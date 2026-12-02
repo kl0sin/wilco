@@ -685,7 +685,8 @@ describe('Styleguide', () => {
       ),
       text.includes('The workflow does not go here from Reopened.'),
       section.querySelectorAll('app-board-done-panel li[data-key]').length,
-      text.includes('4 days here, usually 1 day'),
+      // The stuck chip's short form only (code-and-releases design, "The board").
+      text.includes('4 days here') && !text.includes('4 days here, usually'),
       text.includes('usually under a day'),
       text.includes('wilco moved this to Sprint 15'),
       section.querySelectorAll('app-code-block').length,

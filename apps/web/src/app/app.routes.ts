@@ -121,6 +121,10 @@ export const routes: Routes = [
         loadComponent: () => import('./settings/fields-section').then((m) => m.FieldsSection),
       },
       {
+        path: 'code',
+        loadComponent: () => import('./settings/code-section').then((m) => m.CodeSettingsSection),
+      },
+      {
         path: 'changes',
         loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
       },

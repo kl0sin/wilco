@@ -40,6 +40,7 @@ import { LinkParts } from './link-parts';
 import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
+import { CodeParts } from './code-parts';
 import { EpicParts } from './epic-parts';
 import { ForYouParts } from './for-you-parts';
 import { PreviewParts } from './preview-parts';
@@ -109,6 +110,7 @@ class SampleToasts {
     BoardParts,
     CommandParts,
     EpicParts,
+    CodeParts,
     ForYouParts,
     PreviewParts,
     IdeasParts,

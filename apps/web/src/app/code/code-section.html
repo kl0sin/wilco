@@ -1,0 +1,149 @@
+<section class="wl-card" [class.open]="open()" [attr.aria-labelledby]="id + '-h'">
+  @let code = this.code();
+  @if (empty()) {
+    <div class="head none">
+      <h2 [id]="id + '-h'" i18n>Code</h2>
+      &ngsp;<span class="words" i18n>No code yet.</span>&ngsp;
+      <button type="button" class="copy" appButton="ghost" size="md" (click)="copy()">
+        <app-icon name="branch" /><span i18n>Copy branch name</span>
+      </button>
+    </div>
+  } @else {
+    <div class="head">
+      <h2 [id]="id + '-h'">
+        <button
+          type="button"
+          class="toggle"
+          [attr.aria-expanded]="open()"
+          [attr.aria-controls]="id + '-body'"
+          (click)="toggle()"
+        >
+          <app-icon class="chevron" name="chevron-right" [size]="12" /><span i18n>Code</span>
+        </button>
+      </h2>
+      &ngsp;<span class="counts">
+        @if (code.counts.pullRequests) {
+          <span i18n
+            >Pull requests <span class="count">{{ code.counts.pullRequests }}</span></span
+          >
+        }
+        @if (code.counts.pullRequests && code.counts.commits) {
+          &ngsp;<span aria-hidden="true">·</span>&ngsp;
+        }
+        @if (code.counts.commits) {
+          <span i18n
+            >Commits <span class="count">{{ code.counts.commits }}</span></span
+          >
+        }
+      </span>
+      @if (newest(); as words) {
+        &ngsp;<span class="words">{{ words }}</span>
+      }
+    </div>
+    <div class="body" [id]="id + '-body'" [hidden]="!open()">
+      @if (code.pullRequests.length) {
+        <h3 i18n>Pull requests</h3>
+        <ul class="prs">
+          @for (pr of code.pullRequests; track pr.url; let i = $index) {
+            <li>
+              <app-code-glyph [name]="pr.state" [label]="prState[pr.state]" />
+              <div class="pr">
+                <a class="title" [href]="pr.url" target="_blank" [attr.rel]="'noopener noreferrer'"
+                  ><span class="number">#{{ pr.number }}</span> {{ pr.title }}</a
+                >
+                <p class="line">
+                  <span class="mono">{{ pr.headBranch }}</span>&ngsp;<span class="to">→</span
+                  >&ngsp;<span class="mono">{{ pr.baseBranch }}</span
+                  >&ngsp;<span class="state">{{ prWords(i) }}</span>
+                </p>
+              </div>
+              <a
+                class="out"
+                appButton="ghost"
+                size="md"
+                [href]="pr.url"
+                target="_blank"
+                [attr.rel]="'noopener noreferrer'"
+                [attr.aria-label]="openLabel(pr.number)"
+                ><app-code-glyph name="out"
+              /></a>
+            </li>
+          }
+        </ul>
+      }
+      @if (code.branches.length || code.direct.length) {
+        <div class="commits-head">
+          <h3 i18n>Commits</h3>
+          @if (code.branches.length) {
+            <button type="button" class="all" appButton="ghost" size="sm" (click)="foldAll()">
+              @if (allOpen()) {
+                <ng-container i18n>Fold all commits</ng-container>
+              } @else {
+                <ng-container i18n>Show all commits</ng-container>
+              }
+            </button>
+          }
+        </div>
+      }
+      @for (repo of repositories(); track repo.name; let r = $index) {
+        <p class="repo"><app-code-glyph name="repo" />{{ repo.name }}</p>
+        <ul class="branches">
+          @for (branch of repo.branches; track branch.name; let b = $index) {
+            @let shown = folds().has(foldKey(branch));
+            <li>
+              <button
+                type="button"
+                class="fold"
+                [attr.aria-expanded]="shown"
+                [attr.aria-controls]="id + '-' + r + '-' + b"
+                (click)="fold(branch)"
+              >
+                <app-icon class="chevron" name="chevron-right" [size]="12" /><app-icon
+                  name="branch"
+                /><span class="mono">{{ branch.name }}</span>
+              </button>
+              <p class="branch-state">{{ branchWords(branch) }}</p>
+              <ul class="rows" [id]="id + '-' + r + '-' + b" [hidden]="!shown">
+                @for (commit of branch.commits; track commit.sha) {
+                  <li>
+                    <span class="sha">{{ commit.sha.slice(0, 7) }}</span>&ngsp;<span
+                      class="first"
+                      >{{ commit.firstLine }}</span
+                    >&ngsp;<span class="by"
+                      >{{ commit.author.name }}&ngsp;<time [attr.datetime]="commit.at">{{
+                        time(commit.at)
+                      }}</time></span
+                    >
+                  </li>
+                }
+              </ul>
+            </li>
+          }
+        </ul>
+      }
+      @for (direct of code.direct; track direct.repository + direct.branch) {
+        <p class="repo">
+          <app-code-glyph name="commit" /><span i18n>Direct commits</span>&ngsp;<span
+            class="quiet"
+            i18n
+            >pushed to {{ direct.branch }} in {{ short(direct.repository) }}</span
+          >
+        </p>
+        <ul class="rows direct">
+          @for (commit of direct.commits; track commit.sha) {
+            <li>
+              <span class="sha">{{ commit.sha.slice(0, 7) }}</span>&ngsp;<span class="first">{{
+                commit.firstLine
+              }}</span
+              >&ngsp;<span class="by"
+                >{{ commit.author.name }}&ngsp;<time [attr.datetime]="commit.at">{{
+                  time(commit.at)
+                }}</time></span
+              >
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>

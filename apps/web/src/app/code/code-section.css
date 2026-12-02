@@ -1,0 +1,165 @@
+/* Round 2's Code card (own2.css .code2, own.css's rows): the head one line and the toggle, the body under a hairline. */
+:host {
+  display: block;
+}
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6) var(--space-14);
+  min-block-size: var(--space-56);
+  padding: var(--space-10) var(--space-24);
+  border-radius: var(--radius-card);
+  transition: var(--transition-colors);
+}
+.open .head {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+h2 {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+button.toggle,
+.fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.toggle {
+  min-block-size: var(--control-md);
+  margin-inline-start: calc(-1 * var(--space-6));
+  padding: 0 var(--space-6);
+  color: var(--text);
+}
+/* The whole head is the toggle's target. */
+.toggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.toggle:focus-visible {
+  outline: none;
+}
+.head:has(.toggle:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+.chevron {
+  color: var(--text3);
+  transition: transform var(--dur-fast) var(--curve-out);
+}
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+  color: var(--text);
+}
+.counts,
+.words,
+.line,
+.branch-state {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+.count {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-sm);
+  font-weight: var(--fw-medium);
+}
+.counts {
+  display: inline-flex;
+  gap: var(--space-6);
+  white-space: nowrap;
+}
+.words {
+  margin-inline-start: auto;
+  color: var(--text2);
+  white-space: nowrap;
+}
+.none .words {
+  margin: 0;
+  color: var(--text3);
+}
+.copy {
+  margin-inline: auto calc(-1 * var(--space-14));
+  color: var(--text2);
+}
+.body {
+  padding-block-end: var(--space-10);
+  box-shadow: var(--divider);
+  animation: wl-fade-in var(--dur-base) var(--curve-out) both;
+}
+h3 {
+  margin: 0;
+  padding: var(--space-14) var(--space-20) var(--space-6);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+}
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prs li {
+  display: grid;
+  grid-template-columns: var(--space-14) minmax(0, 1fr) auto;
+  column-gap: var(--space-12);
+  align-items: start;
+  padding: var(--space-10) 0;
+}
+.prs {
+  padding-inline: var(--space-20);
+}
+.prs li + li {
+  box-shadow: var(--divider);
+}
+.prs app-code-glyph {
+  margin-block-start: var(--space-2);
+}
+.title {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  text-decoration: none;
+}
+.title:hover {
+  text-decoration: underline;
+}
+.number,
+.mono,
+.sha,
+time {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-xs);
+  color: var(--text2);
+}
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-2) 0 0;
+}
+.mono {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.state {
+  margin-inline-start: var(--space-8);
+}
+.out {
+  --button-pad: 0;
+  inline-size: var(--control-md);
+  margin-block-start: calc(-1 * var(--space-4));
+  color: var(--text2);
+}

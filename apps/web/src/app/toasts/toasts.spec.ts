@@ -75,6 +75,25 @@ describe('Toasts', () => {
     toasts.show('Your change was not saved. Try again.');
     expect(await roles()).toEqual([['alert', 'Your change was not saved. Try again.']]);
   });
+  it('says a name after the words in the mono face, one space between, none at either end', async () => {
+    const { el, toasts } = await setup();
+    toasts.show(
+      'Copied the branch name',
+      'done',
+      undefined,
+      undefined,
+      'feature/dsp-224-keep-the-map-tiles',
+    );
+    await TestBed.inject(ApplicationRef).whenStable();
+    const p = el.querySelector('[role="status"] p');
+    expect([p?.textContent, p?.querySelector('.mono')?.textContent]).toEqual([
+      'Copied the branch name feature/dsp-224-keep-the-map-tiles',
+      'feature/dsp-224-keep-the-map-tiles',
+    ]);
+    toasts.show('FLT-449 moved to Done.', 'done');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(el.querySelector('[role="status"] p')?.textContent).toBe('FLT-449 moved to Done.');
+  });
   it('lets the failure Dismiss button close a confirmation too', async () => {
     const { el, toasts } = await setup();
     toasts.show('FLT-449 moved to Done.', 'done');

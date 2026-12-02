@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   CLICK_MARKER,
+  CODE_MARKER,
   checkInitialBundle,
   COMMAND_MARKER,
   EDITOR_MARKER,
@@ -31,6 +32,7 @@ function build(files) {
     'chunk-C.js': CLICK_MARKER,
     'chunk-Y.js': FOR_YOU_MARKER,
     'chunk-M.js': EDITOR_HOST_MARKER + MENTION_PICKER_MARKER,
+    'chunk-K.js': CODE_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -125,6 +127,17 @@ test('fails when the links marker is in no chunk, so it cannot pass vacuously', 
     'chunk-B.js': `x${MARKER}y${ZOD_MARKER}${EDITOR_MARKER}${COMMAND_MARKER}`,
   });
   assert.match(checkInitialBundle(dir), /wl-links-section is in no chunk/);
+});
+
+test('fails when the Code section is in main or in the issue page’s own chunk', () => {
+  const inMain = build({ 'main-A.js': `shell${CODE_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(inMain), /Code section is in the initial bundle/);
+  const shared = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': LAZY,
+    'chunk-K.js': `x${CODE_MARKER}${LINKS_MARKER}`,
+  });
+  assert.match(checkInitialBundle(shared), /Code section is in the issue page's own chunk/);
 });
 
 test('fails when the epic section is in main', () => {

@@ -1218,7 +1218,7 @@ describe('IssuePage commands, on an idea', () => {
       },
     );
     const ids = commands()?.verbs.map((each) => each.id) ?? [];
-    expect([ids.includes('copy'), el.querySelector('app-issue-header app-copy-button')]).toEqual([
+    expect([ids.includes('copy'), el.querySelector('app-issue-header .copies')]).toEqual([
       false,
       null,
     ]);
@@ -1227,9 +1227,10 @@ describe('IssuePage commands, on an idea', () => {
   it('keeps "Copy the line for your assistant" and the header’s button on the same open issue of a delivery project', async () => {
     const { commands, el } = await render(REVIEW);
     const ids = commands()?.verbs.map((each) => each.id) ?? [];
-    expect([ids.includes('copy'), !!el.querySelector('app-issue-header app-copy-button')]).toEqual([
+    const copies = [...el.querySelectorAll('app-issue-header .copies button')];
+    expect([ids.includes('copy'), copies.map((b) => b.textContent?.trim())]).toEqual([
       true,
-      true,
+      ['Copy line for assistant', 'Copy branch name'],
     ]);
   });
 });
