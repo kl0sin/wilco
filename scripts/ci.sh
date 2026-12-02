@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # The whole CI run, the same locally and on GitHub. Leaves the db container running. The end-to-end flow runs on its own stack and database (scripts/e2e.sh), so a running development app on port 3000 and its database wilco stay as they were.
+# WILCO_E2E_SLOT (one letter from b to z, as for scripts/e2e.sh) runs it beside another checkout's CI, e.g. from a worktree: the flows on that slot's stack, and the migration check and the API e2e specs on the database wilco_test_<slot>, made empty for the run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-step() { printf '\n==> %s\n' "$1"; }
+slot=${WILCO_E2E_SLOT:-}
+# The shared db container belongs to the project wilco, also when this runs from a worktree.
+db=(docker compose -p wilco)
+test_db=wilco_test${slot:+_$slot}
+results=e2e/test-results${slot:+-$slot}
+
+step() { printf '\n==> %s  (%s)\n' "$1" "$(date +%T)"; }
 
 step 'node version'
 version=$(node -v)
@@ -18,7 +25,8 @@ step 'install'
 pnpm install --frozen-lockfile
 
 step 'start db'
-docker compose up -d --wait db
+# A running db is left as it is: `up` from another checkout would recreate it, since its bind mount's path differs.
+[[ -n $("${db[@]}" ps -q --status running db) ]] || "${db[@]}" up -d --wait db
 
 step 'build'
 pnpm run build
@@ -59,9 +67,15 @@ if ((${#failed[@]})); then
   exit 1
 fi
 
-step 'migrate wilco_test and verify generated types'
-test_migration_url=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test
-docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U wilco_migrator -d wilco_test -c 'set client_min_messages = warning; drop schema public cascade; create schema public; grant usage on schema public to wilco_app'
+step "migrate $test_db and verify generated types"
+# The statements of docker/postgres/init.sql, for a slot's database.
+if [[ -n $slot ]]; then
+  printf '%s\n' "DROP DATABASE IF EXISTS $test_db WITH (FORCE);" "CREATE DATABASE $test_db OWNER wilco_migrator;" "REVOKE TEMPORARY ON DATABASE $test_db FROM PUBLIC;" "\\connect $test_db" 'REVOKE CREATE ON SCHEMA public FROM PUBLIC;' 'GRANT USAGE ON SCHEMA public TO wilco_app;' |
+    "${db[@]}" exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+fi
+test_migration_url=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/$test_db
+export TEST_MIGRATION_DATABASE_URL=$test_migration_url TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/$test_db
+"${db[@]}" exec -T db psql -q -v ON_ERROR_STOP=1 -U wilco_migrator -d "$test_db" -c 'set client_min_messages = warning; drop schema public cascade; create schema public; grant usage on schema public to wilco_app'
 MIGRATION_DATABASE_URL=$test_migration_url node apps/api/dist/migrate-cli.js
 DATABASE_URL=$test_migration_url pnpm --filter @wilco/api db:types:verify
 
@@ -71,17 +85,23 @@ pnpm run test
 step 'e2e tests'
 pnpm --filter @wilco/api test:e2e
 
-step 'build the image'
-docker build -t wilco:ci .
+# Each browser run on its own: the styleguide beside the API e2e specs (2026-12-02, with the machine's swap full) took 11.1 min against 6.6 alone and slowed the specs from 7.7 to 15.7 min. One retry in the browser runs only (e2e/playwright.config.ts), and each flaky step names every test that needed it.
+step 'styleguide, every category'
+rm -f "$results/report-look.json" "$results/report-flows.json"
+look=0
+WILCO_E2E_RETRIES=1 WILCO_E2E_REPORT=report-look.json scripts/e2e.sh --project styleguide || look=$?
 
+step 'flaky: styleguide tests that passed only on a retry'
+node scripts/flaky-flows.mjs "$results/report-look.json"
+((look == 0)) || exit "$look"
+
+# scripts/e2e.sh builds the stack's image when its sources changed. The flows run side by side, the ones that share the organisation's singletons in chromium-shared (e2e/playwright.config.ts).
 step 'end-to-end flow'
-# One retry here only (e2e/playwright.config.ts); the next step names every test that needed it.
-rm -f e2e/test-results/report.json
 flow=0
-WILCO_E2E_RETRIES=1 scripts/e2e.sh || flow=$?
+WILCO_E2E_RETRIES=1 WILCO_E2E_REPORT=report-flows.json scripts/e2e.sh --project chromium chromium-shared || flow=$?
 
-step 'flaky: tests that passed only on a retry'
-node scripts/flaky-flows.mjs e2e/test-results/report.json
+step 'flaky: flows that passed only on a retry'
+node scripts/flaky-flows.mjs "$results/report-flows.json"
 ((flow == 0)) || exit "$flow"
 
 step 'ci ok'

@@ -1,0 +1,198 @@
+// Chooses what a branch's change needs beyond the quick checks and the unit suites, from the files it changes: the styleguide categories that show them (apps/web/src/app/styleguide/covers.json), the flow files about them (e2e/flows/covers.json) and the API e2e-spec files of the API folders it changes. scripts/land.sh runs only those. It is a daytime choice, not a proof: the night's full CI runs everything.
+// Usage: node scripts/affected.mjs [--all] [base]   (base: main; the files are `git diff --name-only <base>...HEAD`)
+// Prints why on stderr and three lines on stdout, each a list or *: LOOK <category ...>, FLOWS <flows/x.spec.ts ...>, API <test/x.e2e-spec.ts ...>.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (path) => readFileSync(join(root, path), 'utf8');
+const json = (path) => JSON.parse(read(path));
+
+/** The value of the longest key that starts the path, or undefined. */
+export function pick(map, path) {
+  let best;
+  for (const key of Object.keys(map))
+    if (path.startsWith(key) && !(best?.length > key.length)) best = key;
+  return best === undefined ? undefined : map[best];
+}
+
+const add = (into, value) => {
+  if (value === '*' || into === '*') return '*';
+  for (const each of value) into.add(each);
+  return into;
+};
+
+/** Every relative path a source file names (imports, lazy imports, templateUrl, styleUrl), resolved to a file of apps/web/src. */
+export function references(file) {
+  const out = [];
+  for (const [, spec] of read(file).matchAll(/'(\.\.?\/[^']+)'/g)) {
+    const path = normalize(join(dirname(file), spec));
+    for (const each of [path, `${path}.ts`, `${path}/index.ts`])
+      if (/\.(ts|html|css)$/.test(each) && existsSync(join(root, each))) {
+        out.push(each);
+        break;
+      }
+  }
+  return out;
+}
+
+const walk = (dir) =>
+  readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+  );
+/** The web app's source files that are not unit tests. */
+export const webFiles = () =>
+  walk('apps/web/src/app').filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
+
+/** The files outside ui/ that use a ui/ file, directly or through other ui/ files. */
+export function uiUsers(file) {
+  const users = new Map();
+  for (const each of webFiles())
+    for (const target of references(each)) users.set(target, [...(users.get(target) ?? []), each]);
+  const queue = [file, file.replace(/\.(html|css)$/, '.ts')];
+  const seen = new Set(queue);
+  const found = new Set();
+  while (queue.length)
+    for (const user of users.get(queue.pop()) ?? []) {
+      if (seen.has(user)) continue;
+      seen.add(user);
+      if (user.startsWith('apps/web/src/app/ui/')) queue.push(user);
+      else found.add(user);
+    }
+  return [...found];
+}
+
+/** The @case each changed line of styleguide.html sits in (from the hunks of a `git diff -U0`), or * for a line outside every case, or when no hunk is read. */
+export function htmlCategories(diff, html = read('apps/web/src/app/styleguide/styleguide.html')) {
+  const caseAt = [];
+  let current = '*';
+  for (const line of html.split('\n')) {
+    const found = /^\s*@case \('([a-z-]+)'\)/.exec(line);
+    if (found) current = found[1];
+    else if (/^\}/.test(line)) current = '*';
+    caseAt.push(current);
+  }
+  const out = new Set();
+  for (const [, start, count = '1'] of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm))
+    for (let line = Number(start); line < Number(start) + Math.max(Number(count), 1); line++)
+      out.add(caseAt[line - 1] ?? '*');
+  return !out.size || out.has('*') ? '*' : [...out];
+}
+
+// Four styleguide tests read a reference style on another category's page (step 2's split): the pressed filter in issue/ and the Showing line in ideas/ against controls' parts, the deleted row in settings/ against the issue list's row, the pill in ideas/ against the board's. A change to the referenced category runs these too.
+const ALSO_LOOK = { controls: ['issue', 'ideas'], issue: ['settings'], board: ['ideas'] };
+
+// What every spec rests on, and issues/, whose services serve the board, the backlog, comments, links, epics, sprints and undo alike.
+const SHARED_API = ['access', 'auth', 'config', 'db', 'http', 'issues', 'web'];
+const API_ALSO = { code: ['releases', 'environments'], organisation: ['org'] };
+
+/** The API e2e-spec files a changed path needs: * for what every spec rests on. */
+export function apiSpecs(path, specs) {
+  const spec = /^apps\/api\/test\/([^/]+\.e2e-spec\.ts)$/.exec(path);
+  if (spec) return specs.includes(spec[1]) ? [`test/${spec[1]}`] : [];
+  if (/^apps\/api\/(test\/(support|fixtures)\/|vitest\.config\.e2e\.ts|package\.json)/.test(path))
+    return '*';
+  let name;
+  const api = /^apps\/api\/src\/(?:([^/]+)\/)?/.exec(path);
+  const contract = /^packages\/contracts\/src\/([a-z-]+)\.ts$/.exec(path);
+  if (api) {
+    name = api[1];
+    if (!name || SHARED_API.includes(name)) return '*';
+  } else if (contract) name = contract[1];
+  else return [];
+  const stems = [name, name.replace(/s$/, ''), ...(API_ALSO[name] ?? [])];
+  const found = specs.filter(
+    (file) =>
+      stems.some((stem) => file.startsWith(`${stem}-`) || file.startsWith(`${stem}.`)) ||
+      (api && read(`apps/api/test/${file}`).includes(`../src/${name}/`)),
+  );
+  return found.length ? found.map((file) => `test/${file}`) : '*';
+}
+
+/** What the changed files need, and a line of why per file. */
+export function choose(files, { all = false, base = 'main' } = {}) {
+  const looks = json('apps/web/src/app/styleguide/covers.json');
+  const flowMap = json('e2e/flows/covers.json');
+  const flowNames = readdirSync(join(root, 'e2e/flows'))
+    .filter((f) => f.endsWith('.spec.ts'))
+    .map((f) => f.slice(0, -'.spec.ts'.length));
+  const specs = readdirSync(join(root, 'apps/api/test')).filter((f) => f.endsWith('.e2e-spec.ts'));
+  const flowsOf = (value) =>
+    value === '*' || value === undefined
+      ? '*'
+      : value.flatMap((name) =>
+          name.endsWith('*')
+            ? flowNames.filter((each) => each.startsWith(name.slice(0, -1)))
+            : [name],
+        );
+  if (all) return { look: '*', flows: '*', api: '*', why: ['--all: everything'] };
+  let look = new Set();
+  let flows = new Set();
+  let api = new Set();
+  const why = [];
+  for (const file of files) {
+    // A unit test is run by the unit suites, which land.sh always runs.
+    if (/^(apps|packages)\/[^/]+\/src\/.*\.spec\.ts$/.test(file)) {
+      why.push(`${file}\n    a unit test: the unit suites`);
+      continue;
+    }
+    let l = [];
+    let f = [];
+    const sg = /^e2e\/styleguide\/([a-z-]+)\//.exec(file);
+    const flow = /^e2e\/flows\/([^/]+)\.spec\.ts$/.exec(file);
+    if (sg && existsSync(join(root, 'e2e/styleguide', sg[1]))) l = [sg[1]];
+    else if (file === 'apps/web/src/app/styleguide/styleguide.html')
+      l = htmlCategories(
+        execFileSync('git', ['diff', '-U0', `${base}...HEAD`, '--', file], {
+          cwd: root,
+          encoding: 'utf8',
+        }),
+      );
+    else l = pick(looks, file) ?? [];
+    if (flow) f = flowNames.includes(flow[1]) ? [flow[1]] : [];
+    else if (file.startsWith('apps/web/src/app/ui/')) {
+      // A file nothing imports by path (a stylesheet another one imports, say) runs every flow.
+      const each = uiUsers(file).map((user) => flowsOf(pick(flowMap, user)));
+      f = !each.length || each.includes('*') ? '*' : [...new Set(each.flat())];
+    } else {
+      const value = pick(flowMap, file);
+      f = value === undefined && !/^apps\/(web|api)\/src\//.test(file) ? [] : flowsOf(value);
+    }
+    const a = apiSpecs(file, specs);
+    look = add(look, l);
+    flows = add(flows, f);
+    api = add(api, a);
+    const show = (value) => (value === '*' ? 'all' : [...value].join(' ') || '-');
+    why.push(`${file}\n    styleguide: ${show(l)}   flows: ${show(f)}   api e2e: ${show(a)}`);
+  }
+  if (look !== '*')
+    for (const each of [...look]) for (const also of ALSO_LOOK[each] ?? []) look.add(also);
+  return {
+    look: look === '*' ? '*' : [...look].sort(),
+    flows: flows === '*' ? '*' : [...flows].sort().map((name) => `flows/${name}.spec.ts`),
+    api: api === '*' ? '*' : [...api].sort(),
+    why,
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const all = args.includes('--all');
+  const base = args.find((arg) => !arg.startsWith('--')) ?? 'main';
+  const files = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean);
+  const choice = choose(files, { all, base });
+  const line = (value) => (value === '*' ? '*' : value.join(' '));
+  console.error(`What the change against ${base} needs (${files.length} files):`);
+  for (const each of choice.why) console.error(`  ${each}`);
+  console.error(
+    `Chosen: styleguide ${line(choice.look) || 'none'}; flows ${line(choice.flows) || 'none'}; api e2e ${line(choice.api) || 'none'}`,
+  );
+  console.log(`LOOK ${line(choice.look)}\nFLOWS ${line(choice.flows)}\nAPI ${line(choice.api)}`);
+}

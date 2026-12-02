@@ -30,7 +30,8 @@ const projects = process.argv.flatMap((arg, i, args) => {
 });
 const styleguideRuns = !projects.length || projects.some((name) => /styleguide|\*/i.test(name));
 
-// scripts/ci.sh sets WILCO_E2E_RETRIES=1: a test that fails is run once more, and one that passes only then is listed by name at the end of the CI output (scripts/flaky-flows.mjs reads the JSON report), so it gets fixed rather than hidden. A flow run by hand is not retried.
+const outputDir = slot ? `test-results-${slot}` : 'test-results';
+// scripts/ci.sh sets WILCO_E2E_RETRIES=1: a test that fails is run once more, and one that passes only then is listed by name at the end of the CI output (scripts/flaky-flows.mjs reads the JSON report, named by WILCO_E2E_REPORT, in the run's outputDir), so it gets fixed rather than hidden. A flow run by hand is not retried.
 const retries = Number(process.env['WILCO_E2E_RETRIES'] ?? 0);
 // How many workers the project chromium has; chromium-shared's one runs beside them whatever this is.
 const flowWorkers = Number(process.env['WILCO_E2E_FLOW_WORKERS'] ?? 3);
@@ -59,7 +60,7 @@ export default defineConfig({
   forbidOnly: !!process.env['CI'],
   retries,
   // Two runs in one checkout must not wipe each other's results, which each run clears at its start.
-  ...(slot ? { outputDir: `test-results-${slot}` } : {}),
+  outputDir,
   // Browsers at once in the whole run: the flows' workers and chromium-shared's one, and the styleguide's in what is left (its own three when it runs alone). Seven at once (3 + 1 + 3, beside the app and the styleguide's server) stalled a run for minutes on 2026-12-02, with this machine's swap full; five is a ceiling, not yet a proven one.
   workers: flowWorkers + 2,
   // A ceiling for a busy machine: quiet, the slowest test takes about 33 s; with the load average near 40 a styleguide test with many axe scans took 60 s.
@@ -68,7 +69,14 @@ export default defineConfig({
   reporter: [
     ['list'],
     ...(process.env['CI'] ? [['html', { open: 'never' }] as const] : []),
-    ...(retries ? [['json', { outputFile: 'test-results/report.json' }] as const] : []),
+    ...(retries
+      ? [
+          [
+            'json',
+            { outputFile: `${outputDir}/${process.env['WILCO_E2E_REPORT'] ?? 'report.json'}` },
+          ] as const,
+        ]
+      : []),
   ],
   use: {
     baseURL,
