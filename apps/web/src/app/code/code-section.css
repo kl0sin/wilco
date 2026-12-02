@@ -46,13 +46,6 @@ button.toggle,
   position: absolute;
   inset: 0;
 }
-.toggle:focus-visible {
-  outline: none;
-}
-.head:has(.toggle:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset-inset);
-}
 .chevron {
   color: var(--text3);
   transition: transform var(--dur-fast) var(--curve-out);
@@ -126,7 +119,13 @@ ul {
 .prs app-code-glyph {
   margin-block-start: var(--space-2);
 }
+/* A 24 px target (WCAG 2.5.8): padded and pulled back by the same, so the row keeps its height. */
 .title {
+  --title-pad: calc((var(--space-24) - 1lh) / 2);
+  display: inline-block;
+  padding-block: var(--title-pad);
+  margin-block: calc(-1 * var(--title-pad));
+  border-radius: var(--radius-xs);
   font-weight: var(--fw-semibold);
   color: var(--text);
   text-decoration: none;

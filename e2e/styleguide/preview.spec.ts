@@ -89,8 +89,13 @@ for (const width of [1440, 390]) {
                 );
             });
           expect(await boxes(at('seeded'))).toEqual(await boxes(at('live')));
-          for (const control of ['.send', '[id$="status-button"]', 'app-copy-button button'])
+          for (const control of ['.send', '[id$="status-button"]'])
             await expect(at('seeded').locator(control)).toHaveAttribute('aria-disabled', 'true');
+          // Copy line for assistant and Copy branch name, both held.
+          const copies = at('seeded').locator('.copies button');
+          await expect(copies).toHaveCount(2);
+          for (const copy of await copies.all())
+            await expect(copy).toHaveAttribute('aria-disabled', 'true');
         }
       });
 

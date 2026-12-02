@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import type { Status } from '@wilco/contracts';
+import { CODE_BRANCH_PREFIX_DEFAULT, branchName, type Status } from '@wilco/contracts';
 import { IssueHeader, type HeaderIssue } from '../issues/issue-header';
 import { IssueSkeleton } from '../issues/issue-skeleton';
 import { PreviewHead } from '../issues/preview-head';
@@ -14,6 +14,8 @@ const live = fleetIssue({
 /** The same issue as a row's seed draws it (issue preview design, call 34): what the row knows, with the moves from its status. */
 const seeded: HeaderIssue = { ...live, delivers: null, children: null };
 const next: Status = FLEET.statuses[2]!;
+/** "Copy branch name", as the issue page names it from the seed and from the issue alike. */
+const branch = branchName(CODE_BRANCH_PREFIX_DEFAULT, live.key, live.title);
 
 /** The issue preview's head and states (issue preview design, "The pane", "States"): the pane's head with the walk hint, Open and its ↵ cap, More for the preview and Close; the missing state's head without Open. Then the states in a frame of the pane's 420 and in a wide one (the board's modal at a 1440 window, about 1120): the header drawn from a seed, held, above the live header in the same boxes, the body's skeleton, and the page's missing and failed states. Invented data only. */
 @Component({
@@ -49,6 +51,7 @@ const next: Status = FLEET.statuses[2]!;
             [canCopy]="true"
             [next]="next"
             [level]="2"
+            [branchName]="branch"
           />
         </div>
         <div class="state" [attr.data-state]="'live'">
@@ -60,6 +63,7 @@ const next: Status = FLEET.statuses[2]!;
             [canCopy]="true"
             [next]="next"
             [level]="2"
+            [branchName]="branch"
           />
         </div>
         <div class="state skeleton" [attr.data-state]="'skeleton'" aria-hidden="true">
@@ -122,5 +126,6 @@ export class PreviewParts {
   protected readonly live = live;
   protected readonly seeded = seeded;
   protected readonly next = next;
+  protected readonly branch = branch;
   protected readonly statuses = FLEET.statuses;
 }
