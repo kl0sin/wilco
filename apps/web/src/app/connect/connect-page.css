@@ -1,0 +1,107 @@
+/* The page grid (connect-simple prototype): one column on a phone; from 1060 px of sheet the tiles across the whole sheet, then the steps with "Your connections" in the side panel's width beside them (each a heading over a card, so both columns start on one line), and the token way under the steps. */
+.connect {
+  display: grid;
+  grid-template-areas: 'tiles' 'steps' 'rail' 'token';
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-28);
+}
+.connect.no-sign-in {
+  grid-template-areas: 'token' 'rail';
+}
+.tiles-area {
+  grid-area: tiles;
+}
+.steps-area {
+  grid-area: steps;
+}
+.rail-area {
+  grid-area: rail;
+}
+.token-area {
+  grid-area: token;
+}
+@container sheet (width >= 1060px) {
+  .connect {
+    grid-template-areas: 'tiles tiles' 'steps rail' 'token rail';
+    grid-template-columns: minmax(0, 1fr) var(--side-panel);
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--space-36);
+    row-gap: var(--space-24);
+  }
+  .connect.no-sign-in {
+    grid-template-areas: 'token rail';
+    grid-template-rows: auto;
+  }
+}
+h2 {
+  margin: 0;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-strong);
+}
+h2:focus {
+  outline: none;
+}
+p {
+  margin: 0;
+}
+.pick {
+  color: var(--text2);
+}
+
+/* The rail: your connections. */
+.rail-area h2 {
+  margin-block-end: var(--space-12);
+}
+.note {
+  margin-block-start: var(--space-12);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.none {
+  color: var(--text2);
+}
+.ended {
+  display: block;
+  margin-block-start: var(--space-8);
+}
+.ended app-connection-list {
+  margin-block-start: var(--space-8);
+}
+
+/* The token way: last, quieter, a body-size heading and one sentence. */
+.token-area {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding-block-start: var(--space-8);
+  color: var(--text2);
+}
+.token-area h2 {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.token-area > p {
+  max-inline-size: var(--measure-reading);
+}
+.token-area > p:last-child {
+  margin-block-start: var(--space-6);
+}
+.no-sign-in .token-area {
+  padding-block-start: 0;
+}
+.no-sign-in .token-area h2 {
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-strong);
+}
+/* The form and the secret panel open in place, the width of the steps. */
+.opened {
+  display: block;
+  align-self: stretch;
+  margin-block-start: var(--space-10);
+}

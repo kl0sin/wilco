@@ -8,7 +8,13 @@ const LONG = `claude mcp add --transport http --scope user wilco https://wilco.e
 @Component({
   imports: [CodeBlock],
   template: `
-    <app-code-block [code]="code" [label]="label" [caption]="caption" prompt />
+    <app-code-block
+      [code]="code"
+      [label]="label"
+      [caption]="caption"
+      prompt
+      (copied)="copies = copies + 1"
+    />
     <app-code-block [code]="config" [label]="configLabel" />
   `,
 })
@@ -18,6 +24,7 @@ class Host {
   protected readonly caption = 'Terminal';
   protected readonly config = '[mcp_servers.wilco]\nurl = "https://wilco.example.com/mcp"';
   protected readonly configLabel = 'Codex config';
+  copies = 0;
 }
 
 async function render(works: boolean | boolean[] = true) {
@@ -51,6 +58,15 @@ describe('CodeBlock', () => {
     button?.click();
     expect(copy).toHaveBeenCalledWith(LONG);
     expect(first?.querySelector('pre')?.textContent?.startsWith('$ ')).toBe(true);
+  });
+
+  it('says it copied only when the copy worked', async () => {
+    const { fixture, first } = await render([false, true]);
+    const button = first?.querySelector('button');
+    button?.click();
+    expect(fixture.componentInstance.copies).toBe(0);
+    button?.click();
+    expect(fixture.componentInstance.copies).toBe(1);
   });
 
   it('keeps a long line on one line inside itself, and several lines as they are', async () => {

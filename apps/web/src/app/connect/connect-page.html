@@ -1,9 +1,9 @@
-<app-page width="reading">
-  <!-- One header in every state, so its h1 stays the same element; its action only once the answer is known. -->
+<app-page width="workspace">
+  <!-- One header in every state, so its h1 stays the same element. -->
   <app-page-header
     heading="Connect your assistant"
     i18n-heading
-    lead="Your assistant works on issues as you, and history says “over MCP”."
+    lead="Your assistant works on issues as you, and history says which assistant did it."
     i18n-lead
   >
     <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
@@ -11,94 +11,128 @@
       <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
       <span [attr.aria-current]="'page'" i18n>Connect your assistant</span>
     </nav>
-    <!-- Each a block of one element, so the header can project it into its actions. -->
-    @if (ready() && store.atCap()) {
-      <p actions class="cap" i18n>
-        You have {{ cap }} active tokens. Revoke one to create another.
-      </p>
-    }
-    @if (ready() && !store.atCap() && store.active().length > 0 && open() === 'list') {
-      <button
-        actions
-        type="button"
-        class="create-token"
-        appButton="ink"
-        (click)="startCreate()"
-        i18n
-      >
-        Create token
-      </button>
-    }
   </app-page-header>
   @switch (store.status()) {
     @case ('failed') {
       <app-page-state
         kind="failed"
-        message="Your tokens could not be loaded."
+        message="Your connections could not be loaded."
         i18n-message
         [busy]="retry.busy()"
         (retry)="tryAgain()"
       />
     }
     @case ('loading') {
-      <app-page-state kind="loading" message="Loading your tokens…" i18n-message>
-        <app-token-list [tokens]="null" />
-      </app-page-state>
+      <app-page-state kind="loading" message="Loading your connections…" i18n-message />
     }
     @default {
-      @if (store.oauthUrl(); as oauthUrl) {
-        <app-sign-in-line class="opened" [oauthUrl]="oauthUrl" />
-        <div class="or">
-          <h2 class="wl-heading-section" i18n>Or create a token</h2>
-          <p i18n>For runs without a browser, other assistants, and installs without HTTPS.</p>
-        </div>
-      }
-      @if (open() === 'form') {
-        <app-token-form
-          class="opened"
-          [projects]="store.projects()"
-          [busy]="creating()"
-          [errors]="errors()"
-          [defaultName]="defaultName()"
-          (submitted)="create($event)"
-          (cancelled)="cancel()"
-        />
-      }
-      @if (shown(); as shown) {
-        <app-secret-panel
-          class="opened"
-          [secret]="shown.secret"
-          [mcpUrl]="shown.mcpUrl"
-          [token]="shown.token"
-          [checking]="checking()"
-          [(client)]="client"
-          (checkAgain)="checkAgain()"
-          (done)="done()"
-        />
-      }
-      @if (store.active().length === 0) {
-        @if (open() === 'list') {
-          <app-empty-state
-            heading="Connect your assistant"
-            i18n-heading
-            lead="Create a token, paste one line into your assistant, and it works on the same issues as you, with the same history."
-            i18n-lead
-          >
-            <app-assistant-art art />
-            <button type="button" class="create-token" appButton="ink" (click)="startCreate()" i18n>
-              Create token
-            </button>
-          </app-empty-state>
+      <div class="connect" [class.no-sign-in]="!install()">
+        @if (install(); as install) {
+          <app-connect-tiles
+            class="tiles-area"
+            [use]="use()"
+            (useChange)="choose($event)"
+            [install]="install"
+            [connectedAs]="connectedAs()"
+          />
+          <div class="steps-area">
+            @if (use(); as use) {
+              <app-connect-steps
+                [use]="use"
+                [install]="install"
+                [oauthUrl]="store.oauthUrl()!"
+                [mcpUrl]="store.mcpUrl()!"
+                [mcpbUrl]="store.mcpbUrl()!"
+                [story]="story()"
+                [connectedAs]="connectedAs()"
+                (acted)="acted()"
+                (switchTo)="switchTo($event)"
+                (useToken)="useToken()"
+              />
+            } @else {
+              <p class="pick" i18n>
+                Pick what you use and the steps show here. It takes about a minute.
+              </p>
+            }
+          </div>
         }
-      } @else {
-        <h2 class="wl-heading-section tw:mb-12" i18n>Your tokens</h2>
-        <app-token-list [tokens]="store.active()" [busy]="revoking()" (revoke)="revoke($event)" />
-      }
-      @if (store.ended().length > 0) {
-        <app-disclosure class="ended" heading="Ended tokens" i18n-heading>
-          <app-token-list [tokens]="store.ended()" ended />
-        </app-disclosure>
-      }
+        <aside class="rail-area" aria-labelledby="wl-connections">
+          <h2 id="wl-connections" tabindex="-1" i18n>Your connections</h2>
+          @if (store.active().length > 0) {
+            <app-connection-list
+              [tokens]="store.active()"
+              [busy]="revoking()"
+              [fresh]="arrived()?.id ?? null"
+              (revoke)="revoke($event)"
+            />
+            <p class="note" i18n>Revoke stops an assistant at once.</p>
+          } @else {
+            <p class="none" i18n>No assistant is connected yet.</p>
+          }
+          @if (store.ended().length > 0) {
+            <app-disclosure class="ended" heading="Ended connections" i18n-heading>
+              <app-connection-list [tokens]="store.ended()" ended />
+            </app-disclosure>
+          }
+        </aside>
+        <section class="token-area" aria-labelledby="wl-token-way">
+          <!-- Where sign-in is off the token is the only way, so not "instead". -->
+          @if (install()) {
+            <h2 id="wl-token-way" i18n>Connect with a token instead</h2>
+          } @else {
+            <h2 id="wl-token-way" i18n>Connect with a token</h2>
+          }
+          @if (install()) {
+            <p i18n>
+              For scripts, servers and assistants that can’t open a browser. You copy the token
+              once; it works until you revoke it or it expires.
+            </p>
+          } @else {
+            <p i18n>
+              Assistants sign in through the browser only where wilco’s address is https, or on this
+              computer. Here, create a token and paste it into your assistant. It works until you
+              revoke it or it expires.
+            </p>
+          }
+          @if (open() === 'form') {
+            <app-token-form
+              class="opened"
+              [projects]="store.projects()"
+              [busy]="creating()"
+              [errors]="errors()"
+              [defaultName]="defaultName()"
+              (submitted)="create($event)"
+              (cancelled)="cancel()"
+            />
+          } @else if (shown(); as shown) {
+            <app-secret-panel
+              class="opened"
+              [secret]="shown.secret"
+              [mcpUrl]="shown.mcpUrl"
+              [token]="shown.token"
+              [checking]="checking()"
+              [(client)]="client"
+              (checkAgain)="checkAgain()"
+              (done)="done()"
+            />
+          } @else if (store.atCap()) {
+            <p class="cap" i18n>You have {{ cap }} active tokens. Revoke one to create another.</p>
+          } @else {
+            <p>
+              <button
+                type="button"
+                class="create-token"
+                appButton
+                size="sm"
+                (click)="startCreate()"
+                i18n
+              >
+                Create token
+              </button>
+            </p>
+          }
+        </section>
+      </div>
     }
   }
 </app-page>

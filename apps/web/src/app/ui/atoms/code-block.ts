@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -34,7 +35,7 @@ import { Icon, type IconName } from './icon';
           [text]="code()"
           [label]="copyAs() ?? copyLabel()"
           (failed)="selectByHand()"
-          (copied)="failed.set(false)"
+          (copied)="failed.set(false); copied.emit()"
         />
       </div>
       <pre
@@ -132,6 +133,8 @@ export class CodeBlock {
   readonly selected = input<boolean | number>(false);
   /** The name of the block's own Copy where "Copy <label>" would repeat the name of the button beside it ("Copy again"). */
   readonly copyAs = input<string | null>(null);
+  /** The text went to the clipboard (the connect page starts waiting for the assistant then). */
+  readonly copied = output<void>();
   protected readonly failed = signal(false);
   private readonly text = viewChild.required<ElementRef<HTMLElement>>('text');
   private readonly injector = inject(Injector);

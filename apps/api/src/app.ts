@@ -18,6 +18,7 @@ import { requestContext } from './http/request-context.js';
 import { ensureWritable } from './attachments/storage.js';
 import { uploadType } from './attachments/upload-type.js';
 import { WebhookHandler } from './code/webhook.js';
+import { mcpbDownload } from './connect/mcpb.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { OauthService } from './oauth/oauth.service.js';
 
@@ -106,6 +107,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     use(path: string, handler: WebhookHandler['middleware']): void;
     use(handler: typeof uploadType): void;
     use(handler: OauthService['wellKnown']): void;
+    use(handler: ReturnType<typeof mcpbDownload>): void;
   };
   express.disable('x-powered-by');
   // Node closes an idle kept-alive socket after 5 s, and a client reusing it at that moment gets a reset: the socket outlives common clients' and proxies' idle pools (60 s), and the headers' timeout stands just above it, as Node asks.
@@ -125,6 +127,8 @@ export function configureApp(app: INestApplication, config: Config): void {
   express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
   // MCP sign-in's two metadata documents, on their exact paths under /.well-known (design 2026-12-03-wilco-mcp-oauth, decision 2); every other path goes on to the JSON 404.
   express.use(app.get(OauthService).wellKnown);
+  // Claude Desktop's add-on, made once here; on its exact path, before the web app, which would answer it with its page.
+  express.use(mcpbDownload(config));
   // Before setGlobalPrefix and finishApp, so Nest's body parser never reads an /mcp body: the SDK reads it itself, under its own limit.
   express.use('/mcp', app.get(McpHandler).middleware);
   // GitHub's webhook, also before Nest's body parser: its HMAC is checked on the raw body (code and releases design, "Security").

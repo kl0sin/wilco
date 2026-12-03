@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -7,8 +8,8 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { Toasts } from '../toasts/toasts';
 import { NOW } from '../ui/format/now';
-import { ConnectPage, WATCH_EVERY_MS, WATCH_FOR_MS } from './connect-page';
-import { FLT, MCP_URL, NOW_ISO, SECRET, list, token } from './testing';
+import { ConnectPage, USE_KEY, WATCH_EVERY_MS, WATCH_FOR_MS } from './connect-page';
+import { FLT, MCP_URL, NOW_ISO, SECRET, list, signInList, token } from './testing';
 import { TokenForm } from './token-form';
 
 const FAILED: Reply = {
@@ -26,6 +27,7 @@ async function render(routes: Parameters<typeof fakeServer>[0]) {
       provideRouter([]),
       { provide: NOW, useValue: () => new Date(NOW_ISO) },
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      { provide: Clipboard, useValue: { copy: () => true } },
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -44,8 +46,9 @@ async function render(routes: Parameters<typeof fakeServer>[0]) {
     [...root.querySelectorAll<HTMLButtonElement>('button')].find(
       (node) => node.textContent?.replace(/\s+/g, ' ').trim() === name,
     );
-  const dialogButton = (name: string) => button(name, document);
-  const rows = () => [...el.querySelectorAll<HTMLElement>('ul.tokens > li')];
+  const dialogButton = (name: string) =>
+    button(name, document.querySelector('[role="dialog"]') ?? document);
+  const rows = () => [...el.querySelectorAll<HTMLElement>('app-connection-list:not([ended]) li')];
   const toast = () => toasts.nativeElement as HTMLElement;
   return { fixture, el, server, settle, text, button, dialogButton, rows, toast };
 }
@@ -54,7 +57,7 @@ async function render(routes: Parameters<typeof fakeServer>[0]) {
 async function revokeRow(page: Awaited<ReturnType<typeof render>>, row: HTMLElement | undefined) {
   row?.querySelector('button')?.click();
   await page.settle();
-  page.dialogButton('Revoke token')?.click();
+  page.dialogButton('Revoke')?.click();
   await page.settle();
 }
 
@@ -62,11 +65,12 @@ describe('ConnectPage', () => {
   afterEach(() => {
     vi.useRealTimers();
     localStorage.removeItem('wilco.connect.client');
+    localStorage.removeItem(USE_KEY);
     vi.restoreAllMocks();
     document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
   });
 
-  it('says "Loading your tokens…" while the answer is on its way, then shows the rows', async () => {
+  it('says "Loading your connections…" while the answer is on its way, then shows the rows', async () => {
     let answer: (reply: Response) => void = () => undefined;
     const server = fakeServer({
       'GET /tokens': list(token('d1')),
@@ -90,58 +94,50 @@ describe('ConnectPage', () => {
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Loading your tokens…');
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe(
+      'Loading your connections…',
+    );
     expect(el.querySelectorAll('h1')).toHaveLength(1);
     answer(await server.fetch('/api/v1/tokens'));
     await fixture.whenStable();
     expect(el.querySelector('[role="status"]')).toBeNull();
-    expect(el.querySelectorAll('ul.tokens > li')).toHaveLength(1);
+    expect(el.querySelectorAll('app-connection-list li')).toHaveLength(1);
   });
 
   it('says the tokens could not be loaded and tries again', async () => {
     const page = await render({ 'GET /tokens': [FAILED, list(token('d1'))] });
-    expect(page.text('[role="alert"]')).toEqual(['Your tokens could not be loaded.']);
+    expect(page.text('[role="alert"]')).toEqual(['Your connections could not be loaded.']);
     page.button('Try again')?.click();
     await page.settle();
     expect([page.text('[role="alert"]'), page.rows().length]).toEqual([[], 1]);
   });
 
-  it('shows the empty state, with the ended tokens under it when there are some', async () => {
+  it('says no assistant is connected yet, with the ended tokens under it when there are some', async () => {
     const page = await render({
       'GET /tokens': list(token('e1', { revokedAt: '2026-11-20T09:00:00.000Z' })),
     });
-    expect(page.text('h2')).toEqual(['Connect your assistant']);
-    expect(page.text('app-empty-state p')).toEqual([
-      'Create a token, paste one line into your assistant, and it works on the same issues as you, with the same history.',
-    ]);
-    // One way to create: the empty state's, not the header's.
-    expect(
-      [...page.el.querySelectorAll('button')].filter(
-        (b) => b.textContent?.trim() === 'Create token',
-      ),
-    ).toHaveLength(1);
-    expect(page.el.querySelector('app-empty-state button')?.textContent?.trim()).toBe(
-      'Create token',
-    );
-    const ended = page.button('Ended tokens');
+    expect(page.text('.rail-area .none')).toEqual(['No assistant is connected yet.']);
+    expect(page.rows()).toHaveLength(0);
+    const ended = page.button('Ended connections');
     expect(ended?.getAttribute('aria-expanded')).toBe('false');
     ended?.click();
     await page.settle();
-    expect(page.text('ul.ended > li')[0]).toContain('Revoked 20 Nov');
+    expect(page.text('app-connection-list[ended] li')[0]).toContain('Revoked 20 Nov');
+    expect(page.el.querySelector('app-connection-list[ended] button')).toBeNull();
   });
 
-  it('shows Create token in the header with active tokens, and the cap sentence at 20', async () => {
+  it('offers Create token in the token way, and the cap sentence there at 20', async () => {
     const hex = (n: number) => n.toString(16).padStart(2, '0');
     const page = await render({
       'GET /tokens': list(...Array.from({ length: 20 }, (_, i) => token(hex(i + 16)))),
     });
     expect(page.button('Create token')).toBeUndefined();
-    expect(page.text('app-page-header [actions]')).toEqual([
+    expect(page.text('.token-area .cap')).toEqual([
       'You have 20 active tokens. Revoke one to create another.',
     ]);
     TestBed.resetTestingModule();
     const fewer = await render({ 'GET /tokens': list(token('d1')) });
-    expect(fewer.el.querySelector('app-page-header [actions]')?.textContent?.trim()).toBe(
+    expect(fewer.el.querySelector('.token-area .create-token')?.textContent?.trim()).toBe(
       'Create token',
     );
   });
@@ -157,14 +153,16 @@ describe('ConnectPage', () => {
     expect(document.querySelector('[role="dialog"] h2')?.textContent?.trim()).toBe(
       'Revoke “Codex, Fleet only”?',
     );
-    page.dialogButton('Revoke token')?.click();
+    page.dialogButton('Revoke')?.click();
     await page.settle();
     expect(page.rows()).toHaveLength(2);
-    expect(page.toast().querySelector('[role="status"]')?.textContent).toContain('Token revoked');
+    expect(page.toast().querySelector('[role="status"]')?.textContent).toContain(
+      'Revoked “Codex, Fleet only”',
+    );
     expect(document.activeElement).toBe(page.rows()[1]?.querySelector('button'));
   });
 
-  it('moves focus to the previous row when the last row goes, and to the heading that replaces the list when none is left', async () => {
+  it('moves focus to the previous row when the last row goes, and to the rail’s heading when none is left', async () => {
     const page = await render({
       'GET /tokens': list(token('d1'), token('d2')),
       [revokePath('d2')]: revoked('d2'),
@@ -174,7 +172,7 @@ describe('ConnectPage', () => {
     expect(document.activeElement).toBe(page.rows()[0]?.querySelector('button'));
     await revokeRow(page, page.rows()[0]);
     expect(page.rows()).toHaveLength(0);
-    expect(document.activeElement?.textContent?.trim()).toBe('Connect your assistant');
+    expect(document.activeElement?.textContent?.trim()).toBe('Your connections');
     expect(document.activeElement?.tagName).toBe('H2');
   });
 
@@ -187,7 +185,7 @@ describe('ConnectPage', () => {
     await revokeRow(page, page.rows()[0]);
     expect(page.rows()).toHaveLength(1);
     expect(page.toast().querySelector('[role="alert"]')?.textContent).toContain(
-      'The token was not revoked. Try again.',
+      'It was not revoked. Try again.',
     );
     expect(document.activeElement).toBe(revoke);
   });
@@ -206,7 +204,7 @@ describe('ConnectPage', () => {
     });
     page.rows()[0]?.querySelector('button')?.click();
     await page.fixture.whenStable();
-    page.dialogButton('Revoke token')?.click();
+    page.dialogButton('Revoke')?.click();
     await new Promise((resolve) => setTimeout(resolve));
     page.rows()[1]?.querySelector('button')?.click();
     await new Promise((resolve) => setTimeout(resolve));
@@ -239,7 +237,7 @@ describe('ConnectPage', () => {
     const CREATED = token('d9', { name: 'Codex, Fleet only' });
     const createdReply: Reply = { status: 201, body: { token: CREATED, secret: SECRET } };
 
-    /** Opens the form from the header, names the token and sends it. */
+    /** Opens the form in the token way, names the token and sends it. */
     async function createOne(page: Awaited<ReturnType<typeof render>>) {
       page.button('Create token')?.click();
       await page.settle();
@@ -258,7 +256,7 @@ describe('ConnectPage', () => {
         (node as HTMLInputElement).value.includes(SECRET),
       );
 
-    it('opens the form at the top, focuses Name, and hides the other Create token', async () => {
+    it('opens the form in the token way, focuses Name, and hides Create token', async () => {
       const page = await render({ 'GET /tokens': list(token('d1')) });
       page.button('Create token')?.click();
       await page.settle();
@@ -267,19 +265,18 @@ describe('ConnectPage', () => {
         document.getElementById(form?.getAttribute('aria-labelledby') ?? '')?.textContent?.trim(),
       ).toBe('Create a token');
       expect(document.activeElement).toBe(form?.querySelector('input[name="name"]'));
-      expect(page.el.querySelector('app-page-header .create-token')).toBeNull();
+      expect(page.el.querySelector('.create-token')).toBeNull();
       page.button('Cancel', form ?? page.el)?.click();
       await page.settle();
       expect(page.el.querySelector('form')).toBeNull();
       expect(document.activeElement).toBe(page.el.querySelector('.create-token'));
     });
 
-    it('opens the form from the empty state too', async () => {
+    it('opens the form with no connection yet too', async () => {
       const page = await render({ 'GET /tokens': list() });
       page.button('Create token')?.click();
       await page.settle();
       expect(page.el.querySelector('form')).not.toBeNull();
-      expect(page.el.querySelector('app-empty-state')).toBeNull();
     });
 
     it('replaces the form by the secret panel after a create, its heading focused, the new token on top', async () => {
@@ -294,7 +291,7 @@ describe('ConnectPage', () => {
       ).toBe(SECRET);
       expect(page.el.querySelector('app-secret-panel pre')?.textContent).toContain(MCP_URL);
       expect(page.rows()[0]?.textContent).toContain('Codex, Fleet only');
-      expect(page.el.querySelector('app-page-header .create-token')).toBeNull();
+      expect(page.el.querySelector('.create-token')).toBeNull();
     });
 
     it('makes a token in two clicks: read and change, all projects, 90 days, named after the assistant and the day', async () => {
@@ -483,11 +480,11 @@ describe('ConnectPage', () => {
         (page.fixture.componentInstance as unknown as { secret: () => unknown }).secret(),
       ).toBeNull();
       // The way to create another is back, and focus is on the row that took its place.
-      expect(page.el.querySelector('app-page-header .create-token')).not.toBeNull();
+      expect(page.el.querySelector('.create-token')).not.toBeNull();
       expect(document.activeElement).toBe(page.rows()[0]?.querySelector('button'));
     });
 
-    it('shows the empty state again when the panel’s token was the only one, focus on its heading', async () => {
+    it('says no assistant is connected again when the panel’s token was the only one, focus on the rail’s heading', async () => {
       const page = await render({
         'GET /tokens': list(),
         'POST /tokens': createdReply,
@@ -505,7 +502,8 @@ describe('ConnectPage', () => {
       expect(page.el.querySelector('app-secret-panel')).not.toBeNull();
       await revokeRow(page, page.rows()[0]);
       expect(page.el.querySelector('app-secret-panel')).toBeNull();
-      expect(document.activeElement).toBe(page.el.querySelector('app-empty-state h2'));
+      expect(document.activeElement).toBe(page.el.querySelector('#wl-connections'));
+      expect(page.text('.rail-area .none')).toEqual(['No assistant is connected yet.']);
     });
 
     it('keeps the form as typed and says so when the create fails', async () => {
@@ -576,31 +574,234 @@ describe('ConnectPage', () => {
     });
   });
 
-  it('leads with the sign-in line when the server offers it, and the claude.ai button for https only', async () => {
-    const withOauth = (oauthUrl: string) => ({
-      status: 200,
-      body: { ...list().body, oauthUrl },
+  describe('signing in through the browser', () => {
+    const SIGNED_IN = token('a1', {
+      name: 'Claude Code',
+      kind: 'sign-in',
+      clientName: 'Claude Code (wilco)',
+      lastUsedAt: '2026-11-20T12:35:00.000Z',
     });
-    const page = await render({ 'GET /tokens': withOauth('https://wilco.example.com/mcp/oauth') });
-    expect(page.text('h2')).toEqual(
-      expect.arrayContaining(['Connect in one line', 'Or create a token']),
-    );
-    expect(page.el.textContent).toContain(
-      'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
-    );
-    expect(page.el.querySelector('a[href^="https://claude.ai/"]')?.textContent?.trim()).toBe(
-      'Add to Claude',
-    );
-    TestBed.resetTestingModule();
-    vi.restoreAllMocks();
-    const local = await render({ 'GET /tokens': withOauth('http://localhost:3000/mcp/oauth') });
-    expect(local.text('h2')).toContain('Connect in one line');
-    expect(local.el.querySelector('a[href^="https://claude.ai/"]')).toBeNull();
-  });
+    const radios = (page: Awaited<ReturnType<typeof render>>) => [
+      ...page.el.querySelectorAll<HTMLInputElement>('app-connect-tiles input[type="radio"]'),
+    ];
+    const pick = async (page: Awaited<ReturnType<typeof render>>, value: string) => {
+      const radio = radios(page).find((node) => node.value === value);
+      radio?.click();
+      await page.settle();
+    };
+    const lines = (row: Element | undefined) =>
+      [...(row?.querySelectorAll('.names > *') ?? [])].map((node) => words(node));
+    const words = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/g, ' ').trim();
 
-  it('shows no sign-in line when the server offers none', async () => {
-    const page = await render({ 'GET /tokens': list() });
-    expect(page.text('h2')).not.toContain('Connect in one line');
-    expect(page.text('h2')).not.toContain('Or create a token');
+    it('asks what the person uses, with nothing chosen on a first visit, and remembers the tile in this browser', async () => {
+      const page = await render({ 'GET /tokens': signInList('local') });
+      expect(words(page.el.querySelector('app-connect-tiles legend'))).toBe('What do you use?');
+      expect(radios(page).map((radio) => [radio.value, radio.checked])).toEqual([
+        ['desktop', false],
+        ['code', false],
+        ['claudeai', false],
+        ['codex', false],
+        ['other', false],
+      ]);
+      // One group: the arrow keys move between them.
+      expect(new Set(radios(page).map((radio) => radio.name)).size).toBe(1);
+      expect(page.text('.pick')).toEqual([
+        'Pick what you use and the steps show here. It takes about a minute.',
+      ]);
+      expect(page.text('app-connect-tiles .sub')[2]).toBe('Not with this wilco');
+      await pick(page, 'code');
+      expect(localStorage.getItem(USE_KEY)).toBe('code');
+      expect(page.text('app-connect-steps h2')).toEqual(['Connect Claude Code']);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const again = await render({ 'GET /tokens': signInList('local') });
+      expect(radios(again).find((radio) => radio.checked)?.value).toBe('code');
+    });
+
+    it('gives Claude Desktop the add-on on this computer, set up for its address', async () => {
+      const page = await render({ 'GET /tokens': signInList('local') });
+      await pick(page, 'desktop');
+      const steps = page.el.querySelector('app-connect-steps');
+      expect(page.text('app-connect-steps h2')).toEqual(['Connect Claude Desktop']);
+      expect(words(steps?.querySelector('.why'))).toBe(
+        'This wilco runs on this computer. So Claude Desktop reaches it from your computer, through a small add-on you install once.',
+      );
+      expect(page.text('app-connect-steps .title')).toEqual([
+        'Step 1: Download the add-on',
+        'Step 2: Open the file',
+        'Step 3: The first time, your browser opens wilco',
+      ]);
+      expect(steps?.textContent).toContain('set up for http://localhost:3230');
+      const download = steps?.querySelector('a[download]');
+      expect(download?.getAttribute('href')).toBe('http://localhost:3230/connect/wilco.mcpb');
+      expect(steps?.querySelector('a[href^="https://claude.ai/"]')).toBeNull();
+    });
+
+    it('says behind a VPN why claude.ai can’t reach this wilco, and offers Claude Desktop instead', async () => {
+      const page = await render({ 'GET /tokens': signInList('vpn') });
+      await pick(page, 'claudeai');
+      expect(page.text('app-connect-steps h2')).toEqual(['claude.ai can’t reach this wilco']);
+      expect(words(page.el.querySelector('app-connect-steps .why'))).toBe(
+        'Claude in the browser connects from Anthropic’s servers on the internet. This wilco is on your company network, behind the VPN, so they can’t reach it.',
+      );
+      expect(page.el.querySelector('app-connect-steps [role="status"]')).toBeNull();
+      page.button('Connect Claude Desktop instead')?.click();
+      await page.settle();
+      expect(page.text('app-connect-steps h2')).toEqual(['Connect Claude Desktop']);
+      expect(document.activeElement).toBe(radios(page)[0]);
+      expect(radios(page)[0]?.checked).toBe(true);
+      expect(words(page.el.querySelector('app-connect-steps .why'))).toContain(
+        'This wilco is on your company network, which Claude’s servers on the internet can’t reach.',
+      );
+    });
+
+    it('adds wilco to Claude where the install is public, with the add-on as the quiet way', async () => {
+      const page = await render({ 'GET /tokens': signInList('public') });
+      expect(page.text('app-connect-tiles .sub')[2]).toBe('In the browser');
+      await pick(page, 'desktop');
+      const add = page.el.querySelector<HTMLAnchorElement>(
+        'app-connect-steps a[href^="https://claude.ai/"]',
+      );
+      expect(words(add)).toBe('Add to Claude (opens in a new tab)');
+      expect(add?.target).toBe('_blank');
+      expect(add?.href).toContain(encodeURIComponent('https://wilco.example.com/mcp/oauth'));
+      expect(words(page.el.querySelector('app-connect-steps .note'))).toBe(
+        'On a Team or Enterprise plan only an Owner of your Claude organisation can add wilco: send them this page. Or download the add-on for Claude Desktop instead.',
+      );
+      await pick(page, 'claudeai');
+      expect(page.text('app-connect-steps h2')).toEqual(['Connect claude.ai']);
+      expect(page.el.querySelector('app-connect-steps a[download]')).toBeNull();
+    });
+
+    it('gives Claude Code and Codex their one line, and any other assistant the address and the token way', async () => {
+      const page = await render({ 'GET /tokens': signInList('vpn') });
+      await pick(page, 'code');
+      expect(page.el.querySelector('app-connect-steps pre')?.textContent).toContain(
+        'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
+      );
+      expect(words(page.el.querySelector('app-connect-steps .note'))).toBe(
+        'Added wilco with a token before? Run claude mcp remove wilco first.',
+      );
+      await pick(page, 'codex');
+      expect(page.el.querySelector('app-connect-steps pre')?.textContent).toContain(
+        'codex mcp add wilco --url https://wilco.example.com/mcp/oauth',
+      );
+      await pick(page, 'other');
+      expect(page.text('app-connect-steps h2')).toEqual(['Connect another assistant']);
+      expect(page.el.querySelector('app-connect-steps pre')?.textContent).toBe(
+        'https://wilco.example.com/mcp/oauth',
+      );
+      page.button('Use a token')?.click();
+      await page.settle();
+      expect(document.activeElement).toBe(page.el.querySelector('.token-area input[name="name"]'));
+    });
+
+    it('waits after the step, then says which assistant connected, on the tile, the line and the rail, and stops looking', async () => {
+      const page = await render({
+        'GET /tokens': [
+          signInList('local', token('d1')),
+          signInList('local', token('d1')),
+          signInList('local', SIGNED_IN, token('d1')),
+        ],
+      });
+      await pick(page, 'code');
+      expect(page.el.querySelector('app-connect-steps [role="status"]')?.textContent?.trim()).toBe(
+        '',
+      );
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      page.el.querySelector<HTMLButtonElement>('app-connect-steps app-code-block button')?.click();
+      await page.settle();
+      expect(words(page.el.querySelector('app-connect-steps [role="status"]'))).toBe(
+        'Waiting for Claude Code. This page notices by itself when it connects.',
+      );
+      const gets = () =>
+        page.server.calls.filter((call) => call.method === 'GET' && call.path === '/tokens').length;
+      const tick = async () => {
+        vi.advanceTimersByTime(WATCH_EVERY_MS);
+        await page.settle();
+      };
+      await tick();
+      expect(page.el.querySelector('app-connect-steps [role="status"]')?.textContent).toContain(
+        'Waiting',
+      );
+      await tick();
+      expect(words(page.el.querySelector('app-connect-steps [role="status"]'))).toBe(
+        'Connected as Claude Code, just now. Try asking it: “What needs me today in wilco?”',
+      );
+      expect(words(page.el.querySelector('app-connect-tiles .sub.ok'))).toBe(
+        'Connected as Claude Code, just now',
+      );
+      expect(lines(page.rows()[0])).toEqual([
+        'Claude Code',
+        'Signed in with your browser',
+        'Connected just now',
+      ]);
+      expect(lines(page.rows()[1])).toEqual([
+        'Claude Code on laptop',
+        'Token wilco_3f9a1c2e',
+        'Not used yet',
+      ]);
+      await tick();
+      await tick();
+      expect(gets()).toBe(3);
+    });
+
+    it('stops saying it waits after ten minutes, and still notices the sign-in when the person comes back', async () => {
+      const page = await render({
+        'GET /tokens': [
+          signInList('local', token('d1')),
+          signInList('local', SIGNED_IN, token('d1')),
+        ],
+      });
+      await pick(page, 'code');
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      page.el.querySelector<HTMLButtonElement>('app-connect-steps app-code-block button')?.click();
+      await page.settle();
+      const status = () => page.el.querySelector('app-connect-steps [role="status"]');
+      expect(words(status())).toContain('Waiting for Claude Code.');
+      // Away in Claude Code for longer than the page looks.
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      vi.advanceTimersByTime(WATCH_FOR_MS + WATCH_EVERY_MS);
+      await page.settle();
+      expect(status()?.textContent?.trim()).toBe('');
+      hidden.mockReturnValue('visible');
+      window.dispatchEvent(new Event('focus'));
+      await page.settle();
+      expect(words(status())).toContain('Connected as Claude Code, just now.');
+    });
+
+    it('does not take a sign-in that was there before the step for the new one', async () => {
+      const page = await render({
+        'GET /tokens': [signInList('local', SIGNED_IN), signInList('local', SIGNED_IN)],
+      });
+      await pick(page, 'desktop');
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      page.el
+        .querySelector<HTMLAnchorElement>('app-connect-steps a[download]')
+        ?.dispatchEvent(new MouseEvent('click', { cancelable: true }));
+      await page.settle();
+      vi.advanceTimersByTime(WATCH_EVERY_MS);
+      await page.settle();
+      expect(words(page.el.querySelector('app-connect-steps [role="status"]'))).toContain(
+        'Waiting for Claude Desktop.',
+      );
+      expect(lines(page.rows()[0])).toEqual([
+        'Claude Code',
+        'Signed in with your browser',
+        'Last used 2 hours ago',
+      ]);
+    });
+
+    it('shows no tiles where sign-in is off, only the token way and why', async () => {
+      const page = await render({ 'GET /tokens': list(token('d1')) });
+      expect(page.el.querySelector('app-connect-tiles')).toBeNull();
+      expect(page.el.querySelector('app-connect-steps')).toBeNull();
+      // Nothing else is offered here, so not "instead".
+      expect(page.text('.token-area h2')).toEqual(['Connect with a token']);
+      expect(page.text('.token-area > p')[0]).toContain(
+        'Assistants sign in through the browser only where wilco’s address is https, or on this computer.',
+      );
+    });
   });
 });

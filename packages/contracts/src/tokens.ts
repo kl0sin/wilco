@@ -35,12 +35,18 @@ export const tokenSchema = z.object({
   // The name the last MCP client on the token called itself, as it sent it (clientInfo: "claude-code", "codex", …), cleaned of control characters, at most 100 code points; null until a client names itself. Untrusted: the web shows it as text and maps the names it knows to their display names.
   lastClient: z.nullable(z.string().check(z.maxLength(200))),
   revokedAt: z.nullable(z.iso.datetime()),
+  // How it was made: `sign-in` by an assistant signing in through the browser (MCP sign-in), `token` on the connect page.
+  kind: z.enum(['sign-in', 'token']),
+  // The name the sign-in client registered under ("Claude Code (wilco)", "Claude Desktop"), cleaned as registration cleans it; null for a token made on the page. Untrusted, like `lastClient`.
+  clientName: z.nullable(z.string().check(z.maxLength(200))),
 });
 export type Token = z.infer<typeof tokenSchema>;
-// `oauthUrl`: the address that signs in through the browser (/mcp/oauth), null where OAuth is off (a plain-http base that is not loopback).
+// `oauthUrl`: the address that signs in through the browser (/mcp/oauth), null where OAuth is off (a plain-http base that is not loopback). `public`: the install is on the internet over https (WILCO_PUBLIC), so Claude's servers reach it. `mcpbUrl`: Claude Desktop's add-on for this install, null where OAuth is off.
 export const tokenListSchema = z.object({
   mcpUrl: z.url(),
   oauthUrl: z.nullable(z.url()),
+  public: z.boolean(),
+  mcpbUrl: z.nullable(z.url()),
   items: z.array(tokenSchema),
 });
 export type TokenList = z.infer<typeof tokenListSchema>;

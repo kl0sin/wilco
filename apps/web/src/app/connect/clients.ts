@@ -1,3 +1,5 @@
+import type { Token } from '@wilco/contracts';
+
 /** The assistants the connect page has a step for (MCP connect, delivery A2). */
 export type Client = 'claude' | 'codex' | 'desktop' | 'other';
 
@@ -30,3 +32,10 @@ const KNOWN: Record<string, string> = {
 /** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. */
 export const clientDisplayName = (sent: string): string =>
   Object.hasOwn(KNOWN, sent) ? (KNOWN[sent] ?? sent) : sent;
+
+/** The name a connection goes by in "Your connections" and "Connected as …": a sign-in by the name its client registered under, without the " (wilco)" Claude Code adds to it; a token by its own name. */
+export function connectionName(token: Pick<Token, 'kind' | 'clientName' | 'name'>): string {
+  const registered =
+    token.kind === 'sign-in' ? token.clientName?.replace(/\s*\(wilco\)$/i, '') : '';
+  return registered || token.name;
+}

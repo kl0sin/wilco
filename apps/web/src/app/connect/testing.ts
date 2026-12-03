@@ -39,11 +39,29 @@ export const token = (id: string, fields: Partial<Token> = {}): Token => ({
   lastUsedAt: null,
   lastClient: null,
   revokedAt: null,
+  kind: 'token',
+  clientName: null,
   ...fields,
 });
 
 /** The answer of GET /tokens. */
 export const list = (...items: Token[]) => ({
   status: 200,
-  body: { mcpUrl: MCP_URL, oauthUrl: null, items },
+  body: { mcpUrl: MCP_URL, oauthUrl: null, public: false, mcpbUrl: null, items },
 });
+export const OAUTH_URL = 'https://wilco.example.com/mcp/oauth';
+export const MCPB_URL = 'https://wilco.example.com/connect/wilco.mcpb';
+/** The answer of GET /tokens where sign-in is on: `local` on http://localhost, `vpn` on https not on the internet, `public` with WILCO_PUBLIC. */
+export const signInList = (install: 'local' | 'vpn' | 'public', ...items: Token[]) => {
+  const base = install === 'local' ? 'http://localhost:3230' : 'https://wilco.example.com';
+  return {
+    status: 200,
+    body: {
+      mcpUrl: `${base}/mcp`,
+      oauthUrl: `${base}/mcp/oauth`,
+      public: install === 'public',
+      mcpbUrl: `${base}/connect/wilco.mcpb`,
+      items,
+    },
+  };
+};

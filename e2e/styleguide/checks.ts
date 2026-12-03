@@ -257,6 +257,7 @@ const NAMED: Record<keyof typeof CATEGORIES, string[]> = {
   ideas: ['Put in an idea', 'Post', 'Find an idea'],
   'for-you': ['Retry queue stalls after 200 photos'],
   code: ['Open #133 on GitHub'],
+  connect: ['Download for Claude Desktop', 'Copy the line', 'Revoke'],
 };
 
 // The busy buttons of every category, in each page's order: a part that turns busy shows here, on its category's page.

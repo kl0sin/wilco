@@ -51,7 +51,14 @@ export type IconName =
   | 'tray'
   | 'idea'
   | 'for-you'
-  | 'branch';
+  | 'branch'
+  | 'desktop'
+  | 'globe'
+  | 'code'
+  | 'plug'
+  | 'download'
+  | 'external'
+  | 'key';
 
 /** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -180,6 +187,16 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   updown: [p('M5 6l3-3 3 3M5 10l3 3 3-3')],
   // A git branch ("Copy branch name", the Code section's branch folds; code-and-releases prototype).
   release: [p('M2.5 3.5v4.1l6 6 5-5-6-6h-4a1 1 0 0 0-1 1Z'), c(5.6, 5.6, 0.9)],
+  // "Connect your assistant" (connect-simple prototype): the desktop app, the browser, code, any other assistant, download, opens elsewhere, a token.
+  desktop: [r(1.5, 2, 11, 7.5, 1.5), p('M5 12h4M7 9.5V12')],
+  globe: [c(7, 7, 5.5), p('M1.5 7h11M7 1.5c-1.9 2-1.9 9 0 11M7 1.5c1.9 2 1.9 9 0 11')],
+  code: [p('M5 4 2 7l3 3M9 4l3 3-3 3')],
+  plug: [p('M5 1.8v2.7M9 1.8v2.7M3.5 4.5h7v2.2a3.5 3.5 0 0 1-7 0ZM7 10.2v2')],
+  download: [p('M7 2v7M4 6.2 7 9.2l3-3M2.5 11.8h9')],
+  external: [
+    p('M8.5 2.5h3v3M11.5 2.5 6.8 7.2M10 8.5v2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2'),
+  ],
+  key: [c(4.5, 9.5, 2.5), p('M6.3 7.7 11.5 2.5M9.6 4.4l1.6 1.6')],
   branch: [
     c(4.5, 3.5, 1.6),
     c(4.5, 12.5, 1.6),
@@ -249,8 +266,8 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
 })
 export class Icon {
   readonly name = input.required<IconName>();
-  /** 36: the drawing of an empty state (settings-fields frame 05). */
-  readonly size = input<10 | 12 | 14 | 16 | 36>(14);
+  /** 20: a tile of "What do you use?" (connect-simple prototype). 36: the drawing of an empty state (settings-fields frame 05). */
+  readonly size = input<10 | 12 | 14 | 16 | 20 | 36>(14);
   protected readonly drawing = computed(() => DRAWINGS[this.name()]);
   protected readonly viewBox = computed(() => {
     const name = this.name();

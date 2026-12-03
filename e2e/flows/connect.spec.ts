@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
@@ -39,14 +41,14 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     await expect(
       page.getByRole('heading', { level: 1, name: 'Connect your assistant' }),
     ).toBeFocused();
-    await expect(page.getByText('Loading your tokens…')).toHaveCount(0);
-    // The e2e stack's base is loopback http, so sign-in is on: the one line leads, without the claude.ai button (MCP sign-in, decision 14).
-    const line = page.locator('app-sign-in-line');
-    await expect(line.getByRole('tabpanel', { name: 'Claude Code' })).toContainText(
-      `claude mcp add --transport http wilco ${new URL('/mcp/oauth', page.url()).href}`,
-    );
-    await expect(line.getByRole('link', { name: 'Add to Claude' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { level: 2, name: 'Or create a token' })).toBeVisible();
+    await expect(page.getByText('Loading your connections…')).toHaveCount(0);
+    // The e2e stack's base is loopback http, so sign-in is on: "What do you use?" leads, nothing chosen in a fresh browser, and the token way is last.
+    await expect(page.getByRole('group', { name: 'What do you use?' })).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(5);
+    await expect(page.getByText('Pick what you use and the steps show here.')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Connect with a token instead' }),
+    ).toBeVisible();
     await checkAccessibility(page, 'the connect page');
 
     // Two clicks: one opener shows at a time (the page header's with active tokens, the empty state's without), and the form's defaults are what most people want.
@@ -151,7 +153,8 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     expect(await page.content()).not.toContain(secret);
 
     const row = page.locator(`[data-token="${tokenId}"]`);
-    await expect(row).toContainText('by Claude Code');
+    await expect(row).toContainText(`Token ${secret.slice(0, 14)}`);
+    await expect(row).toContainText('Last used');
     const revoke = row.getByRole('button', { name: /^Revoke/ });
     await expect(revoke).toBeFocused();
     await revoke.press('Enter');
@@ -161,9 +164,11 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     const revoked = page.waitForResponse(
       (response) => response.request().method() === 'POST' && response.url().endsWith('/revoke'),
     );
-    await page.getByRole('button', { name: 'Revoke token' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
     expect((await revoked).ok()).toBe(true);
-    await expect(page.getByRole('status').filter({ hasText: 'Token revoked' })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: `Revoked “${defaultName}”` }),
+    ).toBeVisible();
 
     const refused = await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
     expect(refused.status()).toBe(401);
@@ -173,6 +178,140 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     if (tokenId)
       await page.request.post(`/api/v1/tokens/${tokenId}/revoke`, {
         headers: { Origin: new URL(page.url()).origin },
+      });
+  }
+});
+
+test('a person picks Claude Desktop, downloads the add-on made for this wilco, and the page notices the sign-in', async ({
+  page,
+  context,
+  request,
+  baseURL,
+}, testInfo) => {
+  const stamp = stampNow().toString(36).toUpperCase().slice(-7);
+  const name = `Claude Desktop ${stamp}`;
+  const oauth = `${baseURL}/mcp/oauth`;
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  let tokenId: string | null = null;
+  try {
+    await page.goto('/connect');
+    // On this computer claude.ai says at once that it cannot connect.
+    await expect(page.getByRole('radio', { name: /claude\.ai/ })).toHaveAccessibleName(
+      /Not with this wilco/,
+    );
+    const desktop = page.getByRole('radio', { name: /^Claude Desktop/ });
+    await desktop.check();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Connect Claude Desktop' }),
+    ).toBeVisible();
+    // The arrow keys move between the tiles, and the steps follow.
+    await desktop.press('ArrowRight');
+    await expect(page.getByRole('radio', { name: /^Claude Code/ })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Connect Claude Code' }),
+    ).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(desktop).toBeChecked();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Connect Claude Desktop' }),
+    ).toBeVisible();
+    await expect(page.getByText(`wilco.mcpb, set up for ${baseURL}`)).toBeVisible();
+    await checkAccessibility(page, 'Claude Desktop’s steps');
+
+    // The add-on: a zip whose manifest names this stack's sign-in address.
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download for Claude Desktop' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('wilco.mcpb');
+    const file = testInfo.outputPath('wilco.mcpb');
+    await download.saveAs(file);
+    const unzip = (entry: string) =>
+      JSON.parse(execFileSync('unzip', ['-p', file, entry]).toString()) as unknown;
+    expect(unzip('client.json')).toEqual({ client_name: 'Claude Desktop' });
+    expect(unzip('manifest.json')).toMatchObject({
+      manifest_version: '0.3',
+      server: {
+        type: 'node',
+        mcp_config: {
+          command: 'node',
+          args: expect.arrayContaining([oauth, '--auth-success-url', `${baseURL}/connect`]),
+        },
+      },
+    });
+    const status = page.locator('app-connect-steps').getByRole('status');
+    await expect(status).toHaveText(
+      'Waiting for Claude Desktop. This page notices by itself when it connects.',
+    );
+
+    // The add-on signs in, played here as connect-authorize.spec.ts plays an assistant: registered, Allow in a second tab, the code exchanged.
+    const callback = 'http://127.0.0.1:53173/callback';
+    const registered = await request.post('/api/v1/oauth/register', {
+      data: { client_name: name, redirect_uris: ['http://127.0.0.1/callback'] },
+    });
+    const clientId = ((await registered.json()) as { client_id: string }).client_id;
+    const verifier = randomBytes(32).toString('base64url');
+    const consent = await context.newPage();
+    let code = '';
+    await consent.route('http://127.0.0.1:53173/**', (route) => {
+      code = new URL(route.request().url()).searchParams.get('code') ?? '';
+      return route.fulfill({ contentType: 'text/html', body: '<p>Signed in.</p>' });
+    });
+    await consent.goto(
+      `/connect/authorize?${new URLSearchParams({
+        response_type: 'code',
+        client_id: clientId,
+        redirect_uri: callback,
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+        state: 'desktop',
+        resource: oauth,
+      })}`,
+    );
+    await consent.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect.poll(() => code).not.toBe('');
+    await consent.close();
+    const exchanged = await request.post('/api/v1/oauth/token', {
+      form: {
+        grant_type: 'authorization_code',
+        code,
+        code_verifier: verifier,
+        redirect_uri: callback,
+        client_id: clientId,
+        resource: oauth,
+      },
+    });
+    expect(exchanged.status()).toBe(200);
+
+    // The page looks again by itself and says so on the line, the tile and the rail.
+    await expect(status).toContainText(`Connected as ${name}, just now.`, { timeout: 15_000 });
+    await expect(desktop).toHaveAccessibleName(new RegExp(`Connected as ${name}, just now`));
+    const list = (await (await page.request.get('/api/v1/tokens')).json()) as {
+      items: { id: string; kind: string; clientName: string | null }[];
+    };
+    tokenId = list.items.find((item) => item.clientName === name)?.id ?? null;
+    const row = page.locator(`[data-token="${tokenId}"]`);
+    await expect(row).toContainText('Signed in with your browser');
+    await expect(row).toContainText('Connected just now');
+    await checkAccessibility(page, 'Claude Desktop connected');
+
+    // The tile is remembered in this browser.
+    await page.reload();
+    await expect(page.getByRole('radio', { name: /^Claude Desktop/ })).toBeChecked();
+
+    await row.getByRole('button', { name: `Revoke ${name}` }).click();
+    await expect(page.getByRole('dialog', { name: `Revoke “${name}”?` })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: `Revoked “${name}”` })).toBeVisible();
+    tokenId = null;
+  } finally {
+    if (tokenId)
+      await page.request.post(`/api/v1/tokens/${tokenId}/revoke`, {
+        headers: { Origin: new URL(baseURL ?? '').origin },
       });
   }
 });

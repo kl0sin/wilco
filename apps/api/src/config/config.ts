@@ -16,6 +16,8 @@ export type Config = {
   ownerEmail: string;
   google: { clientId: string; clientSecret: string } | undefined;
   devSignIn: boolean;
+  // The install is reachable from the internet, so Claude's servers can connect to it (Claude Desktop and claude.ai connectors, "Add to Claude"). Only the owner knows this: an https address behind a VPN looks the same.
+  public: boolean;
   trustedProxies: false | number | string[];
   // Where GitHub is (code and releases design, "Security"): read only when a connection is made, then kept on it. Tests point both at a local stub.
   github: { url: string; apiUrl: string };
@@ -160,6 +162,10 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
     .transform((value) => value === 'true'),
+  WILCO_PUBLIC: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .default('false')
+    .transform((value) => value === 'true'),
   TRUSTED_PROXIES: z
     .string()
     .refine(
@@ -258,6 +264,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         ? { clientId: data.GOOGLE_CLIENT_ID, clientSecret: data.GOOGLE_CLIENT_SECRET }
         : undefined,
     devSignIn: data.DEV_SIGN_IN,
+    public: data.WILCO_PUBLIC,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: { dir: data.ATTACHMENTS_DIR, maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024 },

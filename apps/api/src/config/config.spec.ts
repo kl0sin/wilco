@@ -41,6 +41,7 @@ describe('loadConfig', () => {
       ownerEmail: 'anna@example.com',
       google: undefined,
       devSignIn: true,
+      public: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: { dir: resolve('.data/attachments'), maxBytes: 25 * 1024 * 1024 },
@@ -55,6 +56,10 @@ describe('loadConfig', () => {
       expect(failure({ ...valid, ATTACHMENT_MAX_MB: value })).toBe(
         'ATTACHMENT_MAX_MB: must be a whole number of MB from 1 to 1024',
       );
+  });
+  it('reads WILCO_PUBLIC as true or false', () => {
+    expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).public).toBe(true);
+    expect(loadConfig({ ...valid, WILCO_PUBLIC: 'false' }).public).toBe(false);
   });
   it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
     expect(
@@ -90,6 +95,7 @@ describe('loadConfig', () => {
     ['ALLOWED_EMAIL_DOMAINS', [' , ', 'example.com,not a domain', 'localhost']],
     ['OWNER_EMAIL', ['anna', 'anna@example.net', 'anna@example.com.example.net']],
     ['DEV_SIGN_IN', ['yes']],
+    ['WILCO_PUBLIC', ['yes', '1']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
     ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
     ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],

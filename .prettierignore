@@ -4,6 +4,7 @@ node_modules
 pnpm-lock.yaml
 docs
 apps/api/src/db/db.types.ts
+apps/api/mcpb/package-lock.json
 .superpowers
 coverage
 test-results

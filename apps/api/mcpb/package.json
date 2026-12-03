@@ -1,0 +1,9 @@
+{
+  "name": "wilco-mcpb",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The bridge inside Claude Desktop's add-on for wilco (apps/api/src/connect/mcpb.ts): installed with npm ci --omit=dev in the image's build stage, zipped by the API at start.",
+  "dependencies": {
+    "mcp-remote": "0.16.7"
+  }
+}

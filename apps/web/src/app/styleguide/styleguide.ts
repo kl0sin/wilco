@@ -42,6 +42,7 @@ import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
 import { CodeParts } from './code-parts';
+import { ConnectParts } from './connect-parts';
 import { AttachmentParts } from './attachment-parts';
 import { EpicParts } from './epic-parts';
 import { ForYouParts } from './for-you-parts';
@@ -110,6 +111,11 @@ export const CATEGORIES = [
   },
   { path: 'for-you', name: $localize`For you`, holds: $localize`The row` },
   { path: 'code', name: $localize`Code`, holds: $localize`Branches, pull requests, environments` },
+  {
+    path: 'connect',
+    name: $localize`Connect`,
+    holds: $localize`What do you use, the steps, your connections`,
+  },
 ] as const;
 
 export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
@@ -159,6 +165,7 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     CommandParts,
     EpicParts,
     CodeParts,
+    ConnectParts,
     AttachmentParts,
     ForYouParts,
     PreviewParts,

@@ -9,7 +9,7 @@ import {
   tokenScopeSchema,
   type Visibility,
 } from '@wilco/contracts';
-import { type Kysely, type SqlBool, sql } from 'kysely';
+import { type ExpressionBuilder, type Kysely, type SqlBool, sql } from 'kysely';
 import { allowed, type CallerBinding } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { Caller, TokenScope } from '../access/caller.js';
@@ -21,6 +21,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { MCPB_PATH } from '../connect/mcpb.js';
 import { oauthBase } from '../oauth/rules.js';
 import { MembershipService } from '../people/membership.service.js';
 import { TOKEN_PATTERN, hashToken, newTokenSecret } from './token-secret.js';
@@ -50,8 +51,17 @@ const TOKEN_COLUMNS = [
   'last_used_at',
   'last_client',
   'revoked_at',
+  'oauth_client_id',
 ] as const;
-const tokenRows = (db: Kysely<DB>) => db.selectFrom('api_token').select(TOKEN_COLUMNS);
+// The sign-in client's name, for the connect page's "Your connections"; null for a token made on the page.
+const clientName = (eb: ExpressionBuilder<DB, 'api_token'>) =>
+  eb
+    .selectFrom('oauth_client')
+    .select('oauth_client.name')
+    .whereRef('oauth_client.id', '=', 'api_token.oauth_client_id')
+    .as('client_name');
+const tokenRows = (db: Kysely<DB>) =>
+  db.selectFrom('api_token').select(TOKEN_COLUMNS).select(clientName);
 type TokenRow = Awaited<ReturnType<ReturnType<typeof tokenRows>['executeTakeFirstOrThrow']>>;
 
 const refuse = {
@@ -179,9 +189,12 @@ export class TokenService {
     const own = rows.filter((row) =>
       allowed(access.ability, 'read', subject('Token', { id: row.id, userId: row.user_id })),
     );
+    const oauthUrl = oauthBase(this.config.baseUrl);
     return {
       mcpUrl: new URL('/mcp', this.config.baseUrl).href,
-      oauthUrl: oauthBase(this.config.baseUrl),
+      oauthUrl,
+      public: this.config.public && this.config.baseUrl.startsWith('https:'),
+      mcpbUrl: oauthUrl && new URL(MCPB_PATH, this.config.baseUrl).href,
       items: await this.toTokens(this.db, access, own),
     };
   }
@@ -243,6 +256,7 @@ export class TokenService {
         oauth_client_id: oauth?.clientId ?? null,
       })
       .returning(TOKEN_COLUMNS)
+      .returning(clientName)
       .executeTakeFirstOrThrow();
     const token = await this.toToken(trx, access, row);
     await this.audit.record(
@@ -367,6 +381,7 @@ export class TokenService {
         .where('revoked_at', 'is', null)
         .where('expires_at', '>', sql<Date>`now()`)
         .returning(TOKEN_COLUMNS)
+        .returning(clientName)
         .executeTakeFirst();
       if (revoked)
         await this.audit.record(
@@ -433,6 +448,8 @@ export class TokenService {
         lastUsedAt: row.last_used_at?.toISOString() ?? null,
         lastClient: row.last_client,
         revokedAt: row.revoked_at?.toISOString() ?? null,
+        kind: row.oauth_client_id === null ? 'token' : 'sign-in',
+        clientName: row.client_name,
       };
     });
   }

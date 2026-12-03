@@ -6,6 +6,9 @@ WORKDIR /src
 # Dependencies are fetched from the lockfile alone, so a source change does not refetch them.
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
+# Claude Desktop's add-on: the pinned bridge with its production dependencies, from its own lockfile, also fetched before the sources; the API zips it at start (apps/api/src/connect/mcpb.ts).
+COPY apps/api/mcpb/package.json apps/api/mcpb/package-lock.json apps/api/mcpb/
+RUN cd apps/api/mcpb && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY . .
 RUN pnpm install --offline --frozen-lockfile
 RUN pnpm -r run build
@@ -19,6 +22,8 @@ WORKDIR /app
 COPY --from=build /deploy/api/package.json apps/api/package.json
 COPY --from=build /deploy/api/node_modules apps/api/node_modules
 COPY --from=build /deploy/api/dist apps/api/dist
+COPY --from=build /src/apps/api/mcpb/package.json apps/api/mcpb/package.json
+COPY --from=build /src/apps/api/mcpb/node_modules apps/api/mcpb/node_modules
 COPY --from=build /src/apps/web/dist/web/browser web
 # Attachments' files (attachments design, "Volume and backups"): a volume is mounted here, and a new one starts as this directory, writable by the user the API runs as.
 ENV ATTACHMENTS_DIR=/data/attachments

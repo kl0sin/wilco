@@ -195,6 +195,7 @@ When the token list says OAuth is on, a new first section appears. `tokenListSch
 - **"Or create a token"** follows: today's flow, unchanged, for headless runs, plain-http installs and other assistants.
 - **When `oauthUrl` is null,** the page is exactly today's.
 - **OAuth tokens in the list** are ordinary rows. Their name is the client's name, and Revoke works as before.
+- **Changed the same night (connect-simple, approved by the owner 2026-12-03).** The page became "What do you use?" with steps per assistant and "Your connections" (sign-ins and tokens in one list, `kind` and `clientName` on each token). "Add to Claude" now needs `WILCO_PUBLIC=true` as well as https, because wilco cannot tell a public address from one behind a VPN; without it Claude Desktop gets an add-on (`GET /connect/wilco.mcpb`, the pinned `mcp-remote` bridge with a manifest for this install, public, built once at start) and claude.ai says why it cannot connect. Nothing about `/mcp` or `/mcp/oauth` changed. The prototype and its words: `.superpowers/prototypes/connect-simple/`.
 
 ### 15. README
 

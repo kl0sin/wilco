@@ -11,7 +11,7 @@ import { tokenListSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { UNUSED_CLIENTS_MAX } from '../src/oauth/oauth.service.js';
-import { googleSignIn, signInAs } from './support/auth.js';
+import { cookieOf, googleSignIn, signInAs } from './support/auth.js';
 import { auditRows, freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
 import { type Fleet, startFleet } from './support/fleet.js';
@@ -185,6 +185,8 @@ describe('MCP sign-in on /mcp/oauth', () => {
     );
     expect(list.oauthUrl).toBe(OAUTH);
     expect(list.items[0]).toMatchObject({ name: 'Claude Code', scope: 'issues:write' });
+    // "Your connections" tells a sign-in from a token, by the name the client registered.
+    expect(list.items[0]).toMatchObject({ kind: 'sign-in', clientName: 'wilco-e2e' });
     const created = (await auditRows('token_created')).at(-1);
     expect(created?.details).toMatchObject({
       oauthClientId: (info as { client_id: string }).client_id,
@@ -638,6 +640,47 @@ describe('MCP sign-in on a plain-http base that is not loopback', () => {
     const anna = await signInAs(app, 'anna@example.com', 'Anna K.');
     const list = await server.get('/api/v1/tokens').set('Cookie', anna.cookie).expect(200);
     expect(list.body.oauthUrl).toBeNull();
+    // No Claude Desktop add-on either: its address answers the JSON 404, not the web app's page.
+    expect(list.body.mcpbUrl).toBeNull();
+    const mcpb = await server.get('/connect/wilco.mcpb').expect(404);
+    expect(mcpb.body).toMatchObject({ statusCode: 404 });
     await app.close();
+  });
+});
+
+describe('WILCO_PUBLIC', () => {
+  it('says the install is public on an https base only', async () => {
+    // A real host: Google only, as loadConfig requires.
+    const https = await startApp({
+      WILCO_BASE_URL: 'https://wilco.example.com',
+      DEV_SIGN_IN: 'false',
+      WILCO_PUBLIC: 'true',
+    });
+    const jan = cookieOf(
+      await googleSignIn(https, {
+        sub: 'g-jan',
+        email: 'jan@example.com',
+        name: 'Jan S.',
+        hd: 'example.com',
+      }),
+    );
+    const onHttps = await request(https.getHttpServer())
+      .get('/api/v1/tokens')
+      .set('Cookie', jan)
+      .expect(200);
+    expect(onHttps.body).toMatchObject({
+      oauthUrl: 'https://wilco.example.com/mcp/oauth',
+      public: true,
+    });
+    await https.close();
+    // Loopback http with the setting is this computer, never the internet.
+    const loopback = await startApp({ WILCO_PUBLIC: 'true' });
+    const anna = await signInAs(loopback, 'anna@example.com', 'Anna K.');
+    const onLoopback = await request(loopback.getHttpServer())
+      .get('/api/v1/tokens')
+      .set('Cookie', anna.cookie)
+      .expect(200);
+    expect(onLoopback.body).toMatchObject({ oauthUrl: OAUTH, public: false });
+    await loopback.close();
   });
 });

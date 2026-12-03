@@ -53,6 +53,8 @@ describe('personal tokens', () => {
       lastUsedAt: null,
       lastClient: null,
       revokedAt: null,
+      kind: 'token',
+      clientName: null,
     });
     expect(Date.parse(created.token.expiresAt) - Date.parse(created.token.createdAt)).toBe(
       90 * 86_400_000,
@@ -70,6 +72,8 @@ describe('personal tokens', () => {
     expect(tokenListSchema.parse(listed.body)).toMatchObject({
       mcpUrl: 'http://localhost:3000/mcp',
       oauthUrl: 'http://localhost:3000/mcp/oauth',
+      public: false,
+      mcpbUrl: 'http://localhost:3000/connect/wilco.mcpb',
       items: [created.token],
     });
   });

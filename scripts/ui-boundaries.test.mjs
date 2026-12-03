@@ -87,6 +87,10 @@ const STYLEGUIDE_SHOWS = [
   'attachments/drop-veil.ts',
   'attachments/composer-files.ts',
   'attachments/testing.ts',
+  'connect/connect-tiles.ts',
+  'connect/connect-steps.ts',
+  'connect/connection-list.ts',
+  'connect/testing.ts',
 ];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */

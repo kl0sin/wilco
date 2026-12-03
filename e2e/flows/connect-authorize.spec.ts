@@ -124,9 +124,7 @@ test('an assistant signs in through the consent page: sign-in first, Allow limit
     expect(tools.status()).toBe(200);
     expect(await tools.text()).toContain('create_issue');
     await page.goto('/connect');
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Connect in one line' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Your connections' })).toBeVisible();
     const list = (await (await page.request.get('/api/v1/tokens')).json()) as {
       items: { id: string; prefix: string; projects: { key: string }[] | null }[];
     };

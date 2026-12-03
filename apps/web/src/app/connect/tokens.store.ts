@@ -27,6 +27,10 @@ interface Answer {
   mcpUrl: string;
   /** The sign-in address (/mcp/oauth), null where OAuth is off. */
   oauthUrl: string | null;
+  /** The install is on the internet over https, so Claude's servers reach it. */
+  public: boolean;
+  /** Claude Desktop's add-on, null where sign-in is off. */
+  mcpbUrl: string | null;
   tokens: readonly Token[];
   projects: readonly TokenProject[];
 }
@@ -50,6 +54,8 @@ export class TokensStore {
   );
   readonly mcpUrl = computed(() => this.answer()?.mcpUrl ?? null);
   readonly oauthUrl = computed(() => this.answer()?.oauthUrl ?? null);
+  readonly public = computed(() => this.answer()?.public ?? false);
+  readonly mcpbUrl = computed(() => this.answer()?.mcpbUrl ?? null);
   /** Unrevoked and unexpired at the time they are split, newest first, as the API orders them. */
   readonly active = computed(() => this.split().active);
   /** Revoked or expired within the last 30 days, newest first. */
@@ -81,6 +87,8 @@ export class TokensStore {
       this.answer.set({
         mcpUrl: tokens.data.mcpUrl,
         oauthUrl: tokens.data.oauthUrl,
+        public: tokens.data.public,
+        mcpbUrl: tokens.data.mcpbUrl,
         tokens: tokens.data.items,
         // A project's own Ideas is reached through its project's limit and cannot be named in one (Ideas per project design, "Tokens"): left out, so a second "Dispatch" is never offered.
         projects: projects.data
@@ -101,6 +109,8 @@ export class TokensStore {
         ...answer,
         mcpUrl: tokens.data.mcpUrl,
         oauthUrl: tokens.data.oauthUrl,
+        public: tokens.data.public,
+        mcpbUrl: tokens.data.mcpbUrl,
         tokens: tokens.data.items,
       });
     });
