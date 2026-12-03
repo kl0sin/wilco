@@ -155,6 +155,16 @@ describe('For you words: one sentence per kind (design "Every sentence a person 
       act('changed', PIOTR, { field: 'parent', value: null, was: 'Offline tunnels' }),
       '**Piotr** took it out of Offline tunnels',
     ],
+    [
+      'into a release',
+      act('changed', PIOTR, { field: 'release', value: '2.6', was: '2.5' }),
+      '**Piotr** moved it to 2.6',
+    ],
+    [
+      'out of a release',
+      act('changed', PIOTR, { field: 'release', value: null, was: '2.5' }),
+      '**Piotr** took it out of 2.5',
+    ],
   ])('%s', (_name, given, said) => {
     expect(say([given])).toBe(said);
   });

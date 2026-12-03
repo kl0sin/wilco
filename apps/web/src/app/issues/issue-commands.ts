@@ -1,4 +1,5 @@
 import type {
+  CodeIssueEnvironments,
   EpicColor,
   EpicRef,
   Issue,
@@ -30,6 +31,8 @@ export interface IssueCommandSources {
   people: readonly PersonRef[];
   /** Null until read, and for a person who may not plan: then there is no Add to a sprint. */
   sprints: SprintList | null;
+  /** Where the issue is and the planned releases (`GET /issues/:key/environments`), null until read or outside a delivery project: then there is no Add to a release. */
+  where?: CodeIssueEnvironments | null;
   /** The project's epics, null until read, and for a person who may not change the issue or an epic: then there is no Parent…. */
   epics: readonly EpicRef[] | null;
   /** The person signed in. */
@@ -59,6 +62,8 @@ export interface IssueCommandHandlers {
   move(target: Status, extra: { resolution?: string }): Promise<boolean>;
   pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean>;
   plan(sprint: number | null): Promise<boolean>;
+  /** A planned release by name, or null for none (release planning design, "The command menu"); it says the change in a toast with Undo. */
+  setRelease?(name: string | null): Promise<boolean>;
   /** An epic's key, or null for none. */
   parent(key: string | null): Promise<boolean>;
   copy(): void;
@@ -127,6 +132,25 @@ export function issueCommands(
       icon: 'sprint',
       value: { kind: 'text', text: issue.sprint?.name ?? $localize`Backlog` },
       step: () => sprintStep(sources, issue, sprints, handlers),
+    });
+  // As the rail's Release row (release planning design, "The command menu"): an issue in a planned release or in none, once the planned releases are read; the verb id is not `release`, which is Nothing to answer.
+  const where = sources.where;
+  if (
+    sources.canUpdate &&
+    !sources.idea &&
+    where &&
+    handlers.setRelease &&
+    issue.type.level !== 'epic' &&
+    (where.release === null || where.release.state === 'planned') &&
+    where.planned.some((one) => one.name !== where.release?.name)
+  )
+    verbs.push({
+      id: 'add-to-release',
+      label: $localize`Add ${key}:key: to a release…`,
+      synonyms: words($localize`release, version, ship, plan`),
+      icon: 'release',
+      value: { kind: 'text', text: where.release?.name ?? $localize`None` },
+      step: () => releaseStep(sources, issue, where, handlers),
     });
   // As the rail's Parent row (epics design): a standard issue, once the epics are read; the page's toast says the change, with its Undo.
   const epics = sources.epics;
@@ -414,6 +438,47 @@ function sprintStep(
     groups: [{ label: $localize`Sprints in ${project}:project:`, options }],
     preselect: null,
     nothingSelected: $localize`Pick a sprint.`,
+  };
+}
+
+/** Add to a release: the other planned releases, the next one first ("next · target Fri 11 Dec", "no target yet"), then No release while it is in one ("stays out until someone plans it"). Nothing preselected. */
+function releaseStep(
+  sources: IssueCommandSources,
+  issue: Issue,
+  where: CodeIssueEnvironments,
+  handlers: IssueCommandHandlers,
+): CommandStep {
+  const key = issue.key;
+  const own = where.release?.name ?? null;
+  const target = (iso: string | null) =>
+    iso === null ? $localize`no target yet` : $localize`target ${formatDay(iso)}:day:`;
+  const options: CommandOption[] = where.planned
+    .filter((one) => one.name !== own)
+    .map((one) => ({
+      id: `release-${one.name}`,
+      label: one.name,
+      glyph: { kind: 'icon', name: 'release' },
+      meta: one.next ? $localize`next · ${target(one.target)}:target:` : target(one.target),
+      commit: () => handlers.setRelease!(one.name),
+      said: $localize`Added ${key}:key: to ${one.name}:release:.`,
+    }));
+  if (own !== null)
+    options.push({
+      id: 'release-none',
+      label: $localize`No release`,
+      glyph: { kind: 'icon', name: 'close' },
+      meta: $localize`stays out until someone plans it`,
+      commit: () => handlers.setRelease!(null),
+      said: $localize`${key}:key: is in no release now.`,
+    });
+  const project = sources.project?.name ?? '';
+  return {
+    crumb: $localize`Add ${key}:key: to a release`,
+    placeholder: $localize`Pick a release`,
+    scope: own ? $localize`Now in ${own}:release:` : $localize`Now in no release`,
+    groups: [{ label: $localize`Releases in ${project}:project:`, options }],
+    preselect: null,
+    nothingSelected: $localize`Pick a release.`,
   };
 }
 

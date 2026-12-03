@@ -15,24 +15,32 @@ const READ_TOOLS = [
   'get_issue',
   'get_issue_history',
   'get_project_schema',
+  'get_release',
   'list_comments',
   'list_ideas',
   'list_projects',
+  'list_releases',
   'search_issues',
 ];
 const WRITE_TOOLS = [
   'add_comment',
+  'answer_release_suggestion',
   'create_issue',
+  'create_release',
   'delete_comment',
   'edit_comment',
   'link_issues',
   'move_issues_to_sprint',
   'post_status_update',
   'set_parent',
+  'set_release',
+  'set_release_notes',
+  'ship_release',
   'start_issue',
   'transition_issue',
   'unlink_issues',
   'update_issue',
+  'update_release',
 ];
 
 describe('MCP end to end', () => {
@@ -44,7 +52,7 @@ describe('MCP end to end', () => {
   afterAll(() => f?.app.close());
 
   it.each(ERAS)(
-    'lists twelve tools to a read token and twenty-four to a write token (%s)',
+    'lists fourteen tools to a read token and thirty-two to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],
@@ -62,7 +70,13 @@ describe('MCP end to end', () => {
                 readOnlyHint: !write,
                 // delete_comment removes a text for good, so a client asks its person first.
                 destructiveHint: tool.name === 'delete_comment',
-                idempotentHint: tool.name !== 'create_issue' && tool.name !== 'add_comment',
+                // A new release and a Ship are not repeated by a retry: a second Ship of the same name is refused.
+                idempotentHint: ![
+                  'create_issue',
+                  'add_comment',
+                  'create_release',
+                  'ship_release',
+                ].includes(tool.name),
                 openWorldHint: false,
               },
             ]);

@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { TEST_APP_URL, freshDatabase, rows } from './support/db.js';
 
-// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. 0027's attachments are added through named columns (a picture with its size in pixels) and then change only where they are used, whether they are held, their thumbnail, their delete and their purge: never deleted, never moved to another issue or uploader. 0028 lets a token's last client name be stamped, as its last use is. A change here is a change to what the API may write.
+// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. 0027's attachments are added through named columns (a picture with its size in pixels) and then change only where they are used, whether they are held, their thumbnail, their delete and their purge: never deleted, never moved to another issue or uploader. 0028 lets a token's last client name be stamped, as its last use is. 0029's release planning inserts a release planned only and cuts, ships, renames and re-targets it by update; its issues move between releases and leave planned ones; a take-out and a suggestion are written, answered and removed through named columns. A change here is a change to what the API may write.
 describe('the rights of the application role', () => {
   beforeAll(() => freshDatabase());
 
@@ -143,19 +143,54 @@ describe('the rights of the application role', () => {
       },
       code_release: {
         table: ['SELECT'],
-        INSERT: [
+        INSERT: ['created_by', 'name', 'project_id', 'target_date', 'target_set_at'],
+        UPDATE: [
+          'cut_at',
           'cut_by',
           'cut_from_id',
+          'description',
           'from_sha',
           'name',
-          'project_id',
+          'shipped_at',
           'ships_to_id',
+          'target_date',
+          'target_set_at',
           'to_branch',
           'to_sha',
+          'version',
         ],
-        UPDATE: ['description', 'shipped_at', 'to_branch', 'to_sha', 'version'],
       },
-      code_release_issue: { table: ['SELECT'], INSERT: ['added', 'issue_id', 'release_id'] },
+      code_release_exclusion: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['excluded_at', 'excluded_by', 'issue_id'],
+      },
+      code_release_issue: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: [
+          'added',
+          'added_at',
+          'added_by',
+          'epic_id',
+          'from_release_id',
+          'issue_id',
+          'release_id',
+        ],
+        UPDATE: ['added', 'added_at', 'added_by', 'epic_id', 'from_release_id', 'release_id'],
+      },
+      code_release_suggestion: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['evidence', 'issue_id', 'strength', 'to_release_id'],
+        UPDATE: [
+          'answer',
+          'answered_at',
+          'answered_by',
+          'answered_client',
+          'answered_via',
+          'evidence',
+          'first_seen_at',
+          'strength',
+        ],
+      },
       code_repository: {
         table: ['SELECT'],
         INSERT: ['default_branch', 'full_name', 'github_id', 'installation_id'],
@@ -364,5 +399,162 @@ describe('the rights of the application role', () => {
       verification: all,
       workflow_transition: { table: ['DELETE', 'INSERT', 'SELECT'], UPDATE: ['name'] },
     });
+  });
+});
+
+// Release planning's triggers (release planning design, "What changes in existing code"): the facts hold when the service is bypassed, for the application role and the migrator alike.
+describe('the release triggers', () => {
+  const as = (statement: ReturnType<typeof sql>, url = TEST_APP_URL) => rows(statement, url);
+  let ids: { project: string; planned: string; open: string; shipped: string; issues: string[] };
+
+  beforeAll(async () => {
+    await freshDatabase();
+    const [org] = await rows(
+      sql<{ id: string }>`insert into organisation (name) values ('Dispatch') returning id`,
+    );
+    const [anna] = await rows(
+      sql<{
+        id: string;
+      }>`insert into "user" (name, email, email_verified) values ('Anna K.', 'anna@example.com', true) returning id`,
+    );
+    const [project] = await rows(
+      sql<{
+        id: string;
+      }>`insert into project (org_id, key, name, created_by) values (${org!.id}, 'DSP', 'Dispatch', ${anna!.id}) returning id`,
+    );
+    const [type] = await rows(
+      sql<{
+        id: string;
+      }>`insert into issue_type (project_id, name, icon, level, position) values (${project!.id}, 'Task', 'task', 'standard', 0) returning id`,
+    );
+    const [status] = await rows(
+      sql<{
+        id: string;
+      }>`insert into status (project_id, name, category, color, position) values (${project!.id}, 'To do', 'todo', 'st-todo', 0) returning id`,
+    );
+    const issues: string[] = [];
+    for (const n of [1, 2, 3, 4])
+      issues.push(
+        (
+          await rows(
+            sql<{
+              id: string;
+            }>`insert into issue (project_id, number, type_id, status_id, title, reporter_id, rank) values (${project!.id}, ${n}, ${type!.id}, ${status!.id}, ${`Issue ${n}`}, ${anna!.id}, ${`a${n}`}) returning id`,
+          )
+        )[0]!.id,
+      );
+    const release = async (name: string) =>
+      (
+        await rows(
+          sql<{
+            id: string;
+          }>`insert into code_release (project_id, name) values (${project!.id}, ${name}) returning id`,
+        )
+      )[0]!.id;
+    ids = {
+      project: project!.id,
+      shipped: await release('2.4'),
+      open: await release('2.5'),
+      planned: await release('2.6'),
+      issues,
+    };
+    // Rows written while each release was planned (as Ship or Cut writes them), then cut: a cut is never taken back.
+    await rows(
+      sql`insert into code_release_issue (release_id, issue_id, added) values (${ids.shipped}, ${issues[0]}, 'cut'), (${ids.open}, ${issues[1]}, 'cut')`,
+    );
+    await rows(
+      sql`update code_release set cut_at = now(), shipped_at = now() where id = ${ids.shipped}`,
+    );
+    await rows(sql`update code_release set cut_at = now() where id = ${ids.open}`);
+  });
+
+  it('refuses a delete from a shipped release, and a move out of an open one', async () => {
+    await expect(
+      as(sql`delete from code_release_issue where issue_id = ${ids.issues[0]}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await expect(
+      rows(sql`delete from code_release_issue where issue_id = ${ids.issues[0]}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await expect(
+      as(
+        sql`update code_release_issue set release_id = ${ids.planned}::uuid where issue_id = ${ids.issues[1]}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+  });
+
+  it('refuses a relabelled row in an open or shipped release, so it cannot then leave as a Move', async () => {
+    await expect(
+      as(
+        sql`update code_release_issue set added = 'moved', from_release_id = ${ids.planned}::uuid where issue_id = ${ids.issues[0]}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await expect(
+      as(
+        sql`update code_release_issue set release_id = ${ids.planned}::uuid where issue_id = ${ids.issues[0]}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await expect(
+      as(
+        sql`update code_release_issue set added_at = now(), epic_id = null where issue_id = ${ids.issues[1]}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+  });
+
+  it('refuses an insert into a shipped release unless moved, and into an open one unless after or moved', async () => {
+    await expect(
+      as(
+        sql`insert into code_release_issue (release_id, issue_id, added) values (${ids.shipped}, ${ids.issues[2]}, 'planned')`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await expect(
+      as(
+        sql`insert into code_release_issue (release_id, issue_id, added) values (${ids.open}, ${ids.issues[2]}, 'cut')`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_issue_fact' });
+    await as(
+      sql`insert into code_release_issue (release_id, issue_id, added) values (${ids.open}, ${ids.issues[2]}, 'after')`,
+    );
+    // A Move into the shipped release, and its Undo back where it came from: the one exemption.
+    await as(
+      sql`insert into code_release_issue (release_id, issue_id, added) values (${ids.planned}, ${ids.issues[3]}, 'planned')`,
+    );
+    await as(
+      sql`update code_release_issue set release_id = ${ids.shipped}::uuid, added = 'moved', from_release_id = ${ids.planned}::uuid where issue_id = ${ids.issues[3]}::uuid`,
+    );
+    await as(
+      sql`update code_release_issue set release_id = ${ids.planned}::uuid, added = 'planned', from_release_id = null where issue_id = ${ids.issues[3]}::uuid`,
+    );
+  });
+
+  it('keeps a cut release’s name and target, and a planned row bare', async () => {
+    await expect(
+      as(sql`update code_release set name = '9.9' where id = ${ids.shipped}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_cut_kept' });
+    await expect(
+      as(
+        sql`update code_release set target_date = '2026-12-11', target_set_at = now() where id = ${ids.open}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_cut_kept' });
+    // Cut stays cut and shipped stays shipped, so a shipped release cannot be emptied and renamed.
+    await expect(
+      as(
+        sql`update code_release set cut_at = null, cut_by = null, shipped_at = null where id = ${ids.shipped}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_cut_kept' });
+    await expect(
+      as(
+        sql`update code_release set shipped_at = now() + interval '1 day' where id = ${ids.shipped}::uuid`,
+      ),
+    ).rejects.toMatchObject({ constraint: 'code_release_cut_kept' });
+    await expect(
+      rows(sql`update code_release set cut_at = null where id = ${ids.open}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_cut_kept' });
+    await as(sql`update code_release set name = '2.7' where id = ${ids.planned}::uuid`);
+    await expect(
+      rows(sql`update code_release set shipped_at = now() where id = ${ids.planned}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_planned_bare' });
+    await expect(
+      rows(sql`update code_release set target_date = '2026-12-11' where id = ${ids.planned}::uuid`),
+    ).rejects.toMatchObject({ constraint: 'code_release_target' });
   });
 });

@@ -4,6 +4,8 @@ import { type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { branchMatches } from './environments.service.js';
 import { issuesNamed } from './link-keys.js';
+import { cutSet } from './release-scope.js';
+import { suggest } from './suggestions.js';
 
 // Where an issue's code has landed (design, "Reached an environment" and "Cutting and filling a release"), worked inside the webhook's transaction. An arrival keeps the earliest time heard and only moves earlier; at the same time a better anchor (the design's order) takes its place. Every rule stays within one project: an environment's arrivals are its own project's issues, and promotion runs only between environments of one project on one repository.
 
@@ -278,6 +280,12 @@ export async function arrivePush(
     ];
     await arrive(trx, environment.id, push.pushedAt, arrivals);
     await grow(trx, environment.id, true);
+    await suggest(
+      trx,
+      environment.project_id,
+      arrivals.map((a) => a.issue_id),
+      environment.id,
+    );
     await ship(trx, environment.id, push.pushedAt, { shas });
   }
 }
@@ -377,6 +385,12 @@ export async function arrivePullRequest(trx: Kysely<DB>, pr: MergedPullRequest):
         })),
       );
       await grow(trx, environment.id, false);
+      await suggest(
+        trx,
+        environment.project_id,
+        await issues(environment.project_id),
+        environment.id,
+      );
       await ship(trx, environment.id, at, null);
     }
   }
@@ -406,51 +420,18 @@ export async function arrivePullRequest(trx: Kysely<DB>, pr: MergedPullRequest):
       })),
     );
     await grow(trx, next.id, false);
+    await suggest(trx, from.project_id, promoted, next.id);
     await ship(trx, next.id, pr.mergedAt, { pr });
   }
 }
 
-/** What a cut takes, and "Next release" lists while nothing is open (design, "Cutting and filling a release"): the project's issues on `cutFrom`, not on `shipsTo`, in no release, not an epic, not deleted. */
-export function cutSet(db: Kysely<DB>, projectId: string, cutFrom: string, shipsTo: string) {
-  return db
-    .selectFrom('issue as i')
-    .innerJoin('issue_type as t', 't.id', 'i.type_id')
-    .innerJoin('issue_environment as at', (join) =>
-      join.onRef('at.issue_id', '=', 'i.id').on('at.environment_id', '=', cutFrom),
-    )
-    .select(['i.id', 'at.reached_at'])
-    .where('i.project_id', '=', projectId)
-    .where('i.deleted_at', 'is', null)
-    .where('t.level', '!=', 'epic')
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('issue_environment as s')
-            .select('s.issue_id')
-            .whereRef('s.issue_id', '=', 'i.id')
-            .where('s.environment_id', '=', shipsTo),
-        ),
-      ),
-    )
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('code_release_issue as r')
-            .select('r.issue_id')
-            .whereRef('r.issue_id', '=', 'i.id'),
-        ),
-      ),
-    );
-}
-
-// While a release is open, what reaches its cut-from environment and is in no release joins it, and its `to` follows that environment's head on a push (promotion is wholesale).
+// While a release is open, what reaches its cut-from environment and is in no release (and not taken out by a person) joins it, and its `to` follows that environment's head on a push (promotion is wholesale).
 async function grow(trx: Kysely<DB>, environmentId: string, push: boolean): Promise<void> {
   const open = await trx
     .selectFrom('code_release')
     .select(['id', 'project_id', 'cut_from_id', 'ships_to_id'])
     .where('cut_from_id', '=', environmentId)
+    .where('cut_at', 'is not', null)
     .where('shipped_at', 'is', null)
     .forUpdate()
     .executeTakeFirst();
@@ -479,6 +460,7 @@ async function ship(
     .selectFrom('code_release')
     .select(['id', 'to_sha', 'to_branch', 'cut_from_id'])
     .where('ships_to_id', '=', environmentId)
+    .where('cut_at', 'is not', null)
     .where('shipped_at', 'is', null)
     .forUpdate()
     .executeTakeFirst();

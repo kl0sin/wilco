@@ -25,7 +25,10 @@ import {
   briefText,
   cleanClientName,
   codeLines,
+  evidenceWords,
   whereLines,
+  releaseListLines,
+  suggestionSentence,
   commentHead,
   commentLines,
   namedMentions,
@@ -374,6 +377,9 @@ describe('historyLines', () => {
       },
       'removed pad-sizes.csv',
     ],
+    [{ field: 'release', oldDisplay: null, newDisplay: '2.6' }, 'moved this to 2.6'],
+    [{ field: 'release', oldDisplay: '2.5', newDisplay: '2.6' }, 'moved this to 2.6'],
+    [{ field: 'release', oldDisplay: '2.5', newDisplay: null }, 'took this out of 2.5'],
   ])('says %o as %s', (change, words) => {
     const page = {
       items: [
@@ -1871,7 +1877,9 @@ describe('where an issue is in the text (get_issue)', () => {
           env('staging', '2026-12-02T09:40:00.000Z'),
           env('production', null),
         ],
-        release: { name: '2.4', state: 'open' },
+        release: { name: '2.4', state: 'open', next: false, target: null },
+        planned: [],
+        suggestion: null,
         openPullRequests: [],
       }),
     ).toEqual(['On staging since 2026-12-02 09:40 UTC (release 2.4, open)']);
@@ -1879,6 +1887,8 @@ describe('where an issue is in the text (get_issue)', () => {
       whereLines({
         environments: [env('dev', '2026-12-01T16:00:00.000Z'), env('staging', null)],
         release: null,
+        planned: [],
+        suggestion: null,
         openPullRequests: [],
       }),
     ).toEqual(['On dev since 2026-12-01 16:00 UTC']);
@@ -1886,16 +1896,161 @@ describe('where an issue is in the text (get_issue)', () => {
 
   it('says when it is nowhere yet, and only its release for a project without environments', () => {
     expect(
-      whereLines({ environments: [env('dev', null)], release: null, openPullRequests: [] }),
+      whereLines({
+        environments: [env('dev', null)],
+        release: null,
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      }),
     ).toEqual(['Not on any environment yet.']);
-    expect(whereLines({ environments: [], release: null, openPullRequests: [] })).toEqual([]);
     expect(
       whereLines({
         environments: [],
-        release: { name: '1.0', state: 'shipped' },
+        release: null,
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      }),
+    ).toEqual([]);
+    expect(
+      whereLines({
+        environments: [],
+        release: { name: '1.0', state: 'shipped', next: false, target: null },
+        planned: [],
+        suggestion: null,
         openPullRequests: [],
       }),
     ).toEqual(['Release 1.0, shipped.']);
+  });
+});
+
+describe('releases in the text', () => {
+  const suggestion = (strength: 'strong' | 'weak', toState: 'planned' | 'open' | 'shipped') => ({
+    id: '019ad2c0-0000-7000-8000-0000000000a1',
+    issue: {
+      key: 'DSP-247',
+      title: 'Driver breaks',
+      status: { name: 'In review', color: 'st-review', category: 'in_progress' as const },
+    },
+    from: '2.6',
+    to: '2.5',
+    toState,
+    strength,
+    evidence: {
+      branch: null,
+      pullRequest: null,
+      commit: {
+        sha: 'a'.repeat(40),
+        how: 'key_in_message' as const,
+        environment: 'staging',
+        matchedOn: null,
+        message: null,
+        at: '2026-12-03T10:00:00.000Z',
+      },
+    },
+    answer: null,
+    answeredBy: null,
+    answeredAt: null,
+  });
+
+  it('says a planned release on its own line, then the pending suggestion', () => {
+    expect(
+      whereLines({
+        environments: [],
+        release: { name: '2.6', state: 'planned', next: false, target: null },
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      }),
+    ).toEqual(['Planned for release 2.6.']);
+    expect(
+      whereLines({
+        environments: [
+          {
+            id: '00000000-0000-4000-8000-000000000007',
+            name: 'staging',
+            branch: 'release/staging',
+            url: null,
+            reached: {
+              at: '2026-12-03T10:00:00.000Z',
+              sha: 'a'.repeat(40),
+              how: 'key_in_message',
+              pullRequest: null,
+              by: null,
+            },
+          },
+        ],
+        release: { name: '2.6', state: 'planned', next: false, target: null },
+        planned: [],
+        suggestion: suggestion('strong', 'planned'),
+        openPullRequests: [],
+      }),
+    ).toEqual([
+      'On staging since 2026-12-03 10:00 UTC',
+      'Planned for release 2.6.',
+      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+    ]);
+  });
+
+  it('words each suggestion by strength and its target’s state, a weak one as maybe stray', () => {
+    expect(suggestionSentence(suggestion('strong', 'open'))).toBe(
+      'Planned for 2.6, but its code is in 2.5, which ships next.',
+    );
+    expect(suggestionSentence(suggestion('strong', 'shipped'))).toBe(
+      'Planned for 2.6, but its code went out with 2.5.',
+    );
+    expect(suggestionSentence(suggestion('weak', 'planned'))).toBe(
+      'Planned for 2.6. A commit on staging names it, so cutting 2.5 would take that commit. This may be a stray reference.',
+    );
+    expect(suggestionSentence(suggestion('weak', 'shipped'))).toBe(
+      'Planned for 2.6. A commit that went out with 2.5 names it. This may be a stray reference.',
+    );
+  });
+
+  it('names the commit that matched, where it matched when it was promoted, and quotes its message', () => {
+    const commit = suggestion('weak', 'planned').evidence.commit;
+    expect(evidenceWords({ branch: null, pullRequest: null, commit })).toBe(
+      'commit aaaaaaa on staging (the key in its message)',
+    );
+    expect(
+      evidenceWords({
+        branch: null,
+        pullRequest: null,
+        commit: { ...commit, matchedOn: 'dev', message: 'Tidy the stop list, prepares DSP-250' },
+      }),
+    ).toBe(
+      'commit aaaaaaa on dev, now on staging (the key in its message: "Tidy the stop list, prepares DSP-250")',
+    );
+  });
+
+  it('lists releases with shares only, never a count, and the risk word on the next one', () => {
+    const text = releaseListLines({
+      next: {
+        name: '2.5',
+        state: 'planned',
+        target: '2026-12-11',
+        share: { done: 40, inProgress: 20 },
+        risk: 2,
+        cutAt: null,
+        shippedAt: null,
+      },
+      later: [],
+      releases: [
+        {
+          name: '2.4',
+          state: 'shipped',
+          target: null,
+          share: null,
+          risk: null,
+          cutAt: '2026-12-02T16:10:00.000Z',
+          shippedAt: '2026-12-02T16:10:00.000Z',
+        },
+      ],
+    });
+    expect(text).toBe(
+      'Next release: 2.5, target 2026-12-11, 40% done, 20% in progress, not started yet, target in 2 days.\nNothing planned after the next release.\nEvery release:\n- 2.4, shipped 2026-12-02 16:10 UTC',
+    );
   });
 });
 

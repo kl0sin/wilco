@@ -184,6 +184,12 @@ let cards = 0;
       border-radius: var(--radius-md);
       cursor: default;
     }
+    /* In a list's row, a 24 px target (WCAG 2.5.8), as the rows' titles: padded and pulled back by the same, so the row keeps its height. */
+    :host(:not(.wl-where-row)) button {
+      --where-pad: calc((var(--space-24) - 1lh) / 2);
+      padding-block: var(--where-pad);
+      margin-block: calc(-1 * var(--where-pad));
+    }
     /* The Details row: the whole value is the button, tinted on hover as the rail's other rows are; only the word is dotted. */
     :host(.wl-where-row) {
       display: flex;

@@ -31,6 +31,7 @@ import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
 import { organisationId } from '../db/organisation.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
+import { ensureNextRelease } from '../code/release-scope.js';
 import { freeFieldName, insertField } from '../fields/custom-field.service.js';
 import { apiError, forbidden } from '../http/api-error.js';
 import { writeBoardDefault } from '../ideas/board-views.js';
@@ -117,6 +118,8 @@ export class ProjectService {
           .executeTakeFirst();
         if (!inserted) throw refuse.keyTaken();
         const project = { ...inserted, visibility, kind, archivedAt: null };
+        // A delivery project always has its next release (release planning design, "The next release"); Ideas have none.
+        if (kind === 'delivery') await ensureNextRelease(trx, project.id);
         await trx
           .insertInto('role_binding')
           .values({

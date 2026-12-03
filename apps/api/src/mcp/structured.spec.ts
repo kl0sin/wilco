@@ -197,7 +197,9 @@ describe('every fact a text says is in the structured part', () => {
         env('dev', '2026-12-01T16:00:00.000Z'),
         env('staging', '2026-12-02T09:40:00.000Z'),
       ],
-      release: { name: '2.4', state: 'open' },
+      release: { name: '2.4', state: 'open', next: false, target: null },
+      planned: [],
+      suggestion: null,
       openPullRequests: [],
     };
     const { text, structured } = shown(
@@ -216,14 +218,80 @@ describe('every fact a text says is in the structured part', () => {
     expectCounterparts(text, structured, ISSUE_RULES);
   });
 
+  it('get_issue: a planned release and the code’s pending suggestion', () => {
+    const suggestion = {
+      id: '019ad2c0-0000-7000-8000-0000000000a1',
+      issue: {
+        key: issue.key,
+        title: issue.title,
+        status: { name: 'To do', color: 'st-todo', category: 'todo' as const },
+      },
+      from: '2.6',
+      to: '2.5',
+      toState: 'planned' as const,
+      strength: 'weak' as const,
+      evidence: {
+        branch: null,
+        pullRequest: null,
+        commit: {
+          sha: 'a'.repeat(40),
+          how: 'key_in_message' as const,
+          environment: 'staging',
+          matchedOn: null,
+          message: null,
+          at: '2026-12-02T09:40:00.000Z',
+        },
+      },
+      answer: null,
+      answeredBy: null,
+      answeredAt: null,
+    };
+    const { text, structured } = shown(
+      issue,
+      undefined,
+      undefined,
+      [],
+      null,
+      new Map(),
+      null,
+      null,
+      {
+        environments: [env('staging', '2026-12-02T09:40:00.000Z')],
+        release: { name: '2.6', state: 'planned', next: false, target: null },
+        planned: [],
+        suggestion,
+        openPullRequests: [],
+      },
+    );
+    expect(text).toContain('Planned for release 2.6.');
+    expect(text).toContain('A commit on staging names it, so cutting 2.5 would take that commit.');
+    expect(structured).toMatchObject({
+      release: { name: '2.6', state: 'planned' },
+      suggestion: {
+        from: '2.6',
+        to: '2.5',
+        strength: 'weak',
+        evidence: { commit: { environment: 'staging' } },
+      },
+    });
+  });
+
   it('get_issue: the release of a project without environments (N9), and nowhere yet', () => {
     for (const where of [
       {
         environments: [],
-        release: { name: '1.0', state: 'shipped' as const },
+        release: { name: '1.0', state: 'shipped' as const, next: false, target: null },
+        planned: [],
+        suggestion: null,
         openPullRequests: [],
       },
-      { environments: [env('dev', null)], release: null, openPullRequests: [] },
+      {
+        environments: [env('dev', null)],
+        release: null,
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      },
     ]) {
       const { text, structured } = shown(
         issue,
@@ -241,7 +309,9 @@ describe('every fact a text says is in the structured part', () => {
     }
     const shipped = shown(issue, undefined, undefined, [], null, new Map(), null, null, {
       environments: [],
-      release: { name: '1.0', state: 'shipped' },
+      release: { name: '1.0', state: 'shipped', next: false, target: null },
+      planned: [],
+      suggestion: null,
       openPullRequests: [],
     });
     expect(shipped.text).toContain('Release 1.0, shipped.');

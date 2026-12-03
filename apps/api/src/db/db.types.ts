@@ -224,7 +224,9 @@ export interface CodePullRequest {
 }
 
 export interface CodeRelease {
-  cut_at: Generated<Timestamp>;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  cut_at: Timestamp | null;
   cut_by: string | null;
   cut_from_id: string | null;
   description: Generated<string>;
@@ -234,16 +236,41 @@ export interface CodeRelease {
   project_id: string;
   shipped_at: Timestamp | null;
   ships_to_id: string | null;
+  target_date: Timestamp | null;
+  target_set_at: Timestamp | null;
   to_branch: string | null;
   to_sha: string | null;
   version: Generated<number>;
 }
 
+export interface CodeReleaseExclusion {
+  excluded_at: Generated<Timestamp>;
+  excluded_by: string | null;
+  issue_id: string;
+}
+
 export interface CodeReleaseIssue {
   added: string;
   added_at: Generated<Timestamp>;
+  added_by: string | null;
+  epic_id: string | null;
+  from_release_id: string | null;
   issue_id: string;
   release_id: string;
+}
+
+export interface CodeReleaseSuggestion {
+  answer: string | null;
+  answered_at: Timestamp | null;
+  answered_by: string | null;
+  answered_client: string | null;
+  answered_via: string | null;
+  evidence: Json;
+  first_seen_at: Generated<Timestamp>;
+  id: Generated<string>;
+  issue_id: string;
+  strength: string;
+  to_release_id: string;
 }
 
 export interface CodeRepository {
@@ -553,7 +580,9 @@ export interface DB {
   code_issue_link: CodeIssueLink;
   code_pull_request: CodePullRequest;
   code_release: CodeRelease;
+  code_release_exclusion: CodeReleaseExclusion;
   code_release_issue: CodeReleaseIssue;
+  code_release_suggestion: CodeReleaseSuggestion;
   code_repository: CodeRepository;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;

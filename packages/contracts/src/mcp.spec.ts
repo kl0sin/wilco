@@ -11,6 +11,11 @@ import {
   issueSearchQuery,
   searchIssuesInput,
   setParentInput,
+  answerReleaseSuggestionInput,
+  createReleaseInput,
+  setReleaseInput,
+  shipReleaseInput,
+  updateReleaseInput,
 } from './mcp.js';
 
 const keys = (n: number) => Array.from({ length: n }, (_, i) => `DSP-${i + 1}`);
@@ -213,5 +218,35 @@ describe('deletedIssueListQuery', () => {
     ['an unknown key', { text: 'route' }],
   ])('refuses %s', (_name, query) => {
     expect(z.safeParse(deletedIssueListQuery, query).success).toBe(false);
+  });
+});
+
+describe('release tools', () => {
+  it('set_release takes keys each once and a release, next, or null to take out', () => {
+    expect(z.parse(setReleaseInput, { keys: ['dsp-247'], release: 'next' })).toEqual({
+      keys: ['DSP-247'],
+      release: 'next',
+    });
+    expect(z.parse(setReleaseInput, { keys: ['DSP-247'], release: null }).release).toBeNull();
+    expect(z.safeParse(setReleaseInput, { keys: ['DSP-1', 'dsp-1'], release: '2.6' }).success).toBe(
+      false,
+    );
+    expect(z.safeParse(setReleaseInput, { keys: [], release: '2.6' }).success).toBe(false);
+  });
+
+  it('ship_release needs the real name and what happens to unfinished work', () => {
+    expect(
+      z.safeParse(shipReleaseInput, { project: 'dsp', name: '2.5', unfinished: 'move' }).success,
+    ).toBe(true);
+    expect(z.safeParse(shipReleaseInput, { project: 'DSP', name: '2.5' }).success).toBe(false);
+    expect(
+      z.safeParse(answerReleaseSuggestionInput, { key: 'DSP-247', answer: 'later' }).success,
+    ).toBe(false);
+    expect(
+      z.safeParse(updateReleaseInput, { project: 'DSP', name: '2.6', target: null }).success,
+    ).toBe(true);
+    expect(
+      z.safeParse(createReleaseInput, { project: 'DSP', name: '2.8', target: '18 Dec' }).success,
+    ).toBe(false);
   });
 });

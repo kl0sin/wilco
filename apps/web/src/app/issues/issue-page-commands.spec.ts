@@ -23,6 +23,7 @@ import { rootRows } from '../shell/command-rows';
 import { IssuePage } from './issue-page';
 import { IssueEditor } from './issue-editor';
 import { IssueStore } from './issue.store';
+import { CODE_PROJECT, DSP_260_WHERE } from '../code/testing';
 import {
   EPICS,
   FLEET,
@@ -127,6 +128,62 @@ const option = (step: CommandStep, label: string): CommandOption => {
 
 describe('IssuePage, its commands for the command menu', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  describe('Add to a release (release planning design, "The command menu")', () => {
+    const where = (release: string | null) => ({
+      'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
+      'GET /issues/FLT-449/environments': ok({
+        ...DSP_260_WHERE,
+        release:
+          release === null
+            ? null
+            : { name: release, state: 'planned', next: false, target: '2026-12-18' },
+      }),
+    });
+
+    it('offers the other planned releases, the next one marked, then No release; sets through the page with a toast and Undo', async () => {
+      const MOVE = '019aa0c0-0000-7000-8000-0000000000aa';
+      const { verb, step, server } = await render(REVIEW, {
+        routes: {
+          ...where('2.6'),
+          'PUT /projects/FLT/release-issues': ok({ moved: ['FLT-449'], stayed: [], move: MOVE }),
+        },
+      });
+      expect([verb('add-to-release')?.label, verb('add-to-release')?.value]).toEqual([
+        'Add FLT-449 to a release…',
+        { kind: 'text', text: '2.6' },
+      ]);
+      const picked = step('add-to-release');
+      expect([picked.crumb, picked.placeholder, picked.scope]).toEqual([
+        'Add FLT-449 to a release',
+        'Pick a release',
+        'Now in 2.6',
+      ]);
+      expect(shape(picked)).toEqual([
+        {
+          label: 'Releases in Fleet',
+          options: [
+            '2.5 | next · target Fri 11 Dec',
+            '2.7 | no target yet',
+            'No release | stays out until someone plans it',
+          ],
+        },
+      ]);
+      const two = option(picked, '2.5');
+      expect(two.said).toBe('Added FLT-449 to 2.5.');
+      expect(await two.commit?.()).toBe(true);
+      expect(server.calls.find((call) => call.method === 'PUT')?.body).toEqual({
+        release: '2.5',
+        keys: ['FLT-449'],
+      });
+    });
+
+    it('says None as its value for an issue in no release, and offers no No release', async () => {
+      const { verb, step } = await render(REVIEW, { routes: where(null) });
+      expect(verb('add-to-release')?.value).toEqual({ kind: 'text', text: 'None' });
+      expect(shape(step('add-to-release'))[0]!.options.at(-1)).toBe('2.7 | no target yet');
+    });
+  });
 
   it('offers the issue as the subject, loading, and no verb while the issue is on its way', async () => {
     let release = () => undefined as void;

@@ -1,7 +1,113 @@
-.later {
-  margin-block-start: var(--space-10);
+/* Releases (release planning design, "The Releases page"): two panes on the Backlog's grid (app-split's columns and breakpoints), the sheet's whole width with no cap; stacked below 900, or in a sheet too narrow for both, in the page's order Next, On dev, Later, Every. Gaps are each section's end margin, so an empty row costs nothing. */
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--aside-width);
+  /* ponytail: five rows for the main pane (Next, up to three environments before staging, Every); more would sit under Later's span. */
+  grid-template-rows: repeat(5, auto) 1fr;
+  column-gap: var(--space-32);
+  align-items: start;
+}
+.panes > * {
+  grid-column: 1;
+  min-inline-size: 0;
+  margin-block-end: var(--space-32);
+}
+.panes > .side {
+  grid-column: 2;
+  grid-row: 1 / -1;
+}
+@media (width < 900px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .panes > .side {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+@container sheet (width < 960px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .panes > .side {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+p {
+  margin: 0;
+}
+/* The side pane's facts are narrow: its bars take the narrow width, so "0% done" stays in the card. */
+.side app-share-bar {
+  --share-bar: calc(var(--space-72) * 2);
+}
+/* The next release's card: the name, its facts, Ship or Cut at the right. */
+.next {
+  display: grid;
+  grid-template-columns: calc(var(--space-72) + var(--space-12)) minmax(0, 1fr) auto;
+  column-gap: var(--space-16);
+  align-items: start;
+  padding: var(--space-18) var(--space-20);
+}
+.go {
+  align-self: center;
+}
+.wait {
+  max-inline-size: calc(var(--space-72) * 3);
   font-size: var(--fs-small);
+  color: var(--text3);
+  text-align: end;
+}
+.name {
+  font: var(--fw-display) var(--fs-display-section) / var(--lh-display-section) var(--font-display);
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.name:hover {
+  text-decoration: underline;
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+.line {
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+  font-weight: var(--fw-medium);
+  text-wrap: pretty;
+}
+.nothing {
+  font-weight: var(--fw-regular);
+  color: var(--text3);
+}
+.target-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-16);
+}
+.target {
   color: var(--text2);
+}
+.target b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+/* The risk word: the warning glyph in the warning ink, never orange. */
+.risk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-weight: var(--fw-medium);
+}
+.risk app-icon {
+  color: var(--chip-warn);
 }
 .list {
   margin: 0;
@@ -25,43 +131,63 @@
   block-size: var(--release-rule);
   background: var(--hairline);
 }
-.name {
-  font: var(--fw-display) var(--fs-display-section) / var(--lh-display-section) var(--font-display);
-  color: var(--text);
-  text-decoration: none;
-}
-.name:hover {
-  text-decoration: underline;
-}
-p {
-  margin: 0;
-}
-.line {
-  font-size: var(--fs-emphasis);
-  line-height: var(--lh-emphasis);
-  font-weight: var(--fw-medium);
-  text-wrap: pretty;
-}
-.nothing {
-  font-weight: var(--fw-regular);
-  color: var(--text3);
+/* Every release: "Shipped · Thu 16:10" at the row's end on the name's baseline, so the row uses its width. */
+.shipped {
+  grid-template-columns: calc(var(--space-72) + var(--space-12)) minmax(0, 1fr) auto;
+  align-items: baseline;
 }
 .meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-6);
-  margin-block-start: var(--space-2);
   font-size: var(--fs-small);
   color: var(--text3);
 }
+.first {
+  padding-block-start: var(--space-14);
+}
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12) var(--space-16);
+  padding: var(--space-14) var(--space-20) var(--space-16);
+  box-shadow: var(--divider);
+}
+.short {
+  inline-size: calc(var(--space-48) * 2);
+}
+.acts {
+  display: flex;
+  gap: var(--space-8);
+}
+.note {
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
 @media (width < 640px) {
+  .next,
   .release {
     grid-template-columns: var(--space-56) minmax(0, 1fr);
     column-gap: var(--space-12);
-    padding: var(--space-12) var(--space-16);
+    padding: var(--space-14) var(--space-16);
+  }
+  .go {
+    grid-column: 2;
+    justify-self: start;
+    margin-block-start: var(--space-12);
+  }
+  .wait {
+    text-align: start;
+  }
+  .meta {
+    grid-column: 2;
   }
   .release + .release::before {
     inset-inline: var(--space-16);
+  }
+  .plan {
+    padding-inline: var(--space-16);
   }
 }

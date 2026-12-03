@@ -7,6 +7,8 @@ import type { Access } from '../access/access.js';
 import { stillActive } from '../access/still-active.js';
 import { readableProject } from '../access/visible-projects.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import { mayPlan } from '../code/releases.service.js';
+import { suggest } from '../code/suggestions.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
@@ -41,10 +43,11 @@ type Row = {
   old_value: unknown;
   new_value: unknown;
   old_display: string | null;
+  new_display: string | null;
   meta: Record<string, unknown>;
 };
-// The rows a move may hold, one of each at most: a transition, its resolution, an epic, a sprint and a place.
-type Part = 'status' | 'resolution' | 'parent' | 'sprint' | 'rank';
+// The rows a move may hold, one of each at most: a transition, its resolution, an epic, a sprint and a place; or a release change (release planning design, "Undo"), which a request writes alone.
+type Part = 'status' | 'resolution' | 'parent' | 'sprint' | 'rank' | 'release';
 const partOf = (row: Pick<Row, 'kind' | 'field_key'>): Part | null =>
   row.kind === 'transitioned' && row.field_key === 'status'
     ? 'status'
@@ -52,7 +55,8 @@ const partOf = (row: Pick<Row, 'kind' | 'field_key'>): Part | null =>
         (row.field_key === 'resolution' ||
           row.field_key === 'parent' ||
           row.field_key === 'sprint' ||
-          row.field_key === 'rank')
+          row.field_key === 'rank' ||
+          row.field_key === 'release')
       ? row.field_key
       : null;
 
@@ -108,6 +112,7 @@ export class UndoService {
             'old_value',
             'new_value',
             'old_display',
+            'new_display',
             'meta',
             'source',
             'via',
@@ -131,7 +136,10 @@ export class UndoService {
             row.via === 'import' ||
             // A retired status's or type's bulk move, and a sprint's end carrying its issues: no person's move of this issue.
             'reason' in row.meta ||
-            'sprintEnded' in row.meta
+            'sprintEnded' in row.meta ||
+            // Ship or Cut moving unfinished work is not undone; an undo carries no earlier row to put back.
+            'shipped' in row.meta ||
+            (part === 'release' && typeof row.meta.before !== 'object')
           )
             throw refuse.moveNotFound();
           parts.set(part, row);
@@ -141,6 +149,7 @@ export class UndoService {
         const parent = parts.get('parent');
         const sprint = parts.get('sprint');
         const rank = parts.get('rank');
+        const release = parts.get('release');
         const between = rank && placeIn(rank.meta);
         const last = rows.at(-1);
         if (!last || (resolution && !status) || (rank && !between)) throw refuse.moveNotFound();
@@ -170,7 +179,8 @@ export class UndoService {
           .where('issue_id', '<>', current.id)
           .limit(1)
           .executeTakeFirst();
-        if (elsewhere) throw refuse.moveNotFound();
+        // A release change may be one of many issues of one request (the adder, the epic's issues, set_release): each is undone on its own.
+        if (elsewhere && !release) throw refuse.moveNotFound();
 
         const answer = async (): Promise<Undone> => {
           const issue = await this.issues.get(access, key, trx);
@@ -218,6 +228,8 @@ export class UndoService {
         if (status && !allowed(access.ability, 'transition', row))
           throw denied('issue_transitioned');
         if ((rank || sprint || parent) && !allowed(access.ability, 'update', row))
+          throw denied('issue_updated');
+        if (release && !mayPlan(access, project.id, locked.visibility as Visibility))
           throw denied('issue_updated');
         if (locked.archived_at !== null) throw settingsError.archived();
 
@@ -353,6 +365,8 @@ export class UndoService {
               .execute();
         }
 
+        if (release) await undoRelease(trx, current.id, project.id, release, by, undoes);
+
         if (status) {
           // A done issue stays in its sprint when the sprint ends, and an ended sprint's issue is in the backlog: leaving done there would not put it back in the list it left.
           if (to === 'done' && from !== 'done') {
@@ -375,4 +389,103 @@ export class UndoService {
       }),
     );
   }
+}
+
+type Before = {
+  release: string | null;
+  added: string | null;
+  addedBy: string | null;
+  addedAt: string | null;
+  from: string | null;
+  epic: string | null;
+  excluded: boolean;
+};
+
+// Undo of a release change (release planning design, "Undo"): the earlier row and exclusion put back while the issue is still where the change put it and both releases are planned; a suggestion's Move goes back out of an open or shipped release (the trigger's one exemption) and the suggestion is pending again; the code is asked again, as planning asks it.
+async function undoRelease(
+  trx: Kysely<DB>,
+  issueId: string,
+  projectId: string,
+  change: Row,
+  by: Record<string, unknown>,
+  undoes: string,
+): Promise<void> {
+  const before = change.meta.before as Before;
+  const isMove = typeof change.meta.suggestion === 'string';
+  const now = await trx
+    .selectFrom('code_release_issue')
+    .select('release_id')
+    .where('issue_id', '=', issueId)
+    .forUpdate()
+    .executeTakeFirst();
+  if ((now?.release_id ?? null) !== (change.new_value as string | null))
+    throw refuse.movedMeanwhile();
+  const releases = new Map(
+    (
+      await trx
+        .selectFrom('code_release')
+        .select(['id', 'name', 'cut_at'])
+        .where('project_id', '=', projectId)
+        .execute()
+    ).map((r) => [r.id, r]),
+  );
+  const planned = (id: string | null) => id === null || releases.get(id)?.cut_at === null;
+  if ((!isMove && !planned(now?.release_id ?? null)) || !planned(before.release))
+    throw refuse.movedMeanwhile();
+  const row = {
+    added: before.added ?? 'planned',
+    added_by: before.addedBy,
+    added_at:
+      before.addedAt === null ? sql<Date>`now()` : sql<Date>`${before.addedAt}::timestamptz`,
+    from_release_id: before.from,
+    epic_id: before.epic,
+  };
+  if (before.release === null)
+    await trx.deleteFrom('code_release_issue').where('issue_id', '=', issueId).execute();
+  else if (now !== undefined)
+    await trx
+      .updateTable('code_release_issue')
+      .set({ ...row, release_id: before.release })
+      .where('issue_id', '=', issueId)
+      .execute();
+  else
+    await trx
+      .insertInto('code_release_issue')
+      .values({ ...row, release_id: before.release, issue_id: issueId })
+      .execute();
+  if (before.excluded)
+    await trx
+      .insertInto('code_release_exclusion')
+      .values({ issue_id: issueId, excluded_by: (by.actor_id as string | null) ?? null })
+      .onConflict((oc) => oc.column('issue_id').doNothing())
+      .execute();
+  else await trx.deleteFrom('code_release_exclusion').where('issue_id', '=', issueId).execute();
+  if (isMove)
+    await trx
+      .updateTable('code_release_suggestion')
+      .set({
+        answer: null,
+        answered_by: null,
+        answered_at: null,
+        answered_via: null,
+        answered_client: null,
+      })
+      .where('id', '=', change.meta.suggestion as string)
+      .execute();
+  // Back in a planned release, the issue gets the check planning it gives: a take-out had deleted its pending suggestion.
+  await suggest(trx, projectId, [issueId]);
+  // The change reversed: from where it put the issue back to where it was (the next release's fact set included).
+  await trx
+    .insertInto('issue_event')
+    .values({
+      ...(by as ReturnType<typeof actorColumns> & { issue_id: string; project_id: string }),
+      kind: 'field_changed',
+      field_key: 'release',
+      old_value: json(change.new_value),
+      new_value: json(change.old_value),
+      old_display: change.new_display,
+      new_display: change.old_display,
+      meta: undoes,
+    })
+    .execute();
 }

@@ -1,0 +1,116 @@
+/* A release's Issues (the prototype's .row, .how, .adder, .pop): a row's title wraps whole beside the how-word rather than cut; "More" at its end on a planned release. */
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+.head {
+  flex-wrap: wrap;
+}
+.row.menu {
+  grid-template-columns: var(--space-14) var(--space-72) minmax(0, 1fr) auto auto;
+  padding-inline-end: var(--space-12);
+}
+.how {
+  color: var(--text3);
+  text-align: end;
+  white-space: normal;
+}
+.more {
+  inline-size: var(--space-24);
+  padding: 0;
+}
+.w {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-8);
+}
+small {
+  font-size: var(--fs-small);
+  color: var(--text3);
+}
+.epics {
+  max-inline-size: min(calc(var(--space-72) * 5), calc(100vw - 2 * var(--space-16)));
+}
+.cap {
+  margin: 0;
+  padding: var(--space-4) var(--space-10);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  color: var(--text3);
+}
+.adder {
+  padding: 0 var(--space-12) var(--space-6) var(--space-20);
+  box-shadow: var(--divider);
+}
+.find {
+  display: grid;
+  grid-template-columns: var(--space-14) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-10);
+  block-size: var(--control-xl);
+  color: var(--text3);
+}
+.find input {
+  align-self: stretch;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  caret-color: var(--accent);
+}
+.find input::placeholder {
+  color: var(--text3);
+}
+.options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[role='option'] {
+  display: grid;
+  grid-template-columns: var(--space-14) var(--space-72) minmax(0, 1fr) auto;
+  column-gap: var(--space-10);
+  align-items: center;
+  min-block-size: var(--control-lg);
+  margin-inline-start: calc(-1 * var(--space-8));
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+[role='option']:hover,
+[role='option'][aria-selected='true'] {
+  background: var(--hover);
+}
+.decided {
+  margin: var(--space-8) 0 0;
+  font-size: var(--fs-small);
+  color: var(--text3);
+}
+@media (width < 640px) {
+  .row.menu {
+    grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr) auto;
+    padding-inline-end: var(--space-8);
+    row-gap: var(--space-2);
+  }
+  .row.menu .more {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .how {
+    text-align: start;
+  }
+  .adder {
+    padding-inline-start: var(--space-16);
+  }
+  [role='option'] {
+    grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+  }
+  [role='option'] small {
+    grid-column: 3;
+  }
+}

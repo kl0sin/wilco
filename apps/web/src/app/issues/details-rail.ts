@@ -2,6 +2,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  Injector,
   LOCALE_ID,
   computed,
   inject,
@@ -14,6 +15,7 @@ import {
 } from '@angular/core';
 import type {
   CodeIssueEnvironments,
+  CodeReleaseSuggestion,
   CustomValue,
   EpicRef,
   Issue,
@@ -25,7 +27,10 @@ import type {
   UpdateIssue,
 } from '@wilco/contracts';
 import { RouterLink } from '@angular/router';
+import { ReleaseSuggestion } from '../code/release-suggestion';
 import { WhereCard, furthest, sinceDay } from '../code/where-card';
+import { SessionStore } from '../session/session.store';
+import { formatDay } from '../ui/atoms/sprint-meter';
 import { NOW } from '../ui/format/now';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -87,6 +92,7 @@ export type IdeaRailRow =
     ParentProperty,
     PersonLabel,
     PriorityLabel,
+    ReleaseSuggestion,
     Select,
     SelectOptionTemplate,
     SizeChip,
@@ -189,6 +195,23 @@ export type IdeaRailRow =
     /* "· active" after a sprint's name, quieter (sprint frame 17); in the chosen option it takes the label's colour. */
     .quiet {
       color: var(--value-label-quiet, var(--text3));
+    }
+    /* "From the code" (release planning design): lines under a hairline, in the card's own padding. */
+    .from-code {
+      margin: var(--space-12) var(--space-8) 0;
+      padding-block-start: var(--space-12);
+      box-shadow: var(--divider);
+    }
+    .from-code h3 {
+      margin: 0 0 var(--space-4);
+      font-size: var(--fs-small);
+      font-weight: var(--fw-semibold);
+      color: var(--text2);
+    }
+    .kept {
+      margin: 0;
+      font-size: var(--fs-small);
+      color: var(--text3);
     }
     .release {
       color: var(--text);
@@ -331,10 +354,61 @@ export class DetailsRail {
   readonly environments = input<CodeIssueEnvironments | null | undefined>(null);
   /** `undefined` above: a project with environments still reads where the issue is; the two rows hold their room. */
   protected readonly reading = computed(() => this.environments() === undefined);
-  protected readonly where = computed(() => {
-    const where = this.environments();
-    return where?.environments.length || where?.release ? where : null;
+  protected readonly where = computed(() => this.environments() ?? null);
+  /** The Release row's choices (release planning design, "The issue"): the planned releases, each with "next · Fri 11 Dec" or its target, then None with how it joins by itself; null (the row as words) for a person who may not plan, or while the issue is in an open or shipped release. */
+  protected readonly releaseChoices = computed(() => {
+    const where = this.where();
+    // An epic never joins a release (the API refuses it): its row stays words.
+    if (
+      !where ||
+      !this.canUpdate() ||
+      this.issue().type.level === 'epic' ||
+      (where.release && where.release.state !== 'planned')
+    )
+      return null;
+    // By environments (two or more), a cut is taken from the one before the last.
+    const cutFrom = where.environments.length > 1 ? where.environments.at(-2)!.name : null;
+    const target = (iso: string | null) =>
+      iso === null ? $localize`no target yet` : formatDay(iso, this.locale);
+    return [
+      ...where.planned.map((one) => ({
+        value: one.name as string | null,
+        name: one.name,
+        label:
+          one.target === null
+            ? $localize`${one.name}:name: · no target`
+            : `${one.name} · ${formatDay(one.target, this.locale)}`,
+        hint: one.next ? $localize`next · ${target(one.target)}:target:` : target(one.target),
+      })),
+      {
+        value: null,
+        name: $localize`None`,
+        label: $localize`None`,
+        // In a release, None takes it out for good (an exclusion), as the command menu's No release says; in none, it says how it joins.
+        hint: where.release
+          ? $localize`stays out until someone plans it`
+          : cutFrom
+            ? $localize`joins the next release when it reaches ${cutFrom}:environment:`
+            : $localize`joins the next release when Done`,
+      },
+    ];
   });
+  /** "Kept in 2.6 by you, though its code is on staging. A new branch or pull request naming DSP-247 would ask again." */
+  protected keptWords(one: CodeReleaseSuggestion): string {
+    const reader = this.injector.get(SessionStore).person()?.id;
+    const by = one.answeredBy?.id === reader ? $localize`you` : (one.answeredBy?.name ?? '');
+    const env = one.evidence.commit?.environment ?? '';
+    return $localize`Kept in ${one.from}:release: by ${by}:who:, though its code is on ${env}:environment:. A new branch or pull request naming ${one.issue.key}:key: would ask again.`;
+  }
+  protected day(iso: string): string {
+    return formatDay(iso, this.locale);
+  }
+  protected readonly noTargetWord = $localize`no target`;
+  /** The Release picker's choice, only when it differs from the issue's. */
+  readonly released = output<string | null>();
+  protected pickRelease(name: string | null): void {
+    if (name !== (this.where()?.release?.name ?? null)) this.released.emit(name);
+  }
   /** "staging · since yesterday": the furthest environment reached; null says "None yet". */
   protected readonly landed = computed(() => {
     const where = this.where();
@@ -350,6 +424,7 @@ export class DetailsRail {
   protected readonly openWord = $localize`open`;
   protected readonly shippedWord = $localize`shipped`;
   private readonly now = inject(NOW);
+  private readonly injector = inject(Injector);
   private readonly locale = inject(LOCALE_ID);
   private readonly labels = viewChild(LabelsProperty);
   private readonly parentProperty = viewChild(ParentProperty);

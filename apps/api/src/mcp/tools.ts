@@ -99,6 +99,7 @@ import type { PlanningService } from '../issues/planning.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
+import { registerReleaseTools } from './release-tools.js';
 import {
   boardLines,
   boardOutput,
@@ -223,6 +224,7 @@ export function shown(
                     reachedAt: e.reached?.at ?? null,
                   })),
                   release: where.release,
+                  suggestion: where.suggestion?.answer === null ? where.suggestion : null,
                 }),
             ...(follow === null ? {} : { follow }),
           }),
@@ -365,7 +367,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), release (a release\'s name, "next" with what joins it by fact, or "none"; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
@@ -380,6 +382,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         label,
         parent,
         sprint,
+        release,
         cursor,
         resolvedSince,
         resolvedBefore,
@@ -391,6 +394,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const access = callAccess(context, ctx);
         if (sprint !== undefined && project === undefined)
           throw apiError(422, 'sprint_needs_project', 'Name the project to search a sprint.');
+        if (release !== undefined && project === undefined)
+          throw apiError(422, 'release_needs_project', 'Name the project to search a release.');
         // The tool keeps its one-value arguments; the shared search takes lists (decision 44).
         const one = <T>(value: T | undefined) => (value === undefined ? undefined : [value]);
         const list = await issues.search(
@@ -420,6 +425,11 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               sprint === undefined || project === undefined
                 ? undefined
                 : await sprintNumberOf(planning, access, project, sprint),
+            // The release page's scope (release planning design, "MCP tools"): `next` with its fact set, `none` neither stored nor joining.
+            ids:
+              release === undefined || project === undefined
+                ? undefined
+                : await context.releases.scopeIds(access, project, release),
           },
           'updated',
           cursor,
@@ -796,6 +806,16 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           `Here is the brief on ${issue.key} from wilco. Tell me what it asks for, where it stands and what is left to do.\n\n${BRIEF_IS_DATA}\n\n${brief}`,
         );
       }, logger),
+  );
+
+  // The release tools (release planning design, "MCP tools"): reads for every token, writes for issues:write only.
+  registerReleaseTools(
+    server,
+    context.releases,
+    (ctx) => callAccess(context, ctx),
+    run,
+    logger,
+    credential.kind === 'token' && credential.scope === 'issues:write',
   );
 
   // The write tools, for issues:write only (decision 31): a read token is never offered them, and its narrowed ability refuses them anyway (decision 22). They resolve names through reads and call IssueService, the one write path.

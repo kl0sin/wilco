@@ -281,12 +281,14 @@ describe('IssueHeader', () => {
     });
     const { el, text } = await render(epic);
     const share = el.querySelector('.row .share')!;
-    expect(share.previousElementSibling?.tagName).toBe('APP-STATUS-CONTROL');
+    expect(share.closest('app-share-bar')?.previousElementSibling?.tagName).toBe(
+      'APP-STATUS-CONTROL',
+    );
     expect([
       share.getAttribute('role'),
       share.getAttribute('aria-label'),
       text(share.querySelector('.percent')),
-      share.querySelector('app-share-bar, .bar')?.getAttribute('aria-hidden'),
+      share.querySelector('.bar')?.getAttribute('aria-hidden'),
     ]).toEqual(['img', '40% done, 20% in progress', '40% done', 'true']);
   });
 

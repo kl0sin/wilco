@@ -71,6 +71,9 @@ const STYLEGUIDE_SHOWS = [
   'for-you/testing.ts',
   'code/code-section.ts',
   'code/where-card.ts',
+  'code/release-suggestion.ts',
+  'code/release-issues.ts',
+  'code/ship-dialog.ts',
   'code/testing.ts',
   'settings/code-environments.ts',
   'settings/deleted-row.ts',
@@ -166,6 +169,9 @@ const FEATURE_DOORS = [
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
   // Delivery 4: the Details rail's Environment row opens the one hover card; Settings' environments write through the code store; a release's description is the issue's description card and editor; Releases and a release take the project's name and role from the shell's project list (code-and-releases design, "Details, the Environment row", "The release page").
   { from: 'issues/details-rail.ts', to: 'code/where-card.ts' },
+  // The Release row's "From the code" is the release page's suggestion entry, and the picker's change goes through the releases' one write with its toast and Undo (release planning design, "The issue").
+  { from: 'issues/details-rail.ts', to: 'code/release-suggestion.ts' },
+  { from: 'issues/issue-work.ts', to: 'code/release-moves.ts' },
   { from: 'settings/code-environments.ts', to: 'code/code.store.ts' },
   { from: 'code/release-page.ts', to: 'issues/description-card.ts' },
   { from: 'code/release-page.ts', to: 'projects/projects.store.ts' },

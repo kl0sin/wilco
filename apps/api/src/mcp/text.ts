@@ -2,6 +2,12 @@ import {
   type Attachment,
   type CodeIssue,
   type CodeIssueEnvironments,
+  type CodeReachedHow,
+  type CodeReleaseAdded,
+  type CodeReleaseEvidence,
+  type CodeReleaseState,
+  type CodeReleaseSuggestion,
+  type CodeReleaseWarning,
   type Board,
   type BoardCard,
   type Comment,
@@ -326,22 +332,190 @@ export function codeLines(code: CodeIssue): string[] {
   return [parts.length === 0 ? 'Code: none yet.' : `Code: ${parts.join('; ')}`, branchLine];
 }
 
-/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; in a project without environments (design, "The issue's release without environments") only the release that holds it, "Release 1.0, shipped.", and nothing while none does. */
+/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its open or shipped release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; in a project without environments (design, "The issue's release without environments") only the release that holds it, "Release 1.0, shipped.", and nothing while none does. A planned release is its own line, "Planned for release 2.6.", then the code's pending suggestion (release planning design, "The issue"). */
 export function whereLines(where: CodeIssueEnvironments): string[] {
+  const planned = where.release?.state === 'planned';
+  const plan = planned ? [`Planned for release ${oneLine(where.release!.name)}.`] : [];
+  const suggestion =
+    where.suggestion?.answer === null ? [suggestionSentence(where.suggestion)] : [];
   if (where.environments.length === 0)
-    return where.release === null
-      ? []
+    return where.release === null || planned
+      ? plan
       : [`Release ${oneLine(where.release.name)}, ${where.release.state}.`];
   const furthest = where.environments.findLast((e) => e.reached !== null);
   const release =
-    where.release === null
+    where.release === null || planned
       ? ''
       : ` (release ${oneLine(where.release.name)}, ${where.release.state})`;
   return [
     furthest?.reached
       ? `On ${oneLine(furthest.name)} since ${when(furthest.reached.at)}${release}`
       : 'Not on any environment yet.',
+    ...plan,
+    ...suggestion,
   ];
+}
+
+/** A suggestion's sentence (release planning design, "Suggestions and the keep rule", the prototype's sugSay), by its strength and its target's state; a weak one ends "This may be a stray reference." */
+export function suggestionSentence(s: CodeReleaseSuggestion): string {
+  const from = oneLine(s.from);
+  const to = oneLine(s.to);
+  const on = oneLine(s.evidence.commit?.environment ?? 'staging');
+  if (s.strength === 'strong')
+    return s.toState === 'planned'
+      ? `Planned for ${from}, but its code is on ${on}, so cutting ${to} takes it.`
+      : s.toState === 'open'
+        ? `Planned for ${from}, but its code is in ${to}, which ships next.`
+        : `Planned for ${from}, but its code went out with ${to}.`;
+  const said =
+    s.toState === 'planned'
+      ? `Planned for ${from}. A commit on ${on} names it, so cutting ${to} would take that commit.`
+      : s.toState === 'open'
+        ? `Planned for ${from}. A commit in ${to} names it.`
+        : `Planned for ${from}. A commit that went out with ${to} names it.`;
+  return `${said} This may be a stray reference.`;
+}
+
+// How a suggestion's evidence matched, one clause each: "branch feature/dsp-247-…", "pull request #141 into main, merged 2026-12-01 14:10 UTC by jan-s", "commit 9f2c1e0 on staging (its merge commit)", "commit 3b7d0e4 on dev, now on staging (the key in its message: "Tidy the stop list, prepares DSP-250")".
+const MATCHED: Record<CodeReachedHow, string> = {
+  merge_commit: 'its merge commit',
+  branch_commit: 'a branch commit',
+  key_in_message: 'the key in its message',
+  pull_request_in_message: 'its pull request in the message',
+  promotion: 'a promotion',
+};
+export function evidenceWords(e: CodeReleaseEvidence): string {
+  return [
+    ...(e.branch === null ? [] : [`branch ${oneLine(e.branch.name)}`]),
+    ...(e.pullRequest === null
+      ? []
+      : [
+          `pull request #${e.pullRequest.number} into ${oneLine(e.pullRequest.base)}${
+            e.pullRequest.mergedAt === null
+              ? ''
+              : `, merged ${when(e.pullRequest.mergedAt)}${e.pullRequest.mergedBy === null ? '' : ` by ${oneLine(e.pullRequest.mergedBy)}`}`
+          }`,
+        ]),
+    ...(e.commit === null
+      ? []
+      : [
+          `commit ${e.commit.sha.slice(0, 7)} on ${
+            e.commit.matchedOn === null
+              ? oneLine(e.commit.environment)
+              : `${oneLine(e.commit.matchedOn)}, now on ${oneLine(e.commit.environment)}`
+          } (${MATCHED[e.commit.how]}${e.commit.message === null ? '' : `: "${oneLine(e.commit.message)}"`})`,
+        ]),
+  ].join('; ');
+}
+
+type ReleaseLine = {
+  name: string;
+  state: CodeReleaseState;
+  target: string | null;
+  share: { done: number; inProgress: number } | null;
+  risk: number | null;
+  cutAt: string | null;
+  shippedAt: string | null;
+};
+const AHEAD = ['today', 'tomorrow', 'in 2 days'];
+// One release in words: "2.5, target 2026-12-11, 40% done, 20% in progress, not started yet, target in 2 days"; shares only, never counts.
+export function releaseWords(r: ReleaseLine): string {
+  const share =
+    r.share === null
+      ? 'no issues yet'
+      : `${r.share.done}% done${r.share.inProgress > 0 ? `, ${r.share.inProgress}% in progress` : ''}`;
+  if (r.state === 'planned')
+    return [
+      oneLine(r.name),
+      r.target === null ? 'no target' : `target ${r.target}`,
+      share,
+      ...(r.risk === null ? [] : [`not started yet, target ${AHEAD[r.risk]}`]),
+    ].join(', ');
+  return r.state === 'open'
+    ? `${oneLine(r.name)}, open since ${when(r.cutAt!)}, ${share}`
+    : `${oneLine(r.name)}, shipped ${when(r.shippedAt!)}`;
+}
+
+/** list_releases: the next release, the later ones, then the open and shipped ones, newest first. */
+export function releaseListLines(list: {
+  next: ReleaseLine;
+  later: readonly ReleaseLine[];
+  releases: readonly ReleaseLine[];
+}): string {
+  return [
+    `Next release: ${releaseWords(list.next)}.`,
+    list.later.length === 0
+      ? 'Nothing planned after the next release.'
+      : `Later: ${list.later.map(releaseWords).join('; ')}.`,
+    ...(list.releases.length === 0
+      ? []
+      : ['Every release:', ...list.releases.map((r) => `- ${releaseWords(r)}`)]),
+  ].join('\n');
+}
+
+const GROUP_NAME = {
+  not_started: 'Not started',
+  in_progress: 'In progress',
+  done: 'Done',
+} as const;
+const ADDED_WORDS: Record<CodeReleaseAdded, string> = {
+  planned: 'planned',
+  cut: 'joined by fact',
+  after: 'joined after the cut',
+  moved: 'moved by a suggestion',
+  carried: 'carried over',
+};
+
+/** get_release: its line, its issues grouped (each with how it came in), the suggestions with their evidence, the warnings, then the notes. No counts. */
+export function releaseLines(r: {
+  release: ReleaseLine & { next: boolean };
+  issues: readonly {
+    key: string;
+    title: string;
+    status: string;
+    group: keyof typeof GROUP_NAME;
+    added: CodeReleaseAdded;
+    from: string | null;
+    unfinished: boolean;
+  }[];
+  suggestions: readonly CodeReleaseSuggestion[];
+  warnings: readonly CodeReleaseWarning[];
+  notes: string;
+}): string {
+  const head = `Release ${releaseWords(r.release)}${r.release.next ? ' (the next release)' : ''}.`;
+  const groups = (['not_started', 'in_progress', 'done'] as const).flatMap((group) => {
+    const rows = r.issues.filter((i) => i.group === group);
+    return rows.length === 0
+      ? []
+      : [
+          `${GROUP_NAME[group]}:`,
+          ...rows.map(
+            (i) =>
+              `- ${i.key} ${oneLine(i.title)} [${oneLine(i.status)}]: ${ADDED_WORDS[i.added]}${i.from === null ? '' : ` from ${oneLine(i.from)}`}${i.unfinished ? ', not in the ship yet' : ''}`,
+          ),
+        ];
+  });
+  const suggestions = r.suggestions.flatMap((s) =>
+    s.answer === null
+      ? [`- ${s.issue.key}: ${suggestionSentence(s)} Matched by ${evidenceWords(s.evidence)}.`]
+      : [
+          `- ${s.issue.key} stays in ${oneLine(s.from)}: kept${s.answeredBy === null ? '' : ` by ${oneLine(s.answeredBy.name)}`}.`,
+        ],
+  );
+  const warnings = r.warnings.map((w) =>
+    w.kind === 'done_pull_request_open'
+      ? `Done with a pull request still open: ${w.issues.map((i) => i.key).join(', ')}.`
+      : `On the last environment but not Done: ${w.issues.map((i) => i.key).join(', ')}.`,
+  );
+  return [
+    head,
+    ...(groups.length === 0 ? ['No issues yet.'] : groups),
+    ...(suggestions.length === 0
+      ? []
+      : ['Suggested by the code (the plan stands until a person moves it):', ...suggestions]),
+    ...warnings,
+    r.notes === '' ? 'No notes yet.' : `Notes:\n${r.notes}`,
+  ].join('\n');
 }
 
 // The issue's follow line in the app's words (For you design, "The issue's follow line").
@@ -426,6 +600,8 @@ function forYouPhrase(act: ForYouAct): string | null {
           return `changed ${value}`;
         case 'sprint':
           return act.value ? `added it to ${value}` : `took it out of ${was}`;
+        case 'release':
+          return act.value ? `put it in release ${value}` : `took it out of release ${was}`;
         case 'parent':
           return act.value ? `put it in ${value}` : `took it out of ${was}`;
         default:
@@ -777,6 +953,9 @@ function changeWords(change: HistoryChange): string {
         : `moved this from ${from} to ${to}`;
     case 'rank':
       return `moved this in the order, ${to}`;
+    // The design's words (release planning, "History"); "…when 2.5 shipped" needs the row's meta, which history does not answer.
+    case 'release':
+      return to === null ? `took this out of ${from}` : `moved this to ${to}`;
     case 'parent':
       if (from === null) return `set the epic to ${to}`;
       return to === null ? `took this out of ${from}` : `moved this from ${from} to ${to}`;

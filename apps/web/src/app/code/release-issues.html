@@ -1,0 +1,168 @@
+<section [attr.aria-labelledby]="uid">
+  <div class="head">
+    <h2 [id]="uid" i18n>Issues</h2>
+    @if (editable()) {
+      <span class="acts">
+        <button
+          type="button"
+          class="add"
+          appButton="ghost"
+          [attr.aria-expanded]="adding()"
+          (click)="toggleAdder()"
+        >
+          <app-icon name="plus" [size]="14" /><span i18n>Add issues</span>
+        </button>
+        <button
+          type="button"
+          appButton="ghost"
+          [cdkMenuTriggerFor]="epicMenu"
+          [cdkMenuPosition]="positions"
+          (cdkMenuOpened)="openEpics()"
+        >
+          <app-icon name="board" [size]="14" /><span i18n>Add the epic’s issues</span>
+        </button>
+      </span>
+    }
+  </div>
+  <div class="wl-card card">
+    @for (group of groups(); track group.id) {
+      <p class="sub" [id]="uid + '-' + group.id">{{ group.title }}</p>
+      <ul class="rows" [attr.aria-labelledby]="uid + '-' + group.id">
+        @for (row of group.issues; track row.key) {
+          <li class="row" [class.menu]="editable()">
+            <app-status-glyph [color]="row.status.color" />
+            <app-issue-key [key]="row.key" />&ngsp;<a
+              class="title"
+              [routerLink]="['/issues', row.key]"
+              >{{ row.title }}</a
+            >&ngsp;<span class="at how">{{ how(row) }}</span>
+            @if (editable()) {
+              <button
+                type="button"
+                class="more"
+                appButton="ghost"
+                size="sm"
+                [attr.aria-label]="moreLabel(row.key)"
+                [cdkMenuTriggerFor]="rowMenu"
+                [cdkMenuTriggerData]="{ $implicit: row }"
+                [cdkMenuPosition]="positions"
+              >
+                <app-icon name="more" [size]="14" />
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    } @empty {
+      <p class="none" i18n>
+        No issues yet. Add them here, or pick this release in an issue’s Details.
+      </p>
+    }
+    @if (adding() && editable()) {
+      <div class="adder">
+        <div class="find">
+          <app-icon name="search" [size]="14" />
+          <input
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-autocomplete]="'list'"
+            aria-label="Find an issue by key or title"
+            i18n-aria-label
+            placeholder="Find an issue by key or title"
+            i18n-placeholder
+            [attr.aria-controls]="uid + '-options'"
+            [attr.aria-expanded]="options().length > 0"
+            [attr.aria-activedescendant]="active() >= 0 ? uid + '-option-' + active() : null"
+            [value]="text()"
+            (input)="typed($event)"
+            (keydown)="keydown($event)"
+          />
+        </div>
+        <ul
+          class="options"
+          role="listbox"
+          aria-label="Issues to add"
+          i18n-aria-label
+          [id]="uid + '-options'"
+          [hidden]="!options().length"
+        >
+          @for (option of options(); track option.item.key) {
+            <li
+              role="option"
+              [id]="uid + '-option-' + $index"
+              [attr.aria-selected]="$index === active()"
+              [attr.data-option]="$index"
+            >
+              <app-status-glyph [color]="option.item.status.color" />
+              <app-issue-key [key]="option.item.key" />
+              <span class="name">{{ option.item.title }}</span>&ngsp;
+              @if (option.now; as now) {
+                <small>{{ movesWord(now) }}</small>
+              } @else {
+                <small i18n>in no release</small>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+  @for (one of kept(); track one.id) {
+    <p class="decided">
+      @if (one.answeredBy?.id === reader()) {
+        <ng-container i18n
+          >{{ one.issue.key }} stays in {{ one.from }}: kept by you, though its code is on
+          {{ env() }}.</ng-container
+        >
+      } @else {
+        <ng-container i18n
+          >{{ one.issue.key }} stays in {{ one.from }}: kept by {{ one.answeredBy?.name }}, though
+          its code is on {{ env() }}.</ng-container
+        >
+      }
+    </p>
+  }
+</section>
+
+<ng-template #rowMenu let-row>
+  <div cdkMenu appMenuPanel [attr.aria-label]="row.key">
+    @for (one of others(); track one.name) {
+      <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="move(row, one.name)">
+        <app-icon name="arrow-right" [size]="14" /><span class="w"
+          ><ng-container i18n>Move to {{ one.name }}</ng-container
+          >&ngsp;<small>{{ day(one.target) }}</small></span
+        >
+      </button>
+    }
+    <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="takeOut(row)">
+      <app-icon name="close" [size]="14" /><span class="w" i18n
+        >Take out of {{ release().name }}</span
+      >
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #epicMenu>
+  <div class="epics" appMenuPanel>
+    <p class="cap" i18n>Its issues in no release join {{ release().name }}</p>
+    <div cdkMenu aria-label="Add the issues of an epic" i18n-aria-label>
+      @for (epic of epics() ?? []; track epic.key) {
+        <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="addEpic(epic)">
+          <span class="w"
+            >{{ epic.title }}&ngsp;<small>{{ epic.key }}</small></span
+          >
+        </button>
+      } @empty {
+        <p class="cap" role="presentation">
+          @if (epics() === null) {
+            <ng-container i18n>Loading the epics…</ng-container>
+          } @else {
+            <ng-container i18n>No epic in this project yet.</ng-container>
+          }
+        </p>
+      }
+    </div>
+  </div>
+</ng-template>

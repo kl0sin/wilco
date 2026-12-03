@@ -581,7 +581,10 @@ describe('ActivityList', () => {
       [sprint('Sprint 14', 'Sprint 15'), 'moved this from Sprint 14 to Sprint 15'],
       [sprint('Sprint 14', null), 'moved this from Sprint 14 to the backlog'],
       [sprint(null, null), 'moved this to the backlog'],
-    ])('says a move into, between and out of sprints: %o', async (shown, words) => {
+      [change('field_changed', 'release', null, '2.6'), 'moved this to 2.6'],
+      [change('field_changed', 'release', '2.5', '2.6'), 'moved this from 2.5 to 2.6'],
+      [change('field_changed', 'release', '2.5', null), 'took this out of 2.5'],
+    ])('says a move into, between and out of sprints and releases: %o', async (shown, words) => {
       const { el, text } = await render([entry([shown])]);
       expect([text('.line'), [...el.querySelectorAll('.line .value')].length]).toEqual([
         [words],

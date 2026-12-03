@@ -19,6 +19,8 @@
       (retry)="load()"
     />
   } @else if (release(); as release) {
+    @let editable = mayWrite() && release.state === 'planned';
+    @let riskWord = risk(release);
     <div class="layout">
       <div class="top">
         <app-page-header [heading]="release.name">
@@ -32,8 +34,43 @@
         <div class="bar">
           @if (release.state === 'open' && release.shipsTo) {
             <span class="state open" i18n>Open, ships to {{ release.shipsTo.name }}</span>
+          } @else if (release.state === 'shipped') {
+            <span class="state" i18n
+              >Shipped {{ time(release.shippedAt ?? release.cutAt ?? '') }}</span
+            >
           } @else {
-            <span class="state" i18n>Shipped {{ time(release.shippedAt ?? release.cutAt) }}</span>
+            @if (release.next) {
+              <span class="state" i18n>Next release</span>
+            } @else {
+              <span class="state" i18n>Planned</span>
+            }
+            @if (release.target; as target) {
+              <span class="target"
+                ><ng-container i18n>Target</ng-container>&ngsp;<b>{{ day(target) }}</b>
+                @if (!riskWord) {
+                  &ngsp;<span aria-hidden="true">·</span>&ngsp;{{ ahead(target) }}
+                }
+              </span>
+            } @else {
+              <span class="target quiet" i18n>No target yet</span>
+            }
+            @if (riskWord; as risk) {
+              <span class="risk"><app-icon name="warning" [size]="14" />{{ risk }}</span>
+            }
+          }
+        </div>
+        <div class="bar">
+          <app-share-bar class="share" [counts]="release.counts" />
+          @if (mayShip()) {
+            <button
+              #shipButton
+              type="button"
+              appButton="accent"
+              size="md"
+              (click)="ship(shipButton)"
+            >
+              {{ verb(release) }}
+            </button>
           }
           <button type="button" appButton="ghost" size="md" (click)="copy(release)">
             <app-icon name="copy" /><span i18n>Copy as Markdown</span>
@@ -55,40 +92,136 @@
       <aside class="wl-card rail" aria-labelledby="release-details">
         <h2 id="release-details" i18n>Details</h2>
         <dl>
-          <!-- A release cut by Done has no environment and no commits (design, "Releases without environments"). -->
-          @if (release.shipsTo; as shipsTo) {
-            <div>
-              <dt i18n>Environment</dt>
-              <dd>{{ shipsTo.name }}</dd>
-            </div>
-          }
           <div>
-            <dt i18n>Cut</dt>
-            <dd>{{ time(release.cutAt) }}</dd>
-          </div>
-          @if (release.cutBy; as by) {
-            <div>
-              <dt i18n>Cut by</dt>
-              <dd><app-person-label [person]="by" [size]="20" /></dd>
-            </div>
-          }
-          @if (release.from; as from) {
-            <div>
-              <dt i18n>From</dt>
-              <dd>
-                {{ from.release }}&ngsp;<span class="sha">{{ short(from.sha) }}</span>
-              </dd>
-            </div>
-          }
-          @if (release.to && release.toBranch) {
-            <div>
-              <dt i18n>To</dt>
-              <dd>
-                <span class="sha">{{ short(release.to) }}</span>&ngsp;<span class="quiet" i18n
-                  >on {{ release.toBranch }}</span
+            <dt i18n>Name</dt>
+            <dd>
+              @if (editable && changing() === 'name') {
+                <input
+                  class="value-in"
+                  aria-label="Name"
+                  i18n-aria-label
+                  autocomplete="off"
+                  [value]="release.name"
+                  (keydown.enter)="change('name', $event)"
+                  (keydown)="leave($event)"
+                  (blur)="changing.set(null)"
+                />
+              } @else if (editable) {
+                <button
+                  type="button"
+                  class="value-btn"
+                  [attr.data-field]="'name'"
+                  (click)="edits('name')"
                 >
+                  {{ release.name }}
+                </button>
+              } @else {
+                {{ release.name }}
+              }
+            </dd>
+          </div>
+          @if (release.state === 'planned') {
+            <div>
+              <dt i18n>Target</dt>
+              <dd>
+                @if (editable && changing() === 'target') {
+                  <input
+                    class="value-in"
+                    type="date"
+                    aria-label="Target"
+                    i18n-aria-label
+                    [value]="release.target ?? ''"
+                    (keydown.enter)="change('target', $event)"
+                    (change)="change('target', $event)"
+                    (keydown)="leave($event)"
+                    (blur)="changing.set(null)"
+                  />
+                } @else if (editable) {
+                  <button
+                    type="button"
+                    class="value-btn"
+                    [attr.data-field]="'target'"
+                    (click)="edits('target')"
+                  >
+                    @if (release.target; as target) {
+                      {{ day(target) }}&ngsp;<span class="quiet">· {{ ahead(target) }}</span>
+                    } @else {
+                      <span class="quiet" i18n>None yet</span>
+                    }
+                  </button>
+                } @else if (release.target; as target) {
+                  {{ day(target) }}
+                } @else {
+                  <span class="quiet" i18n>None yet</span>
+                }
               </dd>
             </div>
+            <div>
+              <dt i18n>Planned by</dt>
+              <dd>
+                @if (release.plannedBy; as by) {
+                  <app-person-label [person]="by" [size]="20" />
+                } @else {
+                  <ng-container i18n>wilco</ng-container>
+                }
+              </dd>
+            </div>
+            @if (release.targetSetAt; as set) {
+              <div>
+                <dt i18n>Target set</dt>
+                <dd>{{ dayOf(set) }}</dd>
+              </div>
+            }
+            @if (release.cutFrom && release.shipsTo) {
+              <div class="gap">
+                <dt i18n>Cut from</dt>
+                <dd>
+                  <span class="sha">{{ release.cutFrom.branch }}</span>
+                </dd>
+              </div>
+              <div>
+                <dt i18n>Ships to</dt>
+                <dd>{{ release.shipsTo.name }}</dd>
+              </div>
+            }
+          } @else {
+            <!-- A release cut by Done has no environment and no commits (design, "Releases without environments"). -->
+            @if (release.shipsTo; as shipsTo) {
+              <div class="gap">
+                <dt i18n>Environment</dt>
+                <dd>{{ shipsTo.name }}</dd>
+              </div>
+            }
+            @if (release.cutAt; as cutAt) {
+              <div>
+                <dt i18n>Cut</dt>
+                <dd>{{ time(cutAt) }}</dd>
+              </div>
+            }
+            @if (release.cutBy; as by) {
+              <div>
+                <dt i18n>Cut by</dt>
+                <dd><app-person-label [person]="by" [size]="20" /></dd>
+              </div>
+            }
+            @if (release.from; as from) {
+              <div>
+                <dt i18n>From</dt>
+                <dd>
+                  {{ from.release }}&ngsp;<span class="sha">{{ short(from.sha) }}</span>
+                </dd>
+              </div>
+            }
+            @if (release.to && release.toBranch) {
+              <div>
+                <dt i18n>To</dt>
+                <dd>
+                  <span class="sha">{{ short(release.to) }}</span>&ngsp;<span class="quiet" i18n
+                    >on {{ release.toBranch }}</span
+                  >
+                </dd>
+              </div>
+            }
           }
         </dl>
       </aside>
@@ -112,18 +245,43 @@
             <p i18n>No description yet.</p>
             <!-- While a draft Escape kept waits for Edit, nothing else may replace it. -->
             @if (mayWrite() && kept() === null) {
-              <button
-                type="button"
-                appButton="line"
-                size="sm"
-                [busy]="drafting()"
-                (click)="draft()"
-              >
-                <app-icon name="issues" [size]="14" /><span i18n>Draft from the issues</span>
-              </button>
+              <span class="acts">
+                <button
+                  type="button"
+                  appButton="line"
+                  size="sm"
+                  [busy]="drafting()"
+                  (click)="draft()"
+                >
+                  <app-icon name="issues" [size]="14" /><span i18n>Draft from the issues</span>
+                </button>
+                <button type="button" appButton="ghost" size="sm" (click)="copyLine(release)">
+                  <app-icon name="copy" [size]="14" /><span i18n>Copy line for assistant</span>
+                </button>
+              </span>
             }
           </div>
         </app-description-card>
+        @if (pending().length && release.cutFrom) {
+          <section aria-labelledby="release-suggestions">
+            <div class="head">
+              <h2 id="release-suggestions" i18n>Suggested by the code</h2>
+              <span class="quiet small" i18n>The plan stands until a person moves it.</span>
+            </div>
+            <div class="wl-card card suggestions">
+              @for (one of pending(); track one.id) {
+                <app-release-suggestion
+                  class="entry"
+                  [suggestion]="one"
+                  [project]="key()"
+                  [env]="release.cutFrom.name"
+                  [shipsTo]="release.shipsTo?.name ?? ''"
+                  [mayAnswer]="mayWrite()"
+                />
+              }
+            </div>
+          </section>
+        }
         @if (release.warnings.length) {
           <section aria-labelledby="release-warnings">
             <h2 id="release-warnings" class="section">
@@ -154,31 +312,12 @@
             </div>
           </section>
         }
-        <section aria-labelledby="release-issues">
-          <h2 id="release-issues" class="section" i18n>Issues</h2>
-          <div class="wl-card card">
-            @for (group of groups(); track group.title) {
-              <p class="sub">{{ group.title }}</p>
-              <ul class="rows">
-                @for (issue of group.issues; track issue.key) {
-                  <li class="row">
-                    <app-status-glyph [color]="issue.status.color" />
-                    <app-issue-key [key]="issue.key" />&ngsp;<a
-                      class="title"
-                      [routerLink]="['/issues', issue.key]"
-                      >{{ issue.title }}</a
-                    >&ngsp;
-                    @if (issue.where; as where) {
-                      <app-where-card class="at" [issueKey]="issue.key" [words]="onWords(where)" />
-                    }
-                  </li>
-                }
-              </ul>
-            } @empty {
-              <p class="none" i18n>No issue is in this release.</p>
-            }
-          </div>
-        </section>
+        <app-release-issues
+          [release]="release"
+          [project]="key()"
+          [mayPlan]="mayWrite()"
+          [planned]="planned()"
+        />
       </div>
     </div>
   } @else {

@@ -108,3 +108,49 @@ test('Settings’ environments, not connected, keep their contrast', async ({ pa
   expect(await style(list.locator('.list'), 'opacity')).toBe('1');
   await checkAccessibility(page, 'Settings’ environments, not connected');
 });
+
+// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, and the Cut dialog with "Move to 2.6" chosen and Cancel focused; nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
+for (const width of [1280, 390] as const)
+  test(`the release parts at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide/code');
+    const parts = page.locator('app-code-parts');
+    const strong = parts.locator('app-release-suggestion.strong');
+    await strong.scrollIntoViewIfNeeded();
+    await expect(
+      strong.getByRole('list', { name: 'How wilco matched it' }).locator('li'),
+    ).toHaveCount(3);
+    await expect(strong.getByRole('button', { name: 'Move to 2.5' })).toHaveAccessibleDescription(
+      'DSP-247 Show a driver’s breaks on the route',
+    );
+    await expect(parts.locator('app-release-suggestion.weak .weak')).toHaveText(
+      'No branch or pull request names it, and it is still To do. This may be a stray reference.',
+    );
+    await expect(parts.locator('app-release-issues .decided')).toHaveText(
+      'DSP-252 stays in 2.6: kept by Anna K., though its code is on staging.',
+    );
+    await expect(parts.locator('.shares app-share-bar').first()).toHaveText('40% done');
+    for (const target of await parts
+      .locator('app-release-suggestion button, app-release-issues button')
+      .all()) {
+      const box = await target.boundingBox();
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await checkAccessibility(page, `the release parts at ${width} px`);
+    await parts.getByRole('button', { name: 'Open Cut 2.5 with unfinished issues' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Cut 2.5?' });
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(dialog.getByRole('radio', { name: /Move to 2\.6/ })).toBeChecked();
+    await expect(dialog.getByRole('group', { name: 'Where they go' })).toBeVisible();
+    await expect(dialog.locator('li')).toHaveCount(3);
+    const box = await dialog.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    await checkAccessibility(page, `the Cut dialog at ${width} px`);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await parts.getByRole('button', { name: 'Open Cut 2.5 with every issue there' }).click();
+    await expect(page.getByRole('dialog', { name: 'Cut 2.5?' }).getByRole('radio')).toHaveCount(0);
+  });

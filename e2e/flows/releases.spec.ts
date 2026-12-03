@@ -1,13 +1,12 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { WEBHOOK_SECRET, postWebhook, pushEvent } from '../github.js';
 import { stampNow } from '../stamp.js';
 
-// Code and releases, delivery 4 (plan, "Delivery 4"): the issue's Details "Environment" and "Release" rows with the one hover card, the sidebar's Releases row, the Releases page (Next release, Cut release in the accent, On dev, every release), the release page (the description drafted from the issues under the hinted first line, saved, copied as Markdown) and Settings' environments. At 1440 and 390, light and dark, axe on each.
-//
-// Part 1 answers the code reads in the contracts' shapes (strict schemas), so it runs without lane API's delivery 3; part 2 drives the real API (a connection through the dev route, three environments added in Settings, signed pushes to main, release/staging and production) and skips itself until delivery 3 is on the stack. Each test makes its own project (a key new on every run) and archives it at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Jan S., Tom R., Maja W.
+// Release planning, delivery 2 (plan, "Delivery 2", Flows), against the real API: by Done, plan a later release, set an issue through the Details picker and the command menu, and Ship with "Move to 1.1"; by environments, a signed push makes a code suggestion, Keep and Move each with Undo, and Cut with "Take out of any release". Each at 1440 (light) and 390 (dark), axe in both themes on each screen, no sideways scroll at 390, no counts. Each test makes its own project (a key new on every run) and archives it at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Jan S.
 
 const WEB = { id: 910_001, name: 'dispatch-web', full_name: 'dispatch-team/dispatch-web' };
+const sha = (short: string) => short.padEnd(40, '0');
 
 async function signIn(page: Page, email = 'anna@example.com', name = 'Anna K.'): Promise<void> {
   await page.goto('/sign-in');
@@ -24,6 +23,11 @@ async function post(page: Page, path: string, data: object): Promise<Record<stri
   const answer = await page.request.post(`/api/v1${path}`, { data, headers: origin(page) });
   expect(answer.ok(), `${path} answered ${answer.status()}`).toBe(true);
   return answer.json() as Promise<Record<string, unknown>>;
+}
+
+async function put(page: Page, path: string, data: object): Promise<void> {
+  const answer = await page.request.put(`/api/v1${path}`, { data, headers: origin(page) });
+  expect(answer.ok(), `${path} answered ${answer.status()}`).toBe(true);
 }
 
 async function archive(page: Page, key: string): Promise<void> {
@@ -56,360 +60,206 @@ async function shot(page: Page, name: string, colorScheme: 'light' | 'dark'): Pr
   await page.screenshot({ path: `${folder}/${name}-${width}-${colorScheme}.png`, fullPage: true });
 }
 
-async function noSideScroll(page: Page, width: number): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    width,
-  );
+/** At 390: nothing scrolls sideways, and every button and link is a 24 px target. Everywhere: no count beside the share bar's percentages. */
+async function measure(page: Page, width: number): Promise<void> {
+  if (width < 640) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('main button, main a')]
+        .filter((one) => one.offsetParent !== null)
+        .map((one) => [one.textContent?.trim(), one.getBoundingClientRect()] as const)
+        .filter(([, box]) => Math.min(box.width, box.height) < 24 && box.width > 0)
+        .map(([words]) => words),
+    );
+    expect(small).toEqual([]);
+  }
+  expect(await page.locator('main').innerText()).not.toMatch(/\b\d+ (issues?|done|planned|left)\b/);
 }
 
-/* ===== Part 1: the code reads answered in the contracts' shapes ===== */
+const toast = (page: Page, words: string | RegExp) =>
+  page.getByRole('status').filter({ hasText: words });
 
-const iso = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
-const sha = (short: string) => short.padEnd(40, '0');
-const REPO_ID = '5a1e0c0d-0000-4000-8000-000000000001';
-const ENV = (n: number, name: string, branch: string, host: string) => ({
-  id: `e0e0e0e0-0000-4000-8000-00000000000${n}`,
-  name,
-  repositoryId: REPO_ID,
-  repository: WEB.full_name,
-  branch,
-  url: `https://${host}`,
-  headSha: null,
-  lastArrivalAt: null,
-});
-const ENVIRONMENTS = [
-  ENV(1, 'dev', 'main', 'dev.dispatch.test'),
-  ENV(2, 'staging', 'release/*', 'staging.dispatch.test'),
-  ENV(3, 'production', 'production', 'app.dispatch.test'),
-];
-const ref = (env: (typeof ENVIRONMENTS)[number]) => ({
-  id: env.id,
-  name: env.name,
-  branch: env.branch,
-});
-const PROJECT_CODE = {
-  version: 1,
-  connection: {
-    state: 'installed',
-    app: {
-      slug: 'wilco-dispatch',
-      installUrl: 'https://github.com/apps/wilco-dispatch/installations/new',
-    },
-    account: 'dispatch-team',
-    since: '2026-11-12T10:00:00.000Z',
-    lastHeardAt: iso(0.05),
-    manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
-  },
-  repositories: [
-    {
-      id: REPO_ID,
-      fullName: WEB.full_name,
-      url: `https://github.com/${WEB.full_name}`,
-      used: true,
-    },
-  ],
-  branchPrefix: 'feature/',
-  environments: ENVIRONMENTS,
-};
-const where = (staged: string) => ({
-  environments: [
-    {
-      ...ref(ENVIRONMENTS[0]!),
-      url: ENVIRONMENTS[0]!.url,
-      reached: {
-        at: staged,
-        sha: sha('4e1a9c2'),
-        how: 'merge_commit',
-        pullRequest: { number: 128, url: `https://github.com/${WEB.full_name}/pull/128` },
-        by: { login: 'jan-s', name: 'Jan S.' },
-      },
-    },
-    {
-      ...ref(ENVIRONMENTS[1]!),
-      url: ENVIRONMENTS[1]!.url,
-      reached: {
-        at: staged,
-        sha: sha('9f2c1e0'),
-        how: 'promotion',
-        pullRequest: null,
-        by: { login: 'maja-w', name: 'Maja W.' },
-      },
-    },
-    { ...ref(ENVIRONMENTS[2]!), url: ENVIRONMENTS[2]!.url, reached: null },
-  ],
-  release: null,
-  openPullRequests: [
-    {
-      number: 133,
-      url: `https://github.com/${WEB.full_name}/pull/133`,
-      waitingFor: [{ login: 'tom-r', name: 'Tom R.' }],
-    },
-  ],
-});
-const issueRow = (key: string, title: string, bug: boolean, at: string) => ({
-  key,
-  title,
-  type: bug ? { name: 'Bug', icon: 'bug' } : { name: 'Task', icon: 'task' },
-  status: { name: 'To do', color: 'st-todo', category: 'todo' },
-  section: bug ? 'fixes' : 'new',
-  reachedAt: at,
-});
-
-/** Every code read of one project answered as delivery 3 would, from a little state: cut or not, the description written. */
-function answer(page: Page, issues: { key: string; title: string; bug: boolean }[]) {
-  const staged = iso(3);
-  const rows = issues.map((one) => issueRow(one.key, one.title, one.bug, staged));
-  const draft = `### New\n\n${rows
-    .filter((row) => row.section === 'new')
-    .map((row) => `- ${row.title} (${row.key})`)
-    .join('\n')}\n\n### Fixes\n\n${rows
-    .filter((row) => row.section === 'fixes')
-    .map((row) => `- ${row.title} (${row.key})`)
-    .join('\n')}\n`;
-  const state = { cut: false, description: '', version: 1, patched: [] as unknown[] };
-  const release = () => ({
-    name: '2.4',
-    version: state.version,
-    state: 'open',
-    cutFrom: ref(ENVIRONMENTS[1]!),
-    shipsTo: ref(ENVIRONMENTS[2]!),
-    cutAt: iso(0.01),
-    cutBy: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
-    shippedAt: null,
-    from: { release: '2.3.1', sha: sha('a90c3f1') },
-    to: sha('9f2c1e0'),
-    toBranch: 'release/staging',
-    compareUrl: `https://github.com/${WEB.full_name}/compare/a90c3f1...9f2c1e0`,
-    description: state.description,
-    issues: rows.map((row) => ({ ...row, where: 'staging' })),
-    warnings: [],
-  });
-  const releases = () => ({
-    cutFrom: ref(ENVIRONMENTS[1]!),
-    shipsTo: ref(ENVIRONMENTS[2]!),
-    next: { open: state.cut ? { name: '2.4' } : null, issues: rows },
-    earlier: [{ environment: ref(ENVIRONMENTS[0]!), issues: [] }],
-    releases: [
-      ...(state.cut
-        ? [
-            {
-              name: '2.4',
-              firstLine: state.description.split('\n')[0] || null,
-              state: 'open',
-              cutAt: iso(0.01),
-              shippedAt: null,
-            },
-          ]
-        : []),
-      {
-        name: '2.3.1',
-        firstLine: 'Proof-of-delivery photos wait for signal instead of failing.',
-        state: 'shipped',
-        cutAt: iso(80),
-        shippedAt: iso(70),
-      },
-    ],
-  });
-  const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body });
-  return {
-    state,
-    draft,
-    install: () =>
-      Promise.all([
-        page.route('**/api/v1/projects/*/code', (route) =>
-          route.request().method() === 'GET' ? json(route, PROJECT_CODE) : route.fallback(),
-        ),
-        page.route('**/api/v1/issues/*/environments', (route) => json(route, where(staged))),
-        page.route('**/api/v1/projects/*/releases', (route) => {
-          if (route.request().method() === 'POST') {
-            state.cut = true;
-            return json(route, release(), 201);
-          }
-          return json(route, releases());
-        }),
-        page.route('**/api/v1/projects/*/releases/2.4', (route) => {
-          if (route.request().method() === 'PATCH') {
-            const body = route.request().postDataJSON() as { description: string };
-            state.patched.push(body);
-            state.description = body.description;
-            state.version++;
-          }
-          return json(route, release());
-        }),
-        page.route('**/api/v1/projects/*/releases/2.4/draft', (route) =>
-          json(route, { description: draft }),
-        ),
-      ]),
+/** The issue's Done through the real transition (the software template moves anywhere, Done asks for no resolution). */
+async function finish(page: Page, key: string, issue: string): Promise<void> {
+  const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
+    statuses: { id: string; name: string }[];
   };
+  const done = project.statuses.find((status) => status.name === 'Done')!.id;
+  const { version } = (await (await page.request.get(`/api/v1/issues/${issue}`)).json()) as {
+    version: number;
+  };
+  await post(page, `/issues/${issue}/transition`, { version, toStatusId: done });
 }
 
-for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
+/* ===== By Done: plan, set, Ship with Move ===== */
+
+for (const [viewport, colorScheme] of [
+  [{ width: 1440, height: 900 }, 'light'],
+  [{ width: 390, height: 844 }, 'dark'],
 ] as const)
-  for (const colorScheme of ['light', 'dark'] as const)
-    test(`where an issue is, Releases, Cut release and the release's description, ${colorScheme} at ${viewport.width}`, async ({
-      browser,
-    }) => {
-      const context = await browser.newContext({ viewport, colorScheme });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-      const page = await context.newPage();
-      let key = '';
-      try {
-        await signIn(page);
-        const seeded = await seed(page, [
-          'Print the handover sheet from the tablet',
-          'Signature pad draws off-centre on small tablets',
-        ]);
-        key = seeded.key;
-        const code = answer(page, [
-          { key: seeded.issues[0]!, title: 'Print the handover sheet from the tablet', bug: false },
-          {
-            key: seeded.issues[1]!,
-            title: 'Signature pad draws off-centre on small tablets',
-            bug: true,
-          },
-        ]);
-        await code.install();
-
-        // 0. Settings › Code and environments: the three environments in the order code moves, each with its repository, branch or pattern and address, More for an Admin, and "Add an environment" under the card.
-        await page.goto(`/projects/${key}/settings/code`);
-        const environments = page.locator('app-code-environments');
-        await expect(environments.locator('.env b')).toHaveText(['dev', 'staging', 'production']);
-        await expect(environments.locator('.env .where').nth(1)).toHaveText(
-          'dispatch-web · release/* · staging.dispatch.test',
-        );
-        await expect(environments.getByRole('button', { name: 'More for staging' })).toBeVisible();
-        await expect(
-          environments.getByRole('heading', { level: 3, name: 'Add an environment' }),
-        ).toBeVisible();
-        await checkAccessibility(page, `Settings' environments at ${viewport.width}`);
-        if (viewport.width < 640) await noSideScroll(page, viewport.width);
-        await shot(page, '5-settings-environments', colorScheme);
-
-        // 1. The issue's Details: "Environment staging · …" right after Sprint, its word opening the one hover card (focus, so the keyboard reaches it), "Release None yet".
-        await page.goto(`/issues/${seeded.issues[1]}`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-          'Signature pad draws off-centre on small tablets',
-        );
-        if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
-        const where = page.locator('app-details-rail app-where-card button');
-        // The word and its quiet part are held together by no-break spaces.
-        await expect(where).toHaveText(/^staging\s·\s(just now|since \w+)$/);
-        const terms = await page.locator('app-details-rail dt').allTextContents();
-        const sprint = terms.findIndex((term) => term.trim() === 'Sprint');
-        expect(terms.slice(sprint, sprint + 3).map((term) => term.trim())).toEqual([
-          'Sprint',
-          'Environment',
-          'Release',
-        ]);
-        await where.focus();
-        const card = page.getByRole('tooltip');
-        await expect(card.locator('.head')).toHaveText(/^On staging since /);
-        await expect(card.locator('li').nth(2)).toContainText('production');
-        await expect(card.locator('li').nth(2)).toContainText('next');
-        await expect(card.locator('.open')).toHaveText('#133 open, not merged, waiting for Tom R.');
-        await checkAccessibility(page, `the Details rows and the hover card at ${viewport.width}`);
-        await shot(page, '1-issue-details-card', colorScheme);
-        await page.keyboard.press('Escape');
-        await expect(card).toHaveCount(0);
-
-        // 2. The sidebar's Releases row (a delivery project with two environments) opens Releases: Next release with Cut release in the accent, On dev, Every release; no counts.
-        if (viewport.width < 640) await page.goto(`/projects/${key}/releases`);
-        else await page.getByRole('link', { name: 'Releases', exact: true }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeVisible();
-        await expect(page.getByRole('heading', { level: 2 })).toHaveText([
-          'Next release',
-          'On dev',
-          'Every release',
-        ]);
-        await expect(page.getByText('On staging, not on production')).toBeVisible();
-        await expect(page.getByText('Nothing waits. Staging has all of dev.')).toBeVisible();
-        await expect(page.locator('.release')).toHaveText([
-          /2\.3\.1\s*Proof-of-delivery photos wait for signal instead of failing\.\s*Shipped/,
-        ]);
-        const cut = page.getByRole('button', { name: 'Cut release' });
-        await expect(cut).toHaveClass(/wl-btn--accent/);
-        await checkAccessibility(page, `Releases at ${viewport.width}`);
-        await shot(page, '3-releases', colorScheme);
-        if (viewport.width < 640) await noSideScroll(page, viewport.width);
-
-        // 3. Cut release: the new release's page, and the toast names where it was cut from.
-        await cut.click();
-        await expect(page).toHaveURL(new RegExp(`/projects/${key}/releases/2\\.4$`));
-        await expect(
-          page.getByRole('status').filter({ hasText: 'Cut 2.4 from release/staging' }),
-        ).toBeVisible();
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText('2.4');
-        await expect(page.getByText('Open, ships to production')).toBeVisible();
-        await shot(page, '4-release-just-cut', colorScheme);
-
-        // 4. Draft from the issues: the description editor, the draft under the hinted first line, the caret in it; one line typed, saved with ⌘↵.
-        await page.getByRole('button', { name: 'Draft from the issues' }).click();
-        const text = page.getByRole('textbox', { name: 'Description' });
-        await expect(text.locator('h3')).toHaveText(['New', 'Fixes']);
-        await expect(text.locator('p').first()).toHaveAttribute(
-          'data-placeholder',
-          'One line on what it brings',
-        );
-        await expect(text).toBeFocused();
-        await shot(page, '4-release-drafting', colorScheme);
-        await page.keyboard.type('Depot tablets: the handover sheet prints.');
-        await page.keyboard.press('ControlOrMeta+Enter');
-        await expect(
-          page.getByRole('status').filter({ hasText: 'Saved the description of 2.4' }),
-        ).toBeVisible();
-        expect(code.state.patched).toEqual([
-          { version: 1, description: `Depot tablets: the handover sheet prints.\n\n${code.draft}` },
-        ]);
-        await expect(page.locator('app-description-card app-markdown')).toContainText(
-          'Depot tablets: the handover sheet prints.',
-        );
-
-        // 5. Copy as Markdown: the heading, then the description.
-        await page.getByRole('button', { name: 'Copy as Markdown' }).click();
-        await expect(
-          page.getByRole('status').filter({ hasText: 'Copied 2.4 as Markdown' }),
-        ).toBeVisible();
-        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-          `## Dispatch 2.4\n\nDepot tablets: the handover sheet prints.\n\n${code.draft.trim()}\n`,
-        );
-        await checkAccessibility(page, `the release page at ${viewport.width}`);
-        await shot(page, '4-release-saved', colorScheme);
-        await page.goto(`/projects/${key}/releases`);
-        await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(
-          /^Next release\s2\.4\s·\sopen$/,
-        );
-        await shot(page, '3-releases-after-cut', colorScheme);
-        if (viewport.width < 640) await noSideScroll(page, viewport.width);
-      } finally {
-        if (key) await archive(page, key);
-        await context.close();
-      }
-    });
-
-/* ===== Part 2: the real API (lane API's delivery 3 on the stack) ===== */
-
-for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
-] as const)
-  test(`environments in Settings, pushes that land, a cut and a shipped release, at ${viewport.width}`, async ({
+  test(`by Done: plan a later release, set issues by the picker and the command menu, Ship with Move, ${colorScheme} at ${viewport.width}`, async ({
     browser,
   }) => {
-    const context = await browser.newContext({ viewport });
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const context = await browser.newContext({ viewport, colorScheme });
     const page = await context.newPage();
     let key = '';
     try {
       await signIn(page);
-      const seeded = await seed(page, ['Signature pad draws off-centre on small tablets']);
+      const seeded = await seed(page, [
+        'Label printer queue',
+        'Driver app drops the last stop after a call',
+        'Print the day’s route sheet',
+        'Odometer photo upload retries on a slow network',
+      ]);
       key = seeded.key;
-      const issue = seeded.issues[0]!;
-      const probe = await page.request.get(`/api/v1/projects/${key}/releases`);
-      // Only an absent route skips: any other refusal is a failure of delivery 3 to show.
-      test.skip(probe.status() === 404, 'needs lane API’s delivery 3 on the stack');
-      expect(probe.ok()).toBe(true);
+      const [done, planned, later, free] = seeded.issues as [string, string, string, string];
+      await finish(page, key, done);
+
+      // 1. Releases from the sidebar (the page at 390): the next release 1.0 as one card with Ship 1.0 in the accent and the share bar; nothing planned after it.
+      await page.goto(`/projects/${key}`);
+      if (viewport.width < 640) await page.goto(`/projects/${key}/releases`);
+      else await page.getByRole('link', { name: 'Releases', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeVisible();
+      const next = page.locator('.next');
+      await expect(next.locator('.name')).toHaveText('1.0');
+      await expect(next.getByRole('img')).toHaveAttribute(
+        'aria-label',
+        '100% done, 0% in progress',
+      );
+      await expect(next.getByRole('button', { name: 'Ship 1.0' })).toHaveClass(/wl-btn--accent/);
+      await expect(page.getByText('Nothing planned after the next release.')).toBeVisible();
+
+      // 2. Plan a later release: the name by the rule, "Planned 1.1." with no Undo.
+      await page.getByRole('button', { name: 'Plan a later release' }).click();
+      await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('1.1');
+      await page.getByRole('button', { name: 'Plan 1.1' }).click();
+      await expect(toast(page, 'Planned 1.1.')).toBeVisible();
+      await expect(toast(page, 'Planned 1.1.').getByRole('button', { name: 'Undo' })).toHaveCount(
+        0,
+      );
+      await expect(page.locator('.side .release .name')).toHaveText(['1.1']);
+      await expect(page.locator('.side .release')).toContainText('No issues yet');
+      await checkAccessibility(page, `Releases by Done at ${viewport.width}`);
+      await shot(page, 'flow-releases-by-done', colorScheme);
+      await measure(page, viewport.width);
+
+      // 3. The issue's Release row: a picker of the planned releases; 1.0 chosen, said in a toast with Undo.
+      await page.goto(`/issues/${planned}`);
+      if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
+      await page.getByRole('button', { name: /^Release:/ }).click();
+      await expect(page.getByRole('option')).toHaveText([
+        /^1\.0\s+next/,
+        /^1\.1/,
+        /^None\s+joins the next release when Done/,
+      ]);
+      await page.getByRole('option', { name: /^1\.0/ }).click();
+      await expect(toast(page, `${planned} is in 1.0 now.`)).toBeVisible();
+      await checkAccessibility(page, `the Release picker at ${viewport.width}`);
+
+      // 4. The command menu on another issue: "Add … to a release…", its step "Pick a release".
+      await page.goto(`/issues/${later}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Print the day’s route sheet',
+      );
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('ControlOrMeta+k');
+      const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+      await menu.getByRole('combobox').fill('to a release');
+      await menu.getByRole('option', { name: new RegExp(`^Add ${later} to a release`) }).click();
+      await expect(menu.getByRole('combobox', { name: /Pick a release/ })).toBeVisible();
+      await menu.getByRole('option', { name: /^1\.1/ }).click();
+      await expect(toast(page, `Added ${later} to 1.1.`)).toBeVisible();
+
+      // 5. The release page: grouped Not started and Done, each row with how it came in; Ship 1.0 asks where the unfinished issue goes, Move to 1.1 chosen, Cancel focused.
+      await page.goto(`/projects/${key}/releases/1.0`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('1.0');
+      const issues = page.locator('app-release-issues');
+      await expect(issues.locator('.sub')).toHaveText(['Not started', 'Done']);
+      await expect(issues.locator('.how')).toHaveText(['planned', /^joined when Done/]);
+      await checkAccessibility(page, `the release page by Done at ${viewport.width}`);
+      await shot(page, 'flow-release-by-done', colorScheme);
+      await measure(page, viewport.width);
+      await page.getByRole('button', { name: 'Ship 1.0' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Ship 1.0?' });
+      await expect(dialog).toContainText(
+        '1.0 ships now, with every Done issue in it. These issues are not Done:',
+      );
+      await expect(dialog.locator('li app-issue-key')).toHaveText([planned]);
+      await expect(dialog.getByRole('radio', { name: /^Move to 1\.1/ })).toBeChecked();
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await checkAccessibility(page, `the Ship dialog at ${viewport.width}`);
+      await shot(page, 'flow-ship-dialog', colorScheme);
+      await dialog.getByRole('button', { name: 'Ship 1.0' }).click();
+      await expect(toast(page, 'Shipped 1.0. 1.1 is the next release now.')).toBeVisible();
+      await expect(page.locator('.bar .state')).toHaveText(/^Shipped /);
+      // Its button gone, focus is on the page's heading, not the body.
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+
+      // 6. 1.1 holds the moved issue ("moved from 1.0 at its ship") and the planned one; Releases says 1.1 is next and 1.0 shipped.
+      await page.goto(`/projects/${key}/releases/1.1`);
+      await expect(page.locator('app-release-issues .row')).toHaveText([
+        new RegExp(`${planned}.*moved from 1\\.0 at its ship`),
+        new RegExp(`${later}.*planned`),
+      ]);
+      // 7. The adder on 1.1: it takes focus, finds an issue by its title and says where it is; the row joins with a toast.
+      await page.getByRole('button', { name: 'Add issues' }).click();
+      const find = page.getByRole('combobox', { name: 'Find an issue by key or title' });
+      await expect(find).toBeFocused();
+      await find.fill('Odometer');
+      const option = page.getByRole('option', { name: /Odometer photo upload/ });
+      await expect(option).toContainText('in no release');
+      await checkAccessibility(page, `the adder at ${viewport.width}`);
+      await shot(page, 'flow-adder', colorScheme);
+      await option.click();
+      await expect(toast(page, `Added ${free} to 1.1.`)).toBeVisible();
+      await expect(page.locator('app-release-issues .row').filter({ hasText: free })).toBeVisible();
+      // Escape closes the adder, and focus is back on Add issues.
+      await find.press('Escape');
+      await expect(find).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Add issues' })).toBeFocused();
+
+      // 8. Name in place: Enter keeps it, the page follows to the new address, focus back on the value.
+      await page.locator('.rail .value-btn[data-field="name"]').click();
+      const name = page.getByRole('textbox', { name: 'Name', exact: true });
+      await expect(name).toBeFocused();
+      await name.fill('1.5');
+      await name.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`/projects/${key}/releases/1\\.5$`));
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('1.5');
+      await expect(page.locator('.rail .value-btn[data-field="name"]')).toBeFocused();
+
+      await page.goto(`/projects/${key}/releases`);
+      await expect(page.locator('.next .name')).toHaveText('1.5');
+      await expect(page.locator('.shipped')).toHaveText([/^1\.0\s*No description yet\s*Shipped/]);
+      await measure(page, viewport.width);
+    } finally {
+      if (key) await archive(page, key);
+      await context.close();
+    }
+  });
+
+/* ===== By environments: a suggestion from a signed push, Keep and Move with Undo, Cut with Take out ===== */
+
+for (const [viewport, colorScheme] of [
+  [{ width: 1440, height: 900 }, 'light'],
+  [{ width: 390, height: 844 }, 'dark'],
+] as const)
+  test(`by environments: the code suggests, Keep and Move with Undo, Cut with Take out, ${colorScheme} at ${viewport.width}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport, colorScheme });
+    const page = await context.newPage();
+    let key = '';
+    try {
+      await signIn(page);
+      const seeded = await seed(page, [
+        'Show a driver’s breaks on the route',
+        'Pin a note for the driver to a stop',
+      ]);
+      key = seeded.key;
+      const [moved, left] = seeded.issues as [string, string];
 
       // 1. A connection through the dev route, dispatch-web ticked, three environments added in Settings.
       const appId = 500_000 + Math.floor(Math.random() * 100_000);
@@ -422,9 +272,8 @@ for (const viewport of [
         repositories: [{ id: WEB.id, fullName: WEB.full_name }],
       });
       await page.goto(`/projects/${key}/settings/code`);
-      const tick = page.getByRole('checkbox', { name: /^dispatch-web / });
       const ticked = page.waitForResponse((r) => r.url().endsWith('/code/repositories'));
-      await tick.check();
+      await page.getByRole('checkbox', { name: /^dispatch-web / }).check();
       expect((await ticked).ok()).toBe(true);
       const add = page.locator('app-code-environments form.add');
       for (const [name, branch] of [
@@ -441,199 +290,123 @@ for (const viewport of [
         await add.getByRole('button', { name: 'Add', exact: true }).click();
         expect((await added).ok()).toBe(true);
       }
-      await expect(page.locator('app-code-environments .env b')).toHaveText([
-        'dev',
-        'staging',
-        'production',
-      ]);
-      await checkAccessibility(page, `Settings' environments at ${viewport.width}`);
-      if (viewport.width < 640) await noSideScroll(page, viewport.width);
 
-      // 2. Pushes: the issue's commit lands on main (dev), then release/staging is created at it (staging).
+      // 2. The plan: 1.1 planned after 1.0; one issue in 1.1, the other in 1.0.
+      await post(page, `/projects/${key}/releases`, { name: '1.1' });
+      await put(page, `/projects/${key}/release-issues`, { release: '1.1', keys: [moved] });
+      await put(page, `/projects/${key}/release-issues`, { release: 'next', keys: [left] });
+
+      // 3. Signed pushes: a branch naming the issue, its commit on main and a later one, then release/staging created at main's head. Each run its own commits: a sha is one commit, whatever project hears it.
       const repo = { id: WEB.id, fullName: WEB.full_name };
-      const one = sha('4e1a9c2');
-      const push = (
-        ref: string,
-        created: boolean,
-        commits: { sha: string; message: string; author: { name: string; username: string } }[],
-      ) =>
+      const hex = stampNow().toString(16).slice(-7);
+      const one = sha(hex);
+      const push = (ref: string, created: boolean, message: string | null, at = one) =>
         postWebhook(
           page.request,
           'push',
           {
-            ...(pushEvent(repo, ref, commits, installation, { created }) as Record<
-              string,
-              unknown
-            >),
-            before: created ? '0'.repeat(40) : sha('1111111'),
-            after: one,
+            ...(pushEvent(
+              repo,
+              ref,
+              message === null
+                ? []
+                : [{ sha: at, message, author: { name: 'Jan S.', username: 'jan-s' } }],
+              installation,
+              { created, after: at },
+            ) as Record<string, unknown>),
           },
           appId,
         );
-      await push('main', false, [
-        {
-          sha: one,
-          message: `Measure the pad from its own box (${issue})`,
-          author: { name: 'Jan S.', username: 'jan-s' },
-        },
-      ]);
-      await push('release/staging', true, []);
-
-      // 3. The issue's Details row says staging; Releases offers the cut; the cut opens 2.4.
-      await page.goto(`/issues/${issue}`);
-      if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
-      await expect(page.locator('app-details-rail app-where-card button')).toHaveText(
-        /^staging\s·\s/,
+      await push(
+        `feature/${moved.toLowerCase()}-driver-breaks`,
+        true,
+        `Show the breaks (${moved})`,
       );
-      await page.goto(`/projects/${key}/releases`);
-      await expect(page.locator('section').first()).toContainText(issue);
-      await page.getByRole('button', { name: 'Cut release' }).click();
-      await expect(page).toHaveURL(/\/releases\/1\.0$/);
-      await expect(
-        page.getByRole('status').filter({ hasText: 'Cut 1.0 from release/staging' }),
-      ).toBeVisible();
-      await page.getByRole('button', { name: 'Draft from the issues' }).click();
-      const text = page.getByRole('textbox', { name: 'Description' });
-      await expect(text.locator('h3')).toHaveText(['New']);
-      await expect(text).toBeFocused();
-      await page.keyboard.type('The pad sits under the pen.');
-      await page.keyboard.press('ControlOrMeta+Enter');
-      await expect(
-        page.getByRole('status').filter({ hasText: 'Saved the description of 1.0' }),
-      ).toBeVisible();
-      await page.getByRole('button', { name: 'Copy as Markdown' }).click();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-        /^## Dispatch 1\.0\n\nThe pad sits under the pen\.\n/,
-      );
+      await push('main', false, `Show the breaks (${moved})`);
+      await push('main', false, 'Tidy the stop list', sha(`${hex}1`));
+      await push('release/staging', true, null, sha(`${hex}1`));
 
-      // 4. A push to production carrying the cut's commit ships it.
-      await push('production', true, []);
+      // 4. 1.0's page: "Suggested by the code", the plan standing; the sentence and how wilco matched it.
       await page.goto(`/projects/${key}/releases/1.0`);
-      await expect(page.locator('.bar .state')).toHaveText(/^Shipped /);
-      await checkAccessibility(page, `a shipped release at ${viewport.width}`);
-    } finally {
-      if (key) await archive(page, key);
-      await context.close();
-    }
-  });
-
-/* ===== Part 3: releases without environments, no GitHub at all (design, "Releases without environments") ===== */
-
-for (const [viewport, colorScheme] of [
-  [{ width: 1440, height: 900 }, 'light'],
-  [{ width: 390, height: 844 }, 'dark'],
-] as const)
-  test(`releases by Done without environments: the Done issues, Cut release, shipped at once, ${colorScheme} at ${viewport.width}`, async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({ viewport, colorScheme });
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const page = await context.newPage();
-    let key = '';
-    try {
-      await signIn(page);
-      const seeded = await seed(page, [
-        'Label printer queue',
-        'Driver app drops the last stop after a call',
-      ]);
-      key = seeded.key;
-      // Both Done through the real transition; the software template allows any move and Done asks for no resolution.
-      const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
-        statuses: { id: string; name: string }[];
-      };
-      const done = project.statuses.find((status) => status.name === 'Done')!.id;
-      for (const issue of seeded.issues) {
-        const { version } = (await (await page.request.get(`/api/v1/issues/${issue}`)).json()) as {
-          version: number;
-        };
-        await post(page, `/issues/${issue}/transition`, { version, toStatusId: done });
-      }
-
-      // 1. Releases, from the sidebar's row at 1440: Next release with the Done issues and Cut release in the accent, no On dev, one quiet line to Settings; no block.
-      await page.goto(`/projects/${key}`);
-      if (viewport.width < 640) await page.goto(`/projects/${key}/releases`);
-      else await page.getByRole('link', { name: 'Releases', exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Next release']);
-      await expect(page.locator('.sub')).toHaveText('Done, in no release yet');
-      await expect(page.locator('.row app-issue-key')).toHaveText(
-        [...seeded.issues].reverse().map((one) => new RegExp(one)),
+      const suggestions = page.locator('section[aria-labelledby="release-suggestions"]');
+      await expect(
+        suggestions.getByRole('heading', { name: 'Suggested by the code' }),
+      ).toBeVisible();
+      const entry = suggestions.locator('app-release-suggestion').filter({ hasText: moved });
+      await expect(entry.locator('.say')).toHaveText(/^Planned for 1\.1/);
+      // Staging got the code by a cut from main's later head: the commit that matched on dev, not the head "promoted".
+      await expect(entry.getByRole('list', { name: 'How wilco matched it' })).toContainText(
+        `${hex} commit on dev, now on staging: a commit of that branch`,
       );
-      const later = page.locator('.later');
-      await expect(later).toHaveText(
-        'Where each issue is shows once the project has environments in Settings › Code and environments.',
-      );
-      await expect(later.getByRole('link')).toHaveAttribute(
-        'href',
-        `/projects/${key}/settings/code`,
-      );
-      const cut = page.getByRole('button', { name: 'Cut release' });
-      await expect(cut).toHaveClass(/wl-btn--accent/);
-      await checkAccessibility(page, `Releases by Done at ${viewport.width}`);
-      await shot(page, '6-releases-by-done', colorScheme);
-      if (viewport.width < 640) await noSideScroll(page, viewport.width);
+      await checkAccessibility(page, `a suggestion at ${viewport.width}`);
+      await shot(page, 'flow-suggestion', colorScheme);
+      await measure(page, viewport.width);
 
-      // 2. Cut release: 1.0, shipped at once, from the Done issues; no Compare, no Environment, From or To.
-      const cutDone = page.waitForResponse(
-        (r) => r.url().endsWith(`/projects/${key}/releases`) && r.request().method() === 'POST',
-      );
+      // 5. Keep, then its Undo: the suggestion asks again.
+      await entry.getByRole('button', { name: 'Keep in 1.1' }).click();
+      const kept = toast(page, `${moved} stays in 1.1. This code will not ask again.`);
+      await expect(kept).toBeVisible();
+      await expect(entry).toHaveCount(0);
+      await kept.getByRole('button', { name: 'Undo' }).click();
+      await expect(toast(page, 'Put back as it was.')).toBeVisible();
+      await expect(entry.getByRole('button', { name: 'Move to 1.0' })).toBeVisible();
+
+      // 6. Move, then its Undo (back in 1.1, the suggestion waiting), then Move for good.
+      await entry.getByRole('button', { name: 'Move to 1.0' }).click();
+      const movedToast = toast(page, `Moved ${moved} to 1.0.`);
+      await expect(movedToast).toBeVisible();
+      await expect(
+        page.locator('app-release-issues .row').filter({ hasText: moved }),
+      ).toContainText('moved from 1.1 by you');
+      await movedToast.getByRole('button', { name: 'Undo' }).click();
+      await expect(toast(page, 'Put back as it was.')).toBeVisible();
+      await expect(entry.getByRole('button', { name: 'Move to 1.0' })).toBeVisible();
+      await entry.getByRole('button', { name: 'Move to 1.0' }).click();
+      await expect(toast(page, `Moved ${moved} to 1.0.`)).toBeVisible();
+      await expect(suggestions).toHaveCount(0);
+
+      // 7. Cut 1.0: the planned issue not on staging is listed; "Take out of any release"; the release is open.
+      // Escape gives focus back to Cut 1.0, which never went busy, so Enter at once opens it again.
+      const cut = page.getByRole('button', { name: 'Cut 1.0' });
       await cut.click();
-      expect((await cutDone).status()).toBe(201);
-      await expect(page).toHaveURL(new RegExp(`/projects/${key}/releases/1\\.0$`));
+      const dialog = page.getByRole('dialog', { name: 'Cut 1.0?' });
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await expect(cut).not.toHaveAttribute('aria-busy', 'true');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(cut).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog.locator('li app-issue-key')).toHaveText([left]);
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await dialog.getByRole('radio', { name: /^Take out of any release/ }).check();
+      await checkAccessibility(page, `the Cut dialog at ${viewport.width}`);
+      await shot(page, 'flow-cut-dialog', colorScheme);
+      await dialog.getByRole('button', { name: 'Cut 1.0' }).click();
       await expect(
-        page.getByRole('status').filter({ hasText: 'Cut 1.0 from the Done issues' }),
+        toast(page, 'Cut 1.0. It ships when production gets release/staging.'),
       ).toBeVisible();
-      await expect(page.locator('.bar .state')).toHaveText(/^Shipped /);
-      await expect(page.getByRole('link', { name: /^Compare / })).toHaveCount(0);
-      await expect(page.locator('.rail dt')).toHaveText(['Cut', 'Cut by']);
+      await expect(page.locator('.bar .state.open')).toHaveText('Open, ships to production');
+      await expect(page.locator('app-release-issues .row')).toHaveText([new RegExp(moved)]);
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+      await shot(page, 'flow-release-open', colorScheme);
 
-      // 3. Draft from the issues, one line, saved; Copy as Markdown.
-      await page.getByRole('button', { name: 'Draft from the issues' }).click();
-      const text = page.getByRole('textbox', { name: 'Description' });
-      await expect(text.locator('h3')).toHaveText(['New']);
-      await expect(text).toBeFocused();
-      await page.keyboard.type('The depot prints its own labels.');
-      await page.keyboard.press('ControlOrMeta+Enter');
-      await expect(
-        page.getByRole('status').filter({ hasText: 'Saved the description of 1.0' }),
-      ).toBeVisible();
-      await page.getByRole('button', { name: 'Copy as Markdown' }).click();
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-        /^## Dispatch 1\.0\n\nThe depot prints its own labels\.\n/,
-      );
-      await checkAccessibility(page, `a release by Done at ${viewport.width}`);
-      await shot(page, '6-release-by-done', colorScheme);
-      if (viewport.width < 640) await noSideScroll(page, viewport.width);
+      // A commit on main naming the issue taken out: it waits On dev, its time a hover card's word.
+      await push('main', false, `Pin the note (${left})`, sha(`${hex}2`));
 
-      // 4. The issue's Details: the Release row alone, "1.0 · shipped" after Sprint, linking to the release; no Environment row.
-      await page.goto(`/issues/${seeded.issues[0]}`);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Label printer queue');
-      if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
-      const shipped = page
-        .locator('app-details-rail dl > div')
-        .filter({ has: page.locator('dt', { hasText: /^\s*Release\s*$/ }) })
-        .locator('dd');
-      await expect(shipped).toHaveText(/^1\.0\s·\sshipped$/);
-      const terms = page.locator('app-details-rail dt');
-      const names = (await terms.allTextContents()).map((term) => term.trim());
-      expect(names.slice(names.indexOf('Sprint'), names.indexOf('Sprint') + 2)).toEqual([
-        'Sprint',
-        'Release',
-      ]);
-      expect(names).not.toContain('Environment');
-      await expect(shipped.getByRole('link', { name: '1.0' })).toHaveAttribute(
-        'href',
-        `/projects/${key}/releases/1.0`,
-      );
-      await checkAccessibility(page, `the Release row by Done at ${viewport.width}`);
-
-      // 5. Back on Releases: nothing waits since 1.0, which is Shipped.
+      // 8. Releases: 1.1 next, "Cut 1.1 once 1.0 has shipped" in place of the button; On dev.
       await page.goto(`/projects/${key}/releases`);
-      await expect(page.locator('.none')).toHaveText('Nothing waits. No issue is Done since 1.0.');
-      await expect(page.getByRole('button', { name: 'Cut release' })).toHaveCount(0);
-      await expect(page.locator('.release')).toHaveText([
-        /^1\.0\s*The depot prints its own labels\.\s*Shipped/,
-      ]);
+      await expect(page.locator('.next .name')).toHaveText('1.1');
+      await expect(page.locator('.next .wait')).toHaveText('Cut 1.1 once 1.0 has shipped');
+      await expect(
+        page
+          .locator('section')
+          .filter({ has: page.getByRole('heading', { name: 'On dev' }) })
+          .locator('.row')
+          .filter({ hasText: left }),
+      ).toBeVisible();
+      await checkAccessibility(page, `Releases by environments at ${viewport.width}`);
+      await shot(page, 'flow-releases-open', colorScheme);
+      await measure(page, viewport.width);
     } finally {
       if (key) await archive(page, key);
       await context.close();

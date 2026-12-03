@@ -17,12 +17,21 @@ import {
   RELEASE_24_BY_DONE,
   RELEASE_24_SHIPPED,
   RELEASE_24_WRITTEN,
+  RELEASE_25,
+  RELEASE_26,
+  RELEASES,
+  SUGGESTION_247,
+  SUGGESTION_250,
 } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const BASE = '/projects/DSP/releases/2.4';
 
-async function render(routes: Record<string, Reply | readonly Reply[]>, role = 'Member') {
+async function render(
+  routes: Record<string, Reply | readonly Reply[]>,
+  role = 'Member',
+  url = BASE,
+) {
   const server = fakeServer(routes);
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   const show = vi.fn();
@@ -55,7 +64,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, role = '
     ],
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(BASE);
+  await harness.navigateByUrl(url);
   await harness.fixture.whenStable();
   const el = harness.fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) =>
@@ -83,6 +92,7 @@ describe('ReleasePage', () => {
         (row) => `${text(row.querySelector('dt'))} ${text(row.querySelector('dd'))}`,
       ),
     ).toEqual([
+      'Name 2.4',
       'Environment production',
       'Cut yesterday 16:00',
       'Cut by Maja W.',
@@ -94,6 +104,8 @@ describe('ReleasePage', () => {
       'Before it ships',
       'Issues',
     ]);
+    // An open release is a fact: no Add issues, no row menu.
+    expect(sections[1]!.querySelector('button')).toBeNull();
     expect(text(sections[0]!.querySelector('.sub'))).toBe(
       'Done, but its pull request is still open',
     );
@@ -101,10 +113,10 @@ describe('ReleasePage', () => {
       `DSP-219 Show when the stop list was last synced #${135} waits for Maja W.`,
     );
     expect([...sections[1]!.querySelectorAll('.sub')].map((one) => text(one))).toEqual([
-      'New',
-      'Fixes',
+      'In progress',
+      'Done',
     ]);
-    expect(text(sections[1]!.querySelector('.row app-where-card'))).toBe('on staging');
+    expect(text(sections[1]!.querySelector('.row .how'))).toBe('joined on staging yesterday');
     expect(text(el.querySelector('app-description-card'))).toContain('No description yet.');
   });
 
@@ -120,13 +132,13 @@ describe('ReleasePage', () => {
       [...el.querySelectorAll('dl > div')].map(
         (row) => `${text(row.querySelector('dt'))} ${text(row.querySelector('dd'))}`,
       ),
-    ).toEqual(['Cut yesterday 16:00', 'Cut by Maja W.']);
-    const issues = el.querySelector('section[aria-labelledby="release-issues"]')!;
+    ).toEqual(['Name 2.4', 'Cut yesterday 16:00', 'Cut by Maja W.']);
+    const issues = el.querySelector('app-release-issues')!;
     expect([...issues.querySelectorAll('.row')].map((row) => text(row))).toEqual([
-      'DSP-219 Show when the stop list was last synced',
-      'DSP-226 Driver app drops the last stop after a call',
+      'DSP-221 Signature pad draws off-centre on small tablets joined when Done yesterday',
+      'DSP-230 Print the handover sheet from the tablet joined when Done yesterday',
+      'DSP-219 Show when the stop list was last synced joined when Done yesterday',
     ]);
-    expect(issues.querySelector('app-where-card')).toBeNull();
     expect(button('Draft from the issues')).toBeDefined();
     expect(button('Copy as Markdown')).toBeDefined();
   });
@@ -259,5 +271,225 @@ describe('ReleasePage', () => {
       version: 3,
       description: 'Depot tablets print.',
     });
+  });
+
+  it('a planned next release: Next release, the target, the share, Cut 2.5; Details with Name and Target in place, Planned by, Target set, Cut from and Ships to', async () => {
+    const { el, text, button } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.5': ok(RELEASE_25),
+        'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+      },
+      'Member',
+      '/projects/DSP/releases/2.5',
+    );
+    expect(
+      [el.querySelector('.bar .state'), el.querySelector('.bar .target')].map((one) => text(one)),
+    ).toEqual(['Next release', 'Target Fri 11 Dec · in 8 days']);
+    expect(el.querySelector('.bar [role="img"]')?.getAttribute('aria-label')).toBe(
+      '33% done, 33% in progress',
+    );
+    expect(button('Cut 2.5')?.className).toContain('accent');
+    expect(
+      [...el.querySelectorAll('dl > div')].map(
+        (row) => `${text(row.querySelector('dt'))} ${text(row.querySelector('dd'))}`,
+      ),
+    ).toEqual([
+      'Name 2.5',
+      'Target Fri 11 Dec · in 8 days',
+      'Planned by Anna K.',
+      'Target set Mon 30 Nov',
+      'Cut from release/*',
+      'Ships to production',
+    ]);
+    expect(el.querySelectorAll('dd .value-btn').length).toBe(2);
+    expect(button('Copy line for assistant')).toBeDefined();
+  });
+
+  it('shows the code’s suggestions with their evidence, a weak one marked; Move and Keep each described by its issue; the plan stands', async () => {
+    const { el, text, calls, harness } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.5': ok(RELEASE_25),
+        'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+        [`POST /projects/DSP/release-suggestions/${SUGGESTION_247.id}`]: ok({
+          suggestion: { ...SUGGESTION_247, answer: 'move' },
+          move: '019aa0c0-0000-7000-8000-0000000000aa',
+        }),
+      },
+      'Member',
+      '/projects/DSP/releases/2.5',
+    );
+    const section = el.querySelector('section[aria-labelledby="release-suggestions"]')!;
+    expect(text(section.querySelector('.head .small'))).toBe(
+      'The plan stands until a person moves it.',
+    );
+    const [strong, weak] = [...section.querySelectorAll('app-release-suggestion')];
+    expect(text(strong!.querySelector('.say'))).toBe(
+      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+    );
+    expect(
+      [...strong!.querySelectorAll('[aria-label="How wilco matched it"] li')].map((li) => text(li)),
+    ).toEqual([
+      'feature/dsp-247-driver-breaks branch: the key in its name',
+      `#${141} pull request from that branch: merged into main Mon 14:10 by Jan S.`,
+      `9f2c1e0 commit on staging: “(#${141})” in its message, so it carries #${141}`,
+    ]);
+    // Its code came to staging by a cut from main: the commit that named it on dev, quoted.
+    expect(
+      [...weak!.querySelectorAll('[aria-label="How wilco matched it"] li')].map((li) => text(li)),
+    ).toEqual([
+      '3b7d0e4 commit on dev, now on staging: the key in its message: “Tidy the stop list, prepares DSP-250”',
+    ]);
+    expect(text(weak!.querySelector('.weak'))).toBe(
+      'No branch or pull request names it, and it is still To do. This may be a stray reference.',
+    );
+    const move = [...strong!.querySelectorAll('button')];
+    expect(move.map((one) => text(one))).toEqual(['Move to 2.5', 'Keep in 2.6']);
+    const described = el.querySelector(`#${move[0]!.getAttribute('aria-describedby')}`);
+    expect(text(described)).toBe('DSP-247 Show a driver’s breaks on the route');
+    move[0]!.click();
+    await harness.fixture.whenStable();
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ answer: 'move' });
+  });
+
+  it('after a suggestion’s Move, focus goes to the next entry’s first button, not the page body', async () => {
+    const after = { ...RELEASE_25, suggestions: [SUGGESTION_250] };
+    const { el, harness } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.5': [ok(RELEASE_25), ok(after)],
+        'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+        [`POST /projects/DSP/release-suggestions/${SUGGESTION_247.id}`]: ok({
+          suggestion: { ...SUGGESTION_247, answer: 'move' },
+          move: '019aa0c0-0000-7000-8000-0000000000aa',
+        }),
+      },
+      'Member',
+      '/projects/DSP/releases/2.5',
+    );
+    const first = el.querySelector<HTMLButtonElement>('app-release-suggestion button')!;
+    first.focus();
+    first.click();
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    const entries = [...el.querySelectorAll('app-release-suggestion')];
+    expect(entries).toHaveLength(1);
+    expect(document.activeElement).toBe(entries[0]!.querySelector('button'));
+  });
+
+  it('a later release: Planned, rows grouped with how each came in, a row’s menu, the kept line', async () => {
+    const { el, text } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.6': ok(RELEASE_26),
+        'GET /projects/DSP/releases/2.6/draft': ok(DRAFT_24),
+      },
+      'Member',
+      '/projects/DSP/releases/2.6',
+    );
+    expect(text(el.querySelector('.bar .state'))).toBe('Planned');
+    const issues = el.querySelector('app-release-issues')!;
+    expect([...issues.querySelectorAll('.sub')].map((one) => text(one))).toEqual([
+      'Not started',
+      'In progress',
+    ]);
+    expect([...issues.querySelectorAll('.how')].map((one) => text(one))).toEqual([
+      'planned',
+      'planned · on staging',
+      'planned · on staging',
+    ]);
+    expect(issues.querySelector('.row .more')?.getAttribute('aria-label')).toBe('More for DSP-251');
+    expect(text(issues.querySelector('.decided'))).toBe(
+      'DSP-252 stays in 2.6: kept by Anna K., though its code is on staging.',
+    );
+    expect(el.querySelector('button.accent, [class*="accent"]')).toBeNull();
+  });
+
+  it('a row’s menu moves an issue to another planned release or takes it out, each with a toast whose Undo names the request', async () => {
+    const MOVE = '019aa0c0-0000-7000-8000-0000000000aa';
+    const { el, show, calls, harness } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.6': ok(RELEASE_26),
+        'GET /projects/DSP/releases/2.6/draft': ok(DRAFT_24),
+        'PUT /projects/DSP/release-issues': ok({ moved: ['DSP-251'], stayed: [], move: MOVE }),
+        'POST /projects/DSP/undo': ok({}),
+      },
+      'Member',
+      '/projects/DSP/releases/2.6',
+    );
+    const open = async () => {
+      el.querySelector<HTMLButtonElement>('[aria-label="More for DSP-251"]')!.click();
+      await harness.fixture.whenStable();
+      return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    };
+    const items = await open();
+    expect(items.map((one) => one.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Move to 2.5 Fri 11 Dec',
+      'Move to 2.7 no target yet',
+      'Take out of 2.6',
+    ]);
+    items[2]!.click();
+    await harness.fixture.whenStable();
+    expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
+      release: null,
+      keys: ['DSP-251'],
+    });
+    const [words, tone, , action] = show.mock.calls.at(-1)!;
+    expect([words, tone, action.label]).toEqual([
+      'Took DSP-251 out of 2.6. It stays out until someone plans it.',
+      'done',
+      'Undo',
+    ]);
+    action.run();
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(calls.find((call) => call.path === '/projects/DSP/undo')?.body).toEqual({
+      key: 'DSP-251',
+      move: MOVE,
+    });
+  });
+
+  it('a row taken out leaves focus on the next row’s More, and the adder’s Escape on Add issues', async () => {
+    const without = {
+      ...RELEASE_26,
+      issues: RELEASE_26.issues.filter((one) => one.key !== 'DSP-251'),
+    };
+    const { el, harness, button } = await render(
+      {
+        'GET /projects/DSP/releases': ok(RELEASES),
+        'GET /projects/DSP/releases/2.6': [ok(RELEASE_26), ok(without)],
+        'GET /projects/DSP/releases/2.6/draft': ok(DRAFT_24),
+        'PUT /projects/DSP/release-issues': ok({
+          moved: ['DSP-251'],
+          stayed: [],
+          move: '019aa0c0-0000-7000-8000-0000000000aa',
+        }),
+      },
+      'Member',
+      '/projects/DSP/releases/2.6',
+    );
+    const more = el.querySelector<HTMLButtonElement>('[aria-label="More for DSP-251"]')!;
+    more.focus();
+    more.click();
+    await harness.fixture.whenStable();
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].at(-1)!.click();
+    await harness.fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    expect(el.querySelector('[aria-label="More for DSP-251"]')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.row .more'));
+
+    const add = button('Add issues')!;
+    add.click();
+    await harness.fixture.whenStable();
+    const find = el.querySelector<HTMLInputElement>('.find input')!;
+    expect(document.activeElement).toBe(find);
+    find.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.find input')).toBeNull();
+    expect(document.activeElement).toBe(add);
   });
 });

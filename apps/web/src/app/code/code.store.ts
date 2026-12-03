@@ -11,19 +11,31 @@ import {
   codeIssueSchema,
   codeProjectSchema,
   codeReleaseDraftSchema,
+  codeReleaseIssuesAnswerSchema,
   codeReleaseSchema,
   codeReleasesSchema,
+  codeSuggestionAnsweredSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
   type CodeIssue,
   type CodeIssueEnvironments,
   type CodeProject,
   type CodeRelease,
+  type CodeReleaseIssues,
+  type CodeReleaseIssuesAnswer,
+  type CodeReleasePatch,
+  type CodeReleasePlan,
+  type CodeReleaseShip,
   type CodeReleases,
+  type CodeSuggestionAnswer,
+  type CodeSuggestionAnswered,
 } from '@wilco/contracts';
-import { ApiClient, type ApiResult } from '../api/api-client';
+import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { SessionStore } from '../session/session.store';
+
+/** A release command's answer, or why not (as `CodeOutcome`). */
+export type Answered<T> = { ok: true; value: T } | Exclude<CodeOutcome, { ok: true }>;
 
 /** What a code settings command came to, as the settings' other commands say it (`SettingsOutcome`): `invalid` the fields refused (the field keeps what was typed), `refused` a 409 code (`codeRefusalSchema`, or `version_conflict`: the settings were read again), `forbidden`, `gone`, `failed`. */
 export type CodeOutcome =
@@ -33,6 +45,8 @@ export type CodeOutcome =
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
 const path = (key: string) => encodeURIComponent(key);
+/** An answer only its status matters for. */
+const IGNORED: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
 
 /** A refused command in the settings' words (`SettingsOutcome`). */
 function outcomeOf({
@@ -125,30 +139,109 @@ export class CodeStore {
     return answer.ok ? answer.data.description : null;
   }
 
-  /** "Cut release": the new release once cut (the Releases list read again), else why not. */
-  cut(
+  /** "Plan a later release" (`POST /projects/:key/releases`): the planned release, else why not. */
+  plan(project: string, body: CodeReleasePlan): Promise<Answered<CodeRelease>> {
+    return this.write(project, () =>
+      this.api.post(`/projects/${path(project)}/releases`, body, codeReleaseSchema),
+    );
+  }
+
+  /** A planned release's name or target, with the version shown (`PATCH`); a rename drops the old address's read. */
+  change(
     project: string,
-  ): Promise<{ ok: true; release: CodeRelease } | Exclude<CodeOutcome, { ok: true }>> {
-    const personId = this.personId();
-    return trackPending(this.tasks, async () => {
-      const answer = await this.api.post(
-        `/projects/${path(project)}/releases`,
-        {},
+    name: string,
+    change: Pick<CodeReleasePatch, 'name' | 'target'>,
+  ): Promise<Answered<CodeRelease>> {
+    const shown = this.release(project, name);
+    if (!shown) return Promise.resolve({ ok: false, reason: 'failed' });
+    return this.write(project, async () => {
+      const answer = await this.api.patch(
+        `/projects/${path(project)}/releases/${path(name)}`,
+        { version: shown.version, ...change },
         codeReleaseSchema,
       );
-      void this.loadReleases(project);
-      if (!answer.ok) return outcomeOf(answer);
-      if (personId === this.personId())
-        this.put(this.releaseOnes, `${project} ${answer.data.name}`, {
-          personId,
-          value: answer.data,
-        });
-      // A release may hold the project's issues now: an issue's page opened again waits for its fresh read, so its Release row never comes in late.
-      this.whereabouts.update(
-        (map) =>
-          new Map([...map].filter(([key]) => key.slice(0, key.lastIndexOf('-')) !== project)),
-      );
-      return { ok: true, release: answer.data };
+      if (answer.ok && answer.data.name !== name)
+        this.releaseOnes.update(
+          (map) => new Map([...map].filter(([key]) => key !== `${project} ${name}`)),
+        );
+      return answer;
+    });
+  }
+
+  /** Ship (by Done) or Cut (by environments) the next release by its real name, never `next`: a retried click must not ship the one after it. */
+  ship(
+    project: string,
+    name: string,
+    unfinished: CodeReleaseShip['unfinished'],
+  ): Promise<Answered<CodeRelease>> {
+    return this.write(project, () =>
+      this.api.post(
+        `/projects/${path(project)}/releases/${path(name)}/ship`,
+        { unfinished },
+        codeReleaseSchema,
+      ),
+    );
+  }
+
+  /** Membership (`PUT /projects/:key/release-issues`): keys or an epic into a planned release, or out of any (`null`). */
+  setIssues(project: string, body: CodeReleaseIssues): Promise<Answered<CodeReleaseIssuesAnswer>> {
+    return this.write(project, () =>
+      this.api.put(
+        `/projects/${path(project)}/release-issues`,
+        body,
+        codeReleaseIssuesAnswerSchema,
+      ),
+    );
+  }
+
+  /** A suggestion's Move or Keep. */
+  answer(
+    project: string,
+    id: string,
+    answer: CodeSuggestionAnswer['answer'],
+  ): Promise<Answered<CodeSuggestionAnswered>> {
+    return this.write(project, () =>
+      this.api.post(
+        `/projects/${path(project)}/release-suggestions/${id}`,
+        { answer },
+        codeSuggestionAnsweredSchema,
+      ),
+    );
+  }
+
+  /** Keep's Undo: the suggestion waits again. */
+  unanswer(project: string, id: string): Promise<Answered<CodeSuggestionAnswered>> {
+    return this.write(project, () =>
+      this.api.delete(
+        `/projects/${path(project)}/release-suggestions/${id}/answer`,
+        undefined,
+        codeSuggestionAnsweredSchema,
+      ),
+    );
+  }
+
+  /** Undo of one issue's release change, by the request that wrote it (`POST /projects/:key/undo`, undo design). */
+  undo(project: string, key: string, move: string): Promise<Answered<null>> {
+    return this.write(project, () =>
+      this.api.post(`/projects/${path(project)}/undo`, { key, move }, IGNORED),
+    );
+  }
+
+  /** A release write, then every read of the project shown (its Releases, its releases, its issues' Details) read again before the write is done, so a page never shows the old membership after the toast. */
+  private write<T>(project: string, send: () => Promise<ApiResult<T>>): Promise<Answered<T>> {
+    return trackPending(this.tasks, async (): Promise<Answered<T>> => {
+      const answer = await send();
+      const ofProject = (key: string) => key.slice(0, key.lastIndexOf('-')) === project;
+      await Promise.all([
+        this.releaseLists().has(project) ? this.loadReleases(project) : null,
+        ...[...this.releaseOnes().keys()]
+          .filter((key) => key.startsWith(`${project} `))
+          .map((key) => this.loadRelease(project, key.slice(project.length + 1))),
+        ...[...this.whereabouts().keys()]
+          .filter(ofProject)
+          .map((key) => this.loadEnvironments(key)),
+      ]);
+      return answer.ok ? { ok: true, value: answer.data } : outcomeOf(answer);
     });
   }
 

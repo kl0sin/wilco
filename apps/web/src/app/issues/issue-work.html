@@ -183,6 +183,7 @@
             [epicsComplete]="store.epicChoices.epicsComplete()"
             (changed)="pick($event)"
             (planned)="plan($event)"
+            (released)="setRelease($event)"
             (parented)="setParent($event)"
             (epicSearch)="store.epicChoices.searchEpics($event)"
             (labelsEdit)="editLabels()"

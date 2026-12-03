@@ -1,6 +1,6 @@
 import {
   Component,
-  PendingTasks,
+  DestroyRef,
   LOCALE_ID,
   computed,
   effect,
@@ -10,39 +10,49 @@ import {
   untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
-import type { CodeReleaseRow } from '@wilco/contracts';
+import { RouterLink } from '@angular/router';
+import type { CodeReleaseMode, CodeReleaseRow, CodeReleaseSummary } from '@wilco/contracts';
 import { ProjectsStore } from '../projects/projects.store';
 import { mayWork } from '../session/project-role';
-import { trackPending } from '../api/pending';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
+import { InputDirective } from '../ui/atoms/input';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { NOW } from '../ui/format/now';
 import { Page } from '../ui/layout/page';
+import { FormField } from '../ui/molecules/form-field';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { ShareBar } from '../ui/molecules/share-bar';
 import { CodeStore } from './code.store';
 import { codeTime, readState } from './code-words';
+import { ahead, nextReleaseName, riskWords, shipVerb, targetDay } from './release-words';
+import { shipCommand } from './ship-command';
+import { ShipRelease } from './ship-dialog';
+import { CommandRegistry } from '../commands/command-registry';
 import { WhereCard } from './where-card';
 
-/** The cut's 409 codes in words (`codeRefusalSchema`); the design names none of these, so they are this page's. */
-export const CUT_REFUSED: Readonly<Record<string, string>> = {
-  release_open: $localize`A release is open already: it ships first.`,
-  nothing_to_cut: $localize`Nothing waits to be cut.`,
+/** The plan's refusals in words (design, "Words the prototype does not draw"). */
+const PLAN_REFUSED: Readonly<Record<string, string>> = {
   release_name_taken: $localize`A release has this name already.`,
 };
+const RESERVED = $localize`next and none are not release names.`;
+const NAME_INVALID = $localize`A name has letters, digits, . _ - only.`;
 
 /**
- * A project's Releases (code-and-releases design, "Releases"; round 2's `releasesView2`): "Next release", what a cut would take (on the environment a cut is taken from, not on the one it ships to), with "Cut release" in the accent at its heading's end while nothing is open and something waits, or "Next release 2.4 · open" once cut; then one section per environment before that one ("On dev", what is not on the next one yet); then every release as rows, newest first: the name large, the description's first line, its state in words and when. No counts anywhere. Every issue's arrival time opens the shared hover card. With fewer than two environments the project releases by Done (design, "Releases without environments"): "Next release" lists the issues Done since the newest release with when each was Done in plain words, no "On dev", and one quiet line points to Settings › Code and environments; never a block.
+ * A project's Releases (release planning design, "The Releases page"): two panes on the Backlog's grid from 900 px (the sheet's whole width at 1920, no cap): Next release as one card (the name large, the description's first line, the target or the risk word, the share bar, and for those who may plan the accent "Ship 2.5" by Done or "Cut 2.5" by environments while it takes something, else "Cut 2.5 once 2.4 has shipped"), then each environment before the one a cut is taken from ("On dev", a planned issue says "in 2.5"), then Every release (the state and time at the row's end from 640); beside them Later releases with "Plan a later release" (a name by the rule and an optional target, in place). Stacked below 900 in the prototype's order. No counts anywhere. By Done one quiet line points to Settings › Code and environments.
  */
 @Component({
   selector: 'app-releases-page',
   host: { class: 'wl-releases-page' },
   imports: [
     ButtonDirective,
+    FormField,
+    Icon,
+    InputDirective,
     IssueKey,
     LinkDirective,
     NgTemplateOutlet,
@@ -50,6 +60,7 @@ export const CUT_REFUSED: Readonly<Record<string, string>> = {
     PageHeader,
     PageState,
     RouterLink,
+    ShareBar,
     StatusGlyph,
     WhereCard,
   ],
@@ -59,17 +70,18 @@ export const CUT_REFUSED: Readonly<Record<string, string>> = {
 export class ReleasesPage {
   readonly key = input.required<string>();
   protected readonly code = inject(CodeStore);
-  private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
-  private readonly tasks = inject(PendingTasks);
+  private readonly shipper = inject(ShipRelease);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   protected readonly state = signal<'loading' | 'ready' | 'failed' | 'missing'>('loading');
   protected readonly data = computed(() => this.code.releases(this.key()));
-  protected readonly cutting = signal(false);
+  protected readonly planning = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly nameError = signal<string | null>(null);
   private readonly projects = inject(ProjectsStore);
-  /** A project Member or Admin cuts; a Viewer reads. */
-  protected readonly mayCut = computed(() =>
+  /** A project Member or Admin plans and ships; a Viewer reads. */
+  protected readonly mayPlan = computed(() =>
     mayWork(this.projects.projects()?.find((one) => one.key === this.key())),
   );
   /** "Not on staging yet" for each earlier environment: the one after it. */
@@ -81,11 +93,26 @@ export class ReleasesPage {
       next: i === 0 ? data.cutFrom!.name : data.earlier[i - 1]!.environment.name,
     }));
   });
+  /** The name "Plan a later release" proposes: the rule's after the newest planned release, skipping taken names. */
+  protected readonly freshName = computed(() => {
+    const data = this.data();
+    if (!data) return '';
+    const planned = [data.next, ...data.later].map((one) => one.name);
+    return nextReleaseName(planned.at(-1), [...planned, ...data.releases.map((one) => one.name)]);
+  });
 
   constructor() {
+    inject(CommandRegistry).provide(
+      computed(() => {
+        const ship = shipCommand(this.key(), this.data(), this.mayPlan(), this.shipper);
+        return { verbs: ship ? [ship] : [] };
+      }),
+      inject(DestroyRef),
+    );
     effect(() => {
       const key = this.key();
       untracked(() => {
+        this.planning.set(false);
         void this.projects.ensure();
         void this.load(key);
       });
@@ -107,6 +134,29 @@ export class ReleasesPage {
     return codeTime(new Date(iso), this.now(), this.locale);
   }
 
+  protected day(iso: string): string {
+    return targetDay(iso, this.locale);
+  }
+
+  protected ahead(iso: string): string {
+    return ahead(iso, this.now());
+  }
+
+  protected riskOf(one: CodeReleaseSummary, next: boolean): string | null {
+    return riskWords(next, one.target, one.counts, this.now());
+  }
+
+  protected verb(mode: CodeReleaseMode, name: string): string {
+    return shipVerb(mode, name);
+  }
+
+  /** One open release at a time (by environments): "Cut 2.6 once 2.5 has shipped". */
+  protected waitWords(mode: CodeReleaseMode, name: string, open: string): string {
+    return mode === 'done'
+      ? $localize`Ship ${name}:name: once ${open}:open: has shipped`
+      : $localize`Cut ${name}:name: once ${open}:open: has shipped`;
+  }
+
   /** "cut yesterday 16:00" or "Mon 16:10". */
   protected when(row: CodeReleaseRow): string {
     return row.state === 'open'
@@ -114,31 +164,45 @@ export class ReleasesPage {
       : this.time(row.shippedAt ?? row.cutAt);
   }
 
-  /** Cuts at once, opens the new release's page and says where it was cut from. */
-  protected cut(): Promise<void> {
-    return this.cutting() ? Promise.resolve() : trackPending(this.tasks, () => this.cutNow());
+  /** The dialog's own action shows busy, and one dialog opens at a time (`ShipRelease`): this button stays as it is. */
+  protected shipNext(button: HTMLElement): void {
+    void this.shipper.ask(this.key(), button);
   }
 
-  private async cutNow(): Promise<void> {
-    const key = this.key();
-    this.cutting.set(true);
-    const outcome = await this.code.cut(key);
-    this.cutting.set(false);
-    if (outcome.ok) {
-      const { name, toBranch } = outcome.release;
-      await this.router.navigate(['/projects', key, 'releases', name]);
-      if (toBranch === null)
-        this.toasts.show($localize`Cut ${name}:name: from the Done issues`, 'done');
-      else
-        this.toasts.show($localize`Cut ${name}:name: from`, 'done', undefined, undefined, toBranch);
+  protected openPlan(): void {
+    this.nameError.set(null);
+    this.planning.set(true);
+  }
+
+  /** "Plan 2.8": the name as typed (the rule's when left as proposed) and the target, if any; "Planned 2.8." with no Undo (a planned release is not deleted). */
+  protected async plan(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    if (this.saving()) return;
+    const form = new FormData(event.target as HTMLFormElement);
+    const name = String(form.get('name') ?? '').trim();
+    const target = String(form.get('target') ?? '') || null;
+    if (!name || !/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/.test(name)) {
+      this.nameError.set(NAME_INVALID);
       return;
     }
-    this.toasts.show(
-      outcome.reason === 'refused'
-        ? (CUT_REFUSED[outcome.code] ?? $localize`The release was not cut. Try again.`)
-        : outcome.reason === 'forbidden'
+    this.saving.set(true);
+    const outcome = await this.code.plan(this.key(), { name, target });
+    this.saving.set(false);
+    if (outcome.ok) {
+      this.planning.set(false);
+      this.toasts.show($localize`Planned ${outcome.value.name}:name:.`, 'done');
+      return;
+    }
+    if (outcome.reason === 'invalid' && outcome.fields['name'] === 'reserved')
+      this.nameError.set(RESERVED);
+    else if (outcome.reason === 'invalid') this.nameError.set(NAME_INVALID);
+    else if (outcome.reason === 'refused' && PLAN_REFUSED[outcome.code])
+      this.nameError.set(PLAN_REFUSED[outcome.code]!);
+    else
+      this.toasts.show(
+        outcome.reason === 'forbidden'
           ? $localize`You can no longer do this. Your role may have changed.`
-          : $localize`The release was not cut. Try again.`,
-    );
+          : $localize`The release was not planned. Try again.`,
+      );
   }
 }

@@ -18,6 +18,7 @@ import {
   pushPayload,
 } from './github-payloads.js';
 import { arrivePullRequest, arrivePush, environmentsFor } from './arrivals.js';
+import { suggestFor } from './suggestions.js';
 import { issuesNamed } from './link-keys.js';
 import { openSealed } from './seal.js';
 import { signedByGitHub } from './signature.js';
@@ -354,6 +355,11 @@ export class WebhookHandler {
           pusher: payload.pusher?.name ?? null,
           commits: kept,
         });
+      // A new branch naming an issue may ask a kept suggestion again; after the arrivals, which hold environment rows first.
+      await suggestFor(
+        trx,
+        links.map((l) => l.issue_id),
+      );
     };
   }
 
@@ -441,6 +447,8 @@ export class WebhookHandler {
           mergedAt: new Date(merged),
           mergedBy: pr.merged_by?.login ?? null,
         });
+      // A new pull request naming an issue may ask a kept suggestion again.
+      await suggestFor(trx, [...named.values()]);
     };
   }
 

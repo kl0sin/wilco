@@ -157,3 +157,35 @@ describe('get_for_you', () => {
     expect(look).not.toHaveBeenCalled();
   });
 });
+
+describe('the release tools', () => {
+  const names = (scope: 'issues:read' | 'issues:write') => {
+    const registered: string[] = [];
+    const server = {
+      registerTool: (name: string) => registered.push(name),
+      registerResource: () => undefined,
+      registerPrompt: () => undefined,
+    };
+    const as = {
+      ...access,
+      caller: { ...access.caller, credential: { ...access.caller.credential, scope } },
+    } as unknown as Access;
+    registerTools(server as never, { ...context(null), access: as });
+    return registered;
+  };
+  const writes = [
+    'create_release',
+    'update_release',
+    'set_release',
+    'ship_release',
+    'set_release_notes',
+    'answer_release_suggestion',
+  ];
+
+  it('offers the reads to every token and the writes to issues:write only', () => {
+    const read = names('issues:read');
+    expect(read).toEqual(expect.arrayContaining(['list_releases', 'get_release']));
+    for (const name of writes) expect(read).not.toContain(name);
+    expect(names('issues:write')).toEqual(expect.arrayContaining(writes));
+  });
+});

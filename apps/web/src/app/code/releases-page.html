@@ -13,7 +13,7 @@
     <app-page-header
       heading="Releases"
       i18n-heading
-      lead="What ships next, then every release"
+      lead="What ships next, what is planned after it, then every release"
       i18n-lead
     />
     @let releases = data();
@@ -28,76 +28,32 @@
       <app-page-state kind="loading" message="Loading the releases…" i18n-message />
     } @else {
       @let next = releases.next;
-      <!-- Fewer than two environments: the project releases by Done (design, "Releases without environments"); `since` is the newest release. -->
-      @let since = releases.releases[0]?.name;
-      <div class="sections">
+      <!-- Two panes from 900 (the Backlog's grid): Next, On dev and Every release in the main pane, Later releases beside them; stacked below in the prototype's order (Next, On dev, Later, Every), which is also the order of the page for Tab and a screen reader. -->
+      <div class="panes">
         <section aria-labelledby="releases-next">
           <div class="head">
-            <h2 id="releases-next">
-              <ng-container i18n>Next release</ng-container>&ngsp;
-              @if (next.open; as open) {
-                <a class="open-name" [routerLink]="['/projects', key(), 'releases', open.name]">{{
-                  open.name
-                }}</a>&nbsp;<span class="quiet" i18n>· open</span>
-              }
-            </h2>
-            @if (!next.open && next.issues.length && mayCut()) {
-              <button
-                type="button"
-                appButton="accent"
-                [busy]="cutting()"
-                busyLabel="Cutting…"
-                i18n-busyLabel
-                (click)="cut()"
-                i18n
-              >
-                Cut release
-              </button>
-            }
+            <h2 id="releases-next" i18n>Next release</h2>
           </div>
-          <div class="wl-card card">
-            <p class="sub">
-              @if (releases.cutFrom && releases.shipsTo) {
-                <ng-container i18n
-                  >On {{ releases.cutFrom.name }}, not on {{ releases.shipsTo.name }}</ng-container
-                >
-              } @else if (since) {
-                <ng-container i18n>Done since {{ since }}</ng-container>
-              } @else {
-                <ng-container i18n>Done, in no release yet</ng-container>
-              }
-            </p>
-            @if (next.issues.length) {
+          <div class="wl-card next">
+            <a class="name" [routerLink]="['/projects', key(), 'releases', next.name]">{{
+              next.name
+            }}</a>
+            <div class="facts">
               <ng-container
-                [ngTemplateOutlet]="rows"
-                [ngTemplateOutletContext]="{ $implicit: next.issues, byDone: !releases.cutFrom }"
+                [ngTemplateOutlet]="facts"
+                [ngTemplateOutletContext]="{ $implicit: next, next: true }"
               />
-            } @else {
-              <p class="none">
-                @if (releases.cutFrom && releases.shipsTo) {
-                  <ng-container i18n
-                    >Nothing waits. {{ cap(releases.shipsTo.name) }} has all of
-                    {{ releases.cutFrom.name }}.</ng-container
-                  >
-                } @else if (since) {
-                  <ng-container i18n
-                    >Nothing waits. No issue is Done since {{ since }}.</ng-container
-                  >
-                } @else {
-                  <ng-container i18n>Nothing waits. No issue is Done yet.</ng-container>
-                }
-              </p>
+            </div>
+            @if (mayPlan()) {
+              @if (releases.open; as open) {
+                <p class="go wait">{{ waitWords(releases.mode, next.name, open.name) }}</p>
+              } @else if (releases.takes) {
+                <button #ship type="button" class="go" appButton="accent" (click)="shipNext(ship)">
+                  {{ verb(releases.mode, next.name) }}
+                </button>
+              }
             }
           </div>
-          @if (!releases.cutFrom) {
-            <p class="later">
-              <ng-container i18n
-                >Where each issue is shows once the project has environments in</ng-container
-              >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
-                >Settings › Code and environments</a
-              >.
-            </p>
-          }
         </section>
         @for (one of earlier(); track one.environment.id) {
           <section [attr.aria-labelledby]="'releases-on-' + one.environment.id">
@@ -107,10 +63,27 @@
             <div class="wl-card card">
               <p class="sub" i18n>Not on {{ one.next }} yet</p>
               @if (one.issues.length) {
-                <ng-container
-                  [ngTemplateOutlet]="rows"
-                  [ngTemplateOutletContext]="{ $implicit: one.issues }"
-                />
+                <ul class="rows">
+                  @for (issue of one.issues; track issue.key) {
+                    <li class="row">
+                      <app-status-glyph [color]="issue.status.color" />
+                      <app-issue-key [key]="issue.key" />&ngsp;<a
+                        class="title"
+                        [routerLink]="['/issues', issue.key]"
+                        >{{ issue.title }}</a
+                      >&ngsp;
+                      <span class="at">
+                        @if (issue.release; as release) {
+                          <span i18n>in {{ release }}</span
+                          >&ngsp;<span aria-hidden="true">·</span>&ngsp;
+                        }
+                        @if (issue.reachedAt) {
+                          <app-where-card [issueKey]="issue.key" [words]="time(issue.reachedAt)" />
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
               } @else {
                 <p class="none" i18n>
                   Nothing waits. {{ cap(one.next) }} has all of {{ one.environment.name }}.
@@ -119,62 +92,126 @@
             </div>
           </section>
         }
+        <section class="side" aria-labelledby="releases-later">
+          <div class="head">
+            <h2 id="releases-later" i18n>Later releases</h2>
+            @if (mayPlan() && !planning()) {
+              <button type="button" appButton="ghost" (click)="openPlan()">
+                <app-icon name="plus" [size]="14" /><span i18n>Plan a later release</span>
+              </button>
+            }
+          </div>
+          <div class="wl-card card">
+            @if (releases.later.length) {
+              <ul class="list">
+                @for (one of releases.later; track one.name) {
+                  <li class="release">
+                    <a class="name" [routerLink]="['/projects', key(), 'releases', one.name]">{{
+                      one.name
+                    }}</a>
+                    <div class="facts">
+                      <ng-container
+                        [ngTemplateOutlet]="facts"
+                        [ngTemplateOutletContext]="{ $implicit: one, next: false }"
+                      />
+                    </div>
+                  </li>
+                }
+              </ul>
+            } @else if (!planning()) {
+              <p class="none first" i18n>Nothing planned after the next release.</p>
+            }
+            @if (planning()) {
+              <form
+                class="plan"
+                aria-label="Plan a later release"
+                i18n-aria-label
+                (submit)="plan($event)"
+              >
+                <app-form-field class="short" label="Name" i18n-label [error]="nameError()">
+                  <input appInput name="name" autocomplete="off" [value]="freshName()" />
+                </app-form-field>
+                <app-form-field label="Target" i18n-label optional>
+                  <input appInput name="target" type="date" />
+                </app-form-field>
+                <span class="acts">
+                  <button type="submit" appButton="ink" [busy]="saving()" i18n>
+                    Plan {{ freshName() }}
+                  </button>
+                  <button type="button" appButton="ghost" (click)="planning.set(false)" i18n>
+                    Cancel
+                  </button>
+                </span>
+              </form>
+            }
+          </div>
+        </section>
         @if (releases.releases.length) {
-          <section aria-labelledby="releases-every">
+          <section class="every" aria-labelledby="releases-every">
             <div class="head">
               <h2 id="releases-every" i18n>Every release</h2>
             </div>
             <ul class="wl-card list">
               @for (row of releases.releases; track row.name) {
-                <li class="release">
+                <li class="release shipped">
                   <a class="name" [routerLink]="['/projects', key(), 'releases', row.name]">{{
                     row.name
                   }}</a>
-                  <div>
-                    @if (row.firstLine; as line) {
-                      <p class="line">{{ line }}</p>
+                  @if (row.firstLine; as line) {
+                    <p class="line">{{ line }}</p>
+                  } @else {
+                    <p class="line nothing" i18n>No description yet</p>
+                  }
+                  <p class="meta">
+                    @if (row.state === 'open') {
+                      <span class="state open" i18n>Open</span>
                     } @else {
-                      <p class="line nothing" i18n>No description yet</p>
+                      <span class="state" i18n>Shipped</span>
                     }
-                    <p class="meta">
-                      @if (row.state === 'open') {
-                        <span class="state open" i18n>Open</span>
-                      } @else {
-                        <span class="state" i18n>Shipped</span>
-                      }
-                      <span aria-hidden="true">·</span>
-                      <span>{{ when(row) }}</span>
-                    </p>
-                  </div>
+                    <span aria-hidden="true">·</span>
+                    <span>{{ when(row) }}</span>
+                  </p>
                 </li>
               }
             </ul>
           </section>
+        }
+        @if (releases.mode === 'done') {
+          <p class="note every">
+            <ng-container i18n
+              >Where each issue is shows once the project has environments in</ng-container
+            >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
+              >Settings › Code and environments</a
+            >.
+          </p>
         }
       </div>
     }
   }
 </app-page>
 
-<ng-template #rows let-issues let-byDone="byDone">
-  <ul class="rows">
-    @for (issue of issues; track issue.key) {
-      <li class="row">
-        <app-status-glyph [color]="issue.status.color" />
-        <app-issue-key [key]="issue.key" />&ngsp;<a
-          class="title"
-          [routerLink]="['/issues', issue.key]"
-          >{{ issue.title }}</a
-        >&ngsp;
-        @if (issue.reachedAt) {
-          <!-- By Done: when it was Done, plain words; there is no environment for the hover card. -->
-          @if (byDone) {
-            <span class="at">{{ time(issue.reachedAt) }}</span>
-          } @else {
-            <app-where-card class="at" [issueKey]="issue.key" [words]="time(issue.reachedAt)" />
-          }
+<!-- A planned release's facts: the description's first line, the target (the days said once, in the risk word while it shows), the share bar. -->
+<ng-template #facts let-one let-next="next">
+  @if (one.firstLine; as line) {
+    <p class="line">{{ line }}</p>
+  } @else {
+    <p class="line nothing" i18n>No description yet</p>
+  }
+  @let risk = riskOf(one, next);
+  <p class="target-row">
+    @if (one.target; as target) {
+      <span class="target"
+        ><ng-container i18n>Target</ng-container>&ngsp;<b>{{ day(target) }}</b>
+        @if (!risk) {
+          &ngsp;<span aria-hidden="true">·</span>&ngsp;{{ ahead(target) }}
         }
-      </li>
+      </span>
+    } @else {
+      <span class="target quiet" i18n>No target yet</span>
     }
-  </ul>
+    @if (risk) {
+      <span class="risk"><app-icon name="warning" [size]="14" />{{ risk }}</span>
+    }
+  </p>
+  <app-share-bar [counts]="one.counts" />
 </ng-template>

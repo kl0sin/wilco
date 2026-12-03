@@ -32,6 +32,8 @@ describe('lastChangeWords', () => {
       [{ field: 'resolution', newDisplay: null }, 'cleared the resolution'],
       [{ field: 'sprint', newDisplay: 'Sprint 15' }, 'moved this to Sprint 15'],
       [{ field: 'sprint', newDisplay: null }, 'moved this to the backlog'],
+      [{ field: 'release', newDisplay: '2.6' }, 'moved this to 2.6'],
+      [{ field: 'release', newDisplay: null }, 'took this out of its release'],
       // Epics plan task 2.9: a parent change and a colour change, never "changed a field".
       [{ field: 'parent', newDisplay: 'FLT-180' }, 'put this in FLT-180'],
       [{ field: 'parent', newDisplay: null }, 'took this out of its epic'],

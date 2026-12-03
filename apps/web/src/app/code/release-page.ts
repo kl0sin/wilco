@@ -1,6 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import {
   Component,
+  DestroyRef,
   PendingTasks,
   Injector,
   LOCALE_ID,
@@ -13,7 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { CodeRelease, CodeReleaseWarning } from '@wilco/contracts';
 import { DescriptionCard } from '../issues/description-card';
 import { ProjectsStore } from '../projects/projects.store';
@@ -31,10 +32,16 @@ import { NOW } from '../ui/format/now';
 import { Page } from '../ui/layout/page';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { ShareBar } from '../ui/molecules/share-bar';
 import { CodeGlyph } from './code-glyph';
 import { CodeStore } from './code.store';
 import { codeTime, names, readState } from './code-words';
-import { WhereCard } from './where-card';
+import { ReleaseIssues } from './release-issues';
+import { ReleaseSuggestion } from './release-suggestion';
+import { ahead, riskWords, shipVerb, targetDay, today } from './release-words';
+import { shipCommand } from './ship-command';
+import { ShipRelease } from './ship-dialog';
+import { CommandRegistry } from '../commands/command-registry';
 
 /** The hinted first line of a release's description (design, "The release page"). */
 export const LEAD_LINE = $localize`One line on what it brings`;
@@ -46,7 +53,7 @@ export const releaseMarkdown = (project: string, name: string, text: string): st
   `## ${project} ${name}\n\n${text.trim()}\n`;
 
 /**
- * A release (code-and-releases design, "The release page"; round 2's `releaseView2`): the issue's reading layout. The key line "Release of Dispatch", the name as the title; its state ("Open, ships to production" with the orange dot, or "Shipped Mon 16:10"), "Copy as Markdown" and "Compare 2.3.1…2.4" (out to GitHub). Details: the environment it ships to, when and by whom it was cut, its range. The main column: the description in the issue's description card and editor ("Draft from the issues" fills the editor with the issues' titles under New and Fixes below a hinted first line; Edit on an empty one opens only that line), the warnings first ("Before it ships", "Still to settle"), then the issues under New and Fixes, each with where it has reached (the hover card). A project Member or Admin writes the description; everyone who reads the project reads it.
+ * A release (release planning design, "The release page"): the issue's reading layout, centred within the reading width (the agreed second width) at 1920. The key line "Release of Dispatch", the name as the title; its state ("Next release" or "Planned" with the target and the risk word; "Open, ships to production" with the orange dot; "Shipped Mon 16:10"), the share bar, "Cut 2.5" or "Ship 2.5" in the accent on the next release, "Copy as Markdown" and "Compare" once cut. Details: Name and Target in place while planned (Enter keeps, Escape leaves; a rename follows the release to its new address), Planned by, Target set, Cut from and Ships to; once cut, the cut's rows. The main column: the description ("Draft from the issues", "Copy line for assistant"), the code's suggestions (by environments), the warnings, then the Issues grouped by status category (`app-release-issues`). A project Member or Admin plans and writes; everyone who reads the project reads it.
  */
 @Component({
   selector: 'app-release-page',
@@ -62,9 +69,11 @@ export const releaseMarkdown = (project: string, name: string, text: string): st
     PageHeader,
     PageState,
     PersonLabel,
+    ReleaseIssues,
+    ReleaseSuggestion,
     RouterLink,
+    ShareBar,
     StatusGlyph,
-    WhereCard,
   ],
   templateUrl: './release-page.html',
   styleUrls: ['./release-rows.css', './release-page.css'],
@@ -100,15 +109,34 @@ export class ReleasePage {
   private readonly card = viewChild(DescriptionCard);
   private readonly injector = inject(Injector);
   protected readonly leadLine = LEAD_LINE;
-  protected readonly groups = computed(() => {
-    const issues = this.release()?.issues ?? [];
-    return [
-      { title: $localize`New`, issues: issues.filter((one) => one.section === 'new') },
-      { title: $localize`Fixes`, issues: issues.filter((one) => one.section === 'fixes') },
-    ].filter((group) => group.issues.length);
+  private readonly router = inject(Router);
+  private readonly shipper = inject(ShipRelease);
+  protected readonly list = computed(() => this.code.releases(this.key()));
+  /** The project's planned releases, next first: the row menu's Move to and the adder's words. */
+  protected readonly planned = computed(() => {
+    const list = this.list();
+    return list ? [list.next, ...list.later] : [];
   });
+  /** Ship or Cut shows on the next release while it takes something and nothing is open. */
+  protected readonly mayShip = computed(() => {
+    const list = this.list();
+    return this.mayWrite() && !!this.release()?.next && !!list && list.takes && list.open === null;
+  });
+  /** Pending suggestions, to this release and for its issues to another. */
+  protected readonly pending = computed(() =>
+    (this.release()?.suggestions ?? []).filter((one) => one.answer === null),
+  );
+  /** Details' Name or Target in place: Enter keeps, Escape leaves. */
+  protected readonly changing = signal<'name' | 'target' | null>(null);
 
   constructor() {
+    inject(CommandRegistry).provide(
+      computed(() => {
+        const ship = shipCommand(this.key(), this.list(), this.mayWrite(), this.shipper);
+        return { verbs: ship ? [ship] : [] };
+      }),
+      inject(DestroyRef),
+    );
     effect(() => {
       const key = this.key();
       const name = this.name();
@@ -116,7 +144,9 @@ export class ReleasePage {
         this.editing.set(false);
         this.kept.set(null);
         this.drafted.set(null);
+        this.changing.set(null);
         void this.projects.ensure();
+        void this.code.loadReleases(key);
         void this.load(key, name);
       });
     });
@@ -129,17 +159,17 @@ export class ReleasePage {
       const status = await this.code.loadRelease(key, name);
       if (key !== this.key() || name !== this.name()) return;
       this.state.set(readState(status, !!this.release()));
+      // After a rename, focus goes back to the Name value once the new address has read the release.
+      if (this.renamed) {
+        this.renamed = false;
+        this.refocus('name');
+      }
       if (this.release()?.description === '') this.drafted.set(await this.code.draft(key, name));
     });
   }
 
   protected time(iso: string): string {
     return codeTime(new Date(iso), this.now(), this.locale);
-  }
-
-  /** "on staging": the furthest environment an issue of the release reached. */
-  protected onWords(where: string): string {
-    return $localize`on ${where}:environment:`;
   }
 
   protected short(sha: string): string {
@@ -159,6 +189,104 @@ export class ReleasePage {
     return pr.waitingFor.length
       ? $localize`#${pr.number}:number: waits for ${names(pr.waitingFor, this.locale)}:names:`
       : $localize`#${pr.number}:number: is still open`;
+  }
+
+  protected day(iso: string): string {
+    return targetDay(iso, this.locale);
+  }
+
+  protected ahead(iso: string): string {
+    return ahead(iso, this.now());
+  }
+
+  /** "Mon 30 Nov": the viewer's day of a time. */
+  protected dayOf(at: string): string {
+    return targetDay(today(new Date(at)), this.locale);
+  }
+
+  protected risk(release: CodeRelease): string | null {
+    return riskWords(release.next, release.target, release.counts, this.now());
+  }
+
+  protected verb(release: CodeRelease): string {
+    return shipVerb(release.cutFrom ? 'environments' : 'done', release.name);
+  }
+
+  /** The dialog's own action shows busy, and one dialog opens at a time (`ShipRelease`): this button stays as it is. */
+  protected ship(button: HTMLElement): void {
+    void this.shipper.ask(this.key(), button);
+  }
+
+  /** Enter keeps the name or target typed; a rename follows the release to its new address (the old one answers 404). */
+  protected async change(field: 'name' | 'target', event: Event): Promise<void> {
+    const value = (event.target as HTMLInputElement).value.trim();
+    const release = this.release();
+    if (this.changing() !== field) return;
+    this.refocus(field);
+    if (!release) return;
+    if (field === 'name' ? !value || value === release.name : (value || null) === release.target)
+      return;
+    const outcome = await this.code.change(
+      this.key(),
+      release.name,
+      field === 'name' ? { name: value } : { target: value || null },
+    );
+    if (outcome.ok) {
+      if (outcome.value.name !== release.name) {
+        this.renamed = true;
+        await this.router.navigate(['/projects', this.key(), 'releases', outcome.value.name]);
+        this.toasts.show($localize`Renamed to ${outcome.value.name}:name:.`, 'done');
+      }
+      return;
+    }
+    this.toasts.show(
+      outcome.reason === 'refused' && outcome.code === 'release_name_taken'
+        ? $localize`A release has this name already.`
+        : outcome.reason === 'refused' && outcome.code === 'release_not_planned'
+          ? $localize`Only a planned release changes its name or target.`
+          : outcome.reason === 'invalid' && outcome.fields['name'] === 'reserved'
+            ? $localize`next and none are not release names.`
+            : outcome.reason === 'invalid'
+              ? $localize`A name has letters, digits, . _ - only.`
+              : $localize`The release was not changed. Try again.`,
+    );
+  }
+
+  protected edits(field: 'name' | 'target'): void {
+    this.changing.set(field);
+    afterNextRender(
+      () => document.querySelector<HTMLInputElement>(`.wl-release-page .value-in`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** Escape leaves the field as it was. */
+  protected leave(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.refocus(this.changing() ?? 'name');
+  }
+
+  private renamed = false;
+
+  /** The field closes and focus goes back to its value, which Enter or Escape took away. */
+  private refocus(field: 'name' | 'target'): void {
+    this.changing.set(null);
+    afterNextRender(
+      () =>
+        document
+          .querySelector<HTMLElement>(`.wl-release-page .value-btn[data-field="${field}"]`)
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** "Copy line for assistant": wilco has no model of its own. */
+  protected copyLine(release: CodeRelease): void {
+    const line = $localize`Write the release notes for ${this.projectName()}:project: ${release.name}:name: from its issues in wilco.`;
+    if (this.clipboard.copy(line)) this.toasts.show($localize`Copied: “${line}:line:”`, 'done');
+    else this.toasts.show($localize`The line could not be copied. Try again.`);
   }
 
   /** "Draft from the issues": the editor with the draft under the hinted first line, the caret in it. */

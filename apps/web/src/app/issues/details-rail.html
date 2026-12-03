@@ -203,21 +203,56 @@
             </dd>
           </div>
         }
+        <!-- The Release row (release planning design, "The issue"), for every delivery issue: a picker of the planned releases and None while the issue is in a planned release or in none, for a person who may plan; read-only in an open or shipped release ("2.4 · open"). -->
         <div>
           <dt i18n>Release</dt>
           <dd>
-            <span class="value">
-              @if (where.release; as release) {
-                <a
-                  class="release"
-                  [routerLink]="['/projects', projectKey(), 'releases', release.name]"
-                  >{{ release.name }}</a>&nbsp;<span class="quiet"
-                  >·&nbsp;{{ release.state === 'open' ? openWord : shippedWord }}</span
+            @if (releaseChoices(); as choices) {
+              <app-select
+                look="property"
+                [options]="choices"
+                [value]="where.release?.name ?? null"
+                controlled
+                (picked)="pickRelease($event)"
+                label="Release:"
+                i18n-label
+              >
+                <ng-template
+                  appSelectOption
+                  [appSelectOptionOf]="choices"
+                  let-option
+                  let-inTrigger="inTrigger"
                 >
-              } @else {
-                <span class="quiet" i18n>None yet</span>
-              }
-            </span>
+                  <span [class.line]="inTrigger"
+                    >{{ inTrigger ? option.label : option.name }}
+                    @if (!inTrigger && option.hint) {
+                      &ngsp;<span class="quiet">{{ option.hint }}</span>
+                    }
+                  </span>
+                </ng-template>
+              </app-select>
+            } @else {
+              <span class="value">
+                @if (where.release; as release) {
+                  <a
+                    class="release"
+                    [routerLink]="['/projects', projectKey(), 'releases', release.name]"
+                    >{{ release.name }}</a>&nbsp;<span class="quiet"
+                    >·&nbsp;{{
+                      release.state === 'open'
+                        ? openWord
+                        : release.state === 'shipped'
+                          ? shippedWord
+                          : release.target
+                            ? day(release.target)
+                            : noTargetWord
+                    }}</span
+                  >
+                } @else {
+                  <span class="quiet" i18n>None</span>
+                }
+              </span>
+            }
           </dd>
         </div>
       }
@@ -295,6 +330,24 @@
         </dd>
       </div>
     </dl>
+    <!-- "From the code" (release planning design, "The issue"): the issue's pending suggestion with Move and Keep, or its kept line, under a hairline in the card's own padding. -->
+    @if (where()?.suggestion; as suggestion) {
+      <div class="from-code">
+        <h3 i18n>From the code</h3>
+        @if (suggestion.answer === null) {
+          <app-release-suggestion
+            bare
+            [suggestion]="suggestion"
+            [project]="projectKey()"
+            [env]="suggestion.evidence.commit?.environment ?? ''"
+            [shipsTo]="where()?.environments?.at(-1)?.name ?? ''"
+            [mayAnswer]="canUpdate()"
+          />
+        } @else if (suggestion.answer === 'keep') {
+          <p class="kept">{{ keptWords(suggestion) }}</p>
+        }
+      </div>
+    }
   }
 </ng-template>
 

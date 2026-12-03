@@ -1,9 +1,21 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { ReleaseIssues } from '../code/release-issues';
+import { ReleaseSuggestion } from '../code/release-suggestion';
+import { ShipDialog, type ShipAsk } from '../code/ship-dialog';
+import { Dialog } from '@angular/cdk/dialog';
+import { openDialogCard } from '../ui/molecules/confirm-dialog';
+import { ButtonDirective } from '../ui/atoms/button';
+import { ShareBar } from '../ui/molecules/share-bar';
 import { CodeSection } from '../code/code-section';
 import {
   CODE_NOW,
   CODE_PROJECT_ENVIRONMENTS,
   CODE_PROJECT_NONE,
+  RELEASES,
+  RELEASE_25,
+  RELEASE_26,
+  SUGGESTION_247,
+  SUGGESTION_250,
   DSP_221_CODE,
   DSP_221_WHERE,
   DSP_224_CODE,
@@ -13,11 +25,20 @@ import { WhereCard } from '../code/where-card';
 import { CodeEnvironments } from '../settings/code-environments';
 import { SettingsStore } from '../settings/settings.store';
 import { NOW } from '../ui/format/now';
+import { ANSWER_MS } from './pretend-server';
 
 /** The issue's Code section (code-and-releases design, "The Code section"; round 2 of the prototype): folded with its two counts and the newest words, open with its pull requests, branches by repository and direct commits, open with a draft and a closed pull request, the one-line empty state with Copy branch name, and the hover card of where an issue's code is (the Details row's look and a list's word), and Settings' environments while GitHub is not connected (the rows in the quiet inks, which axe checks). On Thu 3 Dec 2026 at 11:40, the fixtures' clock. Invented data only. */
 @Component({
   selector: 'app-code-parts',
-  imports: [CodeEnvironments, CodeSection, WhereCard],
+  imports: [
+    ButtonDirective,
+    CodeEnvironments,
+    CodeSection,
+    ReleaseIssues,
+    ReleaseSuggestion,
+    ShareBar,
+    WhereCard,
+  ],
   providers: [{ provide: NOW, useValue: () => CODE_NOW }, SettingsStore],
   template: `
     <h3 i18n>Code section, folded</h3>
@@ -70,6 +91,46 @@ import { NOW } from '../ui/format/now';
         i18n-words
       />
     </p>
+    <h3 i18n>Cut with unfinished work, and without (each takes focus)</h3>
+    <p class="shares">
+      <button type="button" appButton class="ship-left" (click)="ship(true)" i18n>
+        Open Cut 2.5 with unfinished issues
+      </button>
+      <button type="button" appButton class="ship-none" (click)="ship(false)" i18n>
+        Open Cut 2.5 with every issue there
+      </button>
+    </p>
+    <h3 i18n>The share bar: some done and in progress, all done, none yet</h3>
+    <p class="shares">
+      <app-share-bar [counts]="{ todo: 4, inProgress: 2, done: 4 }" />
+      <app-share-bar [counts]="{ todo: 0, inProgress: 0, done: 3 }" />
+      <app-share-bar [counts]="{ todo: 0, inProgress: 0, done: 0 }" />
+    </p>
+    <h3 i18n>A suggestion from the code: strong, then weak</h3>
+    <div class="wl-card suggestions">
+      <app-release-suggestion
+        class="strong"
+        [suggestion]="strong"
+        [project]="'DSP'"
+        [env]="'staging'"
+        [mayAnswer]="true"
+      />
+      <app-release-suggestion
+        class="weak"
+        [suggestion]="weak"
+        [project]="'DSP'"
+        [env]="'staging'"
+        [mayAnswer]="true"
+      />
+    </div>
+    <h3 i18n>A later release’s issues, with a kept suggestion</h3>
+    <app-release-issues
+      class="issues"
+      [release]="later"
+      [project]="'DSP'"
+      [mayPlan]="true"
+      [planned]="planned"
+    />
     <h3 i18n>Settings’ environments, GitHub not connected</h3>
     <app-code-environments
       class="not-connected"
@@ -83,7 +144,19 @@ import { NOW } from '../ui/format/now';
       display: flex;
       flex-direction: column;
       gap: var(--space-12);
-      max-inline-size: calc(var(--space-72) * 10);
+      max-inline-size: calc(var(--space-72) * 16);
+    }
+    .shares {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-24);
+      margin: 0;
+    }
+    .suggestions app-release-suggestion {
+      padding: var(--space-14) var(--space-20) var(--space-16);
+    }
+    .suggestions app-release-suggestion + app-release-suggestion {
+      box-shadow: var(--divider);
     }
     .where {
       display: flex;
@@ -93,6 +166,27 @@ import { NOW } from '../ui/format/now';
   `,
 })
 export class CodeParts {
+  protected readonly strong = SUGGESTION_247;
+  protected readonly weak = SUGGESTION_250;
+  protected readonly later = RELEASE_26;
+  protected readonly planned = [RELEASES.next, ...RELEASES.later];
+  private readonly dialog = inject(Dialog);
+
+  /** The Cut dialog with the fixtures' words (`ShipRelease` builds them in the app); Cut answers after a moment and changes nothing. */
+  protected ship(left: boolean): void {
+    openDialogCard<boolean, ShipAsk, ShipDialog>(this.dialog, ShipDialog, {
+      heading: $localize`Cut 2.5?`,
+      body: left
+        ? $localize`2.5 takes what is on staging now and ships when production gets it. These planned issues are not on staging:`
+        : $localize`2.5 takes what is on staging now. Every issue in it is there.`,
+      action: $localize`Cut 2.5`,
+      unfinished: left ? RELEASE_25.issues.filter((one) => one.unfinished) : [],
+      move: $localize`Move to 2.6`,
+      moveNote: $localize`The next release after 2.5, target Fri 18 Dec.`,
+      outNote: $localize`They join a release again when their code reaches staging, or when someone plans them.`,
+      run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
+    });
+  }
   protected readonly dsp221 = DSP_221_CODE;
   protected readonly dsp224 = DSP_224_CODE;
   protected readonly dsp228 = DSP_228_CODE;

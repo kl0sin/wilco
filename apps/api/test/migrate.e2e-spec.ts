@@ -1,4 +1,6 @@
 import { sql } from 'kysely';
+import { Migrator } from 'kysely/migration';
+import { migrations } from '../src/db/migrations/index.js';
 import { migrateToLatest, migrationNames } from '../src/db/migrate.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, connect, resetTestDatabase } from './support/db.js';
 
@@ -11,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it("ends with the token's last client (0028)", () => {
-    expect(migrationNames().at(-1)).toBe('0028_token_last_client');
+  it('ends with release planning (0029)', () => {
+    expect(migrationNames().at(-1)).toBe('0029_release_planning');
   });
 
   it('applies nothing the second time', async () => {
@@ -65,5 +67,83 @@ describe('application role', () => {
     const db = connect(TEST_APP_URL);
     await expect(statement.execute(db)).rejects.toMatchObject({ code: '42501' });
     await db.destroy();
+  });
+});
+
+// Release planning's migration (0029, release planning design, "The migration"): on a database that held projects before it, every delivery project gets one planned next release named by the rule from its newest release, and an Ideas project none.
+describe('the next release of projects made before 0029', () => {
+  beforeEach(resetTestDatabase);
+
+  it('names the next row from the newest release, 1.0 without one, and none for Ideas', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      delete before['0029_release_planning'];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const one = async <T>(statement: ReturnType<typeof sql<T>>) =>
+        (await statement.execute(db)).rows[0]!;
+      const org = await one(
+        sql<{ id: string }>`insert into organisation (name) values ('Dispatch') returning id`,
+      );
+      const anna = await one(
+        sql<{
+          id: string;
+        }>`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const project = (key: string, kind: string) =>
+        one(
+          sql<{
+            id: string;
+          }>`insert into project (org_id, key, name, kind, created_by) values (${org.id}, ${key}, ${key}, ${kind}, ${anna.id}) returning id`,
+        );
+      const dsp = await project('DSP', 'delivery');
+      await project('DPF', 'delivery');
+      await project('IDEA', 'ideas');
+      // Dispatch shipped 2.3 by Done and has 2.4 open by environments.
+      const repo = await one(sql<{ id: string }>`
+        with c as (insert into code_connection (org_id, github_url, api_url, app_id, slug, client_id, account, private_key, webhook_secret, client_secret)
+          values (${org.id}, 'https://github.com', 'https://api.github.com', 1, 'wilco', 'c', 'dispatch-team', 'k', 's', 's') returning id),
+        i as (insert into code_installation (connection_id, github_id, account) select id, 7, 'dispatch-team' from c returning id)
+        insert into code_repository (installation_id, github_id, full_name) select id, 5, 'dispatch-team/dispatch-web' from i returning id`);
+      const env = (name: string, position: number) =>
+        one(
+          sql<{
+            id: string;
+          }>`insert into code_environment (project_id, name, position, repository_id, branch) values (${dsp.id}, ${name}, ${position}, ${repo.id}, ${name}) returning id`,
+        );
+      const staging = await env('staging', 0);
+      const production = await env('production', 1);
+      await sql`insert into code_release (project_id, name, cut_at, shipped_at) values (${dsp.id}, '2.3', '2026-11-20T10:00:00Z', '2026-11-20T10:00:00Z')`.execute(
+        db,
+      );
+      await sql`insert into code_release (project_id, name, cut_at, cut_from_id, ships_to_id, to_sha, to_branch) values (${dsp.id}, '2.4', '2026-12-01T10:00:00Z', ${staging.id}, ${production.id}, ${'a'.repeat(40)}, 'staging')`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0029_release_planning']);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ key: string; name: string; created_by: string | null }>`
+        select p.key, r.name, r.created_by from code_release r join project p on p.id = r.project_id
+        where r.cut_at is null order by p.key`.execute(check);
+      expect(rows).toEqual([
+        { key: 'DPF', name: '1.0', created_by: null },
+        { key: 'DSP', name: '2.5', created_by: null },
+      ]);
+      // The open 2.4 stays open beside its planned 2.5.
+      const { rows: open } = await sql<{ name: string }>`
+        select name from code_release where cut_at is not null and shipped_at is null`.execute(
+        check,
+      );
+      expect(open).toEqual([{ name: '2.4' }]);
+    } finally {
+      await check.destroy();
+    }
   });
 });

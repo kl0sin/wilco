@@ -34,6 +34,9 @@ app-page-header {
   color: var(--text2);
 }
 .kicker a {
+  --title-pad: calc((var(--space-24) - 1lh) / 2);
+  padding-block: var(--title-pad);
+  margin-block: calc(-1 * var(--title-pad));
   color: var(--text);
   font-weight: var(--fw-semibold);
   text-decoration: none;
@@ -44,9 +47,32 @@ app-page-header {
   align-items: center;
   gap: var(--space-4) var(--space-8);
 }
+.bar + .bar {
+  margin-block-start: var(--space-12);
+}
 .bar .state {
   margin-inline-end: var(--space-8);
   color: var(--text);
+}
+.share {
+  margin-inline-end: var(--space-8);
+}
+.target {
+  color: var(--text2);
+}
+.target b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+/* The risk word: the warning glyph in the warning ink, never orange. */
+.risk {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-weight: var(--fw-medium);
+}
+.risk app-icon {
+  color: var(--chip-warn);
 }
 .rail h2 {
   margin: 0 0 var(--space-8) var(--space-8);
@@ -57,6 +83,11 @@ dl {
   display: grid;
   gap: var(--space-2);
   margin: 0;
+}
+dl > div.gap {
+  margin-block-start: var(--space-8);
+  padding-block-start: var(--space-8);
+  box-shadow: var(--divider);
 }
 dl > div {
   display: grid;
@@ -78,6 +109,50 @@ dd {
   font-family: var(--font-mono);
   font-stretch: var(--stretch-mono);
   font-size: var(--fs-mono-xs);
+}
+/* A value changed in place (the rail's select trigger): plain words, a fill under the pointer; its field's focus is the caret. */
+.value-btn,
+.value-in {
+  box-sizing: border-box;
+  min-block-size: var(--space-24);
+  margin-inline: calc(-1 * var(--space-6));
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.value-btn {
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+.value-btn:hover {
+  background: var(--hover);
+}
+.value-in {
+  inline-size: 100%;
+  background: var(--field);
+  box-shadow: var(--ring-control);
+  outline: 0;
+  caret-color: var(--accent);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.small {
+  font-size: var(--fs-small);
+}
+.suggestions app-release-suggestion {
+  position: relative;
+  padding: var(--space-14) var(--space-20) var(--space-16);
+}
+.suggestions app-release-suggestion + app-release-suggestion {
+  box-shadow: var(--divider);
 }
 .empty p {
   margin: 0 0 var(--space-12);

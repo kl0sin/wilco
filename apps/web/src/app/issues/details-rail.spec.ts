@@ -1,8 +1,14 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { Issue, PersonRef, SprintList } from '@wilco/contracts';
+import type { CodeIssueEnvironments, Issue, PersonRef, SprintList } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
-import { CODE_NOW, DSP_216_WHERE, DSP_221_WHERE, DSP_224_WHERE } from '../code/testing';
+import {
+  CODE_NOW,
+  DSP_216_WHERE,
+  DSP_221_WHERE,
+  DSP_224_WHERE,
+  DSP_247_WHERE,
+} from '../code/testing';
 import { NOW } from '../ui/format/now';
 import { DetailsRail } from './details-rail';
 import {
@@ -155,11 +161,12 @@ describe('DetailsRail', () => {
     expect(on.el.querySelector('dd a')?.getAttribute('href')).toBe('/projects/FLT/releases/2.4');
     expect((await at(DSP_224_WHERE)).rows.slice(1)).toEqual([
       ['Environment', 'None yet'],
-      ['Release', 'None yet'],
+      ['Release', 'None'],
     ]);
     expect((await at(DSP_216_WHERE)).rows[2]).toEqual(['Release', '2.3.1 · shipped']);
     expect((await at(null)).rows[1]?.[0]).toBe('Parent');
-    expect((await at({ ...DSP_224_WHERE, environments: [] })).rows[1]?.[0]).toBe('Parent');
+    // Every delivery issue has a Release row (release planning design, "The issue").
+    expect((await at({ ...DSP_224_WHERE, environments: [] })).rows[1]).toEqual(['Release', 'None']);
     expect((await at({ ...DSP_216_WHERE, environments: [] })).rows).toEqual([
       ['Sprint', 'Backlog'],
       ['Release', '2.3.1 · shipped'],
@@ -777,5 +784,84 @@ describe('DetailsRail, on an idea', () => {
     const due = [...el.querySelectorAll('app-custom-field-property')][1]!;
     expect(due.classList).toContain('quiet-empty');
     expect(tidy(due.querySelector('.none')?.textContent ?? '')).toBe('Set');
+  });
+
+  it('picks the release among the planned ones and None, which takes it out for good; shows the code’s suggestion under "From the code"', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: NOW, useValue: () => CODE_NOW },
+        { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DetailsRail);
+    fixture.componentRef.setInput('issue', issue);
+    fixture.componentRef.setInput('project', FLEET);
+    fixture.componentRef.setInput('people', [ANNA_REF, PIOTR]);
+    fixture.componentRef.setInput('canUpdate', true);
+    fixture.componentRef.setInput('environments', DSP_247_WHERE);
+    const released = vi.fn();
+    fixture.componentInstance.released.subscribe(released);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const release = [...el.querySelectorAll('dt')].find(
+      (dt) => dt.textContent?.trim() === 'Release',
+    )!.nextElementSibling!;
+    expect(tidy(seen(release))).toBe('2.6 · Fri 18 Dec');
+    release.querySelector('button')!.click();
+    await fixture.whenStable();
+    expect(options().map((option) => tidy(seen(option)))).toEqual([
+      '2.5 next · Fri 11 Dec',
+      '2.6 Fri 18 Dec',
+      '2.7 no target yet',
+      'None stays out until someone plans it',
+    ]);
+    options()[3]!.click();
+    await fixture.whenStable();
+    expect(released).toHaveBeenCalledWith(null);
+    const from = el.querySelector('.from-code')!;
+    expect(tidy(from.querySelector('h3')?.textContent ?? '')).toBe('From the code');
+    expect(tidy(from.querySelector('.say')?.textContent ?? '')).toBe(
+      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+    );
+    expect([...from.querySelectorAll('button')].map((b) => tidy(b.textContent ?? ''))).toEqual([
+      'Move to 2.5',
+      'Keep in 2.6',
+    ]);
+  });
+
+  it('says how an issue in no release joins the next one: by staging, or when Done', async () => {
+    const none = async (where: CodeIssueEnvironments) => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => CODE_NOW },
+          { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        ],
+      });
+      const fixture = TestBed.createComponent(DetailsRail);
+      fixture.componentRef.setInput('issue', issue);
+      fixture.componentRef.setInput('project', FLEET);
+      fixture.componentRef.setInput('people', [ANNA_REF, PIOTR]);
+      fixture.componentRef.setInput('canUpdate', true);
+      fixture.componentRef.setInput('environments', where);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      [...el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Release')!
+        .nextElementSibling!.querySelector('button')!
+        .click();
+      await fixture.whenStable();
+      const said = tidy(seen(options().at(-1)));
+      fixture.destroy();
+      return said;
+    };
+    const free = { ...DSP_247_WHERE, release: null, suggestion: null };
+    expect(await none(free)).toBe('None joins the next release when it reaches staging');
+    expect(await none({ ...free, environments: free.environments.slice(0, 1) })).toBe(
+      'None joins the next release when Done',
+    );
   });
 });

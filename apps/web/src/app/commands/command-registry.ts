@@ -16,6 +16,7 @@ export type VerbId =
   | 'move'
   | 'assign'
   | 'sprint'
+  | 'add-to-release'
   | 'parent'
   | 'colour'
   | 'copy'
@@ -30,6 +31,7 @@ export type VerbId =
   | 'new-idea'
   | 'plan-sprint'
   | 'end-sprint'
+  | 'ship-release'
   | 'next-for-you';
 export interface CommandVerb {
   id: VerbId;

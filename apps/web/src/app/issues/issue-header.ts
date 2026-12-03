@@ -40,7 +40,7 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { copyBranchName } from '../code/code-words';
 import { ToastService } from '../toasts/toast.service';
 import { copyLine } from './board-words';
-import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
+import { ShareBar } from '../ui/molecules/share-bar';
 import { FollowLine } from './follow-line';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
@@ -50,6 +50,7 @@ import { StatusControl } from './status-control';
   selector: 'app-issue-header',
   imports: [
     IssueKey,
+    ShareBar,
     PersonLabel,
     TypeIcon,
     IssueTitle,
@@ -179,20 +180,7 @@ import { StatusControl } from './status-control';
         />
         @if (epicShare(); as shown) {
           <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
-          @if (shown.share; as share) {
-            <span class="share" role="img" [attr.aria-label]="shareWords(share)">
-              <span
-                class="bar"
-                aria-hidden="true"
-                [style.--done]="share.done / 100"
-                [style.--moving]="share.inProgress / 100"
-                ><i class="done"></i><i class="moving"></i
-              ></span>
-              <span class="percent" aria-hidden="true">{{ doneWords(share) }}</span>
-            </span>
-          } @else {
-            <span class="share none">{{ noIssuesYet }}</span>
-          }
+          <app-share-bar [counts]="shown.counts" />
         }
         @if (next(); as target) {
           <button
@@ -270,10 +258,6 @@ import { StatusControl } from './status-control';
   styles: `
     :host {
       --keyline-height: 20px;
-      /* An epic's share bar (epics design: 220 px; 140 px under 640, as the prototype draws it). */
-      --share-bar: 220px;
-      --share-bar-narrow: 140px;
-      --share-line: 4px;
       display: block;
       min-inline-size: 0;
     }
@@ -306,42 +290,6 @@ import { StatusControl } from './status-control';
       display: flex;
       min-inline-size: 0;
       border-radius: var(--radius-key);
-    }
-    .share {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-8);
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      color: var(--text2);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .share.none {
-      color: var(--text3);
-    }
-    .bar {
-      position: relative;
-      inline-size: var(--share-bar);
-      block-size: var(--share-line);
-      border-radius: var(--share-line);
-      background: var(--strip-track);
-      overflow: hidden;
-    }
-    /* As the backlog's group heads: each part the bar's full width, scaled to its share (in progress after done); only the transform changes. */
-    .bar i {
-      position: absolute;
-      inset: 0;
-      transform-origin: left;
-      transition: transform var(--dur-slow) var(--curve-move);
-    }
-    .done {
-      background: var(--st-done);
-      transform: scaleX(var(--done));
-    }
-    .moving {
-      background: var(--st-progress);
-      transform: translateX(calc(var(--done) * 100%)) scaleX(var(--moving));
     }
     /* The prototype's .delivers, 12 under the title: the idea glyph, the words, the idea's title as a link cut with an ellipsis at the column's width. */
     .delivers {
@@ -448,9 +396,6 @@ import { StatusControl } from './status-control';
       .who {
         --value-label-white-space: normal;
       }
-      .bar {
-        inline-size: var(--share-bar-narrow);
-      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -464,9 +409,6 @@ import { StatusControl } from './status-control';
       }
       .who {
         --value-label-white-space: normal;
-      }
-      .bar {
-        inline-size: var(--share-bar-narrow);
       }
     }
   `,
@@ -506,11 +448,8 @@ export class IssueHeader {
   /** An epic's share, from its own counts (null for a standard issue); `share` null with no issues yet. */
   protected readonly epicShare = computed(() => {
     const { type, children } = this.issue();
-    return type.level === 'epic' && children ? { share: shareOf(children) } : null;
+    return type.level === 'epic' && children ? { counts: children } : null;
   });
-  protected readonly doneWords = doneWords;
-  protected readonly shareWords = shareWords;
-  protected readonly noIssuesYet = NO_ISSUES_YET;
   /** "Send to": the status the issue goes to next (the command menu's Move preselects it), or null for no button. The page decides who sees it and what a press does. */
   readonly next = input<Status | null>(null);
   readonly send = output<Status>();

@@ -98,6 +98,7 @@ import { LinksSection } from './links-section';
 import { EpicSection } from './epic-section';
 import { CodeSection } from '../code/code-section';
 import { CodeStore } from '../code/code.store';
+import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
@@ -626,6 +627,7 @@ export class IssueWork {
   /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
   protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
   protected readonly code = inject(CodeStore);
+  private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
   protected readonly codeKey = computed(() => {
     const issue = this.store.issue();
@@ -699,6 +701,7 @@ export class IssueWork {
         people: this.store.people(),
         sprints: this.store.sprints(),
         epics: this.store.epicChoices.epics(),
+        where: this.railWhere() ?? null,
         me: this.session.person()?.id ?? null,
         canUpdate: this.canUpdate(),
         editing: this.editor.editingDescription(),
@@ -716,6 +719,7 @@ export class IssueWork {
           this.isIdea() ? this.openMove(target) : this.refocused(this.move(target, extra)),
         pick: (change) => this.refocused(this.pick(change)),
         plan: (sprint) => this.refocused(this.plan(sprint)),
+        setRelease: (name) => this.setRelease(name, true),
         parent: (key) => this.refocused(this.setParent(key)),
         copy: () => this.copy(),
         edit: () => this.editDescription(),
@@ -1093,6 +1097,21 @@ export class IssueWork {
   }
 
   /** The Sprint row's choice (plan decision 35): what a refusal says is the page's other saves' words. Answers whether it was saved: the sprint the issue is in sends nothing and is not. */
+  /** The Release picker (release planning design, "The issue"): a toast with Undo (`ReleaseMoves`); the Details read comes back fresh. */
+  protected setRelease(name: string | null, command = false): Promise<boolean> {
+    const key = this.store.issue()?.key;
+    if (!key) return Promise.resolve(false);
+    return this.releaseMoves.set(projectOf(key), { release: name, keys: [key] }, (answer) =>
+      !answer.moved.length
+        ? null
+        : name === null
+          ? $localize`${key}:key: is in no release now. It stays out until someone plans it.`
+          : command
+            ? $localize`Added ${key}:key: to ${name}:release:.`
+            : $localize`${key}:key: is in ${name}:release: now.`,
+    );
+  }
+
   protected async plan(sprint: number | null): Promise<boolean> {
     return this.answer(await this.editor.plan(sprint));
   }

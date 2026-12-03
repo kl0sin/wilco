@@ -554,6 +554,8 @@ describe('environments', () => {
       expect(await where(depot.key)).toEqual({
         environments: [],
         release: null,
+        planned: [{ name: '1.0', target: null, next: true }],
+        suggestion: null,
         openPullRequests: [],
       });
     });

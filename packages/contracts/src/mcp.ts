@@ -1,7 +1,16 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { attachmentKindSchema, attachmentLookSchema } from './attachments.js';
-import { codeIssueSchema, codeReleaseStateSchema } from './code.js';
+import {
+  codeIssueSchema,
+  codeReleaseAddedSchema,
+  codeReleaseGroupSchema,
+  codeReleaseModeSchema,
+  codeReleaseNameSchema,
+  codeReleaseStateSchema,
+  codeReleaseSuggestionSchema,
+  codeReleaseWarningSchema,
+} from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
 import { followWhySchema, forYouActKindSchema } from './for-you.js';
 import {
@@ -238,6 +247,8 @@ export const searchIssuesInput = z.strictObject({
   resolvedBefore: searchTime(),
   text: z.optional(textInput),
   sprint: z.optional(sprintWord), // needs project
+  // A release's name, "next" (with its issues that join by fact) or "none" (in no release and not joining the next one); needs project (release planning design, "MCP tools").
+  release: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(40))),
   cursor: z.optional(cursorInput),
 });
 export type SearchIssuesInput = z.infer<typeof searchIssuesInput>;
@@ -375,6 +386,8 @@ export const getIssueOutput = z.object({
     z.array(z.object({ name: z.string(), reachedAt: z.nullable(z.string()) })),
   ),
   release: z.optional(z.nullable(z.object({ name: z.string(), state: codeReleaseStateSchema }))),
+  // The code's pending suggestion for the issue (release planning design, "The issue"), with its evidence; absent on an idea.
+  suggestion: z.optional(z.nullable(codeReleaseSuggestionSchema)),
   follow: z.optional(z.object({ following: z.boolean(), why: z.nullable(followWhySchema) })), // whether, and why, the token's person follows it
 });
 export const getIssueHistoryOutput = z.object({
@@ -569,3 +582,91 @@ export const getForYouOutput = z.object({
   follow: z.array(mcpForYouItem),
   older: z.object({ needs: z.boolean(), follow: z.boolean() }),
 });
+
+/* ===== Releases (release planning design, "MCP tools"): shares in whole percent, never counts ===== */
+
+const releaseInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(40));
+const releaseDay = z.nullable(z.iso.date());
+const releaseShare = z.nullable(z.object({ done: z.int(), inProgress: z.int() }));
+// The risk word's days ahead (0 today, 1 tomorrow, 2), on the next release only.
+const releaseLine = z.object({
+  name: z.string(),
+  state: codeReleaseStateSchema,
+  target: releaseDay,
+  share: releaseShare,
+  risk: z.nullable(z.int()),
+  cutAt: z.nullable(z.iso.datetime()),
+  shippedAt: z.nullable(z.iso.datetime()),
+});
+export const listReleasesInput = z.strictObject({ project: projectInput });
+export const listReleasesOutput = z.object({
+  mode: codeReleaseModeSchema,
+  next: releaseLine,
+  later: z.array(releaseLine),
+  releases: z.array(releaseLine),
+});
+export const getReleaseInput = z.strictObject({ project: projectInput, name: releaseInput });
+export const getReleaseOutput = z.object({
+  release: z.extend(releaseLine, { next: z.boolean() }),
+  issues: z.array(
+    z.object({
+      key: mcpKey,
+      title: z.string(),
+      status: z.string(),
+      group: codeReleaseGroupSchema,
+      added: codeReleaseAddedSchema,
+      from: z.nullable(z.string()),
+      unfinished: z.boolean(),
+    }),
+  ),
+  suggestions: z.array(codeReleaseSuggestionSchema),
+  warnings: z.array(codeReleaseWarningSchema),
+  notes: z.string(),
+});
+export const createReleaseInput = z.strictObject({
+  project: projectInput,
+  name: z.optional(codeReleaseNameSchema),
+  target: z.optional(z.iso.date()),
+});
+export const updateReleaseInput = z.strictObject({
+  project: projectInput,
+  name: releaseInput,
+  newName: z.optional(codeReleaseNameSchema),
+  target: z.optional(z.nullable(z.iso.date())),
+});
+export const releaseWriteOutput = z.object({ release: releaseLine });
+export const setReleaseInput = z.strictObject({
+  keys: z
+    .array(issueKeyInput)
+    .check(
+      z.minLength(1),
+      z.maxLength(PLACE_KEYS_CAP),
+      z.refine(eachOnce, { message: 'Each key once.' }),
+    ),
+  release: z.nullable(releaseInput),
+});
+export const setReleaseOutput = z.object({
+  moved: z.array(mcpKey),
+  release: z.nullable(z.string()),
+});
+export const shipReleaseInput = z.strictObject({
+  project: projectInput,
+  name: codeReleaseNameSchema,
+  unfinished: z.enum(['move', 'out']),
+});
+export const shipReleaseOutput = z.object({
+  release: releaseLine,
+  unfinished: z.array(mcpKey),
+  movedTo: z.nullable(z.string()),
+  next: z.string(),
+});
+export const setReleaseNotesInput = z.strictObject({
+  project: projectInput,
+  name: releaseInput,
+  markdown: descriptionSchema,
+});
+export const answerReleaseSuggestionInput = z.strictObject({
+  key: issueKeyInput,
+  answer: z.enum(['move', 'keep']),
+});
+export const answerReleaseSuggestionOutput = z.object({ suggestion: codeReleaseSuggestionSchema });

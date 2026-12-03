@@ -119,6 +119,10 @@ function changed({ field, value, was, person }: ForYouAct): string | null {
       return value
         ? $localize`added it to ${value}:sprint:`
         : $localize`took it out of ${was ?? ''}:sprint:`;
+    case 'release':
+      return value
+        ? $localize`moved it to ${value}:release:`
+        : $localize`took it out of ${was ?? ''}:release:`;
     case 'parent':
       return value
         ? $localize`put it in ${value}:epic:`

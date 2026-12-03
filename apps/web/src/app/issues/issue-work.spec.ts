@@ -1077,6 +1077,8 @@ describe('IssueWork, where its code has landed', () => {
         'GET /issues/FLT-449/environments': ok({
           environments: [],
           release: null,
+          planned: [],
+          suggestion: null,
           openPullRequests: [],
         }),
       },
@@ -1085,7 +1087,8 @@ describe('IssueWork, where its code has landed', () => {
       none.server.calls.filter((call) => call.path === '/issues/FLT-449/environments'),
     ).toHaveLength(1);
     expect(rows(none.page())).not.toContain('Environment');
-    expect(rows(none.page())).not.toContain('Release');
+    // Every delivery issue has a Release row now (release planning design, "The issue").
+    expect(value(none.page(), 'Release')).toMatch(/None$/);
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const shipped = await render({
@@ -1094,7 +1097,9 @@ describe('IssueWork, where its code has landed', () => {
         'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
         'GET /issues/FLT-449/environments': ok({
           environments: [],
-          release: { name: '1.0', state: 'shipped' },
+          release: { name: '1.0', state: 'shipped', next: false, target: null },
+          planned: [],
+          suggestion: null,
           openPullRequests: [],
         }),
       },
@@ -1177,7 +1182,9 @@ describe('IssueWork, where its code has landed', () => {
         'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
         'GET /issues/FLT-450/environments': ok({
           environments: [],
-          release: { name: '1.0', state: 'shipped' },
+          release: { name: '1.0', state: 'shipped', next: false, target: null },
+          planned: [],
+          suggestion: null,
           openPullRequests: [],
         }),
       },

@@ -237,6 +237,23 @@
             >
           }
         }
+        @case ('release') {
+          <!-- Release planning design, "History": planned, moved by hand, taken out, carried at Ship or Cut, moved by a suggestion. -->
+          @if (change.newDisplay === null) {
+            <ng-container i18n
+              >took this out of <span class="value">{{ change.oldDisplay }}</span></ng-container
+            >
+          } @else if (change.oldDisplay === null) {
+            <ng-container i18n
+              >moved this to <span class="value">{{ change.newDisplay }}</span></ng-container
+            >
+          } @else {
+            <ng-container i18n
+              >moved this from <span class="value">{{ change.oldDisplay }}</span> to
+              <span class="value">{{ change.newDisplay }}</span></ng-container
+            >
+          }
+        }
         @case ('rank') {
           @let where = place(change.newDisplay);
           @switch (where.kind) {

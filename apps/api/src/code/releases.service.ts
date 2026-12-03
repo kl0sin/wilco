@@ -1,41 +1,81 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  CodeIssueEnvironments,
-  CodeReachedHow,
-  CodeRelease,
-  CodeReleaseCut,
-  CodeReleaseDraft,
-  CodeReleaseIssue,
-  CodeReleasePatch,
-  CodeReleases,
-  CodeReleaseWarning,
-  StatusCategory,
-  TypeIcon,
-  Visibility,
+import {
+  type CodeIssueEnvironments,
+  type CodeReachedHow,
+  type CodeRelease,
+  type CodeReleaseAdded,
+  type CodeReleaseDraft,
+  type CodeReleaseIssue,
+  type CodeReleaseIssues,
+  type CodeReleaseIssuesAnswer,
+  type CodeReleasePatch,
+  type CodeReleasePlan,
+  type CodeReleases,
+  type CodeReleaseShip,
+  type CodeReleaseSuggestion,
+  type CodeReleaseSummary,
+  type CodeReleaseWarning,
+  type CodeSuggestionAnswer,
+  type CodeSuggestionAnswered,
+  codeReleaseEvidenceSchema,
+  isReservedReleaseName,
+  type StatusCategory,
+  type TypeIcon,
+  type Visibility,
 } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
+import * as z from 'zod/mini';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import type { Caller } from '../access/caller.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { readerIssue } from '../for-you/seen.service.js';
-import { apiError, forbidden } from '../http/api-error.js';
+import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { actorColumns, json } from '../issues/history-rows.js';
 import { issueNotFound } from '../issues/issue.service.js';
+import { parseIssueKey } from '../issues/issue-key.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
-import { cutSet } from './arrivals.js';
 import { actorNames, deliveryProject, usedRepositories } from './code.service.js';
+import {
+  countsOf,
+  cutSet,
+  doneSet,
+  type Env,
+  ensureNextRelease,
+  environmentsOf,
+  factSetOf,
+  freshReleaseName,
+  groupOf,
+  type Mode,
+  modeOf,
+  modeOfProject,
+  nextReleaseOf,
+  openReleaseOf,
+  plannedOf,
+  stateOf,
+} from './release-scope.js';
+import { suggest } from './suggestions.js';
+
+export { nextReleaseName } from './release-scope.js';
 
 const releaseNotFound = () => apiError(404, 'release_not_found', 'Release not found');
+const suggestionNotFound = () => apiError(404, 'suggestion_not_found', 'Suggestion not found');
 const refuse = {
   open: () => apiError(409, 'release_open', 'A release is open.'),
   nothing: () => apiError(409, 'nothing_to_cut', 'Nothing waits to be cut.'),
   taken: () => apiError(409, 'release_name_taken', 'The project has a release of that name.'),
+  notNext: () => apiError(409, 'release_not_next', 'Only the next release ships.'),
+  notPlanned: () =>
+    apiError(409, 'release_not_planned', 'Only a planned release changes its name or target.'),
+  answered: () =>
+    apiError(409, 'suggestion_answered', 'This suggestion has another answer already.'),
+  reserved: () => validationFailed({ name: 'reserved' }),
 };
 
-type Env = { id: string; name: string; branch: string; url: string | null; position: number };
 type IssueRow = {
   id: string;
   number: number;
@@ -45,16 +85,31 @@ type IssueRow = {
   status_name: string;
   status_color: string;
   status_category: string;
+  resolved_at: Date | null;
+  deleted_at: Date | null;
+};
+type Stored = {
+  issue_id: string;
+  added: string;
+  added_by: string | null;
+  added_at: Date;
+  from_release_id: string | null;
+  epic_id: string | null;
+};
+/** The earlier row of a membership change, kept in its history row's `meta.before` for Undo (design, "Undo"). */
+export type Before = {
+  release: string | null;
+  added: string | null;
+  addedBy: string | null;
+  addedAt: string | null;
+  from: string | null;
+  epic: string | null;
+  excluded: boolean;
 };
 
 const iso = (date: Date | null): string | null => (date === null ? null : date.toISOString());
 const ref = (e: Env) => ({ id: e.id, name: e.name, branch: e.branch });
-
-/** A release's name when none is given (design): the newest name's second number raised, the rest dropped (2.3.1 → 2.4); the first release 1.0. */
-export function nextReleaseName(newest: string | undefined): string {
-  const m = newest === undefined ? null : /^(\d+)(?:\.(\d+))?/.exec(newest);
-  return m === null ? '1.0' : `${m[1]}.${Number(m[2] ?? 0) + 1}`;
-}
+const keyOf = (projectKey: string, number: number) => `${projectKey}-${number}`;
 
 /** The description's first line of words ("Every release"): its first non-empty line without Markdown's marks; null when none is written. */
 export function firstLineOf(description: string): string | null {
@@ -81,7 +136,7 @@ export function draftOf(
   return [...part('New', 'new'), ...part('Fixes', 'fixes')].join('\n\n');
 }
 
-// Releases (design, "Releases", "The release page", "Cutting and filling a release") and where an issue is. Every read goes through the access rules: Releases and a release for a reader of the project, an issue's environments for a reader of the issue; what cannot be read answers as what does not exist. A cut and a description need project Member or Admin.
+// Release planning (design docs/superpowers/specs/2026-12-03-wilco-release-planning-design.md) on top of the releases of 2026-12-02. Every read goes through the access rules: Releases and a release for a reader of the project, an issue's environments for a reader of the issue; what cannot be read answers as what does not exist. Writes need `plan` on the project (Member or Admin), lock the project's row first and, by environments, `cutFrom`'s row after it, so Ship or Cut, planning, membership and answers are serialised per project and an arrival never crosses them.
 @Injectable()
 export class ReleasesService {
   constructor(
@@ -99,249 +154,193 @@ export class ReleasesService {
   async list(access: Access, key: string): Promise<CodeReleases> {
     const project = await deliveryProject(this.db, access, key);
     const envs = await environmentsOf(this.db, project.id);
-    const releases = (
-      await this.db
-        .selectFrom('code_release')
-        .select(['name', 'description', 'shipped_at', 'cut_at'])
-        .where('project_id', '=', project.id)
-        .orderBy('cut_at', 'desc')
-        .limit(100)
-        .execute()
-    ).map((r) => ({
+    const mode = modeOf(envs);
+    const all = await this.db
+      .selectFrom('code_release')
+      .select([
+        'id',
+        'name',
+        'description',
+        'cut_at',
+        'shipped_at',
+        sql<string | null>`target_date::text`.as('target'),
+        'target_set_at',
+        'created_at',
+      ])
+      .where('project_id', '=', project.id)
+      .execute();
+    const planned = all
+      .filter((r) => r.cut_at === null)
+      .sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || (a.id < b.id ? -1 : 1));
+    const fact = await factSetOf(this.db, project.id, mode);
+    const stored = await this.db
+      .selectFrom('code_release_issue')
+      .select(['release_id', 'issue_id'])
+      .where(
+        'release_id',
+        'in',
+        all.map((r) => r.id),
+      )
+      .execute();
+    const idsOf = (releaseId: string) =>
+      stored.filter((s) => s.release_id === releaseId).map((s) => s.issue_id);
+    const summary = async (
+      r: (typeof all)[number],
+      withFact: boolean,
+    ): Promise<CodeReleaseSummary> => ({
       name: r.name,
       firstLine: firstLineOf(r.description),
-      state: r.shipped_at === null ? ('open' as const) : ('shipped' as const),
-      cutAt: r.cut_at.toISOString(),
-      shippedAt: iso(r.shipped_at),
-    }));
-    // Fewer than two environments: the project releases by Done (design, "Releases without environments").
-    if (envs.length < 2)
-      return {
-        cutFrom: null,
-        shipsTo: null,
-        next: {
-          open: null,
-          issues: await releaseIssues(
-            this.db,
-            project.key,
-            await doneSet(this.db, project.id).execute(),
-          ),
-        },
-        earlier: [],
-        releases,
-      };
-    const cutFrom = envs.at(-2)!;
-    const shipsTo = envs.at(-1)!;
-    const open = await this.db
-      .selectFrom('code_release')
-      .select(['id', 'name', 'cut_from_id'])
-      .where('project_id', '=', project.id)
-      .where('shipped_at', 'is', null)
-      .executeTakeFirst();
-    // "Next release" is exactly the cut's set, or the open release's issues once cut.
-    const waiting = open
-      ? await this.db
-          .selectFrom('code_release_issue as ri')
-          .innerJoin('issue as i', 'i.id', 'ri.issue_id')
-          .leftJoin('issue_environment as at', (join) =>
-            join.onRef('at.issue_id', '=', 'i.id').on('at.environment_id', '=', open.cut_from_id),
-          )
-          .select(['i.id', 'at.reached_at'])
-          .where('ri.release_id', '=', open.id)
-          .where('i.deleted_at', 'is', null)
-          .execute()
-      : await cutSet(this.db, project.id, cutFrom.id, shipsTo.id).execute();
+      target: r.target,
+      targetSetAt: iso(r.target_set_at),
+      counts: await countsOf(this.db, [...idsOf(r.id), ...(withFact ? fact.map((f) => f.id) : [])]),
+    });
+    const next = planned[0];
+    if (next === undefined) throw releaseNotFound(); // every delivery project has one (migration 0029)
+    const openRow = all.find((r) => r.cut_at !== null && r.shipped_at === null);
+    const releases = all
+      .filter((r) => r.cut_at !== null)
+      .sort((a, b) => b.cut_at!.getTime() - a.cut_at!.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, 100)
+      .map((r) => ({
+        name: r.name,
+        firstLine: firstLineOf(r.description),
+        state: stateOf(r),
+        cutAt: r.cut_at!.toISOString(),
+        shippedAt: iso(r.shipped_at),
+      }));
+    const takes = (await takingOf(this.db, project.id, mode, next.id)).taking.length > 0;
     const earlier = [];
-    for (let at = envs.length - 3; at >= 0; at--) {
-      const env = envs[at]!;
-      const rows = await this.db
-        .selectFrom('issue as i')
-        .innerJoin('issue_type as t', 't.id', 'i.type_id')
-        .innerJoin('issue_environment as e', (join) =>
-          join.onRef('e.issue_id', '=', 'i.id').on('e.environment_id', '=', env.id),
-        )
-        .select(['i.id', 'e.reached_at'])
-        .where('i.project_id', '=', project.id)
-        .where('i.deleted_at', 'is', null)
-        .where('t.level', '!=', 'epic')
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('issue_environment as n')
-                .select('n.issue_id')
-                .whereRef('n.issue_id', '=', 'i.id')
-                .where('n.environment_id', '=', envs[at + 1]!.id),
+    if (mode.kind === 'environments') {
+      const releaseOfIssue = new Map(
+        stored.map((s) => [s.issue_id, all.find((r) => r.id === s.release_id)?.name ?? null]),
+      );
+      for (let at = envs.length - 3; at >= 0; at--) {
+        const env = envs[at]!;
+        const rows = await this.db
+          .selectFrom('issue as i')
+          .innerJoin('issue_type as t', 't.id', 'i.type_id')
+          .innerJoin('issue_environment as e', (join) =>
+            join.onRef('e.issue_id', '=', 'i.id').on('e.environment_id', '=', env.id),
+          )
+          .select(['i.id', 'e.reached_at'])
+          .where('i.project_id', '=', project.id)
+          .where('i.deleted_at', 'is', null)
+          .where('t.level', '!=', 'epic')
+          .where((eb) =>
+            eb.not(
+              eb.exists(
+                eb
+                  .selectFrom('issue_environment as n')
+                  .select('n.issue_id')
+                  .whereRef('n.issue_id', '=', 'i.id')
+                  .where('n.environment_id', '=', envs[at + 1]!.id),
+              ),
             ),
-          ),
-        )
-        .execute();
-      earlier.push({
-        environment: ref(env),
-        issues: await releaseIssues(this.db, project.key, rows),
-      });
+          )
+          .execute();
+        const issues = await releaseIssues(this.db, project.key, rows);
+        const idByKey = new Map(
+          (
+            await issueRows(
+              this.db,
+              rows.map((r) => r.id),
+            )
+          ).map((r) => [keyOf(project.key, r.number), r.id]),
+        );
+        earlier.push({
+          environment: ref(env),
+          issues: issues.map((i) => ({
+            ...i,
+            release: releaseOfIssue.get(idByKey.get(i.key) ?? '') ?? null,
+          })),
+        });
+      }
     }
     return {
-      cutFrom: ref(cutFrom),
-      shipsTo: ref(shipsTo),
-      next: {
-        open: open ? { name: open.name } : null,
-        issues: await releaseIssues(this.db, project.key, waiting),
-      },
+      mode: mode.kind,
+      cutFrom: mode.kind === 'environments' ? ref(mode.cutFrom) : null,
+      shipsTo: mode.kind === 'environments' ? ref(mode.shipsTo) : null,
+      next: await summary(next, true),
+      takes,
+      open: openRow === undefined ? null : await summary(openRow, false),
+      later: await Promise.all(planned.slice(1).map((r) => summary(r, false))),
       earlier,
       releases,
     };
   }
 
-  /** `GET /projects/:key/releases/:name`. */
+  /** `GET /projects/:key/releases/:name`; `next` names the next release. */
   async release(access: Access, key: string, name: string): Promise<CodeRelease> {
     const project = await deliveryProject(this.db, access, key);
-    return releaseOf(this.db, project, await releaseId(this.db, project.id, name));
+    return releaseOf(this.db, project, await releaseId(this.db, project.id, name, true));
   }
 
   /** `GET /projects/:key/releases/:name/draft`: nothing saved. */
   async draft(access: Access, key: string, name: string): Promise<CodeReleaseDraft> {
     const project = await deliveryProject(this.db, access, key);
-    const id = await releaseId(this.db, project.id, name);
-    const rows = await this.db
-      .selectFrom('code_release_issue as ri')
-      .innerJoin('issue as i', 'i.id', 'ri.issue_id')
-      .select(['i.id', sql<Date | null>`null`.as('reached_at')])
-      .where('ri.release_id', '=', id)
-      .where('i.deleted_at', 'is', null)
-      .execute();
-    return { description: draftOf(await releaseIssues(this.db, project.key, rows, 'number')) };
+    const id = await releaseId(this.db, project.id, name, true);
+    const ids = (await scopeOf(this.db, project.id, id)).all;
+    return {
+      description: draftOf(
+        await releaseIssues(
+          this.db,
+          project.key,
+          ids.map((i) => ({ id: i, reached_at: null })),
+          'number',
+        ),
+      ),
+    };
   }
 
-  /** `POST /projects/:key/releases` (design, "Cutting and filling a release"; with fewer than two environments, "Releases without environments": the Done issues, shipped at the cut, no environments and no commits). */
-  async cut(access: Access, key: string, body: CodeReleaseCut): Promise<CodeRelease> {
-    const project = await this.mayWrite(access, key, { action: 'code_release_cut', details: {} });
-    return this.audit.refusals(() =>
-      this.db.transaction().execute(async (trx) => {
-        // The project's row serialises two cuts (a cut by Done locks no environment).
-        const archived = await trx
-          .selectFrom('project')
-          .select('archived_at')
-          .where('id', '=', project.id)
-          .forNoKeyUpdate()
-          .executeTakeFirstOrThrow();
-        if (archived.archived_at !== null) throw settingsError.archived();
-        const envs = await environmentsOf(trx, project.id);
-        let range: { cutFrom: string; shipsTo: string; to: string; toBranch: string } | null = null;
-        let taking: { id: string }[];
-        if (envs.length < 2) {
-          taking = await doneSet(trx, project.id).execute();
-          if (taking.length === 0) throw refuse.nothing();
-        } else {
-          const cutFrom = envs.at(-2)!;
-          const shipsTo = envs.at(-1)!;
-          // Its row first, as arrivals take it: an issue arriving meanwhile is either in this cut or joins the open release after it.
-          const head = await trx
-            .selectFrom('code_environment')
-            .select(['head_sha', 'head_branch'])
-            .where('id', '=', cutFrom.id)
-            .forUpdate()
-            .executeTakeFirstOrThrow();
-          const open = await trx
-            .selectFrom('code_release')
-            .select('id')
-            .where('project_id', '=', project.id)
-            .where('shipped_at', 'is', null)
-            .executeTakeFirst();
-          if (open) throw refuse.open();
-          taking = await cutSet(trx, project.id, cutFrom.id, shipsTo.id).execute();
-          if (taking.length === 0 || head.head_sha === null || head.head_branch === null)
-            throw refuse.nothing();
-          range = {
-            cutFrom: cutFrom.id,
-            shipsTo: shipsTo.id,
-            to: head.head_sha,
-            toBranch: head.head_branch,
-          };
-        }
-        const names = new Set(
-          (
-            await trx
-              .selectFrom('code_release')
-              .select('name')
-              .where('project_id', '=', project.id)
-              .execute()
-          ).map((r) => r.name),
-        );
-        let name = body.name;
-        if (name !== undefined && names.has(name)) throw refuse.taken();
-        const previous = await trx
-          .selectFrom('code_release')
-          .select(['name', 'to_sha'])
-          .where('project_id', '=', project.id)
-          .orderBy('cut_at', 'desc')
-          .orderBy('id', 'desc')
-          .executeTakeFirst();
-        if (name === undefined) {
-          name = nextReleaseName(previous?.name);
-          while (names.has(name)) name = nextReleaseName(name);
-        }
-        const { id } = await trx
-          .insertInto('code_release')
-          .values({
-            project_id: project.id,
-            name,
-            cut_from_id: range?.cutFrom ?? null,
-            ships_to_id: range?.shipsTo ?? null,
-            // A release by Done records no commit, so the first one by environments after it has no range.
-            from_sha: range === null ? null : (previous?.to_sha ?? null),
-            to_sha: range?.to ?? null,
-            to_branch: range?.toBranch ?? null,
-            cut_by: access.caller.userId,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow();
-        // By Done it ships at its cut.
-        if (range === null)
-          await trx
-            .updateTable('code_release')
-            .set((eb) => ({ shipped_at: eb.ref('cut_at') }))
-            .where('id', '=', id)
-            .execute();
-        await trx
-          .insertInto('code_release_issue')
-          .values(taking.map((t) => ({ release_id: id, issue_id: t.id, added: 'cut' })))
-          .execute();
-        await this.audit.record(
-          {
-            action: 'code_release_cut',
-            details: { releaseId: id },
-            outcome: 'success',
-            ...byCaller(access.caller),
-            target: { type: 'project', id: project.id },
-          },
-          trx,
-        );
-        return releaseOf(trx, project, id);
-      }),
-    );
+  /** `POST /projects/:key/releases`: plans a later release (design, "Later releases"). */
+  async plan(access: Access, key: string, body: CodeReleasePlan): Promise<CodeRelease> {
+    if (body.name !== undefined && isReservedReleaseName(body.name)) throw refuse.reserved();
+    const project = await this.mayWrite(access, key, 'code_release_planned');
+    return this.db.transaction().execute(async (trx) => {
+      await lockWrite(trx, project.id);
+      const name = body.name ?? (await freshReleaseName(trx, project.id));
+      if (await taken(trx, project.id, name)) throw refuse.taken();
+      const target = body.target ?? null;
+      const { id } = await trx
+        .insertInto('code_release')
+        .values({
+          project_id: project.id,
+          name,
+          created_by: access.caller.userId,
+          target_date: target,
+          target_set_at: target === null ? null : sql<Date>`now()`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await this.record(trx, access, project.id, {
+        action: 'code_release_planned',
+        details: { releaseId: id },
+      });
+      return releaseOf(trx, project, id);
+    });
   }
 
-  /** `PATCH /projects/:key/releases/:name`: the whole description, with the release's version. */
+  /** `PATCH /projects/:key/releases/:name`: the whole description, and a planned release's name and target, with the release's version. */
   async patch(
     access: Access,
     key: string,
     name: string,
     body: CodeReleasePatch,
   ): Promise<CodeRelease> {
+    if (body.name !== undefined && isReservedReleaseName(body.name)) throw refuse.reserved();
     const project = await this.mayWrite(access, key, null);
     return this.db.transaction().execute(async (trx) => {
-      const archived = await trx
-        .selectFrom('project')
-        .select('archived_at')
-        .where('id', '=', project.id)
-        .forKeyShare()
-        .executeTakeFirstOrThrow();
-      if (archived.archived_at !== null) throw settingsError.archived();
-      const id = await releaseId(trx, project.id, name);
+      await lockWrite(trx, project.id);
+      const id = await releaseId(trx, project.id, name, false);
       const row = await trx
         .selectFrom('code_release')
-        .select(['version', 'description'])
+        .select([
+          'version',
+          'description',
+          'name',
+          'cut_at',
+          sql<string | null>`target_date::text`.as('target'),
+        ])
         .where('id', '=', id)
         .forUpdate()
         .executeTakeFirstOrThrow();
@@ -349,21 +348,554 @@ export class ReleasesService {
         throw apiError(409, 'version_conflict', 'This release has changed since you loaded it.', {
           version: row.version,
         });
-      if (row.description !== body.description)
+      const renames = body.name !== undefined && body.name !== row.name;
+      const retargets = body.target !== undefined && body.target !== row.target;
+      if ((renames || retargets) && row.cut_at !== null) throw refuse.notPlanned();
+      if (renames && (await taken(trx, project.id, body.name!))) throw refuse.taken();
+      const describes = body.description !== undefined && body.description !== row.description;
+      if (describes || renames || retargets)
         await trx
           .updateTable('code_release')
-          .set((eb) => ({ description: body.description, version: eb('version', '+', 1) }))
+          .set((eb) => ({
+            version: eb('version', '+', 1),
+            ...(describes ? { description: body.description } : {}),
+            ...(renames ? { name: body.name } : {}),
+            ...(retargets
+              ? {
+                  target_date: body.target ?? null,
+                  target_set_at: body.target == null ? null : sql<Date>`now()`,
+                }
+              : {}),
+          }))
           .where('id', '=', id)
           .execute();
+      if (renames || retargets)
+        await this.record(trx, access, project.id, {
+          action: 'code_release_changed',
+          details: {
+            releaseId: id,
+            fields: [
+              ...(renames ? ['name' as const] : []),
+              ...(retargets ? ['target' as const] : []),
+            ],
+          },
+        });
       return releaseOf(trx, project, id);
     });
   }
 
-  // A delivery project the caller reads and may plan in (project Member or Admin); a reader without the right is 403, recorded for a cut.
+  /** `POST /projects/:key/releases/:name/ship` (design, "Ship and Cut with unfinished work"): the next release by its real name, by Done or by environments. */
+  async ship(
+    access: Access,
+    key: string,
+    name: string,
+    body: CodeReleaseShip,
+  ): Promise<{ release: CodeRelease; unfinished: string[]; movedTo: string | null; next: string }> {
+    const project = await this.mayWrite(access, key, 'code_release_cut');
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        await lockWrite(trx, project.id);
+        const envs = await environmentsOf(trx, project.id);
+        const mode = modeOf(envs);
+        const id = await releaseId(trx, project.id, name, false);
+        const next = await nextReleaseOf(trx, project.id);
+        if (next?.id !== id) throw refuse.notNext();
+        let head: { head_sha: string | null; head_branch: string | null } | undefined;
+        if (mode.kind === 'environments') {
+          // Its row, as arrivals take it: an issue arriving meanwhile is either in this cut or joins the open release after it.
+          head = await trx
+            .selectFrom('code_environment')
+            .select(['head_sha', 'head_branch'])
+            .where('id', '=', mode.cutFrom.id)
+            .forUpdate()
+            .executeTakeFirstOrThrow();
+          if (await openReleaseOf(trx, project.id)) throw refuse.open();
+        }
+        const { taking, fact, unfinished } = await takingOf(trx, project.id, mode, id);
+        if (
+          taking.length === 0 ||
+          (mode.kind === 'environments' && (head?.head_sha == null || head.head_branch == null))
+        )
+          throw refuse.nothing();
+        const self = { id, name: next.name };
+        const shipped = { shipped: next.name };
+        // 1. The unfinished rows leave while the release is planned: to the release after it (made when there is none), or out of any release with no exclusion, so they join again by fact.
+        let movedTo: { id: string; name: string } | null = null;
+        const rows = await storedOf(trx, unfinished);
+        const live = new Set(
+          (await issueRows(trx, unfinished)).filter((r) => r.deleted_at === null).map((r) => r.id),
+        );
+        if (unfinished.length > 0 && body.unfinished === 'move') {
+          movedTo = (await plannedOf(trx, project.id)).find((p) => p.id !== id) ?? null;
+          if (movedTo === null) {
+            const made = await trx
+              .insertInto('code_release')
+              .values({
+                project_id: project.id,
+                name: await freshReleaseName(trx, project.id),
+                created_by: access.caller.userId,
+              })
+              .returning(['id', 'name'])
+              .executeTakeFirstOrThrow();
+            movedTo = made;
+          }
+          await trx
+            .updateTable('code_release_issue')
+            .set({
+              release_id: movedTo.id,
+              added: 'carried',
+              added_by: access.caller.userId,
+              added_at: sql<Date>`now()`,
+              from_release_id: id,
+              epic_id: null,
+            })
+            .where('issue_id', 'in', unfinished)
+            .execute();
+        } else if (unfinished.length > 0)
+          await trx.deleteFrom('code_release_issue').where('issue_id', 'in', unfinished).execute();
+        for (const row of rows)
+          if (live.has(row.issue_id))
+            await historyRow(trx, access.caller, project.id, row.issue_id, self, movedTo, {
+              ...shipped,
+              before: beforeOf(id, row, false),
+            });
+        // 2. The fact set, as `cut`.
+        if (fact.length > 0)
+          await trx
+            .insertInto('code_release_issue')
+            .values(fact.map((issue_id) => ({ release_id: id, issue_id, added: 'cut' })))
+            .execute();
+        // 3. The cut, and by Done the ship, at one moment.
+        if (mode.kind === 'done')
+          await trx
+            .updateTable('code_release')
+            .set({
+              cut_at: sql<Date>`now()`,
+              cut_by: access.caller.userId,
+              shipped_at: sql<Date>`now()`,
+            })
+            .where('id', '=', id)
+            .execute();
+        else {
+          const previous = await trx
+            .selectFrom('code_release')
+            .select(['to_sha'])
+            .where('project_id', '=', project.id)
+            .where('cut_at', 'is not', null)
+            .orderBy('cut_at', 'desc')
+            .orderBy('id', 'desc')
+            .executeTakeFirst();
+          await trx
+            .updateTable('code_release')
+            .set({
+              cut_at: sql<Date>`now()`,
+              cut_by: access.caller.userId,
+              cut_from_id: mode.cutFrom.id,
+              ships_to_id: mode.shipsTo.id,
+              // A release by Done records no commit, so the first one by environments after it has no range.
+              from_sha: previous?.to_sha ?? null,
+              to_sha: head!.head_sha,
+              to_branch: head!.head_branch,
+            })
+            .where('id', '=', id)
+            .execute();
+        }
+        // 4. The next release, always one.
+        await ensureNextRelease(trx, project.id);
+        // Issues moved on may now go out with this open release.
+        if (movedTo !== null) await suggest(trx, project.id, unfinished);
+        await this.audit.record(
+          {
+            action: 'code_release_cut',
+            details: { releaseId: id, unfinished: body.unfinished },
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'project', id: project.id },
+          },
+          trx,
+        );
+        const after = await nextReleaseOf(trx, project.id);
+        const keys = (await issueRows(trx, [...live])).map((r) => keyOf(project.key, r.number));
+        return {
+          release: await releaseOf(trx, project, id),
+          unfinished: keys.sort(),
+          movedTo: movedTo?.name ?? null,
+          next: after!.name,
+        };
+      }),
+    );
+  }
+
+  /** `PUT /projects/:key/release-issues` (design, "How an issue is in a release", "The take-out rule"): puts issues into a planned release, or takes them out with an exclusion. Idempotent: an issue already where it is asked to be writes nothing. */
+  async setIssues(
+    access: Access,
+    key: string,
+    body: CodeReleaseIssues,
+  ): Promise<CodeReleaseIssuesAnswer> {
+    const project = await this.mayWrite(access, key, 'code_release_issues_changed');
+    const numbers =
+      body.keys?.map((k) => {
+        const parsed = parseIssueKey(k);
+        if (!parsed || parsed.projectKey !== project.key)
+          throw validationFailed({ keys: 'unknown' });
+        return parsed.number;
+      }) ?? [];
+    return this.db.transaction().execute(async (trx) => {
+      await lockWrite(trx, project.id);
+      const mode = await lockCutFrom(trx, project.id);
+      const target =
+        body.release === null
+          ? null
+          : await trx
+              .selectFrom('code_release')
+              .select(['id', 'name', 'cut_at'])
+              .where('id', '=', await releaseId(trx, project.id, body.release, true))
+              .executeTakeFirstOrThrow();
+      if (target !== null && target.cut_at !== null) throw refuse.notPlanned();
+      let ids: string[];
+      let epic: { id: string; key: string } | null = null;
+      const stayed: { key: string; release: string }[] = [];
+      if (body.epic !== undefined) {
+        const parsed = parseIssueKey(body.epic);
+        const row =
+          parsed && parsed.projectKey === project.key
+            ? await trx
+                .selectFrom('issue as i')
+                .innerJoin('issue_type as t', 't.id', 'i.type_id')
+                .select(['i.id', 'i.number'])
+                .where('i.project_id', '=', project.id)
+                .where('i.number', '=', parsed.number)
+                .where('i.deleted_at', 'is', null)
+                .where('t.level', '=', 'epic')
+                .executeTakeFirst()
+            : undefined;
+        if (!row) throw validationFailed({ epic: 'unknown' });
+        epic = { id: row.id, key: keyOf(project.key, row.number) };
+        // Its open issues; those planned in another release stay there and are named.
+        const children = await trx
+          .selectFrom('issue as i')
+          .innerJoin('status as s', 's.id', 'i.status_id')
+          .leftJoin('code_release_issue as ri', 'ri.issue_id', 'i.id')
+          .leftJoin('code_release as r', 'r.id', 'ri.release_id')
+          .select(['i.id', 'i.number', 'r.name as release_name', 'r.id as release_id'])
+          .where('i.parent_id', '=', row.id)
+          .where('i.deleted_at', 'is', null)
+          .where('s.category', '!=', 'done')
+          .orderBy('i.number')
+          .execute();
+        ids = [];
+        for (const c of children)
+          if (c.release_id === null) ids.push(c.id);
+          else if (c.release_id !== target?.id)
+            stayed.push({ key: keyOf(project.key, c.number), release: c.release_name! });
+      } else {
+        const found = await trx
+          .selectFrom('issue as i')
+          .innerJoin('issue_type as t', 't.id', 'i.type_id')
+          .select(['i.id', 'i.number', 't.level'])
+          .where('i.project_id', '=', project.id)
+          .where('i.deleted_at', 'is', null)
+          .where('i.number', 'in', numbers)
+          .execute();
+        ids = numbers.map((n) => {
+          const row = found.find((f) => f.number === n);
+          if (!row) throw validationFailed({ keys: 'unknown' });
+          if (row.level === 'epic') throw validationFailed({ keys: 'epic' });
+          return row.id;
+        });
+      }
+      const rows = await storedOf(trx, ids);
+      const releases = new Map(
+        (
+          await trx
+            .selectFrom('code_release')
+            .select(['id', 'name', 'cut_at'])
+            .where('project_id', '=', project.id)
+            .execute()
+        ).map((r) => [r.id, r]),
+      );
+      const excluded = new Set(
+        ids.length === 0
+          ? []
+          : (
+              await trx
+                .selectFrom('code_release_exclusion')
+                .select('issue_id')
+                .where('issue_id', 'in', ids)
+                .execute()
+            ).map((r) => r.issue_id),
+      );
+      const next = await nextReleaseOf(trx, project.id);
+      const fact = new Set((await factSetOf(trx, project.id, mode)).map((f) => f.id));
+      const moved: string[] = [];
+      for (const issueId of ids) {
+        const row = rows.find((r) => r.issue_id === issueId);
+        const now = row === undefined ? undefined : releases.get(row.release_id);
+        if (now !== undefined && now.cut_at !== null) {
+          // An open or shipped release is a fact.
+          if (body.keys !== undefined) throw refuse.notPlanned();
+          continue;
+        }
+        const before = beforeOf(row?.release_id ?? null, row, excluded.has(issueId));
+        if (target === null) {
+          const wasInFact = row === undefined && fact.has(issueId);
+          if (row === undefined && !wasInFact) continue;
+          if (row !== undefined)
+            await trx.deleteFrom('code_release_issue').where('issue_id', '=', issueId).execute();
+          await trx
+            .insertInto('code_release_exclusion')
+            .values({ issue_id: issueId, excluded_by: access.caller.userId })
+            .onConflict((oc) => oc.column('issue_id').doNothing())
+            .execute();
+          await trx
+            .deleteFrom('code_release_suggestion')
+            .where('issue_id', '=', issueId)
+            .where('answer', 'is', null)
+            .execute();
+          const from = row === undefined ? next! : { id: now!.id, name: now!.name };
+          await historyRow(trx, access.caller, project.id, issueId, from, null, { before });
+          moved.push(issueId);
+          continue;
+        }
+        if (row?.release_id === target.id) continue;
+        if (row === undefined)
+          await trx
+            .insertInto('code_release_issue')
+            .values({
+              release_id: target.id,
+              issue_id: issueId,
+              added: 'planned',
+              added_by: access.caller.userId,
+              epic_id: epic?.id ?? null,
+            })
+            .execute();
+        else
+          await trx
+            .updateTable('code_release_issue')
+            .set({
+              release_id: target.id,
+              added: 'planned',
+              added_by: access.caller.userId,
+              added_at: sql<Date>`now()`,
+              from_release_id: row.release_id,
+              epic_id: epic?.id ?? null,
+            })
+            .where('issue_id', '=', issueId)
+            .execute();
+        await trx.deleteFrom('code_release_exclusion').where('issue_id', '=', issueId).execute();
+        // A move by hand into the release a suggestion points to ends it.
+        await trx
+          .deleteFrom('code_release_suggestion')
+          .where('issue_id', '=', issueId)
+          .where('to_release_id', '=', target.id)
+          .where('answer', 'is', null)
+          .execute();
+        // From a planned release, from the next release's fact set (into another), or from no release: joining by fact the release it is now planned in, the plan is still a change, and its Undo puts the issue back in the fact set.
+        const from =
+          now !== undefined
+            ? { id: now.id, name: now.name }
+            : fact.has(issueId) && next !== undefined && next.id !== target.id
+              ? next
+              : null;
+        await historyRow(trx, access.caller, project.id, issueId, from, target, {
+          before,
+          ...(epic === null ? {} : { epic: epic.key }),
+        });
+        moved.push(issueId);
+      }
+      if (target !== null) await suggest(trx, project.id, moved);
+      if (moved.length > 0)
+        await this.record(trx, access, project.id, {
+          action: 'code_release_issues_changed',
+          details: { releaseId: target?.id ?? null, issueIds: moved },
+        });
+      const keys = new Map(
+        (await issueRows(trx, moved)).map((r) => [r.id, keyOf(project.key, r.number)]),
+      );
+      return {
+        moved: moved.map((m) => keys.get(m)!),
+        stayed,
+        move: access.caller.requestId,
+      };
+    });
+  }
+
+  /** `POST /projects/:key/release-suggestions/:id`: Move or Keep (design, "Suggestions and the keep rule"). */
+  async answer(
+    access: Access,
+    key: string,
+    suggestionId: string,
+    body: CodeSuggestionAnswer,
+  ): Promise<CodeSuggestionAnswered> {
+    const project = await this.mayWrite(access, key, 'code_release_suggestion_answered');
+    return this.db.transaction().execute(async (trx) => {
+      await lockWrite(trx, project.id);
+      await lockCutFrom(trx, project.id);
+      const s = await shownSuggestion(trx, project.id, suggestionId);
+      if (s.answer !== null) {
+        if (s.answer !== body.answer) throw refuse.answered();
+        return {
+          suggestion: await suggestionOf(trx, project.key, suggestionId),
+          move: access.caller.requestId,
+        };
+      }
+      if (body.answer === 'move') {
+        // Its own release was cut meanwhile: the plan is a fact now, and the suggestion shows no more.
+        if (s.from_cut_at !== null) throw refuse.notPlanned();
+        const row = (await storedOf(trx, [s.issue_id]))[0]!;
+        await trx
+          .updateTable('code_release_issue')
+          .set({
+            release_id: s.to_release_id,
+            added: 'moved',
+            added_by: access.caller.userId,
+            added_at: sql<Date>`now()`,
+            from_release_id: row.release_id,
+            epic_id: null,
+          })
+          .where('issue_id', '=', s.issue_id)
+          .execute();
+        await historyRow(
+          trx,
+          access.caller,
+          project.id,
+          s.issue_id,
+          { id: row.release_id, name: s.from_name },
+          { id: s.to_release_id, name: s.to_name },
+          { suggestion: suggestionId, before: beforeOf(row.release_id, row, false) },
+        );
+      }
+      await trx
+        .updateTable('code_release_suggestion')
+        .set({
+          answer: body.answer,
+          answered_by: access.caller.userId,
+          answered_at: sql<Date>`now()`,
+          answered_via: access.caller.credential.kind === 'token' ? 'token' : 'session',
+          answered_client: access.caller.clientName,
+        })
+        .where('id', '=', suggestionId)
+        .execute();
+      await this.record(trx, access, project.id, {
+        action: 'code_release_suggestion_answered',
+        details: { suggestionId, answer: body.answer },
+      });
+      return {
+        suggestion: await suggestionOf(trx, project.key, suggestionId),
+        move: access.caller.requestId,
+      };
+    });
+  }
+
+  /** `DELETE /projects/:key/release-suggestions/:id/answer`: Keep's Undo, the suggestion pending again. A Move is undone through `POST /undo`. */
+  async unanswer(
+    access: Access,
+    key: string,
+    suggestionId: string,
+  ): Promise<CodeSuggestionAnswered> {
+    const project = await this.mayWrite(access, key, 'code_release_suggestion_answered');
+    return this.db.transaction().execute(async (trx) => {
+      await lockWrite(trx, project.id);
+      const s = await shownSuggestion(trx, project.id, suggestionId);
+      if (s.answer === 'move') throw refuse.answered();
+      if (s.answer === 'keep')
+        await trx
+          .updateTable('code_release_suggestion')
+          .set({
+            answer: null,
+            answered_by: null,
+            answered_at: null,
+            answered_via: null,
+            answered_client: null,
+          })
+          .where('id', '=', suggestionId)
+          .execute();
+      return {
+        suggestion: await suggestionOf(trx, project.key, suggestionId),
+        move: access.caller.requestId,
+      };
+    });
+  }
+
+  /** search_issues' `release` filter, by the release page's scope: a release's issues (`next` with its fact set), or `none`, the project's issues in no stored row and not joining the next release by fact. */
+  async scopeIds(access: Access, key: string, release: string): Promise<string[]> {
+    const project = await deliveryProject(this.db, access, key);
+    if (release.toLowerCase() !== 'none')
+      return (
+        await scopeOf(this.db, project.id, await releaseId(this.db, project.id, release, true))
+      ).all;
+    const next = await nextReleaseOf(this.db, project.id);
+    const joining = new Set(
+      next === undefined ? [] : (await scopeOf(this.db, project.id, next.id)).fact.map((f) => f.id),
+    );
+    // ponytail: every issue id of the project in one list; a NOT EXISTS filter in the search if projects grow past tens of thousands.
+    const rows = await this.db
+      .selectFrom('issue as i')
+      .select('i.id')
+      .where('i.project_id', '=', project.id)
+      .where('i.deleted_at', 'is', null)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('code_release_issue as r')
+              .select('r.issue_id')
+              .whereRef('r.issue_id', '=', 'i.id'),
+          ),
+        ),
+      )
+      .execute();
+    return rows.map((r) => r.id).filter((id) => !joining.has(id));
+  }
+
+  /** The issue's own suggestion, for MCP's `answer_release_suggestion`: the one its Details shows, when that one is pending. */
+  async suggestionOfIssue(access: Access, key: string): Promise<{ project: string; id: string }> {
+    const { id } = await readerIssue(this.db, access, key);
+    const found = await shownOfIssue(this.db, id);
+    if (found?.answer !== null) throw suggestionNotFound();
+    return { project: parseIssueKey(key)!.projectKey, id: found.id };
+  }
+
+  private async record(
+    trx: Kysely<DB>,
+    access: Access,
+    projectId: string,
+    change:
+      | { action: 'code_release_planned'; details: { releaseId: string } }
+      | {
+          action: 'code_release_changed';
+          details: { releaseId: string; fields: ('name' | 'target')[] };
+        }
+      | {
+          action: 'code_release_issues_changed';
+          details: { releaseId: string | null; issueIds: string[] };
+        }
+      | {
+          action: 'code_release_suggestion_answered';
+          details: { suggestionId: string; answer: 'move' | 'keep' };
+        },
+  ): Promise<void> {
+    await this.audit.record(
+      {
+        ...change,
+        outcome: 'success',
+        ...byCaller(access.caller),
+        target: { type: 'project', id: projectId },
+      },
+      trx,
+    );
+  }
+
+  // A delivery project the caller reads and may plan in (project Member or Admin); a reader without the right is 403, recorded.
   private async mayWrite(
     access: Access,
     key: string,
-    refusal: { action: 'code_release_cut'; details: Record<string, never> } | null,
+    action:
+      | 'code_release_cut'
+      | 'code_release_planned'
+      | 'code_release_issues_changed'
+      | 'code_release_suggestion_answered'
+      | null,
   ): Promise<{ id: string; key: string }> {
     const project = await deliveryProject(this.db, access, key);
     const { visibility } = await this.db
@@ -371,17 +903,11 @@ export class ReleasesService {
       .select('visibility')
       .where('id', '=', project.id)
       .executeTakeFirstOrThrow();
-    if (
-      allowed(
-        access.ability,
-        'plan',
-        subject('Project', { id: project.id, visibility: visibility as Visibility }),
-      )
-    )
-      return project;
-    if (refusal !== null)
+    if (mayPlan(access, project.id, visibility as Visibility)) return project;
+    if (action !== null)
       await this.audit.record({
-        ...refusal,
+        action,
+        details: {},
         outcome: 'denied',
         ...byCaller(access.caller),
         target: { type: 'project', id: project.id },
@@ -390,39 +916,67 @@ export class ReleasesService {
   }
 }
 
-/** What a cut by Done takes, and "Next release" lists, in a project with fewer than two environments (design, "Releases without environments"): its Done issues (`resolved_at` set) in no release, not an epic, not deleted. No bound by the newest cut: an issue Done again with its earlier time (an undone reopen, a restore) or Done by a transition that committed after a cut read this set would otherwise be in no release ever; "in no release" alone keeps an issue from shipping twice. `reached_at` is when it reached Done. */
-function doneSet(db: Kysely<DB>, projectId: string) {
-  return db
-    .selectFrom('issue as i')
-    .innerJoin('issue_type as t', 't.id', 'i.type_id')
-    .select(['i.id', 'i.resolved_at as reached_at'])
-    .where('i.project_id', '=', projectId)
-    .where('i.deleted_at', 'is', null)
-    .where('t.level', '!=', 'epic')
-    .where('i.resolved_at', 'is not', null)
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('code_release_issue as r')
-            .select('r.issue_id')
-            .whereRef('r.issue_id', '=', 'i.id'),
-        ),
-      ),
-    );
+/* ===== Locks and lookups ===== */
+
+/** Planning goes with issue work (decision 20): `plan` on the project for a session; a token keeps no `plan`, so issues:write's `update` on the project's issues stands for it, the same people. */
+export function mayPlan(access: Access, projectId: string, visibility: Visibility): boolean {
+  return (
+    allowed(access.ability, 'plan', subject('Project', { id: projectId, visibility })) ||
+    allowed(
+      access.ability,
+      'update',
+      subject('Issue', { id: '', projectId, projectVisibility: visibility }),
+    )
+  );
 }
 
-async function environmentsOf(db: Kysely<DB>, projectId: string): Promise<Env[]> {
-  return db
-    .selectFrom('code_environment')
-    .select(['id', 'name', 'branch', 'url', 'position'])
-    .where('project_id', '=', projectId)
-    .orderBy('position')
-    .orderBy('id')
-    .execute();
+// The project's row first (every release write), refused when archived.
+async function lockWrite(trx: Kysely<DB>, projectId: string): Promise<void> {
+  const row = await trx
+    .selectFrom('project')
+    .select('archived_at')
+    .where('id', '=', projectId)
+    .forNoKeyUpdate()
+    .executeTakeFirstOrThrow();
+  if (row.archived_at !== null) throw settingsError.archived();
 }
 
-async function releaseId(db: Kysely<DB>, projectId: string, name: string): Promise<string> {
+// By environments, `cutFrom`'s row after the project's, as Cut takes it: an arrival meanwhile writes its suggestion either way.
+async function lockCutFrom(trx: Kysely<DB>, projectId: string): Promise<Mode> {
+  const mode = modeOf(await environmentsOf(trx, projectId));
+  if (mode.kind === 'environments')
+    await trx
+      .selectFrom('code_environment')
+      .select('id')
+      .where('id', '=', mode.cutFrom.id)
+      .forUpdate()
+      .execute();
+  return mode;
+}
+
+async function taken(db: Kysely<DB>, projectId: string, name: string): Promise<boolean> {
+  return (
+    (await db
+      .selectFrom('code_release')
+      .select('id')
+      .where('project_id', '=', projectId)
+      .where('name', '=', name)
+      .executeTakeFirst()) !== undefined
+  );
+}
+
+// A release by its name; `next` the next release where `alias` allows it (reads and membership), never for a write that names it.
+async function releaseId(
+  db: Kysely<DB>,
+  projectId: string,
+  name: string,
+  alias: boolean,
+): Promise<string> {
+  if (alias && name.toLowerCase() === 'next') {
+    const next = await nextReleaseOf(db, projectId);
+    if (!next) throw releaseNotFound();
+    return next.id;
+  }
   const row = await db
     .selectFrom('code_release')
     .select('id')
@@ -432,6 +986,130 @@ async function releaseId(db: Kysely<DB>, projectId: string, name: string): Promi
   if (!row) throw releaseNotFound();
   return row.id;
 }
+
+function storedOf(db: Kysely<DB>, ids: readonly string[]) {
+  return ids.length === 0
+    ? Promise.resolve([] as (Stored & { release_id: string })[])
+    : db
+        .selectFrom('code_release_issue')
+        .select([
+          'issue_id',
+          'release_id',
+          'added',
+          'added_by',
+          'added_at',
+          'from_release_id',
+          'epic_id',
+        ])
+        .where('issue_id', 'in', [...ids])
+        .execute();
+}
+
+const beforeOf = (release: string | null, row: Stored | undefined, excluded: boolean): Before => ({
+  release,
+  added: row?.added ?? null,
+  addedBy: row?.added_by ?? null,
+  addedAt: row === undefined ? null : row.added_at.toISOString(),
+  from: row?.from_release_id ?? null,
+  epic: row?.epic_id ?? null,
+  excluded,
+});
+
+// A release change on the issue's history (design, "History"): `field_changed` on `release`, ids as values, names as displays.
+async function historyRow(
+  trx: Kysely<DB>,
+  caller: Caller,
+  projectId: string,
+  issueId: string,
+  from: { id: string; name: string } | null,
+  to: { id: string; name: string } | null,
+  meta: Record<string, unknown>,
+): Promise<void> {
+  await trx
+    .insertInto('issue_event')
+    .values({
+      ...actorColumns(caller),
+      project_id: projectId,
+      issue_id: issueId,
+      kind: 'field_changed',
+      field_key: 'release',
+      old_value: json(from?.id ?? null),
+      new_value: json(to?.id ?? null),
+      old_display: from?.name ?? null,
+      new_display: to?.name ?? null,
+      meta: JSON.stringify(meta),
+    })
+    .execute();
+}
+
+/* ===== Scope ===== */
+
+// The next release's Ship or Cut: what it takes (its finished rows and the fact set) and what it leaves (`unfinished`, deleted issues' rows included).
+async function takingOf(
+  db: Kysely<DB>,
+  projectId: string,
+  mode: Mode,
+  releaseId: string,
+): Promise<{ taking: string[]; fact: string[]; unfinished: string[] }> {
+  if (mode.kind === 'environments' && (await openReleaseOf(db, projectId)))
+    return { taking: [], fact: [], unfinished: [] };
+  const rows = await db
+    .selectFrom('code_release_issue as ri')
+    .innerJoin('issue as i', 'i.id', 'ri.issue_id')
+    .select([
+      'ri.issue_id',
+      'i.deleted_at',
+      'i.resolved_at',
+      mode.kind === 'environments'
+        ? sql<boolean>`exists (select 1 from issue_environment e where e.issue_id = i.id and e.environment_id = ${mode.cutFrom.id})`.as(
+            'there',
+          )
+        : sql<boolean>`i.resolved_at is not null`.as('there'),
+    ])
+    .where('ri.release_id', '=', releaseId)
+    .execute();
+  const finished = rows.filter((r) => r.deleted_at === null && r.there).map((r) => r.issue_id);
+  const unfinished = rows.filter((r) => !(r.deleted_at === null && r.there)).map((r) => r.issue_id);
+  const fact = (
+    mode.kind === 'done'
+      ? await doneSet(db, projectId).execute()
+      : await cutSet(db, projectId, mode.cutFrom.id, mode.shipsTo.id).execute()
+  ).map((f) => f.id);
+  return { taking: [...finished, ...fact], fact, unfinished };
+}
+
+// A release's issue ids: its stored rows of live issues, and for the next release its fact set.
+async function scopeOf(
+  db: Kysely<DB>,
+  projectId: string,
+  id: string,
+): Promise<{
+  stored: (Stored & { reached_at: Date | null })[];
+  fact: { id: string; reached_at: Date | null }[];
+  all: string[];
+}> {
+  const stored = await db
+    .selectFrom('code_release_issue as ri')
+    .innerJoin('issue as i', 'i.id', 'ri.issue_id')
+    .select([
+      'ri.issue_id',
+      'ri.added',
+      'ri.added_by',
+      'ri.added_at',
+      'ri.from_release_id',
+      'ri.epic_id',
+      sql<Date | null>`null`.as('reached_at'),
+    ])
+    .where('ri.release_id', '=', id)
+    .where('i.deleted_at', 'is', null)
+    .execute();
+  const next = await nextReleaseOf(db, projectId);
+  const fact =
+    next?.id === id ? await factSetOf(db, projectId, await modeOfProject(db, projectId)) : [];
+  return { stored, fact, all: [...stored.map((s) => s.issue_id), ...fact.map((f) => f.id)] };
+}
+
+/* ===== Rows ===== */
 
 // The rows of issues by id, newest arrival first (or by number), as Releases and a release list them.
 async function releaseIssues(
@@ -454,6 +1132,7 @@ async function releaseIssues(
 }
 
 function issueRows(db: Kysely<DB>, ids: readonly string[]): Promise<IssueRow[]> {
+  if (ids.length === 0) return Promise.resolve([]);
   return db
     .selectFrom('issue as i')
     .innerJoin('issue_type as t', 't.id', 'i.type_id')
@@ -462,6 +1141,8 @@ function issueRows(db: Kysely<DB>, ids: readonly string[]): Promise<IssueRow[]> 
       'i.id',
       'i.number',
       'i.title',
+      'i.resolved_at',
+      'i.deleted_at',
       't.name as type_name',
       't.icon as type_icon',
       's.name as status_name',
@@ -473,7 +1154,7 @@ function issueRows(db: Kysely<DB>, ids: readonly string[]): Promise<IssueRow[]> 
 }
 
 const issueOf = (projectKey: string, r: IssueRow) => ({
-  key: `${projectKey}-${r.number}`,
+  key: keyOf(projectKey, r.number),
   title: r.title,
   type: { name: r.type_name, icon: r.type_icon as TypeIcon },
   status: {
@@ -484,6 +1165,152 @@ const issueOf = (projectKey: string, r: IssueRow) => ({
   section: r.type_icon === 'bug' ? ('fixes' as const) : ('new' as const),
 });
 
+const plain = (projectKey: string, row: IssueRow) => ({
+  key: keyOf(projectKey, row.number),
+  title: row.title,
+  status: {
+    name: row.status_name,
+    color: row.status_color,
+    category: row.status_category as StatusCategory,
+  },
+});
+
+async function people(
+  db: Kysely<DB>,
+  ids: readonly (string | null)[],
+): Promise<Map<string, { id: string; name: string; image: string | null }>> {
+  const wanted = [...new Set(ids.filter((id) => id !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('user')
+    .select(['id', 'name', 'image'])
+    .where('id', 'in', wanted)
+    .execute();
+  return new Map(rows.map((u) => [u.id, { id: u.id, name: u.name, image: httpsImage(u.image) }]));
+}
+
+/* ===== Suggestions ===== */
+
+// A suggestion as the pages show it: pending or kept, of a live issue in a release other than its target (design, "When a suggestion shows"); else it is not found.
+async function shownSuggestion(trx: Kysely<DB>, projectId: string, suggestionId: string) {
+  const s = await trx
+    .selectFrom('code_release_suggestion as s')
+    .innerJoin('code_release as t', 't.id', 's.to_release_id')
+    .innerJoin('issue as i', 'i.id', 's.issue_id')
+    .innerJoin('code_release_issue as ri', 'ri.issue_id', 's.issue_id')
+    .innerJoin('code_release as p', 'p.id', 'ri.release_id')
+    .select([
+      's.issue_id',
+      's.to_release_id',
+      's.answer',
+      't.name as to_name',
+      'p.name as from_name',
+      'p.cut_at as from_cut_at',
+      'ri.release_id',
+    ])
+    .where('s.id', '=', suggestionId)
+    .where('t.project_id', '=', projectId)
+    .where('i.deleted_at', 'is', null)
+    .forUpdate('s')
+    .executeTakeFirst();
+  // A Move answered stays readable for its idempotent repeat; anything else must still show.
+  if (!s || (s.answer !== 'move' && s.release_id === s.to_release_id)) throw suggestionNotFound();
+  return s;
+}
+
+type SuggestionRow = {
+  id: string;
+  issue_id: string;
+  to_release_id: string;
+  strength: string;
+  evidence: unknown;
+  answer: string | null;
+  answered_by: string | null;
+  answered_at: Date | null;
+  to_name: string;
+  to_cut_at: Date | null;
+  to_shipped_at: Date | null;
+  from_name: string | null;
+};
+
+function suggestionRows(db: Kysely<DB>) {
+  return db
+    .selectFrom('code_release_suggestion as s')
+    .innerJoin('code_release as t', 't.id', 's.to_release_id')
+    .innerJoin('issue as i', 'i.id', 's.issue_id')
+    .leftJoin('code_release_issue as ri', 'ri.issue_id', 's.issue_id')
+    .leftJoin('code_release as p', 'p.id', 'ri.release_id')
+    .select([
+      's.id',
+      's.issue_id',
+      's.to_release_id',
+      's.strength',
+      's.evidence',
+      's.answer',
+      's.answered_by',
+      's.answered_at',
+      't.name as to_name',
+      't.cut_at as to_cut_at',
+      't.shipped_at as to_shipped_at',
+      'p.name as from_name',
+    ])
+    .where('i.deleted_at', 'is', null);
+}
+
+// The one suggestion an issue's Details shows (and MCP answers): on its own planned release, pending before kept, the newest first.
+function shownOfIssue(db: Kysely<DB>, issueId: string): Promise<SuggestionRow | undefined> {
+  return suggestionRows(db)
+    .where('s.issue_id', '=', issueId)
+    .whereRef('ri.release_id', '!=', 's.to_release_id')
+    .where('p.cut_at', 'is', null)
+    .where('s.answer', 'is distinct from', 'move')
+    .orderBy(sql`s.answer is null`, 'desc')
+    .orderBy('s.first_seen_at', 'desc')
+    .executeTakeFirst();
+}
+
+async function suggestionsOf(
+  db: Kysely<DB>,
+  projectKey: string,
+  rows: readonly SuggestionRow[],
+): Promise<CodeReleaseSuggestion[]> {
+  const issues = new Map(
+    (
+      await issueRows(
+        db,
+        rows.map((r) => r.issue_id),
+      )
+    ).map((r) => [r.id, r]),
+  );
+  const who = await people(
+    db,
+    rows.map((r) => r.answered_by),
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    issue: plain(projectKey, issues.get(r.issue_id)!),
+    from: r.from_name ?? '',
+    to: r.to_name,
+    toState: stateOf({ cut_at: r.to_cut_at, shipped_at: r.to_shipped_at }),
+    strength: r.strength as 'strong' | 'weak',
+    evidence: z.parse(codeReleaseEvidenceSchema, r.evidence),
+    answer: r.answer as 'move' | 'keep' | null,
+    answeredBy: r.answered_by === null ? null : (who.get(r.answered_by) ?? null),
+    answeredAt: iso(r.answered_at),
+  }));
+}
+
+async function suggestionOf(
+  db: Kysely<DB>,
+  projectKey: string,
+  id: string,
+): Promise<CodeReleaseSuggestion> {
+  const rows = await suggestionRows(db).where('s.id', '=', id).execute();
+  return (await suggestionsOf(db, projectKey, rows))[0]!;
+}
+
+/* ===== The release ===== */
+
 async function releaseOf(
   db: Kysely<DB>,
   project: { id: string; key: string },
@@ -491,34 +1318,50 @@ async function releaseOf(
 ): Promise<CodeRelease> {
   const r = await db
     .selectFrom('code_release as r')
-    .leftJoin('user as u', 'u.id', 'r.cut_by')
     .selectAll('r')
-    .select(['u.name as cut_by_name', 'u.image as cut_by_image'])
+    .select(sql<string | null>`r.target_date::text`.as('target'))
     .where('r.id', '=', id)
     .executeTakeFirstOrThrow();
   const envs = await environmentsOf(db, project.id);
-  // A release by Done points at no environment.
-  const cutFrom = envs.find((e) => e.id === r.cut_from_id);
-  const shipsTo = envs.find((e) => e.id === r.ships_to_id);
-  const previous = await db
-    .selectFrom('code_release')
-    .select(['name', 'to_sha'])
-    .where('project_id', '=', project.id)
-    .where((eb) =>
-      eb.or([
-        eb('cut_at', '<', r.cut_at),
-        eb.and([eb('cut_at', '=', r.cut_at), eb('id', '<', r.id)]),
-      ]),
-    )
-    .orderBy('cut_at', 'desc')
-    .orderBy('id', 'desc')
-    .executeTakeFirst();
+  const mode = modeOf(envs);
+  const state = stateOf(r);
+  const next = (await nextReleaseOf(db, project.id))?.id === id;
+  // A release by Done points at no environment; a planned one by environments at the project's now.
+  const cutFrom =
+    state === 'planned'
+      ? mode.kind === 'environments'
+        ? mode.cutFrom
+        : undefined
+      : envs.find((e) => e.id === r.cut_from_id);
+  const shipsTo =
+    state === 'planned'
+      ? mode.kind === 'environments'
+        ? mode.shipsTo
+        : undefined
+      : envs.find((e) => e.id === r.ships_to_id);
+  const previous =
+    r.cut_at === null
+      ? undefined
+      : await db
+          .selectFrom('code_release')
+          .select(['name', 'to_sha'])
+          .where('project_id', '=', project.id)
+          .where('cut_at', 'is not', null)
+          .where((eb) =>
+            eb.or([
+              eb('cut_at', '<', r.cut_at!),
+              eb.and([eb('cut_at', '=', r.cut_at!), eb('id', '<', r.id)]),
+            ]),
+          )
+          .orderBy('cut_at', 'desc')
+          .orderBy('id', 'desc')
+          .executeTakeFirst();
   const from =
     previous !== undefined && r.from_sha !== null
       ? { release: previous.name, sha: r.from_sha }
       : null;
   const github =
-    cutFrom === undefined
+    cutFrom === undefined || r.cut_at === null
       ? undefined
       : await db
           .selectFrom('code_environment as e')
@@ -529,15 +1372,9 @@ async function releaseOf(
           .where('e.id', '=', cutFrom.id)
           .executeTakeFirst();
 
+  const scope = await scopeOf(db, project.id, id);
+  const ids = scope.all;
   // Each issue with the furthest environment it reached.
-  const members = await db
-    .selectFrom('code_release_issue as ri')
-    .innerJoin('issue as i', 'i.id', 'ri.issue_id')
-    .select('i.id')
-    .where('ri.release_id', '=', id)
-    .where('i.deleted_at', 'is', null)
-    .execute();
-  const ids = members.map((m) => m.id);
   const arrivals =
     ids.length === 0
       ? []
@@ -555,14 +1392,56 @@ async function releaseOf(
     if (was === undefined || env.position > was.env.position)
       furthest.set(a.issue_id, { env, at: a.reached_at });
   }
-  const rows = ids.length === 0 ? [] : await issueRows(db, ids);
+  const onCutFrom = (issueId: string) =>
+    cutFrom !== undefined &&
+    arrivals.find((a) => a.issue_id === issueId && a.environment_id === cutFrom.id);
+  const rows = await issueRows(db, ids);
   rows.sort((a, b) => a.number - b.number);
+  const stored = new Map(scope.stored.map((s) => [s.issue_id, s]));
+  const who = await people(db, [r.created_by, r.cut_by, ...scope.stored.map((s) => s.added_by)]);
+  const fromNames = new Map(
+    (
+      await db
+        .selectFrom('code_release')
+        .select(['id', 'name'])
+        .where('project_id', '=', project.id)
+        .execute()
+    ).map((x) => [x.id, x.name]),
+  );
+  const epics = new Map(
+    (
+      await issueRows(
+        db,
+        scope.stored.flatMap((s) => (s.epic_id === null ? [] : [s.epic_id])),
+      )
+    ).map((e) => [e.id, { key: keyOf(project.key, e.number), title: e.title }]),
+  );
+  const joinedAt = (row: IssueRow): string | null => {
+    if (mode.kind === 'done' || cutFrom === undefined) return iso(row.resolved_at);
+    const at = onCutFrom(row.id);
+    return at ? at.reached_at.toISOString() : null;
+  };
   const issues = rows.map((row) => {
     const far = furthest.get(row.id);
+    const s = stored.get(row.id);
+    const finished =
+      mode.kind === 'done' || cutFrom === undefined
+        ? row.resolved_at !== null
+        : !!onCutFrom(row.id);
     return {
       ...issueOf(project.key, row),
       reachedAt: iso(far?.at ?? null),
       where: far?.env.name ?? null,
+      how: {
+        added: (s?.added ?? 'cut') as CodeReleaseAdded,
+        by: s?.added_by == null ? null : (who.get(s.added_by) ?? null),
+        at: s === undefined ? null : s.added_at.toISOString(),
+        from: s?.from_release_id == null ? null : (fromNames.get(s.from_release_id) ?? null),
+        epic: s?.epic_id == null ? null : (epics.get(s.epic_id) ?? null),
+        joinedAt: joinedAt(row),
+      },
+      group: groupOf(row.status_category),
+      unfinished: next && !finished,
     };
   });
 
@@ -609,6 +1488,7 @@ async function releaseOf(
   const shippedNotDone = rows.filter(
     (row) =>
       row.status_category !== 'done' &&
+      r.ships_to_id !== null &&
       arrivals.some((a) => a.issue_id === row.id && a.environment_id === r.ships_to_id),
   );
   if (shippedNotDone.length > 0)
@@ -617,17 +1497,41 @@ async function releaseOf(
       issues: shippedNotDone.map((row) => ({ ...plain(project.key, row), pullRequest: null })),
     });
 
+  // Both directions: to this release, and for its issues to another; pending, or kept on the issue's own release.
+  const suggestions =
+    mode.kind === 'done'
+      ? []
+      : await suggestionsOf(
+          db,
+          project.key,
+          (
+            await suggestionRows(db)
+              .where((eb) => eb.or([eb('s.to_release_id', '=', id), eb('ri.release_id', '=', id)]))
+              .whereRef('ri.release_id', '!=', 's.to_release_id')
+              .where('p.cut_at', 'is', null)
+              .where((eb) =>
+                eb.or([
+                  eb('s.answer', 'is', null),
+                  eb.and([eb('s.answer', '=', 'keep'), eb('ri.release_id', '=', id)]),
+                ]),
+              )
+              .orderBy('s.first_seen_at')
+              .execute()
+          ).filter((s) => s.from_name !== null),
+        );
+
   return {
     name: r.name,
     version: r.version,
-    state: r.shipped_at === null ? 'open' : 'shipped',
+    state,
+    next,
+    target: r.target,
+    targetSetAt: iso(r.target_set_at),
+    plannedBy: r.created_by === null ? null : (who.get(r.created_by) ?? null),
     cutFrom: cutFrom === undefined ? null : ref(cutFrom),
     shipsTo: shipsTo === undefined ? null : ref(shipsTo),
-    cutAt: r.cut_at.toISOString(),
-    cutBy:
-      r.cut_by === null
-        ? null
-        : { id: r.cut_by, name: r.cut_by_name ?? '', image: httpsImage(r.cut_by_image) },
+    cutAt: iso(r.cut_at),
+    cutBy: r.cut_by === null ? null : (who.get(r.cut_by) ?? null),
     shippedAt: iso(r.shipped_at),
     from,
     to: r.to_sha,
@@ -637,22 +1541,14 @@ async function releaseOf(
         ? null
         : `${github.github_url}/${github.full_name}/compare/${from.sha}...${r.to_sha}`,
     description: r.description,
+    counts: await countsOf(db, ids),
     issues,
+    suggestions,
     warnings,
   };
 }
 
-const plain = (projectKey: string, row: IssueRow) => ({
-  key: `${projectKey}-${row.number}`,
-  title: row.title,
-  status: {
-    name: row.status_name,
-    color: row.status_color,
-    category: row.status_category as StatusCategory,
-  },
-});
-
-/** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release that holds it, and its open pull requests in the repositories the project uses now. */
+/** Where an issue is (`codeIssueEnvironmentsSchema`): every environment of its project in order with its arrival, the release whose stored rows hold it (not the next one's fact set: the picker then says None, "joins the next release when Done"), the planned releases for the picker, its pending or kept suggestion, and its open pull requests in the repositories the project uses now. */
 export async function issueEnvironmentsOf(
   db: Kysely<DB>,
   issueId: string,
@@ -660,7 +1556,7 @@ export async function issueEnvironmentsOf(
   const issue = await db
     .selectFrom('issue as i')
     .innerJoin('project as p', 'p.id', 'i.project_id')
-    .select(['p.id as project_id', 'p.kind'])
+    .select(['p.id as project_id', 'p.key as project_key', 'p.kind'])
     .where('i.id', '=', issueId)
     .executeTakeFirstOrThrow();
   if (issue.kind !== 'delivery') throw issueNotFound();
@@ -688,12 +1584,27 @@ export async function issueEnvironmentsOf(
     .orderBy('e.position')
     .orderBy('e.id')
     .execute();
+  const planned = await db
+    .selectFrom('code_release')
+    .select(['id', 'name', sql<string | null>`target_date::text`.as('target')])
+    .where('project_id', '=', issue.project_id)
+    .where('cut_at', 'is', null)
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
   const release = await db
     .selectFrom('code_release_issue as ri')
     .innerJoin('code_release as r', 'r.id', 'ri.release_id')
-    .select(['r.name', 'r.shipped_at'])
+    .select([
+      'r.id',
+      'r.name',
+      'r.cut_at',
+      'r.shipped_at',
+      sql<string | null>`r.target_date::text`.as('target'),
+    ])
     .where('ri.issue_id', '=', issueId)
     .executeTakeFirst();
+  const suggestion = envs.length < 2 ? undefined : await shownOfIssue(db, issueId);
   const open =
     used.length === 0
       ? []
@@ -737,7 +1648,17 @@ export async function issueEnvironmentsOf(
     release:
       release === undefined
         ? null
-        : { name: release.name, state: release.shipped_at === null ? 'open' : 'shipped' },
+        : {
+            name: release.name,
+            state: stateOf(release),
+            next: planned[0]?.id === release.id,
+            target: release.target,
+          },
+    planned: planned.map((p, at) => ({ name: p.name, target: p.target, next: at === 0 })),
+    suggestion:
+      suggestion === undefined
+        ? null
+        : ((await suggestionsOf(db, issue.project_key, [suggestion]))[0] ?? null),
     openPullRequests: open.map((p) => ({
       number: p.number,
       url: p.url,

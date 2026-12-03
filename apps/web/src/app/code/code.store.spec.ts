@@ -10,10 +10,14 @@ import {
   DRAFT_24,
   DSP_221_CODE,
   DSP_221_WHERE,
+  DSP_247_WHERE,
   ENVIRONMENTS,
   RELEASES,
   RELEASE_24,
   RELEASE_24_WRITTEN,
+  RELEASE_25,
+  RELEASE_27,
+  SUGGESTION_247,
 } from './testing';
 
 const ANNA_ID = '019aa0c0-0000-7000-8000-000000000001';
@@ -144,7 +148,12 @@ describe('CodeStore', () => {
     await store.loadEnvironments('DSP-221', true);
     await store.loadEnvironments('DSP-221', true);
     await store.loadEnvironments('DSP-221');
-    expect(store.environments('DSP-221')?.release).toEqual({ name: '2.4', state: 'open' });
+    expect(store.environments('DSP-221')?.release).toEqual({
+      name: '2.4',
+      state: 'open',
+      next: false,
+      target: null,
+    });
     expect(await store.loadReleases('DSP')).toBe(200);
     expect(await store.loadRelease('DSP', '2.4')).toBe(200);
     expect(await store.loadRelease('DSP', '9.9')).toBe(404);
@@ -164,38 +173,83 @@ describe('CodeStore', () => {
     ]);
   });
 
-  it('cuts, keeps the new release and reads the list again, forgets where the project’s issues are (a release may hold them now); saves a description with the version shown', async () => {
+  it('ships by the real name, plans, renames, sets issues, answers and undoes; each write reads the project’s Releases, its releases and its issues’ Details again before it is done', async () => {
+    const MOVE = '019aa0c0-0000-7000-8000-0000000000aa';
     const { store, calls } = setup({
-      'GET /issues/DSP-221/environments': ok(DSP_221_WHERE),
-      'GET /issues/FLT-449/environments': ok(DSP_221_WHERE),
+      'GET /issues/DSP-247/environments': ok(DSP_247_WHERE),
+      'GET /issues/FLT-449/environments': ok(DSP_247_WHERE),
       'GET /projects/DSP/releases': ok(RELEASES),
-      'POST /projects/DSP/releases': [
-        { status: 201, body: RELEASE_24 },
+      'GET /projects/DSP/releases/2.5': ok(RELEASE_25),
+      'GET /projects/DSP/releases/2.8': ok({ ...RELEASE_27, name: '2.8' }),
+      'POST /projects/DSP/releases/2.5/ship': [
+        ok({ ...RELEASE_25, state: 'shipped' }),
         { status: 409, body: { statusCode: 409, code: 'nothing_to_cut', message: 'x' } },
       ],
-      'PATCH /projects/DSP/releases/2.4': ok(RELEASE_24_WRITTEN),
+      'POST /projects/DSP/releases': { status: 201, body: RELEASE_27 },
+      'PATCH /projects/DSP/releases/2.5': ok({ ...RELEASE_25, name: '2.8' }),
+      'PUT /projects/DSP/release-issues': ok({ moved: ['DSP-247'], stayed: [], move: MOVE }),
+      [`POST /projects/DSP/release-suggestions/${SUGGESTION_247.id}`]: ok({
+        suggestion: { ...SUGGESTION_247, answer: 'keep' },
+        move: MOVE,
+      }),
+      [`DELETE /projects/DSP/release-suggestions/${SUGGESTION_247.id}/answer`]: ok({
+        suggestion: SUGGESTION_247,
+        move: MOVE,
+      }),
+      'POST /projects/DSP/undo': ok({}),
     });
-    await store.loadEnvironments('DSP-221');
+    await store.loadEnvironments('DSP-247');
     await store.loadEnvironments('FLT-449');
-    const cut = await store.cut('DSP');
-    expect(cut.ok && cut.release.name).toBe('2.4');
-    expect(store.release('DSP', '2.4')?.version).toBe(3);
-    // The issue's page then waits for its fresh read, so its Release row never comes in late.
-    expect(store.environments('DSP-221')).toBeUndefined();
-    expect(store.environments('FLT-449')).toEqual(DSP_221_WHERE);
-    expect(await store.cut('DSP')).toEqual({
+    await store.loadReleases('DSP');
+    await store.loadRelease('DSP', '2.5');
+    calls.length = 0;
+    const shipped = await store.ship('DSP', '2.5', 'move');
+    expect(shipped.ok && shipped.value.state).toBe('shipped');
+    // Read again before the write is done: Releases, the release, the project's issue (not another project's).
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'POST /projects/DSP/releases/2.5/ship',
+      'GET /projects/DSP/releases',
+      'GET /projects/DSP/releases/2.5',
+      'GET /issues/DSP-247/environments',
+    ]);
+    expect(await store.ship('DSP', '2.5', 'out')).toEqual({
       ok: false,
       reason: 'refused',
       code: 'nothing_to_cut',
     });
-    expect(await store.saveDescription('DSP', '2.4', 'Depot tablets print.')).toEqual({ ok: true });
-    expect(store.release('DSP', '2.4')?.description).toBe(RELEASE_24_WRITTEN.description);
+    expect((await store.plan('DSP', { name: '2.7', target: null })).ok).toBe(true);
+    const renamed = await store.change('DSP', '2.5', { name: '2.8' });
+    expect(renamed.ok && renamed.value.name).toBe('2.8');
+    expect(store.release('DSP', '2.5')).toBeUndefined();
+    const set = await store.setIssues('DSP', { release: '2.6', keys: ['DSP-247'] });
+    expect(set.ok && set.value.move).toBe(MOVE);
+    expect((await store.answer('DSP', SUGGESTION_247.id, 'keep')).ok).toBe(true);
+    expect((await store.unanswer('DSP', SUGGESTION_247.id)).ok).toBe(true);
+    expect((await store.undo('DSP', 'DSP-247', MOVE)).ok).toBe(true);
     expect(
       calls.filter((call) => call.method !== 'GET').map((call) => [call.method, call.body]),
     ).toEqual([
-      ['POST', {}],
-      ['POST', {}],
-      ['PATCH', { version: 3, description: 'Depot tablets print.' }],
+      ['POST', { unfinished: 'move' }],
+      ['POST', { unfinished: 'out' }],
+      ['POST', { name: '2.7', target: null }],
+      ['PATCH', { version: 2, name: '2.8' }],
+      ['PUT', { release: '2.6', keys: ['DSP-247'] }],
+      ['POST', { answer: 'keep' }],
+      ['DELETE', undefined],
+      ['POST', { key: 'DSP-247', move: MOVE }],
+    ]);
+  });
+
+  it('saves a description with the version shown', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/releases/2.4': ok(RELEASE_24),
+      'PATCH /projects/DSP/releases/2.4': ok(RELEASE_24_WRITTEN),
+    });
+    await store.loadRelease('DSP', '2.4');
+    expect(await store.saveDescription('DSP', '2.4', 'Depot tablets print.')).toEqual({ ok: true });
+    expect(store.release('DSP', '2.4')?.description).toBe(RELEASE_24_WRITTEN.description);
+    expect(calls.filter((call) => call.method !== 'GET').map((call) => call.body)).toEqual([
+      { version: 3, description: 'Depot tablets print.' },
     ]);
   });
 

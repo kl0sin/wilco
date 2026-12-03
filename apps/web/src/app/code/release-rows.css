@@ -2,12 +2,6 @@
 :host {
   display: block;
 }
-.sections {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-32);
-  max-inline-size: calc(var(--space-72) * 14);
-}
 .head {
   display: flex;
   align-items: center;
@@ -21,10 +15,6 @@ h2 {
   font-size: var(--fs-name);
   line-height: var(--lh-name);
   font-weight: var(--fw-strong);
-}
-.open-name {
-  margin-inline-start: var(--space-6);
-  color: var(--text);
 }
 .quiet {
   font-weight: var(--fw-medium);
@@ -71,12 +61,11 @@ h2 {
   padding-block: var(--title-pad);
   margin-block: calc(-1 * var(--title-pad));
   min-inline-size: 0;
-  overflow: hidden;
   color: var(--text);
   font-weight: var(--fw-medium);
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .title:hover {
   text-decoration: underline;
@@ -107,8 +96,10 @@ h2 {
   background: var(--accent);
 }
 @media (width < 640px) {
+  /* The quiet words wrap under the title: a gap, so the title's 24 px target and theirs do not overlap. */
   .row {
     grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+    row-gap: var(--space-4);
     padding-inline: var(--space-16);
   }
   .at {

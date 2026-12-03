@@ -124,7 +124,12 @@ export type AuditDetails = {
   };
   environment_removed: { environmentId?: string };
   environments_reordered: Record<string, never>;
-  code_release_cut: { releaseId?: string };
+  // Release planning (release planning design, "Access and audit"): ids only. `code_release_cut` also covers Ship by Done, with what happened to unfinished work.
+  code_release_cut: { releaseId?: string; unfinished?: 'move' | 'out' };
+  code_release_planned: { releaseId?: string };
+  code_release_changed: { releaseId?: string; fields?: ('name' | 'target')[] };
+  code_release_issues_changed: { releaseId?: string | null; issueIds?: string[] };
+  code_release_suggestion_answered: { suggestionId?: string; answer?: 'move' | 'keep' };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -214,7 +219,11 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   environment_changed: ['environmentId', 'fields'],
   environment_removed: ['environmentId'],
   environments_reordered: [],
-  code_release_cut: ['releaseId'],
+  code_release_cut: ['releaseId', 'unfinished'],
+  code_release_planned: ['releaseId'],
+  code_release_changed: ['releaseId', 'fields'],
+  code_release_issues_changed: ['releaseId', 'issueIds'],
+  code_release_suggestion_answered: ['suggestionId', 'answer'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

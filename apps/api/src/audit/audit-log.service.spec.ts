@@ -87,13 +87,18 @@ describe('audit details', () => {
       environment_changed: ['environmentId', 'fields'],
       environment_removed: ['environmentId'],
       environments_reordered: [],
-      code_release_cut: ['releaseId'],
+      code_release_cut: ['releaseId', 'unfinished'],
+      code_release_planned: ['releaseId'],
+      code_release_changed: ['releaseId', 'fields'],
+      code_release_issues_changed: ['releaseId', 'issueIds'],
+      code_release_suggestion_answered: ['suggestionId', 'answer'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([
     ['user_disabled', { project: 'Fleet' }],
     ['sign_in', { method: 'dev', email: 'anna@example.com' }],
     ['project_created', { key: 'FLT', name: 'Fleet' }],
+    ['code_release_planned', { releaseId: 'r', name: '2.6' }],
   ])(
     'refuses details of %s with a key it does not declare, before touching the database',
     async (action, details) => {

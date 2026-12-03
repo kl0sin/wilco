@@ -94,6 +94,7 @@ test('an API service runs its folder’s e2e specs and flows, and no styleguide'
     'test/code.e2e-spec.ts',
     'test/environments.e2e-spec.ts',
     'test/releases-leaks.e2e-spec.ts',
+    'test/releases-races.e2e-spec.ts',
     'test/releases.e2e-spec.ts',
   ]);
   assert.equal(choose(['apps/api/src/db/migrations/x.ts']).api, '*');

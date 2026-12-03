@@ -1,0 +1,293 @@
+import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
+import { Component, Injectable, Injector, LOCALE_ID, inject, signal } from '@angular/core';
+import type { CodeRelease, CodeReleaseShip } from '@wilco/contracts';
+import { firstValueFrom } from 'rxjs';
+import { ToastService } from '../toasts/toast.service';
+import { ButtonDirective } from '../ui/atoms/button';
+import { IssueKey } from '../ui/atoms/issue-key';
+import { refocusAfterRender } from '../ui/atoms/refocus';
+import { RadioDirective } from '../ui/atoms/radio';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { DialogCard, openDialogCard } from '../ui/molecules/confirm-dialog';
+import { CodeStore } from './code.store';
+import { nextReleaseName, shipVerb, targetDay } from './release-words';
+
+type Choice = CodeReleaseShip['unfinished'];
+
+/** What the dialog says, worked out before it opens. */
+export interface ShipAsk {
+  heading: string;
+  body: string;
+  action: string;
+  unfinished: readonly CodeRelease['issues'][number][];
+  move: string;
+  moveNote: string;
+  outNote: string;
+  run: (choice: Choice) => Promise<void>;
+}
+
+/** The 409 codes of Ship and Cut in words (design, "Words the prototype does not draw"). */
+const REFUSED: Readonly<Record<string, string>> = {
+  release_open: $localize`A release is open already: it ships first.`,
+  nothing_to_cut: $localize`Nothing waits to be cut.`,
+  release_not_next: $localize`Only the next release ships.`,
+};
+
+/**
+ * Ship (by Done) or Cut (by environments) with unfinished work (release planning design, "Ship and Cut with unfinished work"; the prototype's `dialogHtml`), on the End sprint pattern: the question, what happens, the planned issues it leaves behind as rows, then "Where they go": "Move to 2.6" (chosen) or "Take out of any release". Without unfinished issues, the sentence alone. Cancel has first focus; the action is in ink (orange stays on the page's button); it stays busy with Escape held until the answer. Under 640 the actions stack (the dialog card).
+ */
+@Component({
+  selector: 'app-ship-dialog',
+  imports: [ButtonDirective, DialogCard, IssueKey, RadioDirective, StatusGlyph],
+  template: `
+    <app-dialog-card [heading]="data.heading">
+      {{ data.body }}
+      @if (data.unfinished.length) {
+        <div cardExtra>
+          <ul class="rows">
+            @for (issue of data.unfinished; track issue.key) {
+              <li>
+                <app-status-glyph [color]="issue.status.color" /><app-issue-key
+                  [key]="issue.key"
+                /><span class="title">{{ issue.title }}</span>
+              </li>
+            }
+          </ul>
+          <fieldset>
+            <legend i18n>Where they go</legend>
+            <label class="choice">
+              <input
+                type="radio"
+                appRadio
+                name="unfinished"
+                value="move"
+                [checked]="choice() === 'move'"
+                (change)="choice.set('move')"
+              />
+              <span
+                >{{ data.move }}&ngsp;<small>{{ data.moveNote }}</small></span
+              >
+            </label>
+            <label class="choice">
+              <input
+                type="radio"
+                appRadio
+                name="unfinished"
+                value="out"
+                [checked]="choice() === 'out'"
+                (change)="choice.set('out')"
+              />
+              <span
+                ><ng-container i18n>Take out of any release</ng-container>&ngsp;<small>{{
+                  data.outNote
+                }}</small></span
+              >
+            </label>
+          </fieldset>
+        </div>
+      }
+      <button
+        type="button"
+        cardAction
+        appButton
+        data-autofocus
+        [unavailable]="busy()"
+        (click)="ref.close()"
+        i18n
+      >
+        Cancel
+      </button>
+      <button type="button" cardAction appButton="ink" [busy]="busy()" (click)="act()">
+        {{ data.action }}
+      </button>
+    </app-dialog-card>
+  `,
+  styles: `
+    .rows {
+      margin: var(--space-12) 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      display: grid;
+      grid-template-columns: var(--space-14) var(--space-72) minmax(0, 1fr);
+      column-gap: var(--space-10);
+      align-items: center;
+      min-block-size: var(--control-lg);
+      box-shadow: var(--divider);
+    }
+    li:first-child {
+      box-shadow: none;
+    }
+    .title {
+      color: var(--text);
+      font-weight: var(--fw-medium);
+      overflow-wrap: anywhere;
+    }
+    fieldset {
+      display: grid;
+      gap: var(--space-8);
+      margin: var(--space-16) 0 0;
+      padding: 0;
+      border: 0;
+    }
+    legend {
+      margin-block-end: var(--space-8);
+      padding: 0;
+      font-weight: var(--fw-semibold);
+    }
+    .choice {
+      display: grid;
+      grid-template-columns: var(--space-16) minmax(0, 1fr);
+      column-gap: var(--space-10);
+      align-items: start;
+      cursor: pointer;
+    }
+    .choice input {
+      margin-block-start: var(--space-2);
+    }
+    .choice span {
+      display: grid;
+      color: var(--text);
+      font-weight: var(--fw-medium);
+    }
+    small {
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-regular);
+      color: var(--text2);
+    }
+    @media (width < 640px) {
+      li {
+        grid-template-columns: var(--space-14) var(--space-56) minmax(0, 1fr);
+      }
+    }
+  `,
+})
+export class ShipDialog {
+  protected readonly data = inject<ShipAsk>(DIALOG_DATA);
+  protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
+  protected readonly choice = signal<Choice>('move');
+  protected readonly busy = signal(false);
+
+  protected async act(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.ref.disableClose = true;
+    try {
+      await this.data.run(this.choice());
+    } finally {
+      this.ref.disableClose = false;
+      this.ref.close(true);
+    }
+  }
+}
+
+/** Opens the Ship or Cut dialog for a project's next release (the Releases card, the release page, the project command), reading the release first for its unfinished issues and Releases for the one after it; ships by the real name and says it in a toast. One at a time. */
+@Injectable({ providedIn: 'root' })
+export class ShipRelease {
+  private readonly dialog = inject(Dialog);
+  private readonly code = inject(CodeStore);
+  private readonly toasts = inject(ToastService);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
+  private asking = false;
+
+  /** True once shipped or cut. */
+  async ask(project: string, returnTo?: HTMLElement): Promise<boolean> {
+    if (this.asking) return false;
+    this.asking = true;
+    try {
+      await this.code.loadReleases(project);
+      const list = this.code.releases(project);
+      if (!list) return this.fail();
+      const name = list.next.name;
+      await this.code.loadRelease(project, name);
+      const release = this.code.release(project, name);
+      if (!release) return this.fail();
+      const ask = this.words(release, list.later[0] ?? null, [
+        ...list.later.map((one) => one.name),
+        ...list.releases.map((one) => one.name),
+      ]);
+      let done = false;
+      ask.run = async (choice) => {
+        done = await this.ship(project, release, choice);
+      };
+      const ref = openDialogCard<boolean, ShipAsk, ShipDialog>(
+        this.dialog,
+        ShipDialog,
+        ask,
+        returnTo,
+      );
+      await firstValueFrom(ref.closed);
+      // Shipped or cut, the button that opened it goes (or another release's takes its place): focus that fell with it goes to the page's heading.
+      if (done) refocusAfterRender(this.injector, returnTo?.closest('app-page') ?? document.body);
+      return done;
+    } finally {
+      this.asking = false;
+    }
+  }
+
+  private fail(): false {
+    this.toasts.show($localize`The release could not be read. Try again.`);
+    return false;
+  }
+
+  /** The prototype's `dialogHtml` words. */
+  private words(
+    release: CodeRelease,
+    after: { name: string; target: string | null } | null,
+    taken: readonly string[],
+  ): ShipAsk {
+    const name = release.name;
+    const env = release.cutFrom;
+    const where = env ? (env.branch.includes('*') ? env.name : env.branch) : '';
+    const unfinished = release.issues.filter((one) => one.unfinished);
+    const target = after?.target ? targetDay(after.target, this.locale) : null;
+    const created = nextReleaseName(name, taken);
+    return {
+      heading: env ? $localize`Cut ${name}:name:?` : $localize`Ship ${name}:name:?`,
+      body: unfinished.length
+        ? env
+          ? $localize`${name}:name: takes what is on ${where}:branch: now and ships when production gets it. These planned issues are not on ${env.name}:environment::`
+          : $localize`${name}:name: ships now, with every Done issue in it. These issues are not Done:`
+        : env
+          ? $localize`${name}:name: takes what is on ${where}:branch: now. Every issue in it is there.`
+          : $localize`${name}:name: ships now. Every issue in it is Done.`,
+      action: shipVerb(env ? 'environments' : 'done', name),
+      unfinished,
+      move: $localize`Move to ${after?.name ?? created}:release:`,
+      moveNote: after
+        ? target
+          ? $localize`The next release after ${name}:name:, target ${target}:target:.`
+          : $localize`The next release after ${name}:name:.`
+        : $localize`${created}:release: is planned for them, with no target yet.`,
+      outNote: env
+        ? $localize`They join a release again when their code reaches ${env.name}:environment:, or when someone plans them.`
+        : $localize`They join a release again when they are Done, or when someone plans them.`,
+      run: () => Promise.resolve(),
+    };
+  }
+
+  private async ship(project: string, release: CodeRelease, choice: Choice): Promise<boolean> {
+    const outcome = await this.code.ship(project, release.name, choice);
+    if (outcome.ok) {
+      const next = this.code.releases(project)?.next.name ?? '';
+      this.toasts.show(
+        outcome.value.state === 'open'
+          ? $localize`Cut ${release.name}:name:. It ships when ${outcome.value.shipsTo?.name ?? ''}:environment: gets ${outcome.value.toBranch ?? ''}:branch:.`
+          : $localize`Shipped ${release.name}:name:. ${next}:next: is the next release now.`,
+        'done',
+      );
+      return true;
+    }
+    this.toasts.show(
+      outcome.reason === 'refused'
+        ? (REFUSED[outcome.code] ?? $localize`The release was not shipped. Try again.`)
+        : outcome.reason === 'forbidden'
+          ? $localize`You can no longer do this. Your role may have changed.`
+          : $localize`The release was not shipped. Try again.`,
+    );
+    return false;
+  }
+}

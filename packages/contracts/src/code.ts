@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { ISSUE_KEY, descriptionSchema, versionSchema } from './issues.js';
 import { projectKeySchema, statusCategorySchema, storable, typeIconSchema } from './projects.js';
-import { dbDateTime, eachOnce } from './sprints.js';
+import { dbDateTime, eachOnce, isoDateSchema } from './sprints.js';
 
 // Code, environments and releases (design docs/superpowers/specs/2026-12-02-wilco-code-and-releases-design.md). The product word is "Release"; in code every new name says codeRelease…, because `releaseSchema` and `POST /issues/:key/release` already mean For you's "Nothing to answer". The API answers data (states, times, how a thing was found); the web builds the words.
 
@@ -237,7 +237,8 @@ export const codeReachedHowSchema = z.enum([
 ]);
 export type CodeReachedHow = z.infer<typeof codeReachedHowSchema>;
 
-export const codeReleaseStateSchema = z.enum(['open', 'shipped']);
+/** A release's state (release planning design, "A release's states"), derived: `planned` (not cut), `open` (cut by environments, not shipped), `shipped`. */
+export const codeReleaseStateSchema = z.enum(['planned', 'open', 'shipped']);
 export type CodeReleaseState = z.infer<typeof codeReleaseStateSchema>;
 
 /** One environment for the issue. `reached`: the earliest arrival wilco heard (null: not there yet); `by` merged it (the first environment) or pushed it there (the others). */
@@ -258,31 +259,49 @@ export const codeIssueEnvironmentSchema = z.strictObject({
 });
 export type CodeIssueEnvironment = z.infer<typeof codeIssueEnvironmentSchema>;
 
-/** `GET /issues/:key/environments` (every reader of the issue): every environment in order (empty when the project has none), the release that holds the issue, and its open pull requests (the hover card's last line). */
-export const codeIssueEnvironmentsSchema = z.strictObject({
-  environments: z.array(codeIssueEnvironmentSchema),
-  release: z.nullable(z.strictObject({ name: z.string(), state: codeReleaseStateSchema })),
-  openPullRequests: z.array(
-    z.strictObject({
-      number: z.int().check(z.positive()),
-      url,
-      waitingFor: z.array(codeActorSchema),
-    }),
-  ),
-});
-export type CodeIssueEnvironments = z.infer<typeof codeIssueEnvironmentsSchema>;
+/* ===== Releases (release planning design, docs/superpowers/specs/2026-12-03-wilco-release-planning-design.md) ===== */
 
-/* ===== Releases ===== */
-
-/** A release's name: it stands in the address (`/projects/DSP/releases/2.4`). */
+/** A release's name: it stands in the address (`/projects/DSP/releases/2.4`). `next` and `none` are words of the API (`GET …/releases/next`, `set_release`'s `none`), refused as names with 422 `name: 'reserved'` by the service, since this schema's refusal would only say `invalid_format`. */
 export const codeReleaseNameSchema = z
   .string()
   .check(z.trim(), z.regex(/^[0-9A-Za-z][0-9A-Za-z._-]{0,39}$/));
+export const RESERVED_RELEASE_NAMES: readonly string[] = ['next', 'none'];
+export const isReservedReleaseName = (name: string): boolean =>
+  RESERVED_RELEASE_NAMES.includes(name.toLowerCase());
 
 /** `branch`: the environment's branch or pattern as set (`release/*`). */
 const environmentRef = z.strictObject({ id, name: z.string(), branch: z.string() });
 
-/** An issue on a Releases row or a release. `section`: `fixes` for a type whose icon is `bug`, `new` for the rest (epics never join a release). `reachedAt`: when it reached the environment the row is about; in a project releasing by Done (fewer than two environments), when it reached Done. */
+/** How a release ships: by Done (fewer than two environments) or by environments. */
+export const codeReleaseModeSchema = z.enum(['done', 'environments']);
+export type CodeReleaseMode = z.infer<typeof codeReleaseModeSchema>;
+
+/** The status counts of a release's issues, which the web draws only as the share bar (floored percentages), never as numbers. */
+export const codeReleaseCountsSchema = z.strictObject({
+  todo: count,
+  inProgress: count,
+  done: count,
+});
+export type CodeReleaseCounts = z.infer<typeof codeReleaseCountsSchema>;
+
+/** How an issue came into a release (design, "How an issue is in a release"): `planned` by a person, `cut` by fact at Ship or Cut (also the next release's computed fact set, with `at` null), `after` by fact into an open release, `moved` by a suggestion's Move, `carried` as unfinished work at Ship or Cut. `by`: who added it (null for wilco); `at`: when; `from`: the release it came from; `epic`: added with that epic's issues; `joinedAt`: when it became Done (by Done) or reached `cutFrom` (by environments). */
+export const codeReleaseAddedSchema = z.enum(['planned', 'cut', 'after', 'moved', 'carried']);
+export type CodeReleaseAdded = z.infer<typeof codeReleaseAddedSchema>;
+export const codeReleaseHowSchema = z.strictObject({
+  added: codeReleaseAddedSchema,
+  by: z.nullable(personRefSchema),
+  at: z.nullable(dbDateTime),
+  from: z.nullable(z.string()),
+  epic: z.nullable(z.strictObject({ key: issueKey, title: z.string() })),
+  joinedAt: z.nullable(dbDateTime),
+});
+export type CodeReleaseHow = z.infer<typeof codeReleaseHowSchema>;
+
+/** A release's row group, by status category. */
+export const codeReleaseGroupSchema = z.enum(['not_started', 'in_progress', 'done']);
+export type CodeReleaseGroup = z.infer<typeof codeReleaseGroupSchema>;
+
+/** An issue on a Releases row or a release. `section`: `fixes` for a type whose icon is `bug`, `new` for the rest (epics never join a release). `reachedAt`: when it reached the environment the row is about; in a project releasing by Done, when it reached Done. */
 export const codeReleaseIssueSchema = z.strictObject({
   key: issueKey,
   title: z.string(),
@@ -293,7 +312,7 @@ export const codeReleaseIssueSchema = z.strictObject({
 });
 export type CodeReleaseIssue = z.infer<typeof codeReleaseIssueSchema>;
 
-/** A row of "Every release". `firstLine`: the description's first line of words, null when none is written. */
+/** A row of "Every release" (open and shipped only). `firstLine`: the description's first line of words, null when none is written. */
 export const codeReleaseRowSchema = z.strictObject({
   name: z.string(),
   firstLine: z.nullable(z.string()),
@@ -303,16 +322,30 @@ export const codeReleaseRowSchema = z.strictObject({
 });
 export type CodeReleaseRow = z.infer<typeof codeReleaseRowSchema>;
 
-/** `GET /projects/:key/releases` (every reader). `next`: exactly what "Cut release" would take (on `cutFrom`, not on `shipsTo`, in no release, not an epic, not deleted), or the open release's issues once one is cut, newest arrival first; so "Cut release" shows only when the cut has something to take. With fewer than two environments the project releases by Done (design, "Releases without environments"): `cutFrom` and `shipsTo` are null, `earlier` empty, and `next` the Done issues in no release, not an epic, not deleted, newest Done first; never open. `earlier`: for each environment before `cutFrom`, nearest first, what is on it and not on the next one. `releases`: newest first, at most 100. */
+/** A planned release as Releases shows it: the next one's card and each later one. `target`: its target day; `targetSetAt`: when it was set. */
+export const codeReleaseSummarySchema = z.strictObject({
+  name: z.string(),
+  firstLine: z.nullable(z.string()),
+  target: z.nullable(isoDateSchema),
+  targetSetAt: z.nullable(dbDateTime),
+  counts: codeReleaseCountsSchema,
+});
+export type CodeReleaseSummary = z.infer<typeof codeReleaseSummarySchema>;
+
+/** `GET /projects/:key/releases` (every reader). `next`: the next release, always one in a delivery project. `takes`: Ship or Cut of it would take something now (false while another release is open by environments), so the web shows the button only then. `open`: the open release by environments. `later`: the other planned releases, oldest first. `earlier` ("On dev"): for each environment before `cutFrom`, nearest first, what is on it and not on the next one, with the planned release that holds each (`release`). `releases`: the open and shipped ones, newest cut first, at most 100. By Done, `cutFrom`, `shipsTo` and `open` are null and `earlier` empty. */
 export const codeReleasesSchema = z.strictObject({
+  mode: codeReleaseModeSchema,
   cutFrom: z.nullable(environmentRef),
   shipsTo: z.nullable(environmentRef),
-  next: z.strictObject({
-    open: z.nullable(z.strictObject({ name: z.string() })),
-    issues: z.array(codeReleaseIssueSchema),
-  }),
+  next: codeReleaseSummarySchema,
+  takes: z.boolean(),
+  open: z.nullable(codeReleaseSummarySchema),
+  later: z.array(codeReleaseSummarySchema),
   earlier: z.array(
-    z.strictObject({ environment: environmentRef, issues: z.array(codeReleaseIssueSchema) }),
+    z.strictObject({
+      environment: environmentRef,
+      issues: z.array(z.extend(codeReleaseIssueSchema, { release: z.nullable(z.string()) })),
+    }),
   ),
   releases: z.array(codeReleaseRowSchema),
 });
@@ -341,14 +374,63 @@ export const codeReleaseWarningSchema = z.strictObject({
 });
 export type CodeReleaseWarning = z.infer<typeof codeReleaseWarningSchema>;
 
-/** `GET /projects/:key/releases/:name` (every reader). `description`: Markdown, '' when none is written. `from`: the previous release and its last commit; `to`: the last commit of the cut environment it holds, `toBranch` the branch it was on (on a pattern environment, the branch of the last push: "To 9f2c1e0 on release/staging", the cut's toast "Cut 2.4 from release/staging"). `compareUrl`: GitHub's compare of the range, null without a previous release. `issues`: each with the furthest environment it reached (`where`). `version`: sent back by the description patch. A release cut by Done (fewer than two environments) has no environments and no commits: `cutFrom`, `shipsTo`, `to`, `toBranch`, `from` and `compareUrl` null, shipped at its cut. */
+/** What a suggestion rests on (design, "What counts as evidence"), a snapshot taken when it was written: the branch whose name holds the key, the pull request from it, and the commit that names the issue with how it matched. `commit.environment` is where the code is now (`cutFrom`); when it came there by promotion, the commit is the one that matched on an earlier environment, named by `matchedOn` (null when it matched on `environment` itself). `message`: the commit's first line, null when wilco never saw it. */
+export const codeReleaseEvidenceSchema = z.strictObject({
+  branch: z.nullable(z.strictObject({ repository: z.string(), name: z.string() })),
+  pullRequest: z.nullable(
+    z.strictObject({
+      repository: z.string(),
+      number: z.int().check(z.positive()),
+      url,
+      base: z.string(),
+      mergedAt: z.nullable(dbDateTime),
+      mergedBy: z.nullable(z.string()),
+    }),
+  ),
+  commit: z.nullable(
+    z.strictObject({
+      sha,
+      how: codeReachedHowSchema,
+      environment: z.string(),
+      matchedOn: z.nullable(z.string()),
+      message: z.nullable(z.string()),
+      at: dbDateTime,
+    }),
+  ),
+});
+export type CodeReleaseEvidence = z.infer<typeof codeReleaseEvidenceSchema>;
+
+/** A suggestion from the code (design, "Suggestions and the keep rule"): the issue is planned for `from`, but its code goes out with `to` (`toState` that release's state now). `strong`: a branch or a pull request names the issue; `weak`: only a commit message does ("This may be a stray reference"). `answer` null while pending; `keep` kept by `answeredBy`. */
+export const codeReleaseSuggestionSchema = z.strictObject({
+  id,
+  issue: z.strictObject({
+    key: issueKey,
+    title: z.string(),
+    status: z.strictObject({ name: z.string(), color: z.string(), category: statusCategorySchema }),
+  }),
+  from: z.string(),
+  to: z.string(),
+  toState: codeReleaseStateSchema,
+  strength: z.enum(['strong', 'weak']),
+  evidence: codeReleaseEvidenceSchema,
+  answer: z.nullable(z.enum(['move', 'keep'])),
+  answeredBy: z.nullable(personRefSchema),
+  answeredAt: z.nullable(dbDateTime),
+});
+export type CodeReleaseSuggestion = z.infer<typeof codeReleaseSuggestionSchema>;
+
+/** `GET /projects/:key/releases/:name` (every reader; `:name` may be `next`). `next`: it is the project's next release. `target`/`targetSetAt` and `plannedBy` (null: wilco made it). `cutFrom`/`shipsTo`: where it is cut from and ships to; a planned release by environments names the project's environments now. `cutAt` null while planned. `from`: the previous cut release and its last commit; `to`, `toBranch`, `compareUrl` as before. `counts`: its issues' status counts (the share bar). `issues`: each with the furthest environment it reached (`where`), how it came in (`how`), its group and, on the next release, whether Ship or Cut would leave it behind (`unfinished`: not Done by Done, not on `cutFrom` by environments). The next release's issues include its computed fact set. `suggestions`: pending and kept ones in both directions (to this release, and for its issues to another), by environments only. `version`: sent back by the patch. */
 export const codeReleaseSchema = z.strictObject({
   name: z.string(),
   version: versionSchema,
   state: codeReleaseStateSchema,
+  next: z.boolean(),
+  target: z.nullable(isoDateSchema),
+  targetSetAt: z.nullable(dbDateTime),
+  plannedBy: z.nullable(personRefSchema),
   cutFrom: z.nullable(environmentRef),
   shipsTo: z.nullable(environmentRef),
-  cutAt: dbDateTime,
+  cutAt: z.nullable(dbDateTime),
   cutBy: z.nullable(personRefSchema),
   shippedAt: z.nullable(dbDateTime),
   from: z.nullable(z.strictObject({ release: z.string(), sha })),
@@ -356,25 +438,116 @@ export const codeReleaseSchema = z.strictObject({
   toBranch: z.nullable(z.string()),
   compareUrl: z.nullable(url),
   description: z.string(),
-  issues: z.array(z.extend(codeReleaseIssueSchema, { where: z.nullable(z.string()) })),
+  counts: codeReleaseCountsSchema,
+  issues: z.array(
+    z.extend(codeReleaseIssueSchema, {
+      where: z.nullable(z.string()),
+      how: codeReleaseHowSchema,
+      group: codeReleaseGroupSchema,
+      unfinished: z.boolean(),
+    }),
+  ),
+  suggestions: z.array(codeReleaseSuggestionSchema),
   warnings: z.array(codeReleaseWarningSchema),
 });
 export type CodeRelease = z.infer<typeof codeReleaseSchema>;
 
-/** `POST /projects/:key/releases` (project Member or Admin): cuts from `cutFrom`'s head, or, with fewer than two environments, the Done issues `next` lists, shipped at once. Without `name`, the newest release's name with its second number raised and the rest dropped (2.3.1 → 2.4; none → 1.0). Refused (409) with `release_open`, `nothing_to_cut` or `release_name_taken`. Answers `codeReleaseSchema` with 201. */
-export const codeReleaseCutSchema = z.strictObject({ name: z.optional(codeReleaseNameSchema) });
-export type CodeReleaseCut = z.infer<typeof codeReleaseCutSchema>;
+/** `POST /projects/:key/releases` (project Member or Admin): plans a later release. Without `name`, the rule's next name after the newest planned release (else the newest cut one), skipping taken names. Refused with 409 `release_name_taken`, 422 `name: 'reserved'`. Answers `codeReleaseSchema` with 201. */
+export const codeReleasePlanSchema = z.strictObject({
+  name: z.optional(codeReleaseNameSchema),
+  target: z.optional(z.nullable(isoDateSchema)),
+});
+export type CodeReleasePlan = z.infer<typeof codeReleasePlanSchema>;
 
-/** `PATCH /projects/:key/releases/:name` (project Member or Admin): the whole description. Answers `codeReleaseSchema`; 409 on a stale version. */
+/** `PATCH /projects/:key/releases/:name` (project Member or Admin), with the release's version: the whole description, and while it is planned its name and target (`null` clears it). A name or target of a cut release is 409 `release_not_planned`; a taken name 409 `release_name_taken`. Answers `codeReleaseSchema`; 409 `version_conflict` on a stale version. */
 export const codeReleasePatchSchema = z.strictObject({
   version: versionSchema,
-  description: descriptionSchema,
+  description: z.optional(descriptionSchema),
+  name: z.optional(codeReleaseNameSchema),
+  target: z.optional(z.nullable(isoDateSchema)),
 });
 export type CodeReleasePatch = z.infer<typeof codeReleasePatchSchema>;
+
+/** `POST /projects/:key/releases/:name/ship` (project Member or Admin; the real name only, never `next`): Ship by Done or Cut by environments. `unfinished`: what happens to the planned issues it leaves behind, moved to the release after it (made when there is none) or taken out of any release. Refused with 409 `release_not_next`, `release_open`, `nothing_to_cut`. Answers `codeReleaseSchema`. */
+export const codeReleaseShipSchema = z.strictObject({ unfinished: z.enum(['move', 'out']) });
+export type CodeReleaseShip = z.infer<typeof codeReleaseShipSchema>;
+
+/** `PUT /projects/:key/release-issues` (project Member or Admin): puts issues into a planned release (`next` for the next one) or takes them out of theirs (`null`, they then stay out until planned). Exactly one of `keys` and `epic` (the epic's open issues in no release; those planned elsewhere stay and are named). Idempotent. */
+export const codeReleaseIssuesSchema = z
+  .strictObject({
+    release: z.nullable(z.string().check(z.trim(), z.minLength(1), z.maxLength(40))),
+    keys: z.optional(
+      z
+        .array(issueKey)
+        .check(z.minLength(1), z.maxLength(100), z.refine(eachOnce, { message: 'twice' })),
+    ),
+    epic: z.optional(issueKey),
+  })
+  .check(
+    z.refine((body) => (body.keys === undefined) !== (body.epic === undefined), {
+      message: 'one',
+      path: ['keys'],
+    }),
+  );
+export type CodeReleaseIssues = z.infer<typeof codeReleaseIssuesSchema>;
+/** Its answer: the keys whose release changed, with the request that changed them (`move`: Undo names it once per issue), and those that stayed where they were planned (the epic add only). */
+export const codeReleaseIssuesAnswerSchema = z.strictObject({
+  moved: z.array(issueKey),
+  stayed: z.array(z.strictObject({ key: issueKey, release: z.string() })),
+  move: z.uuid(), // the request that wrote it, which Undo names (`POST /projects/:key/undo`), as a planning move answers it
+});
+export type CodeReleaseIssuesAnswer = z.infer<typeof codeReleaseIssuesAnswerSchema>;
+
+/** `POST /projects/:key/release-suggestions/:id` (project Member or Admin): Move or Keep, idempotent for the same answer; a different answer to an answered suggestion is 409 `suggestion_answered`. `DELETE …/release-suggestions/:id/answer` is Keep's Undo. Both answer the suggestion. */
+export const codeSuggestionAnswerSchema = z.strictObject({ answer: z.enum(['move', 'keep']) });
+export type CodeSuggestionAnswer = z.infer<typeof codeSuggestionAnswerSchema>;
+export const codeSuggestionAnsweredSchema = z.strictObject({
+  suggestion: codeReleaseSuggestionSchema,
+  move: z.uuid(), // the request that wrote it, which Undo names (`POST /projects/:key/undo`), as a planning move answers it
+});
+export type CodeSuggestionAnswered = z.infer<typeof codeSuggestionAnsweredSchema>;
 
 /** `GET /projects/:key/releases/:name/draft` (every reader): "Draft from the issues", nothing saved: only `### New` and `### Fixes` with `- Title (DSP-230)`, a heading only when it has issues. No empty first line (Markdown drops it): the editor adds the hinted first line itself (`leadLine`). */
 export const codeReleaseDraftSchema = z.strictObject({ description: z.string() });
 export type CodeReleaseDraft = z.infer<typeof codeReleaseDraftSchema>;
+
+/** The risk word (design, "The risk word"): on the next release only, from two calendar days before its target through the target day, while an issue has not started. `today` and `target` are calendar days (`YYYY-MM-DD`): the viewer's in the web, UTC in MCP. Answers how far ahead the target is (0 today, 1 tomorrow, 2), or null. */
+export function releaseRisk(
+  target: string | null,
+  counts: { todo: number },
+  today: string,
+): 0 | 1 | 2 | null {
+  if (target === null || counts.todo === 0) return null;
+  const days = Math.round(
+    (Date.parse(`${target}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  );
+  return days === 0 || days === 1 || days === 2 ? days : null;
+}
+
+/** `GET /issues/:key/environments` (every reader of the issue): every environment in order (empty when the project has none), the release that holds the issue (`next`: it is the project's next release; `target` its target day), the planned releases for the Details picker (oldest first, the next one first), the issue's pending or kept suggestion (by environments only), and its open pull requests (the hover card's last line). */
+export const codeIssueEnvironmentsSchema = z.strictObject({
+  environments: z.array(codeIssueEnvironmentSchema),
+  release: z.nullable(
+    z.strictObject({
+      name: z.string(),
+      state: codeReleaseStateSchema,
+      next: z.boolean(),
+      target: z.nullable(isoDateSchema),
+    }),
+  ),
+  planned: z.array(
+    z.strictObject({ name: z.string(), target: z.nullable(isoDateSchema), next: z.boolean() }),
+  ),
+  suggestion: z.nullable(codeReleaseSuggestionSchema),
+  openPullRequests: z.array(
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      url,
+      waitingFor: z.array(codeActorSchema),
+    }),
+  ),
+});
+export type CodeIssueEnvironments = z.infer<typeof codeIssueEnvironmentsSchema>;
 
 /* ===== Refusals: the 409 codes the web turns into words ===== */
 
@@ -382,6 +555,9 @@ export type CodeReleaseDraft = z.infer<typeof codeReleaseDraftSchema>;
 export const codeRefusalSchema = z.enum([
   'release_open',
   'nothing_to_cut',
+  'release_not_next', // "Only the next release ships."
+  'release_not_planned', // "Only a planned release changes its name or target."
+  'suggestion_answered',
   'release_name_taken',
   'environment_in_use', // "A release uses it."
   'repository_in_use', // "An environment reads it."

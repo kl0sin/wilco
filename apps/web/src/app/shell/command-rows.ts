@@ -87,6 +87,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'move',
   'assign',
   'sprint',
+  'add-to-release',
   'parent',
   'colour',
   'copy',
@@ -101,12 +102,14 @@ export const VERB_ORDER: readonly VerbId[] = [
   'new-idea',
   'plan-sprint',
   'end-sprint',
+  'ship-release',
   'next-for-you',
 ];
 const SUBJECT_VERBS: readonly VerbId[] = [
   'move',
   'assign',
   'sprint',
+  'add-to-release',
   'parent',
   'colour',
   'copy',
