@@ -203,7 +203,7 @@ const PANE_UNDER = 'app-page-header, .since';
           (resized)="paneWidth.set($event)"
         />
       } @loading (minimum 0) {
-        <div class="pane-waiting">
+        <div class="pane-waiting" data-fixed-pane>
           <button
             type="button"
             appButton="ghost"

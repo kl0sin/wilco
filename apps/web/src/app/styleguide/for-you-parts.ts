@@ -53,18 +53,23 @@ const key = (wanted: string) =>
       <div class="wl-nav sample-open">
         @for (marked of [true, false]; track marked) {
           <a class="wl-nav-link wl-you-link" routerLink="/styleguide" [attr.data-tip]="label"
-            ><app-icon name="for-you" [size]="16" /><span class="wl-nav-label">{{ label }}</span>
-            @if (marked) {
-              <app-changed-mark size="line" [label]="newLabel" />
-            }
+            ><span class="wl-box"><app-icon name="for-you" [size]="16" /></span
+            ><span class="wl-nav-label">{{ label }}</span
+            ><span class="wl-end">
+              @if (marked) {
+                <app-changed-mark size="line" [label]="newLabel" />
+              }
+            </span>
           </a>
         }
       </div>
       <div class="wl-collapsed sample-folded">
         <a class="wl-nav-link wl-you-link" routerLink="/styleguide" [attr.data-tip]="label"
-          ><app-icon name="for-you" [size]="16" /><span class="wl-nav-label">{{ label }}</span>
-          <app-changed-mark size="line" [label]="newLabel" />
-        </a>
+          ><span class="wl-box"
+            ><app-icon name="for-you" [size]="16" /><span class="wl-dot"
+              ><app-changed-mark size="line" [label]="newLabel" /></span></span
+          ><span class="wl-nav-label">{{ label }}</span></a
+        >
       </div>
       <div class="sample-slim">
         <a class="wl-icon-button wl-you-slim" routerLink="/styleguide"
@@ -100,7 +105,8 @@ const key = (wanted: string) =>
       inline-size: var(--sample-side);
     }
     .sample-folded {
-      inline-size: var(--sidebar-collapsed);
+      inline-size: var(--sidebar-box);
+      overflow: hidden;
     }
   `,
 })

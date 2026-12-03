@@ -572,22 +572,83 @@
       <h2 id="styleguide-shell" i18n>Shell</h2>
 
       <h3 i18n>
-        Sidebar rows: hover lightens a row and nudges its icon, the current one is a card with the
-        orange tick; folded to icons, the words show as a tooltip and stay the name
+        Sidebar: every item one 36 px box on one axis, open and folded. Hover lightens a row and
+        nudges its icon, the current one is a card with the orange tick; folded, the words fade
+        (they stay the names, a tooltip shows them), the groups become short hairlines, and the
+        beacon's box is the Unfold control on hover or keyboard focus
       </h3>
-      <div class="shell-sample">
-        <span class="wl-beacon"><app-mark /></span>
-        <nav class="wl-nav" aria-label="Sample views" i18n-aria-label>
-          <a class="wl-nav-link" routerLink="/styleguide" [attr.aria-current]="'page'"
-            ><app-icon name="board" [size]="16" /><span class="wl-nav-label" i18n>Board</span></a
-          >
-          <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-shell'"
-            ><app-icon name="members" [size]="16" /><span class="wl-nav-label" i18n
-              >Members</span
-            ></a
-          >
-        </nav>
-        <p class="wl-nav-group" i18n>Workspace</p>
+      <div class="shell-samples">
+        @for (rail of rails; track rail.name) {
+          <figure class="shell-sample-figure">
+            <div class="shell-sample" [class.wl-collapsed]="rail.folded" [attr.data-rail]="rail.id">
+              <div class="wl-brand-row">
+                <a
+                  class="wl-brand"
+                  routerLink="/styleguide"
+                  [fragment]="'styleguide-shell'"
+                  [attr.inert]="rail.folded ? '' : null"
+                  ><span class="wl-box"
+                    ><span class="wl-beacon"><app-mark /></span></span
+                  ><span class="wl-word" i18n="Product name">wilco</span></a
+                >
+                <button
+                  type="button"
+                  class="wl-fold wl-fold-open"
+                  aria-label="Fold the sidebar to icons"
+                  i18n-aria-label
+                  [attr.inert]="rail.folded ? '' : null"
+                >
+                  <app-icon name="collapse" [size]="16" />
+                </button>
+                <button
+                  type="button"
+                  class="wl-fold wl-fold-shut"
+                  aria-label="Unfold the sidebar"
+                  i18n-aria-label
+                  [class.wl-shown]="rail.shown"
+                  [attr.inert]="rail.folded ? null : ''"
+                >
+                  <app-icon name="expand" [size]="16" />
+                </button>
+              </div>
+              <button type="button" class="wl-jump">
+                <span class="wl-box"><app-icon name="search" [size]="16" /></span
+                ><span class="wl-nav-label" i18n>Search or jump to</span
+                ><span class="wl-end"><app-key-cap bare [key]="'⌘K'" /></span>
+              </button>
+              <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-shell'"
+                ><span class="wl-box"><app-icon name="for-you" [size]="16" /></span
+                ><span class="wl-nav-label" i18n>For you</span></a
+              >
+              <div class="wl-nav-group"></div>
+              <button type="button" class="wl-nav-button">
+                <span class="wl-box"
+                  ><app-project-tile [project]="{ id: 'sample', key: 'DSP' }" [size]="24"
+                /></span>
+                <span class="wl-nav-label" i18n>Dispatch</span>
+                <span class="wl-end"><app-icon name="updown" [size]="16" /></span>
+              </button>
+              <div class="wl-nav">
+                <a class="wl-nav-link" routerLink="/styleguide" [attr.aria-current]="'page'"
+                  ><span class="wl-box"><app-icon name="board" [size]="16" /></span
+                  ><span class="wl-nav-label" i18n>Board</span></a
+                >
+                <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-shell'"
+                  ><span class="wl-box"><app-icon name="members" [size]="16" /></span
+                  ><span class="wl-nav-label" i18n>Members</span></a
+                >
+              </div>
+              <p class="wl-nav-group"><span i18n>Workspace</span></p>
+              <div class="wl-nav">
+                <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-layout'"
+                  ><span class="wl-box"><app-icon name="projects" [size]="16" /></span
+                  ><span class="wl-nav-label" i18n>Projects</span></a
+                >
+              </div>
+            </div>
+            <figcaption>{{ rail.name }}</figcaption>
+          </figure>
+        }
       </div>
     </section>
   }

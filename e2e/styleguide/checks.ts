@@ -93,9 +93,11 @@ export const focused = (page: Page) =>
     };
     // A transparent native radio over its tile keeps the base outline nobody sees: skip it and read the tile's.
     const own = node.checkVisibility({ opacityProperty: true }) ? outline(node) : null;
-    // A board card and a done panel row ring the whole card or row when their stretched link has focus (design-system.md 5.3).
+    // A board card and a done panel row ring the whole card or row when their stretched link has focus (design-system.md 5.3); a row of the sidebar folded to icons rings its box (shell.css).
     const ring =
-      own ?? outline(node.closest('label, .wl-row, app-board-card, app-board-done-panel .row'));
+      own ??
+      outline(node.closest('label, .wl-row, app-board-card, app-board-done-panel .row')) ??
+      outline(node.querySelector(':scope > .wl-box'));
     // A control on the ink toast rings in --on-ink; every other ring is --text (design-system.md 2.4).
     const expected = resolve(node.closest('.toast') ? 'var(--on-ink)' : 'var(--text)');
     return {

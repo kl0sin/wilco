@@ -1,46 +1,21 @@
-/* The account row (d-beacon-signal .acct) and its menu (overlays mockup). */
+/* The account menu (overlays mockup); its button is a row of the sidebar's grid (shell.css), on the hover veil while the menu is open. */
 :host {
-  --hidden-size: 1px;
-  --account-row: 48px;
-  display: block;
+  display: contents;
 }
 .trigger {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-10);
-  inline-size: 100%;
-  min-block-size: var(--account-row);
-  padding: 0 var(--space-10) 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: none;
   color: var(--text);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: var(--transition-colors);
+  font-weight: var(--fw-semibold);
 }
-.trigger:hover,
-.trigger[aria-expanded='true'] {
-  background: var(--hover);
+.trigger[aria-expanded='true']::after {
+  opacity: 1;
 }
-:host-context(.wl-collapsed) .trigger {
-  grid-template-columns: auto;
-  inline-size: auto;
-  padding: var(--space-4);
-}
-:host-context(.wl-collapsed) .trigger .words {
-  position: absolute;
-  inline-size: var(--hidden-size);
-  block-size: var(--hidden-size);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-:host-context(.wl-collapsed) .updown {
-  display: none;
+@media not (width < 900px) {
+  :host-context(.wl-collapsed) .trigger[aria-expanded='true']::after {
+    opacity: 0;
+  }
+  :host-context(.wl-collapsed) .trigger[aria-expanded='true'] .wl-box::before {
+    opacity: 1;
+  }
 }
 .words {
   display: flex;
@@ -56,9 +31,6 @@
   text-overflow: ellipsis;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
-  color: var(--text3);
-}
-.updown {
   color: var(--text3);
 }
 .failed {

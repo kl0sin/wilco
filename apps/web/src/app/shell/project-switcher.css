@@ -1,82 +1,73 @@
-/* The switcher's button and popover (d-beacon-signal base.css .switch, overlays mockup). */
+/* The switcher's popover (overlays mockup); its button is a row of the sidebar's grid (shell.css), open on its card while the popover is. */
 :host {
-  --hidden-size: 1px;
-  --switch-row: 52px;
-  display: block;
-  margin-block: var(--space-6) var(--space-2);
+  display: contents;
 }
 .trigger {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-10);
-  inline-size: 100%;
-  min-block-size: var(--switch-row);
-  padding: 0 var(--space-10) 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-lg);
-  background: none;
   color: var(--text);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-  transition: var(--transition-colors);
 }
-.trigger:hover {
-  background: var(--hover);
-}
-.trigger[aria-expanded='true'] {
+.trigger[aria-expanded='true']::after,
+.trigger[aria-expanded='true'] .wl-box::before {
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
-:host-context(.wl-collapsed) .trigger {
-  grid-template-columns: auto;
-  justify-content: center;
-  inline-size: auto;
-  padding: var(--space-4);
+.trigger[aria-expanded='true']::after {
+  opacity: 1;
 }
-:host-context(.wl-collapsed) .words {
-  position: absolute;
-  inline-size: var(--hidden-size);
-  block-size: var(--hidden-size);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-:host-context(.wl-collapsed) .updown {
-  display: none;
-}
-.words {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
+@media not (width < 900px) {
+  :host-context(.wl-collapsed) .trigger[aria-expanded='true']::after {
+    opacity: 0;
+  }
+  :host-context(.wl-collapsed) .trigger[aria-expanded='true'] .wl-box::before {
+    opacity: 1;
+  }
 }
 .name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-weight: var(--fw-strong);
 }
 .key {
   font-family: var(--font-mono);
   font-stretch: var(--stretch-mono);
   font-size: var(--fs-mono-xs);
-  line-height: var(--lh-mono-xs);
   color: var(--text3);
 }
-.updown,
+/* On the row only the name gives way to a long name's ellipsis: the key always shows (a 5-letter key draws no letters on the tile). */
+.trigger .words {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-8);
+}
+.trigger .name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trigger .key {
+  flex: none;
+}
+/* A popover row: the name over the key. */
+li .words {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+li .name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+li .key {
+  line-height: var(--lh-mono-xs);
+}
 .check {
   color: var(--text3);
 }
+/* The tile's place while the project list loads. */
 .tile-wait {
-  display: grid;
-  place-items: center;
-  inline-size: var(--control-sm);
-  block-size: var(--control-sm);
-  border-radius: var(--radius-md);
+  --tile-round: 30%;
+  inline-size: var(--space-24);
+  block-size: var(--space-24);
+  border-radius: var(--tile-round);
   background: var(--lane);
-  color: var(--text3);
 }
 .pop {
   --switch-pop: 296px;

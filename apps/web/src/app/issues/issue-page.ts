@@ -145,7 +145,7 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
           (resized)="paneWidth.set($event)"
         />
       } @loading (minimum 0) {
-        <div class="pane-waiting">
+        <div class="pane-waiting" data-fixed-pane>
           <button
             type="button"
             appButton="ghost"

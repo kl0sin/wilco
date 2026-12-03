@@ -1,38 +1,41 @@
-/* The sidebar (d-beacon-signal side.html, base.css); the looks it shares with the deferred parts are in shell.css. */
+/* The sidebar's place in the shell (d-beacon-signal side.html; sidebar polish, take A with Glide): fixed under the sheet at its full width, so folding never lays it out again, while the rail column beside it keeps the sheet's place. Its looks, shared with the deferred parts and the styleguide, are in shell.css. */
 :host {
-  --side-row: 36px;
   --instant: 0s;
   display: contents;
 }
+.rail {
+  inline-size: var(--sidebar-width);
+}
+.rail.folded {
+  inline-size: var(--sidebar-collapsed);
+}
 .side {
-  position: sticky;
-  inset-block-start: 0;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   inline-size: var(--sidebar-width);
-  block-size: 100dvh;
-  padding: var(--space-12);
-  overflow-y: auto;
+  padding: var(--space-12) var(--sidebar-pad);
+  overflow: hidden auto;
   background: var(--rail);
   view-transition-name: var(--sidebar-transition, sidebar);
 }
-.side.wl-collapsed {
-  inline-size: var(--sidebar-collapsed);
-  align-items: center;
-  overflow: visible;
+/* Folded and at rest only the rail shows: the rest lies under the sheet and is clipped, so a page change's picture of the sidebar never draws it over the sheet. Lifted while the sheet glides. */
+@media not (width < 900px) {
+  .side.wl-collapsed:not(.wl-gliding) {
+    clip-path: inset(0 calc(100% - var(--sidebar-collapsed)) 0 0);
+  }
 }
-.brand-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-block-size: var(--side-row);
-  padding-inline: var(--space-8) var(--space-4);
+.grow {
+  flex: 1;
 }
-.wl-collapsed .brand-row {
-  flex-direction: column;
-  padding: 0;
+.top-line,
+.scrim {
+  display: none;
 }
 .brand {
   display: flex;
@@ -47,27 +50,8 @@
   color: var(--text);
   text-decoration: none;
 }
-.wl-collapsed .brand {
-  margin: 0;
-}
 .word {
   margin-block-start: calc(var(--space-2) * -1);
-}
-.wl-collapsed .word {
-  display: none;
-}
-.grow {
-  flex: 1;
-}
-.collapse {
-  align-self: flex-start;
-}
-.wl-collapsed .collapse {
-  align-self: center;
-}
-.top-line,
-.scrim {
-  display: none;
 }
 .brand-line {
   display: flex;
@@ -75,7 +59,7 @@
   min-block-size: var(--bar-height);
   padding-inline: var(--gutter);
 }
-/* Under 900 px: the slim top line, and the sidebar as a slide-over (out of sight and out of the tab order until opened). */
+/* Under 900 px: the slim top line, and the sidebar as a slide-over (out of sight and out of the tab order until opened), always with its words. */
 @media (width < 900px) {
   .top-line {
     position: sticky;
@@ -88,14 +72,13 @@
     padding-inline: var(--space-8);
     background: var(--rail);
   }
-  .side,
-  .side.wl-collapsed {
-    position: fixed;
-    inset-inline-start: 0;
+  .rail,
+  .wl-fold {
+    display: none;
+  }
+  .side {
     z-index: calc(var(--z-sticky) + 1);
     inline-size: min(var(--sidebar-over), 100%);
-    align-items: stretch;
-    overflow-y: auto;
     box-shadow: var(--menu-shadow);
     visibility: hidden;
     transform: translateX(-100%);
@@ -108,16 +91,6 @@
     transform: none;
     transition: transform var(--dur-base) var(--curve-out);
   }
-  .wl-collapsed .brand-row {
-    flex-direction: row;
-    padding-inline: var(--space-8) var(--space-4);
-  }
-  .wl-collapsed .word {
-    display: inline;
-  }
-  .collapse {
-    display: none;
-  }
   .scrim {
     display: block;
     position: fixed;
@@ -127,12 +100,5 @@
   }
   .brand-line {
     padding-inline: var(--gutter-narrow);
-  }
-}
-
-/* Folded to icons, the "Search or jump to" field drops its key cap. Here and not in shell.css: the cap's own host style is unlayered, so a rule in the components layer loses to it. */
-@media not (width < 900px) {
-  .wl-collapsed .wl-jump app-key-cap {
-    display: none;
   }
 }

@@ -1,32 +1,35 @@
 @let project = inProject() ? current() : null;
+<!-- One row of the sidebar's grid (sidebar polish): the drawn tile in the box (the neutral glyph with no project), the name and key on one line, the arrows at the end. -->
 <button
   #trigger
   type="button"
-  class="trigger"
+  class="trigger wl-nav-button"
   cdkOverlayOrigin
   #origin="cdkOverlayOrigin"
   [attr.aria-haspopup]="'dialog'"
   [attr.aria-expanded]="open()"
-  [attr.data-tip]="project?.name ?? null"
+  [attr.data-tip]="project?.name ?? (inProject() ? key() : chooseLabel)"
   (click)="open() ? close(false) : show()"
   (keydown)="typeOnTrigger($event)"
 >
   @if (project) {
-    <app-project-tile [project]="project" [size]="28" />
-    <span class="words"
+    <span class="wl-box"><app-project-tile [project]="project" [size]="24" /></span>
+    <span class="wl-nav-label words"
       ><span class="name">{{ project.name }}&ngsp;</span
       ><span class="key">{{ project.key }}</span></span
     >
   } @else if (inProject() && key(); as key) {
-    <span class="tile-wait"></span>
-    <span class="words"
+    <span class="wl-box"><span class="tile-wait"></span></span>
+    <span class="wl-nav-label words"
       ><span class="key">{{ key }}</span></span
     >
   } @else {
-    <span class="tile-wait"><app-icon name="projects" [size]="16" /></span>
-    <span class="words"><span class="name" i18n>Choose a project</span></span>
+    <span class="wl-box"><app-icon name="projects" [size]="16" /></span>
+    <span class="wl-nav-label words"
+      ><span class="name">{{ chooseLabel }}</span></span
+    >
   }
-  <app-icon class="updown" name="updown" [size]="16" />
+  <span class="wl-end"><app-icon name="updown" [size]="16" /></span>
 </button>
 <ng-template
   cdkConnectedOverlay

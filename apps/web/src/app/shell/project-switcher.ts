@@ -55,6 +55,7 @@ export class ProjectSwitcher {
   protected readonly inProject = computed(() =>
     projectShown(this.key(), this.store.projects(), this.store.failed()),
   );
+  protected readonly chooseLabel = $localize`Choose a project`;
   protected readonly positions = POSITIONS;
   protected readonly open = signal(false);
   protected readonly query = signal('');

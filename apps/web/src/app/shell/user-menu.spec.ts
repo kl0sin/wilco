@@ -35,16 +35,14 @@ async function render(signedOut = true, definesFields = false) {
 }
 
 describe('UserMenu', () => {
-  it('is the account row: the face, the name and the email, named by its words after "Signed in as"', async () => {
+  it('is the account row: the face and the name, named by its words after "Signed in as"; the email is in the menu', async () => {
     const { trigger } = await render();
     // Named by its content, not an aria-label, so the name holds every visible word (WCAG 2.5.3, axe's label-content-name-mismatch).
     expect(
       ['aria-label', 'aria-haspopup', 'aria-expanded'].map((name) => trigger.getAttribute(name)),
     ).toEqual([null, 'menu', 'false']);
     expect(trigger.querySelector('app-face')).not.toBeNull();
-    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Signed in as Anna K. anna@example.com',
-    );
+    expect(trigger.textContent?.replace(/\s+/g, ' ').trim()).toBe('Signed in as Anna K.');
     expect(menu()).toBeNull();
   });
   it('opens with the name, the email, the theme and sign out', async () => {

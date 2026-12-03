@@ -41,9 +41,8 @@ export function boardFree(key: string | null, session: SessionStore): string | n
             [routerLink]="link.link"
             [attr.aria-current]="link.current() ? 'page' : null"
             [attr.data-tip]="link.label"
-            ><app-icon [name]="link.icon" [size]="16" /><span class="wl-nav-label">{{
-              link.label
-            }}</span></a
+            ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span
+            ><span class="wl-nav-label">{{ link.label }}</span></a
           >
         }
       </nav>

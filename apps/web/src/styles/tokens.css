@@ -435,6 +435,8 @@
   --sidebar-width: 248px;
   --sidebar-collapsed: 64px; /* icons only */
   --sidebar-over: 316px; /* the slide-over under 900 px */
+  --sidebar-box: 36px; /* every item of the sidebar, open and folded: one box on one axis */
+  --sidebar-pad: 14px; /* the sidebar's sides: (collapsed - box) / 2, so the open rows and the folded boxes share one left edge */
   --sheet-inset: 8px; /* the sheet's distance from the window's edges */
   --sheet-pad: 28px; /* the sheet's sides on both widths */
   --reading-max: 1240px; /* a reading page's content, centred in the sheet */

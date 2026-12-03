@@ -245,9 +245,15 @@ const SCALE = [
   '--focus-offset-inset',
   ...['backdrop', 'content', 'bar', 'sticky', 'toast'].map((layer) => `--z-${layer}`),
   '--toast-lift',
-  ...['sidebar-width', 'sidebar-collapsed', 'sidebar-over', 'sheet-inset', 'sheet-pad'].map(
-    (name) => `--${name}`,
-  ),
+  ...[
+    'sidebar-width',
+    'sidebar-collapsed',
+    'sidebar-over',
+    'sidebar-box',
+    'sidebar-pad',
+    'sheet-inset',
+    'sheet-pad',
+  ].map((name) => `--${name}`),
   ...['reading-max', 'side-panel', 'measure-reading', 'lane-min', 'done-open', 'done-rail'].map(
     (name) => `--${name}`,
   ),

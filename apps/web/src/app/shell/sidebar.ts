@@ -12,11 +12,11 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
-import { ThemeService } from '../theme/theme.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
 import { Mark } from '../ui/atoms/mark';
+import { reducedMotion } from '../ui/atoms/reduced-motion';
 import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
 import {
   closeCommandMenu,
@@ -33,6 +33,17 @@ import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
 
 const COLLAPSED_KEY = 'wilco.sidebar';
+/** Glide (sidebar polish, take A): the sheet slides 220 ms when unfolding; folding, it waits 50 ms for the words to leave and takes 200. */
+const GLIDE_MS = 220;
+const GLIDE_FOLD_MS = 200;
+const GLIDE_WAIT_MS = 50;
+const MOVE = 'cubic-bezier(0.4, 0, 0.2, 1)';
+/** The sidebar's items from the top, whose words fade one after another (shell.css reads each one's place as --i), capped at the eighth (--stagger-max). */
+const ITEMS = '.wl-brand, .wl-jump, .wl-nav-link, .wl-nav-button, .wl-nav-group > span';
+const STAGGER_LAST = 7;
+/** Where a bare `[` stays the field's or the menu's (the guard of commands/page-keys.ts, kept here so the eager sidebar does not load it). */
+const KEEPS_KEYS =
+  'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container';
 
 /** Whether the person folded the sidebar to icons in this browser; nothing stored, or storage blocked, is open. */
 export function readCollapsed(): boolean {
@@ -78,7 +89,7 @@ export function organisationLinks(
   }));
 }
 
-/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal): the brand row with the beacon and the theme control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages, the fold to icons and the account row. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
+/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal; sidebar polish 2026-12-03, take A with Glide): the brand row with the beacon and the fold control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages and the account row. Every item is one box on one axis, open and folded; folding (the control, or a bare `[`) fades the words into their icons while the sheet glides over the rail, and the folded beacon is the Unfold control. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
 @Component({
   selector: 'app-sidebar',
   imports: [
@@ -100,9 +111,9 @@ export function organisationLinks(
 export class Sidebar {
   private readonly session = inject(SessionStore);
   private readonly document = inject(DOCUMENT);
+  private readonly app = inject(ApplicationRef);
   /** The app's root injector: the menu needs only root services, and the `Injector` class itself would cost the initial bundle some 2 kB. */
-  private readonly injector = inject(ApplicationRef).injector;
-  protected readonly theme = inject(ThemeService);
+  private readonly injector = this.app.injector;
   protected readonly person = this.session.person;
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
@@ -112,22 +123,24 @@ export class Sidebar {
   protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
   protected readonly forYouLabel = $localize`For you`;
   protected readonly collapsed = signal(readCollapsed());
+  /** 900 px and wider: below, the sidebar is the slide-over and never folds. */
+  private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');
+  private readonly wide = signal(this.wideQuery?.matches ?? true);
+  /** Folded to icons on a wide window: the beacon is the Unfold control and the home link leaves the tab order. */
+  protected readonly folded = computed(() => this.collapsed() && this.wide());
+  private glides: Animation[] = [];
+  private readonly tip = viewChild<ElementRef<HTMLElement>>('tip');
+  private tipFor: Element | null = null;
   /** The slide-over is open (under 900 px only). */
   protected readonly open = signal(false);
   private readonly opener = viewChild<ElementRef<HTMLElement>>('opener');
   private readonly aside = viewChild<ElementRef<HTMLElement>>('aside');
-  protected readonly homeLabel = $localize`wilco, all projects`;
   protected readonly collapseLabel = $localize`Fold the sidebar to icons`;
   protected readonly expandLabel = $localize`Unfold the sidebar`;
   protected readonly searchLabel = $localize`Search or jump to`;
   /** One cap, as the other Mod shortcuts draw it: ⌘K, or Ctrl K. */
   protected readonly searchCap = shortcutCaps('Mod K').join(ON_MAC ? '' : ' ');
   protected readonly searchKeys = shortcutAria('Mod K');
-  protected readonly themeLabel = computed(() =>
-    this.theme.resolved() === 'dark'
-      ? $localize`Switch to the light theme`
-      : $localize`Switch to the dark theme`,
-  );
 
   constructor() {
     // A page that opens closes the slide-over; focus then goes to the new page's heading (App).
@@ -141,8 +154,9 @@ export class Sidebar {
       this.document.querySelector('main')?.toggleAttribute('inert', open);
     });
     // Growing past 900 px with the slide-over open: it becomes the sidebar again, and the page must not stay inert.
-    const wide = this.document.defaultView?.matchMedia?.('(width >= 900px)');
+    const wide = this.wideQuery;
     const grew = (event: MediaQueryListEvent) => {
+      this.wide.set(event.matches);
       if (event.matches) this.open.set(false);
     };
     wide?.addEventListener('change', grew);
@@ -168,9 +182,14 @@ export class Sidebar {
     opener?.focus();
   }
 
-  /** Mod+K, while someone is signed in: opens the menu (from the slide-over too, which closes first) or closes it. */
+  /** Mod+K, while someone is signed in: opens the menu (from the slide-over too, which closes first) or closes it. A bare `[` folds or unfolds the sidebar on a wide window, outside every field, menu and dialog (⌘[ stays the browser's Back). */
   protected commandKey(event: KeyboardEvent): void {
     if (!this.person()) return;
+    if (this.foldKey(event)) {
+      event.preventDefault();
+      this.toggleCollapsed(false);
+      return;
+    }
     const meaning = menuKey(event, commandMenu(), this.document);
     if (meaning === null) return;
     event.preventDefault();
@@ -189,17 +208,93 @@ export class Sidebar {
     preloadCommandMenu();
   }
 
-  protected toggleCollapsed(): void {
+  private foldKey(event: KeyboardEvent): boolean {
+    const target = event.target as Element | null;
+    return (
+      event.key === '[' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      !event.repeat &&
+      !event.defaultPrevented &&
+      (this.wideQuery?.matches ?? true) &&
+      !target?.closest?.(KEEPS_KEYS)
+    );
+  }
+
+  /** Folds or unfolds. The sidebar keeps its full width under the sheet, so no item moves; the grid's first column changes at once and the page, drawn where its edge was, glides to its new place (Glide: transform only; the sheet's fill is a layer of the page, longer by the fold, and the sheet clips its right side). A second press measures where the edge is drawn and turns round from there. Under reduced motion, or with a docked pane open in the page (`[data-fixed-pane]`), the same end state at once. From the control (`moveFocus`), or by the key with focus in the brand row (whose home link and controls go inert in turn), focus goes to the control in its new place; elsewhere the key leaves focus where it is. */
+  protected toggleCollapsed(moveFocus = true): void {
+    const aside = this.aside()?.nativeElement;
+    const page = this.document.querySelector<HTMLElement>('main > .wl-page');
+    const main = page?.parentElement;
+    const from = page?.getBoundingClientRect().left;
+    for (const glide of this.glides) glide.cancel();
+    this.glides = [];
+    this.hideTip();
+    aside
+      ?.querySelectorAll<HTMLElement>(ITEMS)
+      .forEach((item, i) => item.style.setProperty('--i', `${Math.min(i, STAGGER_LAST)}`));
+    // The brand row's home link and fold controls go inert in turn: a key pressed on one of them would leave focus on the page's body.
+    const inRow = aside?.querySelector('.wl-brand-row')?.contains(this.document.activeElement);
     const next = !this.collapsed();
     this.collapsed.set(next);
     storeCollapsed(next);
+    // Lay the new state out now: the glide starts from it in the same frame.
+    this.app.tick();
+    if (moveFocus || inRow) aside?.querySelector<HTMLElement>('.wl-fold:not([inert])')?.focus();
+    for (const node of [aside, main]) node?.classList.remove('wl-gliding');
+    // A docked pane (position: fixed) would take the gliding page as its containing block and jump off its place: with one open, the end state comes at once, as under reduced motion.
+    const docked = page?.querySelector('[data-fixed-pane]');
+    if (docked) this.document.defaultView?.dispatchEvent(new Event('resize'));
+    if (!page || !main || from === undefined || docked || reducedMotion() || !page.animate) return;
+    const dx = from - main.getBoundingClientRect().left;
+    if (!dx) return;
+    for (const node of [aside, main]) node?.classList.add('wl-gliding');
+    const glide = page.animate(
+      [{ transform: `translateX(${dx}px)` }, { transform: 'none' }],
+      next
+        ? { duration: GLIDE_FOLD_MS, delay: GLIDE_WAIT_MS, easing: MOVE, fill: 'backwards' }
+        : { duration: GLIDE_MS, easing: MOVE },
+    );
+    this.glides = [glide];
+    glide.finished.then(
+      () => {
+        for (const node of [aside, main]) node?.classList.remove('wl-gliding');
+        // What was measured against the page while it glided (a preview pane docked to the sheet, the Ideas pane's width) is measured again: the sheet changed size at the start, the page moved only now. The pages listen for the window's resize.
+        this.document.defaultView?.dispatchEvent(new Event('resize'));
+      },
+      () => undefined,
+    );
   }
 
-  protected toggleTheme(event: Event): void {
-    this.theme.set(
-      this.theme.resolved() === 'dark' ? 'light' : 'dark',
-      event.currentTarget as Element,
-    );
+  /** The tooltip (one popover in the top layer, above the sheet): a folded item's name, and the fold controls' name and key in both states; beside the item's box, on hover and on keyboard focus, gone on a press. */
+  protected showTip(event: Event): void {
+    const tip = this.tip()?.nativeElement;
+    const target = event.target as Element | null;
+    const item = target?.closest?.<HTMLElement>('[data-tip]') ?? null;
+    if (event.type === 'focusin' && !target?.matches?.(':focus-visible')) return;
+    if (!tip?.showPopover || !item || !this.wide()) return this.hideTip();
+    if (!this.collapsed() && !item.classList.contains('wl-fold')) return this.hideTip();
+    // A press hides it, and an open switcher or account menu keeps it away.
+    if (item.matches('[aria-haspopup][aria-expanded="true"]')) return this.hideTip();
+    if (item === this.tipFor) return;
+    this.tipFor = item;
+    tip.textContent = item.dataset['tip'] ?? '';
+    const key = item.dataset['key'];
+    if (key)
+      tip.append(' ', Object.assign(this.document.createElement('kbd'), { textContent: key }));
+    if (!tip.matches(':popover-open')) tip.showPopover();
+    const box = (item.querySelector('.wl-box') ?? item).getBoundingClientRect();
+    tip.style.left = `${box.right + 12}px`;
+    tip.style.top = `${box.top + box.height / 2 - tip.offsetHeight / 2}px`;
+  }
+
+  protected hideTip(): void {
+    this.tipFor = null;
+    const tip = this.tip()?.nativeElement;
+    if (tip?.hidePopover && tip.matches(':popover-open')) tip.hidePopover();
   }
 
   protected signOut(): void {

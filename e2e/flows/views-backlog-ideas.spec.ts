@@ -202,8 +202,14 @@ test('saved views on the Backlog and on the organisation’s Ideas: made, change
     // Ideas stays the page, with its weight but without the card, which the view's row takes.
     const ideasRow = workspace.getByRole('link', { name: 'Ideas', exact: true });
     await expect(ideasRow).toHaveAttribute('aria-current', 'page');
-    await expect(ideasRow).toHaveCSS('box-shadow', 'none');
-    await expect(salesRow).not.toHaveCSS('box-shadow', 'none');
+    // The card is the row's fill layer (shell.css, ::after), shown by its opacity.
+    const card = (row: typeof ideasRow) =>
+      row.evaluate((node) => {
+        const fill = getComputedStyle(node, '::after');
+        return fill.opacity === '1' && fill.boxShadow !== 'none';
+      });
+    await expect.poll(() => card(ideasRow)).toBe(false);
+    await expect.poll(() => card(salesRow)).toBe(true);
     await expect(page.locator('app-page-header .row')).toContainText(`Ideas›${SALES}`);
     // No "Views" heading in the organisation's part.
     await expect(page.locator('.wl-nav-group').filter({ hasText: /^Views$/ })).toHaveCount(0);

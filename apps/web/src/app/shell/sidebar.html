@@ -39,6 +39,8 @@
       <app-icon name="search" [size]="16" />
     </button>
   </div>
+  <!-- The grid's first column (900 px and wider): the sidebar lies under the sheet at its full width, and this keeps the sheet's place, 248 or 64. -->
+  <div class="rail" [class.folded]="collapsed()"></div>
   <aside
     #aside
     id="wl-sidebar"
@@ -49,19 +51,52 @@
     [class.open]="open()"
     [attr.role]="open() ? 'dialog' : null"
     [attr.aria-modal]="open() ? 'true' : null"
+    (pointerover)="showTip($event)"
+    (pointerleave)="hideTip()"
+    (pointerdown)="hideTip()"
+    (focusin)="showTip($event)"
+    (focusout)="hideTip()"
   >
-    <div class="brand-row">
-      <a class="brand" routerLink="/" [attr.aria-label]="collapsed() ? homeLabel : null"
-        ><span class="wl-beacon"><app-mark /></span
-        ><span class="word" i18n="Product name">wilco</span></a
+    <!-- Take A: the fold control at the brand row's end; folded, the beacon's box is the Unfold control and the home link leaves the tab order (Projects in Workspace still goes home). Only one control is live at a time. -->
+    <div class="wl-brand-row">
+      <a
+        class="wl-brand"
+        routerLink="/"
+        [attr.inert]="folded() ? '' : null"
+        [attr.aria-hidden]="folded() ? 'true' : null"
+        ><span class="wl-box"
+          ><span class="wl-beacon"><app-mark /></span></span
+        ><span class="wl-word" i18n="Product name">wilco</span></a
       >
       <button
         type="button"
-        class="wl-icon-button theme"
-        [attr.aria-label]="themeLabel()"
-        (click)="toggleTheme($event)"
+        class="wl-fold wl-fold-open"
+        aria-expanded="true"
+        [attr.aria-controls]="'wl-sidebar'"
+        aria-keyshortcuts="["
+        data-key="["
+        [attr.aria-label]="collapseLabel"
+        [attr.data-tip]="collapseLabel"
+        [attr.inert]="folded() ? '' : null"
+        [attr.aria-hidden]="folded() ? 'true' : null"
+        (click)="toggleCollapsed()"
       >
-        <app-icon [name]="theme.resolved() === 'dark' ? 'sun' : 'moon'" [size]="16" />
+        <app-icon name="collapse" [size]="16" />
+      </button>
+      <button
+        type="button"
+        class="wl-fold wl-fold-shut"
+        aria-expanded="false"
+        [attr.aria-controls]="'wl-sidebar'"
+        aria-keyshortcuts="["
+        data-key="["
+        [attr.aria-label]="expandLabel"
+        [attr.data-tip]="expandLabel"
+        [attr.inert]="folded() ? null : ''"
+        [attr.aria-hidden]="folded() ? null : 'true'"
+        (click)="toggleCollapsed()"
+      >
+        <app-icon name="expand" [size]="16" />
       </button>
       @if (open()) {
         <button
@@ -75,7 +110,7 @@
         </button>
       }
     </div>
-    <!-- Folded to icons, the same button shows its icon alone, named by its words, with the nav rows' tooltip. -->
+    <!-- Folded to icons, the same button shows its icon alone, named by its words, with the rows' tooltip. -->
     <button
       type="button"
       class="wl-jump"
@@ -86,25 +121,34 @@
       (pointerenter)="preload()"
       (focus)="preload()"
     >
-      <app-icon name="search" [size]="14" /><span class="wl-nav-label">{{ searchLabel }}</span
-      ><app-key-cap bare [key]="searchCap" />
+      <span class="wl-box"><app-icon name="search" [size]="16" /></span
+      ><span class="wl-nav-label">{{ searchLabel }}</span
+      ><span class="wl-end"><app-key-cap bare [key]="searchCap" /></span>
     </button>
-    <!-- For you: the person's own place, first under "Search or jump to" (For you design call 32); the mark at its end, never a number. -->
+    <!-- For you: the person's own place, first under "Search or jump to" (For you design call 32); the mark at its end open and at the glyph's corner folded (that copy is decorative), never a number. -->
     <a
       class="wl-nav-link wl-you-link"
       routerLink="/for-you"
       [attr.aria-current]="forYouCurrent()"
       [attr.data-tip]="forYouLabel"
-      ><app-icon name="for-you" [size]="16" /><span class="wl-nav-label">{{ forYouLabel }}</span>
-      @defer (on immediate) {
-        <app-for-you-mark />
-      }
+      ><span class="wl-box"
+        ><app-icon name="for-you" [size]="16" /><span class="wl-dot" aria-hidden="true">
+          @defer (on immediate) {
+            <app-for-you-mark />
+          }</span></span
+      ><span class="wl-nav-label">{{ forYouLabel }}</span
+      ><span class="wl-end">
+        @defer (on immediate) {
+          <app-for-you-mark />
+        }
+      </span>
     </a>
+    <div class="wl-nav-group"></div>
     @defer (on immediate) {
       <app-project-switcher />
       <app-project-nav />
     }
-    <p class="wl-nav-group" i18n>Workspace</p>
+    <p class="wl-nav-group"><span i18n>Workspace</span></p>
     <nav class="wl-nav" aria-label="Workspace" i18n-aria-label>
       @for (link of organisation(); track link.path) {
         <a
@@ -112,9 +156,8 @@
           [routerLink]="link.path"
           [attr.aria-current]="link.current"
           [attr.data-tip]="link.label"
-          ><app-icon [name]="link.icon" [size]="16" /><span class="wl-nav-label">{{
-            link.label
-          }}</span></a
+          ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span
+          ><span class="wl-nav-label">{{ link.label }}</span></a
         >
         @if (link.path === '/ideas') {
           <!-- The organisation's Ideas' saved views, one icon step in under its row (views design, delivery B): deferred, so they stay out of the initial bundle. -->
@@ -125,15 +168,6 @@
       }
     </nav>
     <span class="grow"></span>
-    <button
-      type="button"
-      class="wl-icon-button collapse"
-      [attr.aria-label]="collapsed() ? expandLabel : collapseLabel"
-      [attr.aria-pressed]="collapsed()"
-      (click)="toggleCollapsed()"
-    >
-      <app-icon name="collapse" [size]="16" />
-    </button>
     @defer (on immediate) {
       <app-user-menu />
     } @error {
@@ -143,6 +177,7 @@
       </button>
     }
   </aside>
+  <div #tip class="wl-tip" [attr.popover]="'manual'" aria-hidden="true"></div>
   @if (open()) {
     <div class="scrim" aria-hidden="true" (click)="hide(true)"></div>
   }

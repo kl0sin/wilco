@@ -5,7 +5,6 @@ import type { Me } from '@wilco/contracts';
 import { ForYouProbe } from '../session/for-you-probe';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
-import { ThemeService } from '../theme/theme.service';
 import { ON_MAC } from '../ui/atoms/shortcut';
 import { menuChunk } from './command-launcher';
 import { Sidebar, organisationLinks, readCollapsed } from './sidebar';
@@ -201,17 +200,27 @@ describe('Sidebar', () => {
   it('folds to icons on demand and remembers it in this browser; blocked storage keeps it open', async () => {
     const { el, settle } = await render(ANNA.user);
     const aside = el.querySelector('aside');
-    const fold = el.querySelector<HTMLButtonElement>('button[aria-pressed]');
-    expect([aside?.classList.contains('wl-collapsed'), fold?.getAttribute('aria-label')]).toEqual([
+    // One control is live at a time (take A): the fold at the brand row's end, then the beacon's box; the other is inert.
+    const live = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('.wl-brand-row .wl-fold:not([inert])')].map(
+        (button) =>
+          ['aria-label', 'aria-expanded', 'aria-controls', 'aria-keyshortcuts'].map((name) =>
+            button.getAttribute(name),
+          ),
+      );
+    expect([aside?.classList.contains('wl-collapsed'), live()]).toEqual([
       false,
-      'Fold the sidebar to icons',
+      [['Fold the sidebar to icons', 'true', 'wl-sidebar', '[']],
     ]);
-    fold?.click();
+    el.querySelector<HTMLButtonElement>('.wl-fold:not([inert])')?.click();
     await settle();
-    expect([aside?.classList.contains('wl-collapsed'), fold?.getAttribute('aria-label')]).toEqual([
+    expect([aside?.classList.contains('wl-collapsed'), live()]).toEqual([
       true,
-      'Unfold the sidebar',
+      [['Unfold the sidebar', 'false', 'wl-sidebar', '[']],
     ]);
+    // Folded, the beacon's box is the control: focus went to it, and the home link left the tab order.
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Unfold the sidebar');
+    expect(el.querySelector('a.wl-brand')?.hasAttribute('inert')).toBe(true);
     expect(readCollapsed()).toBe(true);
     // The organisation's links keep their names when only their icons show.
     expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('Ideas');
@@ -294,19 +303,61 @@ describe('Sidebar', () => {
     }
   });
 
-  it('switches the theme from the brand row and says which way it goes', async () => {
+  it('folds and unfolds on a bare [ outside fields and menus, leaving focus where it is; never with a modifier (⌘[ is Back)', async () => {
     const { el, settle } = await render(ANNA.user);
-    TestBed.inject(ThemeService).set('light');
-    await settle();
-    const button = el.querySelector<HTMLButtonElement>('.brand-row button');
-    expect(button?.getAttribute('aria-label')).toBe('Switch to the dark theme');
-    button?.click();
-    await settle();
-    expect([
-      TestBed.inject(ThemeService).choice(),
-      document.documentElement.getAttribute('data-theme'),
-      button?.getAttribute('aria-label'),
-    ]).toEqual(['dark', 'dark', 'Switch to the light theme']);
+    const aside = el.querySelector('aside');
+    const press = async (init: KeyboardEventInit, target: EventTarget = document.body) => {
+      const event = new KeyboardEvent('keydown', {
+        key: '[',
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      target.dispatchEvent(event);
+      await settle();
+      return event.defaultPrevented;
+    };
+    expect(await press({})).toBe(true);
+    expect([aside?.classList.contains('wl-collapsed'), document.activeElement]).toEqual([
+      true,
+      document.body,
+    ]);
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }])
+      expect(await press(init)).toBe(false);
+    const field = document.createElement('input');
+    el.append(field);
+    expect(await press({}, field)).toBe(false);
+    expect(aside?.classList.contains('wl-collapsed')).toBe(true);
+    expect(await press({})).toBe(true);
+    expect(aside?.classList.contains('wl-collapsed')).toBe(false);
+    // The theme lives in the account menu and the command menu now: the brand row holds the fold control alone.
+    expect(el.querySelector('.wl-brand-row button[aria-label*="theme"]')).toBeNull();
+  });
+
+  it('moves focus to the live control when [ is pressed on the home link or a fold control, which go inert', async () => {
+    const { el, settle } = await render(ANNA.user);
+    const aside = el.querySelector('aside');
+    const control = (name: string) => el.querySelector<HTMLElement>(`[aria-label="${name}"]`);
+    const press = async (target: HTMLElement | null) => {
+      target?.focus();
+      target?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true }),
+      );
+      await settle();
+      return [aside?.classList.contains('wl-collapsed'), document.activeElement];
+    };
+    expect(await press(el.querySelector('.wl-brand'))).toEqual([
+      true,
+      control('Unfold the sidebar'),
+    ]);
+    expect(await press(control('Unfold the sidebar'))).toEqual([
+      false,
+      control('Fold the sidebar to icons'),
+    ]);
+    expect(await press(control('Fold the sidebar to icons'))).toEqual([
+      true,
+      control('Unfold the sidebar'),
+    ]);
   });
   describe('the command menu’s openers', () => {
     const original = menuChunk.load;

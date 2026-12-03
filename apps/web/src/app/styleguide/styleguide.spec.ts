@@ -45,23 +45,28 @@ describe('Styleguide', () => {
     ]);
   });
 
-  it('shows the shell: the sidebar rows with the current one and the beacon; the board parts the folded Done rail', async () => {
+  it('shows the shell: the sidebar open, folded and folded with the beacon hovered, each with the current row and the beacon; the board parts the folded Done rail', async () => {
     const { el } = await render('layout-and-shell');
     const section = el.querySelector('section[aria-labelledby="styleguide-shell"]') as HTMLElement;
+    const rails = [...section.querySelectorAll<HTMLElement>('.shell-sample')];
     expect([
       section.querySelector('h2')?.textContent?.trim(),
-      [...section.querySelectorAll('.wl-nav-link')].map((link) => [
-        link.textContent?.trim(),
-        link.getAttribute('aria-current'),
+      rails.map((rail) => [
+        rail.dataset['rail'],
+        rail.classList.contains('wl-collapsed'),
+        rail.querySelector('.wl-fold-shut')?.classList.contains('wl-shown'),
+        rail.querySelector('.wl-beacon app-mark') !== null,
+        [...rail.querySelectorAll('.wl-nav-link[aria-current]')].map((link) =>
+          link.textContent?.trim(),
+        ),
       ]),
-      section.querySelector('.wl-beacon app-mark') !== null,
     ]).toEqual([
       'Shell',
       [
-        ['Board', 'page'],
-        ['Members', null],
+        ['open', false, false, true, ['Board']],
+        ['folded', true, false, true, ['Board']],
+        ['hovered', true, true, true, ['Board']],
       ],
-      true,
     ]);
     const boardPage = await render('board');
     const board = boardPage.el.querySelector(

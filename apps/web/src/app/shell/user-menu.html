@@ -3,20 +3,21 @@
   @if (signOutFailed()) {
     <p class="failed" role="alert" i18n>Could not sign out. Try again.</p>
   }
+  <!-- One row of the sidebar's grid (sidebar polish): the face and the name; the email is in the menu. -->
   <button
     type="button"
-    class="trigger"
+    class="trigger wl-nav-button"
+    [attr.data-tip]="person.name"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
     (cdkMenuClosed)="signOutFailed.set(false)"
   >
-    <app-face [person]="person" [size]="28" />
-    <span class="words"
+    <span class="wl-box"><app-face [person]="person" [size]="24" /></span>
+    <span class="wl-nav-label"
       ><span class="tw:sr-only" i18n>Signed in as&ngsp;</span
-      ><span class="name">{{ person.name }}&ngsp;</span
-      ><span class="email">{{ person.email }}</span></span
+      ><span class="name">{{ person.name }}</span></span
     >
-    <app-icon class="updown" name="updown" [size]="16" />
+    <span class="wl-end"><app-icon name="updown" [size]="16" /></span>
   </button>
   <ng-template #menu>
     <!-- The person and the theme's heading sit on the panel, outside the menu role: a menu holds only items, groups and separators. -->

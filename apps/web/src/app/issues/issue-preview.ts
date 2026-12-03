@@ -121,6 +121,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
       [class.still]="still()"
       [style.inline-size.px]="fitted() ?? width()"
       [attr.inert]="key() ? null : ''"
+      [attr.data-fixed-pane]="key() && frame() !== 'modal' ? '' : null"
       [style.--pane-top.px]="dock().top"
       [style.--pane-bottom.px]="dock().bottom"
       [style.--pane-right.px]="dock().right"

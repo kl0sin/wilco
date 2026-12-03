@@ -237,6 +237,64 @@ test('the first and last rows of a list card round with it, so its clip never cu
   });
 });
 
+test('the sidebar: every item one 36 px box on one axis, open and folded, the words at its edge, nothing moving up or down; the folded beacon unfolds on hover and focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, '/styleguide/layout-and-shell');
+  // Each box, glyph and label against the sample's own corner (the app's sidebar starts at x 0).
+  const geometry = (rail: string) =>
+    page.locator(`.shell-sample[data-rail="${rail}"]`).evaluate((sample) => {
+      const at = sample.getBoundingClientRect();
+      return [...sample.querySelectorAll('.wl-box')].map((box) => {
+        const b = box.getBoundingClientRect();
+        const glyph = box.querySelector('svg')!.getBoundingClientRect();
+        const words = box.parentElement?.querySelector(':scope > .wl-nav-label, :scope > .wl-word');
+        return {
+          x: b.left - at.left,
+          y: Math.round(b.top - at.top),
+          size: [b.width, b.height],
+          centre: glyph.left + glyph.width / 2 - at.left,
+          glyph: glyph.width,
+          words: words ? words.getBoundingClientRect().left - at.left : null,
+        };
+      });
+    });
+  const opened = await geometry('open');
+  const folded = await geometry('folded');
+  expect(opened).toHaveLength(7);
+  for (const box of [...opened, ...folded]) {
+    expect(box).toMatchObject({ x: 14, size: [36, 36], centre: 32 });
+    expect([16, 24]).toContain(box.glyph);
+  }
+  expect(folded.map((box) => box.y)).toEqual(opened.map((box) => box.y));
+  expect(opened.flatMap((box) => (box.words === null ? [] : [box.words]))).toEqual(
+    Array(7).fill(50),
+  );
+  // Folded, from the search down: rows 2 apart, and one 28 px slot (2 + 28 + 2) between groups.
+  const gaps = folded
+    .slice(2)
+    .map((box, i) => box.y - folded[i + 1]!.y - 36)
+    .filter((gap) => gap !== 2);
+  expect(gaps).toEqual([32, 32]);
+  const shut = page.locator('.shell-sample[data-rail="folded"] .wl-fold-shut');
+  const beacon = page.locator('.shell-sample[data-rail="folded"] .wl-beacon');
+  await expect(shut.locator('app-icon')).toHaveCSS('opacity', '0');
+  await expect(beacon).toHaveCSS('opacity', '1');
+  await shut.hover();
+  await expect(shut.locator('app-icon')).toHaveCSS('opacity', '1');
+  await expect(beacon).toHaveCSS('opacity', '0');
+  await page.mouse.move(0, 0);
+  await expect(beacon).toHaveCSS('opacity', '1');
+  // The next stop after the open sample's last row (the open sample's own Unfold is inert).
+  await page.locator('.shell-sample[data-rail="open"] .wl-nav-link').last().focus();
+  await page.keyboard.press('Tab');
+  await expect(shut).toBeFocused();
+  await expect(shut.locator('app-icon')).toHaveCSS('opacity', '1');
+  await expect(beacon).toHaveCSS('opacity', '0');
+});
+
 test.describe('keys', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

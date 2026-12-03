@@ -445,7 +445,7 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
             (closed)="closedPane()"
           />
         } @loading (minimum 0) {
-          <div class="pane-waiting">
+          <div class="pane-waiting" data-fixed-pane>
             <button
               type="button"
               appButton="ghost"
@@ -1035,7 +1035,13 @@ export class IdeasPage {
   /** The pane's width for the list as it is drawn now, kept for the frame; null where it does not fit. */
   private fit(): number | null {
     const panel = this.host.querySelector('[role="tabpanel"]:not([hidden])');
-    const sheet = this.host.closest('main')?.getBoundingClientRect();
+    const main = this.host.closest('main');
+    const box = main?.getBoundingClientRect();
+    // While the sidebar's fold glides, the page is drawn moved inside the sheet, which already has its new size: the sheet's right is taken in the page's frame, so the width is the one the page will have when it lands.
+    const moved = box
+      ? (main?.querySelector('.wl-page')?.getBoundingClientRect().left ?? box.left) - box.left
+      : 0;
+    const sheet = box && { right: box.right + moved };
     // The zone as the list draws it (the gutter from the idea's column to it); in Briefing, or with no zone drawn, as the rows would draw it across the panel.
     const zone = panel?.querySelector('app-idea-row:not(.no-state) app-idea-state');
     const idea = zone?.parentElement?.querySelector('.idea');
@@ -1044,8 +1050,8 @@ export class IdeasPage {
       const left = zone.getBoundingClientRect().left;
       width = fitted(Math.round(sheet.right - (left + idea.getBoundingClientRect().right) / 2));
     } else if (panel && sheet) {
-      const box = panel.getBoundingClientRect();
-      width = this.brief() ? briefPaneWidth(box, sheet.right) : ideaPaneWidth(box, sheet.right);
+      const drawn = panel.getBoundingClientRect();
+      width = this.brief() ? briefPaneWidth(drawn, sheet.right) : ideaPaneWidth(drawn, sheet.right);
     }
     this.paneWidth.set(width);
     this.paneAt.set(paneTop(this.host.closest('main'), PANE_UNDER));

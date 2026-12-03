@@ -1,4 +1,4 @@
-/* The looks the sidebar shares with its deferred parts (the project's views, the switcher, the account row), which cannot import one another's styles: the beacon, a quiet icon button and the nav rows, open and folded to icons (d-beacon-signal base.css, motion table). */
+/* The looks the sidebar shares with its deferred parts (the project's views, the switcher, the account row) and with the styleguide's samples, which cannot import one another's styles: the beacon, a quiet icon button and the rail (d-beacon-signal base.css, motion table; sidebar polish, take A with Glide, 2026-12-03). */
 @layer components {
   /* The beacon: one ring from the logo every cycle; under reduced motion one still, faint ring. */
   .wl-beacon {
@@ -63,81 +63,184 @@
 
   .wl-nav {
     display: flex;
+    flex: none;
     flex-direction: column;
     gap: var(--space-2);
   }
 
-  .wl-nav-group {
-    margin: 0;
-    padding: var(--space-18) var(--space-10) var(--space-6);
-    font-size: var(--fs-caption);
-    line-height: var(--lh-caption);
-    font-weight: var(--fw-medium);
-    color: var(--text3);
-  }
-
-  /* A row: hover lightens it and nudges its icon; the current one is a card with the orange tick at the sidebar's edge. */
-  .wl-nav-link {
-    --nav-tick: 3px;
-    --nav-row: 34px;
+  /* One grid, open and folded: every item is a box of --sidebar-box on one axis (x 14..50, centre 32), its words start at the box's right edge and its end (a key cap, the arrows, a mark) ends 10 px inside the row. Folded, the words fade and the sheet covers the rest of the row; nothing moves. Fills and rings are opacity layers: the row's own (open) and the box's (folded). */
+  .wl-box {
+    --box-z: -1;
     position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-10);
-    min-block-size: var(--nav-row);
-    padding: 0 var(--space-10);
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--sidebar-box);
+    block-size: var(--sidebar-box);
     border-radius: var(--radius-nav);
-    color: var(--text2);
-    font-weight: var(--fw-medium);
-    text-decoration: none;
-    transition: var(--transition-colors);
-  }
-
-  .wl-nav-link app-icon {
     color: var(--text3);
-    transition:
-      color var(--dur-fast) var(--curve-out),
-      transform var(--dur-base) cubic-bezier(0.3, 1.4, 0.6, 1);
   }
 
-  .wl-nav-link:hover {
+  .wl-box::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--box-z);
+    border-radius: inherit;
     background: var(--hover);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
+  }
+
+  .wl-box app-icon {
+    transition: transform var(--dur-base) cubic-bezier(0.3, 1.4, 0.6, 1);
+  }
+
+  /* A row: a link (.wl-nav-link), the search field (.wl-jump) or a button (.wl-nav-button: the switcher, the account, More views). */
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button) {
+    --nav-tick: 3px;
+    --fill-z: -2;
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: var(--sidebar-box);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-nav);
+    background: none;
+    color: var(--text2);
+    font: inherit;
+    font-weight: var(--fw-medium);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--fill-z);
+    border-radius: inherit;
+    background: var(--hover);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
+  }
+
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button):hover {
     color: var(--text);
   }
 
-  .wl-nav-link:hover app-icon {
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button):hover .wl-box {
     color: var(--text);
+  }
+
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button):hover .wl-box app-icon {
     transform: translateX(calc(var(--lift) * -1));
   }
 
-  .wl-nav-link:active {
+  :is(.wl-nav-link, .wl-jump, .wl-nav-button):hover::after {
+    opacity: 1;
+  }
+
+  :is(.wl-nav-link, .wl-nav-button):active::after,
+  :is(.wl-nav-link, .wl-nav-button):active .wl-box::before {
     background: var(--press);
   }
 
+  .wl-nav-label {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .wl-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    margin-inline-start: auto;
+    padding-inline: var(--space-8) var(--space-10);
+    color: var(--text3);
+  }
+
+  /* The current row: a card, the whole row open and the box folded; the orange tick at the sidebar's edge in both. */
   .wl-nav-link[aria-current] {
-    background: var(--card);
     color: var(--text);
     font-weight: var(--fw-strong);
+  }
+
+  .wl-nav-link[aria-current] .wl-box {
+    color: var(--text);
+  }
+
+  .wl-nav-link[aria-current]::after,
+  .wl-nav-link[aria-current] .wl-box::before {
+    background: var(--card);
     box-shadow: var(--card-shadow);
   }
 
-  .wl-nav-link[aria-current] app-icon {
-    color: var(--text);
+  .wl-nav-link[aria-current]::after {
+    opacity: 1;
   }
 
   .wl-nav-link[aria-current]::before {
     content: '';
     position: absolute;
-    inset-inline-start: calc(var(--space-12) * -1);
+    inset-inline-start: calc(var(--sidebar-pad) * -1);
     inset-block: var(--space-8);
     inline-size: var(--nav-tick);
     border-radius: 0 var(--nav-tick) var(--nav-tick) 0;
     background: var(--accent);
   }
 
-  /* For you's row (For you design, "The mark on the sidebar's row"): the changed mark at the row's end, named "Something new for you"; folded to icons and on the slim top line, at the glyph's top right. Here and not in sidebar.css: the styleguide draws the row with these rules. */
-  .wl-you-link app-changed-mark {
-    margin-inline-start: auto;
+  /* Ideas while one of the organisation's saved views is open (views design, delivery B): it keeps its weight, and the card and the edge go to the view's row under it. */
+  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current])::after,
+  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current]) .wl-box::before {
+    background: var(--hover);
+    box-shadow: none;
+    opacity: 0;
+  }
+
+  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current])::before {
+    content: none;
+  }
+
+  /* "Search or jump to" (overlays.html .jump): a quiet field open, a plain box folded; it opens the command menu. */
+  .wl-jump {
+    color: var(--text3);
+    font-weight: var(--fw-regular);
+  }
+
+  .wl-jump::after {
+    background: var(--field);
+    box-shadow: var(--ring-hairline);
+    opacity: 1;
+  }
+
+  .wl-jump:hover {
+    color: var(--text2);
+  }
+
+  .wl-jump:hover::after {
+    box-shadow: var(--ring-control);
+  }
+
+  /* For you's mark (For you design, "The mark on the sidebar's row"): at the row's end open, at the glyph's top right folded, crossfading. Here and not in sidebar.css: the styleguide draws the row with these rules. */
+  .wl-dot {
+    --dot-end: 1px;
+    position: absolute;
+    inset-block-start: var(--space-4);
+    inset-inline-end: var(--dot-end);
+    display: flex;
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
   }
 
   .wl-you-slim {
@@ -150,117 +253,216 @@
     inset-inline-end: 0;
   }
 
-  /* Ideas while one of the organisation's saved views is open (views design, delivery B): it keeps its weight, and the card and the edge go to the view's row under it. */
-  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current]) {
-    background: none;
-    box-shadow: none;
+  /* Between groups: one slot of 28 px, open and folded. Open it holds the group's word (Workspace, Views) at the icons' left edge, or nothing; folded, a short hairline on the axis. */
+  .wl-nav-group {
+    --nav-rule: 1px;
+    position: relative;
+    flex: none;
+    block-size: var(--space-28);
+    margin: 0;
+    padding: 0;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
+    font-weight: var(--fw-medium);
+    color: var(--text3);
   }
 
-  .wl-nav-link[aria-current]:has(+ app-org-views [aria-current])::before {
-    content: none;
+  .wl-nav-group > span {
+    position: absolute;
+    inset-inline-start: var(--space-10);
+    inset-block-end: var(--space-4);
+    white-space: nowrap;
   }
 
-  /* "Search or jump to" (overlays.html .jump): a quiet field-like button at a nav row's height that opens the command menu; hover turns its ring to the control ring, keyboard focus shows the app's ring. */
-  .wl-jump {
-    --nav-row: 34px;
+  .wl-nav-group::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--sidebar-box) / 2 - var(--space-8));
+    inset-block-start: 50%;
+    inline-size: var(--space-16);
+    block-size: var(--nav-rule);
+    background: var(--hairline2);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
+  }
+
+  /* The brand row: the beacon's box and the wordmark, the fold control at the row's end (its glyph on the row ends' column). Folded, the beacon's own box is the Unfold control: the beacon at rest, the unfold glyph on hover and keyboard focus. */
+  .wl-brand-row {
+    position: relative;
     display: flex;
     flex: none;
     align-items: center;
-    gap: var(--space-8);
-    min-block-size: var(--nav-row);
-    margin-block-end: var(--space-8);
-    padding: 0 var(--space-6) 0 var(--space-10);
+    block-size: var(--sidebar-box);
+    margin-block-end: var(--space-10);
+  }
+
+  .wl-brand {
+    display: flex;
+    align-items: center;
+    margin-inline-end: auto;
+    border-radius: var(--radius-nav);
+    color: var(--text);
+    font-family: var(--font-display);
+    font-size: var(--fs-display-brand);
+    line-height: 1;
+    font-weight: var(--fw-display);
+    text-decoration: none;
+  }
+
+  .wl-brand .wl-beacon {
+    align-self: center;
+    transition: opacity var(--dur-fast) var(--curve-out);
+  }
+
+  .wl-word {
+    margin-block-start: calc(var(--space-2) * -1);
+    padding-inline-end: var(--space-4);
+  }
+
+  .wl-fold {
+    position: absolute;
+    inset-block-start: 0;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    inline-size: var(--sidebar-box);
+    block-size: var(--sidebar-box);
+    padding: 0;
     border: 0;
     border-radius: var(--radius-nav);
-    background: var(--field);
-    box-shadow: var(--ring-hairline);
+    background: none;
     color: var(--text3);
-    font: inherit;
-    text-align: start;
     cursor: pointer;
-    transition:
-      box-shadow var(--dur-fast) var(--curve-out),
-      color var(--dur-fast) var(--curve-out);
+    transition: opacity var(--dur-fast) var(--curve-out);
   }
 
-  .wl-jump:hover {
-    box-shadow: var(--ring-control);
-    color: var(--text2);
+  .wl-fold::before {
+    --fold-z: -1;
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--fold-z);
+    border-radius: inherit;
+    background: var(--hover);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
   }
 
-  .wl-jump .wl-nav-label {
-    flex: 1;
+  .wl-fold:hover {
+    color: var(--text);
   }
 
-  .wl-nav-label {
-    min-inline-size: 0;
-    overflow: hidden;
+  .wl-fold:hover::before {
+    opacity: 1;
+  }
+
+  .wl-fold-open {
+    inset-inline-end: 0;
+  }
+
+  .wl-fold-shut {
+    inset-inline-start: 0;
+    opacity: 0;
+  }
+
+  .wl-fold-shut app-icon {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--curve-out);
+  }
+
+  /* .wl-shown: the styleguide's still of the hovered beacon. */
+  .wl-fold-shut:is(:hover, :focus-visible, .wl-shown) app-icon {
+    opacity: 1;
+  }
+
+  .wl-brand-row:has(.wl-fold-shut:is(:hover, :focus-visible, .wl-shown)) .wl-beacon {
+    opacity: 0;
+  }
+
+  /* The tooltip: one popover in the top layer, above the sheet, beside a folded item or an icon-only control (sidebar.ts places it). */
+  .wl-tip {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: var(--space-4) var(--space-8);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
     white-space: nowrap;
-    text-overflow: ellipsis;
+    pointer-events: none;
   }
 
-  /* Folded to icons (900 px and wider): the words stay the rows' names and show as a tooltip on hover and focus. */
+  .wl-tip kbd {
+    margin-inline-start: var(--space-6);
+    font-family: var(--font-mono);
+    font-stretch: var(--stretch-mono);
+    font-size: var(--fs-mono-xs);
+    font-weight: var(--fw-semibold);
+    color: var(--toast-text2);
+  }
+
+  /* Glide, the words: they leave toward their icons top to bottom, quicker than they come (--i, the item's place from the top, capped at the eighth; sidebar.ts sets it), and come back behind the sheet's edge. Built from the motion tokens, so reduced motion makes it instant: in 110 ms after 30, 15 apart; out 90 ms, 10 apart. */
+  :is(.wl-nav-label, .wl-end, .wl-word, .wl-nav-group > span) {
+    --fade-in: calc(var(--dur-fast) - var(--dur-stagger) / 3);
+    --fade-in-at: calc(var(--dur-stagger) + var(--i, 7) * var(--dur-stagger) / 2);
+    transition:
+      opacity var(--fade-in) var(--curve-out) var(--fade-in-at),
+      transform var(--fade-in) var(--curve-out) var(--fade-in-at);
+  }
+
+  /* Folded to icons (900 px and wider): the words stay the rows' names at opacity 0, the tooltip shows them. */
   @media not (width < 900px) {
-    .wl-collapsed .wl-nav-group {
-      --nav-rule: 1px;
-      block-size: var(--nav-rule);
-      margin: var(--space-12) var(--space-8);
-      padding: 0;
-      overflow: hidden;
-      background: var(--hairline2);
-      color: transparent;
+    .wl-collapsed :is(.wl-nav-label, .wl-end, .wl-word, .wl-nav-group > span) {
+      --fade-out: calc(var(--dur-fast) - var(--dur-stagger));
+      --fade-out-at: calc(var(--i, 7) * var(--dur-stagger) / 3);
+      opacity: 0;
+      transform: translateX(calc(var(--space-6) * -1));
+      transition:
+        opacity var(--fade-out) var(--curve-in) var(--fade-out-at),
+        transform var(--fade-out) var(--curve-in) var(--fade-out-at);
     }
 
-    .wl-collapsed .wl-nav-link,
-    .wl-collapsed .wl-jump {
-      position: relative;
-      justify-content: center;
-      inline-size: var(--nav-row);
-      padding: 0;
+    /* The wordmark folds into the beacon. */
+    .wl-collapsed .wl-word {
+      --word-narrow: 0.85;
+      transform: translateX(calc(var(--space-12) * -1)) scaleX(var(--word-narrow));
+      transform-origin: left center;
     }
 
-    .wl-collapsed .wl-nav-label {
-      --nav-hidden: 1px;
-      position: absolute;
-      inline-size: var(--nav-hidden);
-      block-size: var(--nav-hidden);
-      overflow: hidden;
-      clip-path: inset(50%);
+    .wl-collapsed .wl-nav-group::after,
+    .wl-collapsed .wl-dot,
+    .wl-collapsed .wl-fold-shut {
+      opacity: 1;
     }
 
-    .wl-collapsed .wl-jump {
-      background: none;
-      box-shadow: none;
+    .wl-collapsed .wl-fold-open {
+      opacity: 0;
     }
 
-    .wl-collapsed .wl-jump:hover {
-      background: var(--hover);
-      color: var(--text);
+    .wl-collapsed :is(.wl-nav-link, .wl-jump, .wl-nav-button)::after {
+      opacity: 0;
     }
 
-    .wl-collapsed :is(.wl-nav-link, .wl-jump):is(:hover, :focus-visible)::after {
-      content: attr(data-tip);
-      position: absolute;
-      inset-inline-start: calc(100% + var(--space-12));
-      z-index: var(--z-toast);
-      padding: var(--space-4) var(--space-8);
-      border-radius: var(--radius-md);
-      background: var(--ink);
-      color: var(--on-ink);
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      white-space: nowrap;
-      pointer-events: none;
+    .wl-collapsed :is(.wl-nav-link, .wl-jump, .wl-nav-button):hover .wl-box::before,
+    .wl-collapsed .wl-nav-link[aria-current] .wl-box::before {
+      opacity: 1;
     }
 
-    .wl-collapsed .wl-you-link app-changed-mark {
-      position: absolute;
-      inset-block-start: var(--space-2);
-      inset-inline-end: 0;
+    .wl-collapsed .wl-nav-link[aria-current]:has(+ app-org-views [aria-current]) .wl-box::before {
+      opacity: 0;
     }
 
-    .wl-collapsed .wl-nav-link[aria-current]::before {
-      inset-inline-start: calc(var(--space-16) * -1);
+    /* Focus folded: the ring on the box, not the row, whose rest runs under the sheet. */
+    .wl-collapsed :is(.wl-nav-link, .wl-jump, .wl-nav-button):focus-visible {
+      outline: none;
+    }
+
+    .wl-collapsed :is(.wl-nav-link, .wl-jump, .wl-nav-button):focus-visible .wl-box {
+      outline: var(--focus-ring);
+      outline-offset: var(--focus-offset);
     }
   }
 }

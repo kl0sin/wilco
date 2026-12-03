@@ -47,6 +47,7 @@ export type IconName =
   | 'sign-out'
   | 'menu'
   | 'collapse'
+  | 'expand'
   | 'tray'
   | 'idea'
   | 'for-you'
@@ -70,6 +71,7 @@ const SHELL_GRID: readonly IconName[] = [
   'sign-out',
   'menu',
   'collapse',
+  'expand',
   'tray',
   'idea',
   'for-you',
@@ -195,6 +197,7 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   ],
   menu: [p('M2.5 4.5h11M2.5 8h11M2.5 11.5h11')],
   collapse: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10.5 6.5 9 8l1.5 1.5')],
+  expand: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M9 6.5 10.5 8 9 9.5')],
   search: [c(6.2, 6.2, 3.9), p('m9.1 9.1 2.9 2.9')],
 };
 

@@ -345,6 +345,25 @@ test('at 1280 the pane fits and follows the sidebar folded; a Briefing title, wi
         return { top, covered };
       })
       .toEqual({ top: 0, covered: 0 });
+    // Folded and unfolded with the page scrolled, the pane stands still frame by frame: with a docked pane open the page does not glide, which would make the gliding page the pane's containing block and carry it off its place.
+    const drift = () =>
+      page.evaluate(async () => {
+        const box = () =>
+          document.querySelector('.wl-issue-preview section.pane')!.getBoundingClientRect();
+        const rest = box();
+        document.querySelector<HTMLElement>('.wl-fold:not([inert])')!.click();
+        let most = 0;
+        for (const end = performance.now() + 320; performance.now() < end;) {
+          await new Promise(requestAnimationFrame);
+          const now = box();
+          most = Math.max(most, Math.abs(now.top - rest.top), Math.abs(now.bottom - rest.bottom));
+        }
+        return Math.round(most);
+      });
+    expect(await drift()).toBe(0);
+    await expect(page.getByRole('button', { name: 'Unfold the sidebar' })).toBeVisible();
+    expect(await drift()).toBe(0);
+    await expect(page.getByRole('button', { name: 'Fold the sidebar to icons' })).toBeVisible();
     await page.evaluate(() => scrollTo(0, 0));
     // The sidebar folded with the pane open (no window resize): its left edge goes on standing in the middle of the gutter.
     await page.getByRole('button', { name: 'Fold the sidebar to icons' }).click();

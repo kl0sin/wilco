@@ -112,9 +112,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
 
   // 6. Folded to icons: a close with no opener to go back to puts focus on the folded field.
   await page.getByRole('button', { name: 'Fold the sidebar to icons' }).click();
-  // Folded, the field is its icon alone, centred in the nav icons' column, with no key cap.
+  // Folded, the field is its icon alone, centred in the nav icons' column; its key cap has faded out with the words.
   const folded = page.locator('aside').getByRole('button', { name: 'Search or jump to' });
-  await expect(folded.locator('app-key-cap')).toBeHidden();
+  await expect(folded.locator('.wl-end')).toHaveCSS('opacity', '0');
   const navIcon = (await page.locator('aside .wl-nav-link app-icon').first().boundingBox())!;
   const jumpIcon = (await folded.locator('app-icon').boundingBox())!;
   expect(

@@ -31,6 +31,42 @@ import { focusHeading } from './ui/atoms/focus-heading';
       box-shadow: var(--sheet-shadow);
       container: sheet / inline-size;
     }
+    /* 900 px and wider: the sheet lies over the sidebar, which keeps its full width under it (sidebar polish, Glide). While the fold glides, the page is moved by transform and draws the sheet's fill as a layer longer by the fold, and the sheet clips only its right side, round like its corners: its right edge stays at its inset while its left edge follows the rail. The page never scrolls sideways meanwhile. */
+    @media not (width < 900px) {
+      :host(.signed-in) {
+        overflow-x: clip;
+      }
+      :host(.signed-in) main {
+        z-index: var(--z-content);
+      }
+      :host(.signed-in) main.wl-gliding {
+        --glide-reach: -400px;
+        --glide-edge: -2px;
+        --glide-round: calc(var(--radius-sheet) + 2px);
+        background: none;
+        box-shadow: none;
+        clip-path: inset(
+          var(--glide-edge) var(--glide-edge) var(--glide-edge) var(--glide-reach) round 0
+            var(--glide-round) var(--glide-round) 0
+        );
+      }
+      :host(.signed-in) main.wl-gliding .wl-page {
+        position: relative;
+      }
+      :host(.signed-in) main.wl-gliding .wl-page::before {
+        --fill-z: -1;
+        content: '';
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline: 0 calc((var(--sidebar-width) - var(--sidebar-collapsed)) * -1);
+        z-index: var(--fill-z);
+        min-block-size: calc(100dvh - 2 * var(--sheet-inset));
+        block-size: 100%;
+        border-radius: var(--radius-sheet);
+        background: var(--canvas);
+        box-shadow: var(--sheet-shadow);
+      }
+    }
     @media (width < 900px) {
       :host(.signed-in) {
         grid-template-columns: minmax(0, 1fr);

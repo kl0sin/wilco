@@ -416,7 +416,7 @@ test('the production build swaps the dev routes for an empty list', () => {
 });
 
 /**
- * For you design call 51: every single-letter key the web app claims, by the files claiming it (non-spec .ts of apps/web/src/app): `opensOnKey(…, 'x', …)`, `walkKey(` (J and K), a handler's `event.key === 'x'` or `!== 'x'`, a template's `keydown.x`. A letter claimed through a variable is not seen (the board's arrows): such a claim names its letters in a literal.
+ * For you design call 51: every single-letter key the web app claims (a letter, or `[`, the sidebar's fold), by the files claiming it (non-spec .ts of apps/web/src/app): `opensOnKey(…, 'x', …)`, `walkKey(` (J and K), a handler's `event.key === 'x'` or `!== 'x'`, a template's `keydown.x`. A letter claimed through a variable is not seen (the board's arrows): such a claim names its letters in a literal.
  */
 function keyClaims(files) {
   const claims = {};
@@ -424,10 +424,10 @@ function keyClaims(files) {
   for (const [path, text] of Object.entries(files)) {
     if (path === 'commands/page-keys.ts') continue;
     for (const call of text.matchAll(/(?<!function )opensOnKey\(([^;]*?)\)\s*(?:[;&|)?:]|$)/gm))
-      for (const [, letter] of call[1].matchAll(/['"]([a-zA-Z])['"]/g)) claim(letter, path);
+      for (const [, letter] of call[1].matchAll(/['"]([a-zA-Z[])['"]/g)) claim(letter, path);
     if (/(?<!function )walkKey\(/.test(text)) for (const letter of ['j', 'k']) claim(letter, path);
     for (const [, letter] of text.matchAll(
-      /\.key(?:\.toLowerCase\(\))?\s*[!=]==\s*['"]([a-zA-Z])['"]/g,
+      /\.key(?:\.toLowerCase\(\))?\s*[!=]==\s*['"]([a-zA-Z[])['"]/g,
     ))
       claim(letter, path);
     for (const [, letter] of text.matchAll(/keydown\.([a-zA-Z])(?![a-zA-Z])/g)) claim(letter, path);
@@ -447,8 +447,10 @@ test('finds a key claim in each of its shapes', () => {
       'ideas/idea-row.ts': "if (event.key !== 'f' && event.key !== 'F') return;",
       'issues/x-page.ts': 'const step = walkKey(event, open);',
       'shell/y.ts': "host: { '(keydown.n)': 'n()' }",
+      'shell/z.ts': "return event.key === '[' && !event.metaKey;",
     }),
     {
+      '[': ['shell/z.ts'],
       f: ['ideas/idea-row.ts'],
       j: ['issues/x-page.ts'],
       k: ['issues/x-page.ts'],
@@ -460,6 +462,8 @@ test('finds a key claim in each of its shapes', () => {
 
 /** Who holds each letter today. A new claimant changes this table on purpose, after checking that no two of a letter's claimants answer one press (one holder: the page, or one frame). */
 const KEY_CLAIMS = {
+  // [ folds and unfolds the sidebar (sidebar polish, take A): the bare key, never ⌘[ (the browser's Back).
+  '[': ['shell/sidebar.ts'],
   a: ['ideas/delivered-by.ts'],
   c: ['ideas/ideas-page.ts', 'issues/new-issue.ts'],
   e: ['issues/description-card.ts'],

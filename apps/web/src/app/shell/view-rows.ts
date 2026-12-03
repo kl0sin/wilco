@@ -44,7 +44,9 @@ export function viewInUrl(url: string): string | null {
   template: `
     @if (drawn(); as drawn) {
       @if (heading()) {
-        <p class="wl-nav-group">{{ words.views }}</p>
+        <p class="wl-nav-group">
+          <span>{{ words.views }}</span>
+        </p>
       }
       <nav class="wl-nav views" [class.nest]="nested()" [attr.aria-label]="label()">
         @for (row of drawn; track row.id) {
@@ -61,9 +63,8 @@ export function viewInUrl(url: string): string | null {
               [attr.aria-keyshortcuts]="mayPlan() ? 'Alt+ArrowUp Alt+ArrowDown' : null"
               [attr.data-tip]="row.label"
               (keydown)="moveKey($event, row.view)"
-              ><app-icon [name]="row.icon" [size]="16" /><span class="wl-nav-label">{{
-                row.label
-              }}</span></a
+              ><span class="wl-box"><app-icon [name]="row.icon" [size]="16" /></span
+              ><span class="wl-nav-label">{{ row.label }}</span></a
             >
             <button
               type="button"
@@ -80,13 +81,13 @@ export function viewInUrl(url: string): string | null {
         @if (folds()) {
           <button
             type="button"
-            class="view-fold"
+            class="view-fold wl-nav-button"
             [attr.aria-expanded]="unfolded()"
+            [attr.data-tip]="unfolded() ? words.fewerViews : words.moreViews"
             (click)="unfolded.set(!unfolded())"
           >
-            <app-icon name="chevron-down" /><span class="wl-nav-label">{{
-              unfolded() ? words.fewerViews : words.moreViews
-            }}</span>
+            <span class="wl-box"><app-icon name="chevron-down" [size]="16" /></span
+            ><span class="wl-nav-label">{{ unfolded() ? words.fewerViews : words.moreViews }}</span>
           </button>
         }
       </nav>
@@ -153,10 +154,13 @@ export function viewInUrl(url: string): string | null {
     .view-row .wl-nav-label {
       padding-inline-end: var(--space-24);
     }
-    /* The organisation's Ideas: its views hang under its Workspace row, one icon step in (the one indent of the sidebar). */
+    /* The organisation's Ideas: its views hang under its Workspace row, one icon step in (the one indent of the sidebar); folded, their boxes slide back onto the axis. */
     .nest .view-row .wl-nav-link,
     .nest .view-fold {
       padding-inline-start: var(--space-36);
+    }
+    .nest .wl-box {
+      transition: transform var(--dur-base) var(--curve-move);
     }
     .view-more {
       --more-size: 26px;
@@ -189,25 +193,9 @@ export function viewInUrl(url: string): string | null {
       }
     }
     .view-fold {
-      --fold-row: 30px;
-      display: flex;
-      align-items: center;
-      gap: var(--space-10);
-      min-block-size: var(--fold-row);
-      padding: 0 var(--space-10);
-      border: 0;
-      border-radius: var(--radius-nav);
-      background: none;
       color: var(--text3);
-      font: inherit;
       font-size: var(--fs-small);
       font-weight: var(--fw-ui);
-      text-align: start;
-      cursor: pointer;
-    }
-    .view-fold:hover {
-      background: var(--hover);
-      color: var(--text);
     }
     .view-fold app-icon {
       transition: transform var(--dur-base) var(--curve-out);
@@ -235,14 +223,13 @@ export function viewInUrl(url: string): string | null {
     .grow {
       flex: 1;
     }
-    /* Folded to icons: the rows keep their icon and tooltip; the options and the fold step aside. */
+    /* Folded to icons: the rows and More views keep their box and tooltip, where they were; the options step aside. */
     @media not (width < 900px) {
-      :host-context(.wl-collapsed) .view-more,
-      :host-context(.wl-collapsed) .view-fold {
-        display: none;
+      :host-context(.wl-collapsed) .view-more {
+        visibility: hidden;
       }
-      :host-context(.wl-collapsed) .nest .view-row .wl-nav-link {
-        padding-inline-start: var(--space-10);
+      :host-context(.wl-collapsed) .nest .wl-box {
+        transform: translateX(calc(var(--space-36) * -1));
       }
     }
   `,

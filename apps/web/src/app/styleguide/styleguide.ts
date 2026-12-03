@@ -19,6 +19,7 @@ import { ActivityStrip } from '../ui/atoms/activity-strip';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Chip } from '../ui/atoms/chip';
 import { Icon, type IconName } from '../ui/atoms/icon';
+import { KeyCap } from '../ui/atoms/key-cap';
 import { Mark } from '../ui/atoms/mark';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { LastChangePipe } from '../ui/format/last-change';
@@ -133,6 +134,7 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     ChangedMark,
     Chip,
     Icon,
+    KeyCap,
     Mark,
     ProjectTile,
     FaceStack,
@@ -261,15 +263,40 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
       padding: var(--space-16) var(--space-24);
       overflow-wrap: anywhere;
     }
+    /* The sidebar as the app draws it (shell.css), open and folded; folded, the sample is the rail's width, as the sheet covers the rest in the app. */
+    .shell-samples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: var(--space-24);
+    }
+    .shell-sample-figure {
+      margin: 0;
+    }
+    .shell-sample-figure figcaption {
+      margin-block-start: var(--space-8);
+      font-size: var(--fs-small);
+      color: var(--text3);
+    }
     .shell-sample {
-      --shell-sample: 248px;
       display: flex;
       flex-direction: column;
-      gap: var(--space-8);
-      inline-size: var(--shell-sample);
-      padding: var(--space-12);
+      gap: var(--space-2);
+      box-sizing: border-box;
+      inline-size: var(--sidebar-width);
+      padding: var(--space-12) var(--sidebar-pad);
+      overflow: hidden;
       border-radius: var(--radius-lane);
       background: var(--rail);
+    }
+    .shell-sample.wl-collapsed {
+      inline-size: var(--sidebar-collapsed);
+    }
+    /* Under 900 px the sidebar never folds (it is the slide-over): no folded sample. */
+    @media (width < 900px) {
+      .shell-sample-figure:has(.wl-collapsed) {
+        display: none;
+      }
     }
     .split-box {
       margin: 0;
@@ -444,6 +471,12 @@ export class Styleguide {
     { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Jan S.', image: null },
   ];
   protected readonly samplePages = SAMPLE_PAGES;
+  /** The shell section's sidebars: open, folded, and folded with the beacon's box hovered (its unfold glyph shown). */
+  protected readonly rails = [
+    { id: 'open', name: $localize`Open`, folded: false, shown: false },
+    { id: 'folded', name: $localize`Folded to icons`, folded: true, shown: false },
+    { id: 'hovered', name: $localize`Folded, the beacon hovered`, folded: true, shown: true },
+  ];
   protected readonly tile = signal('software');
   protected readonly resolution = signal('');
   /** The software template's statuses, Reopened included. */
