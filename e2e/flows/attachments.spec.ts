@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type Response } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
 
 // Attachments, delivery B (attachments plan, "Delivery B"; take B of the prototype): files on an issue through the page. Attach a file through the picker, a drop, a paste into the description and into a comment, Save while a paste uploads (the stored text holds the /api address, never a blob:), a name with "]", both refusals before any request, an upload's end that moves nothing, the viewer's walk and Escape with focus back, a video's Range, Delete and Undo with Activity where it stood, the board card unchanged, 390 with no sideways scroll, axe. Each test makes its own project (a key new on every run), so a retry on the same database starts clean. Invented files from e2e/fixtures/attachments/ (the prototype's media); invented people: Anna K.
 //
@@ -40,7 +41,7 @@ const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
 /** A project of its own with one issue, its description given; answers the issue's key. */
 async function seed(page: Page, description: string): Promise<string> {
-  const key = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  const key = `F${stampNow().toString(36).toUpperCase().slice(-7)}`;
   const project = await page.request.post('/api/v1/projects', {
     data: { key, name: 'Dispatch', template: 'software' },
     headers: origin(page),
