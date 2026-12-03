@@ -22,3 +22,15 @@ export function claudeDesktopConfig(mcpUrl: string, secret: string | null): stri
 export function authorizationHeader(secret: string | null): string {
   return `Authorization: Bearer ${secret ?? TOKEN_PLACEHOLDER}`;
 }
+
+// MCP sign-in (design 2026-12-03-wilco-mcp-oauth, decision 14): one line, then the browser.
+export function claudeCodeSignIn(oauthUrl: string): string {
+  return `claude mcp add --transport http wilco ${oauthUrl}`;
+}
+export function codexSignIn(oauthUrl: string): string {
+  return `codex mcp add wilco --url ${oauthUrl}`;
+}
+/** claude.ai's add-a-connector dialog, filled in. */
+export function claudeAiConnectorLink(oauthUrl: string): string {
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=wilco&connectorUrl=${encodeURIComponent(oauthUrl)}`;
+}

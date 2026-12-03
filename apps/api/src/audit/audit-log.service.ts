@@ -53,8 +53,15 @@ export type AuditDetails = {
   project_member_role_changed: { projectId: string; from: ProjectRole; to: ProjectRole };
   project_member_removed: { projectId: string; role: ProjectRole | null; tokensRevoked?: number };
   // A token's name is never recorded: a person may write anything into it.
-  token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
-  token_revoked: { reason: 'by_owner' };
+  // `oauthClientId` for a token minted by MCP sign-in; the client's name is never recorded either, as anyone who registers chooses it.
+  token_created: {
+    scope: TokenScope;
+    projectIds: string[] | null;
+    expiresAt: string;
+    oauthClientId?: string;
+  };
+  // `replaced`: a fresh consent of the same sign-in client; `code_reused`: its authorization code was presented twice (MCP sign-in, decisions 6 and 8).
+  token_revoked: { reason: 'by_owner' | 'replaced' | 'code_reused' };
   // A trial import from Jira (milestone 4, decision 24): numbers only, never a name, a site or a key from Jira.
   jira_imported: {
     runId: string;
@@ -178,7 +185,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   project_member_added: ['projectId', 'role'],
   project_member_role_changed: ['projectId', 'from', 'to'],
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],
-  token_created: ['scope', 'projectIds', 'expiresAt'],
+  token_created: ['scope', 'projectIds', 'expiresAt', 'oauthClientId'],
   token_revoked: ['reason'],
   jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
   project_updated: ['fields'],

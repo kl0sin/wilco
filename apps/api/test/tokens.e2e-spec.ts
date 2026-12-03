@@ -69,6 +69,7 @@ describe('personal tokens', () => {
     expect(listed.text).not.toContain(created.secret.slice(6));
     expect(tokenListSchema.parse(listed.body)).toMatchObject({
       mcpUrl: 'http://localhost:3000/mcp',
+      oauthUrl: 'http://localhost:3000/mcp/oauth',
       items: [created.token],
     });
   });

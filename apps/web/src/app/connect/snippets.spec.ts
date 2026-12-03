@@ -1,6 +1,9 @@
 import {
   authorizationHeader,
+  claudeAiConnectorLink,
   claudeCodeCommand,
+  claudeCodeSignIn,
+  codexSignIn,
   claudeDesktopConfig,
   codexConfig,
   tokenExport,
@@ -56,5 +59,18 @@ describe('snippets', () => {
   });
   it('gives the header for any other client', () => {
     expect(authorizationHeader(SECRET)).toBe(`Authorization: Bearer ${SECRET}`);
+  });
+
+  it('builds the sign-in lines and the claude.ai link with the address percent-encoded', () => {
+    const oauth = 'https://wilco.example.com/mcp/oauth';
+    expect(claudeCodeSignIn(oauth)).toBe(
+      'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
+    );
+    expect(codexSignIn(oauth)).toBe(
+      'codex mcp add wilco --url https://wilco.example.com/mcp/oauth',
+    );
+    expect(claudeAiConnectorLink(oauth)).toBe(
+      'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=wilco&connectorUrl=https%3A%2F%2Fwilco.example.com%2Fmcp%2Foauth',
+    );
   });
 });

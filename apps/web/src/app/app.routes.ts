@@ -162,6 +162,13 @@ export const routes: Routes = [
     title: keyTitle,
   },
   {
+    // MCP sign-in's consent page (design 2026-12-03-wilco-mcp-oauth, decision 7): an assistant opens it with its request in the address.
+    path: 'connect/authorize',
+    loadComponent: () => import('./connect/authorize-page').then((m) => m.AuthorizePage),
+    canActivate: [signedIn],
+    title: $localize`Connect an assistant – wilco`,
+  },
+  {
     path: 'connect',
     loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
     canActivate: [signedIn],

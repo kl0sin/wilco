@@ -37,7 +37,12 @@ export const tokenSchema = z.object({
   revokedAt: z.nullable(z.iso.datetime()),
 });
 export type Token = z.infer<typeof tokenSchema>;
-export const tokenListSchema = z.object({ mcpUrl: z.url(), items: z.array(tokenSchema) });
+// `oauthUrl`: the address that signs in through the browser (/mcp/oauth), null where OAuth is off (a plain-http base that is not loopback).
+export const tokenListSchema = z.object({
+  mcpUrl: z.url(),
+  oauthUrl: z.nullable(z.url()),
+  items: z.array(tokenSchema),
+});
 export type TokenList = z.infer<typeof tokenListSchema>;
 // The only answer that ever carries the secret.
 export const createdTokenSchema = z.object({ token: tokenSchema, secret: z.string() });

@@ -213,6 +213,21 @@ export {
   type TokenScope,
 } from './tokens.js';
 export {
+  OAUTH_SCOPES,
+  authorizeAnswerSchema,
+  authorizeDecisionSchema,
+  authorizeParamsSchema,
+  authorizePreviewSchema,
+  isLoopbackHost,
+  redirectUriAllowed,
+  registerClientSchema,
+  type AuthorizeAnswer,
+  type AuthorizeDecision,
+  type AuthorizeParams,
+  type AuthorizePreview,
+  type RegisterClient,
+} from './oauth.js';
+export {
   FILTER_TEXT,
   FILTER_VALUE,
   FILTER_VALUES_CAP,

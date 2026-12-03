@@ -46,7 +46,7 @@ describe('audit details', () => {
       project_member_added: ['projectId', 'role'],
       project_member_role_changed: ['projectId', 'from', 'to'],
       project_member_removed: ['projectId', 'role', 'tokensRevoked'],
-      token_created: ['scope', 'projectIds', 'expiresAt'],
+      token_created: ['scope', 'projectIds', 'expiresAt', 'oauthClientId'],
       token_revoked: ['reason'],
       jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
       project_updated: ['fields'],

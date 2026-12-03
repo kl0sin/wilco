@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with release planning (0029)', () => {
-    expect(migrationNames().at(-1)).toBe('0029_release_planning');
+  it('ends with MCP sign-in (0030)', () => {
+    expect(migrationNames().at(-1)).toBe('0030_mcp_oauth');
   });
 
   it('applies nothing the second time', async () => {
@@ -78,7 +78,8 @@ describe('the next release of projects made before 0029', () => {
     const db = connect(TEST_MIGRATION_URL);
     try {
       const before = migrations('wilco_app');
-      delete before['0029_release_planning'];
+      // 0029 and every later one, which Kysely applies only in order.
+      for (const name of migrationNames()) if (name >= '0029') delete before[name];
       const { error } = await new Migrator({
         db,
         provider: { getMigrations: () => Promise.resolve(before) },
@@ -126,7 +127,10 @@ describe('the next release of projects made before 0029', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0029_release_planning']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0029_release_planning',
+      '0030_mcp_oauth',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ key: string; name: string; created_by: string | null }>`

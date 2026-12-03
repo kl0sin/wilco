@@ -43,4 +43,7 @@ export const token = (id: string, fields: Partial<Token> = {}): Token => ({
 });
 
 /** The answer of GET /tokens. */
-export const list = (...items: Token[]) => ({ status: 200, body: { mcpUrl: MCP_URL, items } });
+export const list = (...items: Token[]) => ({
+  status: 200,
+  body: { mcpUrl: MCP_URL, oauthUrl: null, items },
+});

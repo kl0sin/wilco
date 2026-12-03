@@ -27,6 +27,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { AssistantArt } from './assistant-art';
 import { defaultTokenName, isClient, type Client } from './clients';
 import { SecretPanel } from './secret-panel';
+import { SignInLine } from './sign-in-line';
 import { TokenForm, type TokenErrors } from './token-form';
 import { TokenList } from './token-list';
 import { TokensStore } from './tokens.store';
@@ -53,6 +54,7 @@ const CLIENT_KEY = 'wilco.connect.client';
     TokenList,
     TokenForm,
     SecretPanel,
+    SignInLine,
   ],
   providers: [TokensStore],
   // The secret never outlives the page: not in the back-forward cache, and Check again runs when the person comes back from their terminal.
@@ -67,6 +69,14 @@ const CLIENT_KEY = 'wilco.connect.client';
       line-height: var(--lh-body);
       color: var(--text2);
       text-align: end;
+    }
+    /* The token way under the sign-in line: its heading and one quiet sentence. */
+    .or {
+      margin-block-end: var(--space-24);
+    }
+    .or p {
+      margin: var(--space-4) 0 0;
+      color: var(--text2);
     }
     .ended {
       --disclosure-indent: 0;

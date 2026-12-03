@@ -35,6 +35,7 @@ export async function googleSignIn(
   app: INestApplication,
   claims: { sub: string; email: string; name?: string; hd?: string },
   headers: Record<string, string> = {},
+  callbackURL = '/',
 ): Promise<request.Response> {
   const config = app.get<Config>(CONFIG);
   const realFetch = globalThis.fetch;
@@ -68,7 +69,7 @@ export async function googleSignIn(
     const start = await request(server)
       .post('/api/auth/sign-in/social')
       .set({ Origin: config.baseUrl, ...headers })
-      .send({ provider: 'google', callbackURL: '/', errorCallbackURL: '/sign-in' })
+      .send({ provider: 'google', callbackURL, errorCallbackURL: '/sign-in' })
       .expect(200);
     const state = new URL(start.body.url).searchParams.get('state') ?? '';
     return await request(server)

@@ -67,7 +67,7 @@ let forms = 0;
       [attr.aria-busy]="busy() || null"
       (submit)="send($event)"
     >
-      <h2 class="wl-heading-section" [id]="headingId" i18n>Create a token</h2>
+      <h2 class="wl-heading-section" [id]="headingId">{{ heading() }}</h2>
       <app-form-field #nameField label="Name" i18n-label [hint]="nameHint()" [error]="nameError()">
         <input
           #name
@@ -139,18 +139,11 @@ let forms = 0;
         <app-select [options]="expiries" [(value)]="expiresInDays" />
       </app-form-field>
       <div class="actions">
-        <button type="button" appButton [disabled]="busy()" (click)="cancelled.emit()" i18n>
-          Cancel
+        <button type="button" appButton [disabled]="busy()" (click)="cancelled.emit()">
+          {{ cancelLabel() }}
         </button>
-        <button
-          type="submit"
-          appButton="ink"
-          [busy]="busy()"
-          busyLabel="Creating token…"
-          i18n-busyLabel
-          i18n
-        >
-          Create token
+        <button type="submit" appButton="ink" [busy]="busy()" [busyLabel]="busyLabel()">
+          {{ submitLabel() }}
         </button>
       </div>
     </form>
@@ -251,6 +244,13 @@ export class TokenForm {
   readonly errors = input<TokenErrors>({});
   /** The name a token gets when Name is left empty ("Claude Code on 3 Dec"): shown in the field and its hint, sent in its place. */
   readonly defaultName = input.required<string>();
+  /** The words of the consent page (MCP sign-in, decision 7) where they differ from a create's. */
+  readonly heading = input($localize`Create a token`);
+  readonly cancelLabel = input($localize`Cancel`);
+  readonly submitLabel = input($localize`Create token`);
+  readonly busyLabel = input($localize`Creating token…`);
+  /** The access chosen at first: the consent page preselects what the assistant asked for. */
+  readonly initialScope = input<TokenScope>('issues:write');
   readonly submitted = output<CreateToken>();
   readonly cancelled = output<void>();
 
@@ -265,7 +265,7 @@ export class TokenForm {
     () => $localize`Optional. Left empty, it is called “${this.defaultName()}:name:”.`,
   );
   // Most people want their assistant to work on issues, not only read them (MCP connect, delivery A2).
-  protected readonly scope = signal<TokenScope>('issues:write');
+  protected readonly scope = linkedSignal<TokenScope>(() => this.initialScope());
   protected readonly limited = signal(false);
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly expiresInDays = signal<number>(90);

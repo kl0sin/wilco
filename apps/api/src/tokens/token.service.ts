@@ -12,7 +12,7 @@ import {
 import { type Kysely, type SqlBool, sql } from 'kysely';
 import { allowed, type CallerBinding } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import type { TokenScope } from '../access/caller.js';
+import type { Caller, TokenScope } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
@@ -21,6 +21,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { oauthBase } from '../oauth/rules.js';
 import { MembershipService } from '../people/membership.service.js';
 import { TOKEN_PATTERN, hashToken, newTokenSecret } from './token-secret.js';
 
@@ -32,6 +33,9 @@ export type FoundToken = {
   projectIds: readonly string[] | null;
   bindings: CallerBinding[];
 };
+
+// The sign-in client a token is minted for (MCP sign-in, decision 8).
+export type OauthMint = { clientId: string };
 
 // What a token answer is made of; never the hash.
 const TOKEN_COLUMNS = [
@@ -177,69 +181,168 @@ export class TokenService {
     );
     return {
       mcpUrl: new URL('/mcp', this.config.baseUrl).href,
+      oauthUrl: oauthBase(this.config.baseUrl),
       items: await this.toTokens(this.db, access, own),
     };
   }
 
-  // The secret is a local variable that leaves only in the answer: it is never stored, logged or recorded.
-  async create(access: Access, input: CreateToken): Promise<CreatedToken> {
+  // The secret is a local variable that leaves only in the answer: it is never stored, logged or recorded. With `oauth`, the token is minted for that sign-in client (MCP sign-in, decision 8): the person's live tokens of the same client are revoked in the same transaction, each recorded as `replaced`.
+  async create(access: Access, input: CreateToken, oauth?: OauthMint): Promise<CreatedToken> {
+    return this.db.transaction().execute((trx) => this.createIn(trx, access, input, oauth));
+  }
+
+  // The checks `create` runs, without writing anything: the consent page's Allow asks them first, so a refusal shows in the browser in the token page's own words (MCP sign-in, decision 7).
+  async check(access: Access, input: CreateToken, oauth?: OauthMint): Promise<void> {
+    await this.db.transaction().execute((trx) => this.checks(trx, access, input, oauth));
+  }
+
+  // `create` inside the caller's transaction (the token endpoint consumes its code in the same one). Every refusal is thrown before the first write, so a caller that catches one may still commit its own writes.
+  async createIn(
+    trx: Kysely<DB>,
+    access: Access,
+    input: CreateToken,
+    oauth?: OauthMint,
+  ): Promise<CreatedToken> {
+    const { caller } = access;
+    const projectIds = await this.checks(trx, access, input, oauth);
+    if (oauth) {
+      const replaced = await trx
+        .updateTable('api_token')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('user_id', '=', caller.userId)
+        .where('oauth_client_id', '=', oauth.clientId)
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', sql<Date>`now()`)
+        .returning('id')
+        .execute();
+      for (const { id } of replaced)
+        await this.audit.record(
+          {
+            action: 'token_revoked',
+            outcome: 'success',
+            ...byCaller(caller),
+            target: { type: 'token', id },
+            details: { reason: 'replaced' },
+          },
+          trx,
+        );
+    }
+    const { secret, prefix, hash } = newTokenSecret();
+    const row = await trx
+      .insertInto('api_token')
+      .values({
+        org_id: await organisationId(trx),
+        user_id: caller.userId,
+        name: input.name,
+        secret_hash: hash,
+        prefix,
+        scope: input.scope,
+        project_ids: projectIds,
+        // Calendar days in the database's time zone, from the database clock.
+        expires_at: sql<Date>`now() + make_interval(days => ${input.expiresInDays}::int)`,
+        oauth_client_id: oauth?.clientId ?? null,
+      })
+      .returning(TOKEN_COLUMNS)
+      .executeTakeFirstOrThrow();
+    const token = await this.toToken(trx, access, row);
+    await this.audit.record(
+      {
+        action: 'token_created',
+        outcome: 'success',
+        ...byCaller(caller),
+        target: { type: 'token', id: row.id },
+        details: {
+          scope: input.scope,
+          projectIds,
+          expiresAt: token.expiresAt,
+          ...(oauth ? { oauthClientId: oauth.clientId } : {}),
+        },
+      },
+      trx,
+    );
+    return { token, secret };
+  }
+
+  // Everything that refuses a create, read in the create's transaction; answers the limit's projects, de-duplicated.
+  private async checks(
+    trx: Kysely<DB>,
+    access: Access,
+    input: CreateToken,
+    oauth: OauthMint | undefined,
+  ): Promise<string[] | null> {
     const { caller } = access;
     if (!allowed(access.ability, 'create', subject('Token', { id: 'new', userId: caller.userId })))
       throw forbidden();
-    return this.db.transaction().execute(async (trx) => {
-      // Two creates of one person queue here, so the count below cannot let a 21st token through. `stillActive` reads the same row, so they cannot deadlock.
-      await trx
-        .selectFrom('user')
-        .select('id')
-        .where('id', '=', caller.userId)
-        .forNoKeyUpdate()
-        .execute();
-      const projectIds = input.projectIds ? [...new Set(input.projectIds)] : null;
-      // With the limit: a binding in one of its projects removed or lowered since the guard read it refuses here, so the check below never runs on the snapshot's stale bindings.
-      await stillActive(trx, access, projectIds ?? undefined);
-      // Never says which one: a project the person cannot see answers like one that does not exist.
-      if (
-        projectIds &&
-        (await this.visibleProjects(trx, access, projectIds, { ownIdeas: false })).length !==
-          projectIds.length
+    // Two creates of one person queue here, so the count below cannot let a 21st token through. `stillActive` reads the same row, so they cannot deadlock.
+    await trx
+      .selectFrom('user')
+      .select('id')
+      .where('id', '=', caller.userId)
+      .forNoKeyUpdate()
+      .execute();
+    const projectIds = input.projectIds ? [...new Set(input.projectIds)] : null;
+    // With the limit: a binding in one of its projects removed or lowered since the guard read it refuses here, so the check below never runs on the snapshot's stale bindings.
+    await stillActive(trx, access, projectIds ?? undefined);
+    // Never says which one: a project the person cannot see answers like one that does not exist.
+    if (
+      projectIds &&
+      (await this.visibleProjects(trx, access, projectIds, { ownIdeas: false })).length !==
+        projectIds.length
+    )
+      throw validationFailed({ projectIds: 'not_found' });
+    // The client's earlier tokens are replaced, so they do not count against the cap.
+    const { active } = await trx
+      .selectFrom('api_token')
+      .select(sql<number>`count(*)::int`.as('active'))
+      .where('user_id', '=', caller.userId)
+      .where('revoked_at', 'is', null)
+      .where('expires_at', '>', sql<Date>`now()`)
+      .$if(oauth !== undefined, (q) =>
+        q.where('oauth_client_id', 'is distinct from', oauth?.clientId ?? null),
       )
-        throw validationFailed({ projectIds: 'not_found' });
-      const { active } = await trx
-        .selectFrom('api_token')
-        .select(sql<number>`count(*)::int`.as('active'))
-        .where('user_id', '=', caller.userId)
+      .executeTakeFirstOrThrow();
+    if (active >= MAX_ACTIVE_TOKENS) throw refuse.limit();
+    return projectIds;
+  }
+
+  // When the person's live token for a sign-in client was last used: the consent page says the new connection replaces it (MCP sign-in, decision 8). Undefined when there is none.
+  async earlier(
+    userId: string,
+    clientId: string,
+  ): Promise<{ lastUsedAt: string | null } | undefined> {
+    const row = await this.db
+      .selectFrom('api_token')
+      .select('last_used_at')
+      .where('user_id', '=', userId)
+      .where('oauth_client_id', '=', clientId)
+      .where('revoked_at', 'is', null)
+      .where('expires_at', '>', sql<Date>`now()`)
+      .orderBy('created_at', 'desc')
+      .executeTakeFirst();
+    return row && { lastUsedAt: row.last_used_at?.toISOString() ?? null };
+  }
+
+  // Revokes the token minted from an authorization code that was presented again (MCP sign-in, decision 6), recorded with the reason `code_reused`, by the person who consented, through the channel the second presentation came by. Nothing when it is already revoked or expired.
+  async revokeReused(tokenId: string, caller: Caller): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const revoked = await trx
+        .updateTable('api_token')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('id', '=', tokenId)
         .where('revoked_at', 'is', null)
         .where('expires_at', '>', sql<Date>`now()`)
-        .executeTakeFirstOrThrow();
-      if (active >= MAX_ACTIVE_TOKENS) throw refuse.limit();
-      const { secret, prefix, hash } = newTokenSecret();
-      const row = await trx
-        .insertInto('api_token')
-        .values({
-          org_id: await organisationId(trx),
-          user_id: caller.userId,
-          name: input.name,
-          secret_hash: hash,
-          prefix,
-          scope: input.scope,
-          project_ids: projectIds,
-          // Calendar days in the database's time zone, from the database clock.
-          expires_at: sql<Date>`now() + make_interval(days => ${input.expiresInDays}::int)`,
-        })
-        .returning(TOKEN_COLUMNS)
-        .executeTakeFirstOrThrow();
-      const token = await this.toToken(trx, access, row);
-      await this.audit.record(
-        {
-          action: 'token_created',
-          outcome: 'success',
-          ...byCaller(caller),
-          target: { type: 'token', id: row.id },
-          details: { scope: input.scope, projectIds, expiresAt: token.expiresAt },
-        },
-        trx,
-      );
-      return { token, secret };
+        .executeTakeFirst();
+      if (Number(revoked.numUpdatedRows) > 0)
+        await this.audit.record(
+          {
+            action: 'token_revoked',
+            outcome: 'success',
+            ...byCaller(caller),
+            target: { type: 'token', id: tokenId },
+            details: { reason: 'code_reused' },
+          },
+          trx,
+        );
     });
   }
 

@@ -575,4 +575,32 @@ describe('ConnectPage', () => {
       expect(document.activeElement?.getAttribute('type')).toBe('checkbox');
     });
   });
+
+  it('leads with the sign-in line when the server offers it, and the claude.ai button for https only', async () => {
+    const withOauth = (oauthUrl: string) => ({
+      status: 200,
+      body: { ...list().body, oauthUrl },
+    });
+    const page = await render({ 'GET /tokens': withOauth('https://wilco.example.com/mcp/oauth') });
+    expect(page.text('h2')).toEqual(
+      expect.arrayContaining(['Connect in one line', 'Or create a token']),
+    );
+    expect(page.el.textContent).toContain(
+      'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
+    );
+    expect(page.el.querySelector('a[href^="https://claude.ai/"]')?.textContent?.trim()).toBe(
+      'Add to Claude',
+    );
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const local = await render({ 'GET /tokens': withOauth('http://localhost:3000/mcp/oauth') });
+    expect(local.text('h2')).toContain('Connect in one line');
+    expect(local.el.querySelector('a[href^="https://claude.ai/"]')).toBeNull();
+  });
+
+  it('shows no sign-in line when the server offers none', async () => {
+    const page = await render({ 'GET /tokens': list() });
+    expect(page.text('h2')).not.toContain('Connect in one line');
+    expect(page.text('h2')).not.toContain('Or create a token');
+  });
 });

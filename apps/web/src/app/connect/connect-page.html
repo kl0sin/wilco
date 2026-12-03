@@ -46,6 +46,13 @@
       </app-page-state>
     }
     @default {
+      @if (store.oauthUrl(); as oauthUrl) {
+        <app-sign-in-line class="opened" [oauthUrl]="oauthUrl" />
+        <div class="or">
+          <h2 class="wl-heading-section" i18n>Or create a token</h2>
+          <p i18n>For runs without a browser, other assistants, and installs without HTTPS.</p>
+        </div>
+      }
       @if (open() === 'form') {
         <app-token-form
           class="opened"

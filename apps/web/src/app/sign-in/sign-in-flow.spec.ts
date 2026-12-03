@@ -5,7 +5,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore, type SessionStatus } from '../session/session.store';
 import { LEAVE_APP, SignInFlow } from './sign-in-flow';
 
-function setUp() {
+function setUp(query: Record<string, string> = {}) {
   let finish = () => undefined as void;
   const held = new Promise<void>((resolve) => (finish = resolve));
   const client = {
@@ -23,7 +23,7 @@ function setUp() {
       { provide: LEAVE_APP, useValue: vi.fn() },
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
       },
     ],
   });
@@ -44,5 +44,18 @@ describe('SignInFlow', () => {
     ]);
     // The attempt is over and says why it failed.
     expect([flow.pending(), flow.sentence()]).toEqual([null, 'Sign-in failed. Try again.']);
+  });
+
+  it('returns to `next` after Google, and does not say a session ended', async () => {
+    const { flow, client } = setUp({ next: '/connect/authorize?client_id=c&state=s' });
+    await flow.google();
+    expect(client.googleUrl).toHaveBeenCalledWith('/connect/authorize?client_id=c&state=s');
+    expect(flow.sessionEnded).toBe(false);
+  });
+
+  it('ignores a `next` that leaves the app', async () => {
+    const { flow, client } = setUp({ next: '//evil.example.com/x' });
+    await flow.google();
+    expect(client.googleUrl).toHaveBeenCalledWith('/');
   });
 });

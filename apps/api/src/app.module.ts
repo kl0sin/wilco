@@ -48,6 +48,8 @@ import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TokenService } from './tokens/token.service.js';
 import { TokensController } from './tokens/tokens.controller.js';
+import { OauthController } from './oauth/oauth.controller.js';
+import { OauthService } from './oauth/oauth.service.js';
 import { ViewsController } from './views/views.controller.js';
 import { ViewsService } from './views/views.service.js';
 import { StaticWebModule } from './web/static-web.module.js';
@@ -68,6 +70,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     PlanningController,
     BoardController,
     TokensController,
+    OauthController,
     FieldsController,
     OrganisationController,
     ViewsController,
@@ -92,6 +95,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UndoService,
     BoardService,
     TokenService,
+    OauthService,
     CustomFieldService,
     OrganisationService,
     ViewsService,

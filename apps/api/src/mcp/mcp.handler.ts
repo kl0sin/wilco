@@ -26,6 +26,7 @@ import { IssueService } from '../issues/issue.service.js';
 import { PlanningService } from '../issues/planning.service.js';
 import { MembershipService } from '../people/membership.service.js';
 import { ProjectService } from '../projects/project.service.js';
+import { oauthBase } from '../oauth/rules.js';
 import { bearerToken } from '../tokens/token-secret.js';
 import { TokenService } from '../tokens/token.service.js';
 import { cleanClientName, serverInstructions } from './text.js';
@@ -54,8 +55,8 @@ const METHOD = /^[a-z][a-z0-9_/.-]{0,63}$/i;
 // The plain words that open an SDK error message, with its `(cell)` when it names one ("Rejected inbound request (…)", "Invalid Host header", "Not Acceptable"): never the rest, which can quote the request.
 const CAUSE = /^[A-Za-z ]{1,60}(?:\([\w./ -]{1,60}\))?/;
 
-// Express strips the mount from `req.url`; `originalUrl` is the path as sent. `/mcp` and `/mcp?…` only.
-const EXACT_PATH = /^\/mcp(?:\?|$)/;
+// Express strips the mount from `req.url`; `originalUrl` is the path as sent. `/mcp` and `/mcp/oauth`, each with or without a query, only; the second is MCP sign-in's (design 2026-12-03-wilco-mcp-oauth, decision 1).
+const EXACT_PATH = /^\/mcp(\/oauth)?(?:\?|$)/;
 
 // The one Express middleware under /mcp, its limiters and the SDK's handler. The limiters live here, one pair per app (decision 6 of this plan). Logs name a token by its id; none ever holds a secret, the Authorization header or a tool's arguments.
 @Injectable()
@@ -71,6 +72,12 @@ export class McpHandler implements OnApplicationShutdown {
   private readonly missingToken: { statusCode: number; code: string; message: string };
   // The same words for a client that shows only the header: RFC 6750's error_description, no quote inside, and no resource_metadata, as there is no sign-in to discover.
   private readonly challenge: { invalid: string; missing: string };
+  // /mcp/oauth's 401 (MCP sign-in, decision 9): where to discover the sign-in, and words that send the person to their assistant's sign-in, never to /connect for a token. Null where OAuth is off, and the path answers 404.
+  private readonly signIn: {
+    invalid: { statusCode: number; code: string; message: string };
+    missing: { statusCode: number; code: string; message: string };
+    challenge: { invalid: string; missing: string };
+  } | null;
   private readonly exchange = new AsyncLocalStorage<Exchange>();
   // The SDK reports here what it refuses or fails inside it (a malformed or refused request, its own 500). Its messages can quote the request (a JSON parse error quotes the body), so only the error's name, its code, the plain words that open the message and the exchange's method are logged; our own factory logs its stack itself.
   private readonly onerror = (error: Error): void => {
@@ -156,6 +163,18 @@ export class McpHandler implements OnApplicationShutdown {
       code: 'token_required',
       message: `No token was sent. wilco's /mcp takes a personal token, not a sign-in: create one in wilco under "Connect your assistant": ${connect}, and send it as the header Authorization: Bearer <token>.`,
     };
+    const oauth = oauthBase(config.baseUrl);
+    const signInWords =
+      'Sign in again from your assistant: in Claude Code run /mcp, in Codex run codex mcp login wilco.';
+    const discover = `Bearer resource_metadata="${new URL('/.well-known/oauth-protected-resource/mcp/oauth', config.baseUrl).href}", scope="issues:read issues:write"`;
+    this.signIn =
+      oauth === null
+        ? null
+        : {
+            invalid: { statusCode: 401, code: 'invalid_token', message: signInWords },
+            missing: { statusCode: 401, code: 'token_required', message: signInWords },
+            challenge: { invalid: `${discover}, error="invalid_token"`, missing: discover },
+          };
     const header = (words: string) => `Bearer realm="wilco", error_description="${words}"`;
     this.challenge = {
       invalid: header(
@@ -177,11 +196,21 @@ export class McpHandler implements OnApplicationShutdown {
   private async handle(req: McpRequest, res: ServerResponse): Promise<void> {
     const requestId = String(req.headers['x-request-id'] ?? '');
     try {
-      if (!EXACT_PATH.test(req.originalUrl)) return sendError(res, genericBody(404));
+      const path = EXACT_PATH.exec(req.originalUrl);
+      const signIn = path?.[1] === undefined ? null : this.signIn;
+      if (!path || (path[1] !== undefined && signIn === null))
+        return sendError(res, genericBody(404));
       if (!this.validHost(req, res) || !this.validOrigin(req, res)) return;
       const ip = String(req.headers['x-wilco-client-ip'] ?? '') || 'unknown';
       const secret = bearerToken(req.headers.authorization);
       const found = secret === null ? null : await this.tokens.authenticate(secret);
+      // A malformed bearer is a bad token, as every other: only a request with no bearer at all is told it sent none.
+      const none = !/^bearer\s/i.test(req.headers.authorization ?? '');
+      // On /mcp/oauth no bearer is the first step of every sign-in, and behind a VPN a whole office may share one address: it does not count toward the failure limit (decision 9).
+      if (!found && signIn && none) {
+        res.setHeader('WWW-Authenticate', signIn.challenge.missing);
+        return sendError(res, signIn.missing);
+      }
       if (!found) {
         const limit = this.failures.hit(`ip:${ip}`);
         if (!limit.allowed) {
@@ -189,8 +218,10 @@ export class McpHandler implements OnApplicationShutdown {
           return this.tooMany(res, limit.retryAfter, true);
         }
         this.logger.warn({ msg: 'mcp bearer refused', ip, requestId });
-        // A malformed bearer is a bad token, as every other: only a request with no bearer at all is told it sent none.
-        const none = !/^bearer\s/i.test(req.headers.authorization ?? '');
+        if (signIn) {
+          res.setHeader('WWW-Authenticate', signIn.challenge.invalid);
+          return sendError(res, signIn.invalid);
+        }
         res.setHeader('WWW-Authenticate', none ? this.challenge.missing : this.challenge.invalid);
         return sendError(res, none ? this.missingToken : this.invalidToken);
       }

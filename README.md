@@ -70,7 +70,19 @@ Back up the database first, then the `files` volume that holds the attachments' 
 
 ## Connect an assistant
 
-Choose "Connect your assistant" in the sidebar, under Workspace (on a phone, open Menu first). "Create token" opens the form with the defaults most people want, so a second "Create token" makes the token: "Read and change issues" (which also creates, edits, moves and comments; "Read issues" only reads), all the projects you can see, now and later (or only the ones you tick), and an expiry in 90 days (or 7, 30 or 365). The name is optional; left empty, it is the assistant you chose last and the day, such as "Claude Code on 3 Dec". The token is shown once, right after it is made: copy it then, because wilco keeps only a hash of it. A person has at most 20 active tokens.
+### Sign in from the assistant (one line)
+
+Where wilco's address is `https://`, or `http://localhost` (or another loopback address), an assistant signs in through the browser and nothing is copied. Run one line, and the browser opens wilco's consent page: check what the assistant may do (the access, the projects and the expiry, as for a token) and click Allow.
+
+- **Claude Code:** `claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth`, then run `/mcp` in Claude Code and choose wilco. If you added wilco with a token before, run `claude mcp remove wilco` first: Claude Code does not sign in while a header is set.
+- **Codex:** `codex mcp add wilco --url https://wilco.example.com/mcp/oauth`. If no browser opens, run `codex mcp login wilco`.
+- **claude.ai and Claude Desktop connectors:** "Add to Claude" on "Connect your assistant" opens claude.ai's dialog filled in. Claude connects from Anthropic's servers, so this works only for an install reachable from the internet over HTTPS; behind a VPN, use Claude Code or Codex.
+
+What the assistant gets is an ordinary personal token, named after the assistant: it is listed on "Connect your assistant", Revoke stops it at once, and signing in again from the same assistant replaces its earlier token. Consent is asked every time; there is no refresh token, so when the token expires the assistant opens the consent page again. Sign-in lives on its own address, `/mcp/oauth`; `/mcp` stays token-only and answers exactly as before. On a plain `http://` address that is not loopback (such as `http://wilco.lan`) clients refuse to sign in over OAuth, so wilco offers only the token way below.
+
+### Or create a token
+
+Use a token for runs without a browser (CI), other assistants, and installs on plain `http://` other than localhost. Choose "Connect your assistant" in the sidebar, under Workspace (on a phone, open Menu first). "Create token" opens the form with the defaults most people want, so a second "Create token" makes the token: "Read and change issues" (which also creates, edits, moves and comments; "Read issues" only reads), all the projects you can see, now and later (or only the ones you tick), and an expiry in 90 days (or 7, 30 or 365). The name is optional; left empty, it is the assistant you chose last and the day, such as "Claude Code on 3 Dec". The token is shown once, right after it is made: copy it then, because wilco keeps only a hash of it. A person has at most 20 active tokens.
 
 The panel under the token has one ready step for each assistant, with the token filled in:
 

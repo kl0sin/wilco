@@ -19,6 +19,7 @@ import { ensureWritable } from './attachments/storage.js';
 import { uploadType } from './attachments/upload-type.js';
 import { WebhookHandler } from './code/webhook.js';
 import { McpHandler } from './mcp/mcp.handler.js';
+import { OauthService } from './oauth/oauth.service.js';
 
 // An HttpException whose response carries a string `code` keeps its own body whole, with `statusCode` taken from the exception and a `message` always present; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
 @Catch()
@@ -104,6 +105,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     use(path: string, handler: McpHandler['middleware']): void;
     use(path: string, handler: WebhookHandler['middleware']): void;
     use(handler: typeof uploadType): void;
+    use(handler: OauthService['wellKnown']): void;
   };
   express.disable('x-powered-by');
   // Node closes an idle kept-alive socket after 5 s, and a client reusing it at that moment gets a reset: the socket outlives common clients' and proxies' idle pools (60 s), and the headers' timeout stands just above it, as Node asks.
@@ -121,6 +123,8 @@ export function configureApp(app: INestApplication, config: Config): void {
   // Before the Nest routes and the final 404 handler. Better Auth's allowlist answers every route it does not open.
   express.use('/api/auth', authBodyLimit);
   express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
+  // MCP sign-in's two metadata documents, on their exact paths under /.well-known (design 2026-12-03-wilco-mcp-oauth, decision 2); every other path goes on to the JSON 404.
+  express.use(app.get(OauthService).wellKnown);
   // Before setGlobalPrefix and finishApp, so Nest's body parser never reads an /mcp body: the SDK reads it itself, under its own limit.
   express.use('/mcp', app.get(McpHandler).middleware);
   // GitHub's webhook, also before Nest's body parser: its HMAC is checked on the raw body (code and releases design, "Security").

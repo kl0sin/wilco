@@ -49,6 +49,7 @@ export interface ApiToken {
   last_client: string | null;
   last_used_at: Timestamp | null;
   name: string;
+  oauth_client_id: string | null;
   org_id: string;
   prefix: string;
   project_ids: string[] | null;
@@ -438,6 +439,31 @@ export interface IssueType {
   retired_at: Timestamp | null;
 }
 
+export interface OauthClient {
+  created_at: Generated<Timestamp>;
+  id: string;
+  name: string;
+  redirect_uris: string[];
+}
+
+export interface OauthCode {
+  client_id: string;
+  code_challenge: string;
+  code_hash: Buffer;
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  expires_in_days: number;
+  name: string;
+  project_ids: string[] | null;
+  redirect_uri: string;
+  resource: string | null;
+  scope: string;
+  session_id: string;
+  token_id: string | null;
+  used_at: Timestamp | null;
+  user_id: string;
+}
+
 export interface Organisation {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
@@ -596,6 +622,8 @@ export interface DB {
   issue_mention: IssueMention;
   issue_seen: IssueSeen;
   issue_type: IssueType;
+  oauth_client: OauthClient;
+  oauth_code: OauthCode;
   organisation: Organisation;
   project: Project;
   project_repository: ProjectRepository;

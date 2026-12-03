@@ -6,14 +6,18 @@ import { signedIn, signedOut } from './session.guards';
 import { ANNA } from './testing';
 
 // Nothing is loaded beforehand, so a guard that did not wait for the first load would see nobody.
-async function run(guard: CanActivateFn, me: Me | null | 'error'): Promise<true | string> {
+async function run(
+  guard: CanActivateFn,
+  me: Me | null | 'error',
+  url?: string,
+): Promise<true | string> {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
     ],
   });
-  const result = await TestBed.runInInjectionContext(() => guard({} as never, {} as never));
+  const result = await TestBed.runInInjectionContext(() => guard({} as never, { url } as never));
   return result === true ? true : TestBed.inject(Router).serializeUrl(result as UrlTree);
 }
 
@@ -22,6 +26,10 @@ describe('route guards', () => {
     expect(await run(signedIn, ANNA)).toBe(true));
   it('send anyone else to the sign-in page', async () =>
     expect(await run(signedIn, null)).toBe('/sign-in'));
+  it('send anyone else back to the page they asked for after signing in', async () =>
+    expect(await run(signedIn, null, '/connect/authorize?client_id=c&state=s')).toBe(
+      '/sign-in?next=%2Fconnect%2Fauthorize%3Fclient_id%3Dc%26state%3Ds',
+    ));
   it('keep a signed-in person off the sign-in page', async () =>
     expect(await run(signedOut, ANNA)).toBe('/'));
   it('show the sign-in page to anyone else', async () =>

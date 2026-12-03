@@ -46,7 +46,8 @@ export class SignInFlow {
   private readonly leave = inject(LEAVE_APP);
   private readonly tasks = inject(PendingTasks);
   private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
-  private readonly returnUrl = returnPath(this.query.get('returnUrl'));
+  /** `returnUrl` after an ended session, `next` from the guard (a page asked for while signed out). */
+  private readonly returnUrl = returnPath(this.query.get('returnUrl') ?? this.query.get('next'));
 
   /** The ways in: undefined until the server answers, null when they could not be read. */
   private readonly ways = signal<AuthMethods | null | undefined>(undefined);

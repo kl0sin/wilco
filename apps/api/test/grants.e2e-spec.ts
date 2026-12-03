@@ -201,6 +201,7 @@ describe('the rights of the application role', () => {
         INSERT: [
           'expires_at',
           'name',
+          'oauth_client_id',
           'org_id',
           'prefix',
           'project_ids',
@@ -364,6 +365,9 @@ describe('the rights of the application role', () => {
       },
       kysely_migration: ['SELECT'],
       kysely_migration_lock: [],
+      // MCP sign-in's clients and codes: registered, consumed and cleaned up by the app (0030).
+      oauth_client: all,
+      oauth_code: all,
       organisation: all,
       project: {
         table: ['INSERT', 'SELECT'],

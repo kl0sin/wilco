@@ -25,6 +25,8 @@ export interface TokenProject {
 
 interface Answer {
   mcpUrl: string;
+  /** The sign-in address (/mcp/oauth), null where OAuth is off. */
+  oauthUrl: string | null;
   tokens: readonly Token[];
   projects: readonly TokenProject[];
 }
@@ -47,6 +49,7 @@ export class TokensStore {
     this.failed() ? 'failed' : this.answer() ? 'ready' : 'loading',
   );
   readonly mcpUrl = computed(() => this.answer()?.mcpUrl ?? null);
+  readonly oauthUrl = computed(() => this.answer()?.oauthUrl ?? null);
   /** Unrevoked and unexpired at the time they are split, newest first, as the API orders them. */
   readonly active = computed(() => this.split().active);
   /** Revoked or expired within the last 30 days, newest first. */
@@ -77,6 +80,7 @@ export class TokensStore {
       this.failed.set(false);
       this.answer.set({
         mcpUrl: tokens.data.mcpUrl,
+        oauthUrl: tokens.data.oauthUrl,
         tokens: tokens.data.items,
         // A project's own Ideas is reached through its project's limit and cannot be named in one (Ideas per project design, "Tokens"): left out, so a second "Dispatch" is never offered.
         projects: projects.data
@@ -93,7 +97,12 @@ export class TokensStore {
       const tokens = await this.api.get('/tokens', tokenListSchema);
       const answer = this.answer();
       if (!tokens.ok || !answer || run !== this.run) return;
-      this.answer.set({ ...answer, mcpUrl: tokens.data.mcpUrl, tokens: tokens.data.items });
+      this.answer.set({
+        ...answer,
+        mcpUrl: tokens.data.mcpUrl,
+        oauthUrl: tokens.data.oauthUrl,
+        tokens: tokens.data.items,
+      });
     });
   }
 

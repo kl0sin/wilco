@@ -28,6 +28,8 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
 
   // The flows share one database during a run and the cap is 20 active tokens: the token is found by the id the create answered and revoked, in the finally too. Its name is the default one, which other runs may share.
   let tokenId: string | null = null;
+  // The secret panel's steps: the sign-in line above has tabs of the same names.
+  const secretPanel = page.locator('app-secret-panel');
   try {
     await page
       .getByRole('navigation', { name: 'Workspace' })
@@ -38,6 +40,13 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
       page.getByRole('heading', { level: 1, name: 'Connect your assistant' }),
     ).toBeFocused();
     await expect(page.getByText('Loading your tokens…')).toHaveCount(0);
+    // The e2e stack's base is loopback http, so sign-in is on: the one line leads, without the claude.ai button (MCP sign-in, decision 14).
+    const line = page.locator('app-sign-in-line');
+    await expect(line.getByRole('tabpanel', { name: 'Claude Code' })).toContainText(
+      `claude mcp add --transport http wilco ${new URL('/mcp/oauth', page.url()).href}`,
+    );
+    await expect(line.getByRole('link', { name: 'Add to Claude' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: 'Or create a token' })).toBeVisible();
     await checkAccessibility(page, 'the connect page');
 
     // Two clicks: one opener shows at a time (the page header's with active tokens, the empty state's without), and the form's defaults are what most people want.
@@ -85,21 +94,24 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret);
     await expect(page.getByText('Waiting for the first call…')).toBeVisible();
     await checkAccessibility(page, 'the secret panel');
-    await expect(page.getByRole('tabpanel', { name: 'Claude Code' })).toContainText(
+    await expect(secretPanel.getByRole('tabpanel', { name: 'Claude Code' })).toContainText(
       `--header "Authorization: Bearer ${secret}"`,
     );
-    await page.getByRole('tab', { name: 'Claude Code' }).press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Codex' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel', { name: 'Codex' })).toContainText(
+    await secretPanel.getByRole('tab', { name: 'Claude Code' }).press('ArrowRight');
+    await expect(secretPanel.getByRole('tab', { name: 'Codex' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(secretPanel.getByRole('tabpanel', { name: 'Codex' })).toContainText(
       `export WILCO_TOKEN="${secret}"`,
     );
-    await page.getByRole('tab', { name: 'Claude Desktop' }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Claude Desktop' })).toContainText(
+    await secretPanel.getByRole('tab', { name: 'Claude Desktop' }).click();
+    await expect(secretPanel.getByRole('tabpanel', { name: 'Claude Desktop' })).toContainText(
       `"WILCO_AUTH": "Bearer ${secret}"`,
     );
     await checkAccessibility(page, 'the Claude Desktop step');
-    await page.getByRole('tab', { name: 'Other' }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Other' })).toContainText(
+    await secretPanel.getByRole('tab', { name: 'Other' }).click();
+    await expect(secretPanel.getByRole('tabpanel', { name: 'Other' })).toContainText(
       `Authorization: Bearer ${secret}`,
     );
 
