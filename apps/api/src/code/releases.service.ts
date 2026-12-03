@@ -28,13 +28,12 @@ import { type Kysely, sql } from 'kysely';
 import * as z from 'zod/mini';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import type { Caller } from '../access/caller.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
-import { actorColumns, json } from '../issues/history-rows.js';
+import { releaseHistoryRow as historyRow } from '../issues/history-rows.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { httpsImage } from '../people/https-image.js';
@@ -1014,33 +1013,6 @@ const beforeOf = (release: string | null, row: Stored | undefined, excluded: boo
   epic: row?.epic_id ?? null,
   excluded,
 });
-
-// A release change on the issue's history (design, "History"): `field_changed` on `release`, ids as values, names as displays.
-async function historyRow(
-  trx: Kysely<DB>,
-  caller: Caller,
-  projectId: string,
-  issueId: string,
-  from: { id: string; name: string } | null,
-  to: { id: string; name: string } | null,
-  meta: Record<string, unknown>,
-): Promise<void> {
-  await trx
-    .insertInto('issue_event')
-    .values({
-      ...actorColumns(caller),
-      project_id: projectId,
-      issue_id: issueId,
-      kind: 'field_changed',
-      field_key: 'release',
-      old_value: json(from?.id ?? null),
-      new_value: json(to?.id ?? null),
-      old_display: from?.name ?? null,
-      new_display: to?.name ?? null,
-      meta: JSON.stringify(meta),
-    })
-    .execute();
-}
 
 /* ===== Scope ===== */
 

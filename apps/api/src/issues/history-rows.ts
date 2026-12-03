@@ -43,3 +43,30 @@ export const systemColumns = (requestId: string) => ({
   client_name: null,
   request_id: requestId,
 });
+
+// A release change on the issue's history, written here so every issue_event write stays under src/issues (write-path.spec) (design, "History"): `field_changed` on `release`, ids as values, names as displays.
+export async function releaseHistoryRow(
+  trx: Kysely<DB>,
+  caller: Caller,
+  projectId: string,
+  issueId: string,
+  from: { id: string; name: string } | null,
+  to: { id: string; name: string } | null,
+  meta: Record<string, unknown>,
+): Promise<void> {
+  await trx
+    .insertInto('issue_event')
+    .values({
+      ...actorColumns(caller),
+      project_id: projectId,
+      issue_id: issueId,
+      kind: 'field_changed',
+      field_key: 'release',
+      old_value: json(from?.id ?? null),
+      new_value: json(to?.id ?? null),
+      old_display: from?.name ?? null,
+      new_display: to?.name ?? null,
+      meta: JSON.stringify(meta),
+    })
+    .execute();
+}

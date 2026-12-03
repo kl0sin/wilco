@@ -122,5 +122,5 @@ test('typing into each document of the corpus changes it by exactly what was typ
   }
   expect(dirty).toEqual([]);
   // The documents with a place to type outside kept blocks (and under the limit with the typed words).
-  expect(typed).toBe(102);
+  expect(typed).toBe(105);
 });
