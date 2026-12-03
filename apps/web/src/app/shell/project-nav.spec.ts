@@ -320,7 +320,7 @@ describe('ProjectNav, saved views', () => {
     await harness.fixture.whenStable();
     const panel = document.querySelector('.view-menu');
     expect(panel?.querySelector('.whose')?.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
-      /^Fleet’s view, for everyone who reads it\. Made by Maja W\. Changed by Jan S\., Fri 27 Nov\.$/,
+      /^Fleet’s view, for everyone who reads it\. Made by Maja W\. Changed by Jan S\., (?:Fri )?27 Nov\.$/, // the weekday drops once the date is a week old
     );
     expect(
       [...(panel?.querySelectorAll('[role="menuitem"]') ?? [])].map((i) =>
