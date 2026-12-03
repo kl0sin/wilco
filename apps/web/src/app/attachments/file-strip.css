@@ -118,6 +118,12 @@ button.tile:hover img {
   text-underline-offset: var(--underline-gap);
   transition: text-decoration-color var(--dur-fast);
 }
+/* A 24 px target (WCAG 2.5.8), as the Code section's titles: padded and pulled back by the same, so the row keeps its height. */
+a.name {
+  --name-pad: calc((var(--space-24) - 1lh) / 2);
+  padding-block: var(--name-pad);
+  margin-block: calc(-1 * var(--name-pad));
+}
 a.name:hover {
   text-decoration-color: var(--control-ring);
 }
