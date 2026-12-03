@@ -11,7 +11,14 @@ import { client, type Person } from './support/http.js';
 import { startBoard, startDelivery, startIdeasOf } from './support/ideas.js';
 
 // Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
-const PUBLIC_ROUTES = ['GET /api/v1/auth/methods', 'GET /healthz', 'GET /readyz'];
+// The two OAuth endpoints are public by the MCP sign-in design: a client registers and trades its code before it holds any session or token.
+const PUBLIC_ROUTES = [
+  'GET /api/v1/auth/methods',
+  'GET /healthz',
+  'GET /readyz',
+  'POST /api/v1/oauth/register',
+  'POST /api/v1/oauth/token',
+];
 
 describe('who am I', () => {
   let app: INestApplication;
