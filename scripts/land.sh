@@ -8,7 +8,7 @@
 #   flows/x.spec.ts   flow files
 #   --dry    prints what it would run, and stops
 # Prints LANDED <sha> or STOPPED <step>; every log goes to .superpowers/sdd/logs/land-<name>-<step>.log
-cd ${WILCO_LAND_DIR:-/path/to/wilco} || exit 2
+cd ${WILCO_LAND_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/..} || exit 2
 source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
 name=$1; shift
 dry=0; all=0; lookAll=0; looks=(); api=(); apiAll=0; flows=(); flowsAll=0
@@ -40,10 +40,10 @@ echo "runs: styleguide $(say $lookAll $looks); flows $(say $flowsAll $flows); ap
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ -n "$(git status --short)" ] && { echo "STOPPED dirty tree"; exit 1; }
 git merge-base --is-ancestor main HEAD || { echo "STOPPED main is not under $branch"; exit 1; }
-L=.superpowers/sdd/logs
+L=.superpowers/sdd/logs; mkdir -p $L
 step() { # step <label> <command...>: runs through the queue as a heavy run, stops on failure
   local label=$1; shift
-  python3 .superpowers/tmp/heavy.py --log $L/land-$name-$label.log -- "$@" >/dev/null 2>&1
+  python3 scripts/heavy.py --log $L/land-$name-$label.log -- "$@" >/dev/null 2>&1
   grep -q '^EXIT 0' $L/land-$name-$label.log || { echo "STOPPED $label (log $L/land-$name-$label.log)"; tail -25 $L/land-$name-$label.log | sed 's/\x1b\[[0-9;]*m//g' | grep -E 'FAIL|×|✘|Error|failed|warn' | head -12; exit 1; }
   echo "ok $label"
 }
@@ -62,5 +62,5 @@ if [ $flowsAll = 1 ] || [ ${#flows[@]} -gt 0 ]; then step flows env WILCO_E2E_SL
 if [ $lookAll = 1 ] || [ ${#looks[@]} -gt 0 ]; then step look env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${looks/#/styleguide/} --project styleguide; fi
 T=$(git rev-parse --short HEAD)
 git fetch -q . $branch:main || { echo "STOPPED fetch to main"; exit 1; }
-python3 .superpowers/tmp/heavy.py -- sh -c 'docker compose -p wilco build app >/dev/null 2>&1 && docker compose -p wilco run --rm --no-deps migrate 2>&1 | tail -1 && docker compose -p wilco up -d --wait --no-deps app 2>&1 | tail -1'
+python3 scripts/heavy.py -- sh -c 'docker compose -p wilco build app >/dev/null 2>&1 && docker compose -p wilco run --rm --no-deps migrate 2>&1 | tail -1 && docker compose -p wilco up -d --wait --no-deps app 2>&1 | tail -1'
 echo "LANDED $T on main; port 3000 rebuilt"

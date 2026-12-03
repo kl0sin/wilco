@@ -11,3 +11,4 @@ playwright-report
 .wilco-import/
 test-results-*
 .data/
+CLAUDE.local.md
