@@ -55,12 +55,13 @@
                       <app-icon aria-hidden="true" name="chevron-down">
                         <svg fill="none" height="10" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="10">
                           <path d="M2 3.5 5 6.5 8 3.5">
-                  <span aria-label="50% done, 0% in progress" class="share" role="img">
-                    <span aria-hidden="true" class="bar" style="--done: 0.5; --moving: 0;">
-                      <i class="done">
-                      <i class="moving">
-                    <span aria-hidden="true" class="percent">
-                      "50% done"
+                  <app-share-bar>
+                    <span aria-label="50% done, 0% in progress" class="share" role="img">
+                      <span aria-hidden="true" class="bar" style="--done: 0.5; --moving: 0;">
+                        <i class="done">
+                        <i class="moving">
+                      <span aria-hidden="true" class="percent">
+                        "50% done"
                   <button appbutton="line" class="send wl-btn wl-btn--line wl-btn--md" size="md" type="button">
                     <app-status-glyph>
                       <svg aria-hidden="true" data-glyph="st-reopened" data-step="1" fill="none" height="14" viewBox="0 0 14 14" width="14">
