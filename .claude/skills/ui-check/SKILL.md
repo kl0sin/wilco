@@ -17,9 +17,9 @@ Use Playwright (a small script under the job's tmp folder, or the flow's own ste
 
 ## What to check
 
-At 1440 × 900 and 390 × 844, each in light and in dark:
+At 1440 × 900, 1920 × 1080 and 390 × 844, each in light and in dark:
 
-1. **Consistency.** The page header, grid and width match the other views. Compare edges and gaps with the neighbouring screen; an asymmetric gap or a line that does not align is a fault.
+1. **Consistency and width.** The page header, grid and width match the other views; at 1920 nothing sits pinned left with a wide empty area on the right. Compare edges and gaps with the neighbouring screen; an asymmetric gap or a line that does not align is a fault.
 2. **Rules.** No box inside a box, no heavy outline, no coloured edge, band, gradient or glow; orange only where something is about to happen; no growing totals; writing fields focus with the caret only.
 3. **390 px.** No sideways scroll (`document.documentElement.scrollWidth <= innerWidth`); every target at least 24 × 24 px; text wraps whole instead of hiding.
 4. **Movement.** Nothing below shifts when data or a picture arrives (measure the next block's top before and after); motion uses transform and opacity only; with `reducedMotion: 'reduce'` nothing moves and the end state is the same.

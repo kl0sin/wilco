@@ -72,6 +72,7 @@ The owner judges the product by looking at it and rates UI/UX very highly. These
 
 - A new look or interaction is shown first as options or a working prototype in the browser, with a recommendation, before it is built. Small fixes to an approved look go straight in.
 - Views are consistent with each other: one page header, one grid, two page widths. A spacing asymmetry or misalignment reads as a bug.
+- Use the width of the screen. Content never sits pinned to the left edge with a wide empty area on the right on a wide screen (check 1920 as well as 1440): let lists and tables fill the sheet, or put a second column (Details, a rail) beside them. No layout that leaves needless empty space.
 - No box inside a box, no heavy outlines, no coloured side edge, band, gradient, glow or tinted card.
 - Orange means only "something is about to happen here".
 - No totals or counts that grow with data. Agreed exceptions: the project list's "N assigned to you" and an issue's "Pull requests N · Commits N".
