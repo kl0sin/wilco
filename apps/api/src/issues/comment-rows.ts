@@ -20,7 +20,7 @@ export async function readComments(
       .selectFrom('issue_event')
       .select(['comment_id', 'kind', 'actor_id', 'via', 'client_name', 'occurred_at'])
       .where(sql<SqlBool>`comment_id = any(${ids}::uuid[])`)
-      .where('kind', 'in', ['commented', 'comment_deleted'])
+      .where('kind', 'in', ['commented', 'comment_edited', 'comment_deleted'])
       .execute(),
     db
       .selectFrom('issue_comment')
@@ -46,6 +46,13 @@ export async function readComments(
     comments.map((row): [string, Comment] => {
       const written = eventOf(row.id, 'commented');
       const removed = row.deleted_at === null ? null : eventOf(row.id, 'comment_deleted');
+      // Web and MCP edits write the same event (CommentService.edit); the newest says how the text now shown was saved.
+      const edit = events
+        .filter((event) => event.comment_id === row.id && event.kind === 'comment_edited')
+        .reduce<(typeof events)[number] | null>(
+          (newest, event) => (newest && newest.occurred_at >= event.occurred_at ? newest : event),
+          null,
+        );
       return [
         row.id,
         {
@@ -59,6 +66,9 @@ export async function readComments(
           body: removed ? '' : row.body,
           version: row.version,
           editedAt: row.edited_at?.toISOString() ?? null,
+          ...(edit === null
+            ? {}
+            : { edited: { via: edit.via as Via, clientName: edit.client_name } }),
           deleted: removed && {
             at: removed.occurred_at.toISOString(),
             by: person(removed.actor_id),

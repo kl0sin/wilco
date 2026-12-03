@@ -167,6 +167,7 @@ describe('the epic tools', () => {
       done: [],
       doneMore: false,
       nextCursor: null,
+      archived: false,
     });
     expect(z.parse(getBoardOutput, board('DSP-193')).columns[0]?.cards[0]?.epic).toBe('DSP-193');
     expect(z.parse(getBoardOutput, board(null)).columns[0]?.cards[0]?.epic).toBeNull();

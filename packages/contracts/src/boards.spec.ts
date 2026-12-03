@@ -220,7 +220,14 @@ describe('the board in the MCP and query contracts', () => {
     expect(z.safeParse(startIssueInput, { key: 'FLT-501', assignee: 'me' }).success).toBe(false);
   });
   it('answers get_board with doneMore, the board’s own flag, in its structured output', () => {
-    const board = { scope: 'open', sprint: null, columns: [], done: [], nextCursor: null };
+    const board = {
+      scope: 'open',
+      sprint: null,
+      columns: [],
+      done: [],
+      nextCursor: null,
+      archived: false,
+    };
     expect(z.parse(getBoardOutput, { ...board, doneMore: true }).doneMore).toBe(true);
     expect(z.safeParse(getBoardOutput, board).success).toBe(false);
   });
@@ -253,6 +260,7 @@ describe('the board in the MCP and query contracts', () => {
       done: [],
       doneMore: false,
       nextCursor: null,
+      archived: false,
     });
     expect(
       z.parse(getBoardOutput, board([{ ...toolCard, blockedBy: [blocker] }])).columns[0]?.cards[0]

@@ -29,13 +29,16 @@ describe('rate limits on /mcp', () => {
       .set('Authorization', `Bearer wilco_${'f'.repeat(64)}`)
       .send(LIST_TOOLS)
       .expect(429);
+    // The address window is ten minutes: the answer says the minutes left, as Retry-After says the seconds (live test 2).
+    const retryAfter = Number(refused.headers['retry-after']);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(600);
+    const minutes = Math.ceil(retryAfter / 60);
     expect(refused.body).toEqual({
       statusCode: 429,
       code: 'rate_limited',
-      message: 'Too many requests. Try again in a minute.',
+      message: `Too many requests. Try again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`,
     });
-    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
-    expect(Number(refused.headers['retry-after'])).toBeLessThanOrEqual(600);
     expect(refused.headers['x-request-id']).toBeDefined();
     // A malformed bearer and no bearer at all are failures too, and are refused alike.
     await mcpPost(f.app).set('Authorization', 'Bearer nope').send(LIST_TOOLS).expect(429);

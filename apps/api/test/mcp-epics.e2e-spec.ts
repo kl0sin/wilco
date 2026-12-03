@@ -279,7 +279,7 @@ describe('epics over MCP', () => {
     expect((got.structured as { issue: Issue }).issue.parent?.key).toBe(driver.key);
     const epic = await callTool(reader, 'get_issue', { key: driver.key });
     const lines = epic.text.split('\n');
-    expect(lines).toContain(`Colour: ${driver.epicColor}`);
+    expect(lines.some((line) => line.startsWith('Colour:'))).toBe(false);
     expect(lines.find((line) => line.startsWith('Issues:'))).toMatch(
       /^Issues: \d+ done, \d+ in progress, \d+ to do$/,
     );

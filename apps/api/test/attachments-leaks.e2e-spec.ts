@@ -1,7 +1,8 @@
 import { attachmentRemovedSchema, attachmentSchema, historyPageSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
+import sharp from 'sharp';
 import request from 'supertest';
-import { fetchFile, fixtures, upload } from './support/attachments.js';
+import { fetchFile, fixtures, textPdf, upload } from './support/attachments.js';
 import { auditRows, rows } from './support/db.js';
 import { TEST_ORIGIN } from './support/env.js';
 import { signInAs } from './support/auth.js';
@@ -263,7 +264,34 @@ describe('attachment leaks', () => {
           /^sheets\.zip: file, 106 bytes, added by Anna K\. .*\. Its contents are not shown here\.$/,
         ),
       );
-      expect(zip.structured).toMatchObject({ text: null, textContinues: false });
+      expect(zip.structured).toMatchObject({ text: null, textContinues: false, picture: null });
+      expect((await callTool(mcp, 'get_attachment', { id: picture.id })).structured).toMatchObject({
+        picture: 'image',
+      });
+      // A PDF is read on the server (live test 2, S05): page one 1024 px wide and the text of its first three pages, in the structured part too.
+      const spec = await added(
+        f.anna,
+        'DSP-1',
+        'route-import-spec.pdf',
+        textPdf(['Route import spec', 'Depot codes', 'Bay sizes', 'Appendix']),
+      );
+      const pdf = await mcp.callTool({ name: 'get_attachment', arguments: { id: spec.id } });
+      const [, page] = pdf.content;
+      expect(pdf.content.map((block) => block.type)).toEqual(['text', 'image']);
+      const drawn = await sharp(
+        Buffer.from(page?.type === 'image' ? page.data : '', 'base64'),
+      ).metadata();
+      expect(drawn.width).toBe(1024);
+      expect(pdf.structuredContent).toMatchObject({
+        text: 'Route import spec\n\nDepot codes\n\nBay sizes',
+        textContinues: true,
+        picture: 'page',
+      });
+      // One pdf.js cannot read, with no poster: its kind and size only, said plainly.
+      const broken = await added(f.anna, 'DSP-1', 'broken.pdf', files.pdf);
+      const unread = await callTool(mcp, 'get_attachment', { id: broken.id });
+      expect(unread.text).toMatch(/^broken\.pdf: pdf, .*\. Its contents are not shown here\.$/);
+      expect(unread.structured).toMatchObject({ text: null, picture: null });
     } finally {
       await mcp.close();
     }

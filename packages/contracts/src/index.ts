@@ -267,6 +267,8 @@ export {
   unlinkIssuesOutput,
   updateIssueInput,
   writeCommentOutput,
+  addCommentOutput,
+  createIssueOutput,
   writeIssueOutput,
   type BoardQuery,
   type DeletedIssueListQuery,

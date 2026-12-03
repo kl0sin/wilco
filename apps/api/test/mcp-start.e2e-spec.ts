@@ -80,6 +80,8 @@ describe('the start action', () => {
         expect(result.structured).toMatchObject({
           issue: { key, status: { name: 'In progress' } },
         });
+        // The brief is in the structured part too, which is all Claude Code hands the model (live test 2).
+        expect(result.structured?.['brief']).toBe(result.text);
         const issue = await stored(Number(key.slice(4)));
         expect([issue.assignee_id, issue.version]).toEqual([f.piotr.userId, 2]);
         const written = (await eventRows()).filter((row) => row.via === 'mcp').slice(-2);

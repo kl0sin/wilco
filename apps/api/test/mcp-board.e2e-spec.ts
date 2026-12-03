@@ -62,6 +62,7 @@ describe('get_board', () => {
           sprint: { number: 1, name: 'Sprint 1' },
           nextCursor: null,
           doneMore: false,
+          archived: false,
         });
         expect(output.columns.map((column) => column.status)).toEqual(OPEN);
         expect(cardKeys(output.columns)).toEqual({

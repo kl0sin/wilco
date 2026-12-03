@@ -165,6 +165,10 @@ describe('the Ideas board over MCP', () => {
       expect(again.text).toBe(
         `Update ${id} on ${idea.key} already exists: your earlier call with this id posted it.`,
       );
+      expect([posted.structured?.['created'], again.structured?.['created']]).toEqual([
+        true,
+        false,
+      ]);
       const page = statusUpdatesSchema.parse(
         (await as(f.piotr).get(`/issues/${idea.key}/updates`).expect(200)).body,
       );

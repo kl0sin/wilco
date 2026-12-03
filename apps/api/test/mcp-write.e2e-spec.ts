@@ -110,6 +110,8 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     const before = (await eventRows()).length;
     const again = await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Once', id });
     expect(issueOf(again).key).toBe(issueOf(first).key);
+    // The text's "already exists" is in the structured part too (live test 2).
+    expect([first.structured?.['created'], again.structured?.['created']]).toEqual([true, false]);
     expect(again.text).toMatch(
       new RegExp(
         `^${issueOf(first).key} already exists: your earlier call with this id created it\\.`,

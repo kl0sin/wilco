@@ -70,6 +70,7 @@ describe('connecting an assistant over MCP', () => {
         expect(said).toContain('This token only reads');
         expect(said).toContain('It reaches only these projects and their own ideas: FLT.');
         expect(said).not.toContain('Then write');
+        expect(said).not.toContain('before you create or move');
       });
     },
   );
@@ -194,6 +195,42 @@ describe('connecting an assistant over MCP', () => {
       expect(await keys('dark map')).toEqual(['FLT-2']);
     });
 
+    it('search_issues takes an assignee by name or email, as create_issue does', async () => {
+      const keys = async (assignee: string) => {
+        const found = await callTool(mcp, 'search_issues', { project: 'FLT', assignee });
+        return found.isError
+          ? (found.structured as { error: { code: string } }).error.code
+          : (found.structured as { issues: { key: string }[] }).issues.map((issue) => issue.key);
+      };
+      const mine = await keys('me');
+      expect(mine.length).toBeGreaterThan(0);
+      expect(await keys('anna k.')).toEqual(mine);
+      expect(await keys('ANNA@example.com')).toEqual(mine);
+      expect(await keys(f.anna.userId)).toEqual(mine);
+      expect(await keys('Piotr')).toBe('ambiguous_person');
+      expect(await keys('Nobody here')).toBe('unknown_person');
+    });
+
+    it('search_issues finds what was done in a window, by resolvedSince and resolvedBefore', async () => {
+      const made = await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Gate camera' });
+      const key = (made.structured as { issue: { key: string; version: number } }).issue.key;
+      const done = await callTool(mcp, 'transition_issue', { key, version: 1, to: 'Done' });
+      expect(done.isError).toBe(false);
+      const keys = async (window: Record<string, string>) =>
+        (
+          (await callTool(mcp, 'search_issues', { project: 'FLT', ...window })).structured as {
+            issues: { key: string }[];
+          }
+        ).issues.map((issue) => issue.key);
+      const hour = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+      expect(await keys({ resolvedSince: hour(-1) })).toEqual([key]);
+      expect(await keys({ resolvedSince: hour(-1), resolvedBefore: hour(1) })).toEqual([key]);
+      expect(await keys({ resolvedBefore: hour(-1) })).toEqual([]);
+      expect(await keys({ resolvedSince: hour(1) })).toEqual([]);
+      const bad = await callTool(mcp, 'search_issues', { resolvedSince: '0000-01-01T00:00:00Z' });
+      expect(bad.isError).toBe(true);
+    });
+
     it('answers lean structured content: no row ids, pictures, colours or icons', async () => {
       for (const [name, args] of [
         ['get_issue', { key: 'FLT-1' }],
@@ -247,6 +284,7 @@ describe('connecting an assistant over MCP', () => {
           const day = text(await mcp.getPrompt({ name: 'my_day', arguments: {} }));
           expect(day).toContain('What needs me in wilco today?');
           expect(day).toContain('Change nothing until I say so.');
+          expect(day).toContain('for an idea post_status_update');
           const bug = text(
             await mcp.getPrompt({
               name: 'file_issue',
@@ -256,6 +294,11 @@ describe('connecting an assistant over MCP', () => {
           expect(bug).toContain('Help me file a bug in wilco, in Fleet (FLT).');
           expect(bug).toContain('What I saw: The legend covers the map on tablets.');
           expect(bug).toContain('Call create_issue only after I say yes, and leave id out.');
+          // Live test 2, N7: a duplicate of a seeded issue; the search comes before the draft.
+          expect(bug).toContain(
+            'Before you draft the issue, call search_issues with project FLT and a few words of what happened as text',
+          );
+          expect(bug.indexOf('search_issues')).toBeLessThan(bug.indexOf('show me the issue'));
           expect(bug).toMatch(/Types: .*Bug/);
         },
       );

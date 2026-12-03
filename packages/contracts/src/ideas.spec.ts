@@ -498,9 +498,13 @@ describe('the MCP tools of the board', () => {
     expect(z.safeParse(listIdeasInput, { limit: 5 }).success).toBe(false);
   });
   it('post_status_update answers the update, as REST does', () => {
-    expect(z.parse(postStatusUpdateOutput, { update: UPDATE })).toEqual({ update: UPDATE });
+    expect(z.parse(postStatusUpdateOutput, { update: UPDATE, created: true })).toEqual({
+      update: UPDATE,
+      created: true,
+    });
     expect(
-      z.safeParse(postStatusUpdateOutput, { update: { ...UPDATE, health: null } }).success,
+      z.safeParse(postStatusUpdateOutput, { update: { ...UPDATE, health: null }, created: true })
+        .success,
     ).toBe(false);
   });
   it('list_ideas answers groups of lean ideas with their state and share, and keeps no count or tally', () => {

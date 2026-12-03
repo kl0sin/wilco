@@ -17,6 +17,17 @@ const INVALID = {
   message:
     'This token is not valid. Create a new one in wilco under "Connect your assistant": http://localhost:3000/connect.',
 };
+const INVALID_HEADER =
+  'Bearer realm="wilco", error_description="This token is not valid. Create a new one under Connect your assistant: http://localhost:3000/connect"';
+// No bearer at all (live test 2): its own words, the /connect link, and nothing that reads as a sign-in.
+const MISSING = {
+  statusCode: 401,
+  code: 'token_required',
+  message:
+    'No token was sent. wilco\'s /mcp takes a personal token, not a sign-in: create one in wilco under "Connect your assistant": http://localhost:3000/connect, and send it as the header Authorization: Bearer <token>.',
+};
+const MISSING_HEADER =
+  'Bearer realm="wilco", error_description="No token was sent. Create one under Connect your assistant: http://localhost:3000/connect"';
 const SECURITY = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -112,7 +123,7 @@ describe('the /mcp endpoint over HTTP', () => {
       .send(LIST_TOOLS)
       .expect(200);
   });
-  it('answers every bad bearer with the same 401', async () => {
+  it('answers every bad bearer with the same 401, and a request with none with its own', async () => {
     const jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
     const revoked = await tokenFor(f.app, f.anna);
     await client(f.app, f.anna).post(`/tokens/${revoked.token.id}/revoke`).expect(200);
@@ -125,8 +136,6 @@ describe('the /mcp endpoint over HTTP', () => {
     await client(f.app, f.anna).post(`/users/${jan.userId}/disable`).expect(200);
     const unknown = `wilco_${'0'.repeat(64)}`;
     const cases: [string, (call: request.Test) => request.Test][] = [
-      ['no header', (call) => call],
-      ['another scheme', (call) => call.set('Authorization', `Basic ${good.secret}`)],
       ['a malformed token', (call) => call.set('Authorization', 'Bearer wilco_123')],
       ['an unknown token', (call) => call.set('Authorization', `Bearer ${unknown}`)],
       ['a revoked token', (call) => call.set('Authorization', `Bearer ${revoked.secret}`)],
@@ -135,24 +144,35 @@ describe('the /mcp endpoint over HTTP', () => {
         'a token of a disabled person',
         (call) => call.set('Authorization', `Bearer ${disabled.secret}`),
       ],
+    ];
+    const none: typeof cases = [
+      ['no header', (call) => call],
+      ['another scheme', (call) => call.set('Authorization', `Basic ${good.secret}`)],
       ['a session cookie', (call) => call.set('Cookie', f.anna.cookie)],
     ];
-    for (const [name, prepare] of cases) {
-      const response = await prepare(mcpPost(f.app)).send(LIST_TOOLS);
-      expect([name, response.status, response.body, response.headers['www-authenticate']]).toEqual([
-        name,
-        401,
-        INVALID,
-        'Bearer realm="wilco"',
-      ]);
-      expect(response.headers).toMatchObject(SECURITY);
-    }
+    for (const [list, body, header] of [
+      [cases, INVALID, INVALID_HEADER],
+      [none, MISSING, MISSING_HEADER],
+    ] as const)
+      for (const [name, prepare] of list) {
+        const response = await prepare(mcpPost(f.app)).send(LIST_TOOLS);
+        expect([
+          name,
+          response.status,
+          response.body,
+          response.headers['www-authenticate'],
+        ]).toEqual([name, 401, body, header]);
+        expect(response.headers).toMatchObject(SECURITY);
+        expect(JSON.stringify([response.body, header])).not.toMatch(
+          /oauth|sign in|resource_metadata/i,
+        );
+      }
     const query = await request(f.app.getHttpServer())
       .post(`/mcp?access_token=${good.secret}`)
       .set('Host', 'localhost')
       .set('Accept', 'application/json, text/event-stream')
       .send(LIST_TOOLS);
-    expect([query.status, query.body]).toEqual([401, INVALID]);
+    expect([query.status, query.body]).toEqual([401, MISSING]);
   });
   it('never takes a session cookie on /mcp nor a bearer on /api/v1', async () => {
     await mcpPost(f.app).set('Cookie', f.anna.cookie).send(LIST_TOOLS).expect(401);

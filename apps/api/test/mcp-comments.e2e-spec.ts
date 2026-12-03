@@ -115,6 +115,16 @@ describe('comments over MCP', () => {
         version: 2,
       }),
     ).toMatchObject({ isError: false, text: 'Nothing to change.' });
+    // Each edit leaves its event (below), and the comment says how it was last edited, a web edit and an MCP one alike (live test 2).
+    const readBack = await callTool(piotr, 'get_comment', { id: viaMcp.id });
+    expect(readBack.structured).toMatchObject({
+      comment: { version: 2, edited: { via: 'mcp', clientName: 'wilco-e2e' } },
+    });
+    expect(readBack.text.split('\n')[0]).toMatch(/, version 2, edited over MCP \(wilco-e2e\):$/);
+    expect((await as(f.piotr).get(`/comments/${rest.id}`).expect(200)).body).toMatchObject({
+      edited: { via: 'web', clientName: null },
+    });
+    expect(added.structured).toMatchObject({ created: true });
     // Delete.
     await as(f.piotr).delete(`/comments/${rest.id}`).expect(204);
     expect(await callTool(piotr, 'delete_comment', { id: viaMcp.id.toUpperCase() })).toEqual({

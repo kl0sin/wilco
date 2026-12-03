@@ -1,9 +1,9 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { attachmentKindSchema, attachmentLookSchema } from './attachments.js';
-import { codeIssueSchema } from './code.js';
+import { codeIssueSchema, codeReleaseStateSchema } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
-import { forYouActKindSchema } from './for-you.js';
+import { followWhySchema, forYouActKindSchema } from './for-you.js';
 import {
   commentBodySchema,
   editCommentSchema,
@@ -54,6 +54,11 @@ const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), s
 const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 // A sprint as people and assistants name it: "current", "next", "backlog" or its name, in any case (decision 26).
 const sprintWord = sprintNameSchema;
+// An assignee as an assistant names one: "me", an id from find_users, or a person's whole name or email address when it matches exactly one person (MCP connect, delivery A1).
+const assigneeInput = z.union([
+  personInput,
+  z.string().check(z.trim(), z.minLength(1), z.maxLength(254), storable()),
+]);
 
 // The lean shapes of the structured answers (MCP connect, delivery A1): Claude Code hands the model a tool's structured JSON, not its text, so an answer carries what another tool takes or a person reads, and nothing else: no row ids, colours, icons, pictures or event channels, and a type or status by its name. Plain objects: parsing through them drops every other key the services answer.
 const mcpPerson = z.object({ id: z.uuid(), name: z.string() }); // the id is what assignee, owner and the mention form take
@@ -214,17 +219,23 @@ export const listProjectsInput = z.strictObject({});
 // get_for_you takes nothing: it reads for the token's person (For you design, "MCP").
 export const getForYouInput = z.strictObject({});
 export const getProjectSchemaInput = z.strictObject({ project: projectInput });
+// A time a search compares with: PostgreSQL has no year 0000, and the rule reaches the model's JSON Schema as a pattern.
+const searchTime = () => z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/)));
 export const searchIssuesInput = z.strictObject({
   project: z.optional(projectInput),
   status: z.optional(nameInput),
   category: z.optional(statusCategorySchema),
-  assignee: z.optional(z.union([personInput, z.literal('none')])),
+  // "me", "none", an id, or a person's whole name or email address, as create_issue takes it (MCP gaps 2, item 7).
+  assignee: z.optional(z.union([z.literal('none'), assigneeInput])),
   type: z.optional(nameInput),
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
   parent: z.optional(FILTER_VALUE.epic), // an epic's key, or `none`
-  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern. Written out here, not as dbDateTime: scripts/initial-bundle.mjs looks for this pattern to find mcp.js in the build.
+  // Written out here, not as dbDateTime: scripts/initial-bundle.mjs looks for this pattern to find mcp.js in the build.
   updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
+  // Done in a window: resolved at or after resolvedSince, and before resolvedBefore ("what was done last week" in one call).
+  resolvedSince: searchTime(),
+  resolvedBefore: searchTime(),
   text: z.optional(textInput),
   sprint: z.optional(sprintWord), // needs project
   cursor: z.optional(cursorInput),
@@ -242,11 +253,6 @@ export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
 });
-// An assignee as an assistant names one: "me", an id from find_users, or a person's whole name or email address when it matches exactly one person (MCP connect, delivery A1).
-const assigneeInput = z.union([
-  personInput,
-  z.string().check(z.trim(), z.minLength(1), z.maxLength(254), storable()),
-]);
 export const createIssueInput = z.strictObject({
   project: projectInput,
   title: titleSchema,
@@ -364,6 +370,12 @@ export const getIssueOutput = z.object({
   idea: z.nullable(mcpIdeaState), // an idea's state, with the transparency exception; null on any other issue
   code: z.optional(codeIssueSchema), // a delivery issue's code, as GET /issues/:key/code answers it; absent on an idea
   attachments: z.optional(z.array(mcpAttachment)), // the issue's files, newest first, held ones left out (attachments design, "MCP")
+  // Every fact the text says has its field here, as Claude Code hands the model only this part (live test 2, N9): the project's environments in order with when the issue reached each (empty without environments), and the release that holds it; absent on an idea.
+  environments: z.optional(
+    z.array(z.object({ name: z.string(), reachedAt: z.nullable(z.string()) })),
+  ),
+  release: z.optional(z.nullable(z.object({ name: z.string(), state: codeReleaseStateSchema }))),
+  follow: z.optional(z.object({ following: z.boolean(), why: z.nullable(followWhySchema) })), // whether, and why, the token's person follows it
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),
@@ -376,6 +388,8 @@ export const writeIssueOutput = z.object({
   issue: mcpIssue,
   descriptionNextCursor: z.nullable(z.string()),
 });
+// create_issue: `created` false when a retry with the same id answers the issue the first call made.
+export const createIssueOutput = z.extend(writeIssueOutput, { created: z.boolean() });
 
 export const getBoardInput = z.strictObject({
   project: projectInput,
@@ -402,10 +416,12 @@ export const getBoardOutput = z.object({
   // The done panel holds more than it shows (the board's own flag); false on a later page, which carries no panel.
   doneMore: z.boolean(),
   nextCursor: z.nullable(z.string()),
+  archived: z.boolean(), // an archived project's board: nothing on it can be started or moved
 });
 // The start action (decision 23): the tool assigns and moves; the prompt only reads. Prompt arguments are strings; the prompts' own schemas are built per request in the API, for key completion.
 export const startIssueInput = z.strictObject({ key: issueKeyInput });
-export const startIssueOutput = writeIssueOutput;
+// The brief start_issue answers as its text, here too: Claude Code reads only this part.
+export const startIssueOutput = z.extend(writeIssueOutput, { brief: z.string() });
 
 // The comment tools (comments design, "MCP and personal tokens"). A comment id is any short string, not a UUID: a malformed id answers comment_not_found, as over REST (plan decision 8).
 const commentIdInput = z.string().check(z.maxLength(100));
@@ -435,17 +451,20 @@ export const listCommentsOutput = z.object({
 });
 // get_attachment (attachments design, "MCP"): one file by id, read by its issue's rule; a malformed id is "not found", as a missing one.
 export const getAttachmentInput = z.strictObject({ id: z.string().check(z.maxLength(100)) });
-// `text`: the start of a text, CSV or JSON file, as the text part shows it (Claude Code reads only this structured part), null for any other file; `textContinues`: the file goes on past it.
+// `text`: the start of a text, CSV or JSON file, or the text of a PDF's first pages, as the text part shows it (Claude Code reads only this structured part), null for any other file; `textContinues`: the file goes on past it. `picture`: what the image part holds: the picture itself at most 1024 px wide, a PDF's page one drawn 1024 px wide, the small poster the uploader's browser made of a PDF or video, or null for no picture.
 export const getAttachmentOutput = z.object({
   attachment: mcpAttachment,
   text: z.nullable(z.string()),
   textContinues: z.boolean(),
+  picture: z.nullable(z.enum(['image', 'page', 'poster'])),
 });
 export const getCommentOutput = z.object({
   comment: commentSchema,
   bodyNextCursor: z.nullable(z.string()),
 });
 export const writeCommentOutput = z.object({ comment: commentSchema });
+// add_comment: `created` false when a retry with the same id answers the comment the first call added.
+export const addCommentOutput = z.extend(writeCommentOutput, { created: z.boolean() });
 export const deleteCommentOutput = z.object({ id: z.string(), deleted: z.literal(true) });
 
 // The link tools (links design, "MCP and personal tokens"). `created` tells the 200 repeat from a new link, as REST tells them by status (plan decision 20).
@@ -480,7 +499,10 @@ export const listIdeasInput = z.strictObject({
   group: z.optional(nameInput), // a field's name, or "stage", "owner", "health", "none"
   sort: z.optional(nameInput), // "our order", "health", "delivery", "latest update", "title", or a field's name
 });
-export const postStatusUpdateOutput = z.object({ update: statusUpdateSchema });
+export const postStatusUpdateOutput = z.object({
+  update: statusUpdateSchema,
+  created: z.boolean(),
+});
 // The board's groups in the list's order, each idea as a lean board row; no count anywhere (Ideas design, anti-goals).
 export const listIdeasOutput = z.object({
   groups: z.array(

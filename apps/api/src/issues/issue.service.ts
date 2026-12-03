@@ -145,6 +145,8 @@ export type IssueFilter = {
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
   open?: boolean | undefined; // true: not done; false: done (resolved_at, M3's invariant: never a status name)
   resolvedSince?: string | undefined; // a YYYY-MM-DD day of the organisation: done on or after it
+  resolvedFrom?: string | undefined; // MCP's resolvedSince, an ISO time: done at or after it
+  resolvedBefore?: string | undefined; // an ISO time: done before it
   ids?: readonly string[] | undefined; // only these issues (the board's changes outside a view)
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
@@ -1039,7 +1041,7 @@ export class IssueService {
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
     const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince, ids } = filter;
-    const { textEverywhere } = filter;
+    const { textEverywhere, resolvedFrom, resolvedBefore } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -1093,6 +1095,12 @@ export class IssueService {
         query.where(
           sql<SqlBool>`(issue.resolved_at at time zone ${orgZone})::date >= ${resolvedSince}::date`,
         ),
+      )
+      .$if(resolvedFrom !== undefined, (query) =>
+        query.where(sql<SqlBool>`issue.resolved_at >= ${resolvedFrom}::timestamptz`),
+      )
+      .$if(resolvedBefore !== undefined, (query) =>
+        query.where(sql<SqlBool>`issue.resolved_at < ${resolvedBefore}::timestamptz`),
       )
       .$if(assignees !== undefined, (query) =>
         query.where(

@@ -67,6 +67,10 @@ export class McpHandler implements OnApplicationShutdown {
   private readonly validOrigin: (req: IncomingMessage, res: ServerResponse) => boolean;
   // One answer for every bad bearer (decision 16), so a leaked token's state cannot be probed.
   private readonly invalidToken: { statusCode: number; code: string; message: string };
+  // No bearer at all is not a token's state, so it has words of its own (live test 2): the link to /connect, and nothing that reads as a sign-in, which /mcp does not offer.
+  private readonly missingToken: { statusCode: number; code: string; message: string };
+  // The same words for a client that shows only the header: RFC 6750's error_description, no quote inside, and no resource_metadata, as there is no sign-in to discover.
+  private readonly challenge: { invalid: string; missing: string };
   private readonly exchange = new AsyncLocalStorage<Exchange>();
   // The SDK reports here what it refuses or fails inside it (a malformed or refused request, its own 500). Its messages can quote the request (a JSON parse error quotes the body), so only the error's name, its code, the plain words that open the message and the exchange's method are logged; our own factory logs its stack itself.
   private readonly onerror = (error: Error): void => {
@@ -141,14 +145,27 @@ export class McpHandler implements OnApplicationShutdown {
     const hostname = new URL(config.baseUrl).hostname;
     this.validHost = hostHeaderValidation([hostname]);
     this.validOrigin = originValidation([hostname]);
+    const connect = new URL('/connect', config.baseUrl).href;
     this.invalidToken = {
       statusCode: 401,
       code: 'invalid_token',
-      message: `This token is not valid. Create a new one in wilco under "Connect your assistant": ${new URL('/connect', config.baseUrl).href}.`,
+      message: `This token is not valid. Create a new one in wilco under "Connect your assistant": ${connect}.`,
+    };
+    this.missingToken = {
+      statusCode: 401,
+      code: 'token_required',
+      message: `No token was sent. wilco's /mcp takes a personal token, not a sign-in: create one in wilco under "Connect your assistant": ${connect}, and send it as the header Authorization: Bearer <token>.`,
+    };
+    const header = (words: string) => `Bearer realm="wilco", error_description="${words}"`;
+    this.challenge = {
+      invalid: header(
+        `This token is not valid. Create a new one under Connect your assistant: ${connect}`,
+      ),
+      missing: header(`No token was sent. Create one under Connect your assistant: ${connect}`),
     };
   }
 
-  // In order: the exact path (anything else under /mcp is wilco's JSON 404), the SDK's Host and Origin guards (403 with their JSON-RPC body), the bearer (401 invalid_token, or 429 past the failure limit per address), the per-token limit (429), the owner's role (403 no_organisation_role), then the SDK's node handler, which reads the body itself under 100 kB. Synchronous for Express.
+  // In order: the exact path (anything else under /mcp is wilco's JSON 404), the SDK's Host and Origin guards (403 with their JSON-RPC body), the bearer (401 token_required without one, invalid_token for a bad one, or 429 past the failure limit per address), the per-token limit (429), the owner's role (403 no_organisation_role), then the SDK's node handler, which reads the body itself under 100 kB. Synchronous for Express.
   readonly middleware = (req: McpRequest, res: ServerResponse): void => {
     void this.handle(req, res);
   };
@@ -169,11 +186,13 @@ export class McpHandler implements OnApplicationShutdown {
         const limit = this.failures.hit(`ip:${ip}`);
         if (!limit.allowed) {
           this.logger.warn({ msg: 'mcp rate limited', limiter: 'address', ip, requestId });
-          return this.tooMany(res, limit.retryAfter);
+          return this.tooMany(res, limit.retryAfter, true);
         }
         this.logger.warn({ msg: 'mcp bearer refused', ip, requestId });
-        res.setHeader('WWW-Authenticate', 'Bearer realm="wilco"');
-        return sendError(res, this.invalidToken);
+        // A malformed bearer is a bad token, as every other: only a request with no bearer at all is told it sent none.
+        const none = !/^bearer\s/i.test(req.headers.authorization ?? '');
+        res.setHeader('WWW-Authenticate', none ? this.challenge.missing : this.challenge.invalid);
+        return sendError(res, none ? this.missingToken : this.invalidToken);
       }
       const limit = this.perToken.hit(`token:${found.tokenId}`);
       if (!limit.allowed) {
@@ -221,9 +240,19 @@ export class McpHandler implements OnApplicationShutdown {
     }
   }
 
-  private tooMany(res: ServerResponse, retryAfter: number): void {
+  // The address window is ten minutes, not one: its answer says the minutes left, as Retry-After does in seconds (live test 2).
+  private tooMany(res: ServerResponse, retryAfter: number, address = false): void {
     res.setHeader('Retry-After', String(retryAfter));
-    sendError(res, RATE_LIMITED);
+    const minutes = Math.ceil(retryAfter / 60);
+    sendError(
+      res,
+      address
+        ? {
+            ...RATE_LIMITED,
+            message: `Too many requests. Try again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`,
+          }
+        : RATE_LIMITED,
+    );
   }
 
   // One server per request, with the tools the token's scope allows. Writes the request's log line (decision 9 of this plan). A failure is logged here with its stack and rethrown for the SDK to answer 500.

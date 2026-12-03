@@ -45,6 +45,7 @@ export const commentSchema = z.object({
   body: z.string(), // '' when deleted
   version: z.int(),
   editedAt: z.nullable(z.iso.datetime()),
+  edited: z.optional(z.object(channel)), // the newest comment_edited event's channel and client; absent on a comment never edited
   deleted: z.nullable(z.object({ at: z.iso.datetime(), by: personRefSchema, ...channel })), // the comment_deleted event
   health: z.nullable(ideaHealthSchema), // set: a status update on an idea; a deleted one keeps it
 });
