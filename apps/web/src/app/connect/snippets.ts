@@ -1,24 +1,24 @@
-// What the person pastes (plan decision 40). Without the secret (after the panel closed) the token is a placeholder.
+// What the person pastes (plan decision 40; MCP connect, delivery A2). Without the secret (after the panel closed) the token is a placeholder.
 export const TOKEN_PLACEHOLDER = '<your token>';
 
 export function claudeCodeCommand(mcpUrl: string, secret: string | null): string {
   return `claude mcp add --transport http --scope user wilco ${mcpUrl} --header "Authorization: Bearer ${secret ?? TOKEN_PLACEHOLDER}"`;
-}
-// The form for a project's shared .mcp.json: the token stays in the environment, never in the file.
-export function claudeCodeProjectFile(mcpUrl: string): string {
-  return JSON.stringify(
-    {
-      mcpServers: {
-        wilco: { type: 'http', url: mcpUrl, headers: { Authorization: 'Bearer ${WILCO_TOKEN}' } },
-      },
-    },
-    null,
-    2,
-  );
 }
 export function tokenExport(secret: string | null): string {
   return `export WILCO_TOKEN="${secret ?? TOKEN_PLACEHOLDER}"`;
 }
 export function codexConfig(mcpUrl: string): string {
   return `[mcp_servers.wilco]\nurl = "${mcpUrl}"\nbearer_token_env_var = "WILCO_TOKEN"`;
+}
+// Claude Desktop starts local servers only, so wilco is reached through the mcp-remote bridge, which reads the token from its env (its own ${…} expansion) and sends it as a header. No argument holds a space: Claude Desktop on Windows splits one there, so "Bearer " lives in the env (mcp-remote's README). The bridge refuses plain http to a host other than localhost unless told to allow it.
+export function claudeDesktopConfig(mcpUrl: string, secret: string | null): string {
+  const { protocol, hostname } = new URL(mcpUrl);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+  const args = ['-y', 'mcp-remote', mcpUrl, '--header', 'Authorization:${WILCO_AUTH}'];
+  if (protocol === 'http:' && !local) args.push('--allow-http');
+  const env = { WILCO_AUTH: `Bearer ${secret ?? TOKEN_PLACEHOLDER}` };
+  return JSON.stringify({ mcpServers: { wilco: { command: 'npx', args, env } } }, null, 2);
+}
+export function authorizationHeader(secret: string | null): string {
+  return `Authorization: Bearer ${secret ?? TOKEN_PLACEHOLDER}`;
 }

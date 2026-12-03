@@ -1,8 +1,9 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
-import { attachmentSchema } from './attachments.js';
+import { attachmentKindSchema, attachmentLookSchema } from './attachments.js';
 import { codeIssueSchema } from './code.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
+import { forYouActKindSchema } from './for-you.js';
 import {
   commentBodySchema,
   editCommentSchema,
@@ -11,21 +12,28 @@ import {
   updateBodySchema,
 } from './comments.js';
 import {
+  childCountsSchema,
   descriptionSchema,
   historyEntrySchema,
   ISSUE_KEY,
   issueListItemSchema,
-  issueSchema,
   labelsSchema,
   linkAsSchema,
   prioritySchema,
   sizeSchema,
+  sprintRefSchema,
   titleSchema,
   versionSchema,
 } from './issues.js';
-import { ideaRowSchema, ideaStateSchema, statusUpdateSchema } from './ideas.js';
-import { blockerSchema, issueLinkSchema } from './links.js';
-import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
+import { ideaShareSchema, statusUpdateSchema } from './ideas.js';
+import { issueLinkSchema } from './links.js';
+import {
+  PROJECT_KEY,
+  projectDetailSchema,
+  projectKindSchema,
+  statusCategorySchema,
+  storable,
+} from './projects.js';
 import {
   dbDateTime,
   eachOnce,
@@ -46,6 +54,82 @@ const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), s
 const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 // A sprint as people and assistants name it: "current", "next", "backlog" or its name, in any case (decision 26).
 const sprintWord = sprintNameSchema;
+
+// The lean shapes of the structured answers (MCP connect, delivery A1): Claude Code hands the model a tool's structured JSON, not its text, so an answer carries what another tool takes or a person reads, and nothing else: no row ids, colours, icons, pictures or event channels, and a type or status by its name. Plain objects: parsing through them drops every other key the services answer.
+const mcpPerson = z.object({ id: z.uuid(), name: z.string() }); // the id is what assignee, owner and the mention form take
+const mcpType = z.object({ name: z.string() });
+const mcpStatus = z.object({ name: z.string(), category: statusCategorySchema });
+const mcpKey = z.string().check(z.regex(ISSUE_KEY));
+// Custom field values by the field's name, each in words ("Customer": "Rivermouth Freight"), as the text prints them.
+const mcpCustomValues = z.record(z.string(), z.string());
+const mcpIssueRow = z.object({
+  key: mcpKey,
+  title: z.string(),
+  type: mcpType,
+  status: mcpStatus,
+  assignee: z.nullable(mcpPerson),
+  priority: prioritySchema,
+  labels: z.array(z.string()),
+  size: z.nullable(sizeSchema),
+  updatedAt: z.iso.datetime(),
+  parent: z.nullable(z.object({ key: mcpKey, title: z.string() })), // the epic
+  sprint: z.optional(z.nullable(sprintRefSchema)),
+});
+const mcpIssue = z.object({
+  key: mcpKey,
+  projectKey: z.string(),
+  projectKind: projectKindSchema,
+  title: z.string(),
+  description: z.string(),
+  type: mcpType,
+  status: mcpStatus,
+  resolution: z.nullable(z.string()),
+  assignee: z.nullable(mcpPerson),
+  reporter: mcpPerson,
+  priority: prioritySchema,
+  labels: z.array(z.string()),
+  size: z.nullable(sizeSchema),
+  parent: z.nullable(z.object({ key: mcpKey, title: z.string() })),
+  children: z.nullable(childCountsSchema), // an epic's counts
+  sprint: z.optional(z.nullable(sprintRefSchema)),
+  version: z.int(), // update_issue and transition_issue take it
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  resolvedAt: z.nullable(z.iso.datetime()),
+  transitions: z.array(z.object({ name: z.string() })), // the moves transition_issue takes now, by name
+  customValues: mcpCustomValues,
+  delivers: z.nullable(z.object({ key: mcpKey, title: z.string() })),
+});
+const mcpUpdate = z.object({
+  id: z.uuid(), // a status update is a comment: get_comment and edit_comment take it
+  health: ideaHealthSchema,
+  body: z.string(),
+  author: mcpPerson,
+  occurredAt: z.iso.datetime(),
+  editedAt: z.nullable(z.iso.datetime()),
+});
+const mcpDoneWords = z.object({
+  note: z.nullable(z.string()),
+  by: mcpPerson,
+  at: z.iso.datetime(),
+});
+const mcpLinked = z.object({
+  key: mcpKey,
+  title: z.string(),
+  status: mcpStatus,
+  assignee: z.nullable(mcpPerson),
+});
+const mcpAttachment = z.object({
+  id: z.uuid(), // get_attachment takes it
+  issueKey: z.string(),
+  name: z.string(),
+  kind: attachmentKindSchema,
+  look: attachmentLookSchema,
+  size: z.int(), // bytes
+  commentId: z.nullable(z.uuid()),
+  uploader: mcpPerson,
+  addedAt: z.iso.datetime(),
+});
 
 // One filter value of the issue list, per URL key (decision 42): the web drops a value that fails its schema, the API refuses the request.
 export const FILTER_VALUE = {
@@ -158,16 +242,22 @@ export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
 });
+// An assignee as an assistant names one: "me", an id from find_users, or a person's whole name or email address when it matches exactly one person (MCP connect, delivery A1).
+const assigneeInput = z.union([
+  personInput,
+  z.string().check(z.trim(), z.minLength(1), z.maxLength(254), storable()),
+]);
 export const createIssueInput = z.strictObject({
   project: projectInput,
   title: titleSchema,
   description: z.optional(descriptionSchema),
   type: z.optional(nameInput),
-  assignee: z.optional(z.nullable(personInput)),
+  assignee: z.optional(z.nullable(assigneeInput)),
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
   parent: z.optional(issueKeyInput), // an epic of the project, by its key
+  sprint: z.optional(sprintWord), // "current", "next", "backlog" or a sprint's name
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 export const updateIssueInput = z.strictObject({
@@ -176,7 +266,7 @@ export const updateIssueInput = z.strictObject({
   title: z.optional(titleSchema),
   description: z.optional(descriptionSchema),
   type: z.optional(nameInput),
-  assignee: z.optional(z.nullable(personInput)),
+  assignee: z.optional(z.nullable(assigneeInput)),
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
@@ -245,16 +335,35 @@ export const getProjectSchemaOutput = z.extend(
   { sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })) },
 );
 export const searchIssuesOutput = z.object({
-  issues: z.array(issueListItemSchema),
+  issues: z.array(mcpIssueRow),
   nextCursor: z.nullable(z.string()),
 });
+// An idea's state as GET /ideas/:key answers it, lean: each piece of delivering work by its key and state.
+const mcpIdeaState = z.object({
+  latestUpdate: z.nullable(mcpUpdate),
+  doneWords: z.nullable(mcpDoneWords),
+  delivery: ideaShareSchema,
+  items: z.array(
+    z.union([
+      z.object({
+        visible: z.literal(true),
+        level: z.enum(['epic', 'standard']),
+        issue: mcpIssueRow,
+        project: z.object({ key: z.string(), name: z.string() }),
+        children: z.nullable(childCountsSchema),
+      }),
+      z.object({ visible: z.literal(false), level: z.literal('epic'), title: z.string() }), // the title, nothing else
+    ]),
+  ),
+  otherHiddenWork: z.boolean(),
+});
 export const getIssueOutput = z.object({
-  issue: issueSchema,
+  issue: mcpIssue,
   descriptionNextCursor: z.nullable(z.string()),
-  links: z.array(issueLinkSchema),
-  idea: z.nullable(ideaStateSchema), // an idea's state, with the transparency exception; null on any other issue
+  links: z.array(z.object({ as: linkAsSchema, issue: mcpLinked })),
+  idea: z.nullable(mcpIdeaState), // an idea's state, with the transparency exception; null on any other issue
   code: z.optional(codeIssueSchema), // a delivery issue's code, as GET /issues/:key/code answers it; absent on an idea
-  attachments: z.optional(z.array(attachmentSchema)), // the issue's files, newest first, held ones left out (attachments design, "MCP")
+  attachments: z.optional(z.array(mcpAttachment)), // the issue's files, newest first, held ones left out (attachments design, "MCP")
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),
@@ -264,7 +373,7 @@ export const findUsersOutput = z.object({
   users: z.array(z.pick(personRefSchema, { id: true, name: true })),
 });
 export const writeIssueOutput = z.object({
-  issue: issueSchema,
+  issue: mcpIssue,
   descriptionNextCursor: z.nullable(z.string()),
 });
 
@@ -281,7 +390,7 @@ const boardToolCard = z.object({
   resolution: z.nullable(z.string()),
   stuckDays: z.nullable(z.int()),
   // The card's open blockers the token may see, oldest link first, as the board answers them (links design, "MCP and personal tokens"); the text does not name them.
-  blockedBy: z.array(blockerSchema),
+  blockedBy: z.array(mcpLinked),
   epic: z.nullable(z.string()), // the epic's key (epics design, "MCP and personal tokens")
 });
 const boardToolColumn = z.object({ status: z.string(), cards: z.array(boardToolCard) });
@@ -294,10 +403,9 @@ export const getBoardOutput = z.object({
   doneMore: z.boolean(),
   nextCursor: z.nullable(z.string()),
 });
-// The start action (decision 23): the tool assigns and moves; the prompt only reads. Prompt arguments are strings.
+// The start action (decision 23): the tool assigns and moves; the prompt only reads. Prompt arguments are strings; the prompts' own schemas are built per request in the API, for key completion.
 export const startIssueInput = z.strictObject({ key: issueKeyInput });
 export const startIssueOutput = writeIssueOutput;
-export const startPromptArgs = z.strictObject({ key: issueKeyInput });
 
 // The comment tools (comments design, "MCP and personal tokens"). A comment id is any short string, not a UUID: a malformed id answers comment_not_found, as over REST (plan decision 8).
 const commentIdInput = z.string().check(z.maxLength(100));
@@ -327,7 +435,12 @@ export const listCommentsOutput = z.object({
 });
 // get_attachment (attachments design, "MCP"): one file by id, read by its issue's rule; a malformed id is "not found", as a missing one.
 export const getAttachmentInput = z.strictObject({ id: z.string().check(z.maxLength(100)) });
-export const getAttachmentOutput = z.object({ attachment: attachmentSchema });
+// `text`: the start of a text, CSV or JSON file, as the text part shows it (Claude Code reads only this structured part), null for any other file; `textContinues`: the file goes on past it.
+export const getAttachmentOutput = z.object({
+  attachment: mcpAttachment,
+  text: z.nullable(z.string()),
+  textContinues: z.boolean(),
+});
 export const getCommentOutput = z.object({
   comment: commentSchema,
   bodyNextCursor: z.nullable(z.string()),
@@ -368,15 +481,69 @@ export const listIdeasInput = z.strictObject({
   sort: z.optional(nameInput), // "our order", "health", "delivery", "latest update", "title", or a field's name
 });
 export const postStatusUpdateOutput = z.object({ update: statusUpdateSchema });
-// The board's groups in the list's order, each idea as a board row; no count anywhere (Ideas design, anti-goals).
+// The board's groups in the list's order, each idea as a lean board row; no count anywhere (Ideas design, anti-goals).
 export const listIdeasOutput = z.object({
   groups: z.array(
     z.object({
       name: z.string(),
       sentence: z.nullable(z.string()),
       done: z.boolean(),
-      ideas: z.array(ideaRowSchema),
+      ideas: z.array(
+        z.object({
+          key: mcpKey,
+          title: z.string(),
+          pitch: z.string(),
+          status: mcpStatus, // the stage
+          owner: z.nullable(mcpPerson),
+          raisedBy: mcpPerson,
+          customValues: mcpCustomValues,
+          latestUpdate: z.nullable(mcpUpdate),
+          doneWords: z.nullable(mcpDoneWords),
+          delivery: ideaShareSchema,
+          lastCommentAt: z.nullable(z.iso.datetime()),
+          updatedAt: z.iso.datetime(),
+          version: z.int(), // update_issue takes it
+        }),
+      ),
     }),
   ),
   truncated: z.boolean(),
+});
+
+// get_for_you: the For you read, lean (GET /me/for-you's own contract is forYouSchema): each row's issue by key, its acts and who did them.
+const mcpForYouItem = z.object({
+  issue: z.object({
+    key: mcpKey,
+    title: z.string(),
+    kind: z.enum(['issue', 'idea']),
+    type: mcpType,
+    status: mcpStatus,
+    projectKey: z.string(),
+  }),
+  at: z.iso.datetime(),
+  opened: z.boolean(),
+  waits: z.nullable(z.object({ since: z.iso.datetime(), by: mcpPerson, commentId: z.uuid() })),
+  acts: z.array(
+    z.object({
+      kind: forYouActKindSchema,
+      actor: z.nullable(mcpPerson),
+      viaMcp: z.boolean(),
+      at: z.iso.datetime(),
+      status: z.optional(z.string()),
+      field: z.optional(z.string()),
+      value: z.optional(z.nullable(z.string())),
+      was: z.optional(z.nullable(z.string())),
+      person: z.optional(z.nullable(mcpPerson)),
+      blocker: z.optional(z.object({ key: mcpKey })),
+      health: z.optional(ideaHealthSchema),
+      delivery: z.optional(z.object({ key: mcpKey })),
+    }),
+  ),
+  more: z.boolean(),
+  quote: z.nullable(z.object({ commentId: z.uuid(), text: z.string() })),
+});
+export const getForYouOutput = z.object({
+  needs: z.array(mcpForYouItem),
+  follow: z.array(mcpForYouItem),
+  older: z.object({ needs: z.boolean(), follow: z.boolean() }),
 });

@@ -51,6 +51,7 @@ describe('personal tokens', () => {
       projects: null,
       hiddenProjects: 0,
       lastUsedAt: null,
+      lastClient: null,
       revokedAt: null,
     });
     expect(Date.parse(created.token.expiresAt) - Date.parse(created.token.createdAt)).toBe(

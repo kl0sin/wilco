@@ -357,7 +357,12 @@ describe('the start action', () => {
     try {
       const seen = (await eventRows()).length;
       const { prompts } = await mcp.listPrompts();
-      expect(prompts.map((prompt) => prompt.name)).toEqual(['start']);
+      expect(prompts.map((prompt) => prompt.name)).toEqual([
+        'brief',
+        'start',
+        'my_day',
+        'file_issue',
+      ]);
       const { messages } = await mcp.getPrompt({ name: 'start', arguments: { key: 'flt-2' } });
       expect(messages).toHaveLength(1);
       const [message] = messages;
@@ -419,12 +424,16 @@ describe('the start action', () => {
     }
   });
 
-  it('does not offer start_issue or the start prompt to a read token', async () => {
+  it('offers a read token the brief prompt only: no start_issue, no prompt that writes', async () => {
     const mcp = await mcpClient(f.app, readSecret, 'modern');
     try {
       const { tools } = await mcp.listTools();
       expect(tools.map((tool) => tool.name)).not.toContain('start_issue');
-      expect(mcp.getServerCapabilities()).not.toHaveProperty('prompts');
+      expect((await mcp.listPrompts()).prompts.map((prompt) => prompt.name)).toEqual(['brief']);
+      for (const name of ['start', 'my_day', 'file_issue'])
+        expect(
+          await failure(mcp.getPrompt({ name, arguments: { key: 'FLT-2', project: 'FLT' } })),
+        ).toMatchObject({ code: -32602 });
       const { contents } = await mcp.readResource({ uri: 'wilco://issues/FLT-2/brief' });
       expect(contents[0] && 'text' in contents[0] ? contents[0].text : '').toContain('FLT-2: ');
     } finally {
@@ -488,7 +497,7 @@ describe('the start action', () => {
   }, 60_000);
 
   it.each(ERAS)(
-    'advertises prompts and resources to a write token, and no resource subscriptions (%s)',
+    'advertises prompts and resources to both tokens, and no subscriptions or list changes (%s)',
     async (era) => {
       const write = await mcpClient(f.app, await writeToken(), era);
       const read = await mcpClient(f.app, readSecret, era);
@@ -497,9 +506,12 @@ describe('the start action', () => {
         expect(offered).toHaveProperty('prompts');
         expect(offered).toHaveProperty('resources');
         expect(offered?.resources?.subscribe).not.toBe(true);
+        // Nothing invites a subscriptions/listen the server refuses: no list is said to change.
+        for (const kind of ['tools', 'prompts', 'resources'] as const)
+          expect([kind, offered?.[kind]?.listChanged]).toEqual([kind, false]);
         const readOffered = read.getServerCapabilities();
         expect(readOffered).toHaveProperty('resources');
-        expect(readOffered).not.toHaveProperty('prompts');
+        expect(readOffered).toHaveProperty('prompts');
       } finally {
         await write.close();
         await read.close();

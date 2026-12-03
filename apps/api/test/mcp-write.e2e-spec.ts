@@ -19,6 +19,15 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     await mcp?.close();
     await f?.app.close();
   });
+  // An issue's row id by its key: the structured answers carry none.
+  const idOf = async (key: string) =>
+    (
+      await rows(
+        sql<{
+          id: string;
+        }>`select i.id from issue i join project p on p.id = i.project_id where p.key || '-' || i.number = ${key}`,
+      )
+    )[0]?.id ?? '';
   const issueOf = (result: { structured?: Record<string, unknown> | undefined }) =>
     (result.structured as { issue: Issue }).issue;
 
@@ -38,8 +47,10 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
       key: 'FLT-1',
       type: { name: 'Bug' },
       assignee: { id: f.piotr.userId },
-      createdVia: 'mcp',
     });
+    // Lean: no row id, and no channel the history already holds.
+    expect(issue).not.toHaveProperty('id');
+    expect(issue).not.toHaveProperty('createdVia');
     const updated = await callTool(mcp, 'update_issue', {
       key: 'FLT-1',
       version: 1,
@@ -56,7 +67,7 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     });
     expect(moved.text).toBe('Moved FLT-1 from To do to In progress (version 3).');
     expect(issueOf(moved)).toMatchObject({ version: 3, status: { name: 'In progress' } });
-    const events = await eventRows(issue.id);
+    const events = await eventRows(await idOf(issue.key));
     expect(events.map((row) => [row.kind, row.field_key])).toEqual([
       ['created', null],
       ['field_changed', 'title'],
@@ -137,7 +148,7 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     await client(f.app, f.anna)
       .patch(`/issues/${issue.key}`, { version: 1, title: 'Changed in the browser' })
       .expect(200);
-    const before = (await eventRows(issue.id)).length;
+    const before = (await eventRows(await idOf(issue.key))).length;
     const result = await callTool(mcp, 'update_issue', {
       key: issue.key,
       version: 1,
@@ -157,7 +168,7 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     expect(
       await callTool(mcp, 'transition_issue', { key: issue.key, version: 1, to: 'Done' }),
     ).toEqual(result);
-    expect((await eventRows(issue.id)).length).toBe(before);
+    expect((await eventRows(await idOf(issue.key))).length).toBe(before);
   });
   it('lists the names it takes when one does not match', async () => {
     const issue = issueOf(await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Names' }));

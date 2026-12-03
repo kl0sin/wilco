@@ -244,6 +244,7 @@ import { Select, type SelectOption } from '../ui/molecules/select';
         caption="Terminal"
         i18n-caption
         prompt
+        wrap
       />
       <app-code-block
         [code]="config"

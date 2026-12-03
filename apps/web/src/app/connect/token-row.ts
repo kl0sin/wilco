@@ -6,13 +6,14 @@ import { Chip } from '../ui/atoms/chip';
 import { Icon } from '../ui/atoms/icon';
 import { NOW } from '../ui/format/now';
 import { RelativeTimePipe } from '../ui/format/relative-time';
+import { clientDisplayName } from './clients';
 
 /** From how far ahead an expiry is shown as a warning. */
 const WARN_MS = 7 * 86_400_000;
 
 let rows = 0;
 
-/** The cells of one token row (connect mockup): the assistant tile, the name and the prefix; the access chip and the projects (keys, or "All projects", and how many are no longer visible, counted, never named); when it was last used; when it expires (the warn chip from 7 days before) or when it ended; and Revoke while it is active, named "Revoke <token>". Each time sits in a `<time datetime>`. Wide, the column head says "Last used" and "Expires", so the cells keep those words for screen readers only; below 640 px they show. Each is one sentence for translation, the time inside it. It lays out nothing itself: its cells take the grid areas `who`, `access`, `used`, `expires` and `end` of the row `TokenList` draws around it. */
+/** The cells of one token row (connect mockup): the assistant tile, the name and the prefix; the access chip and the projects (keys, or "All projects", and how many are no longer visible, counted, never named); when it was last used, and by which assistant (the name it gave itself); when it expires (the warn chip from 7 days before) or when it ended; and Revoke while it is active, named "Revoke <token>". Each time sits in a `<time datetime>`. Wide, the column head says "Last used" and "Expires", so the cells keep those words for screen readers only; below 640 px they show. Each is one sentence for translation, the time inside it. It lays out nothing itself: its cells take the grid areas `who`, `access`, `used`, `expires` and `end` of the row `TokenList` draws around it. */
 @Component({
   selector: 'app-token-row',
   host: { '[class.ended]': 'ended()' },
@@ -60,6 +61,10 @@ let rows = 0;
             >{{ used | relativeTime }}</time
           ></span
         >
+        @if (client(); as client) {
+          <!-- The assistant's own name for itself, on a line of its own under the time. -->
+          <span class="client" i18n>&ngsp;by {{ client }}</span>
+        }
       } @else if (ended()) {
         <span i18n>Never used</span>
       } @else {
@@ -200,6 +205,11 @@ let rows = 0;
     .used {
       grid-area: used;
     }
+    .client {
+      display: block;
+      color: var(--text3);
+      overflow-wrap: anywhere;
+    }
     .expires {
       grid-area: expires;
     }
@@ -249,6 +259,10 @@ export class TokenRow {
   private readonly base = `wl-token-row-${++rows}`;
   protected readonly nameId = `${this.base}-name`;
   protected readonly revokeId = `${this.base}-revoke`;
+  protected readonly client = computed(() => {
+    const sent = this.token().lastClient;
+    return sent ? clientDisplayName(sent) : null;
+  });
   protected readonly soon = computed(
     () => Date.parse(this.token().expiresAt) - this.now().getTime() <= WARN_MS,
   );

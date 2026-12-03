@@ -37,6 +37,7 @@ export const token = (id: string, fields: Partial<Token> = {}): Token => ({
   createdAt: '2026-11-19T10:00:00.000Z',
   expiresAt: '2027-02-17T10:00:00.000Z',
   lastUsedAt: null,
+  lastClient: null,
   revokedAt: null,
   ...fields,
 });

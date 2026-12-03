@@ -27,6 +27,7 @@ import { TOKEN_PATTERN, hashToken, newTokenSecret } from './token-secret.js';
 export type FoundToken = {
   tokenId: string;
   userId: string;
+  ownerName: string; // what /mcp's instructions call the person the assistant works as
   scope: TokenScope;
   projectIds: readonly string[] | null;
   bindings: CallerBinding[];
@@ -43,6 +44,7 @@ const TOKEN_COLUMNS = [
   'created_at',
   'expires_at',
   'last_used_at',
+  'last_client',
   'revoked_at',
 ] as const;
 const tokenRows = (db: Kysely<DB>) => db.selectFrom('api_token').select(TOKEN_COLUMNS);
@@ -84,7 +86,7 @@ export class TokenService {
           .on('org.principal_type', '=', 'user')
           .on('org.scope_type', '=', 'organisation'),
       )
-      .select(['api_token.id', 'api_token.user_id', 'api_token.scope'])
+      .select(['api_token.id', 'api_token.user_id', 'api_token.scope', 'user.name'])
       // A limited project reaches its own Ideas too (Ideas per project design, "Tokens"): the limit as read here is what `narrowForToken`, `visibleProjectIds` and MCP use.
       .select(
         sql<
@@ -102,10 +104,17 @@ export class TokenService {
     return {
       tokenId: found.id,
       userId: found.user_id,
+      ownerName: found.name,
       scope: tokenScopeSchema.parse(found.scope),
       projectIds: found.project_ids,
       bindings: await this.membership.bindingsOf(found.user_id),
     };
+  }
+
+  // The keys of a token's project limit the owner can see now, in key order, as the token list names them: a project the owner lost is left out, never named. A project's own Ideas is reached through it and not listed.
+  async limitKeys(access: Access, projectIds: readonly string[]): Promise<string[]> {
+    const visible = await this.visibleProjects(this.db, access, projectIds, { ownIdeas: false });
+    return visible.map((project) => project.key).sort();
   }
 
   // Stamps the last use at most once a minute, so a busy assistant does not turn every read into a write. Never throws: a failure is logged with the token id and its error code only.
@@ -126,6 +135,25 @@ export class TokenService {
       const code = (error as { code?: unknown } | null)?.code;
       this.logger.warn({
         msg: 'token touch failed',
+        tokenId,
+        code: typeof code === 'string' ? code : null,
+      });
+    }
+  }
+
+  // Stamps the name the token's MCP client calls itself (`cleanClientName`'s), only when it differs from the stored one, so a client that names itself on every request writes once. Its own statement, outside any call's transaction, as `touch`. Never throws.
+  async stampClient(tokenId: string, client: string): Promise<void> {
+    try {
+      await this.db
+        .updateTable('api_token')
+        .set({ last_client: client })
+        .where('id', '=', tokenId)
+        .where('last_client', 'is distinct from', client)
+        .execute();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      this.logger.warn({
+        msg: 'token client stamp failed',
         tokenId,
         code: typeof code === 'string' ? code : null,
       });
@@ -300,6 +328,7 @@ export class TokenService {
         createdAt: row.created_at.toISOString(),
         expiresAt: row.expires_at.toISOString(),
         lastUsedAt: row.last_used_at?.toISOString() ?? null,
+        lastClient: row.last_client,
         revokedAt: row.revoked_at?.toISOString() ?? null,
       };
     });

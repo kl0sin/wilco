@@ -7,7 +7,7 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { Toasts } from '../toasts/toasts';
 import { NOW } from '../ui/format/now';
-import { ConnectPage } from './connect-page';
+import { ConnectPage, WATCH_EVERY_MS, WATCH_FOR_MS } from './connect-page';
 import { FLT, MCP_URL, NOW_ISO, SECRET, list, token } from './testing';
 import { TokenForm } from './token-form';
 
@@ -60,6 +60,8 @@ async function revokeRow(page: Awaited<ReturnType<typeof render>>, row: HTMLElem
 
 describe('ConnectPage', () => {
   afterEach(() => {
+    vi.useRealTimers();
+    localStorage.removeItem('wilco.connect.client');
     vi.restoreAllMocks();
     document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
   });
@@ -110,7 +112,7 @@ describe('ConnectPage', () => {
     });
     expect(page.text('h2')).toEqual(['Connect your assistant']);
     expect(page.text('app-empty-state p')).toEqual([
-      'Create a token, paste one line into Claude Code or Codex, and your assistant works on the same issues as you, with the same history.',
+      'Create a token, paste one line into your assistant, and it works on the same issues as you, with the same history.',
     ]);
     // One way to create: the empty state's, not the header's.
     expect(
@@ -295,6 +297,95 @@ describe('ConnectPage', () => {
       expect(page.el.querySelector('app-page-header .create-token')).toBeNull();
     });
 
+    it('makes a token in two clicks: read and change, all projects, 90 days, named after the assistant and the day', async () => {
+      const page = await render({ 'GET /tokens': list(token('d1')), 'POST /tokens': createdReply });
+      page.button('Create token')?.click();
+      await page.settle();
+      page.button('Create token', page.el.querySelector('form') ?? page.el)?.click();
+      await page.settle();
+      expect(page.server.calls.find((call) => call.method === 'POST')?.body).toEqual({
+        name: 'Claude Code on 20 Nov',
+        scope: 'issues:write',
+        expiresInDays: 90,
+      });
+      expect(page.el.querySelector('app-secret-panel')).not.toBeNull();
+    });
+
+    it('names a token after the assistant chosen last in this browser', async () => {
+      localStorage.setItem('wilco.connect.client', 'codex');
+      const page = await render({ 'GET /tokens': list(token('d1')), 'POST /tokens': createdReply });
+      page.button('Create token')?.click();
+      await page.settle();
+      expect((page.el.querySelector('input[name="name"]') as HTMLInputElement).placeholder).toBe(
+        'Codex on 20 Nov',
+      );
+      page.button('Create token', page.el.querySelector('form') ?? page.el)?.click();
+      await page.settle();
+      expect(
+        page.el.querySelector('app-secret-panel [role="tab"][aria-selected="true"]')?.textContent,
+      ).toContain('Codex');
+      // A tab chosen in the panel is what the next token is named after.
+      page.el.querySelector<HTMLElement>('app-secret-panel [role="tab"]:nth-child(3)')?.click();
+      await page.settle();
+      expect(localStorage.getItem('wilco.connect.client')).toBe('desktop');
+    });
+
+    it('checks every few seconds while the panel waits, until the assistant has called and named itself', async () => {
+      const used = token('d9', { lastUsedAt: '2026-11-20T14:35:00.000Z' });
+      const named = token('d9', {
+        lastUsedAt: '2026-11-20T14:35:00.000Z',
+        lastClient: 'claude-code',
+      });
+      const page = await render({
+        'GET /tokens': [list(token('d1')), list(CREATED, token('d1')), list(used), list(named)],
+        'POST /tokens': createdReply,
+      });
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      await createOne(page);
+      const gets = () =>
+        page.server.calls.filter((call) => call.method === 'GET' && call.path === '/tokens').length;
+      const tick = async () => {
+        vi.advanceTimersByTime(WATCH_EVERY_MS);
+        await page.settle();
+      };
+      expect(page.el.textContent).toContain('Waiting for the first call…');
+      await tick();
+      expect(gets()).toBe(2);
+      await tick();
+      expect(page.el.textContent).toContain('Your assistant connected');
+      await tick();
+      expect(gets()).toBe(4);
+      expect(page.el.textContent?.replace(/\s+/g, ' ')).toContain(
+        'Connected as Claude Code, just now.',
+      );
+      await tick();
+      await tick();
+      expect(gets()).toBe(4);
+    });
+
+    it('stops checking after ten minutes, and waits while the page is hidden', async () => {
+      const page = await render({
+        'GET /tokens': [list(token('d1')), list(CREATED, token('d1'))],
+        'POST /tokens': createdReply,
+      });
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      await createOne(page);
+      const gets = () =>
+        page.server.calls.filter((call) => call.method === 'GET' && call.path === '/tokens').length;
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      vi.advanceTimersByTime(WATCH_EVERY_MS * 3);
+      await page.settle();
+      expect(gets()).toBe(1);
+      hidden.mockReturnValue('visible');
+      vi.advanceTimersByTime(WATCH_FOR_MS);
+      await page.settle();
+      const atTen = gets();
+      expect(atTen).toBeGreaterThan(100);
+      vi.advanceTimersByTime(WATCH_EVERY_MS * 5);
+      await page.settle();
+      expect(gets()).toBe(atTen);
+    });
+
     it('checks again on the button and when the window regains focus, while the panel is open only', async () => {
       const used = token('d9', {
         name: 'Codex, Fleet only',
@@ -315,9 +406,7 @@ describe('ConnectPage', () => {
       await page.settle();
       expect(gets()).toBe(3);
       expect(
-        page.el
-          .querySelector('app-secret-panel [role="status"]')
-          ?.textContent?.replace(/\s+/g, ' '),
+        page.el.querySelector('app-secret-panel .foot')?.textContent?.replace(/\s+/g, ' '),
       ).toContain('Your assistant connected just now.');
       page.button('Done')?.click();
       await page.settle();

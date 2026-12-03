@@ -1,5 +1,11 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { type Issue, issueLinkSchema, issueLinksSchema, issueSchema } from '@wilco/contracts';
+import {
+  getIssueOutput,
+  type Issue,
+  issueLinkSchema,
+  issueLinksSchema,
+  issueSchema,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { auditRows, rows } from './support/db.js';
@@ -291,12 +297,15 @@ describe('the delivers link', () => {
     const mcpLinksOf = async (key: string) => {
       const answer = await callTool(await connect(f.piotr, 'issues:read'), 'get_issue', { key });
       expect(answer.isError).toBe(false);
-      return issueLinksSchema.parse({ items: answer.structured?.['links'] }).items.map((l) => l.id);
+      // MCP's links carry no link id: each by how it links and the other end's key.
+      return getIssueOutput.shape.links
+        .parse(answer.structured?.['links'])
+        .map((l) => [l.as, l.issue.key]);
     };
     expect(await linksOf(epic.key)).toEqual([[newer.id, 'delivers', second.key]]);
     expect(await linksOf(first.key)).toEqual([]);
     expect(await linksOf(second.key)).toEqual([[newer.id, 'delivered_by', epic.key]]);
-    expect(await mcpLinksOf(epic.key)).toEqual([newer.id]);
+    expect(await mcpLinksOf(epic.key)).toEqual([['delivers', second.key]]);
     expect(await mcpLinksOf(first.key)).toEqual([]);
     expect(await deliversOf(epic.key)).toEqual({ key: second.key, title: second.title });
     // The pair's link is still the pair's: a repeat attach answers rule 2, and the inert link is removed by the pair as before.
@@ -307,7 +316,7 @@ describe('the delivers link', () => {
     await as(f.anna).delete(`/issues/${second.key}/links/${newer.id}`).expect(204);
     expect(await linksOf(epic.key)).toEqual([[older.id, 'delivers', first.key]]);
     expect(await linksOf(first.key)).toEqual([[older.id, 'delivered_by', epic.key]]);
-    expect(await mcpLinksOf(first.key)).toEqual([older.id]);
+    expect(await mcpLinksOf(first.key)).toEqual([['delivered_by', epic.key]]);
     // Made inert again, and removed by the pair over MCP, as an inert link always could be.
     await as(f.anna).delete(`/issues/${first.key}`).expect(204);
     await link(f.anna, second.key, { as: 'delivered_by', other: epic.key }).expect(201);

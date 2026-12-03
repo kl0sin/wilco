@@ -1,5 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 import {
+  getIssueOutput,
   type Issue,
   ideasPlacesSchema,
   issueListItemSchema,
@@ -316,7 +317,7 @@ describe('the transparency exception', () => {
       expect(leaksIn(answer.text, hidden.strings, [])).toEqual([]);
       expectNoLeak(answer.structured);
       expect(answer.structured?.['idea']).toEqual(
-        (await as(f.piotr).get(`/ideas/${idea.key}`)).body,
+        getIssueOutput.shape.idea.parse((await as(f.piotr).get(`/ideas/${idea.key}`)).body),
       );
     });
 

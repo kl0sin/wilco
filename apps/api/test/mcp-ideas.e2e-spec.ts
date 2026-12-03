@@ -1,5 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 import {
+  getIssueOutput,
   groupIdeas,
   ideaMatches,
   ideasBoardSchema,
@@ -105,9 +106,13 @@ describe('the Ideas board over MCP', () => {
       expect(answer.text).toContain(
         `Delivered by:\n${epic.key} Driver app works offline in tunnels and car parks (epic, 50% done)`,
       );
+      // The state REST answers, in the lean shape: no ids nothing takes, a type or status by name.
       expect(answer.structured?.['idea']).toEqual(
-        (await as(f.piotr).get(`/ideas/${idea.key}`).expect(200)).body,
+        getIssueOutput.shape.idea.parse(
+          (await as(f.piotr).get(`/ideas/${idea.key}`).expect(200)).body,
+        ),
       );
+      expect(JSON.stringify(answer.structured)).not.toMatch(/"(linkId|image|color|icon)"/);
     });
 
     it('on an idea with nothing attached says so', async () => {
@@ -236,6 +241,15 @@ describe('the Ideas board over MCP', () => {
         groups.map((g) => ({ name: g.name, done: g.done, keys: g.ideas.map((i) => i.key) })),
       ).toEqual(expected);
       expect(groups.map((g) => g.name)).toEqual(['Now', 'Next', 'Not placed']);
+      // A field's value by the field's name, in words, never two uuids.
+      const row = (
+        (answer.structured?.['groups'] ?? []) as {
+          ideas: { key: string; customValues: object }[];
+        }[]
+      )
+        .flatMap((g) => g.ideas)
+        .find((i) => i.key === idea.key);
+      expect(row?.customValues).toMatchObject({ Horizon: 'Now' });
       expect(answer.text).toContain(`Now\n${idea.key} ${idea.title}: Off track, 50% done`);
       expect(answer.text).not.toMatch(/\b\d+ (ideas?|issues?)\b/);
       expect(answer.structured?.['truncated']).toBe(false);

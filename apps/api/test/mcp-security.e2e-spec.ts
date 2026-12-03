@@ -191,17 +191,25 @@ describe('MCP security', () => {
     const ops = projectDetailSchema.parse(
       (await client(f.app, f.anna).get('/projects/OPS').expect(200)).body,
     );
-    const mcp = await mcpClient(
-      f.app,
-      (await tokenFor(f.app, f.piotr, { projectIds: [ops.id] })).secret,
-      'modern',
-    );
+    const secret = (await tokenFor(f.app, f.piotr, { projectIds: [ops.id] })).secret;
+    const mcp = await mcpClient(f.app, secret, 'modern');
     try {
       expect((await callTool(mcp, 'get_issue', { key: 'OPS-1' })).isError).toBe(false);
+      expect(mcp.getInstructions()).toContain(
+        'It reaches only these projects and their own ideas: OPS.',
+      );
       await rows(sql`update project set visibility = 'private' where key = 'OPS'`);
+      // The instructions of the next connection do not name the lost project either.
+      const again = await mcpClient(f.app, secret, 'legacy');
+      expect(again.getInstructions()).toContain('It reaches no project Piotr can see now.');
+      expect(again.getInstructions()).not.toContain('OPS');
+      await again.close();
       expect((await callTool(mcp, 'list_projects')).structured).toEqual({ projects: [] });
       expect((await callTool(mcp, 'get_issue', { key: 'OPS-1' })).structured).toEqual({
-        error: { code: 'issue_not_found', message: 'Issue not found' },
+        error: {
+          code: 'issue_not_found',
+          message: "Issue not found, or outside this token's projects.",
+        },
       });
       expect((await callTool(mcp, 'search_issues', {})).structured).toEqual({
         issues: [],

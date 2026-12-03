@@ -141,6 +141,7 @@ export type IssueFilter = {
   epics?: readonly string[] | undefined; // epics' keys, and `none` for a standard issue with no live epic (epics design, "Reads")
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
+  textEverywhere?: boolean | undefined; // MCP's search_issues: `text` also matches the description and the live comments
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
   open?: boolean | undefined; // true: not done; false: done (resolved_at, M3's invariant: never a status name)
   resolvedSince?: string | undefined; // a YYYY-MM-DD day of the organisation: done on or after it
@@ -1038,6 +1039,7 @@ export class IssueService {
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
     const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince, ids } = filter;
+    const { textEverywhere } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -1125,7 +1127,8 @@ export class IssueService {
       .$if(updatedSince !== undefined, (query) =>
         query.where(sql<SqlBool>`issue.updated_at >= ${updatedSince}::timestamptz`),
       )
-      // Part of the title, or the start of the key ("FLT-4" finds FLT-4, FLT-40 …).
+      // Part of the title, or the start of the key ("FLT-4" finds FLT-4, FLT-40 …); for MCP also part of the description or of a live comment (a deleted one keeps no text).
+      // ponytail: every text match is a scan of the rows the other filters leave (no pg_trgm index on title, description or comment body, as 0006 notes); add GIN trigram indexes when a search is measured slow.
       .$if(text !== undefined, (query) =>
         query.where((eb) =>
           eb.or([
@@ -1135,6 +1138,12 @@ export class IssueService {
               'like',
               prefixPattern((text ?? '').toUpperCase()),
             ),
+            ...(textEverywhere === true
+              ? [
+                  eb('issue.description', 'ilike', containsPattern(text ?? '')),
+                  sql<SqlBool>`exists (select from issue_comment c where c.project_id = issue.project_id and c.issue_id = issue.id and c.deleted_at is null and c.body ilike ${containsPattern(text ?? '')})`,
+                ]
+              : []),
           ]),
         ),
       )

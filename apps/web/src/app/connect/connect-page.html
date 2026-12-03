@@ -52,6 +52,7 @@
           [projects]="store.projects()"
           [busy]="creating()"
           [errors]="errors()"
+          [defaultName]="defaultName()"
           (submitted)="create($event)"
           (cancelled)="cancel()"
         />
@@ -63,6 +64,7 @@
           [mcpUrl]="shown.mcpUrl"
           [token]="shown.token"
           [checking]="checking()"
+          [(client)]="client"
           (checkAgain)="checkAgain()"
           (done)="done()"
         />
@@ -72,7 +74,7 @@
           <app-empty-state
             heading="Connect your assistant"
             i18n-heading
-            lead="Create a token, paste one line into Claude Code or Codex, and your assistant works on the same issues as you, with the same history."
+            lead="Create a token, paste one line into your assistant, and it works on the same issues as you, with the same history."
             i18n-lead
           >
             <app-assistant-art art />

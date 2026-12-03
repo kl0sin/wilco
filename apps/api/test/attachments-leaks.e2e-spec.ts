@@ -240,22 +240,30 @@ describe('attachment leaks', () => {
       const issue = await callTool(mcp, 'get_issue', { key: 'DSP-1' });
       // Held files are left out of get_issue; the others are listed with their ids.
       expect(issue.text).not.toContain(held);
+      // A file under 1 KB is said in bytes, as it is (live test: 318 bytes read "1 KB").
       expect(issue.text).toContain(
-        `Files:\nsheets.zip  file  1 KB  Anna K.  ${sheets.id}\npad-sizes.csv  file  1 KB  Anna K.  ${sizes.id}\ntablet-8in-depot.png  image  1 KB  Anna K.  ${picture.id}`,
+        `Files:\nsheets.zip  file  ${files.zip.length} bytes  Anna K.  ${sheets.id}\npad-sizes.csv  file  ${files.csv.length} bytes  Anna K.  ${sizes.id}\ntablet-8in-depot.png  image  `,
       );
       expect(
         ((issue.structured?.attachments ?? []) as { id: string }[]).map((file) => file.id),
       ).not.toContain(held);
       const image = await mcp.callTool({ name: 'get_attachment', arguments: { id: picture.id } });
       expect(image.content.map((block) => block.type)).toEqual(['text', 'image']);
-      expect((await callTool(mcp, 'get_attachment', { id: sizes.id })).text).toContain(
-        'bay,size\n7,40',
-      );
-      expect((await callTool(mcp, 'get_attachment', { id: sheets.id })).text).toEqual(
+      // A text file's start is in the structured part too, which Claude Code hands the model.
+      const csv = await callTool(mcp, 'get_attachment', { id: sizes.id });
+      expect(csv.text).toContain('bay,size\n7,40');
+      expect(csv.structured).toMatchObject({
+        attachment: { id: sizes.id, name: 'pad-sizes.csv', size: files.csv.length },
+        text: 'bay,size\n7,40\n',
+        textContinues: false,
+      });
+      const zip = await callTool(mcp, 'get_attachment', { id: sheets.id });
+      expect(zip.text).toEqual(
         expect.stringMatching(
-          /^sheets\.zip: file, 1 KB, added by Anna K\. .*\. Its contents are not shown here\.$/,
+          /^sheets\.zip: file, 106 bytes, added by Anna K\. .*\. Its contents are not shown here\.$/,
         ),
       );
+      expect(zip.structured).toMatchObject({ text: null, textContinues: false });
     } finally {
       await mcp.close();
     }

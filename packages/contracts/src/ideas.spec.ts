@@ -503,15 +503,39 @@ describe('the MCP tools of the board', () => {
       z.safeParse(postStatusUpdateOutput, { update: { ...UPDATE, health: null } }).success,
     ).toBe(false);
   });
-  it('list_ideas answers groups of ideas with their state and share, and keeps no count or tally', () => {
+  it('list_ideas answers groups of lean ideas with their state and share, and keeps no count or tally', () => {
     const group = { name: 'Now', sentence: 'Being built, or about to be', done: false };
     const answer = {
-      groups: [{ ...group, ideas: [{ ...ROW, count: 3 }] }],
+      groups: [
+        {
+          ...group,
+          ideas: [{ ...ROW, customValues: { Customer: 'Rivermouth Freight' }, count: 3 }],
+        },
+      ],
       truncated: false,
       total: 12,
     };
     const parsed = z.parse(listIdeasOutput, answer);
-    expect(parsed).toEqual({ groups: [{ ...group, ideas: [ROW] }], truncated: false });
+    const person = ({ id, name }: { id: string; name: string }) => ({ id, name });
+    const { createdAt: _created, ...kept } = ROW;
+    expect(parsed).toEqual({
+      groups: [
+        {
+          ...group,
+          ideas: [
+            {
+              ...kept,
+              status: { name: BEING_BUILT.name, category: BEING_BUILT.category },
+              owner: person(JAN),
+              raisedBy: person(OLEK),
+              customValues: { Customer: 'Rivermouth Freight' },
+              latestUpdate: { ...ROW.latestUpdate, author: person(JAN) },
+            },
+          ],
+        },
+      ],
+      truncated: false,
+    });
     expect(JSON.stringify(parsed)).not.toMatch(/count|total|tally|length/i);
   });
   it('get_issue answers the idea’s state, or null on any other issue', () => {
@@ -523,7 +547,10 @@ describe('the MCP tools of the board', () => {
       otherHiddenWork: true,
     };
     const idea = getIssueOutput.shape.idea;
-    expect(z.parse(idea, state)).toEqual(state);
+    expect(z.parse(idea, state)).toEqual({
+      ...state,
+      latestUpdate: { ...state.latestUpdate, author: { id: JAN.id, name: JAN.name } },
+    });
     expect(z.parse(idea, null)).toBeNull();
   });
 });

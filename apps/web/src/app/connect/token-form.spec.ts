@@ -15,6 +15,7 @@ const PROJECTS: TokenProject[] = [FLT, OPS].map(({ id, key, name }) => ({ id, ke
       [projects]="projects()"
       [busy]="busy()"
       [errors]="errors()"
+      [defaultName]="defaultName"
       (submitted)="sent.push($event)"
       (cancelled)="cancelled = cancelled + 1"
     />
@@ -24,6 +25,7 @@ class Host {
   readonly projects = signal<TokenProject[]>(PROJECTS);
   readonly busy = signal(false);
   readonly errors = signal<TokenErrors>({});
+  readonly defaultName = 'Claude Code on 20 Nov';
   readonly sent: CreateToken[] = [];
   cancelled = 0;
 }
@@ -63,12 +65,12 @@ async function render(projects: TokenProject[] = PROJECTS) {
 }
 
 describe('TokenForm', () => {
-  it('is a form named "Create a token" that starts read-only, for all projects, for 90 days', async () => {
+  it('is a form named "Create a token" that starts read and change, for all projects, for 90 days', async () => {
     const { el, form, radio, boxes } = await render();
     expect(
       document.getElementById(form.getAttribute('aria-labelledby') ?? '')?.textContent?.trim(),
     ).toBe('Create a token');
-    expect(radio('Read issues')?.checked).toBe(true);
+    expect(radio('Read and change issues')?.checked).toBe(true);
     expect(radio('All projects I can see')?.checked).toBe(true);
     expect(boxes()).toEqual([]);
     expect(el.querySelector('app-select button')?.textContent?.trim()).toBe('In 90 days');
@@ -89,12 +91,12 @@ describe('TokenForm', () => {
   it('sends what was chosen, the name trimmed', async () => {
     const { host, type, choose, radio, boxes, submit } = await render();
     await type('  Codex, Fleet only  ');
-    await choose(radio('Read and change issues'));
+    await choose(radio('Read issues'));
     await choose(radio('Only these'));
     await choose(boxes()[0]);
     await submit();
     expect(host.sent).toEqual([
-      { name: 'Codex, Fleet only', scope: 'issues:write', projectIds: [FLT.id], expiresInDays: 90 },
+      { name: 'Codex, Fleet only', scope: 'issues:read', projectIds: [FLT.id], expiresInDays: 90 },
     ]);
   });
 
@@ -103,16 +105,19 @@ describe('TokenForm', () => {
     await type('Claude Code on laptop');
     await submit();
     expect(host.sent).toEqual([
-      { name: 'Claude Code on laptop', scope: 'issues:read', expiresInDays: 90 },
+      { name: 'Claude Code on laptop', scope: 'issues:write', expiresInDays: 90 },
     ]);
   });
 
-  it('asks for a name and focuses it', async () => {
-    const { host, name, submit, text } = await render();
+  it('names a token left without a name after its assistant and the day, and says so beforehand', async () => {
+    const { host, name, type, submit, text } = await render();
+    expect(name.placeholder).toBe('Claude Code on 20 Nov');
+    expect(text()).toContain('Optional. Left empty, it is called “Claude Code on 20 Nov”.');
+    await type('   ');
     await submit();
-    expect(host.sent).toEqual([]);
-    expect(text()).toContain('Give the token a name.');
-    expect([name.getAttribute('aria-invalid'), document.activeElement]).toEqual(['true', name]);
+    expect(host.sent).toEqual([
+      { name: 'Claude Code on 20 Nov', scope: 'issues:write', expiresInDays: 90 },
+    ]);
   });
 
   it('asks for a project when "Only these" has none, and says so to a screen reader', async () => {

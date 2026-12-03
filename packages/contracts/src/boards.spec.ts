@@ -15,7 +15,6 @@ import {
   getBoardOutput,
   moveIssuesToSprintOutput,
   startIssueInput,
-  startPromptArgs,
 } from './mcp.js';
 import { orderPlacedSchema } from './sprints.js';
 
@@ -212,13 +211,12 @@ describe('the board in the MCP and query contracts', () => {
     expect(z.safeParse(boardQuery, { since: 'yesterday' }).success).toBe(false);
     expect(z.safeParse(boardQuery, { since: '0000-01-01T00:00:00Z' }).success).toBe(false);
   });
-  it('takes a project and a scope for get_board, and a key for the start tool and prompt', () => {
+  it('takes a project and a scope for get_board, and a key for the start tool', () => {
     expect(z.parse(getBoardInput, { project: ' flt ', scope: 'sprint' })).toEqual({
       project: 'FLT',
       scope: 'sprint',
     });
     expect(z.parse(startIssueInput, { key: 'flt-501' })).toEqual({ key: 'FLT-501' });
-    expect(z.parse(startPromptArgs, { key: 'FLT-501' })).toEqual({ key: 'FLT-501' });
     expect(z.safeParse(startIssueInput, { key: 'FLT-501', assignee: 'me' }).success).toBe(false);
   });
   it('answers get_board with doneMore, the board’s own flag, in its structured output', () => {
@@ -259,7 +257,7 @@ describe('the board in the MCP and query contracts', () => {
     expect(
       z.parse(getBoardOutput, board([{ ...toolCard, blockedBy: [blocker] }])).columns[0]?.cards[0]
         ?.blockedBy,
-    ).toEqual([blocker]);
+    ).toEqual([{ ...blocker, status: { name: 'In progress', category: 'in_progress' } }]);
     expect(z.safeParse(getBoardOutput, board([{ ...toolCard, blockedBy: [] }])).success).toBe(true);
     expect(z.safeParse(getBoardOutput, board([toolCard])).success).toBe(false);
   });

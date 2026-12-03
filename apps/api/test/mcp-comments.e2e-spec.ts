@@ -311,7 +311,7 @@ describe('comments over MCP', () => {
     for (const id of [await uuidv7(), 'not-a-comment'])
       expect(await callTool(piotr, 'get_comment', { id })).toEqual({
         isError: true,
-        text: 'Comment not found Check the id, or call list_comments.',
+        text: 'Comment not found. Check the id, or call list_comments.',
         structured: { error: { code: 'comment_not_found', message: 'Comment not found' } },
       });
     const id = await seedComment(issueIds['DSP-2']!, f.piotr.userId, 'Gone soon.');

@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { customFieldSchema, getProjectSchemaOutput, issueSchema } from '@wilco/contracts';
+import { customFieldSchema, getIssueOutput, getProjectSchemaOutput } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
@@ -73,7 +73,7 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
     expect(hidden).toEqual({ ...missing });
     expect(hidden).toEqual({
       isError: true,
-      text: 'Project not found Call list_projects to see the keys you can use.',
+      text: 'Project not found. Call list_projects to see the keys you can use.',
       structured: { error: { code: 'project_not_found', message: 'Project not found' } },
     });
     expect((await callTool(mcp, 'list_projects')).text).not.toContain('SEC');
@@ -170,9 +170,11 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
       })
       .expect(200);
     const result = await callTool(mcp, 'get_issue', { key: issue.key });
-    expect(issueSchema.parse((result.structured as { issue: unknown }).issue).customValues).toEqual(
-      { [customer?.id ?? '']: customer?.options[0]?.id, [reviewer?.id ?? '']: f.anna.userId },
-    );
+    // By the field's name and in words, as the text says them: no field or option id.
+    expect(getIssueOutput.parse(result.structured).issue.customValues).toEqual({
+      Customer: 'Northwind',
+      Reviewer: 'Anna K.',
+    });
     expect(result.text.split('\n')).toEqual(
       expect.arrayContaining(['Customer: Northwind', 'Reviewer: Anna K.']),
     );

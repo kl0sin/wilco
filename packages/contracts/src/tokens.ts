@@ -32,6 +32,8 @@ export const tokenSchema = z.object({
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
   lastUsedAt: z.nullable(z.iso.datetime()),
+  // The name the last MCP client on the token called itself, as it sent it (clientInfo: "claude-code", "codex", …), cleaned of control characters, at most 100 code points; null until a client names itself. Untrusted: the web shows it as text and maps the names it knows to their display names.
+  lastClient: z.nullable(z.string().check(z.maxLength(200))),
   revokedAt: z.nullable(z.iso.datetime()),
 });
 export type Token = z.infer<typeof tokenSchema>;

@@ -1,15 +1,20 @@
+import { formatDate } from '@angular/common';
 import {
   Component,
+  DOCUMENT,
   ElementRef,
   Injector,
   DestroyRef,
+  LOCALE_ID,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { MAX_ACTIVE_TOKENS, type ApiError, type CreateToken, type Token } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import { NOW } from '../ui/format/now';
 import { Icon } from '../ui/atoms/icon';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Retry } from '../ui/atoms/retry';
@@ -20,12 +25,20 @@ import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { AssistantArt } from './assistant-art';
+import { defaultTokenName, isClient, type Client } from './clients';
 import { SecretPanel } from './secret-panel';
 import { TokenForm, type TokenErrors } from './token-form';
 import { TokenList } from './token-list';
 import { TokensStore } from './tokens.store';
 
-/** "Connect your assistant" (connect mockups): a container that loads the person's tokens, picks the state, and revokes after the confirm dialog; the rows are `TokenList`'s. */
+/** How often the open panel asks whether the assistant called, and for how long at most (MCP connect, delivery A2). */
+export const WATCH_EVERY_MS = 3_000;
+export const WATCH_FOR_MS = 10 * 60_000;
+/** After the first call, how many more checks wait for the name the assistant gives itself (its stamp is a write of its own and may land after the last use's). */
+const NAME_CHECKS = 3;
+const CLIENT_KEY = 'wilco.connect.client';
+
+/** "Connect your assistant" (connect mockups): a container that loads the person's tokens, picks the state, and revokes after the confirm dialog; the rows are `TokenList`'s. While the secret panel is open and the page is in sight, it checks every few seconds whether the assistant called, for ten minutes at most. The assistant chosen in the panel is remembered in this browser, and a token whose name is left empty is named after it. */
 @Component({
   selector: 'app-connect-page',
   imports: [
@@ -78,6 +91,14 @@ export class ConnectPage {
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly document = inject(DOCUMENT);
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  /** The assistant whose step the panel shows. */
+  protected readonly client = signal<Client>(readClient());
+  protected readonly defaultName = computed(() =>
+    defaultTokenName(this.client(), formatDate(this.now(), 'd MMM', this.locale)),
+  );
   protected readonly retry = new Retry();
   protected readonly cap = MAX_ACTIVE_TOKENS;
   protected readonly ready = computed(() => this.store.status() === 'ready');
@@ -104,9 +125,32 @@ export class ConnectPage {
       : null;
   });
 
+  /** The token the open panel waits on, or null. */
+  private readonly watched = computed(() =>
+    this.mode() === 'secret' ? (this.secret()?.tokenId ?? null) : null,
+  );
+
   constructor() {
     void this.store.load();
     inject(DestroyRef).onDestroy(() => this.forget());
+    effect(() => storeClient(this.client()));
+    effect((onCleanup) => {
+      if (!this.watched()) return;
+      const until = Date.now() + WATCH_FOR_MS;
+      let nameChecks = NAME_CHECKS;
+      const timer = setInterval(() => {
+        const token = this.shown()?.token;
+        if (Date.now() > until || !token || token.lastClient || nameChecks <= 0) {
+          clearInterval(timer);
+          return;
+        }
+        // Hidden, it waits: the window's focus checks on the way back.
+        if (this.document.visibilityState === 'hidden') return;
+        if (token.lastUsedAt) nameChecks--;
+        void this.store.refresh();
+      }, WATCH_EVERY_MS);
+      onCleanup(() => clearInterval(timer));
+    });
   }
 
   protected tryAgain(): void {
@@ -231,5 +275,22 @@ export class ConnectPage {
     if (!target) return;
     if (!next) target.tabIndex = -1;
     target.focus();
+  }
+}
+
+function readClient(): Client {
+  try {
+    const stored = localStorage.getItem(CLIENT_KEY);
+    return isClient(stored) ? stored : 'claude';
+  } catch {
+    return 'claude';
+  }
+}
+
+function storeClient(client: Client): void {
+  try {
+    localStorage.setItem(CLIENT_KEY, client);
+  } catch {
+    // Blocked storage: the choice lasts for this visit.
   }
 }

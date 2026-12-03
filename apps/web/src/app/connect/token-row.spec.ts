@@ -80,6 +80,15 @@ describe('TokenRow', () => {
     expect(text(rows[1])).toContain('Last used 2 minutes ago');
   });
 
+  it('says which assistant used it last, by the name people know or as it was sent', async () => {
+    const { rows, text } = await render([
+      token('d1', { lastUsedAt: at(-2 * 60_000), lastClient: 'claude-code' }),
+      token('d2', { lastUsedAt: at(-2 * 60_000), lastClient: 'zed-agent' }),
+    ]);
+    expect(text(rows[0])).toContain('Last used 2 minutes ago by Claude Code');
+    expect(text(rows[1])).toContain('Last used 2 minutes ago by zed-agent');
+  });
+
   it('puts each time in a time element with its datetime, and nothing else', async () => {
     const used = at(-2 * 60_000);
     const { rows } = await render([token('d2', { lastUsedAt: used })]);

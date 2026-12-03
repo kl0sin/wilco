@@ -166,7 +166,13 @@ describe('epics over MCP', () => {
       parent: driver.key.toLowerCase(),
     });
     expect(made.isError).toBe(false);
-    const issue = issueSchema.parse((made.structured as { issue: unknown }).issue);
+    // The structured answer names the epic by key and title, the colour and ids left out.
+    const { key } = (made.structured as { issue: { key: string; parent: unknown } }).issue;
+    expect((made.structured as { issue: { parent: unknown } }).issue.parent).toEqual({
+      key: driver.key,
+      title: DRIVER,
+    });
+    const issue = issueSchema.parse((await piotr().get(`/issues/${key}`).expect(200)).body);
     expect([issue.parentId, issue.parent?.key]).toEqual([driver.id, driver.key]);
     expect(made.text).toContain(`Epic: ${driver.key} ${DRIVER}`);
     // The same caller over REST names the same epic by id: the same parent, and only the created row.
@@ -279,9 +285,9 @@ describe('epics over MCP', () => {
     );
     expect(lines.some((line) => line.startsWith('Epic:'))).toBe(false);
     expect((epic.structured as { issue: Issue }).issue).toMatchObject({
-      epicColor: driver.epicColor,
       children: { done: 0, inProgress: 0 },
     });
+    expect((epic.structured as { issue: Issue }).issue).not.toHaveProperty('epicColor');
 
     const loose = await task('No epic here');
     const none = await callTool(reader, 'search_issues', { project: 'FLT', parent: 'none' });

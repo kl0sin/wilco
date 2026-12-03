@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with attachments (0027)', () => {
-    expect(migrationNames().at(-1)).toBe('0027_attachments');
+  it("ends with the token's last client (0028)", () => {
+    expect(migrationNames().at(-1)).toBe('0028_token_last_client');
   });
 
   it('applies nothing the second time', async () => {

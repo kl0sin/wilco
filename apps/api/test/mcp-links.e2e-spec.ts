@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { issueLinkSchema } from '@wilco/contracts';
+import { getIssueOutput } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
@@ -204,14 +204,14 @@ describe('links over MCP', () => {
     expect(answers.link).toEqual(
       Array(6).fill([
         true,
-        'Issue not found Check the key, or call search_issues.',
+        'Issue not found. Check the key, or call search_issues.',
         { error: { code: 'issue_not_found', message: 'Issue not found' } },
       ]),
     );
     expect(answers.unlink).toEqual(
       Array(6).fill([
         true,
-        'Link not found Check the keys, or call get_issue for its links.',
+        'Link not found. Check the keys, or call get_issue for its links.',
         { error: { code: 'link_not_found', message: 'Link not found' } },
       ]),
     );
@@ -277,7 +277,12 @@ describe('links over MCP', () => {
     ];
     expect(await madeUp(far.key)).toEqual(await madeUp('DPF-9999'));
     expect((await madeUp(far.key)).map((answer) => answer.structured)).toEqual([
-      { error: { code: 'issue_not_found', message: 'Issue not found' } },
+      {
+        error: {
+          code: 'issue_not_found',
+          message: "Issue not found, or outside this token's projects.",
+        },
+      },
       { error: { code: 'link_not_found', message: 'Link not found' } },
     ]);
     const fromFar = await callTool(annaInDsp, 'link_issues', {
@@ -286,7 +291,10 @@ describe('links over MCP', () => {
       other: card.key,
     });
     expect(fromFar.structured).toEqual({
-      error: { code: 'issue_not_found', message: 'Issue not found' },
+      error: {
+        code: 'issue_not_found',
+        message: "Issue not found, or outside this token's projects.",
+      },
     });
     expect(await liveLink(card.id, far.id)).toEqual(expect.any(String));
     expect((await audited()).length).toBe(before);
@@ -312,9 +320,7 @@ describe('links over MCP', () => {
       .expect(201);
     await setDone(done.id);
     const got = await callTool(piotr, 'get_issue', { key: card.key });
-    const links = (got.structured as { links: unknown[] }).links.map((link) =>
-      issueLinkSchema.parse(link),
-    );
+    const links = getIssueOutput.shape.links.parse((got.structured as { links: unknown }).links);
     expect(links.map((link) => [link.as, link.issue.key])).toEqual([
       ['blocked_by', open.key],
       ['blocked_by', done.key],

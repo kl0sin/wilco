@@ -186,9 +186,21 @@ describe('the link tools', () => {
     delivers: null,
   };
   const link = { id: '019aa0c0-0000-7000-8000-0000000000f1', as: 'blocks', issue: DSP_212 };
-  it('get_issue answers the links with the issue', () => {
+  it('get_issue answers the links with the issue, lean: no link or row id, a status by name and category', () => {
     const output = { issue, descriptionNextCursor: null, links: [link], idea: null };
-    expect(z.parse(getIssueOutput, output)).toEqual(output);
+    const parsed = z.parse(getIssueOutput, output);
+    expect(parsed.links).toEqual([
+      {
+        as: 'blocks',
+        issue: {
+          key: 'DSP-212',
+          title: DSP_212.title,
+          status: { name: 'In progress', category: 'in_progress' },
+          assignee: { id: ANNA.id, name: ANNA.name },
+        },
+      },
+    ]);
+    expect(parsed.issue).not.toHaveProperty('id');
     expect(
       z.safeParse(getIssueOutput, { issue, descriptionNextCursor: null, idea: null }).success,
     ).toBe(false);

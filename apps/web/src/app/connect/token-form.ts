@@ -4,6 +4,7 @@ import {
   Injector,
   afterNextRender,
   booleanAttribute,
+  computed,
   effect,
   inject,
   input,
@@ -37,14 +38,13 @@ export interface TokenErrors {
   projectIds?: string;
 }
 
-export const NAME_MISSING = $localize`Give the token a name.`;
 export const NAME_UNSTORABLE = $localize`The name has a character that cannot be kept. Remove it.`;
 export const NAME_TOO_LONG = $localize`Keep the name to 100 characters.`;
 export const PROJECTS_MISSING = $localize`Choose at least one project.`;
 
 let forms = 0;
 
-/** The create form (connect mockup, frames 06 to 08 and 13 to 17): Name, Access as two tiles, Projects (all the person can see, or only the ones ticked), Expires, then Cancel and Create token. It checks the fields with the contract and sends a token only when they fit; what happens then is the page's, which hands back the server's sentences as `errors`. Whenever errors arrive, from the page or its own check, focus moves to the first field they are about. While a create is on its way it sends nothing more and cannot be cancelled, so a secret that arrives is never lost. */
+/** The create form (connect mockup, frames 06 to 08 and 13 to 17): Name (optional: left empty, the token takes `defaultName`), Access as two tiles (Read and change chosen), Projects (all the person can see, or only the ones ticked), Expires, then Cancel and Create token. It checks the fields with the contract and sends a token only when they fit; what happens then is the page's, which hands back the server's sentences as `errors`. Whenever errors arrive, from the page or its own check, focus moves to the first field they are about. While a create is on its way it sends nothing more and cannot be cancelled, so a secret that arrives is never lost. */
 @Component({
   selector: 'app-token-form',
   imports: [
@@ -68,20 +68,14 @@ let forms = 0;
       (submit)="send($event)"
     >
       <h2 class="wl-heading-section" [id]="headingId" i18n>Create a token</h2>
-      <app-form-field
-        #nameField
-        label="Name"
-        i18n-label
-        hint="Say where it runs, so you can tell your tokens apart."
-        i18n-hint
-        [error]="nameError()"
-      >
+      <app-form-field #nameField label="Name" i18n-label [hint]="nameHint()" [error]="nameError()">
         <input
           #name
           appInput
           name="name"
           autocomplete="off"
           maxlength="100"
+          [placeholder]="defaultName()"
           [value]="nameValue()"
           (input)="typeName($any($event.target).value)"
         />
@@ -255,6 +249,8 @@ export class TokenForm {
   readonly busy = input(false, { transform: booleanAttribute });
   /** The server's sentences; each goes as soon as its field is edited. */
   readonly errors = input<TokenErrors>({});
+  /** The name a token gets when Name is left empty ("Claude Code on 3 Dec"): shown in the field and its hint, sent in its place. */
+  readonly defaultName = input.required<string>();
   readonly submitted = output<CreateToken>();
   readonly cancelled = output<void>();
 
@@ -265,7 +261,11 @@ export class TokenForm {
     label: $localize`In ${days}:days: days`,
   }));
   protected readonly nameValue = signal('');
-  protected readonly scope = signal<TokenScope>('issues:read');
+  protected readonly nameHint = computed(
+    () => $localize`Optional. Left empty, it is called “${this.defaultName()}:name:”.`,
+  );
+  // Most people want their assistant to work on issues, not only read them (MCP connect, delivery A2).
+  protected readonly scope = signal<TokenScope>('issues:write');
   protected readonly limited = signal(false);
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly expiresInDays = signal<number>(90);
@@ -318,22 +318,14 @@ export class TokenForm {
       .filter((id) => this.chosen().has(id));
     const limited = this.limited() && this.projects().length > 0;
     const parsed = createTokenSchema.safeParse({
-      name: this.nameValue(),
+      name: this.nameValue().trim() || this.defaultName(),
       scope: this.scope(),
       ...(limited ? { projectIds } : {}),
       expiresInDays: this.expiresInDays(),
     });
     if (!parsed.success) {
       const name = parsed.error.issues.find((issue) => issue.path[0] === 'name');
-      this.nameError.set(
-        !name
-          ? ''
-          : this.nameValue().trim() === ''
-            ? NAME_MISSING
-            : name.code === 'too_big'
-              ? NAME_TOO_LONG
-              : NAME_UNSTORABLE,
-      );
+      this.nameError.set(!name ? '' : name.code === 'too_big' ? NAME_TOO_LONG : NAME_UNSTORABLE);
       this.projectsError.set(
         parsed.error.issues.some((issue) => issue.path[0] === 'projectIds') ? PROJECTS_MISSING : '',
       );

@@ -25,7 +25,7 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
     `Call ${read}, then apply your change to version ${body.version}.`,
   invalid_cursor: () => 'Start again without a cursor.',
   validation_failed: (body) => `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`,
-  id_conflict: () => 'Leave out id, or use a new one.',
+  id_conflict: () => 'Leave out id.',
   transition_not_allowed: () => 'Call get_issue to see the moves allowed now.',
   forbidden: () => 'Your token or your role does not allow this.',
   project_importing: () => 'Try again once the import has finished.',
@@ -75,16 +75,29 @@ function codedBody(error: unknown): ErrorBody | null {
   return body;
 }
 
-// A coded error as an isError result that says what to do next; anything else answered as an internal error whose message never reaches the client. Logged with its stack, as the REST error filter does: every uncoded error and every status of 500 or more.
-export function toolError(error: unknown, logger: Logger, read = 'get_issue'): CallToolResult {
+// What a token limited to some projects adds to a not-found answer (MCP connect, delivery A1): the same words for a key that does not exist and one outside the limit, so the answer never tells them apart.
+const OUTSIDE = ", or outside this token's projects.";
+const NOT_FOUND_IN_LIMIT: ReadonlySet<string> = new Set(['project_not_found', 'issue_not_found']);
+
+// A coded error as an isError result that says what to do next; anything else answered as an internal error whose message never reaches the client. Logged with its stack, as the REST error filter does: every uncoded error and every status of 500 or more. `limited`: the token has a project limit.
+export function toolError(
+  error: unknown,
+  logger: Logger,
+  read = 'get_issue',
+  limited = false,
+): CallToolResult {
   let body = codedBody(error);
   if (!body || (error instanceof HttpException && error.getStatus() >= 500))
     logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
   if (!body) body = { code: 'internal_error', message: INTERNAL };
+  if (limited && NOT_FOUND_IN_LIMIT.has(body.code))
+    body.message = `${body.message.replace(/\.$/, '')}${OUTSIDE}`;
   const next = NEXT[body.code]?.(body, read) ?? '';
+  // A message the service wrote without a full stop ("Project not found") gets one before the next step.
+  const said = next === '' || /[.!?:]$/.test(body.message) ? body.message : `${body.message}.`;
   return {
     isError: true,
-    content: [{ type: 'text', text: `${body.message} ${next}`.trim() }],
+    content: [{ type: 'text', text: `${said} ${next}`.trim() }],
     structuredContent: { error: body },
   };
 }
@@ -94,6 +107,7 @@ export async function runTool(
   work: () => Promise<ToolOutcome>,
   logger: Logger,
   read = 'get_issue',
+  limited = false,
 ): Promise<CallToolResult> {
   try {
     const { text, structured, image } = await work();
@@ -102,6 +116,6 @@ export async function runTool(
       structuredContent: structured,
     };
   } catch (error) {
-    return toolError(error, logger, read);
+    return toolError(error, logger, read, limited);
   }
 }

@@ -1,4 +1,4 @@
-import { issueSchema, projectDetailSchema } from '@wilco/contracts';
+import { projectDetailSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { eventRows, rows } from './support/db.js';
@@ -44,7 +44,7 @@ describe('MCP end to end', () => {
   afterAll(() => f?.app.close());
 
   it.each(ERAS)(
-    'lists eleven tools to a read token and twenty-three to a write token (%s)',
+    'lists twelve tools to a read token and twenty-four to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],
@@ -120,8 +120,11 @@ describe('MCP end to end', () => {
         expect((await callTool(mcp, 'list_projects')).structured).toEqual({
           projects: [{ key: ops.key, name: 'Operations', description: null }],
         });
-        expect(await callTool(mcp, 'get_issue', { key: 'FLT-1' })).toEqual(
-          await callTool(mcp, 'get_issue', { key: 'FLT-999' }),
+        // A limited token says the key may be outside its projects, in the same words for a key that does not exist.
+        const outside = await callTool(mcp, 'get_issue', { key: 'FLT-1' });
+        expect(outside).toEqual(await callTool(mcp, 'get_issue', { key: 'FLT-999' }));
+        expect(outside.text).toBe(
+          "Issue not found, or outside this token's projects. Check the key, or call search_issues.",
         );
         expect(await callTool(mcp, 'get_issue_history', { key: 'FLT-1' })).toEqual(
           await callTool(mcp, 'get_issue_history', { key: 'FLT-999' }),
@@ -139,11 +142,21 @@ describe('MCP end to end', () => {
         const before = (await eventRows()).length;
         expect(
           (await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Outside' })).structured,
-        ).toEqual({ error: { code: 'project_not_found', message: 'Project not found' } });
+        ).toEqual({
+          error: {
+            code: 'project_not_found',
+            message: "Project not found, or outside this token's projects.",
+          },
+        });
         expect(
           (await callTool(mcp, 'update_issue', { key: 'FLT-1', version: 2, title: 'Outside' }))
             .structured,
-        ).toEqual({ error: { code: 'issue_not_found', message: 'Issue not found' } });
+        ).toEqual({
+          error: {
+            code: 'issue_not_found',
+            message: "Issue not found, or outside this token's projects.",
+          },
+        });
         expect(
           await callTool(mcp, 'transition_issue', { key: 'FLT-1', version: 2, to: 'Done' }),
         ).toEqual(
@@ -151,10 +164,10 @@ describe('MCP end to end', () => {
         );
         expect((await eventRows()).length).toBe(before);
         expect(
-          issueSchema.parse(
+          (
             (await callTool(mcp, 'create_issue', { project: ops.key, title: 'Inside' }))
-              .structured?.['issue'],
-          ).key,
+              .structured?.['issue'] as { key: string } | undefined
+          )?.key,
         ).toBe(`${ops.key}-1`);
       } finally {
         await mcp.close();

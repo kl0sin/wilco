@@ -27,3 +27,15 @@ it('leaves the Unicode-only pattern of storable() out of tools/list, and still r
   expect(json.properties.title).toEqual({ type: 'string' });
   expect(z.safeParse(schema, { title: 'a\u0000b' }).success).toBe(false);
 });
+
+it('leaves every pattern out of an output schema, keeping its formats', () => {
+  const schema = withJsonSchema(
+    z.object({ id: z.uuid(), at: z.iso.datetime(), key: z.string().check(z.regex(/^A$/)) }),
+  );
+  const json = JSON.stringify(schema['~standard'].jsonSchema.output({ target: 'draft-2020-12' }));
+  expect(json).not.toContain('"pattern"');
+  expect(json).toContain('"format":"uuid"');
+  expect(
+    JSON.stringify(schema['~standard'].jsonSchema.input({ target: 'draft-2020-12' })),
+  ).toContain('"pattern"');
+});

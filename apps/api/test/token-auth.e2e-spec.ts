@@ -49,6 +49,7 @@ describe('finding a live token', () => {
     expect(await tokens.authenticate(live.secret)).toEqual({
       tokenId: live.id,
       userId: f.anna.userId,
+      ownerName: 'Anna K.',
       scope: 'issues:write',
       projectIds: ['019aa0c0-0000-7000-8000-0000000000f1'],
       // startFleet() creates FLT through the API, so Anna also holds FLT's creator binding.

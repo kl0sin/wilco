@@ -28,7 +28,7 @@ The organisation's name and time zone are read with `GET /api/v1/organisation` (
 
 "Copy line for assistant", in an open card's "Move to" menu and beside the status on the issue page, copies `Start FLT-501 in wilco: call start_issue with key FLT-501, then work from its brief.` and changes nothing. Pasted into an assistant connected with a token that may change issues, it calls `start_issue`, which assigns the issue to you, moves it from a to-do status to the first in-progress status the workflow allows, and answers the issue brief.
 
-A person creates personal tokens on "Connect your assistant" and connects Claude Code or Codex over `/mcp`. There the nine phase 1 tools (`list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_issue`, `get_issue_history`, `create_issue`, `update_issue`, `transition_issue`) and `move_issues_to_sprint` (it moves issues into a sprint, `current`, `next` or by name, or to the `backlog`, optionally at the top, the bottom, or before or after an issue, so it is also how an assistant reorders), `get_board` (a project's board in compact text: the scope, the sprint, each column's cards and the done panel), `start_issue` (assigns an issue to you, moves it to the first in-progress status and answers its brief; it refuses an issue assigned to someone else), `set_parent` (gives issues an epic of their project, or takes them out of one, keeping their place), `link_issues` and `unlink_issues` (one link between two issues: blocked by, blocks, duplicates, duplicated by or relates to, made and removed where you may change both, never naming an issue you cannot see), `list_ideas` (the Ideas board, one line per idea under its group, for every token) and `post_status_update` (an idea's health and a sentence or two, for tokens that may change issues) work as that person; `get_issue` and the brief also name an issue's links and its open blockers. The server also offers the `start` prompt (the brief and the one step to take it, for tokens that may change issues) and the resource `wilco://issues/{key}/brief` (the brief, for every token). Everything is narrowed by the token's scope and projects, and every change shows in the issue's history as "over MCP" with the client's name (see [Connect an assistant](#connect-an-assistant)).
+A person creates personal tokens on "Connect your assistant" and connects Claude Code or Codex over `/mcp`. There the nine phase 1 tools (`list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_issue`, `get_issue_history`, `create_issue`, `update_issue`, `transition_issue`) and `move_issues_to_sprint` (it moves issues into a sprint, `current`, `next` or by name, or to the `backlog`, optionally at the top, the bottom, or before or after an issue, so it is also how an assistant reorders), `get_board` (a project's board in compact text: the scope, the sprint, each column's cards and the done panel), `start_issue` (assigns an issue to you, moves it to the first in-progress status and answers its brief; it refuses an issue assigned to someone else), `set_parent` (gives issues an epic of their project, or takes them out of one, keeping their place), `link_issues` and `unlink_issues` (one link between two issues: blocked by, blocks, duplicates, duplicated by or relates to, made and removed where you may change both, never naming an issue you cannot see), `list_ideas` (the Ideas board, one line per idea under its group, for every token) and `post_status_update` (an idea's health and a sentence or two, for tokens that may change issues) work as that person; `get_issue` and the brief also name an issue's links and its open blockers. The server also offers the prompts `brief` (every token), `start`, `my_day` and `file_issue` (tokens that may change issues) and the resource `wilco://issues/{key}/brief` (the brief, for every token). Everything is narrowed by the token's scope and projects, and every change shows in the issue's history as "over MCP" with the client's name (see [Connect an assistant](#connect-an-assistant)).
 
 People comment on issues. On the issue page the Activity card shows comments and changes in one stream, newest first, with a filter for Everything, Comments or Changes that is remembered per person in the browser; its first row is where one writes, in the same editor as the description (toolbar on top, Ctrl/⌘+Enter to send, Escape to close it keeping the draft, Cancel to drop it), and what is being written is kept in the tab's session storage, so it survives a reload. A comment's "⋯" offers Edit to its writer, Copy link to everyone and Delete… to its writer and the project's Admins; an edit that meets a newer version keeps what was typed and says so above the page header, and a deleted comment leaves a line saying who deleted it, its text gone for everyone. Viewers and archived projects read comments and see why they cannot write. Over `/api/v1` a signed-in person reads the stream at `GET /issues/<key>/activity` and one comment at `GET /comments/<id>`, adds with `POST /issues/<key>/comments` (with an optional client id, so a repeated send makes one comment), and edits and deletes with `PATCH` and `DELETE /comments/<id>`; assistants do the same over MCP with `list_comments`, `get_comment`, `add_comment`, `edit_comment` and `delete_comment` (their own comments only, marked destructive), and a comment written there shows its channel and client in the stream. Comments do not change the issue's version or its last update, and board cards, the project list and `GET /issues/<key>/history` show changes only.
 
@@ -70,29 +70,68 @@ Back up the database first, then the `files` volume that holds the attachments' 
 
 ## Connect an assistant
 
-Open the user menu (your face, top right) and choose "Connect your assistant". "Create token" asks for a name (say where it runs, so you can tell your tokens apart), the access ("Read issues", or "Read and change issues", which also creates, edits and moves issues), the projects (all you can see, now and later, or only the ones you tick) and when it expires (in 7, 30, 90 or 365 days). The token is shown once, right after it is made: copy it then, because wilco keeps only a hash of it. A person has at most 20 active tokens.
+Choose "Connect your assistant" in the sidebar, under Workspace (on a phone, open Menu first). "Create token" opens the form with the defaults most people want, so a second "Create token" makes the token: "Read and change issues" (which also creates, edits, moves and comments; "Read issues" only reads), all the projects you can see, now and later (or only the ones you tick), and an expiry in 90 days (or 7, 30 or 365). The name is optional; left empty, it is the assistant you chose last and the day, such as "Claude Code on 3 Dec". The token is shown once, right after it is made: copy it then, because wilco keeps only a hash of it. A person has at most 20 active tokens.
 
-The panel under the token prints the lines for your assistant with the token filled in. For Claude Code, one line in a terminal:
+The panel under the token has one ready step for each assistant, with the token filled in:
 
-```sh
-claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp --header "Authorization: Bearer <your token>"
+- **Claude Code:** one line in a terminal, then `/mcp` in Claude Code:
+
+  ```sh
+  claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp --header "Authorization: Bearer <your token>"
+  ```
+
+  Never use `--scope project` with the token in the line: Claude Code writes it into the project's shared `.mcp.json`. To keep the token out of your shell history and `~/.claude.json`, use the plugin below instead.
+
+- **Codex:** `export WILCO_TOKEN="<your token>"` in your shell profile (`~/.zshrc` or `~/.bashrc`), then in `~/.codex/config.toml`:
+
+  ```toml
+  [mcp_servers.wilco]
+  url = "https://wilco.example.com/mcp"
+  bearer_token_env_var = "WILCO_TOKEN"
+  ```
+
+  Then open a new terminal, start `codex` and run `/mcp`. (A shorter `codex mcp add` line has not been checked yet.)
+
+- **Claude Desktop:** a local bridge in `claude_desktop_config.json` (Settings, Developer, Edit Config; Node.js needed), then restart Claude Desktop:
+
+  ```json
+  {
+    "mcpServers": {
+      "wilco": {
+        "command": "npx",
+        "args": [
+          "-y",
+          "mcp-remote",
+          "https://wilco.example.com/mcp",
+          "--header",
+          "Authorization:${WILCO_AUTH}"
+        ],
+        "env": { "WILCO_AUTH": "Bearer <your token>" }
+      }
+    }
+  }
+  ```
+
+  No argument holds a space, because Claude Desktop on Windows splits an argument there; `Bearer ` sits in `env` instead. The token is kept as plain text in that file. Claude Desktop's own connectors (and claude.ai's) connect from Anthropic's servers, so they work only with a public HTTPS address, and today they would also need a sign-in wilco does not offer.
+
+- **Other:** an MCP server over streamable HTTP at the address, with the header `Authorization: Bearer <your token>`.
+
+The address is `WILCO_BASE_URL` with `/mcp`, so the screen prints the one your install uses. While the panel is open it checks every few seconds, for ten minutes at most, and says "Waiting for the first call…", then "Connected as Claude Code, just now": wilco keeps the name the assistant gives itself (`claude-code`, `codex`, …), which `GET /api/v1/tokens` answers as `lastClient` and the token list shows under the last use.
+
+### The Claude Code plugin
+
+`plugins/claude-code/` is a Claude Code plugin named `wilco`. When it is enabled it asks for the MCP address (as the connect page prints it) and the token, keeps the token in your system keychain (on a system without one, in Claude Code's own credentials file), never in your settings or your shell history, connects to `/mcp` with it, and adds the skill `/wilco:wilco`, which tells Claude how to work with wilco's tools: find the issue, read the brief, start it, comment and move it. The repository is its marketplace (`.claude-plugin/marketplace.json`). In Claude Code, from a copy of wilco on your machine or from its git repository:
+
+```text
+/plugin install wilco --marketplace /path/to/wilco
+/plugin install wilco --marketplace <owner>/wilco
 ```
 
-Then run `/mcp` in Claude Code: wilco shows as connected. For Codex, put the token in your shell profile (`~/.zshrc` or `~/.bashrc`):
+Inside a session the marketplace source cannot contain spaces, so use a folder path without them.
 
-```sh
-export WILCO_TOKEN="<your token>"
-```
+For one session without installing anything, start `claude --plugin-dir /path/to/wilco/plugins/claude-code`. To change the address or the token later, run `/plugin`, open wilco and configure it. `claude plugin validate plugins/claude-code` checks the plugin.
 
-and add wilco to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.wilco]
-url = "https://wilco.example.com/mcp"
-bearer_token_env_var = "WILCO_TOKEN"
-```
-
-Then open a new terminal, start `codex` and run `/mcp`. The address is `WILCO_BASE_URL` with `/mcp`, so the screen prints the one your install uses. "Check again" on the panel says when the assistant has used the token. The list shows each token's access, projects, last use and expiry, warns a week before it expires, and "Revoke" ends a token at once; ended tokens stay listed under "Ended tokens" for 30 days.
+A token that may change issues gets 24 tools, a read token the 12 that read. When it connects, the assistant is told whom it works as, whether the token reads or also changes, and which projects it reaches (all its owner can see, or the listed keys; any other project answers as not found, "or outside this token's projects"), and the usual order of calls. Every token gets the `brief` prompt (an issue key gives the issue, its links, recent changes and comments); a token that may change issues also gets `start` (the brief and the one step to take the issue), `my_day` (what needs you, from For you, to put in order) and `file_issue` (a guided bug report, created only once you say yes). Assistants that ask can complete an issue key in these prompts and in the brief resource. The list shows each token's access, projects, last use and expiry, warns a week before it expires, and "Revoke" ends a token at once; ended tokens stay listed under "Ended tokens" for 30 days.
 
 A token never does more than its owner, and never administers anything: it reads, and with "Read and change issues" it creates, edits and moves issues, in the projects its owner can see and the token allows. It stops when it is revoked, when it expires, and when its owner is disabled. `/mcp` takes only a bearer token in the `Authorization` header, never a session cookie, and a token works nowhere else.
 
@@ -176,10 +215,10 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
 - The rate limits of `/mcp` are kept in memory, per process: two API processes count separately.
 - The `/mcp` rate limit counts in fixed windows, so a client that sends at the end of one window and the start of the next can make up to twice the limit within one window's length.
-- `search_issues` and `GET /api/v1/issues?text=` read every live issue of the projects you can see, without a text index: measured on 100,000 invented issues in three projects, one search took 37 to 56 ms in the database (about 5 ms at 10,000). A trigram index on the title alone would not change that, because the same search also matches the start of the key; it is left until an instance needs it.
+- `search_issues` and `GET /api/v1/issues?text=` read every live issue of the projects you can see, without a text index: measured on 100,000 invented issues in three projects, one search took 37 to 56 ms in the database (about 5 ms at 10,000), measured when it matched only the title and the key; it now also reads descriptions and live comments and was not measured again. A trigram index on the title alone would not change that, because the same search also matches the start of the key; it is left until an instance needs it.
 - The Claude Code line stores the token in `~/.claude.json`, and pasted into a terminal it is kept in the shell history: start the line with a space if your shell leaves such lines out, or remove it from the history afterwards. "Keep it out of files" on the panel shows the line for the shell profile and a `.mcp.json` that names the variable, never the token.
 - A token's name and last use are visible to its owner only.
-- A token that may change issues lets an assistant act on text other people wrote (titles, descriptions, notes), which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data, but prefer read tokens, and limit a token to the projects it needs.
+- A token that may change issues lets an assistant act on text other people wrote (titles, descriptions, notes), which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data, but choose "Read issues" when an assistant only needs to read, and limit a token to the projects it needs.
 - A request to `/mcp` is capped at 100 kB, so a description near the 50,000-character limit written in a non-Latin script does not fit in one `update_issue` call.
 - A sprint ends when somebody next reads or plans in its project after its last day (the backlog, the board, the issue list's sprint filter, `get_project_schema`, `search_issues` with a sprint, `get_board`), not at midnight: there is no job runner yet. The history and the audit log record it at that moment, written by wilco.
 - Changing the organisation's time zone moves "today" at once, and nothing else: sprint days stay the dates they were, a sprint whose last day has now passed ends on the next read, and one that already ended stays ended when the zone moves back.

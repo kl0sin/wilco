@@ -1,0 +1,12 @@
+{
+  "name": "wilco",
+  "owner": { "name": "wilco" },
+  "description": "wilco's plugin for Claude Code.",
+  "plugins": [
+    {
+      "name": "wilco",
+      "source": "./plugins/claude-code",
+      "description": "Connects Claude Code to wilco over MCP, with the token kept in your keychain, and a /wilco skill."
+    }
+  ]
+}

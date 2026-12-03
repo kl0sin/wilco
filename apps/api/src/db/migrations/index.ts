@@ -24,6 +24,7 @@ import { code } from './0024_code.js';
 import { environments } from './0025_environments.js';
 import { releasesByDone } from './0026_releases_by_done.js';
 import { attachments } from './0027_attachments.js';
+import { tokenLastClient } from './0028_token_last_client.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -52,6 +53,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0025_environments': environments,
   '0026_releases_by_done': releasesByDone,
   '0027_attachments': attachments,
+  '0028_token_last_client': tokenLastClient,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();

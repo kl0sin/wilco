@@ -255,7 +255,7 @@ describe('comment leaks', () => {
     ];
     const NOT_FOUND = {
       isError: true,
-      text: 'Comment not found Check the id, or call list_comments.',
+      text: 'Comment not found. Check the id, or call list_comments.',
       structured: { error: { code: 'comment_not_found', message: 'Comment not found' } },
     };
     const ids = [hidden, ofDeleted, await uuidv7(), 'not-a-comment', hidden.replace(/-/g, '')];

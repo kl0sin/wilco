@@ -174,21 +174,25 @@ export class MembershipService {
     return rows.map((row) => toItem(row, withEmail));
   }
 
-  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
+  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). `exact` (the assignee rule of MCP connect, delivery A1) matches an `@` query by email only, so a name that looks like someone's address never stands in for it, and any other query by the whole trimmed name, so it is not lost behind similar names. A read: nothing is written.
   async find(
     access: Access,
     query: string,
     limit: number,
+    exact = false,
   ): Promise<{ id: string; name: string }[]> {
     const rows = await readersOf(this.db, visibleProjectIds(this.db, access))
-      .where((eb) =>
-        eb.or([
+      .where((eb) => {
+        const email = eb(sql`lower(${eb.ref('user.email')})`, '=', sql`lower(${query})`);
+        if (exact)
+          return query.includes('@')
+            ? email
+            : eb(sql`lower(btrim(${eb.ref('user.name')}))`, '=', sql`lower(${query})`);
+        return eb.or([
           eb('user.name', 'ilike', containsPattern(query)),
-          ...(query.includes('@')
-            ? [eb(sql`lower(${eb.ref('user.email')})`, '=', sql`lower(${query})`)]
-            : []),
-        ]),
-      )
+          ...(query.includes('@') ? [email] : []),
+        ]);
+      })
       .orderBy('user.name')
       .orderBy('user.id')
       .limit(limit)

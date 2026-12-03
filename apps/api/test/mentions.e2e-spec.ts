@@ -191,7 +191,10 @@ describe('mention rows', () => {
       description: `For ${named(f.piotr, 'Piotr')}`,
     });
     expect(created.isError).toBe(false);
-    const issue = issueSchema.parse((created.structured as { issue: unknown }).issue);
+    const { key } = (created.structured as { issue: { key: string } }).issue;
+    const issue = issueSchema.parse(
+      (await client(f.app, f.anna).get(`/issues/${key}`).expect(200)).body,
+    );
     const updated = await callTool(mcp, 'update_issue', {
       key: issue.key,
       version: issue.version,

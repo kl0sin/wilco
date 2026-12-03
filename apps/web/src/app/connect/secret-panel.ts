@@ -1,15 +1,20 @@
 import {
   Component,
   ElementRef,
+  Injector,
   afterNextRender,
   booleanAttribute,
   computed,
+  effect,
+  inject,
   input,
+  model,
   output,
-  signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { Token } from '@wilco/contracts';
+import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -17,11 +22,18 @@ import { RelativeTimePipe } from '../ui/format/relative-time';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { SecretField } from '../ui/molecules/secret-field';
 import { Segmented } from '../ui/molecules/segmented';
-import { claudeCodeCommand, claudeCodeProjectFile, codexConfig, tokenExport } from './snippets';
+import { CLIENTS, clientDisplayName, type Client } from './clients';
+import {
+  authorizationHeader,
+  claudeCodeCommand,
+  claudeDesktopConfig,
+  codexConfig,
+  tokenExport,
+} from './snippets';
 
 let panels = 0;
 
-/** The panel right after a create (connect mockup, frames 01 and 03 to 05): the heading, focused on open, says to copy the token now; the secret field; the lines for Claude Code and for Codex as two tab panels, both always in the page; whether an assistant has used the token yet, with Check again; and Done. The secret is passed in and shown only here: never in a label, a toast or the announcer. The connection line is a polite status, so a Check again that finds the assistant connected is said. */
+/** The panel right after a create (connect mockup, frames 01 and 03 to 05): the heading, focused on open, says to copy the token now; the secret field; one ready step for each assistant (Claude Code, Codex, Claude Desktop, Other) as tab panels, all always in the page, each line wrapped so all of it shows; whether an assistant has called with the token yet ("Waiting for the first call…", then "Connected as Claude Code, just now"), with Check again; and Done. The secret is passed in and shown only here: never in a label, a toast or the announcer. The connection is said politely once, when it comes. */
 @Component({
   selector: 'app-secret-panel',
   imports: [
@@ -65,37 +77,22 @@ let panels = 0;
             caption="Terminal"
             i18n-caption
             prompt
+            wrap
           />
           <p class="note" i18n>
-            The token is saved in <code>~/.claude.json</code>. Then run <code>/mcp</code> in Claude
-            Code: wilco shows as connected.
+            Then run <code>/mcp</code> in Claude Code: wilco shows as connected. Never use
+            <code>--scope project</code> with the token in the line: it is written into the shared
+            <code>.mcp.json</code>.
           </p>
-          <app-disclosure heading="Keep it out of files" i18n-heading>
+          <app-disclosure heading="Keep it out of shell history and files" i18n-heading>
             <div class="steps">
               <p i18n>
-                Pasted into a terminal, a line is kept in your shell history; start it with a space
-                if your shell leaves such lines out, or remove it from the history afterwards.
+                The line above is kept in your shell history and in <code>~/.claude.json</code>.
+                Instead, install wilco's plugin for Claude Code from a copy of wilco (its README
+                says how): <code>/plugin install wilco --marketplace &lt;wilco folder&gt;</code>. It
+                asks for the address <code>{{ mcpUrl() }}</code> and for the token, and keeps the
+                token in your keychain.
               </p>
-              <p i18n>
-                To keep the token out of <code>~/.claude.json</code>, put it in your shell profile
-                (<code>~/.zshrc</code> or <code>~/.bashrc</code>):
-              </p>
-              <app-code-block
-                [code]="exportLine()"
-                label="Shell profile line"
-                i18n-label
-                [caption]="'~/.zshrc'"
-              />
-              <p i18n>
-                Then add wilco to <code>.mcp.json</code> in your project. It names the variable,
-                never the token, so the file is safe to commit:
-              </p>
-              <app-code-block
-                [code]="projectFile()"
-                label="Project file"
-                i18n-label
-                [caption]="'.mcp.json'"
-              />
             </div>
           </app-disclosure>
         </div>
@@ -114,6 +111,7 @@ let panels = 0;
             label="Shell profile line"
             i18n-label
             [caption]="'~/.zshrc'"
+            wrap
           />
           <p i18n>Add wilco to <code>~/.codex/config.toml</code>:</p>
           <app-code-block
@@ -121,20 +119,74 @@ let panels = 0;
             label="Codex config"
             i18n-label
             [caption]="'~/.codex/config.toml'"
+            wrap
           />
           <p i18n>Then open a new terminal, start <code>codex</code> and run <code>/mcp</code>.</p>
+        </div>
+        <div
+          class="steps"
+          role="tabpanel"
+          [id]="tabs.tabPanelId('desktop')"
+          [attr.aria-labelledby]="tabs.tabId('desktop')"
+          [hidden]="client() !== 'desktop'"
+        >
+          <p i18n>
+            In Claude Desktop, open Settings, Developer, Edit Config, and put wilco in
+            <code>claude_desktop_config.json</code>. It runs a small bridge on your computer, so
+            Node.js must be installed. Then restart Claude Desktop.
+          </p>
+          <app-code-block
+            [code]="desktop()"
+            label="Claude Desktop config"
+            i18n-label
+            [caption]="'claude_desktop_config.json'"
+            wrap
+          />
+          <p class="note" i18n>
+            The token is kept as plain text in <code>claude_desktop_config.json</code>. Claude
+            Desktop's own connectors reach a server from the internet, so they work only with a
+            public HTTPS address.
+          </p>
+        </div>
+        <div
+          class="steps"
+          role="tabpanel"
+          [id]="tabs.tabPanelId('other')"
+          [attr.aria-labelledby]="tabs.tabId('other')"
+          [hidden]="client() !== 'other'"
+        >
+          <p i18n>
+            Add an MCP server over HTTP at <code>{{ mcpUrl() }}</code> and send the token in this
+            header:
+          </p>
+          <app-code-block
+            [code]="header()"
+            label="Header"
+            i18n-label
+            caption="HTTP header"
+            i18n-caption
+            wrap
+          />
         </div>
       </div>
       <div class="foot">
         <div class="status">
-          <p role="status">
+          <p>
             @if (token().lastUsedAt; as used) {
-              <app-status-glyph [color]="'st-done'" /><span class="connected" i18n
-                >Your assistant connected
-                <time [attr.datetime]="used">{{ used | relativeTime }}</time>.</span
-              >
+              <app-status-glyph [color]="'st-done'" />
+              @if (connectedAs(); as name) {
+                <span class="connected" i18n
+                  >Connected as {{ name }},
+                  <time [attr.datetime]="used">{{ used | relativeTime }}</time>.</span
+                >
+              } @else {
+                <span class="connected" i18n
+                  >Your assistant connected
+                  <time [attr.datetime]="used">{{ used | relativeTime }}</time>.</span
+                >
+              }
             } @else {
-              <app-status-glyph [color]="'st-todo'" /><span i18n>Not used yet.</span>
+              <app-status-glyph [color]="'st-todo'" /><span i18n>Waiting for the first call…</span>
             }
           </p>
           <button
@@ -220,12 +272,21 @@ let panels = 0;
       gap: var(--space-8);
       margin: 0;
     }
+    /* The assistant's name is as it sent it, up to 100 characters with no space: it wraps, never pushes the card sideways. */
     .connected {
+      min-inline-size: 0;
       color: var(--text);
+      overflow-wrap: anywhere;
     }
     @media (width < 640px) {
       section {
         padding: var(--space-20);
+      }
+      /* The line, Check again and Done one under the other, waiting or connected alike, so Done stays put when the assistant's call arrives. */
+      .foot,
+      .status {
+        flex-direction: column;
+        align-items: flex-start;
       }
     }
   `,
@@ -241,20 +302,39 @@ export class SecretPanel {
   readonly checkAgain = output<void>();
   readonly done = output<void>();
 
-  protected readonly clients = [
-    { value: 'claude', label: 'Claude Code' },
-    { value: 'codex', label: 'Codex' },
-  ];
-  protected readonly client = signal('claude');
+  /** The assistant whose step shows; the page keeps it, as the form names a token after it. */
+  readonly client = model<Client>('claude');
+
+  protected readonly clients = CLIENTS;
   protected readonly command = computed(() => claudeCodeCommand(this.mcpUrl(), this.secret()));
   protected readonly exportLine = computed(() => tokenExport(this.secret()));
-  protected readonly projectFile = computed(() => claudeCodeProjectFile(this.mcpUrl()));
   protected readonly codex = computed(() => codexConfig(this.mcpUrl()));
+  protected readonly desktop = computed(() => claudeDesktopConfig(this.mcpUrl(), this.secret()));
+  protected readonly header = computed(() => authorizationHeader(this.secret()));
+  /** The assistant's own name for itself, once it sent one, as people know it. */
+  protected readonly connectedAs = computed(() => {
+    const sent = this.token().lastClient;
+    return sent ? clientDisplayName(sent) : null;
+  });
+  private readonly injector = inject(Injector);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly headingId = `wl-secret-panel-${++panels}-heading`;
 
   constructor() {
     // A screen reader starts on what to do now, not on the secret.
     afterNextRender(() => this.heading().nativeElement.focus());
+    // The connection is said once, politely: the line itself is no live region, as its time changes with every check and every minute. A name that comes after the first use is shown, not said again.
+    let said = false;
+    effect(() => {
+      if (said || !this.token().lastUsedAt) return;
+      said = true;
+      const name = this.connectedAs();
+      untracked(() =>
+        announcePolitely(
+          this.injector,
+          name ? $localize`Connected as ${name}:name:.` : $localize`Your assistant connected.`,
+        ),
+      );
+    });
   }
 }

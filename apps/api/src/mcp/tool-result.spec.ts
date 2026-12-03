@@ -17,7 +17,7 @@ describe('tool results', () => {
   it.each([
     [
       apiError(404, 'project_not_found', 'Project not found'),
-      'Project not found Call list_projects to see the keys you can use.',
+      'Project not found. Call list_projects to see the keys you can use.',
       { code: 'project_not_found', message: 'Project not found' },
     ],
     [
@@ -67,7 +67,7 @@ describe('tool results', () => {
   it.each([
     [
       apiError(404, 'comment_not_found', 'Comment not found'),
-      'Comment not found Check the id, or call list_comments.',
+      'Comment not found. Check the id, or call list_comments.',
     ],
     [
       apiError(409, 'comment_deleted', 'This comment was deleted.'),
@@ -85,7 +85,7 @@ describe('tool results', () => {
   it.each([
     [
       apiError(404, 'link_not_found', 'Link not found'),
-      'Link not found Check the keys, or call get_issue for its links.',
+      'Link not found. Check the keys, or call get_issue for its links.',
       { code: 'link_not_found', message: 'Link not found' },
     ],
     [
@@ -176,6 +176,43 @@ describe('tool results', () => {
     logged.mockClear();
     await runTool(() => Promise.reject(apiError(404, 'project_not_found', 'Not found')), own);
     expect(logged).not.toHaveBeenCalled();
+  });
+  it("adds the same words to a limited token's not-found answers, whatever the key", async () => {
+    const answer = (code: string, message: string) =>
+      runTool(() => Promise.reject(apiError(404, code, message)), logger, 'get_issue', true);
+    expect(await answer('project_not_found', 'Project not found')).toEqual({
+      isError: true,
+      content: [
+        {
+          type: 'text',
+          text: "Project not found, or outside this token's projects. Call list_projects to see the keys you can use.",
+        },
+      ],
+      structuredContent: {
+        error: {
+          code: 'project_not_found',
+          message: "Project not found, or outside this token's projects.",
+        },
+      },
+    });
+    expect((await answer('issue_not_found', 'Issue not found')).content).toEqual([
+      {
+        type: 'text',
+        text: "Issue not found, or outside this token's projects. Check the key, or call search_issues.",
+      },
+    ]);
+    // Without a limit, and for any other code, the answer is as it was.
+    expect(
+      (
+        await runTool(
+          () => Promise.reject(apiError(404, 'issue_not_found', 'Issue not found')),
+          logger,
+        )
+      ).content,
+    ).toEqual([{ type: 'text', text: 'Issue not found. Check the key, or call search_issues.' }]);
+    expect((await answer('comment_not_found', 'Comment not found')).content).toEqual([
+      { type: 'text', text: 'Comment not found. Check the id, or call list_comments.' },
+    ]);
   });
   it('names the fields as the tool takes them, not as the service does', async () => {
     const result = await runTool(

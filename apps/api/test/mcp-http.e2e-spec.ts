@@ -228,7 +228,7 @@ describe('the /mcp endpoint over HTTP', () => {
       await response.body?.cancel().catch(() => undefined);
     }
   });
-  it('logs a failure inside the SDK: our own with its stack, the transport name only', async () => {
+  it('logs a failure inside the SDK: our own with its stack, the transport error by name, code, opening words and method', async () => {
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const register = vi.spyOn(McpServer.prototype, 'registerTool').mockImplementation(() => {
@@ -249,7 +249,7 @@ describe('the /mcp endpoint over HTTP', () => {
           .map(([line]) => line as Record<string, unknown>)
           .filter((line) => line?.msg === 'mcp transport error');
       const before = transport().length;
-      // An Mcp-Name that does not match the body: the SDK's rejection quotes the header, so only the error's name is logged.
+      // An Mcp-Name that does not match the body: the SDK's rejection quotes the header, so the message is logged by its opening words only, with the exchange's method.
       const mismatch = await modernPost(
         f.app,
         good.secret,
@@ -259,7 +259,20 @@ describe('the /mcp endpoint over HTTP', () => {
       );
       expect(mismatch.status).toBe(400);
       expect(transport().length).toBeGreaterThan(before);
-      for (const line of transport()) expect(Object.keys(line).sort()).toEqual(['error', 'msg']);
+      for (const line of transport())
+        expect(Object.keys(line).sort()).toEqual([
+          'cause',
+          'code',
+          'error',
+          'method',
+          'msg',
+          'requestId',
+        ]);
+      expect(transport().at(-1)).toMatchObject({
+        method: 'tools/call',
+        cause: expect.stringMatching(/^Rejected inbound request/),
+        requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      });
       expect(JSON.stringify([error.mock.calls, warn.mock.calls])).not.toContain('wilco_abc');
     } finally {
       register.mockRestore();

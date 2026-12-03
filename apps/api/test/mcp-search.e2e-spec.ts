@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { historyPageSchema, type Issue, issueSchema } from '@wilco/contracts';
+import { getIssueOutput, historyPageSchema, type Issue } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { rows } from './support/db.js';
 import { createIssue, type Fleet, place, startFleet } from './support/fleet.js';
@@ -104,7 +104,7 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     ]);
   });
   it('finds every issue changed since a time', async () => {
-    const { updatedAt } = issueSchema.parse(
+    const { updatedAt } = getIssueOutput.shape.issue.parse(
       (await callTool(mcp, 'get_issue', { key: 'FLT-7' })).structured?.['issue'],
     );
     expect(keys(await callTool(mcp, 'search_issues', { updatedSince: updatedAt }))).toEqual([
@@ -171,7 +171,7 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     const missing = await callTool(mcp, 'get_issue', { key: 'FLT-999' });
     expect(missing).toEqual({
       isError: true,
-      text: 'Issue not found Check the key, or call search_issues.',
+      text: 'Issue not found. Check the key, or call search_issues.',
       structured: { error: { code: 'issue_not_found', message: 'Issue not found' } },
     });
     expect(await callTool(mcp, 'get_issue', { key: 'SEC-1' })).toEqual(missing);

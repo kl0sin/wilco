@@ -122,7 +122,8 @@ import { TokenRow } from './token-row';
         display: none;
       }
       .row {
-        grid-template-columns: auto minmax(0, 1fr);
+        /* The last use as wide as it needs, up to half the row: an assistant's long name wraps instead of pushing Expires out. */
+        grid-template-columns: fit-content(50%) minmax(0, 1fr);
         grid-template-areas: 'who who' 'access access' 'used expires' 'end end';
         column-gap: var(--space-16);
         row-gap: var(--space-8);
