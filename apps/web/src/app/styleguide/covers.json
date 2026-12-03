@@ -45,6 +45,7 @@
   "apps/web/src/app/styleguide/value-labels.ts": ["foundations"],
   "apps/web/src/app/styleguide/views-parts.ts": ["backlog"],
   "e2e/accessibility.ts": "*",
+  "e2e/fixtures/attachments/": ["issue"],
   "e2e/package.json": "*",
   "e2e/playwright.config.ts": "*",
   "e2e/styleguide/": "*",

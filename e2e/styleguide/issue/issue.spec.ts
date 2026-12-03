@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../../accessibility.js';
 import { SCHEMES, categoryChecks, open } from '../checks.js';
+import { serveFiles } from '../files.js';
 
 // The open list or menu of a control: the styleguide's command menu samples draw listboxes and options of their own on the page, so the popups are found in the overlay container.
 const popup = (page: Page) => page.locator('.cdk-overlay-container');
 
-// The styleguide's issue page (/styleguide/issue): the checks every page takes, then its own.
+// The styleguide's issue page (/styleguide/issue): the checks every page takes, then its own. Every test on it gets the files' bytes, as the page's Files section draws them.
+test.beforeEach(({ page }) => serveFiles(page));
 categoryChecks('issue');
 
 test('the issue parts pass axe with the status menu, a rail picker and the move panel open', async ({

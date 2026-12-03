@@ -1,34 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../../accessibility.js';
+import { serveFiles } from '../files.js';
 
 // The issue's files in the styleguide (attachments plan, delivery B, task 9): what jsdom cannot measure. Take B's strip under the description (128 × 96 tiles that wrap, three across at 390), the rows, an upload at its final size, the still drag words, the composer's rows, the viewer on an image, a PDF and a video, with Escape giving focus back; no count anywhere and no sideways scroll; axe. The files' bytes are the prototype's invented media, served for the styleguide's ids.
-const FIXTURES = new URL('../../fixtures/attachments/', import.meta.url);
-const id = (n: number) => `019ad2c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
-const FILES: Record<string, [string, string]> = {
-  [id(1)]: ['pad-after-fix.png', 'image/png'],
-  [id(2)]: ['rotation-riverside.mp4', 'video/mp4'],
-  [id(5)]: ['tablet-8in-depot.jpg', 'image/jpeg'],
-  [id(6)]: ['handover-sheet-riverside.pdf', 'application/pdf'],
-  [id(7)]: ['pad-off-centre.png', 'image/png'],
-};
-
-async function serveFiles(page: Page): Promise<void> {
-  await page.route(/\/api\/v1\/attachments\/[0-9a-f-]{36}(\/thumb|\/download)?$/, (route) => {
-    const [, found, thumb] = /([0-9a-f-]{36})(\/thumb)?/.exec(route.request().url()) ?? [];
-    const file = FILES[found ?? ''];
-    if (!file) return route.fulfill({ status: 404 });
-    // A video's and a PDF's poster: the picture of the strip stands in for it here.
-    const [name, type] =
-      thumb && !file[1].startsWith('image/') ? ['pad-after-fix.png', 'image/png'] : file;
-    return route.fulfill({
-      status: 200,
-      body: readFileSync(new URL(name, FIXTURES)),
-      contentType: type,
-    });
-  });
-}
-
 const sample = (page: Page, name: string) =>
   page.locator(`app-attachment-parts app-files-sample.${name}`);
 
