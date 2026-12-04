@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists and a board that already holds its ideas, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It also puts invented files on four of their issues (pictures in a description and in a comment, a PDF, a video, a CSV, a ZIP), each uploaded by a plausible person. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, a board that already holds its ideas and an issue that already has files, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 
 export const PEOPLE = {
   anna: { email: 'anna@example.com', name: 'Anna K.' },
@@ -1371,6 +1374,63 @@ export function followsWorkflow(steps, workflow, from = 'To do') {
   return true;
 }
 
+// Files on four seeded issues (attachments design), all telling the signature pad's story at the Riverside depot. The files are the flows' invented ones in e2e/fixtures/attachments/, read from there so the repository keeps one copy; a PDF's or video's poster, which the uploader's browser makes in the app, comes from scripts/demo-files/ (page one and the first frame, made once with sips and ffmpeg). `description` puts pictures in the issue's text (held, then taken by its uploader's save, as a paste is); `strip` attaches files to the issue; a comment carries a picture in its text or a `file` as a row. An issue that has files already is skipped.
+export const FIXTURES = new URL('../e2e/fixtures/attachments/', import.meta.url);
+export const POSTERS = new URL('./demo-files/', import.meta.url);
+export const posterOf = (name) =>
+  /\.(pdf|mp4)$/.test(name) ? name.replace(/\.\w+$/, '.poster.jpg') : null;
+export const FILES = [
+  {
+    project: 'DSP',
+    title: 'Depot handover',
+    description: {
+      by: 'piotr',
+      text: 'The signature pad on the 8-inch tablets, before and after the fix:',
+      pictures: ['pad-off-centre.png', 'pad-after-fix.png'],
+    },
+    strip: [
+      ['anna', 'handover-sheet-riverside.pdf'],
+      ['piotr', 'pad-sizes.csv'],
+    ],
+  },
+  {
+    project: 'DSP',
+    title: 'Signature photo uploads fail on slow connections',
+    strip: [
+      ['maja', 'rotation-riverside.mp4'],
+      ['tom', 'signature-trace.zip'],
+    ],
+  },
+  {
+    project: 'DSP',
+    title: 'Offline queue for proof of delivery in the driver app',
+    comments: [
+      {
+        by: 'jan',
+        body: 'This is the screen the queue has to keep: the Riverside tablet this morning.',
+        picture: 'tablet-8in-depot.jpg',
+      },
+      {
+        by: 'olek',
+        body: 'What Riverside fills in by hand today when a signature does not get through.',
+        file: 'handover-sheet-riverside.pdf',
+      },
+    ],
+  },
+  {
+    project: 'DPF',
+    title: 'Handhelds lose the time after a full discharge',
+    strip: [['olek', 'tablet-8in-depot.jpg']],
+  },
+];
+
+/** The names of the files an entry of FILES puts on its issue, in the order it sends them. */
+export const filesOf = (item) => [
+  ...(item.description?.pictures ?? []),
+  ...(item.strip ?? []).map(([, name]) => name),
+  ...(item.comments ?? []).map((comment) => comment.picture ?? comment.file),
+];
+
 // ----- talking to wilco -----
 
 const BASE = (process.env.WILCO_URL ?? 'http://127.0.0.1:3000').replace(/\/+$/, '');
@@ -1384,16 +1444,17 @@ class ApiError extends Error {
   }
 }
 
-/** One request as a person (their cookie), or as nobody. Answers the parsed body, or null for an empty one. */
-async function api(person, method, path, body) {
+/** One request as a person (their cookie), or as nobody. A body of bytes (a file) goes as it is, with `type`; any other as JSON. Answers the parsed body, or null for an empty one. */
+async function api(person, method, path, body, type = 'application/octet-stream') {
+  const bytes = body instanceof Uint8Array;
   const response = await fetch(BASE + path, {
     method,
     headers: {
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(body === undefined ? {} : { 'content-type': bytes ? type : 'application/json' }),
       ...(method === 'GET' ? {} : { origin }),
       ...(person?.cookie ? { cookie: person.cookie } : {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || bytes ? body : JSON.stringify(body),
   });
   const text = await response.text();
   const parsed = text ? JSON.parse(text) : null;
@@ -1564,13 +1625,87 @@ async function epicsOf(people, spec, issues) {
     });
 }
 
+/** A version 7 UUID, as the web chooses an upload's id (e2e/attachments.ts): the time in its first 48 bits, then random bits. */
+function uuidv7() {
+  const hex = Date.now().toString(16).padStart(12, '0') + randomUUID().replace(/-/g, '').slice(12);
+  const digits = hex.split('');
+  digits[12] = '7';
+  digits[16] = ((parseInt(digits[16], 16) & 0x3) | 0x8).toString(16);
+  const v = digits.join('');
+  return `${v.slice(0, 8)}-${v.slice(8, 12)}-${v.slice(12, 16)}-${v.slice(16, 20)}-${v.slice(20, 32)}`;
+}
+
+/** Uploads a file of FIXTURES to an issue as a person, with its poster for a PDF or a video, as the app does; answers its address in stored text. */
+async function upload(person, key, name, held = false) {
+  const query = new URLSearchParams({ id: uuidv7(), name, ...(held ? { held: 'true' } : {}) });
+  const bytes = await readFile(new URL(name, FIXTURES));
+  const { id } = await api(person, 'POST', `/api/v1/issues/${key}/attachments?${query}`, bytes);
+  const poster = posterOf(name);
+  if (poster)
+    await api(
+      person,
+      'PUT',
+      `/api/v1/attachments/${id}/poster`,
+      await readFile(new URL(poster, POSTERS)),
+      'image/jpeg',
+    );
+  return `/api/v1/attachments/${id}`;
+}
+
+/** Puts FILES' entries of a project on their issues, found by title; an issue that is not there or has files already is skipped. Answers "DSP-12" and the number of files for each issue it filled. */
+async function attachFiles(people, project) {
+  const filled = [];
+  for (const item of FILES.filter((each) => each.project === project)) {
+    const found = await api(
+      people.anna,
+      'GET',
+      `/api/v1/projects/${project}/issues?text=${encodeURIComponent(item.title)}`,
+    ).catch(() => null);
+    const key = found?.items?.find((issue) => issue.title === item.title)?.key;
+    if (!key) {
+      console.log(`  "${item.title}" is not in ${project}: no files for it.`);
+      continue;
+    }
+    const { items } = await api(people.anna, 'GET', `/api/v1/issues/${key}/attachments`);
+    if (items.length) continue;
+    if (item.description) {
+      const by = people[item.description.by];
+      const links = [];
+      for (const name of item.description.pictures)
+        links.push(`![${name}](${await upload(by, key, name, true)})`);
+      const issue = await api(by, 'GET', `/api/v1/issues/${key}`);
+      await api(by, 'PATCH', `/api/v1/issues/${key}`, {
+        version: issue.version,
+        description: [issue.description, item.description.text, ...links]
+          .filter(Boolean)
+          .join('\n\n'),
+      });
+    }
+    for (const [who, name] of item.strip ?? []) await upload(people[who], key, name);
+    for (const { by, body, picture, file } of item.comments ?? []) {
+      const person = people[by];
+      const address = await upload(person, key, picture ?? file, true);
+      await api(
+        person,
+        'POST',
+        `/api/v1/issues/${key}/comments`,
+        picture
+          ? { body: `${body}\n\n![${picture}](${address})` }
+          : { body, attachments: [address.split('/').at(-1)] },
+      );
+    }
+    filled.push([key, filesOf(item).length]);
+  }
+  return filled;
+}
+
 /** Stamps Anna's visit to the board, so the changes made after it are marked for her. */
 async function annaVisits(anna, key) {
   const board = await api(anna, 'GET', `/api/v1/projects/${key}/board`);
   await api(anna, 'POST', `/api/v1/projects/${key}/board/visit`, { readAt: board.readAt });
 }
 
-async function seedDispatch(people, fields) {
+async function seedDispatch(people, fields, attached) {
   const spec = DISPATCH;
   const { anna, piotr, tom, jan } = people;
   await createProject(people, spec);
@@ -1614,6 +1749,8 @@ async function seedDispatch(people, fields) {
   await work('next');
   await work('backlog');
 
+  // The files before Anna's visit, so the board marks only the three changes below.
+  attached.push(...(await attachFiles(people, spec.key)));
   // Changes after Anna's last look at the board: three cards of the running sprint.
   await annaVisits(anna, spec.key);
   const find = (title) => spec.issues.findIndex((item) => item.title === title);
@@ -1642,7 +1779,7 @@ async function seedDispatch(people, fields) {
   return `${issues.length - deleted} issues and ${deleted} deleted: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; 4 epics, ${spec.issues.filter((item) => item.epic).length} issues in them; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
 }
 
-async function seedDepot(people, fields) {
+async function seedDepot(people, fields, attached) {
   const spec = DEPOT;
   const { anna, maja } = people;
   await createProject(people, spec);
@@ -1736,6 +1873,7 @@ async function seedDepot(people, fields) {
   const top = spec.issues.findIndex((item) => item.top);
   await api(maja, 'POST', `${base}/order`, { keys: [issues[top].key], sprint: null, at: 'top' });
 
+  attached.push(...(await attachFiles(people, spec.key)));
   await annaVisits(anna, spec.key);
   await edit(people, issues, 0, ['maja', { priority: 'highest', assignee: 'olek' }]);
   await walk(people, issues, 4, [['Doing', 'olek']], statusId);
@@ -1953,17 +2091,14 @@ async function main() {
     console.log(
       `  ${dispatchIdeas.project.key} (Dispatch's ideas) already holds its ideas: skipped.`,
     );
-  if (!todo.length && ideasDone && dispatchDone) {
-    console.log('Nothing to do.');
-    return;
-  }
+  const attached = [];
   if (todo.length) {
     const fields = await demoFields(
       people.anna,
       todo.some(([spec]) => spec === DISPATCH),
     );
     for (const [spec, seed] of todo) {
-      const made = await seed(people, fields);
+      const made = await seed(people, fields, attached);
       console.log(`  Created ${spec.key} (${spec.name}): ${made}.`);
     }
   }
@@ -1972,6 +2107,16 @@ async function main() {
     console.log(`  ${board ? 'Filled' : 'Created'} the Ideas board: ${made}.`);
   }
   if (!dispatchDone) console.log(`  Started ${await seedDispatchIdeas(people)}.`);
+  // Projects seeded before the files get them now; what was just attached is skipped.
+  for (const spec of [DISPATCH, DEPOT]) attached.push(...(await attachFiles(people, spec.key)));
+  if (attached.length)
+    console.log(
+      `  Attached ${attached.reduce((sum, [, count]) => sum + count, 0)} files to ${attached.map(([key]) => key).join(', ')}.`,
+    );
+  else if (!todo.length && ideasDone && dispatchDone) {
+    console.log('Nothing to do.');
+    return;
+  }
   console.log(`Done. Sign in at ${origin} as ${PEOPLE.anna.email}.`);
 }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { mock, test } from 'node:test';
 import {
   CUSTOMERS,
@@ -7,11 +8,16 @@ import {
   DEPOT_WORKFLOW,
   DISPATCH,
   DISPATCH_IDEAS,
+  FILES,
+  FIXTURES,
+  POSTERS,
   IDEAS,
   IDEA_CREATION,
   IDEA_MEMBERS,
   PEOPLE,
+  filesOf,
   followsWorkflow,
+  posterOf,
   signIn,
 } from './demo-seed.mjs';
 import { IDEA_FIELDS, ideas } from '../apps/api/src/projects/templates/ideas.ts';
@@ -299,4 +305,55 @@ test("Dispatch's own ideas: three by Jan S. and Piotr, one At risk by Jan, one d
   assert.ok(DISPATCH.issues.some((issue) => issue.title === delivered[0].delivery));
   const titles = new Set(IDEAS.map((idea) => idea.title));
   assert.ok(DISPATCH_IDEAS.every((idea) => !titles.has(idea.title)));
+});
+
+test('Files: nine on four live issues of Dispatch and Depot floor, each sent by a member of its project, each on disk with a poster for a PDF or a video', () => {
+  const projects = { DSP: DISPATCH, DPF: DEPOT };
+  for (const item of FILES) {
+    const spec = projects[item.project];
+    const issue = spec.issues.find((each) => each.title === item.title);
+    assert.ok(issue && !issue.deleted, item.title);
+    assert.ok(
+      !(issue.edits ?? []).some(([, change]) => 'title' in change),
+      `${item.title} keeps its title, so the seed finds it`,
+    );
+    const senders = [
+      item.description?.by,
+      ...(item.strip ?? []).map(([who]) => who),
+      ...(item.comments ?? []).map((comment) => comment.by),
+    ].filter(Boolean);
+    // A member, or Anna, the organisation's Owner.
+    for (const who of senders)
+      assert.ok(who === 'anna' || who in spec.members, `${who} on ${item.title}`);
+    for (const name of filesOf(item)) {
+      assert.ok(existsSync(new URL(name, FIXTURES)), name);
+      const poster = posterOf(name);
+      if (poster) assert.ok(existsSync(new URL(poster, POSTERS)), poster);
+    }
+  }
+  assert.equal(FILES.flatMap(filesOf).length, 9);
+});
+
+test('Files: the four stories the design shows, two pictures in a text, a strip of a PDF and a CSV, a video and a ZIP, a comment with a picture and one with a file, a photo on a fault', () => {
+  const [handover, uploads, queue, fault] = FILES;
+  assert.ok(DISPATCH.issues.find((issue) => issue.title === handover.title).description);
+  assert.deepEqual(handover.description.pictures, ['pad-off-centre.png', 'pad-after-fix.png']);
+  assert.deepEqual(
+    handover.strip.map(([, name]) => name.split('.').at(-1)),
+    ['pdf', 'csv'],
+  );
+  assert.deepEqual(
+    uploads.strip.map(([, name]) => name.split('.').at(-1)),
+    ['mp4', 'zip'],
+  );
+  assert.deepEqual(
+    queue.comments.map((comment) => [Boolean(comment.picture), Boolean(comment.file)]),
+    [
+      [true, false],
+      [false, true],
+    ],
+  );
+  assert.equal(fault.project, 'DPF');
+  assert.equal(DEPOT.issues.find((issue) => issue.title === fault.title).type, 'Fault');
+  assert.deepEqual(fault.strip, [['olek', 'tablet-8in-depot.jpg']]);
 });
