@@ -3642,7 +3642,10 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         [`DELETE ${ONE}`]: { status: 204 },
       });
       await p.remove(MINE_ID);
-      await vi.waitFor(() => expect(document.activeElement).toBe(p.button('Write a comment')));
+      // The last comment went: the field asks for the first one again (empty-states take A).
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(p.button('Write the first comment')),
+      );
     });
 
     it.each([

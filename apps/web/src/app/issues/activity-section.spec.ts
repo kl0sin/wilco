@@ -363,6 +363,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
   });
 
   it('asks for the first comment only while all of the stream is drawn and none is a comment', async () => {
+    const changes = await write([created], composer(), writing(), 'changes');
     const first = await write([created]);
     const later = await write([mine, created]);
     const unknown = await write([created]);
@@ -374,8 +375,16 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
       words(first.el),
       words(later.el),
       words(unknown.el),
+      // Changes never holds a comment: it tells nothing, so the field keeps its usual words.
+      words(changes.el),
       first.el.querySelector('.none'),
-    ]).toEqual(['Write the first comment', 'Write a comment', 'Write a comment', null]);
+    ]).toEqual([
+      'Write the first comment',
+      'Write a comment',
+      'Write a comment',
+      'Write a comment',
+      null,
+    ]);
   });
 
   it('shows the read-only line in the composer’s place for a Viewer and an archived project', async () => {

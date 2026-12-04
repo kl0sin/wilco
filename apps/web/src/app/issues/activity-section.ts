@@ -301,10 +301,13 @@ export class ActivitySection {
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;
   protected readonly words = computed(() => FOOT[this.show()]);
-  /** No comment as far as the stream is known: all of it is drawn and none is a comment, so the composer asks for the first one (empty-states take A). */
+  /** No comment as far as the stream is known: under Everything or Comments, all of it is drawn and none is a comment, so the composer asks for the first one (empty-states take A). Changes never holds a comment, so it tells nothing. */
   protected readonly noComment = computed(
     () =>
-      !this.hasMore() && !this.switching() && !this.items().some((item) => item.type === 'comment'),
+      this.show() !== 'changes' &&
+      !this.hasMore() &&
+      !this.switching() &&
+      !this.items().some((item) => item.type === 'comment'),
   );
   /** In a frame (issue preview design, call 38): the newest `limit` entries as drawn (a run of order moves counts as the one row it folds into), and an edit left open further down kept in sight with what stands above it, so Escape still finds its field; null draws the whole stream, as the page. */
   readonly limit = input<number | null>(null);
