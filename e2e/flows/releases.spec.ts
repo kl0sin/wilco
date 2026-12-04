@@ -147,7 +147,8 @@ for (const [viewport, colorScheme] of [
 
       // 3. The issue's Release row: a picker of the planned releases; 1.0 chosen, said in a toast with Undo.
       await page.goto(`/issues/${planned}`);
-      if (viewport.width < 640) await page.getByRole('button', { name: 'Details' }).click();
+      if (viewport.width < 640)
+        await page.getByRole('button', { name: 'Details', exact: true }).click();
       await page.getByRole('button', { name: /^Release:/ }).click();
       await expect(page.getByRole('option')).toHaveText([
         /^1\.0\s+next/,
