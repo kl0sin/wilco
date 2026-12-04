@@ -32,4 +32,14 @@
   [tabindex='-1']:focus {
     outline: none;
   }
+
+  /* A stage (an empty state with fill, empty-states prototype take A) takes the room under the page header down to the sheet's bottom: every box from the sheet to it grows as a column, only while one is shown, so no other page changes. Important, because those boxes are components whose own unlayered :host styles would win over this layer. */
+  main:has(app-empty-state[data-fill]),
+  main :has(app-empty-state[data-fill]) {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  main :has(app-empty-state[data-fill]) {
+    flex: 1 0 auto !important;
+  }
 }

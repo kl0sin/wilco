@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, afterNextRender, inject, viewChild } from '@angular/core';
-import { BeaconBackdrop } from './beacon-backdrop';
+import { BeaconBackdrop } from '../ui/atoms/beacon-backdrop';
 import { DevSignIn } from './dev-sign-in';
 import { SignInFlow } from './sign-in-flow';
 import { ButtonDirective } from '../ui/atoms/button';

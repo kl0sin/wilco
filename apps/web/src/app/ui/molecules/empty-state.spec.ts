@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EmptyState } from './empty-state';
+import { EmptyState, type EmptyScene } from './empty-state';
 
 @Component({
   imports: [EmptyState],
@@ -64,5 +64,60 @@ describe('EmptyState', () => {
       el.querySelector('p')?.classList.contains('alone'),
       el.querySelector('button')?.textContent?.trim(),
     ]).toEqual([null, 'Nothing matches these filters.', true, 'Clear filters']);
+  });
+
+  it('stands on a stage with fill, the backdrop behind it by scene, hidden, and no frame', async () => {
+    @Component({
+      imports: [EmptyState],
+      template: `<app-empty-state
+        [fill]="fill()"
+        [scene]="scene()"
+        [faces]="faces()"
+        lead="Nothing yet."
+        i18n-lead
+        ><button type="button" i18n>Go</button
+        ><a ways href="/connect" i18n>Connect</a></app-empty-state
+      >`,
+    })
+    class Staged {
+      readonly fill = signal(true);
+      readonly scene = signal<EmptyScene>('first');
+      readonly faces = signal(true);
+    }
+    const fixture = TestBed.createComponent(Staged);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const part = el.querySelector('app-empty-state') as HTMLElement;
+    const drawn = () => {
+      const backdrop = part.querySelector('app-beacon-backdrop');
+      return [
+        part.hasAttribute('data-fill'),
+        backdrop?.getAttribute('aria-hidden') ?? null,
+        part.querySelectorAll('circle.ring').length,
+        part.querySelectorAll('circle.pulse').length,
+        part.querySelectorAll('app-face').length,
+      ];
+    };
+    expect(drawn()).toEqual([true, 'true', 4, 6, 5]);
+    // The quieter ways stand under the action, in their own place.
+    expect(part.querySelector('.ways a')?.textContent).toBe('Connect');
+    expect(part.querySelector('.action button')?.textContent).toBe('Go');
+    // No frame: the block draws no ring around itself.
+    expect(getComputedStyle(part.querySelector('.block') as HTMLElement).boxShadow).not.toContain(
+      'inset',
+    );
+    fixture.componentInstance.scene.set('calm');
+    await fixture.whenStable();
+    expect(drawn()).toEqual([true, 'true', 4, 0, 5]);
+    fixture.componentInstance.faces.set(false);
+    await fixture.whenStable();
+    expect(drawn()).toEqual([true, 'true', 4, 0, 0]);
+    fixture.componentInstance.scene.set('quiet');
+    await fixture.whenStable();
+    expect(drawn()).toEqual([true, 'true', 1, 0, 0]);
+    fixture.componentInstance.scene.set('none');
+    fixture.componentInstance.fill.set(false);
+    await fixture.whenStable();
+    expect(drawn()).toEqual([false, null, 0, 0, 0]);
   });
 });

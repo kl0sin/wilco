@@ -7,6 +7,7 @@ export const SAMPLES = [
   'missing',
   'empty',
   'empty-member',
+  'empty-filtered',
   'stage',
   'failed-framed',
   'missing-framed',

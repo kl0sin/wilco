@@ -680,6 +680,7 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing',
       '/styleguide/pages/empty',
       '/styleguide/pages/empty-member',
+      '/styleguide/pages/empty-filtered',
       '/styleguide/pages/stage',
       '/styleguide/pages/failed-framed',
       '/styleguide/pages/missing-framed',

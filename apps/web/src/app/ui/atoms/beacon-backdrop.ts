@@ -1,7 +1,7 @@
 import { Component, booleanAttribute, input } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
-import { Face, type FaceDrawing, type FaceSize } from '../ui/atoms/face';
-import { Icon, type IconName } from '../ui/atoms/icon';
+import { Face, type FaceDrawing, type FaceSize } from './face';
+import { Icon, type IconName } from './icon';
 
 interface Orbit {
   /** The orbit's look in the styles: radius, period and start angle (signin mockup). */
@@ -13,14 +13,16 @@ interface Orbit {
 /** Invented people only: the drawings are what shows, never a name. */
 const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
 
-/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture. */
+/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture.
+ *
+ * `centred`: the empty state's stage (empty-states prototype, take A, approved 2026-12-04). The drawing sits in the middle of its host, a tenth larger, and the pulses start outside the words (at 0.42, past the block's corners) a little quieter, so no line crosses a sentence; under 640 px it shrinks to 60 % and the faces leave (they would cross the words). `faces` false leaves the people out; `lone` draws one still ring only (a filter with no match). */
 @Component({
   selector: 'app-beacon-backdrop',
   imports: [Face, Icon],
-  host: { 'aria-hidden': 'true' },
+  host: { 'aria-hidden': 'true', '[class.centred]': 'centred()' },
   template: `
     <svg class="rings" viewBox="0 0 1400 1400">
-      @for (radius of rings; track radius) {
+      @for (radius of lone() ? one : rings; track radius) {
         <circle class="ring" cx="700" cy="700" [attr.r]="radius" fill="none"></circle>
       }
       @if (!quiet()) {
@@ -33,7 +35,7 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       }
     </svg>
     <div class="orbits">
-      @for (face of faces; track face.orbit) {
+      @for (face of faces() && !lone() ? people : []; track face.orbit) {
         <div class="orbit" [attr.data-orbit]="face.orbit">
           <div class="place">
             <div class="upright">
@@ -60,6 +62,9 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       --arrive-width: 2px;
       --orbit-face-offset: -17px;
       --bot-size: 32px;
+      --scene-scale: 1;
+      --pulse-from: 0.18;
+      --pulse-peak: 0.34;
       position: absolute;
       inset: calc(var(--bar-height) * -1) 0 0;
       z-index: var(--z-backdrop);
@@ -73,6 +78,32 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       position: absolute;
       left: 50%;
       top: calc(50% + (var(--bar-height) - var(--space-24) - var(--lh-small)) / 2);
+    }
+    /* The empty state's stage: the middle of the host, the drawing a tenth larger (rings at 330 to 726 px), scaled from the centre with the faces on it. */
+    :host(.centred) {
+      --scene-scale: 1.1;
+      --pulse-from: 0.42;
+      --pulse-peak: 0.24;
+      inset: 0;
+    }
+    :host(.centred) .rings,
+    :host(.centred) .orbit {
+      top: 50%;
+    }
+    :host(.centred) .rings {
+      transform: translate(-50%, -50%) scale(var(--scene-scale));
+    }
+    :host(.centred) .orbits {
+      mask-image: none;
+      transform: scale(var(--scene-scale));
+    }
+    @media (width < 640px) {
+      :host(.centred) {
+        --scene-scale: 0.6;
+      }
+      :host(.centred) .orbits {
+        display: none;
+      }
     }
     /* The faces fade out as they reach the top bar, so none ever sits against the wordmark or the bar's controls (the mockup is clear only at 1440; at 1280 the rule face's start angle lands on the wordmark). The rings pass behind the bar as drawn. */
     .orbits {
@@ -106,11 +137,11 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
     }
     @keyframes wl-pulse {
       0% {
-        transform: scale(0.18);
+        transform: scale(var(--pulse-from));
         opacity: 0;
       }
       8% {
-        opacity: 0.34;
+        opacity: var(--pulse-peak);
       }
       70% {
         opacity: 0.07;
@@ -239,10 +270,17 @@ export class BeaconBackdrop {
   readonly quiet = input(false, { transform: booleanAttribute });
   /** The icon of an assistant that just arrived: one ring goes out and its tile joins the orbit. */
   readonly arrival = input<IconName | null>(null);
+  /** In the middle of its host, a tenth larger, the pulses from outside the words: the empty state's stage. */
+  readonly centred = input(false, { transform: booleanAttribute });
+  /** The people orbiting; false leaves only the rings. */
+  readonly faces = input(true, { transform: booleanAttribute });
+  /** One still ring and nobody on it: a filter with no match. */
+  readonly lone = input(false, { transform: booleanAttribute });
   protected readonly nobody = NOBODY;
   protected readonly rings = [300, 420, 540, 660];
+  protected readonly one = [300];
   protected readonly pulses = [0, 1, 2, 3, 4, 5];
-  protected readonly faces: readonly Orbit[] = [
+  protected readonly people: readonly Orbit[] = [
     { orbit: 'anna', drawing: 1, size: 34 },
     { orbit: 'piotr', drawing: 2, size: 30 },
     { orbit: 'jan', drawing: 3, size: 28 },

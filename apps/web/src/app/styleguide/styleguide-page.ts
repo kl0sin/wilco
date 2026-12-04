@@ -8,6 +8,7 @@ import { Stage } from '../ui/layout/stage';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { Mark } from '../ui/atoms/mark';
 
 export type SamplePage =
   | 'header'
@@ -17,6 +18,7 @@ export type SamplePage =
   | 'missing'
   | 'empty'
   | 'empty-member'
+  | 'empty-filtered'
   | 'stage'
   | 'failed-framed'
   | 'missing-framed';
@@ -30,6 +32,7 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
   { sample: 'missing', name: $localize`Not there, with the way back` },
   { sample: 'empty', name: $localize`Empty, for someone who may create` },
   { sample: 'empty-member', name: $localize`Empty, for someone who may not` },
+  { sample: 'empty-filtered', name: $localize`Empty: a filter with no match` },
   { sample: 'stage', name: $localize`Stage: a card in the centred column, a foot across the page` },
   { sample: 'failed-framed', name: $localize`Loading failed, in the quiet frame (the issue page)` },
   { sample: 'missing-framed', name: $localize`Not there, in the quiet frame (the issue page)` },
@@ -43,6 +46,7 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
     ButtonDirective,
     LinkDirective,
     Icon,
+    Mark,
     Page,
     Stage,
     PageHeader,
@@ -158,24 +162,37 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
             </app-page-state>
           }
           @case ('empty') {
-            <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
+            <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead>
+              <a actions appButton="accent" routerLink="/styleguide" i18n>New project</a>
+            </app-page-header>
             <app-empty-state
+              fill
+              scene="first"
               heading="Start with your first project"
               i18n-heading
               lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
               i18n-lead
             >
-              <a appButton="accent" routerLink="/styleguide" i18n>New project</a>
+              <a appButton="ink" size="md" routerLink="/styleguide" i18n>New project</a>
             </app-empty-state>
           }
           @case ('empty-member') {
             <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
             <app-empty-state
+              fill
+              scene="calm"
               heading="No projects yet"
               i18n-heading
               lead="Ask an Owner or Admin to create one."
               i18n-lead
             />
+          }
+          @case ('empty-filtered') {
+            <app-page-header heading="Issues" i18n-heading lead="Bugs assigned to you." i18n-lead />
+            <app-empty-state fill scene="quiet" lead="Nothing matches these filters." i18n-lead>
+              <app-mark art tone="quiet" [size]="40" />
+              <button type="button" appButton="line" size="md" i18n>Clear filters</button>
+            </app-empty-state>
           }
           @default {
             <app-page-header heading="No such sample" i18n-heading>

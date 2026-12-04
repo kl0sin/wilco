@@ -44,6 +44,7 @@ describe('StyleguidePage', () => {
 
   it('shows the empty states, with and without the way to create', async () => {
     expect((await render('empty')).texts('h2, a')).toEqual([
+      'New project',
       'Start with your first project',
       'New project',
     ]);

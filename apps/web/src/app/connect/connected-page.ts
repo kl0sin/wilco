@@ -11,7 +11,7 @@ import { tokenListSchema, type Token } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { SessionStore } from '../session/session.store';
-import { BeaconBackdrop } from '../sign-in/beacon-backdrop';
+import { BeaconBackdrop } from '../ui/atoms/beacon-backdrop';
 import { NOW } from '../ui/format/now';
 import { Stage } from '../ui/layout/stage';
 import { connectionName, freshConnection } from './clients';

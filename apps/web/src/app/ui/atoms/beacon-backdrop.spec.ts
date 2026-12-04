@@ -42,4 +42,26 @@ describe('BeaconBackdrop', () => {
     expect(count()).toEqual([0, 0, 0, 5]);
     expect(el.querySelectorAll('circle.ring')).toHaveLength(4);
   });
+
+  it('as an empty state’s stage: centred, without people when asked, one still ring when lone', async () => {
+    const fixture = TestBed.createComponent(BeaconBackdrop);
+    const el = fixture.nativeElement as HTMLElement;
+    const count = () => [
+      el.classList.contains('centred'),
+      el.querySelectorAll('circle.ring').length,
+      el.querySelectorAll('circle.pulse').length,
+      el.querySelectorAll('app-face').length,
+    ];
+    fixture.componentRef.setInput('centred', true);
+    await fixture.whenStable();
+    expect(count()).toEqual([true, 4, 6, 5]);
+    fixture.componentRef.setInput('faces', false);
+    await fixture.whenStable();
+    expect(count()).toEqual([true, 4, 6, 0]);
+    fixture.componentRef.setInput('faces', true);
+    fixture.componentRef.setInput('quiet', true);
+    fixture.componentRef.setInput('lone', true);
+    await fixture.whenStable();
+    expect(count()).toEqual([true, 1, 0, 0]);
+  });
 });

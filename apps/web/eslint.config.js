@@ -72,6 +72,7 @@ module.exports = defineConfig([
             'kind',
             'drawing',
             'look',
+            'scene',
             'text-anchor',
           ],
         },
