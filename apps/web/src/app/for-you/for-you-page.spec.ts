@@ -40,10 +40,12 @@ async function render(
   gate?: Promise<void>,
   url?: string,
   defer = DeferBlockBehavior.Playthrough,
+  projectsGate?: Promise<void>,
 ) {
   const server = fakeServer({ [LOOK]: { status: 204 }, ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     if (gate && String(input).startsWith('/api/v1/me/for-you')) await gate;
+    if (projectsGate && String(input).startsWith('/api/v1/projects')) await projectsGate;
     return server.fetch(input, init);
   });
   const probe = { isNew: signal(true), cleared: vi.fn() };
@@ -186,6 +188,29 @@ describe('ForYouPage (For you design, "The page")', () => {
         ['Project CD', '/projects/CD'],
       ],
     ]);
+  });
+
+  it('keeps the loading state until the person’s projects are known, so the calm stage comes once and does not move', async () => {
+    let open!: () => void;
+    const late = new Promise<void>((done) => (open = done));
+    const { el, tick } = await render(
+      { [READ]: ok(fyCalm()), 'GET /projects': { status: 200, body: [{ ...FLT }] } },
+      undefined,
+      undefined,
+      DeferBlockBehavior.Playthrough,
+      late,
+    );
+    expect([
+      el.querySelector('app-page-state')?.getAttribute('kind'),
+      el.querySelector('app-empty-state'),
+    ]).toEqual(['loading', null]);
+    open();
+    await tick(0);
+    await tick(0);
+    expect([
+      el.querySelector('app-page-state'),
+      [...el.querySelectorAll('.calm .mine a')].map((link) => link.getAttribute('href')),
+    ]).toEqual([null, [`/projects/${FLT.key}`]]);
   });
 
   it('stamps the look once, with the read’s own time, after the read was drawn, then clears the mark', async () => {

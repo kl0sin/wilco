@@ -96,7 +96,7 @@ const PANE_UNDER = 'app-page-header, .since';
   template: `
     <app-page>
       <app-page-header [heading]="words.title" [lead]="words.lead" />
-      @let state = retry.busy() ? 'failed' : this.state();
+      @let state = retry.busy() ? 'failed' : shown();
       @switch (state) {
         @case ('loading') {
           <app-page-state look="framed" kind="loading" message="Loading For you…" i18n-message>
@@ -439,6 +439,17 @@ export class ForYouPage {
   protected readonly retry = new Retry();
   protected readonly state = signal<'loading' | 'failed' | 'ready'>('loading');
   protected readonly answer = signal<ForYou | null>(null);
+  /** All clear: nothing needs the person and they follow nothing. */
+  private readonly clear = computed(() => {
+    const read = this.answer();
+    return this.state() === 'ready' && !!read && !read.needs.length && !read.follow.length;
+  });
+  /** The page's state as drawn: all clear waits in the loading state until the person's projects are known (or failed), so the stage comes once, with its ways, and nothing under it moves. */
+  protected readonly shown = computed(() =>
+    this.clear() && this.projectList.projects() === null && !this.projectList.failed()
+      ? 'loading'
+      : this.state(),
+  );
   /** The visit's look: the one the first entry of this app session found (null: a first look). */
   protected readonly look = signal<string | null>(null);
   protected readonly skeleton = ['72%', '58%', '66%', '48%'];
@@ -477,9 +488,7 @@ export class ForYouPage {
     void this.load();
     // The all-clear stage offers the person's projects: the shell's list, asked for once if no page has yet.
     effect(() => {
-      const read = this.answer();
-      if (this.state() === 'ready' && read && !read.needs.length && !read.follow.length)
-        untracked(() => void this.projectList.ensure());
+      if (this.clear()) untracked(() => void this.projectList.ensure());
     });
     // The pane (issue preview design, "The address"): below 900 px a ?peek goes to the issue's page with For you under it; otherwise the row it opens turns quiet, the card keeps clear of the pane, and focus goes back to the row on close.
     effect(() => {
