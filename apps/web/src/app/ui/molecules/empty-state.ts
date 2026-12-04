@@ -102,6 +102,7 @@ export type EmptyScene = 'first' | 'calm' | 'quiet' | 'none';
     }
     /* The primary way and what stands beside it ("or press C anywhere"), one line that wraps centred. */
     .action {
+      align-self: stretch;
       display: flex;
       flex-wrap: wrap;
       align-items: center;

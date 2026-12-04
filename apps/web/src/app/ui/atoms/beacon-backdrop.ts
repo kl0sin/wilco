@@ -27,7 +27,15 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       }
       @if (!quiet()) {
         @for (pulse of pulses; track pulse) {
-          <circle class="pulse" cx="700" cy="700" r="700" fill="none" [style.--i]="pulse"></circle>
+          <circle
+            class="pulse"
+            [class.p0]="pulse === 0"
+            cx="700"
+            cy="700"
+            r="700"
+            fill="none"
+            [style.--i]="pulse"
+          ></circle>
         }
       }
       @if (arrival()) {
@@ -261,6 +269,14 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       .pulse {
         opacity: 0.07;
         transform: scale(0.6);
+      }
+      /* The stage: one pulse at a quiet pose between the second and third rings, not six stacked on a ring (empty-states take A). */
+      :host(.centred) .pulse {
+        opacity: 0;
+      }
+      :host(.centred) .pulse.p0 {
+        opacity: 0.08;
+        transform: scale(0.693);
       }
     }
   `,
