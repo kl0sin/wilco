@@ -630,3 +630,22 @@ export {
   type RestoreAttachment,
   type UploadQuery,
 } from './attachments.js';
+export {
+  HELP_CATEGORIES,
+  HELP_PATH,
+  getHelpPageInput,
+  getHelpPageOutput,
+  helpCategorySchema,
+  helpDocSchema,
+  helpIndexSchema,
+  helpPageSchema,
+  helpPathSchema,
+  searchHelp,
+  searchHelpInput,
+  searchHelpOutput,
+  type HelpCategory,
+  type HelpDoc,
+  type HelpHit,
+  type HelpIndex,
+  type HelpPage,
+} from './help.js';
