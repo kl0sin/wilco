@@ -621,6 +621,8 @@ test('For you, a mention that waits: through an open and the next look, answered
   // R and ⌘/Ctrl Enter in the pane answer the ask: the row says so, and the next look drops it.
   await opener(you, askKey).click();
   await expect(pane(you).locator('h2.title')).toHaveText(ASK);
+  // R answers in the comment the pane offers: its Activity is drawn after the header, later on a busy machine, and R before it does nothing (for-you-page.ts, `reply`), as for a person who sees no field yet.
+  await expect(pane(you).locator('app-comment-composer button.write')).toBeVisible();
   await opener(you, askKey).focus();
   await you.keyboard.press('r');
   await expect(pane(you).locator('app-comment-composer :focus')).toHaveCount(1);
