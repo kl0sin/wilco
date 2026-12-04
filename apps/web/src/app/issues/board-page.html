@@ -235,7 +235,7 @@
       @if (noSprint(); as said) {
         <!-- No sprint running (board-c-states frames 05 and 06): no since-line, no filters, no empty columns, only the two ways on. -->
         <div class="gutters no-sprint">
-          <app-empty-state [lead]="said">
+          <app-empty-state fill scene="calm" [lead]="said">
             <app-quiet-meter art />
             <span class="ways">
               <a appLink [routerLink]="['/projects', key(), 'backlog']" i18n>Plan in the backlog</a>
@@ -270,21 +270,36 @@
               </span>
             </app-empty-state>
           } @else if (shownFiltered()) {
-            <app-empty-state lead="No card matches these filters." i18n-lead>
+            <app-empty-state fill scene="quiet" lead="No card matches these filters." i18n-lead>
               <button type="button" appButton="line" size="md" (click)="clear()" i18n>
                 Clear filters
               </button>
             </app-empty-state>
-          } @else if (mayAdd()) {
+          } @else if (project && mayAdd()) {
+            <!-- A new project lands here with no sprint running (the open scope): the stage of its first issue (empty-states take A, first use), the drawn board, the ways to the first issue. -->
             <app-empty-state
-              lead="No open issues. Add issues from the issue list or the backlog."
-              i18n-lead
+              fill
+              scene="first"
+              heading="The board fills as work starts"
+              i18n-heading
+              [lead]="emptyLead.add(project.name)"
             >
-              <app-type-tiles art />
+              <ng-container ngProjectAs="[art]" [ngTemplateOutlet]="drawnBoard" />
+              <app-start-ways [name]="project.name" (add)="newIssue()?.open()">
+                <a appLink [routerLink]="['/projects', key(), 'backlog']" i18n
+                  >Plan in the backlog</a
+                >
+              </app-start-ways>
             </app-empty-state>
           } @else {
-            <app-empty-state lead="No open issues." i18n-lead>
-              <app-type-tiles art />
+            <app-empty-state
+              fill
+              scene="calm"
+              heading="No open issues"
+              i18n-heading
+              [lead]="emptyLead.watch(project?.name ?? '')"
+            >
+              <ng-container ngProjectAs="[art]" [ngTemplateOutlet]="drawnBoard" />
             </app-empty-state>
           }
         </div>
@@ -455,3 +470,21 @@
     </div>
   }
 }
+
+<!-- The empty board's drawing (empty-states prototype, take A): three lanes, a card in the first and a fainter one in the second. Decorative. -->
+<ng-template #drawnBoard>
+  <svg
+    class="drawn-board"
+    aria-hidden="true"
+    width="88"
+    height="60"
+    viewBox="0 0 88 60"
+    fill="none"
+  >
+    <rect class="lane" x="1" y="1" width="26" height="58" rx="6" />
+    <rect class="lane" x="31" y="1" width="26" height="58" rx="6" />
+    <rect class="lane" x="61" y="1" width="26" height="58" rx="6" />
+    <rect class="card" x="4" y="8" width="20" height="12" rx="3" />
+    <rect class="card faint" x="34" y="8" width="20" height="12" rx="3" />
+  </svg>
+</ng-template>

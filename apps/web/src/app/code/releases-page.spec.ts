@@ -6,6 +6,7 @@ import {
   codeIssueEnvironmentsSchema,
   codeReleaseSchema,
   codeReleasesSchema,
+  type CodeReleases,
 } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { ProjectsStore } from '../projects/projects.store';
@@ -143,6 +144,61 @@ describe('ReleasesPage', () => {
     expect(el.querySelector('.next button')).toBeNull();
     expect(text(el.querySelector('.side .none'))).toBe('Nothing planned after the next release.');
     expect(text(el.querySelector('.next .share'))).toBe('No issues yet');
+  });
+
+  it('a new project by Done stands its next release on the stage; Plan a later release opens the form in the built page with focus in its name', async () => {
+    const fresh = {
+      ...RELEASES_EMPTY,
+      mode: 'done',
+      cutFrom: null,
+      shipsTo: null,
+      open: null,
+      earlier: [],
+      releases: [],
+    } satisfies CodeReleases;
+    const { el, text, harness } = await render({ 'GET /projects/DSP/releases': ok(fresh) });
+    const stage = el.querySelector('app-empty-state');
+    expect([
+      stage?.hasAttribute('data-fill'),
+      stage?.querySelectorAll('circle.pulse').length,
+      stage?.querySelectorAll('app-face').length,
+      text(stage?.querySelector('.next-tag')),
+      text(stage?.querySelector('h2')),
+      text(stage?.querySelector('.wl-lead')),
+      stage?.querySelector('a.wl-btn--ink')?.getAttribute('href'),
+      [...(stage?.querySelectorAll('.next-ways > *') ?? [])].map((node) => text(node)),
+      el.querySelector('.panes'),
+    ]).toEqual([
+      true,
+      6,
+      0,
+      '2.5',
+      '2.5 is next',
+      'Issues join 2.5 when they are Done. Ship it when it is ready.',
+      '/projects/DSP/releases/2.5',
+      ['Set a target day', '·', 'Plan a later release'],
+      null,
+    ]);
+    stage?.querySelector<HTMLButtonElement>('.next-ways button')?.click();
+    await harness.fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(el.querySelector('form.plan input[name="name"]')),
+    );
+    expect(el.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('a Viewer of a new project reads the stage with the way to the release, and no planning', async () => {
+    const fresh = {
+      ...RELEASES_EMPTY,
+      mode: 'done',
+      earlier: [],
+      releases: [],
+    } satisfies CodeReleases;
+    const { el, text } = await render({ 'GET /projects/DSP/releases': ok(fresh) }, 'Viewer');
+    expect([
+      text(el.querySelector('app-empty-state a')),
+      el.querySelector('app-empty-state .next-ways'),
+    ]).toEqual(['Open 2.5', null]);
   });
 
   it('a Viewer reads: no Ship, no Plan a later release', async () => {

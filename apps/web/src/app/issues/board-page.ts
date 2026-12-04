@@ -142,7 +142,7 @@ import { ViewsStore } from './views.store';
 import { MovePanel } from './move-panel';
 import { placeForStep } from './placement';
 import { mayWork } from '../session/project-role';
-import { TypeTiles } from './type-tiles';
+import { StartWays } from './start-ways';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
@@ -213,7 +213,7 @@ const UNDO = $localize`Undo`;
     BoardSkeleton,
     QuietMeter,
     FilterBar,
-    TypeTiles,
+    StartWays,
     MovePanel,
     BoardSince,
     FilterPill,
@@ -527,7 +527,13 @@ export class BoardPage {
   protected readonly panel = PANEL;
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
-  private readonly newIssue = viewChild(NewIssueButton);
+  protected readonly newIssue = viewChild(NewIssueButton);
+  /** The empty board's lead (empty-states prototype, take A): for people who may add, and for a Viewer. */
+  protected readonly emptyLead = {
+    add: (name: string) =>
+      $localize`Open issues of ${name}:name: show here as cards, one column for each status.`,
+    watch: (name: string) => $localize`Cards show here once ${name}:name: has open issues.`,
+  };
 
   private readonly gesture = inject(PreviewGesture);
   /** The issue the board's modal shows (`?peek`, issue preview design, "The address"); below 900 px a link leads to the page. */

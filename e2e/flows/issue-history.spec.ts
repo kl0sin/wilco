@@ -35,7 +35,7 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
 
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}$`));
   await expectIssueList(page, 'Fleet');
-  await expect(page.getByText('No issues yet. Create the first one with New issue.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
   await checkAccessibility(page, 'the issue list');
   await createIssue(page, 'Sign-in loop with single sign-on');
   // A click on the row previews the issue in the pane beside the list; "Open" in its head goes to the page.

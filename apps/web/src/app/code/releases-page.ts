@@ -1,7 +1,10 @@
 import {
   Component,
   DestroyRef,
+  ElementRef,
+  Injector,
   LOCALE_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -26,6 +29,7 @@ import { Page } from '../ui/layout/page';
 import { FormField } from '../ui/molecules/form-field';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { EmptyState } from '../ui/molecules/empty-state';
 import { ShareBar } from '../ui/molecules/share-bar';
 import { CodeStore } from './code.store';
 import { codeTime, readState } from './code-words';
@@ -59,6 +63,7 @@ const NAME_INVALID = $localize`A name has letters, digits, . _ - only.`;
     Page,
     PageHeader,
     PageState,
+    EmptyState,
     RouterLink,
     ShareBar,
     StatusGlyph,
@@ -74,9 +79,27 @@ export class ReleasesPage {
   private readonly shipper = inject(ShipRelease);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   protected readonly state = signal<'loading' | 'ready' | 'failed' | 'missing'>('loading');
   protected readonly data = computed(() => this.code.releases(this.key()));
   protected readonly planning = signal(false);
+  /** A new project's Releases, by Done (empty-states take A): the next release has no issue, no words and no target, nothing is planned after it, nothing was cut or shipped, and no later release is being planned. */
+  protected readonly fresh = computed(() => {
+    const data = this.data();
+    if (!data || data.mode !== 'done' || this.planning()) return false;
+    const { next } = data;
+    return (
+      next.counts.todo + next.counts.inProgress + next.counts.done === 0 &&
+      next.firstLine === null &&
+      next.target === null &&
+      data.later.length === 0 &&
+      data.releases.length === 0
+    );
+  });
+  protected readonly nextHeading = (name: string) => $localize`${name}:name: is next`;
+  protected readonly nextLead = (name: string) =>
+    $localize`Issues join ${name}:name: when they are Done. Ship it when it is ready.`;
   protected readonly saving = signal(false);
   protected readonly nameError = signal<string | null>(null);
   private readonly projects = inject(ProjectsStore);
@@ -169,9 +192,14 @@ export class ReleasesPage {
     void this.shipper.ask(this.key(), button);
   }
 
+  /** Opens the plan form in Later releases; focus goes to its name, since the way that opened it is gone (the pane's button, or the new project's stage). */
   protected openPlan(): void {
     this.nameError.set(null);
     this.planning.set(true);
+    afterNextRender(
+      () => this.host.querySelector<HTMLInputElement>('form.plan input[name="name"]')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   /** "Plan 2.8": the name as typed (the rule's when left as proposed) and the target, if any; "Planned 2.8." with no Undo (a planned release is not deleted). */

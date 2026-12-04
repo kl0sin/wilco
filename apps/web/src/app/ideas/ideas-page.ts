@@ -246,9 +246,9 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
         </app-page-header>
         @if (form === 'none' && placeName(); as name) {
           <!-- A project without its own Ideas (never started, or archived by Undo): its Admin starts them here (Ideas per project design, "/projects/DSP/ideas without Ideas"). -->
-          <app-empty-state [lead]="noIdeas(name)">
+          <app-empty-state fill [scene]="mayStart() ? 'first' : 'calm'" [lead]="noIdeas(name)">
             @if (mayStart()) {
-              <button type="button" appButton="accent" [busy]="starting()" (click)="start()">
+              <button type="button" appButton="ink" size="md" [busy]="starting()" (click)="start()">
                 {{ startLabel(name) }}
               </button>
               @if (refusal(); as refusal) {
@@ -257,14 +257,24 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
             }
           </app-empty-state>
         } @else if (form === 'none' && routeKey() === null) {
+          <!-- No Ideas board yet (empty-states take A, first use): the stage, with the pulses for the Admin who starts it. -->
           <app-empty-state
+            fill
+            [scene]="mayStart() ? 'first' : 'calm'"
             heading="No Ideas board yet"
             i18n-heading
             lead="It is where the business puts ideas and follows them to delivery."
             i18n-lead
           >
             @if (mayStart()) {
-              <button type="button" appButton="accent" [busy]="starting()" (click)="start()" i18n>
+              <button
+                type="button"
+                appButton="ink"
+                size="md"
+                [busy]="starting()"
+                (click)="start()"
+                i18n
+              >
                 Start the Ideas board
               </button>
               @if (refusal(); as refusal) {
@@ -499,7 +509,8 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
       color: var(--text2);
     }
     .refusal {
-      margin-block-start: var(--space-12);
+      flex-basis: 100%;
+      margin-block-start: 0;
       color: var(--danger-text);
     }
     /* In Briefing the quiet lines stand in its column, under its heading. */

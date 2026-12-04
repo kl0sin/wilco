@@ -118,11 +118,27 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(keys(part(el, 'On what you follow'))).toHaveLength(FY_FOLLOW.length);
   });
 
-  it('is calm with nothing in either part: "Nothing needs you." alone, no since-line, no parts', async () => {
+  it('is calm with nothing in either part: the stage says "Nothing needs you", no since-line, no parts, no pulses', async () => {
     const { el } = await render({ [READ]: ok(fyCalm()) });
-    expect(words(el.querySelector('.calm'))).toBe('Nothing needs you.');
+    const calm = el.querySelector('app-empty-state.calm');
+    expect([
+      calm?.hasAttribute('data-fill'),
+      words(calm?.querySelector('h2')),
+      words(calm?.querySelector('.wl-lead')),
+      calm?.querySelectorAll('circle.ring').length,
+      calm?.querySelectorAll('circle.pulse').length,
+      calm?.querySelector('app-face[art]') !== null,
+    ]).toEqual([
+      true,
+      'Nothing needs you',
+      'Mentions, reviews and issues given to you show here.',
+      4,
+      0,
+      true,
+    ]);
     expect(el.querySelector('.showing')).toBeNull();
-    expect(el.querySelectorAll('h2, ul')).toHaveLength(0);
+    // No parts: the stage's h2 is its only heading, and no project is known to offer.
+    expect([el.querySelectorAll('h2').length, el.querySelectorAll('ul').length]).toEqual([1, 0]);
   });
 
   it('stamps the look once, with the read’s own time, after the read was drawn, then clears the mark', async () => {

@@ -129,8 +129,6 @@ function importsOf(path, source) {
 
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
 const FEATURE_DOORS = [
-  // The Connected page stands on the sign-in's stage, its backdrop with an arrival (connect-done prototype, take A: the pair reads as one family).
-  { from: 'connect/connected-page.ts', to: 'sign-in/beacon-backdrop.ts' },
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
@@ -183,6 +181,8 @@ const FEATURE_DOORS = [
   { from: 'code/release-page.ts', to: 'issues/description-card.ts' },
   { from: 'code/release-page.ts', to: 'projects/projects.store.ts' },
   { from: 'code/releases-page.ts', to: 'projects/projects.store.ts' },
+  // For you's all-clear stage offers the person's projects as the way on, read from the shell's list (empty-states prototype, take A).
+  { from: 'for-you/for-you-page.ts', to: 'projects/projects.store.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {

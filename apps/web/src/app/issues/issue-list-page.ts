@@ -37,6 +37,7 @@ import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
+import { ProjectTile } from '../ui/atoms/project-tile';
 import { ResultSummary } from '../ui/atoms/result-summary';
 import { FilterBar, type FilterChange } from './filter-bar';
 import {
@@ -67,7 +68,7 @@ import { ToastService } from '../toasts/toast.service';
 import { IssueListStore } from './issue-list.store';
 import { IssueList } from './issue-list';
 import { EpicShown } from './epic-shown';
-import { TypeTiles } from './type-tiles';
+import { StartWays } from './start-ways';
 import { mayWork } from '../session/project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
@@ -112,7 +113,8 @@ const PANE_UNDER = 'app-page-header, .summary';
     RouterLink,
     ButtonDirective,
     LinkDirective,
-    TypeTiles,
+    StartWays,
+    ProjectTile,
     Page,
     PageHeader,
     TitleCrumb,
@@ -305,7 +307,8 @@ export class IssueListPage {
     watch: $localize`Nothing here yet`,
   };
   protected readonly emptyLead = {
-    add: $localize`No issues yet. Create the first one with New issue.`,
+    add: (name: string) =>
+      $localize`Write down the first bug or task for ${name}:name:. Everyone in the project sees it here.`,
     watch: $localize`Ask a project Admin or Member to add the first issue.`,
   };
   /** Where the last page that Show more brought starts: its rows stagger from their own first one. */
@@ -322,7 +325,7 @@ export class IssueListPage {
   };
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
-  private readonly newIssue = viewChild(NewIssueButton);
+  protected readonly newIssue = viewChild(NewIssueButton);
 
   private readonly gesture = inject(PreviewGesture);
   private readonly dialogs = inject(Dialog);

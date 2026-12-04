@@ -129,20 +129,43 @@
           </div>
         }
         @if (matchedNothing()) {
-          <app-empty-state [lead]="nothing">
+          <!-- On the stage under the filter line, one still ring behind it (empty-states take A, filtered to nothing). -->
+          <app-empty-state fill scene="quiet" [lead]="nothing">
             <app-mark art tone="quiet" [size]="40" />
             <button type="button" appButton="line" size="md" (click)="clear()" i18n>
               Clear filters
             </button>
           </app-empty-state>
         } @else if (items.length === 0) {
-          <!-- The lead is one element, whole (decision 3); three type tiles stand for the issues to come (list frames 04 and 05). -->
-          <app-empty-state
-            [heading]="mayAdd() ? emptyHeading.add : emptyHeading.watch"
-            [lead]="mayAdd() ? emptyLead.add : emptyLead.watch"
-          >
-            <app-type-tiles art />
-          </app-empty-state>
+          <!-- The project's first look (empty-states take A, first use): its tile, and for people who may add, the pulses and the ways to the first issue; a Viewer gets the words only. -->
+          @if (project && mayAdd()) {
+            <app-empty-state
+              fill
+              scene="first"
+              [heading]="emptyHeading.add"
+              [lead]="emptyLead.add(project.name)"
+            >
+              <app-project-tile art [project]="project" />
+              <app-start-ways [name]="project.name" (add)="newIssue()?.open()">
+                @if (project.role === 'Admin') {
+                  <a appLink [routerLink]="['/projects', project.key, 'members']" i18n
+                    >Add people to {{ project.name }}</a
+                  >
+                }
+              </app-start-ways>
+            </app-empty-state>
+          } @else {
+            <app-empty-state
+              fill
+              scene="calm"
+              [heading]="emptyHeading.watch"
+              [lead]="emptyLead.watch"
+            >
+              @if (project) {
+                <app-project-tile art [project]="project" />
+              }
+            </app-empty-state>
+          }
         } @else {
           <app-issue-list
             [items]="items"

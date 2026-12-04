@@ -538,7 +538,7 @@
               <span aria-hidden="true" class="fill">
               <button class="write" type="button">
                 <span>
-                  "Write a comment"
+                  "Write the first comment"
           <div class="rows">
             <app-activity-list>
               <ol aria-label="Activity" class="wl-entries">

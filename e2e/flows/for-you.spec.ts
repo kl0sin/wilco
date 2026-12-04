@@ -56,7 +56,7 @@ const NUMBER =
 async function expectNoCount(page: Page): Promise<void> {
   for (const text of await countless(
     page,
-    'aside a[href="/for-you"], .top-line a[href="/for-you"], h1, h2, .showing, .calm, .note',
+    'aside a[href="/for-you"], .top-line a[href="/for-you"], h1, h2, .showing, .calm .wl-lead, .note',
   ))
     expect(text).not.toMatch(NUMBER);
   expect(await page.title()).not.toMatch(NUMBER);
@@ -219,11 +219,14 @@ test('For you: the mark, the page in words, the visit kept on a return, a reload
     expect(href).toMatch(new RegExp(`^/issues/${ideas.project.key}-`));
   await expectNoCount(olek.page);
 
-  // Tom has nothing: the calm page, one sentence.
+  // Tom has nothing: the calm stage (empty-states take A), its heading and lead, no since-line and no parts.
   const tom = await person(browser, 'tom', `Tom ${run}`);
   await openForYou(tom.page);
-  await expect(tom.page.locator('.calm')).toHaveText('Nothing needs you.');
-  await expect(tom.page.locator('.showing, h2, ul')).toHaveCount(0);
+  await expect(tom.page.locator('.calm h2')).toHaveText('Nothing needs you');
+  await expect(tom.page.locator('.calm .wl-lead')).toHaveText(
+    'Mentions, reviews and issues given to you show here.',
+  );
+  await expect(tom.page.locator('.showing, .parts')).toHaveCount(0);
   await expectNoCount(tom.page);
   await checkAccessibility(tom.page, 'For you, calm');
 

@@ -26,6 +26,31 @@
       />
     } @else if (!releases) {
       <app-page-state kind="loading" message="Loading the releases…" i18n-message />
+    } @else if (fresh()) {
+      @let next = releases.next;
+      <!-- A new project's Releases (empty-states take A, first use): the next release is all there is, with nothing in it, nothing planned after it, nothing shipped. The stage says what comes; the built page is back once anything is in it, or while a later release is being planned. -->
+      <app-empty-state
+        fill
+        scene="first"
+        [faces]="false"
+        [heading]="nextHeading(next.name)"
+        [lead]="nextLead(next.name)"
+      >
+        <span art class="next-tag"
+          ><app-icon name="release" /><b>{{ next.name }}</b></span
+        >
+        <a appButton="ink" size="md" [routerLink]="['/projects', key(), 'releases', next.name]" i18n
+          >Open {{ next.name }}</a
+        >
+        @if (mayPlan()) {
+          <p ways class="next-ways">
+            <a appLink [routerLink]="['/projects', key(), 'releases', next.name]" i18n
+              >Set a target day</a
+            ><span aria-hidden="true">·</span
+            ><button type="button" appLink (click)="openPlan()" i18n>Plan a later release</button>
+          </p>
+        }
+      </app-empty-state>
     } @else {
       @let next = releases.next;
       <!-- Two panes from 900 (the Backlog's grid): Next, On dev and Every release in the main pane, Later releases beside them; stacked below in the prototype's order (Next, On dev, Later, Every), which is also the order of the page for Tab and a screen reader. -->

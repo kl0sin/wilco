@@ -343,14 +343,39 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     ]).toEqual([['app-comment-composer', 'div'], true]);
   });
 
-  it('always draws the card when there is a composer: under Comments with none, the composer alone', async () => {
+  it('always draws the card when there is a composer: under Comments with none, the composer asking for the first one and "No comments yet."', async () => {
     const { el } = await write([], composer(), writing(), 'comments');
     expect([
       [...(el.querySelector('.box')?.children ?? [])].map((child) => child.tagName.toLowerCase()),
       el.querySelector('app-comment-composer')?.classList.contains('divided'),
       el.querySelectorAll('ol.wl-entries > li').length,
       el.querySelector('app-entries-foot'),
-    ]).toEqual([['app-comment-composer', 'div'], false, 0, null]);
+      el.querySelector('app-comment-composer .write')?.textContent?.trim(),
+      el.querySelector('.rows > .none')?.textContent?.trim(),
+    ]).toEqual([
+      ['app-comment-composer', 'div'],
+      false,
+      0,
+      null,
+      'Write the first comment',
+      'No comments yet.',
+    ]);
+  });
+
+  it('asks for the first comment only while all of the stream is drawn and none is a comment', async () => {
+    const first = await write([created]);
+    const later = await write([mine, created]);
+    const unknown = await write([created]);
+    unknown.fixture.componentRef.setInput('hasMore', true);
+    await unknown.fixture.whenStable();
+    const words = (el: HTMLElement) =>
+      el.querySelector('app-comment-composer .write')?.textContent?.trim();
+    expect([
+      words(first.el),
+      words(later.el),
+      words(unknown.el),
+      first.el.querySelector('.none'),
+    ]).toEqual(['Write the first comment', 'Write a comment', 'Write a comment', null]);
   });
 
   it('shows the read-only line in the composer’s place for a Viewer and an archived project', async () => {

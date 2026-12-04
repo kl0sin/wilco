@@ -246,3 +246,16 @@ app-board-done-panel {
   --button-pad: 0;
   color: var(--text2);
 }
+
+/* The empty board's drawing: three lanes, a card and a fainter one. */
+.drawn-board .lane {
+  fill: var(--lane);
+  stroke: var(--hairline2);
+}
+.drawn-board .card {
+  fill: var(--card);
+  stroke: var(--hairline2);
+}
+.drawn-board .faint {
+  opacity: 0.45;
+}

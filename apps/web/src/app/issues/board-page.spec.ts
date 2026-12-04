@@ -245,9 +245,22 @@ describe('BoardPage', () => {
   it('shows the empty board, and the empty result of filters', async () => {
     const empty = { ...BOARD, scope: 'open', sprint: null, cards: [], done: [] } satisfies Board;
     const member = await render({ [BOARD_GET]: ok(empty) });
-    expect(words(member.el.querySelector('app-empty-state'))).toContain(
-      'No open issues. Add issues from the issue list or the backlog.',
-    );
+    const stage = member.el.querySelector('app-empty-state');
+    expect([
+      stage?.hasAttribute('data-fill'),
+      stage?.querySelectorAll('circle.pulse').length,
+      words(stage?.querySelector('h2')),
+      words(stage?.querySelector('.wl-lead')),
+      [...(stage?.querySelectorAll('.go > *') ?? [])].map(words),
+      stage?.querySelector('.link a')?.getAttribute('href'),
+    ]).toEqual([
+      true,
+      6,
+      'The board fills as work starts',
+      'Open issues of Fleet show here as cards, one column for each status.',
+      ['New issue', 'or press C anywhere'],
+      '/projects/FLT/backlog',
+    ]);
     expect(member.el.querySelector('app-board-column')).toBeNull();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
@@ -255,7 +268,9 @@ describe('BoardPage', () => {
       'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' } satisfies ProjectDetail),
       [BOARD_GET]: ok(empty),
     });
-    expect(words(viewer.el.querySelector('app-empty-state'))).toBe('No open issues.');
+    expect(
+      [...viewer.el.querySelectorAll('app-empty-state h2, app-empty-state p')].map(words),
+    ).toEqual(['No open issues', 'Cards show here once Fleet has open issues.']);
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const filtered = await render(
@@ -609,7 +624,10 @@ describe('BoardPage', () => {
       } satisfies ProjectDetail),
       [BOARD_GET]: ok(empty),
     });
-    expect(words(el.querySelector('app-empty-state'))).toBe('No open issues.');
+    expect([...el.querySelectorAll('app-empty-state h2, app-empty-state p')].map(words)).toEqual([
+      'No open issues',
+      'Cards show here once Fleet has open issues.',
+    ]);
   });
 
   it('shows the sprint meter once, on the header’s line after the sprint’s name', async () => {

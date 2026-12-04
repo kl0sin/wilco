@@ -8,6 +8,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { list as tokenList, token as liveToken } from '../connect/testing';
 import { fakeClock } from '../ui/atoms/testing';
 import { IssueListPage } from './issue-list-page';
 import {
@@ -153,18 +154,55 @@ describe('IssueListPage', () => {
     // Every priority has its glyph in a row now (wave C list frames 01 and 02), Medium included.
     expect(second?.querySelector('[aria-label="Medium priority"]')).not.toBeNull();
   });
-  it("says it has no issues with the sentence whole and the empty state's heading", async () => {
-    const { el } = await render({ 'GET /projects/FLT/issues': page([]) });
+  it('stands the first issue on the stage: the tile, the words, New issue in ink with C, the prompt to copy and the way to add people', async () => {
+    const { el, fixture } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'GET /tokens': tokenList(liveToken('01')),
+    });
     const empty = el.querySelector('app-empty-state');
+    const words = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/g, ' ').trim();
     expect([
-      empty?.querySelector('h2')?.textContent?.trim(),
-      [...(empty?.querySelectorAll('p') ?? [])].map((p) => p.textContent?.trim()),
+      empty?.hasAttribute('data-fill'),
+      empty?.querySelectorAll('app-beacon-backdrop circle.pulse').length,
+      empty?.querySelector('app-project-tile') !== null,
+      words(empty?.querySelector('h2')),
+      words(empty?.querySelector('.wl-lead')),
+      [...(empty?.querySelectorAll('.go > *') ?? [])].map(words),
+      empty?.querySelector('.go button')?.className.includes('ink'),
+      words(empty?.querySelector('.also')),
+      words(empty?.querySelector('app-ask-row .q')),
+      empty?.querySelector('.link a')?.getAttribute('href'),
       el.querySelector('ul[aria-label="Issues"]'),
     ]).toEqual([
+      true,
+      6,
+      true,
       'Start with the first issue',
-      ['No issues yet. Create the first one with New issue.'],
+      'Write down the first bug or task for Fleet. Everyone in the project sees it here.',
+      ['New issue', 'or press C anywhere'],
+      true,
+      'Or ask your assistant',
+      '“Plan the first issues of Fleet with me”',
+      '/projects/FLT/members',
       null,
     ]);
+    // The stage's New issue is the header's: it opens the one dialog.
+    empty?.querySelector<HTMLButtonElement>('.go button')?.click();
+    await newIssueDialog(fixture);
+    expect(document.querySelector('app-new-issue-dialog')).not.toBeNull();
+  });
+  it('offers to connect an assistant on the stage when none is connected (a revoked one is not)', async () => {
+    const { el } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'GET /tokens': tokenList(liveToken('01', { revokedAt: '2026-11-19T11:00:00.000Z' })),
+    });
+    expect([
+      [...el.querySelectorAll('app-start-ways .assist > *')].map((node) =>
+        node.textContent?.trim(),
+      ),
+      el.querySelector('app-ask-row'),
+    ]).toEqual([['Work from your assistant', 'Connect your assistant'], null]);
   });
   it("keeps one header, the view's name, while loading, failed and ready, with no project tile", async () => {
     const late = gate();
@@ -282,7 +320,7 @@ describe('IssueListPage', () => {
     expect(third?.id).not.toBe(first?.id);
   });
   it.each([
-    [page([]), 'No issues yet. Create the first one with New issue.'],
+    [page([]), 'Write down the first bug or task for Fleet.'],
     [{ status: 500, body: '' }, 'The issues could not be loaded.'],
   ] as const)('says when there is nothing to show', async (reply, sentence) => {
     expect((await render({ 'GET /projects/FLT/issues': reply })).el.textContent).toContain(
@@ -418,7 +456,15 @@ describe('IssueListPage', () => {
       field(),
       el.querySelector('app-empty-state h2')?.textContent?.trim(),
       el.querySelector('app-empty-state p')?.textContent?.trim(),
-    ]).toEqual([null, 'Nothing here yet', 'Ask a project Admin or Member to add the first issue.']);
+      el.querySelector('app-start-ways'),
+      el.querySelectorAll('app-empty-state circle.pulse').length,
+    ]).toEqual([
+      null,
+      'Nothing here yet',
+      'Ask a project Admin or Member to add the first issue.',
+      null,
+      0,
+    ]);
   });
   it('offers the command menu New issue with C while its button shows, opening the dialog with the typed title; none for a Viewer or in an archived project', async () => {
     const member = await render({ 'GET /projects/FLT/issues': page([loop]) });
@@ -766,7 +812,7 @@ describe('IssueListPage filters', () => {
       queryParams: { label: null },
       replaceUrl: false,
     });
-    expect(el.textContent).toContain('No issues yet. Create the first one with New issue.');
+    expect(el.textContent).toContain('Start with the first issue');
     // An empty project without filters has nothing to filter: no bar, no summary.
     expect([el.querySelector('app-filter-bar'), el.querySelector('app-result-summary')]).toEqual([
       null,

@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Dialog } from '@angular/cdk/dialog';
 import type { ForYou, ForYouItem, Issue } from '@wilco/contracts';
 import { opensOnKey } from '../commands/page-keys';
@@ -51,6 +51,10 @@ import { Page } from '../ui/layout/page';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ForYouRow } from './for-you-row';
+import { ProjectsStore } from '../projects/projects.store';
+import { Face } from '../ui/atoms/face';
+import { ProjectTile } from '../ui/atoms/project-tile';
+import { EmptyState } from '../ui/molecules/empty-state';
 
 /** A visit that began on a first look reads again from before any act, so a return shows what the first entry showed (the read's window starts at its horizon). */
 const FIRST_LOOK = new Date(0).toISOString();
@@ -76,6 +80,10 @@ const PANE_UNDER = 'app-page-header, .since';
     IssuePreview,
     ButtonDirective,
     Icon,
+    EmptyState,
+    Face,
+    ProjectTile,
+    RouterLink,
   ],
   providers: [PreviewGesture],
   host: {
@@ -182,7 +190,34 @@ const PANE_UNDER = 'app-page-header, .since';
               }
             </div>
           } @else {
-            <p class="calm wl-fade-in">{{ words.nothing }}</p>
+            <!-- All clear (empty-states take A): the person's own face on the stage, the rings and the people, no pulses (nothing goes out), and the way to their projects. -->
+            <app-empty-state
+              fill
+              scene="calm"
+              class="calm"
+              heading="Nothing needs you"
+              i18n-heading
+              lead="Mentions, reviews and issues given to you show here."
+              i18n-lead
+            >
+              @if (person(); as me) {
+                <app-face art [person]="me" [size]="40" decorative />
+              }
+              @if (projects().length > 0) {
+                <div ways class="mine">
+                  <h3 class="mine-h" i18n>Your projects</h3>
+                  <ul>
+                    @for (project of projects(); track project.id) {
+                      <li>
+                        <a [routerLink]="['/projects', project.key]"
+                          ><app-project-tile [project]="project" [size]="24" />{{ project.name }}</a
+                        >
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+            </app-empty-state>
           }
         }
       }
@@ -288,12 +323,36 @@ const PANE_UNDER = 'app-page-header, .since';
       line-height: var(--lh-small);
       color: var(--text2);
     }
-    .calm {
+    .mine-h {
+      margin: 0 0 var(--space-4);
+      color: var(--text3);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-regular);
+    }
+    .mine ul {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--space-8) var(--space-20);
       margin: 0;
-      max-inline-size: var(--measure);
-      font-size: var(--fs-emphasis);
-      line-height: var(--lh-emphasis);
+      padding: 0;
+      list-style: none;
+    }
+    .mine a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-block-size: var(--control-md);
       color: var(--text);
+      font-weight: var(--fw-semibold);
+      text-decoration: none;
+    }
+    @media (hover: hover) {
+      .mine a:hover {
+        text-decoration: underline;
+        text-underline-offset: var(--link-offset);
+      }
     }
     .skeleton {
       display: grid;
@@ -361,7 +420,14 @@ export class ForYouPage {
   /** The pane's frame, once drawn: X on a row with the pane open is its issue's, released by the frame itself. */
   private readonly preview = viewChild(IssuePreview);
   private readonly session = inject(SessionStore);
-  private readonly person = this.session.person;
+  private readonly projectList = inject(ProjectsStore);
+  protected readonly person = this.session.person;
+  /** The all-clear stage's way on: up to four of the person's projects, as the shell's list has them (read, never asked for here: the sidebar asks). */
+  protected readonly projects = computed(() =>
+    (this.projectList.projects() ?? [])
+      .filter((project) => project.kind !== 'ideas' && project.archivedAt === null)
+      .slice(0, 4),
+  );
   /** An idea's place, named when the person reads more than one Ideas (Ideas per project design, "For you"). */
   protected placeOf(item: ForYouItem): string | null {
     return item.issue.kind === 'idea'

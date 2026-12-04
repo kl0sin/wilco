@@ -90,7 +90,11 @@ function slide(
             (click)="press($event)"
             (keydown)="key($event)"
           >
-            <span #words i18n>Write a comment</span>
+            @if (first()) {
+              <span #words i18n>Write the first comment</span>
+            } @else {
+              <span #words i18n>Write a comment</span>
+            }
             @if (kept()) {
               &ngsp;<span class="kept"
                 ><app-icon name="clock" [size]="12" /><ng-container i18n
@@ -277,6 +281,8 @@ export class CommentComposer {
   readonly readOnly = input(false);
   /** The list below has a row: the hairline under the composer shows. */
   readonly rows = input(false);
+  /** The issue has no comment yet: the closed field asks for the first one (empty-states take A). */
+  readonly first = input(false);
   readonly opened = output();
   readonly typed = output<string>();
   readonly send = output();

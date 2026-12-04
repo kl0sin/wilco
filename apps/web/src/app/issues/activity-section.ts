@@ -129,6 +129,7 @@ function release(card: HTMLElement, shrunk: number): void {
             [status]="writer.status"
             [readOnly]="writer.readOnly"
             [rows]="items().length > 0"
+            [first]="noComment()"
             (opened)="ask()"
             (typed)="composeTyped.emit($event)"
             (send)="composeSend.emit()"
@@ -138,6 +139,10 @@ function release(card: HTMLElement, shrunk: number): void {
         }
         <!-- The rows and the foot, led as one when the composer opens or closes. -->
         <div class="rows">
+          @if (show() === 'comments' && noComment() && !idea()) {
+            <!-- The Comments filter with none (empty-states take A, small in a card): one line, no scene. -->
+            <p class="none" i18n>No comments yet.</p>
+          }
           <app-activity-list
             [items]="drawn()"
             [statuses]="statuses()"
@@ -222,6 +227,11 @@ function release(card: HTMLElement, shrunk: number): void {
       border-end-end-radius: var(--radius-card);
       box-shadow: 0 var(--rows-edge) 0 var(--hairline);
     }
+    /* The Comments filter with none: at the rows' inset, as the foot stands. */
+    .none {
+      margin: 0;
+      padding: var(--space-14) var(--space-20);
+    }
     /* As the entries' foot stands: under the last row, at the row's inset. */
     .to-page {
       margin: 0;
@@ -291,6 +301,11 @@ export class ActivitySection {
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;
   protected readonly words = computed(() => FOOT[this.show()]);
+  /** No comment as far as the stream is known: all of it is drawn and none is a comment, so the composer asks for the first one (empty-states take A). */
+  protected readonly noComment = computed(
+    () =>
+      !this.hasMore() && !this.switching() && !this.items().some((item) => item.type === 'comment'),
+  );
   /** In a frame (issue preview design, call 38): the newest `limit` entries as drawn (a run of order moves counts as the one row it folds into), and an edit left open further down kept in sight with what stands above it, so Escape still finds its field; null draws the whole stream, as the page. */
   readonly limit = input<number | null>(null);
   /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */

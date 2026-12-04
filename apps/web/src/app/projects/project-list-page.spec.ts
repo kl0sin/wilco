@@ -66,9 +66,16 @@ describe('ProjectListPage', () => {
         'Nothing here yet.',
         'A project holds the issues of one team. Pick a template and you can add the first issue a minute from now.',
       ],
-      ['New project'],
+      ['New project', 'New project'],
     ]);
-    expect(el.querySelectorAll('.wl-btn--accent').length).toBe(1);
+    // The header keeps New project as the one orange button; the stage's is the same action in ink.
+    expect([
+      el.querySelectorAll('.wl-btn--accent').length,
+      el.querySelector('app-page-header .wl-btn--accent')?.textContent?.trim(),
+      el.querySelector('app-empty-state .wl-btn--ink')?.textContent?.trim(),
+      el.querySelector('app-empty-state')?.hasAttribute('data-fill'),
+      el.querySelectorAll('app-empty-state circle.pulse').length,
+    ]).toEqual([1, 'New project', 'New project', true, 6]);
   });
   it('tells a Member who can create the first project, with nothing to click', async () => {
     const { text } = await render(PIOTR, { status: 200, body: [] });

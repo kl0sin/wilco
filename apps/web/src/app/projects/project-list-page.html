@@ -4,7 +4,7 @@
   @let empty = known && projects?.length === 0;
   <!-- One header in every state, so its h1 stays the same element; the lead and the action come once the answer is known. -->
   <app-page-header heading="Projects" i18n-heading [lead]="lead()">
-    @if (known && !empty && mayCreate()) {
+    @if (known && mayCreate()) {
       <a actions appButton="accent" routerLink="/projects/new" i18n>New project</a>
     }
   </app-page-header>
@@ -22,16 +22,21 @@
     </app-page-state>
   } @else if (empty) {
     @if (mayCreate()) {
+      <!-- A new organisation (empty-states take A, first use): the stage with the pulses; the header's New project stays the one orange button, this one is ink. -->
       <app-empty-state
+        fill
+        scene="first"
         heading="Start with your first project"
         i18n-heading
         lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
         i18n-lead
       >
-        <a appButton="accent" routerLink="/projects/new" i18n>New project</a>
+        <a appButton="ink" size="md" routerLink="/projects/new" i18n>New project</a>
       </app-empty-state>
     } @else {
       <app-empty-state
+        fill
+        scene="calm"
         heading="No projects yet"
         i18n-heading
         lead="Ask an Owner or Admin to create one."
