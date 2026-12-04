@@ -1,12 +1,48 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../config/config.js';
-import { buildMcpb, mcpbDownload } from './mcpb.js';
+import { MCPB_DIR, buildMcpb, mcpbDownload } from './mcpb.js';
 
-// The bridge as `npm ci` leaves it, in small: its entry point, a dependency, and what stays out: a link, a source map, .bin and npm's hidden lockfile.
+// mcp-remote in small: once loaded, it says the arguments it got, closes a server that has an idle connection (as a browser leaves one to the sign-in callback) and says when that is done, and answers each line it reads with its method.
+const PROXY = `const { createServer } = require('node:http');
+const { connect } = require('node:net');
+console.log(JSON.stringify({ args: process.argv.slice(2) }));
+const server = createServer().listen(0, '127.0.0.1', () =>
+  connect(server.address().port, '127.0.0.1').on('error', () => {}),
+);
+server.once('connection', () => setTimeout(() => server.close(() => console.log('{"closed":true}')), 50));
+process.stdin.on('data', (chunk) => {
+  for (const line of String(chunk).split('\\n').filter(Boolean)) console.log(JSON.stringify({ read: JSON.parse(line).method }));
+});
+`;
+
+// Claude Desktop's nodeHost, as its app.asar has it: it imports the entry in its own process and gives it a stdin of its own (a Readable whose methods it puts on process.stdin, `off` not among them), into which it pushes each message with a newline.
+const HOST = `import { Readable } from 'node:stream';
+import { Socket } from 'node:net';
+import { pathToFileURL } from 'node:url';
+const [entry, ...rest] = process.argv.slice(2);
+const source = process.stdin;
+const inner = new Readable({ read() {} });
+// Here the messages come on file descriptor 0 (Desktop sends them over a message port).
+let text = '';
+const port = new Socket({ fd: 0, readable: true });
+port.on('data', (chunk) => {
+  text += chunk;
+  for (let end; (end = text.indexOf('\\n')) !== -1; text = text.slice(end + 1)) inner.push(text.slice(0, end) + '\\n');
+});
+port.on('end', () => inner.push(null));
+for (const name of ['read', 'push', 'unshift', 'pause', 'resume', 'pipe', 'unpipe', 'on', 'once', 'removeListener', 'removeAllListeners', 'setEncoding', 'destroy', 'isPaused'])
+  source[name] = inner[name].bind(inner);
+for (const name of ['readableHighWaterMark', 'readableLength', 'destroyed'])
+  Object.defineProperty(source, name, { get: () => inner[name], configurable: true });
+process.argv = ['node', entry, ...rest];
+await import(pathToFileURL(entry).href);
+`;
+
+// The bridge as `npm ci` leaves it, in small, with the real entry point: mcp-remote, a dependency, and what stays out: a link, a source map, .bin and npm's hidden lockfile.
 function bridge(): string {
   const dir = mkdtempSync(join(tmpdir(), 'wilco-mcpb-'));
   const put = (path: string, text: string) => {
@@ -14,7 +50,9 @@ function bridge(): string {
     writeFileSync(join(dir, path), text);
   };
   put('package.json', '{"dependencies":{"mcp-remote":"0.16.7"}}');
-  put('node_modules/mcp-remote/dist/proxy.js', 'console.log("bridge");\n'.repeat(50));
+  put('bridge.mjs', readFileSync(join(MCPB_DIR, 'bridge.mjs'), 'utf8'));
+  put('host.mjs', HOST);
+  put('node_modules/mcp-remote/dist/proxy.js', PROXY);
   put('node_modules/mcp-remote/dist/proxy.js.map', '{}');
   put('node_modules/undici/index.js', 'module.exports = {};');
   put('node_modules/.package-lock.json', '{}');
@@ -80,6 +118,7 @@ describe('the Claude Desktop add-on', () => {
       'manifest.json',
       'client.json',
       'package.json',
+      'bridge.mjs',
       'node_modules/mcp-remote/dist/proxy.js',
       'node_modules/undici/index.js',
     ]);
@@ -89,21 +128,22 @@ describe('the Claude Desktop add-on', () => {
     expect(manifest).toMatchObject({
       manifest_version: '0.3',
       name: 'wilco',
+      version: '1.1.0',
       homepage: 'https://wilco.example.com/connect',
-      server: { type: 'node', entry_point: 'node_modules/mcp-remote/dist/proxy.js' },
+      server: { type: 'node', entry_point: 'bridge.mjs' },
       compatibility: { runtimes: { node: '>=20.18.1' } },
     });
     expect(manifest.server.mcp_config).toEqual({
       command: 'node',
       args: [
-        '${__dirname}/node_modules/mcp-remote/dist/proxy.js',
+        '${__dirname}/bridge.mjs',
         'https://wilco.example.com/mcp/oauth',
         '--transport',
         'http-only',
         '--static-oauth-client-metadata',
         '@${__dirname}/client.json',
         '--auth-success-url',
-        'https://wilco.example.com/connect',
+        'https://wilco.example.com/connect/done',
       ],
     });
     // The same files make the same bytes.
@@ -113,6 +153,87 @@ describe('the Claude Desktop add-on', () => {
       ),
     ).toBe(true);
   });
+
+  // Claude Desktop first checks the protocol in a throw-away copy (server/discover, then initialize as "<server>-era-probe") and closes it; mcp-remote would sign in there too. Run as node runs it, and as Desktop's nodeHost does.
+  it.each([[[]], [['host.mjs']]])(
+    "answers Desktop's protocol check itself and loads mcp-remote only for a real session, handing it that session's messages (%j)",
+    (host: string[]) => {
+      const run = (...messages: object[]) =>
+        spawnSync(
+          process.execPath,
+          [...host.map((file) => join(dir, file)), join(dir, 'bridge.mjs')],
+          {
+            input: messages.map((message) => `${JSON.stringify(message)}\n`).join(''),
+            timeout: 10_000,
+          },
+        );
+      const lines = (out: Buffer) =>
+        out
+          .toString()
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+      const discover = { jsonrpc: '2.0', id: 'server-discover-probe-1', method: 'server/discover' };
+      const refused = {
+        jsonrpc: '2.0',
+        id: 'server-discover-probe-1',
+        error: { code: -32601, message: 'Method not found' },
+      };
+
+      // The probe copy: answered at once, and it leaves when its input closes, mcp-remote never loaded.
+      const probe = run(discover);
+      expect(probe.status).toBe(0);
+      expect(lines(probe.stdout)).toEqual([refused]);
+
+      // The probe copy as Desktop really runs it: after "method not found" its era-probe client finishes a legacy handshake in the same copy, then closes it. Answered here too, mcp-remote never loaded.
+      const eraProbe = run(
+        discover,
+        {
+          jsonrpc: '2.0',
+          id: 0,
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            clientInfo: { name: 'wilco-era-probe', version: '1.0.0' },
+          },
+        },
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+      );
+      expect(eraProbe.status).toBe(0);
+      expect(lines(eraProbe.stdout)).toEqual([
+        refused,
+        {
+          jsonrpc: '2.0',
+          id: 0,
+          result: {
+            protocolVersion: '2025-11-25',
+            capabilities: {},
+            serverInfo: { name: 'wilco', version: '1.1.0' },
+          },
+        },
+      ]);
+
+      // A session: mcp-remote gets the User-Agent header and reads initialize and what follows, each once; closing its callback server does not wait for the idle connection.
+      const session = run(
+        discover,
+        { jsonrpc: '2.0', id: 0, method: 'initialize' },
+        { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      );
+      expect(session.status).toBe(0);
+      const got = lines(session.stdout);
+      expect(got[0]).toEqual(refused);
+      expect(got.slice(1)).toEqual(
+        expect.arrayContaining([
+          { args: ['--header', 'User-Agent:Claude Desktop'] },
+          { closed: true },
+          { read: 'initialize' },
+          { read: 'tools/list' },
+        ]),
+      );
+      expect(got).toHaveLength(5);
+    },
+  );
 
   it('is served as an attachment with an ETag, on its exact path only', () => {
     const handler = mcpbDownload(env('http://localhost:3000'), dir);

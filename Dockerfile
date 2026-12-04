@@ -22,7 +22,7 @@ WORKDIR /app
 COPY --from=build /deploy/api/package.json apps/api/package.json
 COPY --from=build /deploy/api/node_modules apps/api/node_modules
 COPY --from=build /deploy/api/dist apps/api/dist
-COPY --from=build /src/apps/api/mcpb/package.json apps/api/mcpb/package.json
+COPY --from=build /src/apps/api/mcpb/package.json /src/apps/api/mcpb/bridge.mjs apps/api/mcpb/
 COPY --from=build /src/apps/api/mcpb/node_modules apps/api/mcpb/node_modules
 COPY --from=build /src/apps/web/dist/web/browser web
 # Attachments' files (attachments design, "Volume and backups"): a volume is mounted here, and a new one starts as this directory, writable by the user the API runs as.

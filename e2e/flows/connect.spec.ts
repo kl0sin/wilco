@@ -237,12 +237,14 @@ test('a person picks Claude Desktop, downloads the add-on made for this wilco, a
       manifest_version: '0.3',
       server: {
         type: 'node',
+        entry_point: 'bridge.mjs',
         mcp_config: {
           command: 'node',
-          args: expect.arrayContaining([oauth, '--auth-success-url', `${baseURL}/connect`]),
+          args: expect.arrayContaining([oauth, '--auth-success-url', `${baseURL}/connect/done`]),
         },
       },
     });
+    expect(execFileSync('unzip', ['-Z1', file]).toString()).toContain('bridge.mjs\n');
     const status = page.locator('app-connect-steps').getByRole('status');
     await expect(status).toHaveText(
       'Waiting for Claude Desktop. This page notices by itself when it connects.',
@@ -259,7 +261,8 @@ test('a person picks Claude Desktop, downloads the add-on made for this wilco, a
     let code = '';
     await consent.route('http://127.0.0.1:53173/**', (route) => {
       code = new URL(route.request().url()).searchParams.get('code') ?? '';
-      return route.fulfill({ contentType: 'text/html', body: '<p>Signed in.</p>' });
+      // As the add-on's bridge answers once it holds the token: on to its success address.
+      return route.fulfill({ status: 303, headers: { location: `${baseURL}/connect/done` } });
     });
     await consent.goto(
       `/connect/authorize?${new URLSearchParams({
@@ -274,6 +277,9 @@ test('a person picks Claude Desktop, downloads the add-on made for this wilco, a
     );
     await consent.getByRole('button', { name: 'Allow', exact: true }).click();
     await expect.poll(() => code).not.toBe('');
+    await expect(consent.getByRole('heading', { level: 1, name: 'Connected' })).toBeVisible();
+    await expect(consent.getByText('Go back to Claude.')).toBeVisible();
+    await checkAccessibility(consent, 'Connected, go back to Claude');
     await consent.close();
     const exchanged = await request.post('/api/v1/oauth/token', {
       form: {

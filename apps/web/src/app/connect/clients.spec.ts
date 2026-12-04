@@ -6,6 +6,17 @@ describe('clientDisplayName', () => {
     expect(clientDisplayName('constructor')).toBe('constructor');
     expect(clientDisplayName('__proto__')).toBe('__proto__');
   });
+
+  it("names Claude Desktop's sessions through its add-on, and leaves claude.ai's own name", () => {
+    expect(clientDisplayName('local-agent-mode-wilco')).toBe('Claude Desktop');
+    expect(clientDisplayName('local-agent-mode-wilco (via mcp-remote 0.16.7)')).toBe(
+      'Claude Desktop',
+    );
+    expect(clientDisplayName('claude-ai (via mcp-remote 0.16.7)')).toBe('Claude Desktop');
+    expect(clientDisplayName('claude-code (via mcp-remote 0.17.4)')).toBe('Claude Code');
+    expect(clientDisplayName('claude-ai')).toBe('claude-ai');
+    expect(clientDisplayName('zed (via mcp-remote 0.16.7)')).toBe('zed (via mcp-remote 0.16.7)');
+  });
 });
 
 describe('connectionName', () => {

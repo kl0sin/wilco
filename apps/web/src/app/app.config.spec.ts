@@ -44,6 +44,7 @@ describe('appConfig', () => {
       ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect/authorize', 'Connect an assistant – wilco', 1, true],
+      ['connect/done', 'Connected – wilco', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
       // Workspace › Ideas (Ideas per project design): the places when its lazy canMatch says so, else the organisation's list.
       ['ideas', 'Ideas – wilco', 1, true],

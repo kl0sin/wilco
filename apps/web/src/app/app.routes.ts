@@ -169,6 +169,13 @@ export const routes: Routes = [
     title: $localize`Connect an assistant – wilco`,
   },
   {
+    // Where Claude Desktop's add-on sends the browser after Allow.
+    path: 'connect/done',
+    loadComponent: () => import('./connect/connected-page').then((m) => m.ConnectedPage),
+    canActivate: [signedIn],
+    title: $localize`Connected – wilco`,
+  },
+  {
     path: 'connect',
     loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
     canActivate: [signedIn],

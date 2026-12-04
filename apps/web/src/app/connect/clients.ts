@@ -29,9 +29,13 @@ const KNOWN: Record<string, string> = {
   'codex-mcp-client': 'Codex',
 };
 
-/** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. */
-export const clientDisplayName = (sent: string): string =>
-  Object.hasOwn(KNOWN, sent) ? (KNOWN[sent] ?? sent) : sent;
+/** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. Claude Desktop's add-on passes its sessions through mcp-remote, which adds " (via mcp-remote 0.16.7)": Desktop's chat calls itself "claude-ai" there, and its agent "local-agent-mode-<server>" with or without it. */
+export function clientDisplayName(sent: string): string {
+  const bridged = /^(.+) \(via mcp-remote [^)]*\)$/.exec(sent)?.[1];
+  const name = bridged ?? sent;
+  if (name.startsWith('local-agent-mode-') || bridged === 'claude-ai') return 'Claude Desktop';
+  return Object.hasOwn(KNOWN, name) ? (KNOWN[name] ?? sent) : sent;
+}
 
 /** The name a connection goes by in "Your connections" and "Connected as …": a sign-in by the name its client registered under, without the " (wilco)" Claude Code adds to it; a token by its own name. */
 export function connectionName(token: Pick<Token, 'kind' | 'clientName' | 'name'>): string {

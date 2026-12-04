@@ -8,12 +8,14 @@ import type { Config } from '../config/config.js';
 import { genericBody, sendError } from '../http/error-body.js';
 import { oauthBase } from '../oauth/rules.js';
 
-// Claude Desktop's add-on for this install (connect-simple prototype; the bridge proof in .superpowers/sdd/desktop-connect/scout.md): a .mcpb, which is a zip of the pinned mcp-remote bridge and a manifest that names this install's /mcp/oauth. The bridge signs in through the browser on first start and keeps its own token in the person's home, so the file holds no secret, only the public address.
+// Claude Desktop's add-on for this install (connect-simple prototype; the bridge proof in .superpowers/sdd/desktop-connect/scout.md): a .mcpb, which is a zip of the pinned mcp-remote bridge, its small entry point bridge.mjs and a manifest that names this install's /mcp/oauth. The bridge signs in through the browser on first start and keeps its own token in the person's home, so the file holds no secret, only the public address.
 
 export const MCPB_PATH = '/connect/wilco.mcpb';
-// package.json, package-lock.json and, after `npm ci --omit=dev` (the image's build stage), node_modules. The same folder from src (tests) and dist (the image).
+// package.json, package-lock.json, bridge.mjs and, after `npm ci --omit=dev` (the image's build stage), node_modules. The same folder from src (tests) and dist (the image).
 export const MCPB_DIR = join(import.meta.dirname, '../../mcpb');
-const ENTRY = 'node_modules/mcp-remote/dist/proxy.js';
+// Desktop starts bridge.mjs, which loads mcp-remote only for a real session (its own comment says why).
+const ENTRY = 'bridge.mjs';
+const PROXY = 'node_modules/mcp-remote/dist/proxy.js';
 // Claude Desktop fills this in with the folder it unpacked the add-on to.
 const HERE = '$' + '{__dirname}';
 
@@ -23,7 +25,8 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
     manifest_version: '0.3',
     name: 'wilco',
     display_name: 'wilco',
-    version: '1.0.0',
+    // Raised when the add-on changes, so installing a new one replaces the old.
+    version: '1.1.0',
     description: `Your issues, boards and ideas from wilco at ${baseUrl}.`,
     long_description: `Connects Claude to the wilco at ${baseUrl}. When Claude Desktop starts it for the first time, your browser opens wilco: sign in and click Allow. Nothing to copy.`,
     author: { name: 'wilco' },
@@ -41,9 +44,9 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
           // The name on the consent page and in "Your connections" (mcp-remote registers as "MCP CLI Proxy" otherwise); a file, so no quoted JSON crosses a Windows command line.
           '--static-oauth-client-metadata',
           `@${HERE}/client.json`,
-          // After Allow the browser comes back to wilco, not to mcp-remote's "return to the CLI".
+          // After Allow the browser comes to wilco's "Connected. Go back to Claude.", not to mcp-remote's "return to the CLI".
           '--auth-success-url',
-          connect,
+          new URL('/connect/done', baseUrl).href,
         ],
       },
     },
@@ -126,11 +129,12 @@ function files(dir: string, at = ''): ZipEntry[] {
 
 // The .mcpb for this base URL, or null when the bridge is not installed in `dir` (a development run outside the image).
 export function buildMcpb(dir: string, baseUrl: string): Buffer | null {
-  if (!existsSync(join(dir, ENTRY))) return null;
+  if (!existsSync(join(dir, PROXY))) return null;
   return zip([
     { name: 'manifest.json', data: Buffer.from(JSON.stringify(mcpbManifest(baseUrl), null, 2)) },
     { name: 'client.json', data: Buffer.from(JSON.stringify({ client_name: 'Claude Desktop' })) },
     { name: 'package.json', data: readFileSync(join(dir, 'package.json')) },
+    { name: ENTRY, data: readFileSync(join(dir, ENTRY)) },
     ...files(dir, 'node_modules'),
   ]);
 }
@@ -142,7 +146,7 @@ export function mcpbDownload(
 ): (req: IncomingMessage, res: ServerResponse, next: () => void) => void {
   const bundle = oauthBase(config.baseUrl) ? buildMcpb(dir, config.baseUrl) : null;
   if (oauthBase(config.baseUrl) && !bundle)
-    new Logger('Mcpb').warn(`Claude Desktop's add-on is off: ${join(dir, ENTRY)} is missing.`);
+    new Logger('Mcpb').warn(`Claude Desktop's add-on is off: ${join(dir, PROXY)} is missing.`);
   const etag = bundle && `"${createHash('sha256').update(bundle).digest('base64url')}"`;
   return (req, res, next) => {
     if (req.url?.split('?')[0] !== MCPB_PATH) return next();
