@@ -1,4 +1,4 @@
-import { formatDate } from '@angular/common';
+import { formatDate } from '../ui/format/date';
 import type { CustomValue, ProjectField } from '@wilco/contracts';
 
 /** A number as a person types it: digits, an optional minus, and a decimal point or comma. A comma followed by exactly three digits is refused: in English it separates thousands ("1,000"), so reading it as a decimal would save 1 without a word. */

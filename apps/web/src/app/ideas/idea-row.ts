@@ -1,4 +1,5 @@
-import { NgTemplateOutlet, formatDate } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
+import { formatDate } from '../ui/format/date';
 import { Component, LOCALE_ID, computed, inject, input, output } from '@angular/core';
 import type {
   BoardField,

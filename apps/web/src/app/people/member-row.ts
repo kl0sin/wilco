@@ -1,5 +1,5 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { DatePipe } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import { Component, computed, input, output, viewChild } from '@angular/core';
 import type { ProjectMember, ProjectRole, Visibility } from '@wilco/contracts';
 import { Chip } from '../ui/atoms/chip';

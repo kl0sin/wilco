@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import { Component, booleanAttribute, input, output } from '@angular/core';
 import type { Token } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';

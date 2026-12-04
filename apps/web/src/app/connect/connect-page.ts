@@ -1,4 +1,4 @@
-import { formatDate } from '@angular/common';
+import { formatDate } from '../ui/format/date';
 import {
   Component,
   DOCUMENT,

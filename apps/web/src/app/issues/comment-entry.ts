@@ -1,6 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { DatePipe } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import { Component, ElementRef, inject, input, model, output, viewChild } from '@angular/core';
 import type { Comment } from '@wilco/contracts';
 import { AttachmentsStore } from '../attachments/attachments.store';

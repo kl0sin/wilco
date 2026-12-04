@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import {
   Component,
   ElementRef,

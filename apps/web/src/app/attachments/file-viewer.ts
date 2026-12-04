@@ -1,5 +1,5 @@
 import { Overlay } from '@angular/cdk/overlay';
-import { DatePipe } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import {
   Component,
   DestroyRef,

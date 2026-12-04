@@ -1,4 +1,5 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe } from '../ui/format/date';
 import { Component, LOCALE_ID, computed, inject, input, output, viewChildren } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type {
