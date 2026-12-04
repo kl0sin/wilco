@@ -162,14 +162,18 @@ export function prepareImage(
   });
 }
 
-const thumbnail = (image: Sharp, out: string) =>
-  image.resize(THUMB.width, THUMB.height, { fit: 'cover' }).webp({ quality: 80 }).toFile(out);
+/** The strip's tile, cut from the middle unless told `top`. */
+const thumbnail = (image: Sharp, out: string, position: 'centre' | 'top' = 'centre') =>
+  image
+    .resize(THUMB.width, THUMB.height, { fit: 'cover', position })
+    .webp({ quality: 80 })
+    .toFile(out);
 
-/** A PDF's or video's poster from the uploader's browser (a PNG or JPEG), re-encoded into `<out>`; BadImage when sharp cannot read it. */
-export function writePoster(path: string, out: string): Promise<void> {
+/** A PDF's or video's poster from the uploader's browser (a PNG or JPEG), re-encoded into `<out>`; BadImage when sharp cannot read it. A PDF's page is cut from the top, where its title is (a portrait page's middle is body text); a video's frame from its middle. */
+export function writePoster(path: string, out: string, look: 'pdf' | 'video'): Promise<void> {
   return oneAtATime(async () => {
     try {
-      await thumbnail(input(path, false), out);
+      await thumbnail(input(path, false), out, look === 'pdf' ? 'top' : 'centre');
     } catch (error) {
       await unlinkQuiet(out);
       throw new BadImage(String(error));

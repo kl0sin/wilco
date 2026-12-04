@@ -7,7 +7,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
-import { BadImage, ensureWritable, prepareImage, receive, Stopped } from './storage.js';
+import {
+  BadImage,
+  ensureWritable,
+  prepareImage,
+  receive,
+  Stopped,
+  writePoster,
+} from './storage.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'wilco-storage-'));
 let serial = 0;
@@ -103,6 +110,45 @@ describe('prepareImage', () => {
 
   it('refuses 60 MP by its header, before decoding', async () => {
     await expect(prepareImage(file(hugePngHeader()), 'png')).rejects.toThrow(BadImage);
+  });
+});
+
+describe('writePoster', () => {
+  // A portrait page: its title in a red band at the top, the rest blue.
+  const page = () =>
+    sharp({ create: { width: 300, height: 600, channels: 3, background: '#0000ff' } })
+      .composite([
+        {
+          input: { create: { width: 300, height: 120, channels: 3, background: '#ff0000' } },
+          top: 0,
+          left: 0,
+        },
+      ])
+      .png()
+      .toBuffer();
+  const topRow = async (path: string) => {
+    const { data } = await sharp(path)
+      .extract({ left: 0, top: 2, width: 1, height: 1 })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return [...data.subarray(0, 3)];
+  };
+
+  it("crops a PDF's page from the top, so its tile shows the page's head", async () => {
+    const tmp = file(await page());
+    await writePoster(tmp, `${tmp}.thumb`, 'pdf');
+    expect(await sharp(`${tmp}.thumb`).metadata()).toMatchObject({ width: 256, height: 192 });
+    const [red, , blue] = await topRow(`${tmp}.thumb`);
+    expect(red).toBeGreaterThan(200);
+    expect(blue).toBeLessThan(60);
+  });
+
+  it("crops a video's frame about its middle", async () => {
+    const tmp = file(await page());
+    await writePoster(tmp, `${tmp}.thumb`, 'video');
+    const [red, , blue] = await topRow(`${tmp}.thumb`);
+    expect(red).toBeLessThan(60);
+    expect(blue).toBeGreaterThan(200);
   });
 });
 

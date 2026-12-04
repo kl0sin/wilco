@@ -264,7 +264,7 @@ export class AttachmentService {
       const head = await readHead(tmp);
       if (sniffKind(head, 'poster.png') === null && sniffKind(head, 'poster.jpg') === null)
         throw kindNotAllowed();
-      await writePoster(tmp, `${tmp}.thumb`).catch(() => Promise.reject(kindNotAllowed()));
+      await writePoster(tmp, `${tmp}.thumb`, look).catch(() => Promise.reject(kindNotAllowed()));
       await this.db.transaction().execute(async (trx) => {
         const taken = await trx
           .updateTable('attachment')
