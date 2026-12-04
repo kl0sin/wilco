@@ -108,13 +108,13 @@ export const focused = (page: Page) =>
         return at < 0 ? null : String(at);
       })(),
       visible: node.matches(':focus-visible'),
-      // The description editor’s text, the command menu’s field, the link picker’s field, the Ideas adder’s field and the update composer’s field show focus with their caret in the signal colour alone (the owner’s ruling, command menu design invariant 6; links design "The picker"; ideas design "Putting an idea in" and "The web: the composer"): no ring by design.
+      // A writing field (a text input, a text area, the description editor's text) shows focus with its caret alone, in the signal colour, and no ring (CLAUDE.md's UI rules; design-system.md 5.1, Input). A field that cannot be changed draws no caret and keeps the ring.
+      writing: node.matches(':read-write'),
       caret:
-        (node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)') ||
-        (node.matches(
-          '.wl-command-menu [role="combobox"], app-link-picker [role="combobox"], app-idea-adder input, app-update-composer textarea',
-        ) &&
-          getComputedStyle(node).caretColor === resolve('var(--accent)')),
+        node.matches(':read-write') &&
+        (node.isContentEditable
+          ? getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)'
+          : getComputedStyle(node).caretColor === resolve('var(--accent)')),
       ring,
       expected,
     };
@@ -148,7 +148,11 @@ async function walk(page: Page, path: string, label: string) {
     expect(now, `${label}: Tab ${stop.index} (${stop.name}) left the page`).not.toBeNull();
     reached.push(now?.walk ?? 'none');
     expect(now?.visible, `${label}: ${stop.name} matches :focus-visible`).toBe(true);
-    if (now?.caret) continue;
+    if (now?.writing) {
+      expect(now.caret, `${label}: ${stop.name} shows focus by its caret`).toBe(true);
+      expect(now.ring, `${label}: ${stop.name} draws no ring`).toBeNull();
+      continue;
+    }
     expect(now?.ring, `${label}: ${stop.name} shows a ring`).not.toBeNull();
     expect(now?.ring?.width, `${label}: ${stop.name} ring width`).toBeGreaterThanOrEqual(2);
     expect(now?.ring?.color, `${label}: ${stop.name} ring colour`).toBe(now?.expected);

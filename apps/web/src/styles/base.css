@@ -28,6 +28,14 @@
     outline-offset: var(--focus-offset);
   }
 
+  /* A writing field (a text input, a text area, an editor) shows focus with the caret alone, in the signal colour, and no ring: the owner's rule. The outline only turns transparent, so a forced-colours theme still draws it; an invalid field keeps its ring. A field that cannot be changed draws no caret and keeps the ring. */
+  :read-write {
+    caret-color: var(--accent);
+  }
+  :read-write:focus-visible {
+    outline-color: transparent;
+  }
+
   /* The page heading (or main) that takes focus after a navigation is a target for screen readers, not a control: it shows no ring. */
   [tabindex='-1']:focus {
     outline: none;

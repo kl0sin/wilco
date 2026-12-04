@@ -98,15 +98,9 @@
   background: none;
   resize: none;
 }
+/* The owner's ruling: no line on the writing column's two fields; their focus is the caret alone, as every writing field's (base.css). The error ring stays. */
 .main .wl-input:not([aria-invalid='true']) {
   box-shadow: none;
-}
-/* The owner's ruling: no ring and no line on the writing column's two fields: the caret, in the signal colour, shows where typing goes. The outline is kept transparent so forced-colours themes still draw one; the error ring stays. */
-.main .wl-input {
-  caret-color: var(--accent);
-}
-.main .wl-input:focus-visible {
-  outline-color: transparent;
 }
 /* One line of text that wraps and grows with what is typed instead of scrolling, as the issue page's title field does. */
 .title {
