@@ -30,6 +30,9 @@ export class HelpStore {
   /** The page shown in the docked pane, null when it is closed. */
   readonly pane = signal<string | null>(null);
   private opener: HTMLElement | null = null;
+  /** The address on show without its query and fragment, and the issue it previews (`?peek=`). */
+  private path = '';
+  private peek: string | null = null;
   private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');
   readonly wide = signal(this.wideQuery?.matches ?? true);
 
@@ -51,9 +54,15 @@ export class HelpStore {
       while (route.firstChild) route = route.firstChild;
       const help = (route.data['help'] as string | undefined) ?? null;
       this.routeHelp.set(help);
-      // The pane belongs to the screen it was opened on.
-      this.pane.set(null);
-      this.opener = null;
+      // The pane belongs to the screen it was opened on: a filter (the query) keeps it, another page closes it. One docked pane at a time: an issue's preview (`?peek=`) opening there closes it too.
+      const path = event.urlAfterRedirects.split(/[?#]/)[0] ?? '';
+      const peek = this.router.parseUrl(event.urlAfterRedirects).queryParams['peek'] ?? null;
+      if (path !== this.path || (peek && peek !== this.peek)) {
+        this.pane.set(null);
+        this.opener = null;
+      }
+      this.path = path;
+      this.peek = peek;
       if (help) void this.load();
     });
     const wide = this.wideQuery;
@@ -117,6 +126,12 @@ export class HelpStore {
     if (this.pane() !== null) return this.close(true);
     this.opener = from;
     this.pane.set(path);
+    // One docked pane at a time: an open preview closes, as its own Close does (the address without `peek`, replaced).
+    if (this.peek) {
+      const tree = this.router.parseUrl(this.router.url);
+      delete tree.queryParams['peek'];
+      void this.router.navigateByUrl(tree, { replaceUrl: true });
+    }
   }
 
   /** Closes the pane; `refocus` puts focus back on what opened it (Close, Escape). */

@@ -97,6 +97,26 @@ describe('HelpStore', () => {
     header.remove();
   });
 
+  it('keeps the pane open while the screen’s query changes, and closes it on another page', async () => {
+    const { store, router } = await setUp('/projects/DSP/releases');
+    store.toggle(null);
+    await router.navigateByUrl('/projects/DSP/releases?shipped=1');
+    expect(store.pane()).toBe('plan/plan-and-ship-a-release');
+    await router.navigateByUrl('/projects/DSP/releases/2.0');
+    expect(store.pane()).toBeNull();
+  });
+
+  it('keeps one docked pane: a preview opening closes the help, and the help opening closes the preview', async () => {
+    const { store, router } = await setUp('/projects/DSP/releases?shipped=1');
+    store.toggle(null);
+    await router.navigateByUrl('/projects/DSP/releases?shipped=1&peek=DSP-1');
+    expect(store.pane()).toBeNull();
+    store.toggle(null);
+    expect(store.pane()).toBe('plan/plan-and-ship-a-release');
+    await vi.waitFor(() => expect(router.url).toBe('/projects/DSP/releases?shipped=1'));
+    expect(store.pane()).toBe('plan/plan-and-ship-a-release');
+  });
+
   it('opens the help page instead under 900 px, and the help home where a screen has none or on help', async () => {
     const narrow = await setUp('/projects/DSP/releases', false);
     press(narrow.store, {});

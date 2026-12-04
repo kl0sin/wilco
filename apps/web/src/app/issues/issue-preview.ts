@@ -34,6 +34,7 @@ import { ClickChoice } from '../session/click-choice';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCER_ID, announcePolitely } from '../ui/atoms/announce';
+import { PAGE_HELP } from '../ui/atoms/page-help';
 import { focusHeading } from '../ui/atoms/retry';
 import { openDialog } from '../ui/molecules/confirm-dialog';
 import { Toasts } from '../toasts/toasts';
@@ -103,6 +104,8 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
 @Component({
   selector: 'app-issue-preview',
   imports: [IssueWork, PreviewHead, Toasts],
+  // The screen's help is the view's (help prototype, recommendation 8): the issue's header in the preview draws no help button of its own.
+  providers: [{ provide: PAGE_HELP, useValue: null }],
   host: {
     class: 'wl-issue-preview',
     '(window:resize)': 'dockSoon()',

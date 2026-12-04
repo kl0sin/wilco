@@ -178,3 +178,50 @@ test('at 390 the header’s help opens the help page, and nothing scrolls sidewa
     await archive(page, key);
   }
 });
+
+test('every screen names its help: Issues has its own beside the list, a preview and the help take turns, and a link opens another page of the guide', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  const key = await project(page);
+  try {
+    const created = await page.request.post(`/api/v1/projects/${key}/issues`, {
+      data: { title: 'Scanner battery drains on the dock' },
+      headers: origin(page),
+    });
+    expect(created.ok()).toBe(true);
+    const issue = ((await created.json()) as { key: string }).key;
+    await page.goto(`/projects/${key}`);
+    const help = page.getByRole('button', { name: 'Help: Filter the issue list' });
+    await help.click();
+    const pane = page.getByRole('region', { name: 'Filter the issue list' });
+    await expect(pane).toBeVisible();
+    // A preview takes the docked place: the help closes, and the preview's issue draws no help of its own.
+    await page.locator(`a[data-peek="${issue}"]`).click();
+    const preview = page.getByRole('region', { name: `Preview of ${issue}` });
+    await expect(preview).toBeVisible();
+    await expect(pane).toBeHidden();
+    await expect(page.locator('app-page-header .help')).toHaveCount(1);
+    // The help takes it back: the preview closes.
+    await help.click();
+    await expect(pane).toBeVisible();
+    await expect(preview).toBeHidden();
+    await expect(page).not.toHaveURL(/peek=/);
+    // The issue's page has its own.
+    await page.goto(`/issues/${issue}`);
+    await expect(
+      page.getByRole('button', { name: "Help: Change an issue's details" }),
+    ).toBeVisible();
+
+    // A link between pages, to a heading of another page.
+    await page.goto('/help/assistants/connect-an-assistant');
+    await page.getByRole('link', { name: 'The Claude Code plugin' }).click();
+    await expect(page).toHaveURL(/\/help\/assistants\/tools-and-prompts#the-claude-code-plugin$/);
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'The Claude Code plugin' }),
+    ).toBeInViewport();
+  } finally {
+    await archive(page, key);
+  }
+});
