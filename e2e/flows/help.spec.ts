@@ -203,11 +203,17 @@ test('every screen names its help: Issues has its own beside the list, a preview
     await expect(preview).toBeVisible();
     await expect(pane).toBeHidden();
     await expect(page.locator('app-page-header .help')).toHaveCount(1);
-    // The help takes it back: the preview closes.
+    // The help takes it back: the preview closes, and the focus stays in the help.
     await help.click();
     await expect(pane).toBeVisible();
     await expect(preview).toBeHidden();
     await expect(page).not.toHaveURL(/peek=/);
+    await expect(
+      pane.getByRole('heading', { level: 2, name: 'Filter the issue list' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(pane).toBeHidden();
+    await expect(help).toBeFocused();
     // The issue's page has its own.
     await page.goto(`/issues/${issue}`);
     await expect(
@@ -223,5 +229,43 @@ test('every screen names its help: Issues has its own beside the list, a preview
     ).toBeInViewport();
   } finally {
     await archive(page, key);
+  }
+});
+
+test('a Member browses help without the Admin category, finds an Admin page by search, and reads People’s help', async ({
+  browser,
+}) => {
+  const run = stampNow();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+  try {
+    await page.goto('/sign-in');
+    await page.getByLabel('Email', { exact: true }).fill(`member.${run}@example.com`);
+    await page.getByLabel('Name', { exact: true }).fill(`Member ${run}`);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+    await page.goto('/help');
+    await expect(page.getByRole('heading', { level: 2, name: 'Plan' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Admin' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: 'Admin' })).toHaveCount(0);
+    await expect(page.getByText('Pages for Admins show when you search for them.')).toBeVisible();
+    await page.getByLabel('What do you want to do?').fill('custom field');
+    const result = page
+      .locator('app-help-results .results li')
+      .filter({ has: page.getByRole('link', { name: 'Add custom fields' }) });
+    await expect(result).toContainText('Admin · for Admins');
+    // The Admin category in the address falls back to every category.
+    await page.goto('/help?cat=admin');
+    await expect(page.getByRole('radio', { name: 'All' })).toBeChecked();
+    // People's help is an Admin page, readable by everyone.
+    await page.goto('/people');
+    await page.getByRole('button', { name: 'Help: Manage people and organisation roles' }).click();
+    await expect(
+      page
+        .getByRole('region', { name: 'Manage people and organisation roles' })
+        .getByRole('heading', { level: 2, name: 'Manage people and organisation roles' }),
+    ).toBeFocused();
+  } finally {
+    await context.close();
   }
 });
