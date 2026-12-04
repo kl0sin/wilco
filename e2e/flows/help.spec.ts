@@ -212,9 +212,20 @@ test('the pane docks only where the page keeps its room: at 1100 the help page o
       expect(
         ((await button.boundingBox())?.x ?? 0) + ((await button.boundingBox())?.width ?? 0),
       ).toBeLessThanOrEqual(edge);
+    // The issue list beside it keeps its titles: the Epic column leaves first.
+    const created = await page.request.post(`/api/v1/projects/${key}/issues`, {
+      data: { title: 'Scanner battery drains on the dock' },
+      headers: origin(page),
+    });
+    expect(created.ok()).toBe(true);
+    await page.goto(`/projects/${key}`);
+    await page.getByRole('button', { name: 'Help: Filter the issue list' }).click();
+    const list = page.getByRole('region', { name: 'Filter the issue list' });
+    await expect(list).toBeVisible();
+    await expect(page.getByText('Scanner battery drains on the dock')).toBeVisible();
     // Unfolded, the page has no room for it: the pane closes.
     await page.locator('body').press('[');
-    await expect(pane).toBeHidden();
+    await expect(list).toBeHidden();
     // An address that is no guide path reads nothing else: the page says it is not there.
     await page.goto(`/help/..%2Fprojects/${key}`);
     await expect(page.getByRole('heading', { name: 'This help page is not there' })).toBeVisible();

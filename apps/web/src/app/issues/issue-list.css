@@ -52,9 +52,10 @@
       [face-end] var(--issue-list-edge);
   }
 }
-/* The issue list's card while it keeps clear of the preview's pane (\`reserve\`): priority and size leave, the title keeps their room (the rows' cells follow, issue-row.ts). */
+/* The issue list's card while it keeps clear of the preview's pane (\`reserve\`), or stands beside the docked help (\`.wl-with-help\`, shell.css): priority and size leave, the title keeps their room (the rows' cells follow, issue-row.ts). */
 @container issue-list (width < 420px) {
-  :host(.reserve) .list-grid:not(.compact) {
+  :host(.reserve) .list-grid:not(.compact),
+  :host-context(.wl-with-help) .list-grid:not(.compact) {
     grid-template-columns:
       var(--issue-list-edge)
       [type-start] var(--issue-list-type)
