@@ -242,8 +242,12 @@ describe('attachment leaks', () => {
       // Held files are left out of get_issue; the others are listed with their ids.
       expect(issue.text).not.toContain(held);
       // A file under 1 KB is said in bytes, as it is (live test: 318 bytes read "1 KB").
-      expect(issue.text).toContain(
-        `Files:\nsheets.zip  file  ${files.zip.length} bytes  Anna K.  ${sheets.id}\npad-sizes.csv  file  ${files.csv.length} bytes  Anna K.  ${sizes.id}\ntablet-8in-depot.png  image  `,
+      // Each with its download link (attachments design, "Over MCP").
+      const link = String.raw`  http://localhost:3000/api/v1/mcp-files/[\w-]+\.[\w-]+`;
+      expect(issue.text).toMatch(
+        new RegExp(
+          String.raw`Files \(each download link works until [\d-]+ [\d:]+ UTC\):\nsheets\.zip  file  ${files.zip.length} bytes  Anna K\.  ${sheets.id}${link}\npad-sizes\.csv  file  ${files.csv.length} bytes  Anna K\.  ${sizes.id}${link}\ntablet-8in-depot\.png  image  `,
+        ),
       );
       expect(
         ((issue.structured?.attachments ?? []) as { id: string }[]).map((file) => file.id),
@@ -261,7 +265,7 @@ describe('attachment leaks', () => {
       const zip = await callTool(mcp, 'get_attachment', { id: sheets.id });
       expect(zip.text).toEqual(
         expect.stringMatching(
-          /^sheets\.zip: file, 106 bytes, added by Anna K\. .*\. Its contents are not shown here\.$/,
+          /^sheets\.zip: file, 106 bytes, added by Anna K\. .*\. Its contents are not shown here\.\n\nDownload, until [^\n]+:\nhttp\S+$/,
         ),
       );
       expect(zip.structured).toMatchObject({ text: null, textContinues: false, picture: null });
@@ -290,7 +294,9 @@ describe('attachment leaks', () => {
       // One pdf.js cannot read, with no poster: its kind and size only, said plainly.
       const broken = await added(f.anna, 'DSP-1', 'broken.pdf', files.pdf);
       const unread = await callTool(mcp, 'get_attachment', { id: broken.id });
-      expect(unread.text).toMatch(/^broken\.pdf: pdf, .*\. Its contents are not shown here\.$/);
+      expect(unread.text).toMatch(
+        /^broken\.pdf: pdf, .*\. Its contents are not shown here\.\n\nDownload, until [^\n]+:\nhttp\S+$/,
+      );
       expect(unread.structured).toMatchObject({ text: null, picture: null });
     } finally {
       await mcp.close();

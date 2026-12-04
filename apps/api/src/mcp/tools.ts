@@ -9,8 +9,21 @@ import {
 } from '@modelcontextprotocol/server';
 import { HttpException, type Logger } from '@nestjs/common';
 import {
+  addAttachmentInput,
+  addAttachmentOutput,
   addCommentInput,
   addCommentOutput,
+  attachmentIdsIn,
+  attachmentLink,
+  deleteAttachmentInput,
+  deleteAttachmentOutput,
+  kindByName,
+  lookOf,
+  MCP_INLINE_MAX_BYTES,
+  requestUploadInput,
+  requestUploadOutput,
+  restoreAttachmentInput,
+  restoreAttachmentOutput,
   createIssueOutput,
   type Comment,
   createIssueInput,
@@ -77,6 +90,7 @@ import {
   mentionsIn,
   getForYouOutput,
 } from '@wilco/contracts';
+import { Readable } from 'node:stream';
 import * as z from 'zod/mini';
 import type { Access } from '../access/access.js';
 import { apiError, isApiError, validationFailed } from '../http/api-error.js';
@@ -86,8 +100,10 @@ import { type IssueService, resolveMe, SEARCH_PAGE } from '../issues/issue.servi
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
-import type { AttachmentService } from '../issues/attachment.service.js';
+import { type AttachmentService, kindNotAllowed, tooLarge } from '../issues/attachment.service.js';
+import { type FileLinkService, LINK_MINUTES, uuidv7 } from './file-links.js';
 import { readHead, scaled } from '../attachments/storage.js';
+import { UNDO_MINUTES } from '../attachments/sweep.js';
 import { PDF_PAGES, readPdf } from '../attachments/pdf.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { CodeService } from '../code/code.service.js';
@@ -146,6 +162,7 @@ export type ToolContext = {
   code: CodeService;
   releases: ReleasesService;
   attachments: AttachmentService;
+  fileLinks: FileLinkService;
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
 };
@@ -494,8 +511,10 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           issue.projectKind === 'ideas'
             ? null
             : await context.releases.issueEnvironments(access, issue.key),
-          // Its files as GET /issues/:key/attachments answers them, held ones left out.
-          (await context.attachments.list(access, issue.key, false)).items,
+          // Its files as GET /issues/:key/attachments answers them, held ones left out, each with a download link.
+          (await context.attachments.list(access, issue.key, false)).items.map((file) =>
+            withLink(context, access, file),
+          ),
         );
       }, logger),
   );
@@ -504,15 +523,23 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     'get_attachment',
     {
       title: 'Get a file',
-      description: `One file of an issue by its id (get_issue lists them under Files:): a picture as an image at most 1024 px wide; a PDF's first page as an image 1024 px wide and the text of its first ${PDF_PAGES} pages (structured text); a video's first frame when the uploader's browser made one; the start of a text, CSV or JSON file; and for anything else, or a PDF that cannot be read, its kind and size only. picture says which image came.`,
+      description: `One file of an issue by its id (get_issue lists them under Files:): a picture as an image at most 1024 px wide; a PDF's first page as an image 1024 px wide and the text of its first ${PDF_PAGES} pages (structured text); a video's first frame when the uploader's browser made one; the start of a text, CSV or JSON file; and for anything else, or a PDF that cannot be read, its kind and size only. picture says which image came. Also a download link to the file itself, which works for ${LINK_MINUTES} minutes without signing in: with a shell, curl -o <path> '<link>'; without one, give the link to your person.`,
       inputSchema: withJsonSchema(getAttachmentInput),
       outputSchema: withJsonSchema(getAttachmentOutput),
       annotations: READ,
     },
     ({ id }, ctx) =>
       run(async () => {
-        const { attachment, path } = await context.attachments.get(callAccess(context, ctx), id);
+        const access = callAccess(context, ctx);
+        const read = await context.attachments.get(access, id);
+        const { path } = read;
+        const attachment = withLink(context, access, read.attachment);
         const head = `${oneLine(attachment.name)}: ${attachment.look}, ${byteWords(attachment.size)}, added by ${oneLine(attachment.uploader.name)} ${when(attachment.addedAt)}`;
+        // The link last, on a line of its own: nothing after it that a reader could take as part of it.
+        const linked = (outcome: ToolOutcome): ToolOutcome => ({
+          ...outcome,
+          text: `${outcome.text}\n\nDownload, until ${when(attachment.download.expiresAt)}:\n${attachment.download.url}`,
+        });
         const structured = z.parse(getAttachmentOutput, {
           attachment,
           text: null,
@@ -522,11 +549,11 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const png = (data: Buffer) => ({ data: data.toString('base64'), mimeType: 'image/png' });
         const poster = async () => (attachment.thumb ? scaled(`${path}.thumb`, 1024) : null);
         if (attachment.look === 'image')
-          return {
+          return linked({
             text: head,
             structured: { ...structured, picture: 'image' as const },
             image: png(await scaled(`${path}.view`, 1024)),
-          };
+          });
         // A PDF read on the server (live test 2, S05: the 256 px poster read as a blank page): page one 1024 px wide and the text of its first pages; the poster only when page one cannot be drawn.
         const pdf = attachment.look === 'pdf' ? await readPdf(path) : null;
         if (pdf !== null) {
@@ -534,7 +561,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const more = pdf.more || slice.next !== null;
           const image = pdf.png ?? (await poster());
           const picture = pdf.png ? 'page' : image ? 'poster' : null;
-          return {
+          return linked({
             text: [
               head,
               picture === 'page'
@@ -553,28 +580,28 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               picture,
             },
             ...(image ? { image: png(image) } : {}),
-          };
+          });
         }
         // A video's first frame, or the poster of a PDF the server could not read.
         const framed = await poster();
         if (framed !== null)
-          return {
+          return linked({
             text: `${head}. The picture is its small poster.`,
             structured: { ...structured, picture: 'poster' as const },
             image: png(framed),
-          };
+          });
         if (['text', 'csv', 'json'].includes(attachment.kind)) {
           // At most the bytes of one slice, never the whole file.
           const bytes = await readHead(path, SLICE * 4);
           const slice = sliceText(new TextDecoder().decode(bytes, { stream: true }));
           const more = slice.next !== null || bytes.length < attachment.size;
           // In the structured part too: Claude Code hands the model that part, not the text (live test S05).
-          return {
+          return linked({
             text: `${head}\n\n${slice.text}${more ? '\n\nThe file continues; this is its start.' : ''}`,
             structured: { ...structured, text: slice.text, textContinues: more },
-          };
+          });
         }
-        return { text: `${head}. Its contents are not shown here.`, structured };
+        return linked({ text: `${head}. Its contents are not shown here.`, structured });
       }, logger),
   );
 
@@ -1213,6 +1240,182 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     );
 
     server.registerTool(
+      'add_attachment',
+      {
+        title: 'Add a file to an issue',
+        description: `Put a file on an issue, as the app's "Attach a file" does, with its content in this call: base64 (encoding base64, the default) or, for a text, CSV or JSON file, the text itself (encoding text). At most ${MCP_INLINE_KB} KB; for a larger file, or a file on disk you can send with a shell, call request_upload instead. The name's ending must match the content (a PNG named .png). to: issue (the default: the files under the description), comment (a new comment whose text is comment; a picture shows in it, any other file under it) or description (added at the end of the description; a picture shows in it). ${RETRY_ID}`,
+        inputSchema: withJsonSchema(addAttachmentInput),
+        outputSchema: withJsonSchema(addAttachmentOutput),
+        annotations: { ...WRITE, idempotentHint: false },
+      },
+      ({ key, name, content, encoding, to, comment, id }, ctx) =>
+        run(async () => {
+          const access = callAccess(context, ctx);
+          const place = to ?? 'issue';
+          if ((place === 'comment') !== (comment !== undefined))
+            throw validationFailed({
+              comment: place === 'comment' ? 'required' : 'only_with_to_comment',
+            });
+          const bytes = inlineBytes(content, encoding ?? 'base64');
+          if (kindByName(name) === null) throw kindNotAllowed();
+          // Read first, so a key outside the token answers as every tool's does.
+          const issue = await issues.get(access, key);
+          const { attachment, created } = await context.attachments.upload(
+            access,
+            issue.key,
+            {
+              ...(id === undefined ? {} : { id }),
+              name,
+              // For a comment or the description: held until that write takes it, in the same call.
+              ...(place === 'issue' ? {} : { held: 'true' as const }),
+            },
+            Object.assign(Readable.from([bytes]), {
+              headers: { 'content-length': String(bytes.length) },
+            }),
+          );
+          const markdown = attachmentLink(attachment);
+          let written: Comment | null = null;
+          let issueVersion: number | null = null;
+          if (comment !== undefined) {
+            // As the app's composer: a picture in the text, any other file as a row under it.
+            const picture = attachment.look === 'image';
+            written = (
+              await comments.add(access, issue.key, {
+                body: picture ? `${comment}\n\n${markdown}` : comment,
+                ...(picture ? {} : { attachments: [attachment.id] }),
+                ...(id === undefined ? {} : { id }),
+              })
+            ).comment;
+          }
+          if (place === 'description') {
+            const now = await issues.get(access, issue.key);
+            issueVersion = attachmentIdsIn(now.description).includes(attachment.id)
+              ? now.version
+              : (
+                  await issues.update(access, issue.key, {
+                    description:
+                      now.description.trim() === ''
+                        ? markdown
+                        : `${now.description.trimEnd()}\n\n${markdown}`,
+                    version: now.version,
+                  })
+                ).version;
+          }
+          const where =
+            written !== null
+              ? ` in comment ${written.id}`
+              : issueVersion !== null
+                ? ` in its description (version ${issueVersion})`
+                : '';
+          return {
+            text: `${created ? 'Added' : 'Already added by your earlier call with this id:'} ${oneLine(attachment.name)} (${attachment.look}, ${byteWords(attachment.size)}, id ${attachment.id}) to ${issue.key}${where}.`,
+            structured: z.parse(addAttachmentOutput, {
+              attachment,
+              created,
+              comment: written,
+              issueVersion,
+              markdown,
+            }),
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'request_upload',
+      {
+        title: 'Get a link to upload a file',
+        description: `For a client with a shell: a link that takes one file for an issue, as the app's "Attach a file" does, sent with curl (curl -T <file> '<link>'), at most size bytes (the file's size: wc -c or ls -l), up to the server's limit for a file (25 MB unless set otherwise). It works for ${LINK_MINUTES} minutes, without signing in, for this one file. The name's ending must match the content. to: issue (the default: the files under the description), comment or description: the file then waits for that text, and next says how to put it in (its markdown in add_comment's body, or in the description with update_issue). For a small file without a shell, add_attachment.`,
+        inputSchema: withJsonSchema(requestUploadInput),
+        outputSchema: withJsonSchema(requestUploadOutput),
+        annotations: { ...WRITE, idempotentHint: false },
+      },
+      ({ key, name, size, to }, ctx) =>
+        run(async () => {
+          const access = callAccess(context, ctx);
+          const kind = kindByName(name);
+          if (kind === null) throw kindNotAllowed();
+          const max = context.attachments.maxBytes;
+          if (size > max) throw tooLarge(max);
+          const issue = await issues.get(access, key);
+          const place = to ?? 'issue';
+          const id = uuidv7();
+          const link = context.fileLinks.upload(access, {
+            key: issue.key,
+            id,
+            name,
+            size,
+            held: place !== 'issue',
+          });
+          const markdown = attachmentLink({ id, name, look: lookOf(kind) });
+          const curl = `curl --fail-with-body -T <file> '${link.url}'`;
+          const next =
+            place === 'comment'
+              ? `After the upload, call add_comment on ${issue.key} with ${markdown} in its body.`
+              : place === 'description'
+                ? `After the upload, call update_issue on ${issue.key} with ${markdown} added to its description.`
+                : null;
+          return {
+            text: [
+              `Upload ${oneLine(name)} to ${issue.key} with this command, <file> being its path, until ${when(link.expiresAt)}:`,
+              curl,
+              `It takes one file of at most ${size} bytes and answers the file as stored (id ${id}).${next === null ? '' : ` ${next} The file waits a day for it.`}`,
+            ].join('\n'),
+            structured: z.parse(requestUploadOutput, {
+              id,
+              url: link.url,
+              method: 'PUT',
+              maxBytes: size,
+              expiresAt: link.expiresAt,
+              curl,
+              markdown,
+              next,
+            }),
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'delete_attachment',
+      {
+        title: 'Delete a file',
+        description: `Delete a file your person added to an issue, as the app's Delete does (a token deletes no one else's files; a project Admin does that in the app). It leaves the issue's files and every text that shows it, and can be brought back for ${UNDO_WORDS} with restore_attachment (id and removal); after that it is gone for good. Ask your person before you call this.`,
+        inputSchema: withJsonSchema(deleteAttachmentInput),
+        outputSchema: withJsonSchema(deleteAttachmentOutput),
+        annotations: { ...WRITE, destructiveHint: true, idempotentHint: false },
+      },
+      ({ id }, ctx) =>
+        run(async () => {
+          const access = callAccess(context, ctx);
+          const { attachment } = await context.attachments.get(access, id);
+          const removed = await context.attachments.remove(access, attachment.id);
+          return {
+            text: `Deleted ${oneLine(attachment.name)} from ${attachment.issueKey}. Until ${when(removed.until)} restore_attachment with id ${removed.id} and removal ${removed.removal} brings it back; after that it is gone for good.`,
+            structured: z.parse(deleteAttachmentOutput, { ...removed, name: attachment.name }),
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'restore_attachment',
+      {
+        title: 'Bring back a deleted file',
+        description: `Undo delete_attachment: the file comes back where it was, within ${UNDO_WORDS} of the delete, by the person who deleted it. removal is what delete_attachment answered.`,
+        inputSchema: withJsonSchema(restoreAttachmentInput),
+        outputSchema: withJsonSchema(restoreAttachmentOutput),
+        annotations: { ...WRITE, idempotentHint: false },
+      },
+      ({ id, removal }, ctx) =>
+        run(async () => {
+          const access = callAccess(context, ctx);
+          const attachment = await context.attachments.restore(access, id, { removal });
+          return {
+            text: `Brought back ${oneLine(attachment.name)} on ${attachment.issueKey}.`,
+            structured: z.parse(restoreAttachmentOutput, { attachment }),
+          };
+        }, logger),
+    );
+
+    server.registerTool(
       'link_issues',
       {
         title: 'Link two issues',
@@ -1558,4 +1761,34 @@ function ideaQuery(
     group,
     sort,
   };
+}
+
+// The file tools' words (attachments design, "Over MCP").
+const MCP_INLINE_KB = MCP_INLINE_MAX_BYTES / 1024;
+const UNDO_WORDS = `${UNDO_MINUTES} minutes`;
+const BASE64 = /^[A-Za-z0-9+/_-]*={0,2}$/;
+
+// A file read through MCP, with a download link for the token that read it.
+function withLink(context: ToolContext, access: Access, file: Attachment) {
+  return { ...file, download: context.fileLinks.download(access, file.id) };
+}
+
+// add_attachment's content as bytes: base64 (white space and a data: prefix allowed, the URL-safe letters too) or text as UTF-8; empty, malformed or over the inline limit is refused before anything is stored.
+export function inlineBytes(content: string, encoding: 'base64' | 'text'): Buffer {
+  let bytes: Buffer;
+  if (encoding === 'text') bytes = Buffer.from(content, 'utf8');
+  else {
+    const clean = content.replace(/^\s*data:[^,]*;base64,/, '').replace(/\s+/g, '');
+    if (!BASE64.test(clean) || clean.length % 4 === 1)
+      throw validationFailed({ content: 'not_base64' });
+    bytes = Buffer.from(clean, 'base64');
+  }
+  if (bytes.length === 0) throw validationFailed({ content: 'empty' });
+  if (bytes.length > MCP_INLINE_MAX_BYTES)
+    throw apiError(
+      413,
+      'too_large',
+      `Too large to send in a call: ${MCP_INLINE_KB} KB at most. Call request_upload for a larger file.`,
+    );
+  return bytes;
 }

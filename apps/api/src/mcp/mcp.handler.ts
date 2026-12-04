@@ -11,14 +11,11 @@ import {
   type McpRequestContext,
 } from '@modelcontextprotocol/server';
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
-import { fromNodeHeaders } from 'better-auth/node';
-import { defineAbilityFor, highestRole } from '../access/ability.js';
+import { highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import type { Caller } from '../access/caller.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { genericBody, NO_ROLE, RATE_LIMITED, sendError } from '../http/error-body.js';
 import { FAILURES_PER_ADDRESS, Limiter, PER_TOKEN } from '../http/limiter.js';
-import { originOf } from '../http/request-context.js';
 import { BoardService } from '../issues/board.service.js';
 import { CommentService } from '../issues/comment.service.js';
 import { LinkService } from '../issues/link.service.js';
@@ -29,6 +26,7 @@ import { ProjectService } from '../projects/project.service.js';
 import { oauthBase } from '../oauth/rules.js';
 import { bearerToken } from '../tokens/token-secret.js';
 import { TokenService } from '../tokens/token.service.js';
+import { FileLinkService, tokenAccess } from './file-links.js';
 import { cleanClientName, serverInstructions } from './text.js';
 import { registerTools } from './tools.js';
 import { IdeasService } from '../ideas/ideas.service.js';
@@ -45,8 +43,8 @@ export type McpRequest = IncomingMessage & {
   auth?: AuthInfo;
 };
 
-// The largest body the SDK reads, on both of its layers; it answers 413 past it.
-const BODY_LIMIT = 100 * 1024;
+// The largest body the SDK reads, on both of its layers; it answers 413 past it. Read only after the bearer is checked.
+const BODY_LIMIT = 512 * 1024; // add_attachment's inline file, 256 KB at most, as base64 (attachments design, "Over MCP")
 // The version is apps/api's package version; the instructions are built per token (serverInstructions).
 const INFO = { name: 'wilco', title: 'wilco', version: '0.0.1' };
 // What one exchange is, for the transport error log: the JSON-RPC method of its (first) message, when it names one in the shape methods have, and the request's id.
@@ -147,6 +145,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly code: CodeService,
     private readonly releases: ReleasesService,
     private readonly attachments: AttachmentService,
+    private readonly fileLinks: FileLinkService,
   ) {
     // The base URL's hostname, any port (decision 6).
     const hostname = new URL(config.baseUrl).hostname;
@@ -239,23 +238,7 @@ export class McpHandler implements OnApplicationShutdown {
       if (!highestRole(found.bindings)) return sendError(res, NO_ROLE);
       // Fire and forget, outside any transaction of the call: the stamp holds the row for its one statement only, so a write's stillActive (`for share` on this row) waits at most for that statement, and the call never waits for the stamp. `touch` never throws.
       void this.tokens.touch(found.tokenId);
-      const caller: Caller = {
-        ...originOf(fromNodeHeaders(req.headers)),
-        via: 'mcp',
-        clientName: null,
-        userId: found.userId,
-        credential: {
-          kind: 'token',
-          id: found.tokenId,
-          scope: found.scope,
-          projectIds: found.projectIds,
-        },
-      };
-      const access: Access = {
-        caller,
-        ability: defineAbilityFor(caller, found.bindings),
-        bindings: found.bindings,
-      };
+      const access = tokenAccess(found, req.headers, null);
       // The token's id, never its secret.
       req.auth = {
         token: found.tokenId,
@@ -343,6 +326,7 @@ export class McpHandler implements OnApplicationShutdown {
       code: this.code,
       releases: this.releases,
       attachments: this.attachments,
+      fileLinks: this.fileLinks,
       calls: this.perToken,
       logger: this.logger,
     });

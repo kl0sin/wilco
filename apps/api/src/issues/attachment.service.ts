@@ -1,4 +1,5 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
+import type { Readable } from 'node:stream';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { subject } from '@casl/ability';
@@ -153,12 +154,13 @@ export class AttachmentService {
     return { items: await this.answers(this.db, access, at, rows), maxBytes: this.maxBytes };
   }
 
-  /** `POST /issues/:key/attachments`: checked before a byte is read, streamed to disk under the limit, sniffed, an image re-encoded, then stored with its event in one transaction. `created: false` with the stored file when the caller sends the same id again. */
+  /** `POST /issues/:key/attachments`: checked before a byte is read, streamed to disk under the limit, sniffed, an image re-encoded, then stored with its event in one transaction. `created: false` with the stored file when the caller sends the same id again. The body is a request, or MCP's inline bytes as a stream; `max` is lower for an MCP upload link (its declared size). */
   async upload(
     access: Access,
     issueKey: string,
     query: UploadQuery,
-    request: IncomingMessage,
+    request: Readable & { headers: IncomingHttpHeaders },
+    max = this.maxBytes,
   ): Promise<{ attachment: Attachment; created: boolean }> {
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw attachmentNotFound();
@@ -170,9 +172,9 @@ export class AttachmentService {
       if (again) return { attachment: again, created: false };
     }
     const length = request.headers['content-length'];
-    if (length !== undefined && Number(length) > this.maxBytes) throw tooLarge(this.maxBytes);
+    if (length !== undefined && Number(length) > max) throw tooLarge(max);
 
-    const { tmp } = await receive(request, this.dir, this.maxBytes);
+    const { tmp } = await receive(request, this.dir, max);
     let placed: string | undefined;
     try {
       const kind = sniffKind(await readHead(tmp), query.name);

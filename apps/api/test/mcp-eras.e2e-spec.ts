@@ -23,15 +23,19 @@ const READ_TOOLS = [
   'search_issues',
 ];
 const WRITE_TOOLS = [
+  'add_attachment',
   'add_comment',
   'answer_release_suggestion',
   'create_issue',
   'create_release',
+  'delete_attachment',
   'delete_comment',
   'edit_comment',
   'link_issues',
   'move_issues_to_sprint',
   'post_status_update',
+  'request_upload',
+  'restore_attachment',
   'set_parent',
   'set_release',
   'set_release_notes',
@@ -52,7 +56,7 @@ describe('MCP end to end', () => {
   afterAll(() => f?.app.close());
 
   it.each(ERAS)(
-    'lists fourteen tools to a read token and thirty-two to a write token (%s)',
+    'lists fourteen tools to a read token and thirty-six to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],
@@ -68,14 +72,18 @@ describe('MCP end to end', () => {
               tool.name,
               {
                 readOnlyHint: !write,
-                // delete_comment removes a text for good, so a client asks its person first.
-                destructiveHint: tool.name === 'delete_comment',
-                // A new release and a Ship are not repeated by a retry: a second Ship of the same name is refused.
+                // delete_comment removes a text for good, and a deleted file is gone after its Undo time, so a client asks its person first.
+                destructiveHint: ['delete_comment', 'delete_attachment'].includes(tool.name),
+                // A new release and a Ship are not repeated by a retry: a second Ship of the same name is refused. Each file call stores, links or removes one file anew.
                 idempotentHint: ![
                   'create_issue',
                   'add_comment',
                   'create_release',
                   'ship_release',
+                  'add_attachment',
+                  'request_upload',
+                  'delete_attachment',
+                  'restore_attachment',
                 ].includes(tool.name),
                 openWorldHint: false,
               },

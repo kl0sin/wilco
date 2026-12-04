@@ -90,6 +90,16 @@ export class TokenService {
   async authenticate(secret: string): Promise<FoundToken | null> {
     // A direct caller may pass anything: a value of the wrong shape never reaches the database.
     if (!TOKEN_PATTERN.test(secret)) return null;
+    return this.live({ hash: hashToken(secret) });
+  }
+
+  // The same live token by its id, by the same rule: what an MCP file link names (its signature already checked), so a link dies with its token.
+  async byId(tokenId: string): Promise<FoundToken | null> {
+    if (!/^[0-9a-f-]{36}$/.test(tokenId)) return null;
+    return this.live({ id: tokenId });
+  }
+
+  private async live(by: { hash: Buffer } | { id: string }): Promise<FoundToken | null> {
     const found = await this.db
       .selectFrom('api_token')
       .innerJoin('user', 'user.id', 'api_token.user_id')
@@ -109,7 +119,9 @@ export class TokenService {
           'project_ids',
         ),
       )
-      .where('api_token.secret_hash', '=', hashToken(secret))
+      .where((eb) =>
+        'hash' in by ? eb('api_token.secret_hash', '=', by.hash) : eb('api_token.id', '=', by.id),
+      )
       .where('api_token.revoked_at', 'is', null)
       .where('api_token.expires_at', '>', sql<Date>`now()`)
       .where('user.disabled_at', 'is', null)

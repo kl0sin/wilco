@@ -39,6 +39,10 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
   link_loop_unchecked: () =>
     'The chain of blockers is too long to check; link fewer issues by blocks.',
   ideas_board_not_found: () => 'The organisation has no Ideas board you can read.',
+  attachment_not_found: () => 'Check the id: get_issue lists the files of an issue.',
+  kind_not_allowed: () =>
+    "The name's ending must match what the file is: PNG, JPEG, GIF, WebP, PDF, MP4, WebM, QuickTime, text, CSV, JSON, ZIP or an office file.",
+  undo_expired: () => 'The file is gone for good.',
   delivers_another: (body) =>
     `It delivers ${body.idea?.key ?? 'another idea'} now; call unlink_issues on that pair first.`,
 };

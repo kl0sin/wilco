@@ -24,6 +24,7 @@ import { HealthController } from './health/health.controller.js';
 import { IdeasController, ProjectIdeasController } from './ideas/ideas.controller.js';
 import { IdeasService } from './ideas/ideas.service.js';
 import { ReadinessService } from './health/readiness.service.js';
+import { FileLinkService } from './mcp/file-links.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
@@ -95,6 +96,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UndoService,
     BoardService,
     TokenService,
+    FileLinkService,
     OauthService,
     CustomFieldService,
     OrganisationService,

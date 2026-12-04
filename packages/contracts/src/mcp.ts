@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
-import { attachmentKindSchema, attachmentLookSchema } from './attachments.js';
+import { attachmentKindSchema, attachmentLookSchema, attachmentNameSchema } from './attachments.js';
 import {
   codeIssueSchema,
   codeReleaseAddedSchema,
@@ -143,6 +143,7 @@ const mcpAttachment = z.object({
   commentId: z.nullable(z.uuid()),
   uploader: mcpPerson,
   addedAt: z.iso.datetime(),
+  download: z.optional(z.object({ url: z.string(), expiresAt: z.iso.datetime() })), // a link a client with a shell can curl, or a person open, for ten minutes (attachments design, "Over MCP")
 });
 
 // One filter value of the issue list, per URL key (decision 42): the web drops a value that fails its schema, the API refuses the request.
@@ -471,6 +472,55 @@ export const getAttachmentOutput = z.object({
   textContinues: z.boolean(),
   picture: z.nullable(z.enum(['image', 'page', 'poster'])),
 });
+// The file tools that write (attachments design, "Over MCP"). An inline file is at most MCP_INLINE_MAX_BYTES once decoded; a larger one goes through request_upload.
+export const MCP_INLINE_MAX_BYTES = 256 * 1024;
+const fileTo = z.enum(['issue', 'comment', 'description']);
+export const addAttachmentInput = z.strictObject({
+  key: issueKeyInput,
+  name: attachmentNameSchema,
+  content: z.string(),
+  encoding: z.optional(z.enum(['base64', 'text'])),
+  to: z.optional(fileTo),
+  comment: z.optional(commentBodySchema),
+  id: z.optional(z.uuidv7().check(z.toLowerCase())),
+});
+// `comment`: the comment written with it (to: comment); `issueVersion`: the issue's version after its description took the file (to: description); `markdown`: how a comment or the description links it.
+export const addAttachmentOutput = z.object({
+  attachment: mcpAttachment,
+  created: z.boolean(),
+  comment: z.nullable(commentSchema),
+  issueVersion: z.nullable(z.int()),
+  markdown: z.string(),
+});
+export const requestUploadInput = z.strictObject({
+  key: issueKeyInput,
+  name: attachmentNameSchema,
+  size: z.int().check(z.positive()),
+  to: z.optional(fileTo),
+});
+// `curl`: the command to run, with <file> standing for the local path; `next`: what to do after it, for a file meant for a comment or the description.
+export const requestUploadOutput = z.object({
+  id: z.uuid(),
+  url: z.string(),
+  method: z.literal('PUT'),
+  maxBytes: z.int(),
+  expiresAt: z.iso.datetime(),
+  curl: z.string(),
+  markdown: z.string(),
+  next: z.nullable(z.string()),
+});
+export const deleteAttachmentInput = getAttachmentInput;
+export const deleteAttachmentOutput = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  removal: z.uuid(), // restore_attachment takes it
+  until: z.iso.datetime(), // the end of the Undo time
+});
+export const restoreAttachmentInput = z.strictObject({
+  id: z.string().check(z.maxLength(100)),
+  removal: z.uuid().check(z.toLowerCase()),
+});
+export const restoreAttachmentOutput = z.object({ attachment: mcpAttachment });
 export const getCommentOutput = z.object({
   comment: commentSchema,
   bodyNextCursor: z.nullable(z.string()),

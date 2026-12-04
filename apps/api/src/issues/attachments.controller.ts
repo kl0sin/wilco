@@ -25,12 +25,13 @@ import {
   uploadQuery,
 } from '@wilco/contracts';
 import type { Access } from '../access/access.js';
-import { CurrentAccess } from '../access/auth.guard.js';
+import { CurrentAccess, Public } from '../access/auth.guard.js';
 import { Stopped, TooLarge } from '../attachments/storage.js';
 import { POSTER_TYPES, UPLOAD_TYPE, contentType } from '../attachments/upload-type.js';
-import { apiError } from '../http/api-error.js';
+import { apiError, isApiError } from '../http/api-error.js';
 import { sendError } from '../http/error-body.js';
 import { ZodPipe } from '../http/zod.pipe.js';
+import { FileLinkService } from '../mcp/file-links.js';
 import {
   AttachmentService,
   attachmentNotFound,
@@ -71,7 +72,10 @@ const TYPES: Record<AttachmentKind, string> = {
 // The files and their commands (attachments design, "Routes" and "Security headers"). Session only, behind the AuthGuard and its Origin check like every Nest route.
 @Controller()
 export class AttachmentsController {
-  constructor(private readonly attachments: AttachmentService) {}
+  constructor(
+    private readonly attachments: AttachmentService,
+    private readonly links: FileLinkService,
+  ) {}
 
   @Get('issues/:key/attachments')
   list(
@@ -166,6 +170,55 @@ export class AttachmentsController {
     return this.attachments.restore(access, id, body);
   }
 
+  // MCP's upload link (attachments design, "Over MCP"): no session, the signed link is the credential, read before any byte. Any type is taken (`uploadType` keeps a form type from Nest's parsers, as `curl --data-binary` sends one); the bytes are sniffed as every upload's. The link's own id makes one file at most: a second PUT answers that file without reading its body.
+  @Public()
+  @Put('mcp-files/:ticket')
+  async uploadByLink(
+    @Param('ticket') value: string,
+    @Req() request: IncomingMessage,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<Attachment> {
+    const opened = await this.links.open(value, 'up', request.headers);
+    const { k: key, n: name, s: size } = opened?.ticket ?? {};
+    if (!opened || key === undefined || name === undefined || size === undefined)
+      throw linkNotValid();
+    const query = {
+      id: opened.ticket.f,
+      name,
+      ...(opened.ticket.h ? { held: 'true' as const } : {}),
+    };
+    try {
+      const { attachment, created } = await this.attachments.upload(
+        opened.access,
+        key,
+        query,
+        request,
+        size,
+      );
+      response.statusCode = created ? 201 : 200;
+      return attachment;
+    } catch (error) {
+      const cutAt = cut(error, request, response, size);
+      throw isApiError(cutAt, 'too_large')
+        ? apiError(413, 'too_large', `Larger than the ${size} bytes this link was asked for.`)
+        : cutAt;
+    }
+  }
+
+  // MCP's download link: the original as a download, read by the token's access now.
+  @Public()
+  @Get('mcp-files/:ticket')
+  async downloadByLink(
+    @Param('ticket') value: string,
+    @Req() request: IncomingMessage,
+    @Res() response: FileResponse,
+  ): Promise<void> {
+    const opened = await this.links.open(value, 'down', request.headers);
+    if (!opened) throw linkNotValid();
+    const file = await this.attachments.file(opened.access, opened.ticket.f);
+    this.send(response, file, file.id, TYPES[file.kind], false);
+  }
+
   // A file response (design, "Security headers"): the sniffed type, nosniff, the name in Content-Disposition (inline only for the re-encoded picture, the thumbnail and a video), a sandbox of its own, same-origin only, and asked again each time so the read rule runs (the ETag answers 304). The stored file is named by the row's id under the directory, never by the URL.
   private send(
     response: FileResponse,
@@ -218,3 +271,11 @@ function cut(error: unknown, request: IncomingMessage, response: ServerResponse,
   if (error instanceof Stopped) return apiError(400, 'upload_stopped', 'The upload stopped.');
   return error;
 }
+
+// One answer for every link that does not work: ended, tampered, of another kind, or of a token that no longer works.
+const linkNotValid = () =>
+  apiError(
+    403,
+    'link_not_valid',
+    'This link has ended or is not valid. Ask your assistant for a new one.',
+  );

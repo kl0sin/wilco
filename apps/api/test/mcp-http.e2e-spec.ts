@@ -198,7 +198,7 @@ describe('the /mcp endpoint over HTTP', () => {
       unknown.headers['www-authenticate'],
     ]);
   });
-  it('leaves GET, DELETE and a body over 100 kB to the SDK', async () => {
+  it('leaves GET, DELETE and a body over 512 kB to the SDK', async () => {
     const auth = { Authorization: `Bearer ${good.secret}`, Host: 'localhost' };
     const get = await request(f.app.getHttpServer())
       .get('/mcp')
@@ -211,7 +211,7 @@ describe('the /mcp endpoint over HTTP', () => {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/list',
-      params: { pad: 'x'.repeat(102_400) },
+      params: { pad: 'x'.repeat(512 * 1024) },
     });
     const headers = {
       ...auth,
@@ -225,7 +225,7 @@ describe('the /mcp endpoint over HTTP', () => {
       expect([chunked, response.status, JSON.parse(response.body).error.message]).toEqual([
         chunked,
         413,
-        'Payload Too Large: Request body must not exceed 102400 bytes',
+        'Payload Too Large: Request body must not exceed 524288 bytes',
       ]);
       expect(response.headers['x-request-id']).toBeDefined();
     }

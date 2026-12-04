@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, createReadStream, createWriteStream, mkdirSync } from 'node:fs';
 import { open, rename, unlink } from 'node:fs/promises';
-import type { IncomingMessage } from 'node:http';
+import type { Readable } from 'node:stream';
 import { join } from 'node:path';
 import type { AttachmentKind } from '@wilco/contracts';
 import sharp, { type Sharp } from 'sharp';
@@ -53,7 +53,7 @@ export async function removeAll(base: string): Promise<void> {
 export type Received = { tmp: string; size: number };
 
 /** Streams a request's body to `tmp-<uuid>` in `dir` while counting, never holding it whole. Past `max` bytes it stops reading, removes the file and rejects with TooLarge (the caller answers 413 and drops the connection); a request closed before its end, also one closed before this was called (its client went away during the route's checks), removes the file and rejects with Stopped. */
-export function receive(request: IncomingMessage, dir: string, max: number): Promise<Received> {
+export function receive(request: Readable, dir: string, max: number): Promise<Received> {
   // A closed request emits nothing more: listening to it would wait for good.
   if (request.destroyed) return Promise.reject(new Stopped());
   const tmp = tmpPath(dir);
