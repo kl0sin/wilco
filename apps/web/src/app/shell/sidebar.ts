@@ -13,8 +13,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
-import { ButtonDirective } from '../ui/atoms/button';
-import { Icon, type IconName } from '../ui/atoms/icon';
+import { ShellIcon, type ShellIconName } from '../ui/atoms/shell-icon';
 import { KeyCap } from '../ui/atoms/key-cap';
 import { Mark } from '../ui/atoms/mark';
 import { reducedMotion } from '../ui/atoms/reduced-motion';
@@ -68,8 +67,8 @@ function storeCollapsed(collapsed: boolean): void {
 export function organisationLinks(
   path: string,
   ideasKey: string | null,
-): { path: string; label: string; icon: IconName; current: 'page' | 'true' | null }[] {
-  const links: { path: string; label: string; icon: IconName }[] = [
+): { path: string; label: string; icon: ShellIconName; current: 'page' | 'true' | null }[] {
+  const links: { path: string; label: string; icon: ShellIconName }[] = [
     { path: '/ideas', label: $localize`Ideas`, icon: 'idea' },
     { path: '/', label: $localize`Projects`, icon: 'projects' },
     { path: '/people', label: $localize`People`, icon: 'person' },
@@ -99,9 +98,8 @@ export function organisationLinks(
     ProjectNav,
     OrgViews,
     UserMenu,
-    ButtonDirective,
     ForYouMark,
-    Icon,
+    ShellIcon,
     KeyCap,
     Mark,
   ],

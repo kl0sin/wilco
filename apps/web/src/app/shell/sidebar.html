@@ -183,8 +183,8 @@
     @defer (on immediate) {
       <app-user-menu />
     } @error {
-      <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. -->
-      <button type="button" class="sign-out" appButton="ink" size="md" (click)="signOut()" i18n>
+      <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. The button's classes are written out (button.css): the directive would bring itself and the announcer into the initial bundle. -->
+      <button type="button" class="sign-out wl-btn wl-btn--ink wl-btn--md" (click)="signOut()" i18n>
         Sign out
       </button>
     }

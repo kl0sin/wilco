@@ -1,12 +1,24 @@
 import { Component, computed, input } from '@angular/core';
+import {
+  ICON_STYLES,
+  ICON_TEMPLATE,
+  SHELL_DRAWINGS,
+  c,
+  p,
+  r,
+  viewBoxOf,
+  type IconSize,
+  type Shape,
+  type ShellIconName,
+} from './shell-icon';
 
 export type IconName =
+  | ShellIconName
   | 'release'
   | 'chevron-down'
   | 'chevron-left'
   | 'chevron-right'
   | 'plus'
-  | 'search'
   | 'check'
   | 'copy'
   | 'terminal'
@@ -14,7 +26,6 @@ export type IconName =
   | 'eye-off'
   | 'pen'
   | 'clock'
-  | 'close'
   | 'more'
   | 'link'
   | 'chevron-up'
@@ -36,21 +47,12 @@ export type IconName =
   | 'board'
   | 'members'
   | 'settings'
-  | 'projects'
-  | 'person'
-  | 'organisation'
-  | 'beacon'
   | 'updown'
   | 'sun'
   | 'moon'
   | 'auto'
   | 'sign-out'
-  | 'menu'
-  | 'collapse'
-  | 'expand'
   | 'tray'
-  | 'idea'
-  | 'for-you'
   | 'branch'
   | 'desktop'
   | 'globe'
@@ -59,58 +61,13 @@ export type IconName =
   | 'download'
   | 'external'
   | 'key'
-  | 'help'
   | 'book';
 
-/** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
-const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
-const SHELL_GRID: readonly IconName[] = [
-  'issues',
-  'board',
-  'members',
-  'settings',
-  'projects',
-  'person',
-  'organisation',
-  'beacon',
-  'updown',
-  'sun',
-  'moon',
-  'auto',
-  'sign-out',
-  'menu',
-  'collapse',
-  'help',
-  'book',
-  'expand',
-  'tray',
-  'idea',
-  'for-you',
-  'branch',
-];
-
-/** One element of a drawing: a path (`d`, and a stroke width where it differs), a circle (`cx`, `cy`, `r`) or a rect (`x`, `y`, `width`, `height`, `rx`). */
-type Shape = readonly [tag: 'path' | 'circle' | 'rect', ...values: (string | number)[]];
-const p = (d: string, strokeWidth?: number): Shape => [
-  'path',
-  d,
-  ...(strokeWidth ? [strokeWidth] : []),
-];
-const c = (cx: number, cy: number, r: number): Shape => ['circle', cx, cy, r];
-const r = (x: number, y: number, width: number, height: number, rx: number): Shape => [
-  'rect',
-  x,
-  y,
-  width,
-  height,
-  rx,
-];
-
-/** The drawings as data, one loop draws them all: a case per icon in the template cost the initial bundle some 4 kB more (measured 2026-11-28). */
+/** The drawings as data, one loop draws them all: a case per icon in the template cost the initial bundle some 4 kB more (measured 2026-11-28). The shell's are in `shell-icon.ts`. */
 const DRAWINGS: Record<IconName, readonly Shape[]> = {
+  ...SHELL_DRAWINGS,
   'chevron-down': [p('M2 3.5 5 6.5 8 3.5')],
   'chevron-up': [p('M2 6.5 5 3.5 8 6.5')],
-  close: [p('M2.5 2.5l5 5M7.5 2.5l-5 5')],
   more: [p('M3 7h.01M7 7h.01M11 7h.01', 3)],
   link: [
     p('M6 8a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.7.7'),
@@ -168,26 +125,6 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
     ),
     c(8, 8, 4.6),
   ],
-  projects: [r(2, 2, 5, 5, 1.5), r(9, 2, 5, 5, 1.5), r(2, 9, 5, 5, 1.5), r(9, 9, 5, 5, 1.5)],
-  person: [c(8, 5.8, 2.6), p('M3 14c.8-2.8 2.7-4.2 5-4.2s4.2 1.4 5 4.2')],
-  organisation: [
-    p(
-      'M2.5 13.5V4.2L7 2.5v11M7 5.5h5.2c.7 0 1.3.6 1.3 1.3v6.7M1.5 13.5h13M4.6 5.6v.1M4.6 8.2v.1M4.6 10.8v.1M9.6 8.2h1.4M9.6 10.8h1.4',
-    ),
-  ],
-  // The Ideas board's glyph, the type icon's idea: a light bulb, its own mark beside Connect's beacon (polish 2, point 4).
-  idea: [p('M6 11.5c0-1.7-2.5-2.6-2.5-5.5a4.5 4.5 0 0 1 9 0c0 2.9-2.5 3.8-2.5 5.5ZM6.5 14h3')],
-  // For you's own glyph, a person with an arrow in (For you design call 33): the beacon already means the brand, Connect and a change.
-  'for-you': [
-    c(6, 5.2, 2.3),
-    p('M1.9 13.4c.5-2.4 2-3.7 4.1-3.7 1 0 1.9.3 2.6.9M14.3 11h-4.1M11.9 9.3 10.2 11l1.7 1.7'),
-  ],
-  beacon: [
-    p('M8 8h.01', 2.8),
-    p(
-      'M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8',
-    ),
-  ],
   updown: [p('M5 6l3-3 3 3M5 10l3 3 3-3')],
   // A git branch ("Copy branch name", the Code section's branch folds; code-and-releases prototype).
   release: [p('M2.5 3.5v4.1l6 6 5-5-6-6h-4a1 1 0 0 0-1 1Z'), c(5.6, 5.6, 0.9)],
@@ -216,16 +153,7 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   'sign-out': [
     p('M9.5 3H4.2C3.5 3 3 3.5 3 4.2v7.6c0 .7.5 1.2 1.2 1.2h5.3M7 8h7M11.5 5.5 14 8l-2.5 2.5'),
   ],
-  menu: [p('M2.5 4.5h11M2.5 8h11M2.5 11.5h11')],
-  collapse: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10.5 6.5 9 8l1.5 1.5')],
-  expand: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M9 6.5 10.5 8 9 9.5')],
-  search: [c(6.2, 6.2, 3.9), p('m9.1 9.1 2.9 2.9')],
-  // Help (help prototype): a question in a ring, and a page of the guide as an open book.
-  help: [
-    c(8, 8, 6.2),
-    p('M6.1 6.3a1.95 1.95 0 1 1 2.7 1.8c-.5.2-.8.6-.8 1.1v.5'),
-    p('M8 11.6h.01', 2),
-  ],
+  // A page of the guide as an open book (help prototype).
   book: [
     p(
       'M2.5 3.4c1.9-.7 3.9-.5 5.5.9 1.6-1.4 3.6-1.6 5.5-.9v9.4c-1.9-.7-3.9-.5-5.5.9-1.6-1.4-3.6-1.6-5.5-.9Z',
@@ -238,56 +166,13 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
 @Component({
   selector: 'app-icon',
   host: { 'aria-hidden': 'true' },
-  template: `
-    <svg
-      [attr.width]="size()"
-      [attr.height]="size()"
-      [attr.viewBox]="viewBox()"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      @for (s of drawing(); track s) {
-        @switch (s[0]) {
-          @case ('circle') {
-            <circle [attr.cx]="s[1]" [attr.cy]="s[2]" [attr.r]="s[3]"></circle>
-          }
-          @case ('rect') {
-            <rect
-              [attr.x]="s[1]"
-              [attr.y]="s[2]"
-              [attr.width]="s[3]"
-              [attr.height]="s[4]"
-              [attr.rx]="s[5]"
-            ></rect>
-          }
-          @default {
-            <path [attr.d]="s[1]" [attr.stroke-width]="s[2]"></path>
-          }
-        }
-      }
-    </svg>
-  `,
-  styles: `
-    :host {
-      display: inline-flex;
-      flex-shrink: 0;
-    }
-    svg {
-      display: block;
-    }
-  `,
+  template: ICON_TEMPLATE,
+  styles: ICON_STYLES,
 })
 export class Icon {
   readonly name = input.required<IconName>();
   /** 20: a tile of "What do you use?" (connect-simple prototype). 36: the drawing of an empty state (settings-fields frame 05). */
-  readonly size = input<10 | 12 | 14 | 16 | 20 | 36>(14);
+  readonly size = input<IconSize>(14);
   protected readonly drawing = computed(() => DRAWINGS[this.name()]);
-  protected readonly viewBox = computed(() => {
-    const name = this.name();
-    if (SMALL_GRID.includes(name)) return '0 0 10 10';
-    return SHELL_GRID.includes(name) ? '0 0 16 16' : '0 0 14 14';
-  });
+  protected readonly viewBox = computed(() => viewBoxOf(this.name()));
 }
