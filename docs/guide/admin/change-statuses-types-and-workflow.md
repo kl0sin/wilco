@@ -19,7 +19,7 @@ A status is where an issue stands, such as In QA. Each belongs to one of three c
 
 - **Add a status**: in **Add status**, type a **Name**, choose its **Category** and a **Colour**, and click **Add**.
 - **Rename, recolour or recategorise**: open the status's **⋯** menu (**More for In QA**). **Rename** edits the name in place: Enter keeps it, Escape leaves it. The menu also offers, for example, **Make In QA a done status**.
-- **Reorder**: use the arrows on the row, or drag it by its handle. The board's columns follow.
+- To reorder, use the arrows on the row, or drag it by its handle. The board's columns follow.
 - **Remove**: **⋯**, then **Remove In QA…**. If issues are in it, choose **Move its issues to** another status, and a **Resolution** if that status needs one. Then **Remove In QA**.
 
 A removed status stays in the history of the issues that were in it.
@@ -38,7 +38,7 @@ An issue type is what an issue is, such as Bug. A type is **Standard** or an **E
 
 - **Add a type**: in **Add issue type**, type a **Name**, pick an **Icon** and a **Level**, and click **Add**.
 - **Rename** and **Remove…** are in the type's **⋯** menu. Removing a type that issues use asks for the type they move to.
-- **Reorder** with the arrows. The first standard type becomes the default.
+- Reorder types with the arrows. The first standard type becomes the default.
 
 ## The workflow
 

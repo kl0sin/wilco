@@ -98,6 +98,7 @@
   "packages/contracts/src/boards": ["board", "epics-page", "preview-board", "views-board"],
   "e2e/": "*",
   "e2e/styleguide/": [],
+  "e2e/guide/": [],
   "e2e/fixtures/attachments/": ["attachments"],
   "Dockerfile": "*",
   "docker-compose.yml": "*",

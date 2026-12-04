@@ -29,11 +29,11 @@ The menu shows what you are most likely to want, in this order:
 
 ![The command menu with "map" typed: issues of Dispatch whose titles hold "map", such as DSP-14 Filter the map by vehicle type, each with its status and assignee.](../images/find-typed.png)
 
-- **A key**, such as `DSP-14`: the issue itself, **Open DSP-14**. If it does not exist or you cannot see it, the menu says "No DSP-14" and "It does not exist, or you cannot see it."
-- **Words**, at least 2 characters: issues whose title or key holds them, from every project you can see, the project you are in first. The menu says this at its foot: "Issues in every project, Dispatch first".
-- **A page or a project**: "board", "backlog", "people", or a project's name or key. A project opens on the same page you are on, so from Dispatch's Board you land on Depot floor's Board.
-- **A saved view** by its name, such as Map work, shown with "Board view in Dispatch".
-- **An act** by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out".
+- A key, such as `DSP-14`: the issue itself, **Open DSP-14**. If it does not exist or you cannot see it, the menu says "No DSP-14" and "It does not exist, or you cannot see it."
+- Words, at least 2 characters: issues whose title or key holds them, from every project you can see, the project you are in first. The menu says this at its foot: "Issues in every project, Dispatch first".
+- A page or a project: "board", "backlog", "people", or a project's name or key. A project opens on the same page you are on, so from Dispatch's Board you land on Depot floor's Board.
+- A saved view by its name, such as Map work, shown with "Board view in Dispatch".
+- An act by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out".
 
 When there are more matching issues than the menu shows, **All matches in Dispatch** opens the issue list filtered by your words. When nothing matches, and you may create issues in the project you are in, the menu offers **New issue “…”** with your words as the title.
 

@@ -18,10 +18,10 @@ wilco keeps every change to an issue: who made it, when, and how. You read it in
 
 The newest change is at the top. Each line says:
 
-- **Who**: the person's name.
-- **What**: such as "moved this from Done to Reopened", "set Customer to Oakline Haulage" or "changed the description". A note written with a move shows under it.
-- **How**: "web" for a change in the app, "over MCP · Claude Code" for a change an assistant made for that person, "imported" for an issue brought from Jira.
-- **When**: the day and time.
+- Who: the person's name.
+- What: such as "moved this from Done to Reopened", "set Customer to Oakline Haulage" or "changed the description". A note written with a move shows under it.
+- How: "web" for a change in the app, "over MCP · Claude Code" for a change an assistant made for that person, "imported" for an issue brought from Jira.
+- When: the day and time.
 
 wilco remembers your choice of **Everything**, **Comments** or **Changes** in this browser. Older entries load with **Show earlier changes**.
 
