@@ -83,8 +83,13 @@ const unmark = (page) =>
 
 /** A shot of the area that holds every locator given, with some room around it. */
 async function area(page, name, locators, pad = 16) {
+  // boundingBox is measured from the window, the clip from the top of the page: add the scroll.
+  const [sx, sy] = await page.evaluate(() => [scrollX, scrollY]);
   const boxes = [];
-  for (const locator of locators) boxes.push(await locator.boundingBox());
+  for (const locator of locators) {
+    const box = await locator.boundingBox();
+    boxes.push({ ...box, x: box.x + sx, y: box.y + sy });
+  }
   const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad);
   const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad);
   const right = Math.max(...boxes.map((b) => b.x + b.width)) + pad;
