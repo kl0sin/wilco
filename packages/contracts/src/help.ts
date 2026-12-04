@@ -97,10 +97,14 @@ export function searchHelp(
   query: string,
   category?: HelpCategory,
 ): HelpHit[] {
-  const words = norm(query)
-    .split(/[^a-z0-9⌘]+/)
-    .filter((word) => word && !STOP.has(word))
-    .map(stem);
+  const words = [
+    ...new Set(
+      norm(query)
+        .split(/[^a-z0-9⌘]+/)
+        .map(stem)
+        .filter((word) => word.length >= 2 && !STOP.has(word)),
+    ),
+  ];
   if (words.length === 0) return [];
   const phrase = norm(query).trim();
   const found: HelpHit[] = [];

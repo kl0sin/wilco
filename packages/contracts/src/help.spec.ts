@@ -48,6 +48,14 @@ describe('searchHelp', () => {
   it('strips short endings and leaves out the small words of a question', () => {
     expect(paths('how do I ship releases')).toEqual(['plan/plan-and-ship-a-release']);
     expect(paths('shipping')).toEqual(['plan/plan-and-ship-a-release']);
+    // Stemmed first, then the small words: "what's" is "what".
+    expect(paths('what’s a sprint')).toEqual(['plan/plan-a-sprint']);
+  });
+
+  it('drops one-letter words and counts a repeated word once', () => {
+    expect(paths('plan x')).toEqual(paths('plan'));
+    const score = (query: string) => searchHelp(PAGES, query)[0]?.score;
+    expect(score('ship ship release releases')).toBe(score('ship release'));
   });
 
   it('says which also word matched when the title does not show it', () => {
