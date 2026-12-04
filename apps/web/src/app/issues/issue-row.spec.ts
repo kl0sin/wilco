@@ -144,16 +144,16 @@ describe('IssueRow', () => {
   it('wraps the title in whole words beside the preview’s pane or the docked help, and ellipsizes it otherwise', async () => {
     const { el } = await render(listItem(fleetIssue()));
     const title = el.querySelector('.title') as Element;
-    const wide = () => declared(title, 'white-space', '(width >= 640px)');
-    expect(wide()).toBe('');
+    const alone = declared(title, 'white-space');
+    expect(alone).not.toContain('normal | normal');
     el.classList.add('reserve');
-    expect([wide(), declared(title, 'overflow-wrap', '(width >= 640px)')]).toEqual([
-      'normal',
-      'break-word',
+    expect([declared(title, 'white-space'), declared(title, 'overflow-wrap')]).toEqual([
+      `${alone} | normal`,
+      expect.stringContaining('break-word'),
     ]);
     el.classList.remove('reserve');
     el.classList.add('wl-with-help');
-    expect(wide()).toBe('normal');
+    expect(declared(title, 'white-space')).toBe(`${alone} | normal`);
   });
 
   it('sizes the key column for the project key and four digits, so FLT-99 to FLT-100 moves no title', async () => {
