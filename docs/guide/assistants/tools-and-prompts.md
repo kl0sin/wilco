@@ -7,12 +7,12 @@ also: MCP, tools, API, prompts, resources, brief, plugin, Claude Code, skill, to
 
 # Tools and prompts
 
-An assistant connected to wilco works through tools: small commands it calls by itself, such as `search_issues` or `add_comment`. You do not call them; this page lists them so you know what an assistant can do. To connect one, see [Connect Claude or another assistant](connect-an-assistant.md).
+An assistant connected to wilco works through tools: small commands it calls by itself, such as `search_issues` or `add_comment`. This page lists them so you know what an assistant can do. To connect one, see [Connect Claude or another assistant](connect-an-assistant.md).
 
 Which tools an assistant gets depends on its connection:
 
-- **Read issues**: the 14 tools that read.
-- **Read and change issues**: all 36.
+- **Read issues**: the 16 tools that read.
+- **Read and change issues**: all 38.
 
 Every tool works as you, in the projects you can see and the connection allows, and never does more than you can in the app. No tool changes settings, roles, people or projects.
 
@@ -34,6 +34,8 @@ Every tool works as you, in the projects you can see and the connection allows, 
 | `list_ideas`         | The ideas of the organisation's Ideas or of a project's own, grouped and sorted as your view, with filters.                  |
 | `list_releases`      | A project's releases: the next one with its target and share done, the later ones, then the shipped ones.                    |
 | `get_release`        | One release, or the next one: its issues grouped Not started, In progress and Done, how each came in, and its notes.         |
+| `search_help`        | This guide's pages that answer a question.                                                                                   |
+| `get_help_page`      | One page of this guide.                                                                                                      |
 
 ## Tools that change
 
