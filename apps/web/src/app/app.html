@@ -10,4 +10,11 @@
     }
   </div>
 </main>
-<app-toasts />
+<!-- The toast's chunk (with Angular's enter and leave motion) loads once the page is idle, or at once when a message comes first; should it fail to load (a redeploy, offline), the message is still said, as a plain line. -->
+@defer (on idle; when toasts()) {
+  <app-toasts />
+} @error {
+  @if (toasts(); as toast) {
+    <p class="toast-line" role="alert">{{ toast.text }}</p>
+  }
+}

@@ -14,6 +14,7 @@ import { SessionStore } from './session/session.store';
 import { focusHeading } from './ui/atoms/focus-heading';
 import { HelpPane } from './help/help-pane';
 import { HelpStore } from './help/help.store';
+import { ToastService } from './toasts/toast.service';
 import { bareRoute } from './shell/current-url';
 
 @Component({
@@ -78,6 +79,20 @@ import { bareRoute } from './shell/current-url';
         box-shadow: var(--sheet-shadow);
       }
     }
+    /* The toast's words when its chunk could not be loaded (app.html). */
+    .toast-line {
+      position: fixed;
+      inset-inline: 0;
+      bottom: var(--space-24);
+      z-index: var(--z-toast);
+      width: max-content;
+      max-width: calc(100vw - 2 * var(--gutter-narrow));
+      margin: 0 auto;
+      padding: var(--space-8) var(--space-16);
+      border-radius: var(--radius-pill);
+      background: var(--ink);
+      color: var(--on-ink);
+    }
     @media (width < 900px) {
       :host(.signed-in) {
         grid-template-columns: minmax(0, 1fr);
@@ -95,6 +110,7 @@ export class App {
   protected readonly bare = bareRoute();
   protected readonly signedIn = computed(() => this.person() !== null && !this.bare());
   protected readonly help = inject(HelpStore);
+  protected readonly toasts = inject(ToastService).current;
   /** The screen's help docked beside the page, where the sheet holds it and 512 px of page (HelpStore.fit). */
   protected readonly helpOpen = computed(
     () => this.signedIn() && this.help.wide() && this.help.pane() !== null,
