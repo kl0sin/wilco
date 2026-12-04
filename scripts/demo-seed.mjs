@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It also puts invented files on four of their issues, and gives Dispatch releases (1.0 shipped, 1.1 next with a target, 1.2 and 1.3 planned) once it has none (pictures in a description and in a comment, a PDF, a video, a CSV, a ZIP), each uploaded by a plausible person. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, a board that already holds its ideas and an issue that already has files and a Dispatch that has releases, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+// Fills a running development wilco with invented demo data through its public API only: names the organisation Saltmarsh Haulage while it still has the name a new instance starts with (wilco); "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It also puts invented files on four of their issues, and gives Dispatch releases (1.0 shipped, 1.1 next with a target, 1.2 and 1.3 planned) once it has none (pictures in a description and in a comment, a PDF, a video, a CSV, a ZIP), each uploaded by a plausible person. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, a board that already holds its ideas and an issue that already has files and a Dispatch that has releases, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
 
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -1520,6 +1520,22 @@ const day = (today, days) => {
   return date.toISOString().slice(0, 10);
 };
 
+// ----- the organisation -----
+
+/** The demo's organisation: an invented haulage firm, the one Dispatch and Depot floor work for. */
+export const ORGANISATION_NAME = 'Saltmarsh Haulage';
+
+/** Names the organisation as the demo's once: only while it still has the name a new instance starts with (`wilco`, migration 0002), so a name someone chose is kept and a second run changes nothing. Answers whether it renamed. */
+export async function nameOrganisation(anna) {
+  const organisation = await api(anna, 'GET', '/api/v1/organisation');
+  if (organisation.name !== 'wilco') return false;
+  await api(anna, 'PATCH', '/api/v1/organisation', {
+    version: organisation.version,
+    name: ORGANISATION_NAME,
+  });
+  return true;
+}
+
 // ----- building a project -----
 
 async function existing(anna, key) {
@@ -2160,6 +2176,8 @@ async function main() {
       `${people.anna.email} must be the organisation's Owner, and is ${people.anna.role}.`,
     );
   await findOrigin(people.anna);
+  const named = await nameOrganisation(people.anna);
+  if (named) console.log(`  Named the organisation ${ORGANISATION_NAME}.`);
   for (const person of Object.values(people)) if (person !== people.anna) await signIn(person);
   console.log(
     `  Signed in: ${Object.values(people)
@@ -2215,7 +2233,7 @@ async function main() {
     console.log(
       `  Attached ${attached.reduce((sum, [, count]) => sum + count, 0)} files to ${attached.map(([key]) => key).join(', ')}.`,
     );
-  else if (!todo.length && ideasDone && dispatchDone && !released) {
+  else if (!todo.length && ideasDone && dispatchDone && !released && !named) {
     console.log('Nothing to do.');
     return;
   }

@@ -15,9 +15,11 @@ import {
   IDEAS,
   IDEA_CREATION,
   IDEA_MEMBERS,
+  ORGANISATION_NAME,
   PEOPLE,
   filesOf,
   followsWorkflow,
+  nameOrganisation,
   posterOf,
   signIn,
 } from './demo-seed.mjs';
@@ -378,4 +380,37 @@ test('Files: the four stories the design shows, two pictures in a text, a strip 
   assert.equal(fault.project, 'DPF');
   assert.equal(DEPOT.issues.find((issue) => issue.title === fault.title).type, 'Fault');
   assert.deepEqual(fault.strip, [['olek', 'tablet-8in-depot.jpg']]);
+});
+
+test('the organisation is named once: an instance still called wilco gets the invented name, any other name stays', async (t) => {
+  assert.notEqual(ORGANISATION_NAME, 'wilco');
+  assert.ok(ORGANISATION_NAME.length <= 100);
+  for (const [name, renamed] of [
+    ['wilco', true],
+    [ORGANISATION_NAME, false],
+    ['Our depot', false],
+  ]) {
+    const calls = [];
+    const fetch = t.mock.method(globalThis, 'fetch', async (url, init) => {
+      calls.push([init?.method ?? 'GET', new URL(String(url)).pathname, init?.body]);
+      return Response.json(
+        init?.method === 'PATCH' ? { name: ORGANISATION_NAME, version: 8 } : { name, version: 7 },
+      );
+    });
+    assert.equal(await nameOrganisation({ cookie: 'session_token=s' }), renamed);
+    assert.deepEqual(
+      calls,
+      renamed
+        ? [
+            ['GET', '/api/v1/organisation', undefined],
+            [
+              'PATCH',
+              '/api/v1/organisation',
+              JSON.stringify({ version: 7, name: ORGANISATION_NAME }),
+            ],
+          ]
+        : [['GET', '/api/v1/organisation', undefined]],
+    );
+    fetch.mock.restore();
+  }
 });

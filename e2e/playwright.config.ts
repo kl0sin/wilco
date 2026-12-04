@@ -35,7 +35,7 @@ const outputDir = slot ? `test-results-${slot}` : 'test-results';
 const retries = Number(process.env['WILCO_E2E_RETRIES'] ?? 0);
 // How many workers the project chromium has; chromium-shared's one runs beside them whatever this is.
 const flowWorkers = Number(process.env['WILCO_E2E_FLOW_WORKERS'] ?? 3);
-// The flows that change what the organisation has only one of run one at a time, in their own project beside the others (they never meet another flow's rows: every other flow makes its own projects and people, stamped with its run). The demo seed's Dispatch, Depot floor and Ideas board: these flows seed them, change them (Dispatch made private, an issue's resolved date set back, an idea's updates and fields) and put them back, and read them. The GitHub connection: code and releases each seed the organisation's one connection with an App of their own, which ends the other's.
+// The flows that change what the organisation has only one of run one at a time, in their own project beside the others (they never meet another flow's rows: every other flow makes its own projects and people, stamped with its run). The demo seed's Dispatch, Depot floor and Ideas board: these flows seed them, change them (Dispatch made private, an issue's resolved date set back, an idea's updates and fields) and put them back, and read them. The GitHub connection: code and releases each seed the organisation's one connection with an App of their own, which ends the other's. The organisation's name and zone: the seed names it on a new database while org-settings changes its zone, and a change between that flow's read and its save would be a version conflict.
 const shared = [
   'ideas-list',
   'ideas-page',
@@ -46,6 +46,7 @@ const shared = [
   'views-backlog-ideas',
   'code',
   'releases',
+  'org-settings',
 ].map((name) => `**/flows/${name}.spec.ts`);
 const chrome = { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) };
 // chromium alone would leave chromium-shared's flows out without a word: a run of the flows names both.
