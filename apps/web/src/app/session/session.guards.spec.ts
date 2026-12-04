@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type CanActivateFn, type UrlTree } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { SessionClient } from './session.client';
-import { signedIn, signedOut } from './session.guards';
-import { ANNA } from './testing';
+import { mayCreateProject, signedIn, signedOut } from './session.guards';
+import { ANNA, PIOTR } from './testing';
 
 // Nothing is loaded beforehand, so a guard that did not wait for the first load would see nobody.
 async function run(
@@ -38,4 +38,10 @@ describe('route guards', () => {
     expect(await run(signedIn, 'error')).toBe('/sign-in?error=server_error'));
   it('show the sign-in page when the session cannot be read', async () =>
     expect(await run(signedOut, 'error')).toBe(true));
+  it('let a person who may create projects open the New project page', async () =>
+    expect(await run(mayCreateProject, ANNA)).toBe(true));
+  it('send a Member who may not create projects back to Projects', async () =>
+    expect(await run(mayCreateProject, PIOTR)).toBe('/'));
+  it('leave anyone not signed in to the signed-in guard', async () =>
+    expect(await run(mayCreateProject, null)).toBe(true));
 });
