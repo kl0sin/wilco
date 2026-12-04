@@ -161,6 +161,9 @@ export type HelpChoice = HelpCategory | 'all';
       color: var(--text3);
     }
     .quiet-line a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--space-24);
       color: var(--text2);
     }
     .results li {

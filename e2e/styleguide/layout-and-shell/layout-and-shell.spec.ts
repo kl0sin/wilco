@@ -47,26 +47,27 @@ test('the page header puts its actions under the heading below 640 px, beside it
   await expect.poll(actionsBelow).toBe(true);
 });
 
-test('with a long heading at 1280 px the actions keep one row and end at the content edge', async ({
+test('with a long heading at 1280 px the actions keep one row, the help last, and end at the content edge', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/styleguide/pages/header');
-  // The sample renders after the route resolves: measure it once it is there.
-  await expect(page.locator('app-page-header [actions]')).toHaveCount(2);
+  // The sample renders after the route resolves: measure it once it is there. The screen's help button (help prototype) is the row's last control.
+  await expect(page.locator('app-page-header [actions], app-page-header .help')).toHaveCount(3);
   const row = await page.evaluate(() => {
     const header = document.querySelector('app-page-header')?.getBoundingClientRect();
-    const actions = [...document.querySelectorAll('app-page-header [actions]')].map((action) =>
-      action.getBoundingClientRect(),
-    );
+    const actions = [
+      ...document.querySelectorAll('app-page-header [actions], app-page-header .help'),
+    ].map((action) => action.getBoundingClientRect());
     return {
       count: actions.length,
-      tops: new Set(actions.map((action) => Math.round(action.top))).size,
+      // One row by the controls' middles: the help is an icon button, shorter than the actions.
+      rows: new Set(actions.map((action) => Math.round(action.top + action.height / 2))).size,
       end: Math.round(Math.max(...actions.map((action) => action.right))),
       edge: Math.round(header?.right ?? 0),
     };
   });
-  expect(row).toEqual({ count: 2, tops: 1, end: row.edge, edge: row.edge });
+  expect(row).toEqual({ count: 3, rows: 1, end: row.edge, edge: row.edge });
 });
 
 test('the missing state keeps the lead’s gap under the heading, as the page header does', async ({
