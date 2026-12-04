@@ -397,6 +397,16 @@ export function rootRows(sources: RootSources): RootRow[] {
       synonyms: localList($localize`notifications, inbox, needs me, what needs me`),
     },
   );
+  // Help (help prototype, recommendation 3): found by typing, by its name and the words people use for a guide.
+  pageRow(
+    null,
+    { id: 'help', label: $localize`Help`, icon: 'help', link: '/help', current: path === '/help' },
+    'workspace',
+    {
+      typedOnly: true,
+      synonyms: localList($localize`guide, docs, documentation, manual, how to`),
+    },
+  );
   const workspace = organisationLinks(path, sources.ideas?.key ?? null);
   // An organisation's Ideas view open is the current row; Ideas then is not. Its list is `/ideas` or its own key's (Ideas per project design, "Workspace › Ideas").
   const onIdeas = path === '/ideas' || path === `/projects/${sources.ideas?.key}/ideas`;

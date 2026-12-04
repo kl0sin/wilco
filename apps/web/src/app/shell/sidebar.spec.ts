@@ -107,6 +107,28 @@ describe('Sidebar', () => {
     });
   });
 
+  // Help (help prototype, recommendation 1): in the foot, above the account, with its key cap; current on the help home and above a help page.
+  it('has a Help row in its foot above the account, with ? said and drawn, the tooltip folded', async () => {
+    const { el } = await render(ANNA.user, '/help/plan/plan-and-ship-a-release');
+    const row = el.querySelector<HTMLElement>('aside a[href="/help"]');
+    expect([
+      words(row?.querySelector('.wl-nav-label')),
+      row?.getAttribute('aria-keyshortcuts'),
+      row?.querySelector('kbd')?.textContent,
+      row?.getAttribute('aria-current'),
+      [row?.dataset['tip'], row?.dataset['key']],
+    ]).toEqual(['Help', '?', '?', 'true', ['Help', '?']]);
+    const after = [...(el.querySelector('aside')?.children ?? [])];
+    expect(after.indexOf(row as Element)).toBeGreaterThan(
+      after.findIndex((node) => node.classList.contains('grow')),
+    );
+    TestBed.resetTestingModule();
+    const home = await render(ANNA.user, '/help');
+    expect(home.el.querySelector('aside a[href="/help"]')?.getAttribute('aria-current')).toBe(
+      'page',
+    );
+  });
+
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {
     const { el } = await render(null);
     const home = el.querySelector('header a');

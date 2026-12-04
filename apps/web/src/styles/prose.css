@@ -214,3 +214,74 @@
     cursor: zoom-in;
   }
 }
+
+/* A guide page's text in Help (help prototype, recommendation 6): .prose at the reading measure, each block of the page its own .prose box (help-article.ts), so the spacing between them is kept. Steps and the list under a picture share one numbered look, the number in a hairline ring, as Connect numbers its steps; a table scrolls in its own box; a link to a page the app does not show says where it lives, quietly. */
+@layer components {
+  .prose.wl-guide-flow {
+    --guide-step-indent: var(--space-36);
+    --guide-step-top: -1px;
+  }
+
+  .prose.wl-guide-flow > * {
+    max-inline-size: var(--measure-reading);
+    margin-block-end: var(--space-10);
+  }
+
+  .prose.wl-guide-flow > .table {
+    max-inline-size: none;
+    margin-block-end: var(--space-12);
+  }
+
+  .prose.wl-guide-flow strong {
+    font-weight: var(--fw-semibold);
+  }
+
+  .prose.wl-guide-flow li + li {
+    margin-block-start: var(--space-4);
+  }
+
+  /* A list that is only links (Related): each link a row of at least 24 px. */
+  .prose.wl-guide-flow li > a:only-child {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--space-24);
+  }
+
+  .prose.wl-guide-flow ol {
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+
+  .prose.wl-guide-flow ol > li {
+    position: relative;
+    padding-inline-start: var(--guide-step-indent);
+    counter-increment: step;
+  }
+
+  .prose.wl-guide-flow ol > li::before {
+    content: counter(step);
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: var(--guide-step-top);
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-24);
+    block-size: var(--space-24);
+    border-radius: var(--radius-round);
+    box-shadow: var(--ring-hairline);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-strong);
+    color: var(--text2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prose.wl-guide-flow ol ul {
+    margin-block: var(--space-4) 0;
+  }
+
+  .prose.wl-guide-flow .out {
+    font-size: var(--fs-small);
+    color: var(--text3);
+  }
+}

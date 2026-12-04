@@ -127,6 +127,12 @@ export class Sidebar {
   );
   protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
   protected readonly forYouLabel = $localize`For you`;
+  protected readonly helpLabel = $localize`Help`;
+  /** The help home is the row's page; a help page is under it. */
+  protected readonly helpCurrent = computed(() => {
+    const path = this.path();
+    return path === '/help' ? 'page' : path.startsWith('/help/') ? 'true' : null;
+  });
   protected readonly collapsed = signal(readCollapsed());
   /** 900 px and wider: below, the sidebar is the slide-over and never folds. */
   private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');

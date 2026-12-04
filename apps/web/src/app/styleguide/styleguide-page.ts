@@ -1,8 +1,9 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, Injectable, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
+import { PAGE_HELP, type PageHelp } from '../ui/atoms/page-help';
 import { Page } from '../ui/layout/page';
 import { Stage } from '../ui/layout/stage';
 import { EmptyState } from '../ui/molecules/empty-state';
@@ -38,6 +39,20 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
   { sample: 'missing-framed', name: $localize`Not there, in the quiet frame (the issue page)` },
 ];
 
+/** The header sample's help (help prototype, recommendation 8): its quiet help button, last in the actions; it opens nothing here. */
+@Injectable()
+class SampleHelp implements PageHelp {
+  readonly sample = signal('');
+  private readonly open = signal(false);
+  readonly title = computed(() =>
+    this.sample() === 'header' ? $localize`Plan and ship a release` : null,
+  );
+  readonly expanded = this.open.asReadonly();
+  toggle(): void {
+    this.open.update((open) => !open);
+  }
+}
+
 /** One page-level state of section 5.2 as a whole page, at /styleguide/pages/:sample (invented data only). */
 @Component({
   selector: 'app-styleguide-page',
@@ -54,6 +69,7 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
     EmptyState,
   ],
   host: { class: 'wl-styleguide' },
+  providers: [SampleHelp, { provide: PAGE_HELP, useExisting: SampleHelp }],
   template: `
     @if (sample() === 'stage') {
       <!-- The stage stands alone, as sign-in does: it fills the viewport under the bar, so it is not inside a page. -->
@@ -272,4 +288,9 @@ export class StyleguidePage {
   protected readonly tries = signal(0);
   /** The issue key a framed sample's hidden h1 names. */
   protected readonly sampleKey = 'FLT-449';
+
+  constructor() {
+    const help = inject(SampleHelp);
+    effect(() => help.sample.set(this.sample()));
+  }
 }

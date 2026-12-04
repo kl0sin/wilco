@@ -8,6 +8,8 @@ import {
   input,
   isDevMode,
 } from '@angular/core';
+import { Icon } from '../atoms/icon';
+import { PAGE_HELP } from '../atoms/page-help';
 
 /** Marks a saved view's page, projected before the title in its row (views design, "The page's head"); the header draws the slot only when one is there, so every other page keeps its markup. */
 @Directive({ selector: '[appTitleCrumb]' })
@@ -16,6 +18,7 @@ export class TitleCrumb {}
 /** The one page header of every page (design 2026-11-23, d-beacon-signal "Page header"): an optional crumb, then one line (a saved view's page as a `[appTitleCrumb]` before the title, in the same row) with the page's only h1 (the target RouteFocus focuses after a navigation, its size set by the page's width: 38/40 on a workspace page, 44/46 on a reading page), the context after a hairline (the lead: a sentence, the sprint with its meter), and the page's switch and primary action at the end; an optional second line for filters. The heading is the `heading` input, or the page's own `h1` projected with the `heading` attribute (an editable title); exactly one of the two. The lead is the `lead` input or an element projected with the `lead` attribute (a live sentence). Below 640 px, or where the line runs out, the context and the actions wrap under the title. No motion of its own: it arrives with the page transition (4.2). */
 @Component({
   selector: 'app-page-header',
+  imports: [Icon],
   template: `
     <div class="crumb"><ng-content select="[crumb]" /></div>
     <div class="row">
@@ -34,7 +37,24 @@ export class TitleCrumb {}
           <ng-content select="[lead]" />
         </div>
       </div>
-      <div class="actions"><ng-content select="[actions]" /></div>
+      <div class="actions">
+        <ng-content select="[actions]" />
+        @if (help?.title(); as title) {
+          <!-- The screen's help (help prototype, recommendation 8): the quietest control, last; a pane beside the page from 900 px, the help page below. -->
+          <button
+            type="button"
+            class="wl-icon-button help"
+            aria-keyshortcuts="?"
+            [attr.aria-expanded]="help?.expanded()"
+            [attr.aria-label]="helpLabel(title)"
+            (click)="help?.toggle($any($event.currentTarget))"
+          >
+            <app-icon name="help" [size]="16" /><span class="tip" aria-hidden="true"
+              >{{ helpLabel(title) }} <kbd>?</kbd></span
+            >
+          </button>
+        }
+      </div>
     </div>
     <div class="filters"><ng-content select="[filters]" /></div>
   `,
@@ -137,6 +157,37 @@ export class TitleCrumb {}
       white-space: nowrap;
       text-overflow: ellipsis;
     }
+    /* The help button's tooltip: its name and key under it, on hover and on keyboard focus. */
+    .help {
+      position: relative;
+    }
+    .tip {
+      position: absolute;
+      inset-block-start: calc(100% + var(--space-8));
+      inset-inline-end: 0;
+      z-index: var(--z-sticky);
+      padding: var(--space-4) var(--space-8);
+      border-radius: var(--radius-sm);
+      background: var(--text);
+      color: var(--canvas);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-ui);
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity var(--dur-fast);
+    }
+    .tip kbd {
+      font-family: var(--font-mono);
+      font-stretch: var(--stretch-mono);
+      font-size: var(--fs-mono-xs);
+      opacity: 0.8;
+    }
+    .help:hover .tip,
+    .help:focus-visible .tip {
+      opacity: 1;
+    }
     .crumb:empty,
     .wl-lead:empty,
     .actions:empty,
@@ -170,6 +221,21 @@ export class TitleCrumb {}
         flex-shrink: 1;
         margin-inline-start: 0;
       }
+      /* The help stays on the title's line, at its end (help prototype, releases-390). */
+      .row:has(.help) {
+        position: relative;
+      }
+      .row:has(.help) .text {
+        padding-inline-end: var(--space-36);
+      }
+      .actions:has(> .help:only-child) {
+        display: contents;
+      }
+      .help {
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -199,11 +265,30 @@ export class TitleCrumb {}
         flex-shrink: 1;
         margin-inline-start: 0;
       }
+      /* The help stays on the title's line, at its end (help prototype, releases-390). */
+      .row:has(.help) {
+        position: relative;
+      }
+      .row:has(.help) .text {
+        padding-inline-end: var(--space-36);
+      }
+      .actions:has(> .help:only-child) {
+        display: contents;
+      }
+      .help {
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline-end: 0;
+      }
     }
   `,
 })
 export class PageHeader implements AfterViewInit {
   readonly heading = input<string>();
+  protected readonly help = inject(PAGE_HELP, { optional: true });
+  protected helpLabel(title: string): string {
+    return $localize`Help: ${title}:title:`;
+  }
   readonly lead = input<string>();
   protected readonly titleCrumb = contentChild(TitleCrumb);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

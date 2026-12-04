@@ -4,13 +4,15 @@ import { Toasts } from './toasts/toasts';
 import { Sidebar } from './shell/sidebar';
 import { SessionStore } from './session/session.store';
 import { focusHeading } from './ui/atoms/focus-heading';
+import { HelpPane } from './help/help-pane';
+import { HelpStore } from './help/help.store';
 import { bareRoute } from './shell/current-url';
 
 @Component({
-  imports: [RouterOutlet, Sidebar, Toasts],
+  imports: [RouterOutlet, Sidebar, Toasts, HelpPane],
   selector: 'app-root',
   templateUrl: './app.html',
-  host: { '[class.signed-in]': 'signedIn()' },
+  host: { '[class.signed-in]': 'signedIn()', '(document:keydown)': 'help.key($event)' },
   styles: `
     /* The shell (design 2026-11-23): signed in, the sidebar on the rail and the page as one inset sheet; the document scrolls, so sticky parts, the save bar and the toasts keep working. Under 900 px the slim top line sits above the sheet. The sheet is the container the reading pages measure. */
     :host {
@@ -84,6 +86,11 @@ export class App {
   /** A page that stands alone (/connect/done) is drawn as the signed-out pages are: the wordmark, no sidebar, no sheet. */
   protected readonly bare = bareRoute();
   protected readonly signedIn = computed(() => this.person() !== null && !this.bare());
+  protected readonly help = inject(HelpStore);
+  /** The screen's help docked beside the page (from 900 px). */
+  protected readonly helpOpen = computed(
+    () => this.signedIn() && this.help.wide() && this.help.pane() !== null,
+  );
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const app = inject(ApplicationRef);

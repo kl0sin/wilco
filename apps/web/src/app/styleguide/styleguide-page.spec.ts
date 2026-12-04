@@ -33,12 +33,17 @@ describe('StyleguidePage', () => {
     ]).toEqual([true, true]);
   });
 
-  it('shows the header with a crumb, a long heading, its lead and two actions', async () => {
-    const { texts } = await render('header');
+  it('shows the header with a crumb, a long heading, its lead, two actions and the help last', async () => {
+    const { el, texts } = await render('header');
     expect([texts('a').at(0), texts('h1'), texts('a, button').length]).toEqual([
       'All projects',
       ['Projektverwaltungsübersichtsseite für Außendienstmitarbeiter'],
-      3,
+      4,
+    ]);
+    const help = el.querySelector<HTMLButtonElement>('.actions > button:last-child');
+    expect([help?.getAttribute('aria-label'), help?.getAttribute('aria-keyshortcuts')]).toEqual([
+      'Help: Plan and ship a release',
+      '?',
     ]);
   });
 

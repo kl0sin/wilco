@@ -58,7 +58,9 @@ export type IconName =
   | 'plug'
   | 'download'
   | 'external'
-  | 'key';
+  | 'key'
+  | 'help'
+  | 'book';
 
 /** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -78,6 +80,8 @@ const SHELL_GRID: readonly IconName[] = [
   'sign-out',
   'menu',
   'collapse',
+  'help',
+  'book',
   'expand',
   'tray',
   'idea',
@@ -216,6 +220,18 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   collapse: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10.5 6.5 9 8l1.5 1.5')],
   expand: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M9 6.5 10.5 8 9 9.5')],
   search: [c(6.2, 6.2, 3.9), p('m9.1 9.1 2.9 2.9')],
+  // Help (help prototype): a question in a ring, and a page of the guide as an open book.
+  help: [
+    c(8, 8, 6.2),
+    p('M6.1 6.3a1.95 1.95 0 1 1 2.7 1.8c-.5.2-.8.6-.8 1.1v.5'),
+    p('M8 11.6h.01', 2),
+  ],
+  book: [
+    p(
+      'M2.5 3.4c1.9-.7 3.9-.5 5.5.9 1.6-1.4 3.6-1.6 5.5-.9v9.4c-1.9-.7-3.9-.5-5.5.9-1.6-1.4-3.6-1.6-5.5-.9Z',
+    ),
+    p('M8 4.3v9.4'),
+  ],
 };
 
 /** The small line icons of the mockups, drawn in the colour around them. Always hidden from screen readers: the control around an icon carries the name. */

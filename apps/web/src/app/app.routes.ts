@@ -89,12 +89,16 @@ export const routes: Routes = [
   },
   {
     path: 'projects/:key/releases',
+    // The screen's help (help prototype, recommendation 8): the guide page the header's help button and ? open.
+    data: { help: 'plan/plan-and-ship-a-release' },
     loadComponent: () => import('./code/releases-page').then((m) => m.ReleasesPage),
     canActivate: [signedIn],
     title: releasesTitle,
   },
   {
     path: 'projects/:key/releases/:name',
+    // The screen's help (help prototype, recommendation 8): the guide page the header's help button and ? open.
+    data: { help: 'plan/plan-and-ship-a-release' },
     loadComponent: () => import('./code/release-page').then((m) => m.ReleasePage),
     canActivate: [signedIn],
     title: releasesTitle,
@@ -181,6 +185,7 @@ export const routes: Routes = [
   },
   {
     path: 'connect',
+    data: { help: 'assistants/connect-an-assistant' },
     loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
     canActivate: [signedIn],
     title: $localize`Connect your assistant – wilco`,
@@ -232,6 +237,19 @@ export const routes: Routes = [
     ],
     canActivate: [signedIn],
     title: $localize`Organisation settings – wilco`,
+  },
+  {
+    // Help (help prototype): the home with its search, and a page of the guide by its category and name.
+    path: 'help',
+    loadComponent: () => import('./help/help-home').then((m) => m.HelpHome),
+    canActivate: [signedIn],
+    title: $localize`Help – wilco`,
+  },
+  {
+    path: 'help/:category/:page',
+    loadComponent: () => import('./help/help-page').then((m) => m.HelpPage),
+    canActivate: [signedIn],
+    title: $localize`Help – wilco`,
   },
   {
     path: 'status',

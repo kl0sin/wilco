@@ -168,6 +168,18 @@
       }
     </nav>
     <span class="grow"></span>
+    <!-- Help (help prototype, recommendation 1): in the foot above the account, with its key cap as Search shows ⌘K; folded, its glyph with the tooltip "Help ?". -->
+    <a
+      class="wl-nav-link wl-help-link"
+      routerLink="/help"
+      aria-keyshortcuts="?"
+      data-key="?"
+      [attr.aria-current]="helpCurrent()"
+      [attr.data-tip]="helpLabel"
+      ><span class="wl-box"><app-icon name="help" [size]="16" /></span
+      ><span class="wl-nav-label">{{ helpLabel }}</span
+      ><span class="wl-end"><app-key-cap bare key="?" /></span
+    ></a>
     @defer (on immediate) {
       <app-user-menu />
     } @error {

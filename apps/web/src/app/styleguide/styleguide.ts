@@ -43,6 +43,7 @@ import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
 import { CodeParts } from './code-parts';
 import { ConnectParts } from './connect-parts';
+import { HelpParts } from './help-parts';
 import { AttachmentParts } from './attachment-parts';
 import { EpicParts } from './epic-parts';
 import { ForYouParts } from './for-you-parts';
@@ -116,6 +117,11 @@ export const CATEGORIES = [
     name: $localize`Connect`,
     holds: $localize`What do you use, the steps, your connections, Connected`,
   },
+  {
+    path: 'help',
+    name: $localize`Help`,
+    holds: $localize`The help home's results, a guide page's text`,
+  },
 ] as const;
 
 export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
@@ -166,6 +172,7 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     EpicParts,
     CodeParts,
     ConnectParts,
+    HelpParts,
     AttachmentParts,
     ForYouParts,
     PreviewParts,

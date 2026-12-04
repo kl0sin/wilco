@@ -38,6 +38,7 @@ export const CATEGORIES = {
   'for-you': ['For you: the row'],
   code: ['Code'],
   connect: ['Connect your assistant'],
+  help: ['Help'],
 } as const;
 
 export type Category = keyof typeof CATEGORIES;

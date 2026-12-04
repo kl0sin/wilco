@@ -1,0 +1,179 @@
+import { expect, test, type Page } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+import { stampNow } from '../stamp.js';
+
+// Help in the app (help prototype, approved 2026-12-04), against the real API and the guide the image ships: the sidebar's Help row, the help home's search and categories, a help page with its rail and a picture larger, the Releases header's help as a pane beside the page (Escape, ?, Open as a page), ⌘K's Help group, and at 390 the header's help opening the page. Each test makes its own project and archives it. Invented data: Anna K., Dispatch.
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+async function project(page: Page): Promise<string> {
+  const key = `H${stampNow().toString(36).toUpperCase().slice(-7)}`;
+  const answer = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Dispatch', template: 'software' },
+    headers: origin(page),
+  });
+  expect(answer.ok()).toBe(true);
+  return key;
+}
+
+async function archive(page: Page, key: string): Promise<void> {
+  const answer = await page.request.get(`/api/v1/projects/${key}`);
+  if (!answer.ok()) return;
+  const { configVersion } = (await answer.json()) as { configVersion: number };
+  await page.request.post(`/api/v1/projects/${key}/archive`, {
+    data: { version: configVersion },
+    headers: origin(page),
+  });
+}
+
+test('finds a page from the sidebar’s Help, reads it, opens the screen’s help beside Releases, and finds help with ⌘K', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  const key = await project(page);
+  try {
+    // The sidebar's Help, in its foot with its key cap.
+    const row = page
+      .getByRole('complementary', { name: 'Sidebar' })
+      .getByRole('link', { name: 'Help' });
+    await expect(row).toHaveAttribute('aria-keyshortcuts', '?');
+    await row.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+    const field = page.getByLabel('What do you want to do?');
+    await expect(field).toBeFocused();
+    await expect(page.getByRole('heading', { level: 2, name: 'Plan' })).toBeVisible();
+    // Anna is the Owner: Admin is a segment for her.
+    await expect(page.getByRole('radio', { name: 'Admin' })).toHaveCount(1);
+    await checkAccessibility(page, 'the help home');
+
+    // Typing filters at once, and says why a page matched.
+    await field.fill('milestone');
+    const result = page.locator('app-help-results .results li').first();
+    await expect(result.getByRole('link', { name: 'Plan and ship a release' })).toBeVisible();
+    await expect(result).toContainText('Plan · matches “milestone”');
+    await expect(page).toHaveURL(/\/help\?q=milestone$/);
+    // In another category nothing matches: the line for the assistant, and the way back to every category.
+    await page.locator('fieldset label', { hasText: 'Assistants' }).click();
+    await expect(
+      page.getByRole('heading', {
+        level: 2,
+        name: /Nothing in the guide matches “milestone” in Assistants/,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Look in wilco’s help for “milestone” and tell me how to do it.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Search every category' }).click();
+    await result.getByRole('link', { name: 'Plan and ship a release' }).click();
+
+    // The page: crumbs, title, its for line, "On this page" beside it, a picture larger.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Plan and ship a release' }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle('Plan and ship a release – wilco');
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(crumbs.getByRole('link')).toHaveText(['Help', 'Plan']);
+    const rail = page.getByRole('navigation', { name: 'On this page' });
+    await expect(rail.getByRole('link', { name: 'Ship the release' })).toBeVisible();
+    await expect(rail.getByRole('link', { name: 'Related' })).toHaveCount(0);
+    const picture = page.locator('app-help-article .zoom').first();
+    await expect
+      .poll(() => picture.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    await picture.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(picture).toBeFocused();
+    await rail.getByRole('link', { name: 'Ship the release' }).click();
+    await expect(rail.getByRole('link', { name: 'Ship the release' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+    await checkAccessibility(page, 'a help page');
+    // ? on a help page goes to the help home.
+    await page.locator('body').press('?');
+    await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+
+    // Releases: the header's help opens the pane beside the page; Escape closes it and focus goes back.
+    await page.goto(`/projects/${key}/releases`);
+    const help = page.getByRole('button', { name: 'Help: Plan and ship a release' });
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await help.click();
+    const pane = page.getByRole('region', { name: 'Plan and ship a release' });
+    await expect(
+      pane.getByRole('heading', { level: 2, name: 'Plan and ship a release' }),
+    ).toBeFocused();
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    // The page stays live and narrows beside the pane.
+    await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeInViewport();
+    await checkAccessibility(page, 'Releases with its help beside it');
+    await page.keyboard.press('Escape');
+    await expect(pane).toBeHidden();
+    await expect(help).toBeFocused();
+    // ? opens it again; Open as a page goes to its page.
+    await page.locator('body').press('?');
+    await expect(pane).toBeVisible();
+    await pane.getByRole('link', { name: 'Open as a page' }).click();
+    await expect(page).toHaveURL(/\/help\/plan\/plan-and-ship-a-release$/);
+
+    // ⌘K: the Help group, last, finds the page by Jira's word.
+    await page.goto(`/projects/${key}/releases`);
+    await expect(help).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.keyboard.type('milestone');
+    const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+    const option = menu.getByRole('option', { name: /Plan and ship a release/ });
+    await expect(option).toBeVisible();
+    await expect(menu.getByRole('option', { name: /Search help for “milestone”/ })).toBeVisible();
+    await option.click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Plan and ship a release' }),
+    ).toBeVisible();
+  } finally {
+    await archive(page, key);
+  }
+});
+
+test('at 390 the header’s help opens the help page, and nothing scrolls sideways', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await signIn(page);
+  const key = await project(page);
+  try {
+    await page.goto(`/projects/${key}/releases`);
+    await page.getByRole('button', { name: 'Help: Plan and ship a release' }).click();
+    await expect(page).toHaveURL(/\/help\/plan\/plan-and-ship-a-release$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Plan and ship a release' }),
+    ).toBeVisible();
+    // "On this page" folds under the title.
+    await expect(page.locator('summary', { hasText: 'On this page' })).toBeVisible();
+    for (const url of [
+      '/help',
+      '/help/assistants/connect-an-assistant',
+      `/projects/${key}/releases`,
+    ]) {
+      await page.goto(url);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390,
+      );
+    }
+    await page.goto('/help/assistants/connect-an-assistant');
+    await checkAccessibility(page, 'a help page at 390');
+  } finally {
+    await archive(page, key);
+  }
+});

@@ -1,7 +1,16 @@
 /** The command menu's ranking (design 2026-11-24, "Ranking while typing" and "What an empty query shows"), pure so its specs need no DOM. */
 
 export type GroupId =
-  'subject' | 'project' | 'issues' | 'recent' | 'pages' | 'projects' | 'workspace' | 'general';
+  | 'subject'
+  | 'project'
+  | 'issues'
+  | 'recent'
+  | 'pages'
+  | 'projects'
+  | 'workspace'
+  | 'general'
+  /** The guide's pages (help prototype): added by the menu after the ranking, last. */
+  | 'help';
 export type Marks = readonly (readonly [number, number])[];
 
 export interface RankRow {

@@ -93,10 +93,13 @@ async function at(
     signOut?: () => Promise<boolean>;
     /** Dispatch's people, for Issues assigned to…. */
     people?: Reply;
+    /** The guide's index, for the Help group. */
+    help?: unknown;
   } = {},
 ) {
   const server = fakeServer({
     'GET /projects': { status: 200, body: options.projects ?? [DISPATCH, DEPOT] },
+    ...(options.help ? { 'GET /help': { status: 200, body: options.help } } : {}),
     ...(options.people ? { 'GET /projects/DSP/people': options.people } : {}),
   });
   /** The issue paths asked, in order. */
@@ -350,6 +353,59 @@ describe('CommandMenu', () => {
       label.textContent?.trim(),
     );
     expect(labels).toEqual(['Projects']);
+  });
+
+  // Help (help prototype, recommendation 3): the guide's pages in their own group, last, three at most, then a row that searches the whole guide; nothing from the guide when it has no page for the words.
+  it('lists the guide’s pages last, three at most, with the word that matched, then Search help', async () => {
+    const page = (path: string, title: string, also: string[]) => ({
+      path,
+      category: path.split('/')[0],
+      title,
+      summary: 'What it does.',
+      for: 'Everyone who signs in to wilco.',
+      also,
+      headings: [],
+    });
+    const help = {
+      pages: [
+        page('plan/plan-and-ship-a-release', 'Plan and ship a release', ['milestone']),
+        page('plan/plan-a-sprint', 'Plan a sprint', ['milestone sprint']),
+        page('plan/order-the-backlog', 'Order the backlog', ['milestone order']),
+        page('views/save-a-view', 'Save a view', ['milestone view']),
+      ],
+      images: {},
+    };
+    const { type, router, searched, settle } = await at('/projects/DSP/board', { help });
+    await type('milestone');
+    await searched();
+    const labels = [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+      label.textContent?.trim(),
+    );
+    expect(labels.at(-1)).toBe('Help');
+    const rows = [...(document.querySelectorAll('[role="dialog"] [role="group"]') ?? [])]
+      .at(-1)
+      ?.querySelectorAll('[role="option"]');
+    expect([...(rows ?? [])].map((row) => words(row))).toEqual([
+      // A tie keeps the guide's category order: Views before Plan; the fourth page is left out.
+      'Save a view Views · “milestone view”',
+      'Plan and ship a release Plan · “milestone”',
+      'Plan a sprint Plan · “milestone sprint”',
+      'Search help for “milestone”',
+    ]);
+    await type('zzqx');
+    await searched();
+    expect(
+      [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).not.toContain('Help');
+    await type('milestone');
+    await searched();
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="option"]')]
+      .find((row) => words(row).includes('Search help for'))
+      ?.click();
+    await settle();
+    expect(router.url).toBe('/help?q=milestone');
   });
 
   it('jumps with Enter: closes without giving focus back, then navigates', async () => {

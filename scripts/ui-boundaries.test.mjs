@@ -20,10 +20,15 @@ const FEATURES = [
   'for-you',
   'code',
   'attachments',
+  'help',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
 const STYLEGUIDE_SHOWS = [
+  // Help's presentational parts (help prototype).
+  'help/guide-blocks.ts',
+  'help/help-article.ts',
+  'help/help-results.ts',
   'issues/details-rail.ts',
   'issues/status-control.ts',
   'issues/move-panel.ts',
@@ -437,10 +442,10 @@ function keyClaims(files) {
   for (const [path, text] of Object.entries(files)) {
     if (path === 'commands/page-keys.ts') continue;
     for (const call of text.matchAll(/(?<!function )opensOnKey\(([^;]*?)\)\s*(?:[;&|)?:]|$)/gm))
-      for (const [, letter] of call[1].matchAll(/['"]([a-zA-Z[])['"]/g)) claim(letter, path);
+      for (const [, letter] of call[1].matchAll(/['"]([a-zA-Z[?])['"]/g)) claim(letter, path);
     if (/(?<!function )walkKey\(/.test(text)) for (const letter of ['j', 'k']) claim(letter, path);
     for (const [, letter] of text.matchAll(
-      /\.key(?:\.toLowerCase\(\))?\s*[!=]==\s*['"]([a-zA-Z[])['"]/g,
+      /\.key(?:\.toLowerCase\(\))?\s*[!=]==\s*['"]([a-zA-Z[?])['"]/g,
     ))
       claim(letter, path);
     for (const [, letter] of text.matchAll(/keydown\.([a-zA-Z])(?![a-zA-Z])/g)) claim(letter, path);
@@ -461,8 +466,10 @@ test('finds a key claim in each of its shapes', () => {
       'issues/x-page.ts': 'const step = walkKey(event, open);',
       'shell/y.ts': "host: { '(keydown.n)': 'n()' }",
       'shell/z.ts': "return event.key === '[' && !event.metaKey;",
+      'help/q.ts': "if (event.key !== '?' || event.altKey) return;",
     }),
     {
+      '?': ['help/q.ts'],
       '[': ['shell/z.ts'],
       f: ['ideas/idea-row.ts'],
       j: ['issues/x-page.ts'],
@@ -475,6 +482,8 @@ test('finds a key claim in each of its shapes', () => {
 
 /** Who holds each letter today. A new claimant changes this table on purpose, after checking that no two of a letter's claimants answer one press (one holder: the page, or one frame). */
 const KEY_CLAIMS = {
+  // ? opens the screen's help, or the help home (help prototype, recommendation 2): Shift+/ on most layouts, never with Alt, Ctrl or ⌘.
+  '?': ['help/help.store.ts'],
   // [ folds and unfolds the sidebar (sidebar polish, take A): the bare key, never ⌘[ (the browser's Back).
   '[': ['shell/sidebar.ts'],
   a: ['ideas/delivered-by.ts'],

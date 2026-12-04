@@ -15,13 +15,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { issueSchema, issueSearchSchema, projectPeopleSchema } from '@wilco/contracts';
+import { issueSchema, issueSearchSchema, projectPeopleSchema, searchHelp } from '@wilco/contracts';
 import { filter, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import type { CommandOption, CommandStep, CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
 import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/recent-issues';
+import { CATEGORY_WORDS, HelpStore } from '../help/help.store';
 import { ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
@@ -88,6 +89,8 @@ export const SAY_TYPED_MS = 300;
 const VEIL_BELOW_PX = 120;
 /** The words of New issue “…” shown on its row; the title takes up to 100 (the query's cap). */
 const TITLE_SHOWN = 40;
+/** The most help pages the menu lists (help prototype, recommendation 3). */
+const HELP_SHOWN = 3;
 
 /** A second step on the stack (design 2026-11-24, "The actions of the first version"): the step as it opened (its options never change under it), its own text and highlight, which Back gives back. */
 interface Level {
@@ -190,6 +193,7 @@ export class CommandMenu {
   private readonly theme = inject(ThemeService);
   private readonly click = inject(ClickChoice);
   private readonly toasts = inject(ToastService);
+  private readonly help = inject(HelpStore);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -330,12 +334,60 @@ export class CommandMenu {
   );
   /** The rows the menu adds after the ranking: "All matches in Dispatch" at the end of the Issues group, and New issue “…” on a miss. */
   private readonly extra = computed(() => ({ more: this.moreRow(), create: this.createRow() }));
+  /** The guide's pages for the words (help prototype, recommendation 3): their own group, last, at most three, then "Search help for “…”", from two characters typed and only when the guide has a page for them; never ranked with the rest, so they never push pages or issues down. */
+  private readonly helpRows = computed<RootRow[]>(() => {
+    const typed = this.query().trim().replace(/\s+/g, ' ');
+    if (this.normal().length < 2) return [];
+    const row = (id: string, order: number, view: Omit<RootRow['view'], 'id'>, url: string) => ({
+      id,
+      group: 'help' as const,
+      kind: 'page' as const,
+      order,
+      text: view.label,
+      ofCurrentProject: false,
+      view: { id, ...view },
+      run: { kind: 'navigate' as const, url },
+    });
+    const pages = searchHelp(this.help.index()?.pages ?? [], typed)
+      .slice(0, HELP_SHOWN)
+      .map(({ page, matched }, at) => {
+        const where = CATEGORY_WORDS[page.category].name;
+        return row(
+          `help-${page.path.replace('/', '-')}`,
+          at,
+          {
+            kind: 'page',
+            start: { kind: 'icon', name: 'book' },
+            label: page.title,
+            meta: matched ? `${where} · “${matched}”` : where,
+          },
+          `/help/${page.path}`,
+        );
+      });
+    // Nothing in the guide for the words: no group, rather than a search that finds nothing.
+    if (pages.length === 0) return [];
+    return [
+      ...pages,
+      row(
+        'help-search',
+        pages.length,
+        {
+          kind: 'page',
+          start: { kind: 'icon', name: 'search' },
+          label: $localize`Search help for “${typed}:words:”`,
+        },
+        `/help?${new URLSearchParams({ q: typed }).toString()}`,
+      ),
+    ];
+  });
   private readonly byId = computed(
     () =>
       new Map(
-        [...this.rows(), ...Object.values(this.extra()).filter((row) => row !== null)].map(
-          (row) => [row.id, row],
-        ),
+        [
+          ...this.rows(),
+          ...Object.values(this.extra()).filter((row) => row !== null),
+          ...this.helpRows(),
+        ].map((row) => [row.id, row]),
       ),
   );
   /** The groups shown, with the extra rows in place. */
@@ -346,9 +398,16 @@ export class CommandMenu {
         ? { ...group, rows: [...group.rows, { row: more, score: 0, marks: [] }] }
         : group,
     );
-    return create
+    const withCreate: RankedGroups = create
       ? [...groups, { group: 'project', rows: [{ row: create, score: 0, marks: [] }] }]
       : groups;
+    const help = this.helpRows();
+    return help.length
+      ? [
+          ...withCreate,
+          { group: 'help', rows: help.map((row) => ({ row, score: 0, marks: [] as Marks })) },
+        ]
+      : withCreate;
   });
   /** The rows the highlight may land on, in list order: locked rows are never selected, and are not results. */
   private readonly selectable = computed(() =>
@@ -488,6 +547,8 @@ export class CommandMenu {
       if (this.pending())
         return { shown: { text: $localize`Searching every project…`, later: true }, said: '' };
       if (!this.missed()) return null;
+      // The guide found pages for the words: its group answers, not "Nothing matches".
+      if (this.helpRows().length > 0) return null;
       if (this.answer()?.query === this.normal() && this.answer()?.failed) {
         const text = $localize`Titles could not be searched. Keys still open issues.`;
         return { shown: { text }, said: text };
@@ -509,6 +570,7 @@ export class CommandMenu {
 
   constructor() {
     void this.projects.ensure();
+    void this.help.load();
     const subscription = this.router.events
       .pipe(filter((event) => event instanceof NavigationStart))
       .subscribe(() => this.finish(false));
@@ -1136,6 +1198,8 @@ export class CommandMenu {
         return $localize`Pages`;
       case 'general':
         return $localize`General`;
+      case 'help':
+        return $localize`Help`;
       default:
         return '';
     }

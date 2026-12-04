@@ -363,8 +363,8 @@ describe('Styleguide', () => {
         ),
       );
     }
-    // Each of the one long page's 32 sections, and Connect's since, on exactly one category's page.
-    expect([drawn.length, new Set(drawn).size]).toEqual([33, 33]);
+    // Each of the one long page's 32 sections, and Connect's and Help's since, on exactly one category's page.
+    expect([drawn.length, new Set(drawn).size]).toEqual([34, 34]);
   });
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {

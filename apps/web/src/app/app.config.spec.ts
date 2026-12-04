@@ -53,6 +53,9 @@ describe('appConfig', () => {
       ['people', 'People – wilco', 1, true],
       // The organisation's settings, General and Custom fields (M7 Task 22) its sections.
       ['settings', 'Organisation settings – wilco', 1, true],
+      // Help (help prototype): the home and a page of the guide.
+      ['help', 'Help – wilco', 1, true],
+      ['help/:category/:page', 'Help – wilco', 1, true],
       // Lazy since M7 web part 2: its readiness schema would bring zod into the initial bundle.
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],

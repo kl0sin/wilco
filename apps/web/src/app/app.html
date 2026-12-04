@@ -1,6 +1,13 @@
 <app-sidebar [bare]="bare()" />
 <main>
   <!-- The page inside the sheet: the box the sidebar's fold glides (Sidebar.toggleCollapsed). -->
-  <div class="wl-page"><router-outlet /></div>
+  <div class="wl-page" [class.wl-with-help]="helpOpen()">
+    <router-outlet />
+    @if (helpOpen()) {
+      @defer (on immediate) {
+        <app-help-pane />
+      }
+    }
+  </div>
 </main>
 <app-toasts />

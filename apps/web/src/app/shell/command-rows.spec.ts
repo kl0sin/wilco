@@ -482,6 +482,7 @@ describe('rootRows', () => {
         .map((row) => row.view.label);
     expect(typed({})).toEqual([
       'For you',
+      'Help',
       'Ideas',
       'Projects',
       'People',
@@ -490,6 +491,7 @@ describe('rootRows', () => {
     ]);
     expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
       'For you',
+      'Help',
       'Ideas',
       'Projects',
       'People',
