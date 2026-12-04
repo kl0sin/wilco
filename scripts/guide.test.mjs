@@ -141,3 +141,14 @@ test('anchor follows GitHub: markup and punctuation dropped', () => {
   assert.equal(anchor('Find anything with ⌘K'), 'find-anything-with-k');
   assert.equal(anchor('Change an issue’s **Details**'), 'change-an-issues-details');
 });
+
+test('every screen’s help in the app’s routes is a page of the guide', () => {
+  // Help in the app (help prototype, recommendation 8): a route's `data: { help: '<category>/<page>' }`; apps/web/src/app/app.config.spec.ts lists them.
+  const routes = readFileSync(join(ROOT, 'apps/web/src/app/app.routes.ts'), 'utf8');
+  const named = [...routes.matchAll(/\bhelp: '([^']+)'/g)].map(([, path]) => path);
+  assert.ok(named.length > 10, `${named.length} screens with help`);
+  assert.deepEqual(
+    named.filter((path) => !pages.includes(`${path}.md`)),
+    [],
+  );
+});

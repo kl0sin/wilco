@@ -1,6 +1,6 @@
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, convertToParamMap, type ResolveFn } from '@angular/router';
+import { Router, convertToParamMap, type ResolveFn, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer } from './api/testing';
 import { appConfig } from './app.config';
@@ -63,6 +63,45 @@ describe('appConfig', () => {
       ['styleguide', 'Styleguide – wilco', 0, false],
       // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts.
       ['**', 'Page not found – wilco', 0, true],
+    ]);
+  });
+  it('names the guide page of each screen that has one, for its header’s help and ?', () => {
+    // Help in the app (help prototype, recommendation 8); scripts/guide.test.mjs checks each page is in docs/guide.
+    const helps = (list: Routes, under = ''): [string, unknown][] =>
+      list.flatMap((route) => {
+        const path = [under, route.path].filter(Boolean).join('/');
+        return [
+          ...(route.data?.['help'] ? [[path, route.data['help']] as [string, unknown]] : []),
+          ...helps(route.children ?? [], path),
+        ];
+      });
+    expect(helps(routes)).toEqual([
+      ['', 'start/sign-in-and-find-your-way'],
+      ['projects/new', 'admin/create-a-project'],
+      ['projects/:key', 'views/filter-the-issue-list'],
+      ['projects/:key/backlog', 'plan/order-the-backlog'],
+      ['projects/:key/board', 'views/work-on-the-board'],
+      ['projects/:key/releases', 'plan/plan-and-ship-a-release'],
+      ['projects/:key/releases/:name', 'plan/plan-and-ship-a-release'],
+      ['projects/:key/ideas', 'ideas/put-in-an-idea'],
+      ['projects/:key/members', 'admin/give-people-a-role'],
+      ['projects/:key/settings', 'admin/who-sees-what'],
+      ['projects/:key/settings/types', 'admin/change-statuses-types-and-workflow'],
+      ['projects/:key/settings/statuses', 'admin/change-statuses-types-and-workflow'],
+      ['projects/:key/settings/workflow', 'admin/change-statuses-types-and-workflow'],
+      ['projects/:key/settings/fields', 'admin/add-custom-fields'],
+      ['projects/:key/settings/code', 'admin/connect-github-and-environments'],
+      ['projects/:key/settings/changes', 'admin/change-statuses-types-and-workflow'],
+      ['projects/:key/settings/deleted', 'issues/delete-and-restore-an-issue'],
+      ['issues/:key', 'issues/change-an-issues-details'],
+      ['connect/authorize', 'assistants/connect-an-assistant'],
+      ['connect', 'assistants/connect-an-assistant'],
+      ['ideas', 'ideas/put-in-an-idea'],
+      ['ideas', 'ideas/put-in-an-idea'],
+      ['for-you', 'start/see-what-needs-you'],
+      ['people', 'admin/manage-people'],
+      ['settings', 'admin/set-the-organisation-name-and-time-zone'],
+      ['settings/fields', 'admin/add-custom-fields'],
     ]);
   });
   it('titles the Connected page by its result, and draws it without the shell', () => {

@@ -59,30 +59,35 @@ const ideasPlacesFirst: CanMatchFn = () => {
 export const routes: Routes = [
   {
     path: '',
+    data: { help: 'start/sign-in-and-find-your-way' },
     loadComponent: () => import('./projects/project-list-page').then((m) => m.ProjectListPage),
     canActivate: [signedIn],
     title: $localize`Projects – wilco`,
   },
   {
     path: 'projects/new',
+    data: { help: 'admin/create-a-project' },
     loadComponent: () => import('./projects/new-project-page').then((m) => m.NewProjectPage),
     canActivate: [signedIn],
     title: $localize`New project – wilco`,
   },
   {
     path: 'projects/:key',
+    data: { help: 'views/filter-the-issue-list' },
     loadComponent: () => import('./issues/issue-list-page').then((m) => m.IssueListPage),
     canActivate: [signedIn],
     title: keyTitle,
   },
   {
     path: 'projects/:key/backlog',
+    data: { help: 'plan/order-the-backlog' },
     loadComponent: () => import('./issues/backlog-page').then((m) => m.BacklogPage),
     canActivate: [signedIn],
     title: backlogTitle,
   },
   {
     path: 'projects/:key/board',
+    data: { help: 'views/work-on-the-board' },
     loadComponent: () => import('./issues/board-page').then((m) => m.BoardPage),
     canActivate: [signedIn],
     title: boardTitle,
@@ -106,12 +111,14 @@ export const routes: Routes = [
   {
     // A project's own Ideas (Ideas per project design, "The page"): the organisation's Ideas page, keyed by the project.
     path: 'projects/:key/ideas',
+    data: { help: 'ideas/put-in-an-idea' },
     loadComponent: () => import('./ideas/ideas-page').then((m) => m.IdeasPage),
     canActivate: [signedIn],
     title: ideasTitle,
   },
   {
     path: 'projects/:key/members',
+    data: { help: 'admin/give-people-a-role' },
     loadComponent: () => import('./people/members-page').then((m) => m.MembersPage),
     canActivate: [signedIn],
     title: membersTitle,
@@ -123,36 +130,44 @@ export const routes: Routes = [
     children: [
       {
         path: '',
+        data: { help: 'admin/who-sees-what' },
         loadComponent: () => import('./settings/general-section').then((m) => m.GeneralSection),
         canDeactivate: [leaveDraft],
       },
       {
         path: 'types',
+        data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/types-section').then((m) => m.TypesSection),
       },
       {
         path: 'statuses',
+        data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/statuses-section').then((m) => m.StatusesSection),
       },
       {
         path: 'workflow',
+        data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/workflow-section').then((m) => m.WorkflowSection),
         canDeactivate: [leaveDraft],
       },
       {
         path: 'fields',
+        data: { help: 'admin/add-custom-fields' },
         loadComponent: () => import('./settings/fields-section').then((m) => m.FieldsSection),
       },
       {
         path: 'code',
+        data: { help: 'admin/connect-github-and-environments' },
         loadComponent: () => import('./settings/code-section').then((m) => m.CodeSettingsSection),
       },
       {
         path: 'changes',
+        data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
       },
       {
         path: 'deleted',
+        data: { help: 'issues/delete-and-restore-an-issue' },
         loadComponent: () => import('./settings/deleted-section').then((m) => m.DeletedSection),
       },
     ],
@@ -161,6 +176,7 @@ export const routes: Routes = [
   },
   {
     path: 'issues/:key',
+    data: { help: 'issues/change-an-issues-details' },
     loadComponent: () => import('./issues/issue-page').then((m) => m.IssuePage),
     canActivate: [signedIn],
     title: keyTitle,
@@ -168,6 +184,7 @@ export const routes: Routes = [
   {
     // MCP sign-in's consent page (design 2026-12-03-wilco-mcp-oauth, decision 7): an assistant opens it with its request in the address.
     path: 'connect/authorize',
+    data: { help: 'assistants/connect-an-assistant' },
     loadComponent: () => import('./connect/authorize-page').then((m) => m.AuthorizePage),
     canActivate: [signedIn],
     title: $localize`Connect an assistant – wilco`,
@@ -193,6 +210,7 @@ export const routes: Routes = [
   {
     // Two places or more: the places; else the list below, as before.
     path: 'ideas',
+    data: { help: 'ideas/put-in-an-idea' },
     canMatch: [ideasPlacesFirst],
     loadComponent: () => import('./ideas/ideas-places-page').then((m) => m.IdeasPlacesPage),
     canActivate: [signedIn],
@@ -200,6 +218,7 @@ export const routes: Routes = [
   },
   {
     path: 'ideas',
+    data: { help: 'ideas/put-in-an-idea' },
     loadComponent: () => import('./ideas/ideas-page').then((m) => m.IdeasPage),
     canActivate: [signedIn],
     title: $localize`Ideas – wilco`,
@@ -207,12 +226,14 @@ export const routes: Routes = [
   {
     // For you (For you design, "The page"): its own route chunk; the shell holds only its row, mark and probe.
     path: 'for-you',
+    data: { help: 'start/see-what-needs-you' },
     loadComponent: () => import('./for-you/for-you-page').then((m) => m.ForYouPage),
     canActivate: [signedIn],
     title: $localize`For you – wilco`,
   },
   {
     path: 'people',
+    data: { help: 'admin/manage-people' },
     loadComponent: () => import('./people/people-page').then((m) => m.PeoplePage),
     canActivate: [signedIn],
     title: $localize`People – wilco`,
@@ -224,12 +245,14 @@ export const routes: Routes = [
     children: [
       {
         path: '',
+        data: { help: 'admin/set-the-organisation-name-and-time-zone' },
         loadComponent: () =>
           import('./settings/org-general-section').then((m) => m.OrgGeneralSection),
         canDeactivate: [leaveDraft],
       },
       {
         path: 'fields',
+        data: { help: 'admin/add-custom-fields' },
         loadComponent: () =>
           import('./settings/org-fields-section').then((m) => m.OrgFieldsSection),
         title: $localize`Custom fields – wilco`,
