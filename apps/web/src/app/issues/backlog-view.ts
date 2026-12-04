@@ -1,7 +1,7 @@
 import type { BacklogView } from './backlog.store';
 import type { GroupId } from './placement';
 
-/** The backlog's view and folds are remembered per browser (epics design, question 6), as `activity-show.ts` keeps the Activity filter; storage blocked or broken reads as grouped with every fold open. */
+/** The backlog's view and folds are remembered per browser (epics design, question 6); storage blocked or broken reads as grouped with every fold open. */
 const VIEW = 'wilco:backlog:view';
 const closedKey = (project: string) => `wilco:backlog:${project}:closed`;
 

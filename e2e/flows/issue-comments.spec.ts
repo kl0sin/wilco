@@ -10,7 +10,6 @@ const KEY = `C${run.slice(-6).toUpperCase()}`;
 const ISSUE = `${KEY}-1`;
 const PIOTR = `Piotr ${run}`;
 const JAN = `Jan S. ${run}`;
-const ANNA_SHOW = 'wilco.activity-show.';
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
@@ -169,7 +168,7 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     );
     await expect(more).toBeFocused();
 
-    // Comments: no change rows and no deleted line; two pages; remembered across a reload.
+    // Comments: no change rows and no deleted line; two pages; not carried over a reload, which opens on Everything (the owner, 2026-12-04).
     await filter(page, 'Comments').click();
     await expect(filter(page, 'Comments')).toHaveAttribute('aria-pressed', 'true');
     await expect(filter(page, 'Comments')).toBeFocused();
@@ -180,7 +179,10 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     // The last page takes the foot away: focus goes to the first row that arrived.
     await expect(rows(page).nth(50)).toBeFocused();
     await page.reload();
+    await expect(filter(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
+    await filter(page, 'Comments').click();
     await expect(filter(page, 'Comments')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(50);
     // A failed page is worded by the filter, and the foot stays to press again.
     await page.route(
       (url) => url.pathname.endsWith('/activity') && url.searchParams.has('cursor'),
@@ -196,15 +198,10 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await expect(row(page, edited.id)).toHaveCount(0);
     await expect(rows(page).last()).toContainText('created this issue');
 
-    // A link to a comment on the first page (Changes hides it: Everything for this visit, Changes still remembered).
+    // A link to a comment on the first page, under Everything.
     await open(page, `#comment-${edited.id}`);
     await expect(editedRow).toBeFocused();
     await expect(filter(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
-    const remembered = await page.evaluate(
-      (prefix) => Object.entries(localStorage).find(([key]) => key.startsWith(prefix))?.[1],
-      ANNA_SHOW,
-    );
-    expect(remembered).toBe('changes');
     // A link to one on a later page.
     await open(page, `#comment-${older[0]}`);
     await expect(row(page, older[0]!)).toBeFocused();

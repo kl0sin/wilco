@@ -15,7 +15,6 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
-import { readShow } from './activity-show';
 import { IssuePage } from './issue-page';
 import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
@@ -2494,8 +2493,6 @@ describe('IssuePage: the stream of comments and changes', () => {
     await TestBed.inject(Router).navigateByUrl(`/#${fragment}`);
     await fixture.whenStable();
   };
-  const store = (person: string) => `wilco.activity-show.${person}`;
-
   beforeEach(() => localStorage.clear());
   afterEach(() => {
     vi.restoreAllMocks();
@@ -2515,19 +2512,26 @@ describe('IssuePage: the stream of comments and changes', () => {
     ]).toEqual([1, [`comment-${COMMENT_ID}`, 'change', `comment-${GONE_ID}`, 'change'], null]);
   });
 
-  it('reads the stream under the filter this person chose last, and only theirs', async () => {
-    localStorage.setItem(store(ANNA.user.id), 'comments');
-    localStorage.setItem(store(PIOTR.user.id), 'changes');
-    const { el, server } = await render({
+  // The owner, 2026-12-04: a filter carried from one issue to the next read as a fault (comments design, "Open for the owner" 9: not remembered).
+  it('opens every issue on Everything: a filter chosen on one is not carried to the next', async () => {
+    const { el, fixture, server, open } = await render({
       'GET /issues/FLT-449/activity?show=comments': stream([first]),
+      ...tokenRoutes,
     });
+    filter(el, 'Comments').click();
+    await fixture.whenStable();
+    expect(pressed(el)).toBe('Comments');
+    await open('FLT-450', 'Token expiry on a cold start');
+    await fixture.whenStable();
     expect([
-      server.calls.filter((call) => call.path.includes('/activity')).map((call) => call.path),
       pressed(el),
-    ]).toEqual([['/issues/FLT-449/activity?show=comments'], 'Comments']);
+      server.calls
+        .filter((call) => call.path.startsWith('/issues/FLT-450/activity'))
+        .map((call) => call.path),
+    ]).toEqual(['Everything', ['/issues/FLT-450/activity']]);
   });
 
-  it('remembers a filter once its page arrived, for this person only, and keeps focus on it', async () => {
+  it('shows a filter once its page arrived and keeps focus on it', async () => {
     const { el, fixture } = await render({
       'GET /issues/FLT-449/activity?show=changes': stream([titled]),
     });
@@ -2535,12 +2539,7 @@ describe('IssuePage: the stream of comments and changes', () => {
     changes.focus();
     changes.click();
     await fixture.whenStable();
-    expect([
-      readShow(ANNA.user.id),
-      readShow(PIOTR.user.id),
-      pressed(el),
-      document.activeElement === changes,
-    ]).toEqual(['changes', 'everything', 'Changes', true]);
+    expect([pressed(el), document.activeElement === changes]).toEqual(['Changes', true]);
   });
 
   it('puts the filter back and says so when its page could not be loaded', async () => {
@@ -2549,9 +2548,8 @@ describe('IssuePage: the stream of comments and changes', () => {
     });
     filter(el, 'Comments').click();
     await fixture.whenStable();
-    expect([pressed(el), readShow(ANNA.user.id), toasts().message()]).toEqual([
+    expect([pressed(el), toasts().message()]).toEqual([
       'Everything',
-      'everything',
       'Activity could not be loaded. Try again.',
     ]);
   });
@@ -2561,12 +2559,15 @@ describe('IssuePage: the stream of comments and changes', () => {
     ['comments', '?show=comments&cursor=c1', 'Earlier comments could not be loaded. Try again.'],
     ['changes', '?show=changes&cursor=c1', 'Earlier changes could not be loaded. Try again.'],
   ])('words a failed page by the filter: %s', async (show, query, words) => {
-    localStorage.setItem(store(ANNA.user.id), show);
     const first = show === 'everything' ? '' : `?show=${show}`;
     const { el, fixture } = await render({
       [`GET /issues/FLT-449/activity${first}`]: stream([titled], 'c1'),
       [`GET /issues/FLT-449/activity${query}`]: failure,
     });
+    if (show !== 'everything') {
+      filter(el, show === 'comments' ? 'Comments' : 'Changes').click();
+      await fixture.whenStable();
+    }
     el.querySelector<HTMLButtonElement>('app-entries-foot button')?.click();
     await fixture.whenStable();
     expect(toasts().message()).toBe(words);
@@ -2636,15 +2637,16 @@ describe('IssuePage: the stream of comments and changes', () => {
     expect(server.calls.at(-1)?.path).toBe(`/issues/FLT-449/activity?through=${LATER_ID}`);
   });
 
-  it('shows Everything for this visit to land on a comment the Comments filter hides, and remembers Comments still', async () => {
-    localStorage.setItem(store(ANNA.user.id), 'comments');
+  it('shows Everything to land on a comment the Comments filter hides', async () => {
     const { el, fixture } = await render({
       'GET /issues/FLT-449/activity?show=comments': stream([first]),
       [`GET /issues/FLT-449/activity?through=${GONE_ID}`]: stream([first, titled, gone]),
     });
+    filter(el, 'Comments').click();
+    await fixture.whenStable();
     await goTo(`comment-${GONE_ID}`, fixture);
     await vi.waitFor(() => expect(document.activeElement).toBe(row(GONE_ID)));
-    expect([pressed(el), readShow(ANNA.user.id)]).toEqual(['Everything', 'comments']);
+    expect(pressed(el)).toBe('Everything');
   });
 
   it.each([
@@ -2808,6 +2810,11 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       await write(words);
       await commit(area(composer())!);
     };
+    /** Presses a filter of the stream ("Comments", "Changes") and waits for its page. */
+    const show = async (name: string) => {
+      button(name, el.querySelector('[role="group"]')!)!.click();
+      await fixture.whenStable();
+    };
     /** Opens a comment's "⋯" and picks an item. */
     const choose = async (id: string, item: string) => {
       row(id)!.querySelector<HTMLButtonElement>('button.more')!.click();
@@ -2867,6 +2874,7 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       foot,
       readOnly,
       dialogButton,
+      show,
     };
   }
 
@@ -2934,22 +2942,21 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       expect([told, changed]).toEqual([['FLT-449'], []]);
     });
 
-    it('reads Everything when a comment is sent under Changes, remembers it, and puts the comment first (plan decision 12)', async () => {
-      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'changes');
+    it('reads Everything when a comment is sent under Changes and puts the comment first (plan decision 12)', async () => {
       const added = note('019aa0c0-0000-7000-8000-000000000920', { body: NEW_ID_BODY, version: 1 });
       const p = await page({
         'GET /issues/FLT-449/activity?show=changes': stream([titled, created]),
         'GET /issues/FLT-449/activity': stream([added, mine, titled, theirs, created]),
         [ADD]: { status: 201, body: added },
       });
+      await p.show('Changes');
       await p.send();
       expect([
         p.text(p.el.querySelector('[role="group"] [aria-pressed="true"]')),
-        readShow(ANNA.user.id),
         p.el.querySelector('ol.wl-entries > li')?.id,
         document.activeElement === p.button('Write a comment'),
         await said(),
-      ]).toEqual(['Everything', 'everything', `comment-${added.id}`, true, 'Comment added.']);
+      ]).toEqual(['Everything', `comment-${added.id}`, true, 'Comment added.']);
     });
 
     it('lists a repeat answered 200 once', async () => {
@@ -3611,7 +3618,6 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
     });
 
     it('takes the row away under Comments and gives focus to the next row (plan decision 13)', async () => {
-      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'comments');
       const NEXT = note('019aa0c0-0000-7000-8000-000000000918', {
         occurredAt: '2026-11-12T09:00:00.000Z',
       });
@@ -3619,6 +3625,7 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         'GET /issues/FLT-449/activity?show=comments': stream([mine, NEXT]),
         [`DELETE ${ONE}`]: { status: 204 },
       });
+      await p.show('Comments');
       await p.remove(MINE_ID);
       await vi.waitFor(() => expect(document.activeElement).toBe(p.row(NEXT.id)));
       expect(p.row(MINE_ID)).toBeNull();
@@ -3636,11 +3643,11 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
     });
 
     it('gives focus to the composer button when the last row under Comments goes', async () => {
-      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'comments');
       const p = await page({
         'GET /issues/FLT-449/activity?show=comments': stream([mine]),
         [`DELETE ${ONE}`]: { status: 204 },
       });
+      await p.show('Comments');
       await p.remove(MINE_ID);
       // The last comment went: the field asks for the first one again (empty-states take A).
       await vi.waitFor(() =>

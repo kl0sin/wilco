@@ -80,7 +80,6 @@ import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
 import { orderTargets, transitionsFrom } from './move-order';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
-import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
@@ -980,11 +979,11 @@ export class IssueWork {
       await this.drain();
       if (key !== this.key()) return;
     }
-    // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
+    // Every issue opens on Everything, before the stream is read with the issue: a filter chosen on one issue is not carried to the next (the owner, 2026-12-04; comments design, "Open for the owner" 9). An idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
     const board = this.session.ideasBoard()?.key;
     const project = key.replace(/-[0-9]+$/, '');
     const ideas = project === board || parentOf(ideasPlaces(this.session), project) !== null;
-    this.store.show.set(ideas ? 'comments' : readShow(this.session.person()?.id));
+    this.store.show.set(ideas ? 'comments' : 'everything');
     // The project's code settings are read beside the issue, not after it (code-and-releases design, "The issue page"): the Code section's room is known when the page draws, so Activity does not move when the section comes. The issue's own code waits for the issue (a deleted issue's is read by nobody).
     if (!ideas) void this.code.loadProject(project);
     await this.editor.open(key, () => this.canUpdate());
@@ -1291,7 +1290,7 @@ export class IssueWork {
     }
   }
 
-  /** Another filter: its first page in place of the list, remembered for this person once it came; on failure the filter goes back and the toast says so. Focus stays on the pressed button. */
+  /** Another filter: its first page in place of the list, for this issue only; on failure the filter goes back and the toast says so. Focus stays on the pressed button. */
   protected async showChange(show: ActivityShow): Promise<void> {
     const turn = ++this.switches;
     this.switching.set(true);
@@ -1299,9 +1298,7 @@ export class IssueWork {
     // A later filter change keeps the list busy until its own page; a link read through ends it.
     if (turn === this.switches) this.switching.set(false);
     if (shown === null) return;
-    // An idea's history fold is that page's own: what a delivery page opens on stays.
-    if (shown && !this.isIdea()) rememberShow(this.session.person()?.id, show);
-    else this.toasts.show(ACTIVITY_FAILED);
+    if (!shown) this.toasts.show(ACTIVITY_FAILED);
   }
 
   protected copied(ok: boolean): void {

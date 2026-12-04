@@ -23,7 +23,7 @@ The newest change is at the top. Each line says:
 - How: "web" for a change in the app, "over MCP · Claude Code" for a change an assistant made for that person, "imported" for an issue brought from Jira.
 - When: the day and time.
 
-wilco remembers your choice of **Everything**, **Comments** or **Changes** in this browser. Older entries load with **Show earlier changes**.
+Every issue opens on **Everything**; **Comments** or **Changes** holds while you stay on that issue. Older entries load with **Show earlier changes**.
 
 ## What is kept
 
