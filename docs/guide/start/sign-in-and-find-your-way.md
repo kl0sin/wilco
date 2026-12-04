@@ -7,7 +7,7 @@ also: log in, login, account, sidebar, navigation, menu, dark mode, theme, mobil
 
 # Sign in and find your way
 
-wilco keeps your team's work as issues, in projects. This page shows where everything is, so you can find your way from the first minute.
+wilco keeps your team's work as issues, in projects. This page shows where everything is.
 
 ## Sign in
 
@@ -47,7 +47,7 @@ A project can keep its own ideas. Dispatch does, so it has an **Ideas** row amon
 
 ### Fold the sidebar
 
-To get more room, click **Fold the sidebar to icons** at the top of the sidebar, or press [ outside a text field. The sidebar shows only its icons; hover one to see its name. Click the wilco mark, or press [ again, to unfold it.
+To get more room, click **Fold the sidebar to icons** at the top of the sidebar, or press `[` outside a text field. The sidebar shows only its icons; hover one to see its name. Click the wilco mark, or press `[` again, to unfold it.
 
 ## Change the theme
 
