@@ -17,6 +17,34 @@ server.once('connection', () => setTimeout(() => server.close(() => console.log(
 process.stdin.on('data', (chunk) => {
   for (const line of String(chunk).split('\\n').filter(Boolean)) console.log(JSON.stringify({ read: JSON.parse(line).method }));
 });
+// With --auth-success-url, its sign-in callback as 0.16.7 answers it (express's res.send): Deny a plain-text 400, Allow a 303 to that address; it calls itself once each way and says what came back.
+const success = process.argv.indexOf('--auth-success-url');
+if (success !== -1) {
+  const callback = createServer((req, res) => {
+    if (new URL(req.url, 'http://127.0.0.1').searchParams.has('error')) {
+      const text = 'Authorization failed. You may close this window and return to the CLI.';
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Length', Buffer.byteLength(text));
+      return res.end(text, 'utf8');
+    }
+    res.statusCode = req.url.startsWith('/oauth/callback') ? 303 : 400;
+    res.setHeader('Location', process.argv[success + 1]);
+    res.end();
+  }).listen(0, '127.0.0.1', async () => {
+    const at = (path) =>
+      fetch('http://127.0.0.1:' + callback.address().port + path, { redirect: 'manual' }).then(async (r) => ({
+        status: r.status,
+        location: r.headers.get('location'),
+        body: await r.text(),
+      }));
+    const denied = await at('/oauth/callback?error=access_denied&state=s');
+    const allowed = await at('/oauth/callback?code=c&state=s');
+    const elsewhere = await at('/other?error=x');
+    console.log(JSON.stringify({ denied, allowed, elsewhere }));
+    callback.close();
+  });
+}
 `;
 
 // Claude Desktop's nodeHost, as its app.asar has it: it imports the entry in its own process and gives it a stdin of its own (a Readable whose methods it puts on process.stdin, `off` not among them), into which it pushes each message with a newline.
@@ -128,7 +156,7 @@ describe('the Claude Desktop add-on', () => {
     expect(manifest).toMatchObject({
       manifest_version: '0.3',
       name: 'wilco',
-      version: '1.1.0',
+      version: '1.2.0',
       homepage: 'https://wilco.example.com/connect',
       server: { type: 'node', entry_point: 'bridge.mjs' },
       compatibility: { runtimes: { node: '>=20.18.1' } },
@@ -209,7 +237,7 @@ describe('the Claude Desktop add-on', () => {
           result: {
             protocolVersion: '2025-11-25',
             capabilities: {},
-            serverInfo: { name: 'wilco', version: '1.1.0' },
+            serverInfo: { name: 'wilco', version: '1.2.0' },
           },
         },
       ]);
@@ -234,6 +262,43 @@ describe('the Claude Desktop add-on', () => {
       expect(got).toHaveLength(5);
     },
   );
+
+  // On Deny, mcp-remote 0.16.7 answers its callback with plain text; the browser goes to wilco's "Not connected" instead. Allow, and any other answer, stay as mcp-remote sends them.
+  it("sends the browser to wilco's Not connected page after Deny", () => {
+    const run = spawnSync(
+      process.execPath,
+      [
+        join(dir, 'bridge.mjs'),
+        'https://wilco.example.com/mcp/oauth',
+        '--auth-success-url',
+        'https://wilco.example.com/connect/done',
+      ],
+      {
+        input: `${JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize' })}\n`,
+        timeout: 10_000,
+      },
+    );
+    expect(run.status).toBe(0);
+    const said = run.stdout
+      .toString()
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .find((line) => 'denied' in line);
+    expect(said).toEqual({
+      denied: {
+        status: 303,
+        location: 'https://wilco.example.com/connect/done?result=denied',
+        body: '',
+      },
+      allowed: { status: 303, location: 'https://wilco.example.com/connect/done', body: '' },
+      elsewhere: {
+        status: 400,
+        location: null,
+        body: 'Authorization failed. You may close this window and return to the CLI.',
+      },
+    });
+  });
 
   it('is served as an attachment with an ETag, on its exact path only', () => {
     const handler = mcpbDownload(env('http://localhost:3000'), dir);

@@ -169,11 +169,15 @@ export const routes: Routes = [
     title: $localize`Connect an assistant – wilco`,
   },
   {
-    // Where Claude Desktop's add-on sends the browser after Allow.
+    // Where Claude Desktop's add-on sends the browser after Allow, and after Deny with `?result=denied` (connect-done prototype, take A): a full screen of its own, as sign-in, without the shell.
     path: 'connect/done',
     loadComponent: () => import('./connect/connected-page').then((m) => m.ConnectedPage),
     canActivate: [signedIn],
-    title: $localize`Connected – wilco`,
+    data: { bare: true },
+    title: (route) =>
+      route.queryParamMap.get('result') === 'denied'
+        ? $localize`Not connected – wilco`
+        : $localize`Connected – wilco`,
   },
   {
     path: 'connect',

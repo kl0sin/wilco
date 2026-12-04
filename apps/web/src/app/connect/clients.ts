@@ -43,3 +43,35 @@ export function connectionName(token: Pick<Token, 'kind' | 'clientName' | 'name'
     token.kind === 'sign-in' ? token.clientName?.replace(/\s*\(wilco\)$/i, '') : '';
   return registered || token.name;
 }
+
+// The assistants the Connected page names, each with whom the person goes back to (connect-done prototype): a registered name is chosen by whoever registered, so any other is "Your assistant".
+const ARRIVALS: Record<string, string> = {
+  'Claude Desktop': 'Claude',
+  'Claude Code': 'Claude',
+  Claude: 'Claude',
+  Codex: 'Codex',
+};
+
+/** A sign-in's assistant when it is one wilco knows: its name and whom to go back to ("Claude"); else null. */
+export function knownAssistant(
+  token: Pick<Token, 'kind' | 'clientName' | 'name'>,
+): { name: string; back: string } | null {
+  const name = connectionName(token);
+  const back = Object.hasOwn(ARRIVALS, name) ? ARRIVALS[name] : undefined;
+  return back ? { name, back } : null;
+}
+
+/** How long after its sign-in a connection still counts as the one that just arrived. */
+export const FRESH_MS = 10 * 60_000;
+
+/** The connection the Connected page speaks of: the person's newest live sign-in made in the last ten minutes, or null (the page opened by hand later). A clock behind the server's counts a just-made one as fresh too. */
+export function freshConnection(tokens: readonly Token[], now: number): Token | null {
+  let newest: Token | null = null;
+  for (const token of tokens) {
+    const made = Date.parse(token.createdAt);
+    const live = token.revokedAt === null && Date.parse(token.expiresAt) > now;
+    if (token.kind !== 'sign-in' || !live || now - made > FRESH_MS) continue;
+    if (!newest || made > Date.parse(newest.createdAt)) newest = token;
+  }
+  return newest;
+}

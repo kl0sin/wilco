@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, booleanAttribute, input } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
 import { Face, type FaceDrawing, type FaceSize } from '../ui/atoms/face';
+import { Icon, type IconName } from '../ui/atoms/icon';
 
 interface Orbit {
   /** The orbit's look in the styles: radius, period and start angle (signin mockup). */
@@ -12,18 +13,23 @@ interface Orbit {
 /** Invented people only: the drawings are what shows, never a name. */
 const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
 
-/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. */
+/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture. */
 @Component({
   selector: 'app-beacon-backdrop',
-  imports: [Face],
+  imports: [Face, Icon],
   host: { 'aria-hidden': 'true' },
   template: `
     <svg class="rings" viewBox="0 0 1400 1400">
       @for (radius of rings; track radius) {
         <circle class="ring" cx="700" cy="700" [attr.r]="radius" fill="none"></circle>
       }
-      @for (pulse of pulses; track pulse) {
-        <circle class="pulse" cx="700" cy="700" r="700" fill="none" [style.--i]="pulse"></circle>
+      @if (!quiet()) {
+        @for (pulse of pulses; track pulse) {
+          <circle class="pulse" cx="700" cy="700" r="700" fill="none" [style.--i]="pulse"></circle>
+        }
+      }
+      @if (arrival()) {
+        <circle class="arrive" cx="700" cy="700" r="700" fill="none"></circle>
       }
     </svg>
     <div class="orbits">
@@ -36,13 +42,24 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
           </div>
         </div>
       }
+      @if (arrival(); as icon) {
+        <div class="orbit" [attr.data-orbit]="'bot'">
+          <div class="place">
+            <div class="upright">
+              <span class="bot"><app-icon [name]="icon" [size]="16" /></span>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
   styles: `
     :host {
       --rings-size: 1400px;
       --ring-width: 1.5px;
+      --arrive-width: 2px;
       --orbit-face-offset: -17px;
+      --bot-size: 32px;
       position: absolute;
       inset: calc(var(--bar-height) * -1) 0 0;
       z-index: var(--z-backdrop);
@@ -146,6 +163,12 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
       --d: 150s;
       --a: 220deg;
     }
+    /* The assistant joins the people on Piotr's and Jan's orbit, between them, at their pace, so the three keep their spacing. */
+    [data-orbit='bot'] {
+      --r: 420px;
+      --d: 95s;
+      --a: 210deg;
+    }
     @keyframes wl-orbit {
       to {
         transform: rotate(calc(var(--a) + 1turn));
@@ -156,10 +179,52 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
         transform: rotate(calc(var(--a) * -1 - 1turn));
       }
     }
+    /* The assistant: assistant-art.ts's ink tile at an orbiting face's size, settling in once the check has landed. */
+    .bot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: var(--bot-size);
+      block-size: var(--bot-size);
+      border-radius: var(--radius-lg);
+      background: var(--ink);
+      box-shadow: var(--ring-ink);
+      color: var(--on-ink);
+      animation: wl-join calc(var(--dur-slow) * 2) var(--curve-out) calc(var(--dur-slow) * 3) both;
+    }
+    @keyframes wl-join {
+      from {
+        opacity: 0;
+        transform: scale(0.4);
+      }
+    }
+    /* One arrival ring, once, a little stronger than the pulses: the signal going out as the check lands. Its end state is gone. */
+    .arrive {
+      stroke: var(--accent);
+      stroke-width: var(--arrive-width);
+      vector-effect: non-scaling-stroke;
+      transform-box: fill-box;
+      transform-origin: center;
+      opacity: 0;
+      animation: wl-arrive calc(var(--dur-slow) * 9) var(--curve-out) calc(var(--dur-slow) * 1.4)
+        both;
+    }
+    @keyframes wl-arrive {
+      from {
+        transform: scale(0.16);
+        opacity: 0.5;
+      }
+      to {
+        transform: scale(1);
+        opacity: 0;
+      }
+    }
     @media (prefers-reduced-motion: reduce) {
       .pulse,
       .orbit,
-      .upright {
+      .upright,
+      .bot,
+      .arrive {
         animation: none;
       }
       .pulse {
@@ -170,6 +235,10 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
   `,
 })
 export class BeaconBackdrop {
+  /** No pulses: nothing went out (Not connected). */
+  readonly quiet = input(false, { transform: booleanAttribute });
+  /** The icon of an assistant that just arrived: one ring goes out and its tile joins the orbit. */
+  readonly arrival = input<IconName | null>(null);
   protected readonly nobody = NOBODY;
   protected readonly rings = [300, 420, 540, 660];
   protected readonly pulses = [0, 1, 2, 3, 4, 5];

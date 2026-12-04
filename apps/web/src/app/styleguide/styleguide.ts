@@ -114,7 +114,7 @@ export const CATEGORIES = [
   {
     path: 'connect',
     name: $localize`Connect`,
-    holds: $localize`What do you use, the steps, your connections`,
+    holds: $localize`What do you use, the steps, your connections, Connected`,
   },
 ] as const;
 

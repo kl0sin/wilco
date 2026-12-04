@@ -4,6 +4,7 @@ import { Toasts } from './toasts/toasts';
 import { Sidebar } from './shell/sidebar';
 import { SessionStore } from './session/session.store';
 import { focusHeading } from './ui/atoms/focus-heading';
+import { bareRoute } from './shell/current-url';
 
 @Component({
   imports: [RouterOutlet, Sidebar, Toasts],
@@ -80,7 +81,9 @@ import { focusHeading } from './ui/atoms/focus-heading';
 })
 export class App {
   private readonly person = inject(SessionStore).person;
-  protected readonly signedIn = computed(() => this.person() !== null);
+  /** A page that stands alone (/connect/done) is drawn as the signed-out pages are: the wordmark, no sidebar, no sheet. */
+  protected readonly bare = bareRoute();
+  protected readonly signedIn = computed(() => this.person() !== null && !this.bare());
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const app = inject(ApplicationRef);

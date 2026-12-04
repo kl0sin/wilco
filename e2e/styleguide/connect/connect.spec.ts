@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { categoryChecks } from '../checks.js';
+import { moving } from '../../motion.js';
 
 // The styleguide's connect page (/styleguide/connect): the checks every page takes, then its own.
 categoryChecks('connect');
@@ -45,4 +46,38 @@ test('the waiting dot moves by opacity and transform only', async ({ page }) => 
     ),
   );
   expect([...new Set(keyframes)].sort()).toEqual(['opacity', 'transform']);
+});
+
+// The Connected card (connect-done prototype, take A): the check draws itself, the card rises and the prompts come in by opacity and transform only, and a finished run is the reduced-motion picture.
+test('the Connected card moves by opacity and transform only, and ends where reduced motion starts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/styleguide/connect');
+  const card = page.locator('app-connected-card.known');
+  await expect(card.getByRole('heading', { level: 2, name: 'Connected' })).toBeVisible();
+  const keyframes = await card.evaluate((node) =>
+    node.getAnimations({ subtree: true }).flatMap((animation) =>
+      (animation.effect as KeyframeEffect)
+        .getKeyframes()
+        .flatMap((frame) => Object.keys(frame))
+        .filter((key) => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)),
+    ),
+  );
+  expect([...new Set(keyframes)].sort()).toEqual(['opacity', 'transform']);
+  const picture = () =>
+    card.evaluate(async (node) => {
+      await Promise.all(
+        node.getAnimations({ subtree: true }).map((animation) => animation.finished),
+      );
+      const box = node.querySelector('section')!.getBoundingClientRect();
+      const rows = [...node.querySelectorAll('li')].map((li) => getComputedStyle(li).opacity);
+      return { top: Math.round(box.top), height: Math.round(box.height), rows };
+    });
+  const ran = await picture();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(card.getByRole('heading', { level: 2, name: 'Connected' })).toBeVisible();
+  expect(await moving(page)).toEqual([]);
+  expect(await picture()).toEqual(ran);
 });

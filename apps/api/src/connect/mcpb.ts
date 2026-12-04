@@ -26,7 +26,7 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
     name: 'wilco',
     display_name: 'wilco',
     // Raised when the add-on changes, so installing a new one replaces the old.
-    version: '1.1.0',
+    version: '1.2.0',
     description: `Your issues, boards and ideas from wilco at ${baseUrl}.`,
     long_description: `Connects Claude to the wilco at ${baseUrl}. When Claude Desktop starts it for the first time, your browser opens wilco: sign in and click Allow. Nothing to copy.`,
     author: { name: 'wilco' },
@@ -44,7 +44,7 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
           // The name on the consent page and in "Your connections" (mcp-remote registers as "MCP CLI Proxy" otherwise); a file, so no quoted JSON crosses a Windows command line.
           '--static-oauth-client-metadata',
           `@${HERE}/client.json`,
-          // After Allow the browser comes to wilco's "Connected. Go back to Claude.", not to mcp-remote's "return to the CLI".
+          // After Allow the browser comes to wilco's "Connected", not to mcp-remote's "return to the CLI"; after Deny to its "Not connected" (bridge.mjs).
           '--auth-success-url',
           new URL('/connect/done', baseUrl).href,
         ],

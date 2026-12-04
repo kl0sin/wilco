@@ -250,48 +250,98 @@ test('a person picks Claude Desktop, downloads the add-on made for this wilco, a
       'Waiting for Claude Desktop. This page notices by itself when it connects.',
     );
 
-    // The add-on signs in, played here as connect-authorize.spec.ts plays an assistant: registered, Allow in a second tab, the code exchanged.
+    // The add-on signs in, played here as connect-authorize.spec.ts plays an assistant: registered, Allow in a second tab, and its bridge's callback played by a route, as bridge.mjs answers: the code exchanged first, then on to /connect/done; after Deny on to /connect/done?result=denied.
     const callback = 'http://127.0.0.1:53173/callback';
     const registered = await request.post('/api/v1/oauth/register', {
       data: { client_name: name, redirect_uris: ['http://127.0.0.1/callback'] },
     });
     const clientId = ((await registered.json()) as { client_id: string }).client_id;
     const verifier = randomBytes(32).toString('base64url');
-    const consent = await context.newPage();
-    let code = '';
-    await consent.route('http://127.0.0.1:53173/**', (route) => {
-      code = new URL(route.request().url()).searchParams.get('code') ?? '';
-      // As the add-on's bridge answers once it holds the token: on to its success address.
+    let exchanged = 0;
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await context.route('http://127.0.0.1:53173/**', async (route) => {
+      const back = new URL(route.request().url()).searchParams;
+      if (back.has('error'))
+        return route.fulfill({
+          status: 303,
+          headers: { location: `${baseURL}/connect/done?result=denied` },
+        });
+      const answer = await request.post('/api/v1/oauth/token', {
+        form: {
+          grant_type: 'authorization_code',
+          code: back.get('code') ?? '',
+          code_verifier: verifier,
+          redirect_uri: callback,
+          client_id: clientId,
+          resource: oauth,
+        },
+      });
+      exchanged = answer.status();
       return route.fulfill({ status: 303, headers: { location: `${baseURL}/connect/done` } });
     });
-    await consent.goto(
-      `/connect/authorize?${new URLSearchParams({
-        response_type: 'code',
-        client_id: clientId,
-        redirect_uri: callback,
-        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-        code_challenge_method: 'S256',
-        state: 'desktop',
-        resource: oauth,
-      })}`,
+    const consentFor = async (state: string) => {
+      const consent = await context.newPage();
+      await consent.goto(
+        `/connect/authorize?${new URLSearchParams({
+          response_type: 'code',
+          client_id: clientId,
+          redirect_uri: callback,
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+          code_challenge_method: 'S256',
+          state,
+          resource: oauth,
+        })}`,
+      );
+      return consent;
+    };
+
+    // Deny first: nothing is made, and the browser hears it on wilco's own page, without the shell.
+    const denied = await consentFor('desktop-deny');
+    await denied.getByRole('button', { name: 'Deny', exact: true }).click();
+    await expect(denied.getByRole('heading', { level: 1, name: 'Not connected' })).toBeVisible();
+    await expect(denied).toHaveURL(/\/connect\/done\?result=denied$/);
+    await expect(denied).toHaveTitle('Not connected – wilco');
+    await expect(denied.getByText('Nothing was shared. You can close this tab.')).toBeVisible();
+    await expect(denied.getByRole('link', { name: 'Connect your assistant' })).toHaveAttribute(
+      'href',
+      '/connect',
     );
+    // The signal did not go out: no pulses, no assistant on the orbit; and no sidebar.
+    await expect(denied.locator('app-beacon-backdrop .orbit')).toHaveCount(5);
+    await expect(denied.locator('app-beacon-backdrop circle.pulse')).toHaveCount(0);
+    await expect(denied.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0);
+    await checkAccessibility(denied, 'Not connected');
+    await denied.close();
+    expect(exchanged).toBe(0);
+
+    // Allow: the page finds the connection the exchange just made and says who, as whom, with what access.
+    const consent = await consentFor('desktop');
     await consent.getByRole('button', { name: 'Allow', exact: true }).click();
-    await expect.poll(() => code).not.toBe('');
+    const card = consent.locator('app-connected-card');
     await expect(consent.getByRole('heading', { level: 1, name: 'Connected' })).toBeVisible();
-    await expect(consent.getByText('Go back to Claude.')).toBeVisible();
-    await checkAccessibility(consent, 'Connected, go back to Claude');
+    expect(exchanged).toBe(200);
+    await expect(consent).toHaveURL(/\/connect\/done$/);
+    // Other flows sign Anna in too, so which of her newest sign-ins it names is not asserted; that it names one is.
+    await expect(card.locator('.who')).toHaveText(/can now work in wilco as\s*Anna K\./);
+    await expect(card.getByRole('list', { name: 'What it may do' })).toContainText(/Until \d/);
+    await expect(consent.getByRole('navigation', { name: 'Workspace' })).toHaveCount(0);
+    await expect(consent.locator('app-beacon-backdrop [data-orbit="bot"]')).toHaveCount(1);
+    // A prompt copies from its row, which says Copied in place and keeps focus.
+    const first = card.getByRole('button', { name: /What needs me today/ });
+    await first.click();
+    await expect(first).toContainText('Copied');
+    await expect(first).toBeFocused();
+    expect(await consent.evaluate(() => navigator.clipboard.readText())).toBe(
+      'What needs me today?',
+    );
+    await checkAccessibility(consent, 'Connected');
+    // Manage connections is the one door into the app: the shell is back there.
+    await card.getByRole('link', { name: 'Manage connections' }).click();
+    await expect(
+      consent.getByRole('heading', { level: 1, name: 'Connect your assistant' }),
+    ).toBeFocused();
+    await expect(consent.getByRole('navigation', { name: 'Workspace' })).toBeVisible();
     await consent.close();
-    const exchanged = await request.post('/api/v1/oauth/token', {
-      form: {
-        grant_type: 'authorization_code',
-        code,
-        code_verifier: verifier,
-        redirect_uri: callback,
-        client_id: clientId,
-        resource: oauth,
-      },
-    });
-    expect(exchanged.status()).toBe(200);
 
     // The page looks again by itself and says so on the line, the tile and the rail.
     await expect(status).toContainText(`Connected as ${name}, just now.`, { timeout: 15_000 });

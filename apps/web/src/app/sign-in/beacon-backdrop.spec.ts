@@ -21,4 +21,25 @@ describe('BeaconBackdrop', () => {
       ),
     ).toEqual(['1', '2', '3', '4', 'rule']);
   });
+
+  it('as sign-in draws no arrival; with one, one ring and the assistant on the orbit; quiet, no pulses', async () => {
+    const fixture = TestBed.createComponent(BeaconBackdrop);
+    const el = fixture.nativeElement as HTMLElement;
+    const count = () => [
+      el.querySelectorAll('circle.pulse').length,
+      el.querySelectorAll('circle.arrive').length,
+      el.querySelectorAll('[data-orbit="bot"] .bot app-icon').length,
+      el.querySelectorAll('app-face').length,
+    ];
+    await fixture.whenStable();
+    expect(count()).toEqual([6, 0, 0, 5]);
+    fixture.componentRef.setInput('arrival', 'desktop');
+    await fixture.whenStable();
+    expect(count()).toEqual([6, 1, 1, 5]);
+    fixture.componentRef.setInput('arrival', null);
+    fixture.componentRef.setInput('quiet', true);
+    await fixture.whenStable();
+    expect(count()).toEqual([0, 0, 0, 5]);
+    expect(el.querySelectorAll('circle.ring')).toHaveLength(4);
+  });
 });

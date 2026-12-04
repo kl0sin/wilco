@@ -90,6 +90,7 @@ const STYLEGUIDE_SHOWS = [
   'connect/connect-tiles.ts',
   'connect/connect-steps.ts',
   'connect/connection-list.ts',
+  'connect/connected-card.ts',
   'connect/testing.ts',
 ];
 
@@ -128,6 +129,8 @@ function importsOf(path, source) {
 
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
 const FEATURE_DOORS = [
+  // The Connected page stands on the sign-in's stage, its backdrop with an arrival (connect-done prototype, take A: the pair reads as one family).
+  { from: 'connect/connected-page.ts', to: 'sign-in/beacon-backdrop.ts' },
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },

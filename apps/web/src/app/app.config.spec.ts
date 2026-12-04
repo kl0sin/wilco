@@ -44,7 +44,7 @@ describe('appConfig', () => {
       ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect/authorize', 'Connect an assistant – wilco', 1, true],
-      ['connect/done', 'Connected – wilco', 1, true],
+      ['connect/done', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
       // Workspace › Ideas (Ideas per project design): the places when its lazy canMatch says so, else the organisation's list.
       ['ideas', 'Ideas – wilco', 1, true],
@@ -61,6 +61,20 @@ describe('appConfig', () => {
       // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts.
       ['**', 'Page not found – wilco', 0, true],
     ]);
+  });
+  it('titles the Connected page by its result, and draws it without the shell', () => {
+    const route = routes.find((each) => each.path === 'connect/done');
+    const title = route?.title as ResolveFn<string>;
+    const titled = (query: Record<string, string>) =>
+      TestBed.runInInjectionContext(() =>
+        title({ queryParamMap: convertToParamMap(query) } as never, {} as never),
+      );
+    expect([titled({}), titled({ result: 'denied' }), titled({ result: 'other' })]).toEqual([
+      'Connected – wilco',
+      'Not connected – wilco',
+      'Connected – wilco',
+    ]);
+    expect(route?.data).toEqual({ bare: true });
   });
   it('titles the backlog after the project’s key and loads it lazily for people signed in', () => {
     const route = routes.find((each) => each.path === 'projects/:key/backlog');

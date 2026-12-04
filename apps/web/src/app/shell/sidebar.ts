@@ -7,6 +7,7 @@ import {
   computed,
   effect,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -89,7 +90,7 @@ export function organisationLinks(
   }));
 }
 
-/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal; sidebar polish 2026-12-03, take A with Glide): the brand row with the beacon and the fold control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages and the account row. Every item is one box on one axis, open and folded; folding (the control, or a bare `[`) fades the words into their icons while the sheet glides over the rail, and the folded beacon is the Unfold control. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
+/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal; sidebar polish 2026-12-03, take A with Glide): the brand row with the beacon and the fold control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages and the account row. Every item is one box on one axis, open and folded; folding (the control, or a bare `[`) fades the words into their icons while the sheet glides over the rail, and the folded beacon is the Unfold control. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, and on a page that stands alone (`bare`), only the wordmark. */
 @Component({
   selector: 'app-sidebar',
   imports: [
@@ -115,6 +116,10 @@ export class Sidebar {
   /** The app's root injector: the menu needs only root services, and the `Injector` class itself would cost the initial bundle some 2 kB. */
   private readonly injector = this.app.injector;
   protected readonly person = this.session.person;
+  /** The page stands alone (App's `bare`): only the wordmark, as signed out. */
+  readonly bare = input(false);
+  /** The sidebar itself, its keys with it: signed in, on a page of the shell. */
+  protected readonly shown = computed(() => this.person() !== null && !this.bare());
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
   protected readonly organisation = computed(() =>
@@ -184,7 +189,7 @@ export class Sidebar {
 
   /** Mod+K, while someone is signed in: opens the menu (from the slide-over too, which closes first) or closes it. A bare `[` folds or unfolds the sidebar on a wide window, outside every field, menu and dialog (⌘[ stays the browser's Back). */
   protected commandKey(event: KeyboardEvent): void {
-    if (!this.person()) return;
+    if (!this.shown()) return;
     if (this.foldKey(event)) {
       event.preventDefault();
       this.toggleCollapsed(false);
