@@ -1,7 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { BoardCard, Status } from '@wilco/contracts';
-import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
+import {
+  BoardDoneRail,
+  foldedFor,
+  lanesFit,
+  readDoneChoice,
+  storeDoneFolded,
+} from './board-done-rail';
 import { boardCard, status } from './testing';
 
 @Component({
@@ -115,16 +121,25 @@ describe('BoardDoneRail', () => {
     expect(rail.classList.contains('refused')).toBe(false);
   });
 
-  it('starts folded on a narrow board unless the person chose, and remembers both choices', () => {
+  it('opens by itself only where every lane fits beside it, and stays folded once the person folded it', () => {
     expect(readDoneChoice()).toBeNull();
-    expect(startsFolded(null, false)).toBe(true);
-    expect(startsFolded(null, true)).toBe(false);
+    // 1440 with the sidebar open, a board 1184 px wide: six lanes do not fit beside the open column, two do.
+    expect([lanesFit(1184, 6), lanesFit(1184, 2)]).toEqual([false, true]);
+    // Four lanes at 1920 (1664 px) miss by 32 px.
+    expect([lanesFit(1664, 4), lanesFit(1696, 4)]).toEqual([false, true]);
+    // Nothing laid out (tests), or no lane known yet: it fits.
+    expect([lanesFit(0, 6), lanesFit(1184, 0)]).toEqual([true, true]);
+    expect([foldedFor(null, true), foldedFor(null, false)]).toEqual([false, true]);
+    // Opened by hand, the room still decides when it next changes; folded by hand, it stays folded.
     storeDoneFolded(false);
     expect(readDoneChoice()).toBe('open');
-    expect(startsFolded(readDoneChoice(), false)).toBe(false);
+    expect([foldedFor(readDoneChoice(), true), foldedFor(readDoneChoice(), false)]).toEqual([
+      false,
+      true,
+    ]);
     storeDoneFolded(true);
     expect(readDoneChoice()).toBe('folded');
-    expect(startsFolded(readDoneChoice(), true)).toBe(true);
+    expect(foldedFor(readDoneChoice(), true)).toBe(true);
   });
 
   it('takes blocked storage for no choice', () => {

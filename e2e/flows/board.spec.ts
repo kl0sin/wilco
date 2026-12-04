@@ -152,11 +152,17 @@ const noSidewaysScroll = (page: Page) =>
     )
     .toBeLessThanOrEqual(0);
 
-async function openBoard(page: Page, key: string, query = ''): Promise<void> {
+/** Opens the board; with `done` (the default), the Done column open too: a board whose lanes do not all fit beside it starts with the column folded (the owner, 2026-12-04), and a press on its rail opens it until the board's room changes. */
+async function openBoard(page: Page, key: string, query = '', done = true): Promise<void> {
   const read = boardRead(page, key);
   await page.goto(`/projects/${key}/board${query}`);
   expect((await read).ok()).toBe(true);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const rail = page.getByRole('button', { name: 'Show the Done column' });
+  if (done && (await rail.isVisible())) {
+    await rail.click();
+    await expect(page.locator('app-board-done-panel')).toBeVisible();
+  }
 }
 
 /** Picks the card `key` up by its body (the title's area, `at` its title or its foot) with the real mouse, moves in steps to the point `to` gives, waits until `ready` says the drop is where it should be (the live preview in a lane, a refusal in a head), and lets go there; the lifted copy then flies into place and goes. No sleeps: every wait is for what the page shows. */
@@ -957,7 +963,12 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
       'Nightly sync of the depot floor plan',
       'Driver sign-in with a PIN',
     ]);
-    await openBoard(page, KEY);
+    // At 1280 the lanes do not all fit beside the open Done column: it starts folded, and a press on its rail opens it.
+    await openBoard(page, KEY, '', false);
+    await expect(page.getByRole('button', { name: 'Show the Done column' })).toBeVisible();
+    await expect(page.locator('app-board-done-panel')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show the Done column' }).click();
+    await expect(page.locator('app-board-done-panel')).toBeVisible();
     const todo = column(page, 'To do');
     const done = await statusOf(page, KEY, 'Done');
     const box = async (locator: Locator) => {

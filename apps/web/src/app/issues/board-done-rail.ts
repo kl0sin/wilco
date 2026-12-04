@@ -24,9 +24,19 @@ export function readDoneChoice(): 'folded' | 'open' | null {
   }
 }
 
-/** Whether the Done column starts folded: the person's choice, or without one, whether the board's area is too narrow for two lanes beside the open Done column (`roomy` false). */
-export function startsFolded(choice: 'folded' | 'open' | null, roomy: boolean): boolean {
-  return choice === null ? !roomy : choice === 'folded';
+/** Whether every one of `lanes` fits beside the open Done column on a board `width` px wide: the lanes, a gap after each (between them, and to the column), the column and the sheet's two sides. True where nothing is laid out (tests) or no lane is known yet. */
+export function lanesFit(
+  width: number,
+  lanes: number,
+  size = { lane: 314, gap: 16, done: 320, side: 28 },
+): boolean {
+  if (!width || !lanes) return true;
+  return width >= lanes * (size.lane + size.gap) + size.done + 2 * size.side;
+}
+
+/** Whether the Done column is folded for the room the board has (`fits`, `lanesFit`): folded once the person folded it; otherwise open only where every lane fits beside it, so it never covers a lane (the owner, 2026-12-04). Opened by hand it stays open until the room changes. */
+export function foldedFor(choice: 'folded' | 'open' | null, fits: boolean): boolean {
+  return choice === 'folded' || !fits;
 }
 
 export function storeDoneFolded(folded: boolean): void {

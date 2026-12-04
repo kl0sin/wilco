@@ -104,7 +104,13 @@ import { BoardDrag, type BoardDrop } from './board-drag';
 import { moveMessage, undoneToo } from './board-messages';
 import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
-import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
+import {
+  BoardDoneRail,
+  foldedFor,
+  lanesFit,
+  readDoneChoice,
+  storeDoneFolded,
+} from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
 import { CommandRegistry } from '../commands/command-registry';
 import {
@@ -341,8 +347,26 @@ export class BoardPage {
   protected readonly retry = new Retry();
   /** Below 600 px: one column at a time. */
   protected readonly single = signal(false);
-  /** The Done column folded to a rail, remembered per browser (design 2026-11-23); without a choice it starts folded where two lanes and the open Done column do not fit (measured once the page is drawn). */
+  /** The Done column folded to a rail (design 2026-11-23). Folded by hand, remembered per browser; otherwise open only where every lane fits beside it (\`foldedFor\`), decided again whenever the room changes (\`room\`: a resize, the help docked, the lanes known), never on every pixel, so a press on the rail holds until then. */
   protected readonly doneFolded = signal(readDoneChoice() === 'folded');
+  /** The board's width, measured on the host as it changes. */
+  private readonly width = signal(0);
+  /** The room beside the open Done column: \`all\` the open lanes, \`some\` (a lane and half of the next), or \`none\` (the help docked, a narrow window). */
+  private readonly room = computed(() => {
+    const width = this.width();
+    const lanes = this.lanes().open.length;
+    if (!width || !lanes) return 'all';
+    const style = getComputedStyle(this.host);
+    const px = (name: string, fallback: number) =>
+      parseFloat(style.getPropertyValue(name)) || fallback;
+    const size = {
+      lane: px('--board-column', 314),
+      gap: px('--board-gap', 16),
+      done: px('--done-open', 320),
+      side: px('--sheet-pad', 28),
+    };
+    return lanesFit(width, lanes, size) ? 'all' : lanesFit(width, 1.5, size) ? 'some' : 'none';
+  });
   protected foldDone(folded: boolean): void {
     this.doneFolded.set(folded);
     storeDoneFolded(folded);
@@ -611,10 +635,23 @@ export class BoardPage {
     afterNextRender(
       () => {
         this.drag = new BoardDrag(this.host, this.dragHooks());
-        this.doneFolded.set(startsFolded(readDoneChoice(), this.roomy()));
+        this.width.set(this.host.clientWidth);
       },
       { injector: this.injector },
     );
+    if (typeof ResizeObserver === 'function') {
+      const observer = new ResizeObserver(() => this.width.set(this.host.clientWidth));
+      observer.observe(this.host);
+      destroy.onDestroy(() => observer.disconnect());
+    }
+    // The Done column follows the room each time its answer changes, the person's fold kept (\`foldedFor\`).
+    let measured: string | null = null;
+    effect(() => {
+      const room = this.room();
+      if (room === measured) return;
+      measured = room;
+      untracked(() => this.doneFolded.set(foldedFor(readDoneChoice(), room === 'all')));
+    });
     let swept: string | null = null;
     effect(() => {
       const key = this.key();
@@ -1010,22 +1047,6 @@ export class BoardPage {
         $localize`The line could not be copied. Open ${card.key}:key: and copy it there.`,
         'failure',
       );
-  }
-
-  /** Whether the board's area holds one lane and half of the next beside the open Done column, with a gap and the sheet's sides (863 px with today's tokens: folded at 1024 with the sidebar open, open at 1280); true where nothing is laid out (tests). */
-  private roomy(): boolean {
-    const width = this.host.clientWidth;
-    if (!width) return true;
-    const style = getComputedStyle(this.host);
-    const px = (name: string, fallback: number) =>
-      parseFloat(style.getPropertyValue(name)) || fallback;
-    // One lane and half of the next beside the open Done column: less, and Done would take the board.
-    const need =
-      1.5 * px('--board-column', 314) +
-      px('--done-open', 320) +
-      px('--board-gap', 16) +
-      2 * px('--sheet-pad', 28);
-    return width >= need;
   }
 
   /** What the board's drag asks the page (`BoardDrag`): the cards and statuses on screen, the workflow, whether a pick-up may start (a person who may move cards, from 900 px, no move panel open), and where its lift, drop and end go. */
