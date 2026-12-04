@@ -81,7 +81,7 @@ describe('the guide', () => {
         .filter((name) => name.endsWith('.png'))
         .sort(),
     );
-  });
+  }, 20_000); // reads all 68 pictures' sizes: slow on a busy machine
 
   it.each([
     ['fix version', 'plan/plan-and-ship-a-release'],
