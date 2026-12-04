@@ -22,7 +22,7 @@ import { trackPending } from '../api/pending';
 import type { CommandOption, CommandStep, CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
 import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/recent-issues';
-import { CATEGORY_WORDS, HelpStore } from '../help/help.store';
+import { HelpStore } from '../help/help.store';
 import { ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
@@ -194,6 +194,8 @@ export class CommandMenu {
   private readonly click = inject(ClickChoice);
   private readonly toasts = inject(ToastService);
   private readonly help = inject(HelpStore);
+  /** The guide's category names, read with the menu (HelpStore.words). */
+  private readonly helpWords = signal<Awaited<ReturnType<HelpStore['words']>> | null>(null);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -351,7 +353,7 @@ export class CommandMenu {
     const pages = searchHelp(this.help.index()?.pages ?? [], typed)
       .slice(0, HELP_SHOWN)
       .map(({ page, matched }, at) => {
-        const where = CATEGORY_WORDS[page.category].name;
+        const where = this.helpWords()?.[page.category].name ?? '';
         return row(
           `help-${page.path.replace('/', '-')}`,
           at,
@@ -571,6 +573,7 @@ export class CommandMenu {
   constructor() {
     void this.projects.ensure();
     void this.help.load();
+    void this.help.words().then((words) => this.helpWords.set(words));
     const subscription = this.router.events
       .pipe(filter((event) => event instanceof NavigationStart))
       .subscribe(() => this.finish(false));

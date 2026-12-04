@@ -4,8 +4,6 @@ import type { HelpDoc, HelpIndex } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import type { PageHelp } from '../ui/atoms/page-help';
 
-export { CATEGORY_WORDS } from './help-words';
-
 /** Where a bare `?` stays the field's or the menu's (the guard of the sidebar's `[`). */
 const KEEPS_KEYS =
   'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container';
@@ -81,6 +79,11 @@ export class HelpStore {
         return index;
       });
     return this.loading;
+  }
+
+  /** The categories' names, for the command menu, which may import only this store: loaded with it, so they stay out of the initial bundle. */
+  words(): Promise<typeof import('./help-words').CATEGORY_WORDS> {
+    return import('./help-words').then((words) => words.CATEGORY_WORDS);
   }
 
   page(path: string) {
