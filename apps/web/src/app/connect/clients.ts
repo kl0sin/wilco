@@ -64,14 +64,18 @@ export function knownAssistant(
 /** How long after its sign-in a connection still counts as the one that just arrived. */
 export const FRESH_MS = 10 * 60_000;
 
-/** The connection the Connected page speaks of: the person's newest live sign-in made in the last ten minutes, or null (the page opened by hand later). A clock behind the server's counts a just-made one as fresh too. */
+/** How far ahead of the browser's clock a sign-in may be made and still count: a little drift, not a clock far behind. */
+const AHEAD_MS = 2 * 60_000;
+
+/** The connection the Connected page speaks of: the person's newest live sign-in made in the last ten minutes, or null (the page opened by hand later). A clock a little behind the server's counts a just-made one as fresh too. */
 export function freshConnection(tokens: readonly Token[], now: number): Token | null {
   let newest: Token | null = null;
   for (const token of tokens) {
-    const made = Date.parse(token.createdAt);
+    const age = now - Date.parse(token.createdAt);
     const live = token.revokedAt === null && Date.parse(token.expiresAt) > now;
-    if (token.kind !== 'sign-in' || !live || now - made > FRESH_MS) continue;
-    if (!newest || made > Date.parse(newest.createdAt)) newest = token;
+    // ponytail: the window is on the browser's clock; one far off the server's shifts it. Compare with the server's time if that ever matters.
+    if (token.kind !== 'sign-in' || !live || age > FRESH_MS || age < -AHEAD_MS) continue;
+    if (!newest || Date.parse(token.createdAt) > Date.parse(newest.createdAt)) newest = token;
   }
   return newest;
 }

@@ -44,8 +44,10 @@ import { ConnectedCard } from './connected-card';
   `,
 })
 export class ConnectedPage implements OnInit {
-  /** `?result=denied`, from the add-on's bridge after Deny. */
-  readonly result = input<string>();
+  /** `?result=denied`, from the add-on's bridge after Deny. A repeated one binds as a list: its first value counts, as in the route's title. */
+  readonly result = input(undefined, {
+    transform: (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value),
+  });
   protected readonly denied = computed(() => this.result() === 'denied');
   protected readonly person = inject(SessionStore).person;
   private readonly api = inject(ApiClient);
@@ -54,11 +56,10 @@ export class ConnectedPage implements OnInit {
   /** The list was answered, or failed: the card can say what it knows. */
   protected readonly looked = signal(false);
   protected readonly fresh = signal<Token | null>(null);
-  /** The assistant's tile on the orbit, with the card: its own icon when wilco knows the name, a plug otherwise. */
+  /** The assistant's tile on the orbit, with the card, only when a connection just arrived (its own icon when wilco knows the name, a plug otherwise); else the backdrop stays as on sign-in. */
   protected readonly arrival = computed(() => {
-    if (this.denied() || !this.looked()) return null;
-    const fresh = this.fresh();
-    return fresh ? assistantIcon(connectionName(fresh)) : 'plug';
+    const fresh = this.denied() ? null : this.fresh();
+    return fresh ? assistantIcon(connectionName(fresh)) : null;
   });
 
   ngOnInit(): void {

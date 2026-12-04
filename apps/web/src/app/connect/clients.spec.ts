@@ -85,5 +85,7 @@ describe('freshConnection', () => {
 
   it('counts one made a moment ahead of a clock behind the server', () => {
     expect(freshConnection([signIn('01', -1)], now)?.id).toBe(token('01').id);
+    // Further ahead than a little drift is not the one that just arrived.
+    expect(freshConnection([signIn('02', -3)], now)).toBeNull();
   });
 });

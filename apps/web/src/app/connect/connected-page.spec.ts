@@ -23,7 +23,7 @@ const desktop = token('d1', {
   expiresAt: '2027-03-04T14:34:00.000Z',
 });
 
-async function render(reply: Reply | null, result?: string) {
+async function render(reply: Reply | null, result?: string | string[]) {
   const server = fakeServer(reply ? { 'GET /tokens': reply } : {});
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   const copy = vi.fn(() => true);
@@ -108,6 +108,9 @@ describe('ConnectedPage', () => {
       expect(text('.who')).toEqual(['Your assistant can now work in wilco as Anna K.']);
       expect(el.querySelector('.grant')).toBeNull();
       expect(el.querySelectorAll('.ask')).toHaveLength(3);
+      // Nothing arrived: the backdrop stays as on sign-in, no ring goes out and no tile joins.
+      expect(el.querySelectorAll('circle.pulse')).toHaveLength(6);
+      expect(el.querySelectorAll('circle.arrive, [data-orbit="bot"]')).toHaveLength(0);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
     }
@@ -141,5 +144,10 @@ describe('ConnectedPage', () => {
     expect(server.calls).toEqual([]);
     expect(el.querySelectorAll('circle.ring')).toHaveLength(4);
     expect(el.querySelectorAll('circle.pulse, circle.arrive, [data-orbit="bot"]')).toHaveLength(0);
+  });
+
+  it('reads a repeated result by its first value, as the title does', async () => {
+    const { text } = await render(null, ['denied', 'ok']);
+    expect(text('h1')).toEqual(['Not connected']);
   });
 });
