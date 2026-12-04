@@ -2,6 +2,14 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
+/** The answer to the issue's DELETE: the flows wait for it before reading the page, as a full CI run has taken more than an expect's five seconds to give it. */
+const answered = (page: Page, key: string) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      new URL(response.url()).pathname === `/api/v1/issues/${key}`,
+  );
+
 // Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Anna creates it, so she administers it.
 const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `X${stamp}`;
@@ -76,7 +84,9 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
   await expect(selected(page)).toContainText(`Delete ${key}…`);
   await page.keyboard.press('Enter');
   await expect(confirm).toBeVisible();
+  const deleted = answered(page, key);
   await confirm.getByRole('button', { name: 'Delete issue' }).click();
+  expect((await deleted).ok()).toBe(true);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
@@ -244,7 +254,10 @@ for (const width of [1440, 390]) {
         });
       };
       await ask();
+      // The server's answer first, then the page: in a full CI run the delete has taken more than the five seconds an expect waits.
+      let deleted = answered(page, route);
       await confirm.getByRole('button', { name: 'Delete issue' }).click();
+      expect((await deleted).ok()).toBe(true);
       await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
       await expect(toast).toContainText(`${route} deleted.`);
       await checkAccessibility(page, 'the deleted toast with Undo');
@@ -265,7 +278,9 @@ for (const width of [1440, 390]) {
 
       // Delete again, Undo, and go to the board while the restore is held: the board stays, "restored." with Open, which opens the issue.
       await ask();
+      deleted = answered(page, route);
       await confirm.getByRole('button', { name: 'Delete issue' }).click();
+      expect((await deleted).ok()).toBe(true);
       await expect(toast).toContainText(`${route} deleted.`);
       await hold();
       await toast.getByRole('button', { name: 'Undo' }).click();

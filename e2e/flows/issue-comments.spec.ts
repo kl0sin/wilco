@@ -469,7 +469,14 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     );
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await checkAccessibility(page, 'the delete dialog');
+    // The server's answer first, then the row: in a full CI run the delete has taken 5.1 s, past the five seconds an expect waits.
+    const removed = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'DELETE' &&
+        new URL(response.url()).pathname === `/api/v1/comments/${mineId}`,
+    );
     await dialog.getByRole('button', { name: 'Delete comment' }).click();
+    expect((await removed).ok()).toBe(true);
     await expect(row(page, mineId)).toContainText('Anna K. deleted a comment');
     await expect(row(page, mineId)).toBeFocused();
     await expect(page.getByText('Changed in another tab.')).toHaveCount(0);
@@ -490,7 +497,13 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await expect(page.getByRole('dialog')).toContainText(
       `${WRITER}'s comment is removed for everyone`,
     );
+    const gone = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'DELETE' &&
+        new URL(response.url()).pathname === `/api/v1/comments/${piotrs.id}`,
+    );
     await page.getByRole('dialog').getByRole('button', { name: 'Delete comment' }).click();
+    expect((await gone).ok()).toBe(true);
     await expect(row(page, piotrs.id)).toContainText(`Anna K. deleted ${WRITER}'s comment`);
 
     // A send under Changes switches to Everything.
