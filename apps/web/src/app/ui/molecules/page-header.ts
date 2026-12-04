@@ -59,7 +59,7 @@ export class TitleCrumb {}
     <div class="filters"><ng-content select="[filters]" /></div>
   `,
   styles: `
-    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. --page-header-text-overflow is public: a heading of controls next to the edge (the issue page's title and status) sets it to visible so their focus ring is not clipped; it has no context to clip. */
+    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. --page-header-text-overflow is public: a heading of controls next to the edge (the issue page's title and status) sets it to visible so their focus ring is not clipped; it has no context to clip. --page-header-actions-align is public: a heading of several lines (the issue page's key line, title and status row) sets it to flex-start, so the actions (its help) stand at its top, not centred on the block. */
     :host {
       --context-rule: 1px;
       display: block;
@@ -115,6 +115,7 @@ export class TitleCrumb {}
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      align-self: var(--page-header-actions-align, auto);
       flex-shrink: 0;
       gap: var(--space-8);
       margin-inline-start: auto;
