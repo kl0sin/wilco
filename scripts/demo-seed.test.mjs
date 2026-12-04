@@ -8,6 +8,7 @@ import {
   DEPOT_WORKFLOW,
   DISPATCH,
   DISPATCH_IDEAS,
+  DISPATCH_RELEASES,
   FILES,
   FIXTURES,
   POSTERS,
@@ -104,6 +105,27 @@ test('DSP: four epics with the prototype’s colours, about twenty issues in the
       children.some((child) => child.plan === plan),
       `an issue with an epic in ${plan}`,
     );
+});
+
+test("DSP's releases: planned issues are live, open Dispatch issues, two of them Done, and 1.2 takes a live epic", () => {
+  const { next, later } = DISPATCH_RELEASES;
+  const live = DISPATCH.issues.filter((issue) => !issue.deleted);
+  const open = (title) => {
+    const issue = live.find((each) => each.title === title);
+    assert.ok(issue, title);
+    assert.notEqual(issue.steps?.at(-1)?.[0], 'Done', title);
+    return issue;
+  };
+  for (const [who, title] of [...next.planned, next.late]) {
+    assert.ok(who in DISPATCH.members, who);
+    assert.notEqual(open(title).type, 'Epic', title);
+  }
+  const plannedTitles = next.planned.map(([, title]) => title);
+  assert.equal(next.done.length, 2);
+  for (const title of next.done) assert.ok(plannedTitles.includes(title), title);
+  const epic = later.find((release) => release.epic).epic;
+  assert.equal(open(epic).type, 'Epic');
+  assert.ok(later.every((release) => release.by in DISPATCH.members));
 });
 
 test('DSP: two deleted issues, a bug deleted by Anna and an epic with no issues deleted by Piotr, both by an Admin', () => {

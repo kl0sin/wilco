@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It also puts invented files on four of their issues (pictures in a description and in a comment, a PDF, a video, a CSV, a ZIP), each uploaded by a plausible person. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, a board that already holds its ideas and an issue that already has files, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It also puts invented files on four of their issues, and gives Dispatch releases (1.0 shipped, 1.1 next with a target, 1.2 and 1.3 planned) once it has none (pictures in a description and in a comment, a PDF, a video, a CSV, a ZIP), each uploaded by a plausible person. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, a board that already holds its ideas and an issue that already has files and a Dispatch that has releases, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
 
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -1699,6 +1699,106 @@ async function attachFiles(people, project) {
   return filled;
 }
 
+// Dispatch's releases (release planning design), for the guide's "Plan and ship a release": 1.0 shipped with its notes; 1.1 next, with a target in six days, a line and planned issues (one added by Maja W. after the target was set); 1.2 with the Billing export epic's issues; 1.3 empty; two planned issues Done. Issues are found by title. Skipped once Dispatch has any release but its first.
+export const DISPATCH_RELEASES = {
+  shipped: {
+    name: '1.0',
+    description:
+      'Planner basics: drag stops between routes, shift windows on the timeline, the manifest as CSV.',
+  },
+  next: {
+    name: '1.1',
+    target: 6,
+    description: 'Drivers keep working without a signal, and the planner follows skipped stops.',
+    planned: [
+      ['piotr', 'Recalculate ETAs when a stop is skipped'],
+      ['piotr', 'Live driver positions refresh every 15 seconds'],
+      ['piotr', 'Offline queue for proof of delivery in the driver app'],
+      ['piotr', 'Push notification arrives twice when a route is reassigned'],
+      ['piotr', 'Stop list jumps to the top after marking a delivery'],
+      ['piotr', 'Signature photo uploads fail on slow connections'],
+      ['piotr', 'Filter the map by vehicle type'],
+    ],
+    late: ['maja', 'Audit trail for manual ETA overrides'],
+    done: [
+      'Stop list jumps to the top after marking a delivery',
+      'Push notification arrives twice when a route is reassigned',
+    ],
+  },
+  later: [
+    { name: '1.2', target: 20, epic: 'Billing export', by: 'maja' },
+    { name: '1.3', by: 'maja' },
+  ],
+};
+
+async function keyByTitle(person, project, title) {
+  const found = await api(
+    person,
+    'GET',
+    `/api/v1/projects/${project}/issues?text=${encodeURIComponent(title)}`,
+  );
+  // A title the seed edits later ("… to another driver") still starts with the spec's.
+  const key = found.items.find((issue) => issue.title.startsWith(title))?.key;
+  if (!key) throw new Error(`"${title}" is not in ${project}.`);
+  return key;
+}
+
+/** Writes DISPATCH_RELEASES once; answers what it did, or null when Dispatch has releases already (or is not there). */
+async function seedReleases(people) {
+  const { shipped, next, later } = DISPATCH_RELEASES;
+  const path = `/api/v1/projects/${DISPATCH.key}/releases`;
+  const now = await api(people.piotr, 'GET', path).catch(() => null);
+  if (!now || now.releases.length > 0) return null;
+  const { today } = await api(people.piotr, 'GET', `/api/v1/projects/${DISPATCH.key}/sprints`);
+  const { piotr, jan } = people;
+  await api(piotr, 'POST', `${path}/${shipped.name}/ship`, { unfinished: 'move' });
+  const first = await api(piotr, 'GET', `${path}/${shipped.name}`);
+  await api(piotr, 'PATCH', `${path}/${shipped.name}`, {
+    version: first.version,
+    description: shipped.description,
+  });
+  const keys = [];
+  for (const [, title] of next.planned) keys.push(await keyByTitle(piotr, DISPATCH.key, title));
+  await api(piotr, 'PUT', `/api/v1/projects/${DISPATCH.key}/release-issues`, {
+    release: next.name,
+    keys,
+  });
+  const planned = await api(piotr, 'GET', `${path}/${next.name}`);
+  await api(piotr, 'PATCH', `${path}/${next.name}`, {
+    version: planned.version,
+    target: day(today, next.target),
+    description: next.description,
+  });
+  const [lateBy, lateTitle] = next.late;
+  await api(people[lateBy], 'PUT', `/api/v1/projects/${DISPATCH.key}/release-issues`, {
+    release: next.name,
+    keys: [await keyByTitle(people[lateBy], DISPATCH.key, lateTitle)],
+  });
+  for (const release of later) {
+    const by = people[release.by];
+    await api(by, 'POST', path, {
+      name: release.name,
+      ...(release.target ? { target: day(today, release.target) } : {}),
+    });
+    if (release.epic)
+      await api(by, 'PUT', `/api/v1/projects/${DISPATCH.key}/release-issues`, {
+        release: release.name,
+        epic: await keyByTitle(by, DISPATCH.key, release.epic),
+      });
+  }
+  const project = await api(jan, 'GET', `/api/v1/projects/${DISPATCH.key}`);
+  const done = project.statuses.find((status) => status.name === 'Done').id;
+  for (const title of next.done) {
+    const key = await keyByTitle(jan, DISPATCH.key, title);
+    const issue = await api(jan, 'GET', `/api/v1/issues/${key}`);
+    await api(jan, 'POST', `/api/v1/issues/${key}/transition`, {
+      version: issue.version,
+      toStatusId: done,
+    });
+  }
+  return `${shipped.name} shipped, ${next.name} next, ${later.map((release) => release.name).join(' and ')} planned`;
+}
+
 /** Stamps Anna's visit to the board, so the changes made after it are marked for her. */
 async function annaVisits(anna, key) {
   const board = await api(anna, 'GET', `/api/v1/projects/${key}/board`);
@@ -1765,7 +1865,7 @@ async function seedDispatch(people, fields, attached) {
   );
   await edit(people, issues, find('Push notification arrives twice when a route is reassigned'), [
     'jan',
-    { title: 'Push notification arrives twice when a route is reassigned to another driver' },
+    { title: 'Push notification arrives twice when a route is reassigned' },
   ]);
   // Read back as they are now, since a sprint move does not answer the issue.
   // The deleted ones last, as their Admins delete them: they leave the lists and the board.
@@ -2109,11 +2209,13 @@ async function main() {
   if (!dispatchDone) console.log(`  Started ${await seedDispatchIdeas(people)}.`);
   // Projects seeded before the files get them now; what was just attached is skipped.
   for (const spec of [DISPATCH, DEPOT]) attached.push(...(await attachFiles(people, spec.key)));
+  const released = await seedReleases(people);
+  if (released) console.log(`  Dispatch's releases: ${released}.`);
   if (attached.length)
     console.log(
       `  Attached ${attached.reduce((sum, [, count]) => sum + count, 0)} files to ${attached.map(([key]) => key).join(', ')}.`,
     );
-  else if (!todo.length && ideasDone && dispatchDone) {
+  else if (!todo.length && ideasDone && dispatchDone && !released) {
     console.log('Nothing to do.');
     return;
   }
