@@ -408,6 +408,32 @@ describe('CommandMenu', () => {
     expect(router.url).toBe('/help?q=milestone');
   });
 
+  it('answers a question the guide has a page for with that page first, New issue after the Help group', async () => {
+    const help = {
+      pages: [
+        {
+          path: 'plan/plan-and-ship-a-release',
+          category: 'plan',
+          title: 'Plan and ship a release',
+          summary: 'Ship it.',
+          for: 'Everyone.',
+          also: [],
+          headings: [],
+        },
+      ],
+      images: {},
+    };
+    const { type, searched } = await at('/projects/DSP/board', {
+      help,
+      page: { verbs: [verb('new-issue', 'New issue', { open: vi.fn() })] },
+    });
+    await type('how do I ship');
+    await searched();
+    const shown = options();
+    expect(selected()).toMatch(/^Plan and ship a release/);
+    expect(shown.findIndex((option) => option.includes('New issue'))).toBe(shown.length - 1);
+  });
+
   it('jumps with Enter: closes without giving focus back, then navigates', async () => {
     const { press, type, router, opener } = await at('/projects/DSP/board');
     await type('bac');

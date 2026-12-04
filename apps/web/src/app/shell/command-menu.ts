@@ -336,7 +336,7 @@ export class CommandMenu {
   );
   /** The rows the menu adds after the ranking: "All matches in Dispatch" at the end of the Issues group, and New issue “…” on a miss. */
   private readonly extra = computed(() => ({ more: this.moreRow(), create: this.createRow() }));
-  /** The guide's pages for the words (help prototype, recommendation 3): their own group, last, at most three, then "Search help for “…”", from two characters typed once the guide's index is read (a question no page answers still gets the search, which offers the line for an assistant); never ranked with the rest, so they never push pages or issues down. */
+  /** The guide's pages for the words (help prototype, recommendation 3): their own group, last (before New issue “…” when they answer a miss), at most three, then "Search help for “…”", from two characters typed once the guide's index is read (a question no page answers still gets the search, which offers the line for an assistant); never ranked with the rest, so they never push pages or issues down. */
   private readonly helpRows = computed<RootRow[]>(() => {
     const typed = this.query().trim().replace(/\s+/g, ' ');
     if (this.normal().length < 2) return [];
@@ -400,16 +400,15 @@ export class CommandMenu {
         ? { ...group, rows: [...group.rows, { row: more, score: 0, marks: [] }] }
         : group,
     );
-    const withCreate: RankedGroups = create
-      ? [...groups, { group: 'project', rows: [{ row: create, score: 0, marks: [] }] }]
-      : groups;
+    const made: RankedGroups = create
+      ? [{ group: 'project', rows: [{ row: create, score: 0, marks: [] }] }]
+      : [];
     const help = this.helpRows();
-    return help.length
-      ? [
-          ...withCreate,
-          { group: 'help', rows: help.map((row) => ({ row, score: 0, marks: [] as Marks })) },
-        ]
-      : withCreate;
+    const guide: RankedGroups = help.length
+      ? [{ group: 'help', rows: help.map((row) => ({ row, score: 0, marks: [] as Marks })) }]
+      : [];
+    // A miss the guide answers is a question (help prototype, recommendation 3): its pages come before New issue “…”, so Enter opens the first.
+    return help.length > 1 ? [...groups, ...guide, ...made] : [...groups, ...made, ...guide];
   });
   /** The rows the highlight may land on, in list order: locked rows are never selected, and are not results. */
   private readonly selectable = computed(() =>
