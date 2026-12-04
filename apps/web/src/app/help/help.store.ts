@@ -6,7 +6,7 @@ import type { PageHelp } from '../ui/atoms/page-help';
 
 /** Where a bare `?` stays the field's or the menu's (the guard of the sidebar's `[`). */
 const KEEPS_KEYS =
-  'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container';
+  'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], dialog, .cdk-overlay-container';
 
 /**
  * Help in the app (help prototype, notes.md): the guide's index and pages as the API serves them, read once and kept; the help of the screen on show (its route's `data.help`, a guide page's path); and the docked pane beside the page, which the page header's help button and the `?` key open from 900 px (below, the help page opens instead). Eager, as the header and the key need it on any page: it reads with `fetch` and imports only types, so neither zod nor the contracts' index rides in the initial bundle; ranking (`searchHelp`) is the lazy pages' and the command menu's.

@@ -336,7 +336,7 @@ export class CommandMenu {
   );
   /** The rows the menu adds after the ranking: "All matches in Dispatch" at the end of the Issues group, and New issue “…” on a miss. */
   private readonly extra = computed(() => ({ more: this.moreRow(), create: this.createRow() }));
-  /** The guide's pages for the words (help prototype, recommendation 3): their own group, last, at most three, then "Search help for “…”", from two characters typed and only when the guide has a page for them; never ranked with the rest, so they never push pages or issues down. */
+  /** The guide's pages for the words (help prototype, recommendation 3): their own group, last, at most three, then "Search help for “…”", from two characters typed once the guide's index is read (a question no page answers still gets the search, which offers the line for an assistant); never ranked with the rest, so they never push pages or issues down. */
   private readonly helpRows = computed<RootRow[]>(() => {
     const typed = this.query().trim().replace(/\s+/g, ' ');
     if (this.normal().length < 2) return [];
@@ -350,7 +350,9 @@ export class CommandMenu {
       view: { id, ...view },
       run: { kind: 'navigate' as const, url },
     });
-    const pages = searchHelp(this.help.index()?.pages ?? [], typed)
+    const index = this.help.index();
+    if (!index) return [];
+    const pages = searchHelp(index.pages, typed)
       .slice(0, HELP_SHOWN)
       .map(({ page, matched }, at) => {
         const where = this.helpWords()?.[page.category].name ?? '';
@@ -366,8 +368,6 @@ export class CommandMenu {
           `/help/${page.path}`,
         );
       });
-    // Nothing in the guide for the words: no group, rather than a search that finds nothing.
-    if (pages.length === 0) return [];
     return [
       ...pages,
       row(
@@ -550,7 +550,7 @@ export class CommandMenu {
         return { shown: { text: $localize`Searching every project…`, later: true }, said: '' };
       if (!this.missed()) return null;
       // The guide found pages for the words: its group answers, not "Nothing matches".
-      if (this.helpRows().length > 0) return null;
+      if (this.helpRows().length > 1) return null;
       if (this.answer()?.query === this.normal() && this.answer()?.failed) {
         const text = $localize`Titles could not be searched. Keys still open issues.`;
         return { shown: { text }, said: text };

@@ -117,6 +117,12 @@ test('docs, unit tests and a flow file run only what they are', () => {
   assert.deepEqual(choice, { look: [], flows: ['flows/board.spec.ts'], api: [], why: choice.why });
   assert.deepEqual(choose(['e2e/styleguide/board/epics.spec.ts']).look, ['board', 'ideas']);
   assert.equal(choose(['docs/x.md'], { all: true }).flows, '*');
+  // The guide ships in the image: a page of it runs Help's flow and API spec.
+  const guide = choose(['docs/guide/plan/plan-and-ship-a-release.md']);
+  assert.deepEqual(
+    [guide.look, guide.flows, guide.api],
+    [[], ['flows/help.spec.ts'], ['test/help.e2e-spec.ts']],
+  );
 });
 
 test('a hunk of styleguide.html runs the @case it sits in; one outside every case, or none read, runs all', () => {

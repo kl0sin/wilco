@@ -94,6 +94,9 @@ export function apiSpecs(path, specs) {
   if (spec) return specs.includes(spec[1]) ? [`test/${spec[1]}`] : [];
   if (/^apps\/api\/(test\/(support|fixtures)\/|vitest\.config\.e2e\.ts|package\.json)/.test(path))
     return '*';
+  // The guide the app ships (help prototype): its index, pages and pictures are what the help spec reads.
+  if (path.startsWith('docs/guide/'))
+    return specs.includes('help.e2e-spec.ts') ? ['test/help.e2e-spec.ts'] : [];
   let name;
   const api = /^apps\/api\/src\/(?:([^/]+)\/)?/.exec(path);
   const contract = /^packages\/contracts\/src\/([a-z-]+)\.ts$/.exec(path);

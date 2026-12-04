@@ -356,7 +356,7 @@ describe('CommandMenu', () => {
   });
 
   // Help (help prototype, recommendation 3): the guide's pages in their own group, last, three at most, then a row that searches the whole guide; nothing from the guide when it has no page for the words.
-  it('lists the guide’s pages last, three at most, with the word that matched, then Search help', async () => {
+  it('lists the guide’s pages last, three at most, with the word that matched, then Search help, which a miss keeps', async () => {
     const page = (path: string, title: string, also: string[]) => ({
       path,
       category: path.split('/')[0],
@@ -392,13 +392,13 @@ describe('CommandMenu', () => {
       'Plan a sprint Plan · “milestone sprint”',
       'Search help for “milestone”',
     ]);
+    // Words no page answers still get the search, whose page offers the line for an assistant; the menu still says nothing matched.
     await type('zzqx');
     await searched();
-    expect(
-      [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
-        label.textContent?.trim(),
-      ),
-    ).not.toContain('Help');
+    expect(options().map((option) => option.replace(/^> /, ''))).toContain(
+      'Search help for “zzqx”',
+    );
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Nothing matches');
     await type('milestone');
     await searched();
     [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role="option"]')]

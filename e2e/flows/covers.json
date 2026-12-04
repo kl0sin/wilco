@@ -18,6 +18,7 @@
   "apps/web/src/app/connect/": ["connect", "connect-authorize"],
   "apps/web/src/app/for-you/": ["for-you", "following", "foot-line"],
   "apps/web/src/app/help/": ["help"],
+  "docs/guide/": ["help"],
   "apps/web/src/app/ideas/": ["ideas-*", "preview-ideas", "views-backlog-ideas", "foot-line"],
   "apps/web/src/app/people/": ["people", "private-project"],
   "apps/web/src/app/projects/": [
