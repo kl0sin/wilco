@@ -70,9 +70,8 @@ const tabStops = (page: Page): Promise<Stop[]> =>
     });
   });
 
-/** A writing field, as base.css names it: a text input, a text area or an editor's host that can be changed. */
-const WRITING =
-  ":is(input:not([type='checkbox'], [type='radio']), textarea, [contenteditable]):read-write";
+/** A writing field, as base.css names it: a text input, a text area or an editor's host. One that can be changed takes the caret rule from base.css; one held read-only while it sends (the update composer's, busy) keeps the accent caret its own styles give it. */
+const WRITING = ":is(input:not([type='checkbox'], [type='radio']), textarea, [contenteditable])";
 
 /** What the focused element shows: its walk index, whether it matches :focus-visible, and the ring the eye sees: its own when it is visible and outlined, otherwise the one on the tile (label) or row that draws it. Nothing further up counts. */
 export const focused = (page: Page) =>
@@ -113,12 +112,13 @@ export const focused = (page: Page) =>
       })(),
       visible: node.matches(':focus-visible'),
       // A writing field (a text input, a text area, the description editor's text) shows focus with its caret alone, in the signal colour, and no ring (CLAUDE.md's UI rules; design-system.md 5.1, Input). A field that cannot be changed draws no caret and keeps the ring.
-      writing: node.matches(WRITING),
-      caret:
+      writing:
         node.matches(WRITING) &&
-        (node.isContentEditable
-          ? getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)'
-          : getComputedStyle(node).caretColor === resolve('var(--accent)')),
+        (node.matches(':read-write') ||
+          getComputedStyle(node).caretColor === resolve('var(--accent)')),
+      caret: node.isContentEditable
+        ? getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)'
+        : getComputedStyle(node).caretColor === resolve('var(--accent)'),
       ring,
       expected,
     };
