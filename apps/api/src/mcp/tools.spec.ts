@@ -21,6 +21,7 @@ const context = (userAgent: string | null, max = 10): ToolContext =>
     access,
     userAgent,
     calls: new Limiter(max, 60_000),
+    attachments: { maxBytes: 25 * 1024 * 1024 }, // request_upload's description names it
     logger: { warn } as unknown as Logger,
   }) as unknown as ToolContext;
 const call = (envelope?: Record<string, unknown>) =>
