@@ -187,10 +187,13 @@ describe('IssueListPage', () => {
       '/projects/FLT/members',
       null,
     ]);
-    // The stage's New issue is the header's: it opens the one dialog.
-    empty?.querySelector<HTMLButtonElement>('.go button')?.click();
-    await newIssueDialog(fixture);
-    expect(document.querySelector('app-new-issue-dialog')).not.toBeNull();
+    // The stage's New issue is the header's: it opens the one dialog, and Escape gives focus back to the stage's button.
+    const stageNew = empty?.querySelector<HTMLButtonElement>('.go button');
+    stageNew?.click();
+    const dialog = await newIssueDialog(fixture);
+    dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await dialogClosed();
+    expect(document.activeElement).toBe(stageNew);
   });
   it('offers to connect an assistant on the stage when none is connected (a revoked one is not)', async () => {
     const { el } = await render({
