@@ -36,6 +36,16 @@ describe('MCP file links', () => {
       expect(verify(key, bad, 'up', now)).toBeNull();
   });
 
+  it('takes only the exact signature: no extra characters, padding or unused bits', () => {
+    const value = sign(key, ticket);
+    const [body, mac] = value.split('.') as [string, string];
+    // The last of 43 letters carries 4 bits of the 32 bytes; its 2 low bits decode to nothing.
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const spare = letters[letters.indexOf(mac.at(-1)!) ^ 1]!;
+    for (const bad of [`${mac}=`, `${mac}A`, `${mac.slice(0, -1)}${spare}`, ` ${mac}`, `${mac}\n`])
+      expect(verify(key, `${body}.${bad}`, 'up', now)).toBeNull();
+  });
+
   it('makes version 7 uuids that start with the time', () => {
     const id = uuidv7(now);
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

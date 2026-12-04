@@ -21,8 +21,11 @@ type ErrorBody = {
 const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
   project_not_found: () => 'Call list_projects to see the keys you can use.',
   issue_not_found: () => 'Check the key, or call search_issues.',
+  // Without a version the error carries its own next step (add_attachment's description).
   version_conflict: (body, read) =>
-    `Call ${read}, then apply your change to version ${body.version}.`,
+    body.version === undefined
+      ? ''
+      : `Call ${read}, then apply your change to version ${body.version}.`,
   invalid_cursor: () => 'Start again without a cursor.',
   validation_failed: (body) => `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`,
   id_conflict: () => 'Leave out id.',

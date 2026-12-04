@@ -164,9 +164,7 @@ export class AttachmentService {
   ): Promise<{ attachment: Attachment; created: boolean }> {
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw attachmentNotFound();
-    const at = await this.readableIssue(access, issueKey);
-    const may = abilities(access, at);
-    if (!may.update) throw forbidden();
+    const at = await this.mayAdd(access, issueKey);
     if (query.id !== undefined) {
       const again = await this.repeat(access, at, query.id);
       if (again) return { attachment: again, created: false };
@@ -441,14 +439,31 @@ export class AttachmentService {
     return this.readOne(db, access, at, id);
   }
 
+  /** The issue of a key if the caller may add a file to it now: read, change, and not archived, as the upload's transaction checks again. Before any byte is read, and before MCP signs an upload link, so no link is made that cannot work. */
+  async mayAdd(access: Access, issueKey: string): Promise<Place> {
+    const at = await this.readableIssue(access, issueKey);
+    if (!abilities(access, at).update) throw forbidden();
+    if (at.archived) throw settingsError.archived();
+    return at;
+  }
+
   // The issue of a key as the caller may read it, without a lock.
-  private async readableIssue(access: Access, issueKey: string): Promise<Place> {
+  private async readableIssue(
+    access: Access,
+    issueKey: string,
+  ): Promise<Place & { archived: boolean }> {
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw attachmentNotFound();
     const row = await this.db
       .selectFrom('issue')
       .innerJoin('project', 'project.id', 'issue.project_id')
-      .select(['issue.id', 'project.id as project_id', 'project.visibility', 'project.key'])
+      .select([
+        'issue.id',
+        'project.id as project_id',
+        'project.visibility',
+        'project.key',
+        'project.archived_at',
+      ])
       .where('project.key', '=', parsed.projectKey)
       .where('issue.number', '=', parsed.number)
       .where('issue.deleted_at', 'is', null)
@@ -459,6 +474,7 @@ export class AttachmentService {
       projectId: row.project_id,
       visibility: row.visibility as Visibility,
       key: `${row.key}-${parsed.number}`,
+      archived: row.archived_at !== null,
     };
     if (!at || !abilities(access, at).read) throw attachmentNotFound();
     return at;

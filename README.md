@@ -244,7 +244,7 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - `get_board` shows no "changed since" marks (a token has no visit), shows no done panel on a later page (the panel comes with the first), and says nothing while a project is being imported. A board visit is recorded in an archived project too.
 - A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
 - A comment, like a description, is sent in one request under the 100 kB body limit of `/api/v1`, so a comment near 50,000 characters of non-Latin text can be refused as too large.
-- Attachments have no virus scan, no quota and no storage other than the volume. A file whose name does not match its bytes (a PNG saved as `.jpg`) is refused, HEIC is not taken, and MCP reads files but cannot add or delete one. A file's link copied into another issue draws nothing there, and a link written inside code counts as a use.
+- Attachments have no virus scan, no quota and no storage other than the volume. A file whose name does not match its bytes (a PNG saved as `.jpg`) is refused, HEIC is not taken, and over MCP a token deletes only the files its person added, Owners and Admins included. An MCP file link (`/api/v1/mcp-files/…`) is a bearer capability: whoever holds it can use it without signing in, it can appear in a proxy's access log, and it ends after ten minutes. A file's link copied into another issue draws nothing there, and a link written inside code counts as a use.
 
 ## Develop
 

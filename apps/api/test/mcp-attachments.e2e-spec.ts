@@ -1,10 +1,17 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { attachmentListSchema, COMMENT_MAX, type CreatedToken } from '@wilco/contracts';
+import {
+  attachmentListSchema,
+  COMMENT_MAX,
+  type CreatedToken,
+  projectSettingsSchema,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
+import { IssueService } from '../src/issues/issue.service.js';
 import { FileLinkService, tokenAccess } from '../src/mcp/file-links.js';
 import { TokenService } from '../src/tokens/token.service.js';
 import { fetchFile, fixtures, textPdf, upload } from './support/attachments.js';
+import { signInAs } from './support/auth.js';
 import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
@@ -240,6 +247,13 @@ describe('MCP file tools', () => {
       isError: true,
       structured: { error: { code: 'kind_not_allowed' } },
     });
+    const described = new Map(
+      (await anna.listTools()).tools.map((tool) => [tool.name, tool.description ?? '']),
+    );
+    expect(described.get('request_upload')).toContain(
+      "up to 25 MB, the server's limit for a file.",
+    );
+    expect(described.get('get_issue')).toContain('its files, each with a download link');
     const exe = await callTool(anna, 'request_upload', { key: 'DSP-1', name: 'tool.exe', size: 9 });
     expect(exe.structured).toMatchObject({ error: { code: 'kind_not_allowed' } });
     expect((await list('DSP-1')).map((file) => file.name)).not.toContain('bigger.txt');
@@ -284,6 +298,9 @@ describe('MCP file tools', () => {
     const notValid = { code: 'link_not_valid' };
     const changed = await put(`${smallUrl.slice(0, -2)}xx`, Buffer.from('a,b\n')).expect(403);
     expect(changed.body).toMatchObject(notValid);
+    expect(changed.body.message).toBe(
+      'This link has ended or is not valid. Ask your assistant for a new one (call get_attachment or request_upload again).',
+    );
     const links = f.app.get(FileLinkService);
     const access = await tokenOf(annaToken);
     const ended = links.upload(
@@ -333,6 +350,8 @@ describe('MCP file tools', () => {
     const got = await request(f.app.getHttpServer()).get(pathOf(link.url)).buffer(true).expect(200);
     expect(got.headers['content-disposition']).toMatch(/^attachment; filename=/);
     expect(got.headers['content-security-policy']).toBe("default-src 'none'; sandbox");
+    // A link is a bearer capability: nothing on the way keeps a copy.
+    expect(got.headers['cache-control']).toBe('no-store');
     // get_issue lists every file with its link, in the text and the structured part.
     const issue = await callTool(anna, 'get_issue', { key: 'DSP-1' });
     const listed = issue.structured?.attachments as { download: { url: string } }[];
@@ -428,6 +447,155 @@ describe('MCP file tools', () => {
     } finally {
       await reader.close();
     }
+  });
+
+  it('checks the description it writes on the text it writes, and a conflict says to call again', async () => {
+    const issues = f.app.get(IssueService);
+    const real = issues.get.bind(issues);
+    const long = 'a'.repeat(49_990);
+    // Someone writes between the tool's first and second read of DSP-3.
+    let reads = 0;
+    const spy = vi.spyOn(issues, 'get').mockImplementation(async (...args) => {
+      const answer = await real(...args);
+      if (++reads === 1)
+        await as(f.anna)
+          .patch('/issues/DSP-3', { description: long, version: answer.version })
+          .expect(200);
+      return answer;
+    });
+    try {
+      const tooLong = await callTool(anna, 'add_attachment', {
+        key: 'DSP-3',
+        name: 'late.png',
+        content: b64(files.png),
+        to: 'description',
+      });
+      expect(tooLong).toMatchObject({
+        isError: true,
+        structured: { error: { code: 'validation_failed', fields: { description: 'too_long' } } },
+      });
+      expect((await as(f.anna).get('/issues/DSP-3').expect(200)).body.description).toBe(long);
+    } finally {
+      spy.mockRestore();
+    }
+    await as(f.anna)
+      .patch('/issues/DSP-3', {
+        description: 'Reads drop at bay 7.',
+        version: (await as(f.anna).get('/issues/DSP-3').expect(200)).body.version,
+      })
+      .expect(200);
+    // A change after the second read: the file is stored, held, and the same id puts it in.
+    reads = 0;
+    const again = vi.spyOn(issues, 'get').mockImplementation(async (...args) => {
+      const answer = await real(...args);
+      if (++reads === 2)
+        await as(f.anna)
+          .patch('/issues/DSP-3', {
+            title: 'Scanner drops reads at bay 7',
+            version: answer.version,
+          })
+          .expect(200);
+      return answer;
+    });
+    let conflict: Awaited<ReturnType<typeof callTool>>;
+    try {
+      conflict = await callTool(anna, 'add_attachment', {
+        key: 'DSP-3',
+        name: 'bay-7-scan.png',
+        content: b64(files.png),
+        to: 'description',
+      });
+    } finally {
+      again.mockRestore();
+    }
+    expect(conflict).toMatchObject({
+      isError: true,
+      structured: { error: { code: 'version_conflict' } },
+    });
+    expect(conflict.text).not.toContain('apply your change');
+    const id = /add_attachment again with the same id \(([0-9a-f-]{36})\)/.exec(conflict.text)?.[1];
+    expect(id).toBeDefined();
+    const retried = await callTool(anna, 'add_attachment', {
+      key: 'DSP-3',
+      name: 'bay-7-scan.png',
+      content: b64(files.png),
+      to: 'description',
+      id,
+    });
+    expect(retried.structured).toMatchObject({ created: false, attachment: { id } });
+    const description = (await as(f.anna).get('/issues/DSP-3').expect(200)).body
+      .description as string;
+    expect(description.split(`/api/v1/attachments/${id}`)).toHaveLength(2);
+  });
+
+  it("refuses an upload link where the token's person may not add a file", async () => {
+    // Jan S. reads Depot floor as a Viewer, with a write token.
+    const jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    await as(f.anna).put(`/projects/DPF/members/${jan.userId}`, { role: 'Viewer' }).expect(200);
+    const viewer = await mcpClient(
+      f.app,
+      (await tokenFor(f.app, jan, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      expect((await callTool(viewer, 'get_issue', { key: 'DPF-1' })).isError).toBe(false);
+      const refused = await callTool(viewer, 'request_upload', {
+        key: 'DPF-1',
+        name: 'floor.png',
+        size: 9,
+      });
+      expect(refused).toMatchObject({
+        isError: true,
+        structured: { error: { code: 'forbidden' } },
+      });
+      expect(refused.text).toContain('Your token or your role does not allow this.');
+    } finally {
+      await viewer.close();
+    }
+    // An archived project takes nothing: no link is made.
+    await as(f.anna)
+      .post('/projects', { key: 'ARC', name: 'Dispatch archive', template: 'simple' })
+      .expect(201);
+    await as(f.anna).post('/projects/ARC/issues', { title: 'Old route sheets' }).expect(201);
+    const { configVersion } = projectSettingsSchema.parse(
+      (await as(f.anna).get('/projects/ARC/settings').expect(200)).body,
+    ).project;
+    await as(f.anna).post('/projects/ARC/archive', { version: configVersion }).expect(200);
+    const archived = await callTool(anna, 'request_upload', {
+      key: 'ARC-1',
+      name: 'sheet.png',
+      size: 9,
+    });
+    expect(archived).toMatchObject({
+      isError: true,
+      structured: { error: { code: 'project_archived' } },
+    });
+  });
+
+  it("stamps a link's token when used and counts the use under the token's limit", async () => {
+    const fresh = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+    const lastUsed = async () =>
+      (
+        await rows(
+          sql<{
+            at: Date | null;
+          }>`select last_used_at as at from api_token where id = ${fresh.token.id}::uuid`,
+        )
+      )[0]!.at;
+    expect(await lastUsed()).toBeNull();
+    const [file] = await list('DSP-1');
+    const links = f.app.get(FileLinkService);
+    const link = links.download(await tokenOf(fresh), file!.id);
+    await request(f.app.getHttpServer()).get(pathOf(link.url)).expect(200);
+    // The stamp is fired and forgotten, as /mcp's.
+    for (let i = 0; i < 50 && (await lastUsed()) === null; i++)
+      await new Promise((done) => setTimeout(done, 20));
+    expect(await lastUsed()).not.toBeNull();
+    // The same budget as the token's /mcp calls.
+    for (let i = 0; i < 300; i++) links.perToken.hit(`token:${fresh.token.id}`);
+    const limited = await request(f.app.getHttpServer()).get(pathOf(link.url)).expect(429);
+    expect(limited.body).toMatchObject({ code: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
   });
 });
 

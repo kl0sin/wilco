@@ -178,7 +178,7 @@ export class AttachmentsController {
     @Req() request: IncomingMessage,
     @Res({ passthrough: true }) response: ServerResponse,
   ): Promise<Attachment> {
-    const opened = await this.links.open(value, 'up', request.headers);
+    const opened = await this.links.open(value, 'up', request.headers, response);
     const { k: key, n: name, s: size } = opened?.ticket ?? {};
     if (!opened || key === undefined || name === undefined || size === undefined)
       throw linkNotValid();
@@ -213,10 +213,11 @@ export class AttachmentsController {
     @Req() request: IncomingMessage,
     @Res() response: FileResponse,
   ): Promise<void> {
-    const opened = await this.links.open(value, 'down', request.headers);
+    const opened = await this.links.open(value, 'down', request.headers, response);
     if (!opened) throw linkNotValid();
     const file = await this.attachments.file(opened.access, opened.ticket.f);
-    this.send(response, file, file.id, TYPES[file.kind], false);
+    // A link is a bearer capability: no cache on the way keeps the file or its answer.
+    this.send(response, file, file.id, TYPES[file.kind], false, 'no-store');
   }
 
   // A file response (design, "Security headers"): the sniffed type, nosniff, the name in Content-Disposition (inline only for the re-encoded picture, the thumbnail and a video), a sandbox of its own, same-origin only, and asked again each time so the read rule runs (the ETag answers 304). The stored file is named by the row's id under the directory, never by the URL.
@@ -226,6 +227,7 @@ export class AttachmentsController {
     stored: string,
     type: string,
     inline: boolean,
+    cache = 'private, no-cache',
   ): void {
     response.attachment(file.name);
     if (inline)
@@ -237,7 +239,7 @@ export class AttachmentsController {
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    response.setHeader('Cache-Control', 'private, no-cache');
+    response.setHeader('Cache-Control', cache);
     response.sendFile(
       stored,
       { root: this.attachments.dir, cacheControl: false, dotfiles: 'deny' },
@@ -277,5 +279,5 @@ const linkNotValid = () =>
   apiError(
     403,
     'link_not_valid',
-    'This link has ended or is not valid. Ask your assistant for a new one.',
+    'This link has ended or is not valid. Ask your assistant for a new one (call get_attachment or request_upload again).',
   );

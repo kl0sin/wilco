@@ -1,11 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { IncomingHttpHeaders } from 'node:http';
-import { Inject, Injectable } from '@nestjs/common';
+import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { fromNodeHeaders } from 'better-auth/node';
 import { defineAbilityFor, highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
 import { CONFIG, type Config } from '../config/config.js';
+import { apiError } from '../http/api-error.js';
+import { RATE_LIMITED } from '../http/error-body.js';
+import { Limiter, PER_TOKEN } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
 import { type FoundToken, TokenService } from '../tokens/token.service.js';
 
@@ -27,6 +30,8 @@ export type Ticket = {
 };
 
 const MAC = (key: Buffer, body: string) => createHmac('sha256', key).update(body).digest();
+// An HMAC-SHA256 in base64url: 32 bytes are 43 letters, no padding.
+const MAC_TEXT = /^[A-Za-z0-9_-]{43}$/;
 
 /** `<payload>.<mac>`, both base64url: the payload is the ticket's JSON. */
 export function sign(key: Buffer, ticket: Ticket): string {
@@ -42,10 +47,10 @@ export function verify(
   now = Date.now(),
 ): Ticket | null {
   const [body, mac, extra] = value.split('.');
-  if (!body || !mac || extra !== undefined) return null;
-  const given = Buffer.from(mac, 'base64url');
-  const expected = MAC(key, body);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  if (!body || !mac || extra !== undefined || !MAC_TEXT.test(mac)) return null;
+  // The letters themselves are compared: decoding would let the last letter's two unused bits vary.
+  const expected = Buffer.from(MAC(key, body).toString('base64url'));
+  if (!timingSafeEqual(Buffer.from(mac), expected)) return null;
   let ticket: Ticket;
   try {
     ticket = JSON.parse(Buffer.from(body, 'base64url').toString()) as Ticket;
@@ -92,6 +97,9 @@ export type FileLink = { url: string; expiresAt: string };
 @Injectable()
 export class FileLinkService {
   private readonly key: Buffer;
+  private readonly logger = new Logger('McpHandler');
+  // The per-token limit of /mcp, one per app: a link's use counts under `token:<id>` as a request to /mcp does.
+  readonly perToken = new Limiter(PER_TOKEN.max, PER_TOKEN.windowMs);
 
   constructor(
     @Inject(CONFIG) private readonly config: Config,
@@ -136,16 +144,33 @@ export class FileLinkService {
     );
   }
 
-  /** The ticket and its token's access now; null when the link is not this server's, has ended, or its token no longer works. */
+  /** The ticket and its token's access now; null when the link is not this server's, has ended, or its token no longer works. A use is one of its token's requests, as /mcp's: counted under its limit (429 past it), stamped as its last use and logged, never with the link. */
   async open(
     value: string,
     purpose: Ticket['p'],
     headers: IncomingHttpHeaders,
+    response: ServerResponse,
   ): Promise<{ ticket: Ticket; access: Access } | null> {
     const ticket = verify(this.key, value, purpose);
     if (!ticket) return null;
     const found = await this.tokens.byId(ticket.t);
-    if (!found || !highestRole(found.bindings)) return null;
+    if (!found) return null;
+    const requestId = String(headers['x-request-id'] ?? '');
+    const limit = this.perToken.hit(`token:${found.tokenId}`);
+    if (!limit.allowed) {
+      this.logger.warn({
+        msg: 'mcp rate limited',
+        limiter: 'token',
+        tokenId: found.tokenId,
+        ip: String(headers['x-wilco-client-ip'] ?? '') || 'unknown',
+        requestId,
+      });
+      response.setHeader('Retry-After', String(limit.retryAfter));
+      throw apiError(429, RATE_LIMITED.code, RATE_LIMITED.message);
+    }
+    if (!highestRole(found.bindings)) return null;
+    void this.tokens.touch(found.tokenId);
+    this.logger.log({ msg: 'mcp file link', purpose, tokenId: found.tokenId, requestId });
     return { ticket, access: tokenAccess(found, headers, ticket.c ?? null) };
   }
 }

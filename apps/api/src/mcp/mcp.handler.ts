@@ -15,7 +15,7 @@ import { highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { genericBody, NO_ROLE, RATE_LIMITED, sendError } from '../http/error-body.js';
-import { FAILURES_PER_ADDRESS, Limiter, PER_TOKEN } from '../http/limiter.js';
+import { FAILURES_PER_ADDRESS, Limiter } from '../http/limiter.js';
 import { BoardService } from '../issues/board.service.js';
 import { CommentService } from '../issues/comment.service.js';
 import { LinkService } from '../issues/link.service.js';
@@ -56,11 +56,10 @@ const CAUSE = /^[A-Za-z ]{1,60}(?:\([\w./ -]{1,60}\))?/;
 // Express strips the mount from `req.url`; `originalUrl` is the path as sent. `/mcp` and `/mcp/oauth`, each with or without a query, only; the second is MCP sign-in's (design 2026-12-03-wilco-mcp-oauth, decision 1).
 const EXACT_PATH = /^\/mcp(\/oauth)?(?:\?|$)/;
 
-// The one Express middleware under /mcp, its limiters and the SDK's handler. The limiters live here, one pair per app (decision 6 of this plan). Logs name a token by its id; none ever holds a secret, the Authorization header or a tool's arguments.
+// The one Express middleware under /mcp, its limiters and the SDK's handler. The address limiter lives here, the per-token one with the file links that count under it too, one each per app (decision 6 of this plan). Logs name a token by its id; none ever holds a secret, the Authorization header or a tool's arguments.
 @Injectable()
 export class McpHandler implements OnApplicationShutdown {
   private readonly logger = new Logger('McpHandler');
-  private readonly perToken = new Limiter(PER_TOKEN.max, PER_TOKEN.windowMs);
   private readonly failures = new Limiter(FAILURES_PER_ADDRESS.max, FAILURES_PER_ADDRESS.windowMs);
   private readonly validHost: (req: IncomingMessage, res: ServerResponse) => boolean;
   private readonly validOrigin: (req: IncomingMessage, res: ServerResponse) => boolean;
@@ -224,7 +223,7 @@ export class McpHandler implements OnApplicationShutdown {
         res.setHeader('WWW-Authenticate', none ? this.challenge.missing : this.challenge.invalid);
         return sendError(res, none ? this.missingToken : this.invalidToken);
       }
-      const limit = this.perToken.hit(`token:${found.tokenId}`);
+      const limit = this.fileLinks.perToken.hit(`token:${found.tokenId}`);
       if (!limit.allowed) {
         this.logger.warn({
           msg: 'mcp rate limited',
@@ -327,7 +326,7 @@ export class McpHandler implements OnApplicationShutdown {
       releases: this.releases,
       attachments: this.attachments,
       fileLinks: this.fileLinks,
-      calls: this.perToken,
+      calls: this.fileLinks.perToken,
       logger: this.logger,
     });
     return server;

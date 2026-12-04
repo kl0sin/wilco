@@ -490,7 +490,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. On an idea also its health, its delivery share and the epics and issues that deliver it; on an issue that delivers an idea, that idea. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
+        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description and its files, each with a download link. On an idea also its health, its delivery share and the epics and issues that deliver it; on an issue that delivers an idea, that idea. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
@@ -1304,14 +1304,27 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           }
           if (place === 'description') {
             const now = await issues.get(access, issue.key);
-            issueVersion = attachmentIdsIn(now.description).includes(attachment.id)
-              ? now.version
-              : (
-                  await issues.update(access, issue.key, {
-                    description: withLink(now.description),
-                    version: now.version,
+            if (attachmentIdsIn(now.description).includes(attachment.id))
+              issueVersion = now.version;
+            else {
+              // Checked again on the text written: the description may have grown since the first read.
+              const description = withLink(now.description);
+              if (!z.safeParse(descriptionSchema, description).success)
+                throw validationFailed({ description: 'too_long' });
+              issueVersion = (
+                await issues
+                  .update(access, issue.key, { description, version: now.version })
+                  .catch((error: unknown) => {
+                    // The file is stored and waits for the description: the same call again puts it in.
+                    if (!isApiError(error, 'version_conflict')) throw error;
+                    throw apiError(
+                      409,
+                      'version_conflict',
+                      `${issue.key} changed while the file was added; ${oneLine(attachment.name)} is stored and waits for the description. Call add_attachment again with the same id (${attachment.id}).`,
+                    );
                   })
-                ).version;
+              ).version;
+            }
           }
           const where =
             written !== null
@@ -1336,7 +1349,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'request_upload',
       {
         title: 'Get a link to upload a file',
-        description: `For a client with a shell: a link that takes one file for an issue, as the app's "Attach a file" does, sent with curl (curl -T <file> '<link>'), at most size bytes (the file's size: wc -c or ls -l), up to the server's limit for a file (25 MB unless set otherwise). It works for ${LINK_MINUTES} minutes, without signing in, for this one file. The name's ending must match the content. to: issue (the default: the files under the description), comment or description: the file then waits for that text, and next says how to put it in (its markdown in add_comment's body, or in the description with update_issue). For a small file without a shell, add_attachment.`,
+        description: `For a client with a shell: a link that takes one file for an issue, as the app's "Attach a file" does, sent with curl (curl -T <file> '<link>'), at most size bytes (the file's size: wc -c or ls -l), up to ${byteWords(context.attachments.maxBytes)}, the server's limit for a file. It works for ${LINK_MINUTES} minutes, without signing in, for this one file. The name's ending must match the content. to: issue (the default: the files under the description), comment or description: the file then waits for that text, and next says how to put it in (its markdown in add_comment's body, or in the description with update_issue). For a small file without a shell, add_attachment.`,
         inputSchema: withJsonSchema(requestUploadInput),
         outputSchema: withJsonSchema(requestUploadOutput),
         annotations: { ...WRITE, idempotentHint: false },
@@ -1349,6 +1362,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           const max = context.attachments.maxBytes;
           if (size > max) throw tooLarge(max);
           const issue = await issues.get(access, key);
+          // A link is signed only where its upload can work: the person may change the issue and the project is not archived.
+          await context.attachments.mayAdd(access, issue.key);
           const place = to ?? 'issue';
           const id = uuidv7();
           const link = context.fileLinks.upload(access, {
