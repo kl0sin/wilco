@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HELP_CATEGORIES, searchHelp } from '@wilco/contracts';
 import { GUIDE_DIR, headingsOf, readGuide } from './guide.js';
 import { withoutPictures } from '../mcp/help-tools.js';
 
@@ -12,13 +13,18 @@ describe('the guide', () => {
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'guide-'));
     for (const folder of ['plan', 'admin', 'self-host', 'images']) mkdirSync(join(dir, folder));
-    writeFileSync(join(dir, 'README.md'), page('The guide', 'Start here.'));
+    writeFileSync(
+      join(dir, 'README.md'),
+      page('The guide', '- [Ship it](plan/ship-it.md)\n- [A first](plan/a-first.md)'),
+    );
     writeFileSync(join(dir, 'PROPOSAL.md'), page('Proposal', 'Not shipped.'));
     writeFileSync(join(dir, 'plan', 'PROPOSAL.md'), page('Proposal', 'Not shipped.'));
     writeFileSync(
       join(dir, 'plan', 'ship-it.md'),
       page('Ship it', '## First\n\n```\n## not a heading\n```\n\n## Second **step**'),
     );
+    writeFileSync(join(dir, 'plan', 'a-first.md'), page('A first', 'Text.'));
+    writeFileSync(join(dir, 'plan', 'an-unlisted.md'), page('Unlisted', 'Text.'));
     writeFileSync(join(dir, 'plan', 'no-front-matter.md'), '# Loose\n');
     writeFileSync(join(dir, 'admin', 'add-a-field.md'), page('Add a field', 'Text.'));
     writeFileSync(join(dir, 'self-host', 'run-it.md'), page('Run it', 'Text.'));
@@ -31,9 +37,14 @@ describe('the guide', () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('indexes the pages of the app’s categories from their front matter, by category, with their h2s', () => {
+  it('indexes the pages of the app’s categories from their front matter, by category in the home’s order, with their h2s', () => {
     const { index, docs } = readGuide(dir);
-    expect(index.pages.map((p) => p.path)).toEqual(['plan/ship-it', 'admin/add-a-field']);
+    expect(index.pages.map((p) => p.path)).toEqual([
+      'plan/ship-it',
+      'plan/a-first',
+      'plan/an-unlisted',
+      'admin/add-a-field',
+    ]);
     expect(index.pages[0]).toEqual({
       path: 'plan/ship-it',
       category: 'plan',
@@ -56,12 +67,31 @@ describe('the guide', () => {
     expect(readGuide(join(dir, 'gone')).index).toEqual({ pages: [], images: {} });
   });
 
-  it('reads the guide the repository ships', () => {
+  it('reads every page and picture of the guide the repository ships', () => {
     const { index } = readGuide(GUIDE_DIR);
-    expect(index.pages.map((p) => p.path)).toEqual(
-      expect.arrayContaining(['plan/plan-and-ship-a-release', 'assistants/connect-an-assistant']),
+    const files = HELP_CATEGORIES.flatMap((category) =>
+      readdirSync(join(GUIDE_DIR, category))
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => `${category}/${name.slice(0, -3)}`),
     );
-    expect(index.images['release-releases-page.png']).toBeDefined();
+    expect(files.length).toBeGreaterThan(40);
+    expect(index.pages.map((p) => p.path).sort()).toEqual(files.sort());
+    expect(Object.keys(index.images).sort()).toEqual(
+      readdirSync(join(GUIDE_DIR, 'images'))
+        .filter((name) => name.endsWith('.png'))
+        .sort(),
+    );
+  });
+
+  it.each([
+    ['fix version', 'plan/plan-and-ship-a-release'],
+    ['milestone', 'plan/plan-and-ship-a-release'],
+    ['sprint', 'plan/plan-a-sprint'],
+    ['webhook', 'admin/connect-github-and-environments'],
+    ['token', 'assistants/connect-an-assistant'],
+  ])('finds “%s” in the shipped guide by its pages’ also words', (query, path) => {
+    const hits = searchHelp(readGuide(GUIDE_DIR).index.pages, query);
+    expect(hits.slice(0, 2).map((hit) => hit.page.path)).toContain(path);
   });
 
   it('tells an assistant each picture by its words', () => {

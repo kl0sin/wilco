@@ -53,7 +53,7 @@ function pngSize(bytes: Buffer): [number, number] | null {
   return [Math.round(bytes.readUInt32BE(16) / 2), Math.round(bytes.readUInt32BE(20) / 2)];
 }
 
-/** The index and the pages of the guide in `dir`. A file without front matter or a title is left out, as are PROPOSAL.md and README.md. */
+/** The index and the pages of the guide in `dir`, each category's in the order its home lists them. A file without front matter or a title is left out, as are PROPOSAL.md and README.md. */
 export function readGuide(dir: string): {
   index: HelpIndex;
   docs: Map<string, HelpDoc>;
@@ -96,8 +96,26 @@ export function readGuide(dir: string): {
       const size = pngSize(readFileSync(join(pictures, name)));
       if (size) sizes[name] = size;
     }
+  // Within a category, the order the guide's home (README.md) lists them in, the reading order; a page it does not list comes after.
+  const home = join(dir, 'README.md');
+  const listed = existsSync(home)
+    ? [...readFileSync(home, 'utf8').matchAll(/\]\(([a-z]+\/[a-z0-9-]+)\.md\)/g)].map(
+        ([, path]) => path,
+      )
+    : [];
+  const place = (page: HelpPage) => {
+    const at = listed.indexOf(page.path);
+    return at < 0 ? listed.length : at;
+  };
+  const pages = [...docs.values()]
+    .map((doc) => doc.page)
+    .sort(
+      (a, b) =>
+        HELP_CATEGORIES.indexOf(a.category) - HELP_CATEGORIES.indexOf(b.category) ||
+        place(a) - place(b),
+    );
   return {
-    index: { pages: [...docs.values()].map((doc) => doc.page), images: sizes },
+    index: { pages, images: sizes },
     docs,
     images,
   };
