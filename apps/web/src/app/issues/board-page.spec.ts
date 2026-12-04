@@ -261,7 +261,11 @@ describe('BoardPage', () => {
       ['New issue', 'or press C anywhere'],
       '/projects/FLT/backlog',
     ]);
-    expect(member.el.querySelector('app-board-column')).toBeNull();
+    // No filter line over a board with no card (as Issues' first use): no filters, no changed filter, no since-line.
+    expect([
+      member.el.querySelector('app-board-column'),
+      member.el.querySelector('app-page-header [filters]'),
+    ]).toEqual([null, null]);
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const viewer = await render({
@@ -271,6 +275,7 @@ describe('BoardPage', () => {
     expect(
       [...viewer.el.querySelectorAll('app-empty-state h2, app-empty-state p')].map(words),
     ).toEqual(['No open issues', 'Cards show here once Fleet has open issues.']);
+    expect(viewer.el.querySelector('app-page-header [filters]')).toBeNull();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const filtered = await render(
@@ -280,6 +285,8 @@ describe('BoardPage', () => {
     expect(words(filtered.el.querySelector('app-empty-state'))).toContain(
       'No card matches these filters.',
     );
+    // Filters asked for keep their line, so one can be taken off there.
+    expect(filtered.el.querySelector('app-page-header [filters] app-filter-bar')).not.toBeNull();
     filtered.button('Clear filters')?.click();
     await filtered.fixture.whenStable();
     expect(filtered.router.url).toBe('/');

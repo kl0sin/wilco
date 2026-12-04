@@ -197,12 +197,23 @@ describe('IssueListPage', () => {
       'GET /projects/FLT/issues': page([]),
       'GET /tokens': tokenList(liveToken('01', { revokedAt: '2026-11-19T11:00:00.000Z' })),
     });
+    // The prompt stays in the same cell, hidden, so the place keeps the taller way's height.
     expect([
-      [...el.querySelectorAll('app-start-ways .assist > *')].map((node) =>
+      [...el.querySelectorAll('app-start-ways .way:not(.off) > *')].map((node) =>
         node.textContent?.trim(),
       ),
-      el.querySelector('app-ask-row'),
-    ]).toEqual([['Work from your assistant', 'Connect your assistant'], null]);
+      el.querySelector('app-start-ways .way.off app-ask-row') !== null,
+    ]).toEqual([['Work from your assistant', 'Connect your assistant'], true]);
+  });
+  it('keeps no place for the assistant on the stage when its list cannot be read', async () => {
+    const { el } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'GET /tokens': { status: 500, body: '' },
+    });
+    expect([
+      el.querySelector('app-start-ways .go') !== null,
+      el.querySelector('app-start-ways .assist'),
+    ]).toEqual([true, null]);
   });
   it("keeps one header, the view's name, while loading, failed and ready, with no project tile", async () => {
     const late = gate();

@@ -675,6 +675,25 @@ describe('NewIssueButton and its dialog', () => {
     });
   });
 
+  it("gives focus back to an empty page's own New issue on Escape, and to the header's after a create, as that one leaves with its stage", async () => {
+    const { host, button, fixture } = await render();
+    const part = fixture.debugElement.query(By.directive(NewIssueButton))
+      .componentInstance as NewIssueButton;
+    const stage = document.body.appendChild(document.createElement('button'));
+    try {
+      await part.open({ returnTo: stage });
+      escape(await newIssueDialog(fixture));
+      await dialogClosed();
+      expect(document.activeElement).toBe(stage);
+      await part.open({ returnTo: stage });
+      createInDialog(await newIssueDialog(fixture), 'Dark map style');
+      await dialogClosed();
+      expect([host.sent.length, document.activeElement]).toEqual([1, button()]);
+    } finally {
+      stage.remove();
+    }
+  });
+
   it('opened by its button, Enter in Title creates at once, as before the command menu', async () => {
     const { host, open, fixture } = await render();
     const dialog = await open();

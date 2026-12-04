@@ -463,6 +463,10 @@ export class BoardPage {
     if (this.viewAsSaved() && !this.changedOnly()) return false;
     return !!board && board.cards.length === 0 && board.done.length === 0;
   });
+  /** The filter line (with the changed filter and the since-line): while the board has cards, or filters are asked for or shown, as on Issues; not with no sprint running, and not over a board with no card yet, whose stage stands right under the header. */
+  protected readonly showBar = computed(
+    () => !this.noSprint() && (!this.empty() || this.filtered() || this.shownFiltered()),
+  );
   /** `mayWork` is false in an archived project too: nobody is told to add issues to it. */
   protected readonly mayAdd = computed(() => mayWork(this.store.project()));
   /** What the cards on screen show; while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). The changed filter has its own sentence alone, and is one of "your filters" with others. */

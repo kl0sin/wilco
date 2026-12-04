@@ -122,7 +122,7 @@
               [refused]="refused"
             />
           }
-          @if (!noSprint()) {
+          @if (showBar()) {
             <div filters class="tools">
               @if (project) {
                 <app-filter-bar
@@ -285,7 +285,7 @@
               [lead]="emptyLead.add(project.name)"
             >
               <ng-container ngProjectAs="[art]" [ngTemplateOutlet]="drawnBoard" />
-              <app-start-ways [name]="project.name" (add)="newIssue()?.open()">
+              <app-start-ways [name]="project.name" (add)="newIssue()?.open({ returnTo: $event })">
                 <a appLink [routerLink]="['/projects', key(), 'backlog']" i18n
                   >Plan in the backlog</a
                 >

@@ -150,7 +150,7 @@ export class NewIssueButton {
     return this.dialog.openDialogs.length > 0 || menuLoading();
   }
 
-  /** Opens the dialog. The command menu passes the typed title, the element focus goes back to (when it is still in the document; else this button) and `fromMenu`, so the dialog ignores the menu's Enter. */
+  /** Opens the dialog. The command menu passes the typed title, the element focus goes back to (when it is still in the document; else this button) and `fromMenu`, so the dialog ignores the menu's Enter; an empty page's own New issue passes itself. Once an issue was created from the page focus comes back to this button. */
   async open(
     how: { title?: string | null; returnTo?: HTMLElement | null; fromMenu?: true } = {},
   ): Promise<void> {
@@ -166,16 +166,22 @@ export class NewIssueButton {
       }
       if (this.blocked()) return;
       this.opened = this.project().key;
-      const returnTo = how.returnTo?.isConnected ? how.returnTo : this.button().nativeElement;
-      this.ref = openNewIssue(this.dialog, returnTo, {
+      const button = this.button().nativeElement;
+      const returnTo = how.returnTo?.isConnected ? how.returnTo : button;
+      const ref = openNewIssue(this.dialog, returnTo, {
         project: this.project(),
         sprint: this.sprint(),
         submit: this.submit(),
-        created: (outcome) => this.created.emit(outcome),
+        created: (outcome) => {
+          // After a create from the page focus comes back here, not to `returnTo`: an empty page's New issue leaves with its stage once the issue is there, and focus would fall to the page's body. The menu's opener keeps it.
+          if (!how.fromMenu) ref.config.restoreFocus = button;
+          this.created.emit(outcome);
+        },
         refused: this.refused(),
         ...(how.title ? { title: how.title } : {}),
         ...(how.fromMenu ? { fromMenu: how.fromMenu } : {}),
       });
+      this.ref = ref;
     } finally {
       this.opening.set(false);
     }

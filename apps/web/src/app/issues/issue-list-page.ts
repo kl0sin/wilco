@@ -189,6 +189,10 @@ const PANE_UNDER = 'app-page-header, .summary';
     app-issue-list.reserve {
       margin-inline-end: calc(var(--preview-at) - var(--sheet-pad) + var(--space-24));
     }
+    /* The stage of a filter with no match ends where the pane begins, so its block and ring are centred in the room left of it. */
+    app-empty-state.reserve {
+      margin-inline-end: calc(var(--preview-at) - var(--sheet-pad));
+    }
     /* The pane's empty surface while its chunk is on its way (design call 45): docked as the pane will be, with its Close. */
     .pane-waiting {
       --preview-edge: inset 1px 0 0 var(--hairline);

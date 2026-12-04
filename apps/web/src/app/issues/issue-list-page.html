@@ -130,7 +130,7 @@
         }
         @if (matchedNothing()) {
           <!-- On the stage under the filter line, one still ring behind it (empty-states take A, filtered to nothing). -->
-          <app-empty-state fill scene="quiet" [lead]="nothing">
+          <app-empty-state fill scene="quiet" [lead]="nothing" [class.reserve]="reserve()">
             <app-mark art tone="quiet" [size]="40" />
             <button type="button" appButton="line" size="md" (click)="clear()" i18n>
               Clear filters
@@ -146,7 +146,7 @@
               [lead]="emptyLead.add(project.name)"
             >
               <app-project-tile art [project]="project" />
-              <app-start-ways [name]="project.name" (add)="newIssue()?.open()">
+              <app-start-ways [name]="project.name" (add)="newIssue()?.open({ returnTo: $event })">
                 @if (project.role === 'Admin') {
                   <a appLink [routerLink]="['/projects', project.key, 'members']" i18n
                     >Add people to {{ project.name }}</a
