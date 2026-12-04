@@ -81,18 +81,31 @@ async function mark(page, targets) {
 const unmark = (page) =>
   page.evaluate(() => document.querySelectorAll('[data-guide-mark]').forEach((m) => m.remove()));
 
-/** A shot of the area that holds every locator given, with some room around it. The clip and boundingBox both count from the window, so the area must be in view. */
-async function area(page, name, locators, pad = 16) {
+/** A shot of the area that holds every locator given, with some room around it. The clip and boundingBox both count from the window, so the area must be in view. `bottom` sets the room under it (0 ends on the last row's edge, so the next row is not cut through); `alone` paints only the locators (a dialog or menu without the page behind it: the page's background stays). */
+async function area(page, name, locators, pad = 16, { bottom: under = pad, alone = false } = {}) {
   const boxes = [];
   for (const locator of locators) boxes.push(await locator.boundingBox());
   const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad);
   const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad);
   const right = Math.max(...boxes.map((b) => b.x + b.width)) + pad;
-  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + pad;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + under;
+  const handles = alone ? await Promise.all(locators.map((l) => l.elementHandle())) : [];
+  const paint = (on) =>
+    page.evaluate(
+      ([on, elements]) => {
+        document.documentElement.style.visibility = on ? 'hidden' : '';
+        // A menu's card is its panel, around the list.
+        for (const element of elements)
+          (element.closest('.wl-menu-panel') ?? element).style.visibility = on ? 'visible' : '';
+      },
+      [on, handles],
+    );
+  if (alone) await paint(true);
   await page.screenshot({
     path: join(OUT, `${name}.png`),
     clip: { x, y, width: right - x, height: bottom - y },
   });
+  if (alone) await paint(false);
   console.log(`  ${name}.png`);
 }
 

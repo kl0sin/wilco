@@ -31,22 +31,22 @@ export default async function ({ open, area, mark, settle }) {
   await area(page, 'start-account-menu', [theme, side.getByRole('button', { name: /Piotr/ })], 12);
   await page.keyboard.press('Escape');
 
-  // The command menu on an issue, empty and then typed.
-  await page.goto('/issues/DSP-14');
-  await settle(page);
-  await page.keyboard.press('ControlOrMeta+k');
-  const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+  // The command menu on an issue, empty and then typed: a tall window, so the menu shows all its groups.
+  const tall = await open('piotr', { width: 1440, height: 1600 });
+  await tall.goto('/issues/DSP-14');
+  await settle(tall);
+  await tall.keyboard.press('ControlOrMeta+k');
+  const menu = tall.getByRole('dialog', { name: 'Search or jump to' });
   await menu.waitFor();
-  await page.waitForTimeout(300);
+  await tall.waitForTimeout(300);
   // The dialog covers the window; the panel is the part to shoot.
   const panel = [menu.locator('app-command-panel')];
-  await area(page, 'find-menu', panel, 12);
-  await page.keyboard.type('map');
+  await area(tall, 'find-menu', panel, 12, { alone: true });
+  await tall.keyboard.type('map');
   await menu.getByText('Dark map style for night shifts').waitFor();
-  await settle(page);
-  await area(page, 'find-typed', panel, 12);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await settle(tall);
+  await area(tall, 'find-typed', panel, 12, { alone: true });
+  await tall.context().close();
 
   // The follow line under the title of an issue assigned to Piotr.
   await page.goto('/issues/DSP-10');
@@ -73,10 +73,13 @@ export default async function ({ open, area, mark, settle }) {
   const rows = maja.getByRole('list', { name: 'On what you follow' }).getByRole('listitem');
   const followed = (await rows.count()) > 1;
   await mark(maja, followed ? [needs, follows] : [needs]);
-  await area(maja, 'for-you-page', [
-    maja.getByRole('heading', { level: 1 }),
-    followed ? rows.nth(1) : needs,
-  ]);
+  await area(
+    maja,
+    'for-you-page',
+    [maja.getByRole('heading', { level: 1 }), followed ? rows.nth(1) : needs],
+    16,
+    { bottom: followed ? 0 : 16 },
+  );
   await maja.context().close();
 
   // The phone: the top line, then the menu opened from it.

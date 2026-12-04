@@ -16,11 +16,17 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await page.goto('/projects/DSP?type=Bug');
   await settle(page);
   const rows = page.getByRole('main').getByRole('listitem');
-  await area(page, 'filter-bar', [
-    page.getByRole('heading', { level: 1 }),
-    page.getByRole('button', { name: 'Clear filters' }),
-    rows.nth(2),
-  ]);
+  await area(
+    page,
+    'filter-bar',
+    [
+      page.getByRole('heading', { level: 1 }),
+      page.getByRole('button', { name: 'Clear filters' }),
+      rows.nth(2),
+    ],
+    16,
+    { bottom: 0 },
+  );
   // A filter's menu, opened.
   await page.getByRole('button', { name: 'Label', exact: true }).click();
   const menu = page.getByRole('menu');
@@ -71,6 +77,8 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await settle(anna);
   const sheet = anna.getByRole('main');
   const handle = anna.getByRole('button', { name: /^Move DSP-\d+$/ }).first();
+  // The Move button shows while the card is hovered.
+  await handle.locator('xpath=ancestor::li[1]').hover();
   await mark(anna, [
     anna.getByRole('navigation', { name: 'Board scope' }),
     anna.getByRole('button', { name: /Changed since my last visit/ }),

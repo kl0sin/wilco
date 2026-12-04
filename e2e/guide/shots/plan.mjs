@@ -31,7 +31,7 @@ export default async function ({ BASE, open, area, mark, unmark, settle }) {
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   await page.waitForTimeout(300);
-  await area(page, 'release-ship-dialog', [dialog], 12);
+  await area(page, 'release-ship-dialog', [dialog], 12, { alone: true });
   await page.keyboard.press('Escape');
 
   await page.context().close();
@@ -51,14 +51,14 @@ export default async function ({ BASE, open, area, mark, unmark, settle }) {
   const planDialog = page.getByRole('dialog');
   await planDialog.waitFor();
   await page.waitForTimeout(300);
-  await area(page, 'sprint-plan-dialog', [planDialog], 12);
+  await area(page, 'sprint-plan-dialog', [planDialog], 12, { alone: true });
   await page.keyboard.press('Escape');
   await more.click();
   await page.getByRole('menuitem', { name: 'End sprint now' }).click();
   const endDialog = page.getByRole('dialog');
   await endDialog.waitFor();
   await page.waitForTimeout(300);
-  await area(page, 'sprint-end-dialog', [endDialog], 12);
+  await area(page, 'sprint-end-dialog', [endDialog], 12, { alone: true });
   await page.keyboard.press('Escape');
   await endDialog.waitFor({ state: 'hidden' });
 
@@ -80,7 +80,7 @@ export default async function ({ BASE, open, area, mark, unmark, settle }) {
   const moveMenu = page.getByRole('menu');
   await moveMenu.waitFor();
   await page.waitForTimeout(300);
-  await area(page, 'backlog-move-to', [handle, moveMenu], 12);
+  await area(page, 'backlog-move-to', [handle, moveMenu], 12, { alone: true });
   await page.keyboard.press('Escape');
 
   // Group work into epics.

@@ -78,11 +78,17 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.goto('/projects/DSP/settings/fields');
   await settle(page);
-  await area(page, 'fields-project', [
-    page.getByRole('heading', { name: 'Fields', level: 2 }),
-    page.getByText('Customer', { exact: true }).first(),
-    page.getByText('Off. Values on issues are kept.').first(),
-  ]);
+  await area(
+    page,
+    'fields-project',
+    [
+      page.getByRole('heading', { name: 'Fields', level: 2 }),
+      page.getByText('Customer', { exact: true }).first(),
+      page.getByText('Off. Values on issues are kept.').first(),
+    ],
+    16,
+    { bottom: 40 },
+  ); // room to close the last card under its last line
 
   // People: the list, and the menu of one person.
   await page.goto('/people');
@@ -117,7 +123,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   const ask = page.getByRole('alertdialog').or(page.getByRole('dialog'));
   await ask.waitFor();
   await page.waitForTimeout(300);
-  await area(page, 'archive-ask', [ask], 12);
+  await area(page, 'archive-ask', [ask], 12, { alone: true });
   await page.keyboard.press('Escape');
 
   await page.context().close();

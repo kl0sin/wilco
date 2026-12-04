@@ -65,17 +65,9 @@ export default async function ({ open, area, mark, unmark, settle }) {
     .locator('..')
     .locator('..');
   await page.waitForTimeout(300);
-  // The panel scrolls inside; the shot ends at Customers, so no row is cut through.
-  const box = await panel.boundingBox();
-  const last = await panel.getByText('Customers', { exact: true }).boundingBox();
-  await shot(
-    page,
-    'ideas-list-columns',
-    box.x - 8,
-    box.y - 8,
-    box.x + box.width + 8,
-    last.y + last.height + 8,
-  );
+  // The card, which ends above the panel's box; its list scrolls inside.
+  const card = page.locator('.wl-menu-panel').filter({ hasText: 'Customer segments' });
+  await area(page, 'ideas-list-columns', [(await card.count()) ? card : panel], 8, { alone: true });
   await page.keyboard.press('Escape');
 
   // Briefing.
@@ -83,7 +75,10 @@ export default async function ({ open, area, mark, unmark, settle }) {
   await settle(page);
   await area(page, 'briefing-page', [
     page.getByRole('heading', { name: 'The week in ideas' }),
-    seen(page, 'One stop sheet a driver reads in two seconds'),
+    // The whole row, its status line included, so the crop ends under it.
+    seen(page, 'One stop sheet a driver reads in two seconds').locator(
+      'xpath=ancestor::*[self::li or self::article][1]',
+    ),
   ]);
 
   // The idea's page.

@@ -23,7 +23,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await dialog.locator('[contenteditable="true"]').click();
   await page.keyboard.type('After a delivery is marked, the list scrolls back to the first stop.');
   await pause();
-  await area(page, 'create-new-issue', [dialog], 12);
+  await area(page, 'create-new-issue', [dialog], 12, { alone: true });
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   const discard = page.getByRole('button', { name: 'Discard', exact: true });
   if (await discard.isVisible().catch(() => false)) await discard.click();
@@ -75,7 +75,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   const moves = page.getByRole('menu');
   await moves.waitFor();
   await pause();
-  await area(page, 'move-status-menu', [header, moves], 12);
+  await area(page, 'move-status-menu', [header, status, moves], 12, { alone: true });
   await moves.getByRole('menuitem', { name: /Closed/ }).click();
   const move = page.getByRole('button', { name: 'Move', exact: true });
   await move.waitFor();
@@ -98,6 +98,10 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     .click();
   const viewer = short.getByRole('dialog');
   await viewer.waitFor();
+  // The video's first frame, not its loading spinner.
+  await short.waitForFunction(
+    () => (document.querySelector('[role=dialog] video')?.readyState ?? 4) >= 2,
+  );
   await short.waitForTimeout(800);
   await area(short, 'files-viewer', [viewer], 0);
   await short.context().close();
@@ -192,7 +196,9 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     [
       page.getByRole('heading', { level: 1 }),
       close,
-      page.getByRole('heading', { name: 'Details' }),
+      page
+        .getByRole('region', { name: 'Preview of DSP-26' })
+        .getByRole('button', { name: /Large/ }),
     ],
     16,
   );

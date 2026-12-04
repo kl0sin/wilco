@@ -15,7 +15,7 @@ Press ⌘K (Ctrl+K on Windows and Linux) on any page, or click **Search or jump 
 
 ![The command menu on DSP-14: the field "Search Dispatch, or jump anywhere", then DSP-14's acts, Move DSP-14 to… first, Assign, Add to a sprint, Add to a release, Parent, Copy the line for your assistant, Edit the description, Comment, Link and Follow.](../images/find-menu.png)
 
-The menu shows what you are most likely to want, in this order:
+The menu shows what you are most likely to want, in this order. The picture shows the first group; scroll the menu for the rest.
 
 1. The issue you are looking at, with its acts: **Move DSP-14 to…**, **Assign DSP-14 to…**, **Add DSP-14 to a sprint…**, **Add DSP-14 to a release…** and more. A key cap such as E says the same act has a key on this page.
 2. The project you are in: **New issue** and its pages.

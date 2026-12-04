@@ -14,7 +14,7 @@ A click on an issue shows it in a preview, so the list stays where it was. The p
 - On **Issues**, **Backlog**, **Ideas** and **For you**, click a row. The issue opens in a pane at the right of the list.
 - On **Board**, click a card. The issue opens over the board.
 
-![Issues of Dispatch with DSP-26 open in the pane at the right: J K walk, Open DSP-26, the more menu and the close button at the top, then the issue's title, status and Details.](../images/preview-pane.png)
+![Issues of Dispatch with DSP-26 open in the pane at the right: J K walk, Open DSP-26, the more menu and the close button at the top, then the issue's title, its status and the top of Details.](../images/preview-pane.png)
 
 At the top of the pane:
 
