@@ -17,6 +17,7 @@ Single letters work only outside text fields, menus and dialogs, so typing never
 | ----- | ----------------------------------------------------------------------------------------- |
 | ⌘K    | Opens or closes the command menu. See [Find anything with ⌘K](find-anything.md).          |
 | [     | Folds the sidebar to icons, or unfolds it (on a wide window).                             |
+| ?     | Opens the help of the page you are on, or the help home.                                  |
 | N     | On Issues, Backlog, Board and an Ideas list: the next issue that needs you.               |
 
 ## In the command menu
