@@ -136,13 +136,12 @@ test('finds a page from the sidebar’s Help, reads it, opens the screen’s hel
     const option = menu.getByRole('option', { name: /Plan and ship a release/ });
     await expect(option).toBeVisible();
     await expect(menu.getByRole('option', { name: /Search help for “milestone”/ })).toBeVisible();
-    // A question no page or issue answers gets help first: its page is selected, New issue comes after.
+    // A question no page or issue answers gets help first: its page is selected (New issue “…” comes after it, command-menu.spec).
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('how do I ship');
     await expect(
       menu.getByRole('option', { name: /Plan and ship a release/, selected: true }),
     ).toBeVisible();
-    await expect(menu.getByRole('option').last()).toContainText('New issue');
     await option.click();
     await expect(
       page.getByRole('heading', { level: 1, name: 'Plan and ship a release' }),
