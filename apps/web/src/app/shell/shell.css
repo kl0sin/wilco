@@ -467,12 +467,11 @@
   }
 }
 
-/* The screen's help beside the page (help prototype, recommendation 8): the page's box becomes two columns, the routed page and the docked pane, and the page's column is the sheet its parts measure, so it reflows as the sheet would at that width. App draws the pane from 900 px only. */
+/* The screen's help beside the page (help prototype, recommendation 8): the page's box becomes two columns, the routed page and the docked pane, and the page's column is the sheet its parts measure and a frame, as a preview's is, so it reflows as the sheet would at that width and takes the narrow look (`@container frame`) under 640 px, and stretches to the pane's height or the sheet's (a stage fills it; the pane stands at its top on its own). App draws the pane only where the page keeps 512 px beside it (HelpStore.fit). */
 @layer components {
   .wl-page.wl-with-help {
     display: grid;
     grid-template-columns: minmax(0, 1fr) calc(var(--space-72) * 6);
-    align-items: start;
   }
   .wl-page.wl-with-help > router-outlet {
     display: none;
@@ -480,7 +479,7 @@
   .wl-page.wl-with-help > :not(router-outlet, app-help-pane) {
     grid-area: 1 / 1;
     min-inline-size: 0;
-    container: sheet / inline-size;
+    container: sheet frame / inline-size;
   }
   .wl-page.wl-with-help > app-help-pane {
     grid-area: 1 / 2;

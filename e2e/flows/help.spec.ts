@@ -136,6 +136,13 @@ test('finds a page from the sidebar’s Help, reads it, opens the screen’s hel
     const option = menu.getByRole('option', { name: /Plan and ship a release/ });
     await expect(option).toBeVisible();
     await expect(menu.getByRole('option', { name: /Search help for “milestone”/ })).toBeVisible();
+    // A question no page or issue answers gets help first: its page is selected, New issue comes after.
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('how do I ship');
+    await expect(
+      menu.getByRole('option', { name: /Plan and ship a release/, selected: true }),
+    ).toBeVisible();
+    await expect(menu.getByRole('option').last()).toContainText('New issue');
     await option.click();
     await expect(
       page.getByRole('heading', { level: 1, name: 'Plan and ship a release' }),
@@ -179,6 +186,44 @@ test('at 390 the header’s help opens the help page, and nothing scrolls sidewa
   }
 });
 
+test('the pane docks only where the page keeps its room: at 1100 the help page opens, folded the pane docks and the title stays whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await signIn(page);
+  const key = await project(page);
+  try {
+    await page.goto(`/projects/${key}/board`);
+    const help = page.getByRole('button', { name: 'Help: Work on the board' });
+    await help.click();
+    await expect(page).toHaveURL(/\/help\/views\/work-on-the-board$/);
+    await page.goto(`/projects/${key}/board`);
+    // Folded, the sheet holds the pane and 512 px of page beside it.
+    await page.locator('body').press('[');
+    await expect(page.locator('#wl-sidebar')).toHaveClass(/wl-collapsed/);
+    await help.click();
+    const pane = page.getByRole('region', { name: 'Work on the board' });
+    await expect(pane).toBeVisible();
+    const title = page.getByRole('heading', { level: 1, name: 'Board' });
+    const box = await title.boundingBox();
+    const edge = (await pane.boundingBox())?.x ?? 0;
+    // One line of the title's size, and the header's actions left of the pane.
+    expect(box?.height ?? 0).toBeLessThan(60);
+    for (const button of await page.locator('app-page-header .actions button').all())
+      expect(
+        ((await button.boundingBox())?.x ?? 0) + ((await button.boundingBox())?.width ?? 0),
+      ).toBeLessThanOrEqual(edge);
+    // Unfolded, the page has no room for it: the pane closes.
+    await page.locator('body').press('[');
+    await expect(pane).toBeHidden();
+    // An address that is no guide path reads nothing else: the page says it is not there.
+    await page.goto(`/help/..%2Fprojects/${key}`);
+    await expect(page.getByRole('heading', { name: 'This help page is not there' })).toBeVisible();
+  } finally {
+    await archive(page, key);
+  }
+});
+
 test('every screen names its help: Issues has its own beside the list, a preview and the help take turns, and a link opens another page of the guide', async ({
   page,
 }) => {
@@ -208,9 +253,13 @@ test('every screen names its help: Issues has its own beside the list, a preview
     await expect(pane).toBeVisible();
     await expect(preview).toBeHidden();
     await expect(page).not.toHaveURL(/peek=/);
-    await expect(
-      pane.getByRole('heading', { level: 2, name: 'Filter the issue list' }),
-    ).toBeFocused();
+    const heading = pane.getByRole('heading', { level: 2, name: 'Filter the issue list' });
+    await expect(heading).toBeFocused();
+    // Escape in a text field is the field's: the pane stays.
+    await page.getByPlaceholder('Filter by title or key').focus();
+    await page.keyboard.press('Escape');
+    await expect(pane).toBeVisible();
+    await heading.focus();
     await page.keyboard.press('Escape');
     await expect(pane).toBeHidden();
     await expect(help).toBeFocused();

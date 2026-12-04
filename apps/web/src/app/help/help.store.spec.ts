@@ -4,7 +4,8 @@ import { Router, provideRouter } from '@angular/router';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
-import { HelpStore } from './help.store';
+import { HELP_PATH } from '@wilco/contracts';
+import { GUIDE_PATH, HelpStore } from './help.store';
 
 @Component({ template: '' })
 class Blank {}
@@ -24,19 +25,13 @@ const INDEX = {
   images: {},
 };
 
-async function setUp(url: string, wide = true) {
-  vi.stubGlobal(
-    'matchMedia',
-    (query: string) =>
-      ({
-        matches: wide,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-      }) as unknown as MediaQueryList,
-  );
-  vi.spyOn(globalThis, 'fetch').mockImplementation(
-    async () => new Response(JSON.stringify(INDEX), { status: 200 }),
+const DOC = { page: INDEX.pages[0], markdown: '# Plan and ship a release' };
+
+async function setUp(url: string, sheet = 1184) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+    String(input) === '/api/v1/help'
+      ? new Response(JSON.stringify(INDEX), { status: 200 })
+      : new Response(JSON.stringify(DOC), { status: 200 }),
   );
   TestBed.configureTestingModule({
     providers: [
@@ -52,6 +47,7 @@ async function setUp(url: string, wide = true) {
   const router = TestBed.inject(Router);
   await router.navigateByUrl(url);
   await store.load();
+  store.fit(sheet);
   return { store, router };
 }
 
@@ -117,8 +113,19 @@ describe('HelpStore', () => {
     expect(store.pane()).toBe('plan/plan-and-ship-a-release');
   });
 
-  it('opens the help page instead under 900 px, and the help home where a screen has none or on help', async () => {
-    const narrow = await setUp('/projects/DSP/releases', false);
+  it('docks only where the page keeps 512 px beside the 432 px pane, and closes when the sheet narrows', async () => {
+    const { store, router } = await setUp('/projects/DSP/releases', 944);
+    store.toggle(null);
+    expect([store.pane(), store.header.expanded()]).toEqual(['plan/plan-and-ship-a-release', true]);
+    store.fit(943);
+    expect([store.pane(), store.header.expanded()]).toEqual([null, null]);
+    store.toggle(null);
+    await vi.waitFor(() => expect(router.url).toBe('/help/plan/plan-and-ship-a-release'));
+    expect(store.pane()).toBeNull();
+  });
+
+  it('opens the help page instead where the sheet is too narrow, and the help home where a screen has none or on help', async () => {
+    const narrow = await setUp('/projects/DSP/releases', 600);
     press(narrow.store, {});
     await TestBed.inject(Router).navigated;
     await vi.waitFor(() => expect(narrow.router.url).toBe('/help/plan/plan-and-ship-a-release'));
@@ -128,6 +135,20 @@ describe('HelpStore', () => {
     const none = await setUp('/projects/DSP/board');
     press(none.store, {});
     await vi.waitFor(() => expect(none.router.url).toBe('/help'));
+  });
+
+  it('reads only a guide page’s path, and only an answer that is a page', async () => {
+    const { store } = await setUp('/projects/DSP/releases');
+    const fetched = vi.mocked(fetch);
+    fetched.mockClear();
+    for (const path of ['../projects/DSP', 'plan/../../projects', 'plan', 'Plan/x', 'plan/a/b'])
+      expect(await store.doc(path)).toBe('missing');
+    expect(fetched).not.toHaveBeenCalled();
+    expect(GUIDE_PATH.source).toBe(HELP_PATH.source);
+    fetched.mockImplementation(async () => new Response('{"key":"DSP"}', { status: 200 }));
+    expect(await store.doc('plan/not-a-page')).toBe('failed');
+    fetched.mockImplementation(async () => new Response(JSON.stringify(DOC), { status: 200 }));
+    expect(await store.doc('plan/plan-and-ship-a-release')).toEqual(DOC);
   });
 
   it('leaves ? to fields, menus and dialogs, and to a modifier or a held key', async () => {

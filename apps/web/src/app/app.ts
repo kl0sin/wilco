@@ -1,4 +1,12 @@
-import { ApplicationRef, Component, DestroyRef, ElementRef, computed, inject } from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+} from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Toasts } from './toasts/toasts';
 import { Sidebar } from './shell/sidebar';
@@ -87,7 +95,7 @@ export class App {
   protected readonly bare = bareRoute();
   protected readonly signedIn = computed(() => this.person() !== null && !this.bare());
   protected readonly help = inject(HelpStore);
-  /** The screen's help docked beside the page (from 900 px). */
+  /** The screen's help docked beside the page, where the sheet holds it and 512 px of page (HelpStore.fit). */
   protected readonly helpOpen = computed(
     () => this.signedIn() && this.help.wide() && this.help.pane() !== null,
   );
@@ -114,6 +122,19 @@ export class App {
       const main = host.querySelector('main');
       if (main) focusHeading(main);
     });
-    inject(DestroyRef).onDestroy(() => navigated.unsubscribe());
+    // The sheet's width tells the help whether its pane fits beside the page: the window and the sidebar (open, folded, the slide-over) both change it.
+    let sheet: ResizeObserver | undefined;
+    afterNextRender(() => {
+      const main = host.querySelector('main');
+      if (!main || typeof ResizeObserver === 'undefined') return;
+      sheet = new ResizeObserver(([entry]) => {
+        if (entry) this.help.fit(entry.contentRect.width);
+      });
+      sheet.observe(main);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      navigated.unsubscribe();
+      sheet?.disconnect();
+    });
   }
 }

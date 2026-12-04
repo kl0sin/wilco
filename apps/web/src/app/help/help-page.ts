@@ -267,9 +267,10 @@ export class HelpPage {
   private readonly document = inject(DOCUMENT);
   protected readonly path = computed(() => `${this.category()}/${this.page()}`);
   protected readonly doc = signal<HelpDoc | 'missing' | 'failed' | null>(null);
-  protected readonly known = computed(() => this.category() in CATEGORY_WORDS);
-  protected readonly categoryName = computed(
-    () => CATEGORY_WORDS[this.category() as HelpCategory]?.name ?? '',
+  /** Own keys only: `constructor` from the address is no category. */
+  protected readonly known = computed(() => Object.hasOwn(CATEGORY_WORDS, this.category()));
+  protected readonly categoryName = computed(() =>
+    this.known() ? CATEGORY_WORDS[this.category() as HelpCategory].name : '',
   );
   protected readonly siblings = computed(() =>
     (this.store.index()?.pages ?? []).filter((page) => page.category === this.category()),

@@ -34,8 +34,9 @@
   }
 
   /* A stage (an empty state with fill, empty-states prototype take A) takes the room under the page header down to the sheet's bottom: every box from the sheet to it grows as a column, only while one is shown, so no other page changes. Important, because those boxes are components whose own unlayered :host styles would win over this layer. */
+  /* The page's box with the help docked beside it stays the two columns it is (shell.css): it grows with the rest, and its page column stretches to its height. */
   main:has(app-empty-state[data-fill]),
-  main :has(app-empty-state[data-fill]) {
+  main :has(app-empty-state[data-fill]):not(.wl-with-help) {
     display: flex !important;
     flex-direction: column !important;
   }

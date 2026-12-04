@@ -19,7 +19,7 @@ import { HelpStore } from './help.store';
 import { CATEGORY_WORDS } from './help-words';
 
 /**
- * The screen's help beside it (help prototype, recommendation 8): docked into the sheet's right edge, the page live and reflowing beside it, the issue preview's frame (a hairline divides it, no box in a box). The head has the crumbs, "Open as a page" and Close (Escape); focus goes to the page's title when it opens and back to the opener when it closes. The app draws it from 900 px only.
+ * The screen's help beside it (help prototype, recommendation 8): docked into the sheet's right edge, the page live and reflowing beside it, the issue preview's frame (a hairline divides it, no box in a box). The head has the crumbs, "Open as a page" and Close (Escape); focus goes to the page's title when it opens and back to the opener when it closes. The app draws it only where the page keeps 512 px beside it (HelpStore.fit).
  */
 @Component({
   selector: 'app-help-pane',
@@ -200,7 +200,7 @@ export class HelpPane {
   protected readonly doc = signal<HelpDoc | 'missing' | 'failed' | null>(null);
   protected readonly category = computed(() => {
     const id = this.path().split('/')[0] as keyof typeof CATEGORY_WORDS;
-    return id in CATEGORY_WORDS ? { id, name: CATEGORY_WORDS[id].name } : null;
+    return Object.hasOwn(CATEGORY_WORDS, id) ? { id, name: CATEGORY_WORDS[id].name } : null;
   });
   protected readonly blocks = computed(() => {
     const doc = this.doc();
@@ -237,15 +237,14 @@ export class HelpPane {
     if (path === this.path()) this.doc.set(doc);
   }
 
-  /** Escape closes the pane, unless a dialog, a menu or a field with text takes it first. */
+  /** Escape closes the pane, unless a dialog, a menu or a text field (a comment, the description, a title being edited) takes it first. */
   protected escape(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
     if (
       event.defaultPrevented ||
       target?.closest?.(
-        '[role="dialog"], dialog, [role="menu"], [role="listbox"], .cdk-overlay-container',
-      ) ||
-      (target instanceof HTMLInputElement && target.value !== '')
+        '[role="dialog"], dialog, [role="menu"], [role="listbox"], .cdk-overlay-container, input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])',
+      )
     )
       return;
     this.store.close(true);

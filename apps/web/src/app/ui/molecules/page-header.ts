@@ -40,7 +40,7 @@ export class TitleCrumb {}
       <div class="actions">
         <ng-content select="[actions]" />
         @if (help?.title(); as title) {
-          <!-- The screen's help (help prototype, recommendation 8): the quietest control, last; a pane beside the page from 900 px, the help page below. -->
+          <!-- The screen's help (help prototype, recommendation 8): the quietest control, last; a pane beside the page where it fits, else the help page. -->
           <button
             type="button"
             class="wl-icon-button help"
@@ -240,7 +240,7 @@ export class TitleCrumb {}
         inset-inline-end: 0;
       }
     }
-    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    /* The same narrow look in a preview, by its frame's width, and in the page's column beside the docked help, which is a frame too (shell.css): the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
       /* The title has its own line here: no minimum, so a reading title (28/32) starts at the row's top with or without a context, as every other title does. */
       .row {

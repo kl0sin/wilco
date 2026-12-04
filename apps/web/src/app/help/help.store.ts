@@ -8,8 +8,14 @@ import type { PageHelp } from '../ui/atoms/page-help';
 const KEEPS_KEYS =
   'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], dialog, .cdk-overlay-container';
 
+/** A guide page's address, `<category>/<page>` (contracts' HELP_PATH, which its spec compares): tested before a read, so words from the address never reach another API path. Written out, as this eager file imports only types from the contracts. */
+export const GUIDE_PATH = /^[a-z]+\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** The docked pane's width (shell.css, 6 × 72 px), and the least the page's column keeps beside it: below, the help page opens instead. */
+const PANE = 432;
+const COLUMN_MIN = 512;
+
 /**
- * Help in the app (help prototype, notes.md): the guide's index and pages as the API serves them, read once and kept; the help of the screen on show (its route's `data.help`, a guide page's path); and the docked pane beside the page, which the page header's help button and the `?` key open from 900 px (below, the help page opens instead). Eager, as the header and the key need it on any page: it reads with `fetch` and imports only types, so neither zod nor the contracts' index rides in the initial bundle; ranking (`searchHelp`) is the lazy pages' and the command menu's.
+ * Help in the app (help prototype, notes.md): the guide's index and pages as the API serves them, read once and kept; the help of the screen on show (its route's `data.help`, a guide page's path); and the docked pane beside the page, which the page header's help button and the `?` key open where the page keeps 512 px beside it (narrower, the help page opens instead; App measures the sheet). Eager, as the header and the key need it on any page: it reads with `fetch` and imports only types, so neither zod nor the contracts' index rides in the initial bundle; ranking (`searchHelp`) is the lazy pages' and the command menu's.
  */
 @Injectable({ providedIn: 'root' })
 export class HelpStore {
@@ -33,8 +39,8 @@ export class HelpStore {
   /** The address on show without its query and fragment, and the issue it previews (`?peek=`). */
   private path = '';
   private peek: string | null = null;
-  private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');
-  readonly wide = signal(this.wideQuery?.matches ?? true);
+  /** The sheet holds the pane and 512 px of page beside it (`fit`). */
+  readonly wide = signal(true);
 
   /** What the page header's help button reads (`PAGE_HELP`). */
   readonly header: PageHelp = {
@@ -65,16 +71,14 @@ export class HelpStore {
       this.peek = peek;
       if (help) void this.load();
     });
-    const wide = this.wideQuery;
-    const changed = (event: MediaQueryListEvent) => {
-      this.wide.set(event.matches);
-      if (!event.matches) this.pane.set(null);
-    };
-    wide?.addEventListener('change', changed);
-    inject(DestroyRef).onDestroy(() => {
-      navigated.unsubscribe();
-      wide?.removeEventListener('change', changed);
-    });
+    inject(DestroyRef).onDestroy(() => navigated.unsubscribe());
+  }
+
+  /** The sheet's width, as App measures it (the window, the sidebar open or folded): too narrow for the pane and the page's 512 px, an open pane closes. */
+  fit(sheet: number): void {
+    const wide = sheet >= PANE + COLUMN_MIN;
+    this.wide.set(wide);
+    if (!wide) this.pane.set(null);
   }
 
   /** Reads the index once; a failure is tried again on the next call. */
@@ -99,23 +103,25 @@ export class HelpStore {
     return this.index()?.pages.find((page) => page.path === path);
   }
 
-  /** A page of the guide: its entry and Markdown, kept once read; 'missing' for a path the guide does not have. */
+  /** A page of the guide: its entry and Markdown, kept once read; 'missing' for a path the guide does not have or that is no guide path at all, 'failed' for an answer that is not a page. */
   async doc(path: string): Promise<HelpDoc | 'missing' | 'failed'> {
+    if (!GUIDE_PATH.test(path)) return 'missing';
     const kept = this.docs.get(path);
     if (kept) return kept;
     try {
       const response = await fetch(`/api/v1/help/${path}`);
       if (response.status === 404) return 'missing';
       if (!response.ok) return 'failed';
-      const doc = (await response.json()) as HelpDoc;
-      this.docs.set(path, doc);
-      return doc;
+      const doc = (await response.json()) as Partial<HelpDoc> | null;
+      if (typeof doc?.markdown !== 'string' || typeof doc.page?.path !== 'string') return 'failed';
+      this.docs.set(path, doc as HelpDoc);
+      return doc as HelpDoc;
     } catch {
       return 'failed';
     }
   }
 
-  /** The header's button: the pane opens or closes beside the page from 900 px; below, the help page opens. */
+  /** The header's button: the pane opens or closes beside the page where it fits (`wide`); else the help page opens. */
   toggle(from: HTMLElement | null): void {
     const path = this.routeHelp();
     if (!path) return;
@@ -143,7 +149,7 @@ export class HelpStore {
     if (refocus) opener?.focus();
   }
 
-  /** A bare `?` (Shift+/ on most layouts), signed in, outside every field, menu and dialog: the help of the screen (its pane, or its page under 900 px), else the help home; on a help page, the help home. */
+  /** A bare `?` (Shift+/ on most layouts), signed in, outside every field, menu and dialog: the help of the screen (its pane, or its page where the pane does not fit), else the help home; on a help page, the help home. */
   key(event: KeyboardEvent): void {
     const target = event.target as Element | null;
     if (
