@@ -27,8 +27,8 @@ export class HelpController {
     if (!image) throw notFound();
     response.setHeader('Content-Type', image.type);
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    // The pictures change only with a new version, which a person reloads into.
-    response.setHeader('Cache-Control', 'private, max-age=86400');
+    // Kept, but asked again each time: the ETag answers 304 until a new version changes the picture.
+    response.setHeader('Cache-Control', 'private, no-cache');
     response.sendFile(
       image.file,
       { root: join(this.guide.dir, 'images'), cacheControl: false, dotfiles: 'deny' },

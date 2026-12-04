@@ -47,6 +47,9 @@ describe('help', () => {
       .expect(200);
     expect(response.headers['content-type']).toBe('image/png');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
+    // Asked again each time, answered 304 by its ETag: a new version's picture shows without a day's wait.
+    expect(response.headers['cache-control']).toBe('private, no-cache');
+    expect(response.headers['etag']).toBeTruthy();
     expect((response.body as Buffer).subarray(1, 4).toString('latin1')).toBe('PNG');
     await client(f.app, f.piotr).get('/help/images/nothing.png').expect(404);
   });
