@@ -146,7 +146,7 @@ describe('Sidebar', () => {
         link.getAttribute('aria-current'),
       ]),
     ).toEqual([
-      ['Ideas', '/ideas', null],
+      ['All ideas', '/ideas', null],
       ['Projects', '/', null],
       ['People', '/people', 'page'],
       ['Organisation', '/settings', null],
@@ -179,7 +179,7 @@ describe('Sidebar', () => {
       ideas?.getAttribute('href'),
       ideas?.getAttribute('aria-current'),
       ideas?.querySelector('app-icon svg [d^="M6 11.5c"]') ? 'idea glyph' : 'other',
-    ]).toEqual(['Ideas', '/ideas', 'page', 'idea glyph']);
+    ]).toEqual(['All ideas', '/ideas', 'page', 'idea glyph']);
     const ideasMark = (path: string, key: string | null = 'IDEA') =>
       organisationLinks(path, key)[0]?.current;
     expect([
@@ -245,7 +245,7 @@ describe('Sidebar', () => {
     expect(el.querySelector('a.wl-brand')?.hasAttribute('inert')).toBe(true);
     expect(readCollapsed()).toBe(true);
     // The organisation's links keep their names when only their icons show.
-    expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('Ideas');
+    expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('All ideas');
     const original = Storage.prototype.getItem;
     Storage.prototype.getItem = () => {
       throw new Error('blocked');

@@ -93,7 +93,7 @@ describe('rootRows, saved views', () => {
       sources(`/ideas?health=at_risk&view=${sales.id}`, { ideas: { key: 'IDEA', views: [sales] } }),
     );
     const workspace = empty(rows).find(([group]) => group === 'workspace')?.[1] as string[];
-    expect(workspace.slice(0, 2)).toEqual(['Ideas', 'Sales Ideas view (Current)']);
+    expect(workspace.slice(0, 2)).toEqual(['All ideas', 'Sales Ideas view (Current)']);
     const elsewhere = rootRows(sources('/people', { ideas: { key: 'IDEA', views: [sales] } }));
     expect(find(elsewhere, 'Sales')?.run).toEqual({
       kind: 'navigate',
@@ -107,10 +107,10 @@ describe('rootRows, saved views', () => {
         )?.[1] as string[]
       ).slice(0, 2);
     expect(keyed(`/projects/IDEA/ideas?health=at_risk&view=${sales.id}`)).toEqual([
-      'Ideas',
+      'All ideas',
       'Sales Ideas view (Current)',
     ]);
-    expect(keyed('/projects/IDEA/ideas')).toEqual(['Ideas (Current)', 'Sales Ideas view']);
+    expect(keyed('/projects/IDEA/ideas')).toEqual(['All ideas (Current)', 'Sales Ideas view']);
   });
 });
 
@@ -188,7 +188,7 @@ describe('rootRows', () => {
         [
           'workspace',
           [
-            page('/ideas', 'Ideas'),
+            page('/ideas', 'All ideas'),
             page('/', 'Projects'),
             page('/people', 'People'),
             page('/settings', 'Organisation'),
@@ -382,7 +382,7 @@ describe('rootRows', () => {
 
   it('offers Ideas among the workspace pages, current on the list, and never the Ideas board as a project or its pages', () => {
     const onList = rootRows(sources('/ideas', { projects: [DISPATCH, BOARD, DEPOT] }));
-    const ideas = find(onList, 'Ideas');
+    const ideas = find(onList, 'All ideas');
     expect([ideas?.id, ideas?.group, ideas?.view.current, ideas?.run]).toEqual([
       'page-ideas',
       'workspace',
@@ -393,7 +393,7 @@ describe('rootRows', () => {
     const elsewhere = rootRows(
       sources('/projects/DSP/board', { projects: [DISPATCH, BOARD, DEPOT] }),
     );
-    expect(find(elsewhere, 'Ideas')?.run).toEqual({ kind: 'navigate', url: '/ideas' });
+    expect(find(elsewhere, 'All ideas')?.run).toEqual({ kind: 'navigate', url: '/ideas' });
     expect(
       elsewhere.filter((row) => row.id.includes('IDEA') || row.view.sub === 'in Ideas'),
     ).toEqual([]);
@@ -483,7 +483,7 @@ describe('rootRows', () => {
     expect(typed({})).toEqual([
       'For you',
       'Help',
-      'Ideas',
+      'All ideas',
       'Projects',
       'People',
       'Organisation',
@@ -492,7 +492,7 @@ describe('rootRows', () => {
     expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
       'For you',
       'Help',
-      'Ideas',
+      'All ideas',
       'Projects',
       'People',
       'Organisation',

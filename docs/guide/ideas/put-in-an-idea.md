@@ -9,7 +9,7 @@ also: idea, request, feature request, suggestion, product idea, proposal, intake
 
 An idea is something someone would like the product to do, before anyone plans work for it, such as "Drivers see tomorrow's first stop before they leave". Ideas live on **Ideas**, apart from the projects' issues, so the business can weigh them and follow them to delivery.
 
-Open **Ideas** in the sidebar, under **Workspace**. If you can read more than one place for ideas, pick one: **The organisation's ideas**, or a project's own, such as **Dispatch's ideas**. See [Give a project its own ideas](give-a-project-its-own-ideas.md).
+Open **All ideas** in the sidebar, under **Workspace**. If you can read more than one place for ideas, pick one: **The organisation's ideas**, or a project's own, such as **Dispatch's ideas**. See [Give a project its own ideas](give-a-project-its-own-ideas.md).
 
 ## Who can put one in
 

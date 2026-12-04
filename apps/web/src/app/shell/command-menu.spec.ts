@@ -251,7 +251,7 @@ describe('CommandMenu', () => {
       projects: [DISPATCH, DEPOT, projectItem({ key: 'IDEA', name: 'Ideas', kind: 'ideas' })],
     });
     expect(field()?.placeholder).toBe('Search or jump to');
-    expect(options()).toContain('Ideas Current');
+    expect(options()).toContain('All ideas Current');
     expect(options()).not.toContain('Board');
   });
 

@@ -107,9 +107,9 @@ for (const width of [1440, 390] as const)
         await signIn(page, 'olek@example.com', 'Olek B.');
         const board = await openList(page);
 
-        // The sidebar's Ideas is current; the groups are the Horizon's, Shipped and Not doing last and closed, with no count on any head.
+        // The sidebar's All ideas is current; the groups are the Horizon's, Shipped and Not doing last and closed, with no count on any head.
         if (width >= 640)
-          await expect(page.getByRole('link', { name: 'Ideas', exact: true })).toHaveAttribute(
+          await expect(page.getByRole('link', { name: 'All ideas', exact: true })).toHaveAttribute(
             'aria-current',
             'page',
           );

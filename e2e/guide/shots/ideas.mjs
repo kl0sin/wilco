@@ -113,8 +113,10 @@ export default async function ({ open, area, mark, unmark, settle }) {
   );
   await piotr.goto('/projects/DSP/ideas');
   await settle(piotr);
-  const own = piotr.getByRole('link', { name: 'Ideas', exact: true });
-  await mark(piotr, [own.first(), own.last()]);
+  await mark(piotr, [
+    piotr.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Ideas' }),
+    piotr.getByRole('link', { name: 'All ideas', exact: true }),
+  ]);
   await area(
     piotr,
     'project-ideas-sidebar',

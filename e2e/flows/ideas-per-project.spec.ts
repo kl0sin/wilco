@@ -172,7 +172,7 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
 
     // Workspace › Ideas as places: the organisation's and the project's, each opening its list; nothing else on the page is asserted, other runs' places may be there.
     const workspace = page.getByRole('navigation', { name: 'Workspace' });
-    const workspaceIdeas = workspace.getByRole('link', { name: 'Ideas', exact: true });
+    const workspaceIdeas = workspace.getByRole('link', { name: 'All ideas', exact: true });
     const places = async (who: Page) => {
       const read = answerTo(who, 'GET', /^\/api\/v1\/ideas\/places$/);
       await who.goto('/ideas');

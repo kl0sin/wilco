@@ -69,7 +69,8 @@ export function organisationLinks(
   ideasKey: string | null,
 ): { path: string; label: string; icon: ShellIconName; current: 'page' | 'true' | null }[] {
   const links: { path: string; label: string; icon: ShellIconName }[] = [
-    { path: '/ideas', label: $localize`Ideas`, icon: 'idea' },
+    // "All ideas", not "Ideas": a project with its own Ideas has an Ideas row among its pages, and this row is every place for ideas the person reads (with one place, that place).
+    { path: '/ideas', label: $localize`All ideas`, icon: 'idea' },
     { path: '/', label: $localize`Projects`, icon: 'projects' },
     { path: '/people', label: $localize`People`, icon: 'person' },
     { path: '/settings', label: $localize`Organisation`, icon: 'organisation' },

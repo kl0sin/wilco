@@ -11,7 +11,7 @@ The Ideas board is where the business puts ideas in, weighs them and follows eac
 
 ## Start it
 
-1. Open **Ideas** in the sidebar, under **Workspace**.
+1. Open **All ideas** in the sidebar, under **Workspace**.
 2. While there is no board, the page says **No Ideas board yet**. Click **Start the Ideas board**.
 
 wilco makes a project named Ideas, with the key IDEA, and opens the board. Its stages are New, waiting to be looked at; Being worked out; Being built; Shipped; and Not doing. It comes with fields such as Horizon, Impact and Effort.

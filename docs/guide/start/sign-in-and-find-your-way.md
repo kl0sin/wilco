@@ -37,13 +37,13 @@ The sidebar is on the left of every page.
 2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
 3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board.
 4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
-5. **Workspace**: the organisation's **Ideas** board, all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**.
+5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**.
 6. Your name. It opens your account menu, with the theme and **Sign out**.
 7. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
 
-### Why Dispatch shows Ideas twice
+### Why Dispatch has two rows for ideas
 
-A project can keep its own ideas. Dispatch does, so it has an **Ideas** row among its pages. Those are Dispatch's ideas. **Ideas** under **Workspace** is the organisation's Ideas board, shared by everyone. They are two lists. See [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+A project can keep its own ideas. Dispatch does, so it has an **Ideas** row among its pages. Those are Dispatch's ideas. **All ideas** under **Workspace** leads to every place for ideas you can read: the organisation's Ideas board, shared by everyone, and Dispatch's own. See [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
 
 ### Fold the sidebar
 

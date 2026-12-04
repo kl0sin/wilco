@@ -199,8 +199,8 @@ test('saved views on the Backlog and on the organisation’s Ideas: made, change
     const orgRows = page.getByRole('navigation', { name: 'Views of the organisation’s Ideas' });
     const salesRow = orgRows.getByRole('link', { name: SALES });
     await expect(salesRow).toHaveAttribute('aria-current', 'true');
-    // Ideas stays the page, with its weight but without the card, which the view's row takes.
-    const ideasRow = workspace.getByRole('link', { name: 'Ideas', exact: true });
+    // All ideas stays the page, with its weight but without the card, which the view's row takes.
+    const ideasRow = workspace.getByRole('link', { name: 'All ideas', exact: true });
     await expect(ideasRow).toHaveAttribute('aria-current', 'page');
     // The card is the row's fill layer (shell.css, ::after), shown by its opacity.
     const card = (row: typeof ideasRow) =>

@@ -24,14 +24,14 @@ A Member or Viewer reads "Dispatch has no Ideas yet. A project Admin can start t
 
 ## Find them
 
-A project's Ideas get a row **Ideas** among the project's pages, before **Members**. The organisation's Ideas stay under **Workspace**, as **Ideas**. So a project with its own Ideas shows **Ideas** twice in the sidebar:
+A project's Ideas get a row **Ideas** among the project's pages, before **Members**. Under **Workspace**, **All ideas** leads to the organisation's Ideas and every other place for ideas. So a project with its own Ideas shows two rows for ideas in the sidebar:
 
-![The sidebar of Dispatch: the project's pages Issues, Backlog, Board, Releases, Ideas, Members and Settings, its saved views, then Workspace with Ideas, Projects, People, Organisation and Connect your assistant.](../images/project-ideas-sidebar.png)
+![The sidebar of Dispatch: the project's pages Issues, Backlog, Board, Releases, Ideas, Members and Settings, its saved views, then Workspace with All ideas, Projects, People, Organisation and Connect your assistant.](../images/project-ideas-sidebar.png)
 
 1. **Ideas** of the project: Dispatch's own ideas.
-2. **Ideas** under **Workspace**: every place for ideas you can read.
+2. **All ideas** under **Workspace**: every place for ideas you can read.
 
-When you can read more than one place, **Workspace** › **Ideas** lists them, each with who reads it and its latest update:
+When you can read more than one place, **All ideas** lists them, each with who reads it and its latest update:
 
 ![Ideas, Every place where ideas are weighed that you can read: The organisation's ideas, Everyone in the organisation reads them, and Dispatch's ideas, Everyone who reads Dispatch reads them, each with its latest update.](../images/project-ideas-places.png)
 
