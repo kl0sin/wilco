@@ -169,11 +169,11 @@ for (const width of [1280, 390] as const)
       const rowText = await textStart(row.locator(':scope > .body'));
       expect(await left(composer.locator('.face'))).toBe(await left(rowFace));
       expect(await wide(composer.locator('.face'))).toBe(await wide(rowFace));
-      expect(await textStart(composer.getByRole('button', { name: 'Write a comment' }))).toBe(
-        rowText,
-      );
+      expect(
+        await textStart(composer.getByRole('button', { name: /^Write (a|the first) comment/ })),
+      ).toBe(rowText);
       // Variant A, a quiet field: a 36 px fill in --composer-fill with no ring, 8 px into the gutter so its words sit on the column above, its right edge the time's; the face centred on it.
-      const write = composer.getByRole('button', { name: 'Write a comment' });
+      const write = composer.getByRole('button', { name: /^Write (a|the first) comment/ });
       const fill = composer.locator('.fill');
       expect(await style(fill, 'background-color')).toBe(
         await resolved(page, 'var(--composer-fill)'),
@@ -258,7 +258,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     await page.emulateMedia({ reducedMotion });
     await page.goto('/styleguide/issue');
     const section = writing(page);
-    const write = section.getByRole('button', { name: 'Write a comment' });
+    const write = section.getByRole('button', { name: /^Write (a|the first) comment/ });
     await write.scrollIntoViewIfNeeded();
     await write.hover();
     await expect(section.locator('ol.wl-entries > li').first()).toBeVisible();

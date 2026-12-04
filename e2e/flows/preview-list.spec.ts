@@ -322,7 +322,9 @@ test.describe('the pane on the issue list', () => {
     await expect(remove).toBeVisible();
 
     // A comment.
-    await pane(page).getByRole('button', { name: 'Write a comment' }).click();
+    await pane(page)
+      .getByRole('button', { name: /^Write (a|the first) comment/ })
+      .click();
     await page.keyboard.type('Checked on the night shift tablet too.');
     save = answered(page, 'POST', `/issues/${key}/comments`);
     await page.keyboard.press('ControlOrMeta+Enter');

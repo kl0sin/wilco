@@ -89,7 +89,7 @@ async function composer(page: Page, atFoot = false): Promise<Locator> {
   await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
   const button = page
     .locator('app-comment-composer')
-    .getByRole('button', { name: 'Write a comment' });
+    .getByRole('button', { name: /^Write (a|the first) comment/ });
   if (atFoot) await button.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   // By the keyboard: a tap or a click would leave the pointer over the toolbar that takes the button's place, and its tooltip over a picker that opens above the caret.
   await button.focus();
@@ -217,7 +217,7 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   await expect(pane.locator('h2.title')).toHaveText(TITLE);
   await pane
     .locator('app-comment-composer')
-    .getByRole('button', { name: 'Write a comment' })
+    .getByRole('button', { name: /^Write (a|the first) comment/ })
     .click();
   const inPane = pane.locator('app-comment-composer .ProseMirror');
   await expect(inPane).toBeFocused();

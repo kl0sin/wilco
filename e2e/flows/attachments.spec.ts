@@ -360,7 +360,7 @@ test('files through the picker, a drop and pastes; the viewer; Delete and Undo; 
   await expect.poll(async () => (await activity.boundingBox())?.y).toBe(stood?.y);
 
   // A comment with files: a pasted picture in its text, a file as a row under it; Comment needs text.
-  await page.getByRole('button', { name: 'Write a comment' }).click();
+  await page.getByRole('button', { name: /^Write (a|the first) comment/ }).click();
   const composer = page.locator('app-comment-composer');
   await expect(composer.locator('.ProseMirror')).toBeFocused();
   await page.keyboard.type('Same at Mill Lane. The photo, and the pad sizes from there:');

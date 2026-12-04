@@ -291,7 +291,8 @@ const openWriting = async (page: Page) => {
 };
 const composer = (page: Page) => page.locator('app-comment-composer');
 const editorOf = (scope: ReturnType<Page['locator']>) => scope.locator('.ProseMirror');
-const writeButton = (page: Page) => composer(page).getByRole('button', { name: 'Write a comment' });
+const writeButton = (page: Page) =>
+  composer(page).getByRole('button', { name: /^Write (a|the first) comment/ });
 const say = (page: Page) =>
   page.evaluate(() => document.getElementById('wl-announcer')?.textContent ?? '');
 const keptDrafts = (page: Page) =>
