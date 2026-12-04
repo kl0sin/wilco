@@ -20,6 +20,17 @@
     <app-page-state kind="loading" message="Loading projects…" i18n-message>
       <app-project-list [projects]="null" />
     </app-page-state>
+  } @else if (empty && archived().length > 0) {
+    <!-- Every project is archived: no stage, so the Archived disclosure under the block stays in reach; the words say where the projects went. -->
+    <app-empty-state
+      heading="Every project is archived"
+      i18n-heading
+      [lead]="mayCreate() ? archivedLead.create : archivedLead.ask"
+    >
+      @if (mayCreate()) {
+        <a appButton="ink" size="md" routerLink="/projects/new" i18n>New project</a>
+      }
+    </app-empty-state>
   } @else if (empty) {
     @if (mayCreate()) {
       <!-- A new organisation (empty-states take A, first use): the stage with the pulses; the header's New project stays the one orange button, this one is ink. -->

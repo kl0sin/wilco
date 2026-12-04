@@ -57,13 +57,12 @@ describe('ProjectListPage', () => {
   it('keeps "New project" from a Member', async () => {
     expect((await render(PIOTR, { status: 200, body: [FLT] })).create).toBeNull();
   });
-  it('invites the first project in the empty state, its one main action, under a page lead', async () => {
+  it('invites the first project in the empty state, its one main action, with no page lead to repeat it', async () => {
     const { el, text } = await render(ANNA, { status: 200, body: [] });
     expect([text('h1'), text('h2'), text('p'), text('a')]).toEqual([
       ['Projects'],
       ['Start with your first project'],
       [
-        'Nothing here yet.',
         'A project holds the issues of one team. Pick a template and you can add the first issue a minute from now.',
       ],
       ['New project', 'New project'],
@@ -81,7 +80,7 @@ describe('ProjectListPage', () => {
     const { text } = await render(PIOTR, { status: 200, body: [] });
     expect([text('h2'), text('p'), text('a')]).toEqual([
       ['No projects yet'],
-      ['Nothing here yet.', 'Ask an Owner or Admin to create one.'],
+      ['Ask an Owner or Admin to create one.'],
       [],
     ]);
   });
@@ -211,14 +210,27 @@ describe('ProjectListPage', () => {
     const { el } = await render(ANNA, { status: 200, body: [FLT] });
     expect(el.querySelector('app-disclosure')).toBeNull();
   });
-  it('shows the empty state, then the disclosure, when every project is archived', async () => {
+  it('says every project is archived, off the stage, then the disclosure, when every project is archived', async () => {
     const { el, text } = await render(ANNA, { status: 200, body: [HRB] });
-    expect(text('app-empty-state h2')).toEqual(['Start with your first project']);
-    expect(
-      el
-        .querySelector('app-empty-state')
-        ?.compareDocumentPosition(el.querySelector('app-disclosure')!),
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([text('h2'), text('app-empty-state p'), text('app-empty-state a')]).toEqual([
+      ['Every project is archived'],
+      ['Open one under Archived to read it, or start a new one.'],
+      ['New project'],
+    ]);
+    const block = el.querySelector('app-empty-state');
+    // No stage and no scene: the disclosure after the block stays where it can be reached and seen.
+    expect([block?.hasAttribute('data-fill'), block?.querySelector('app-beacon-backdrop')]).toEqual(
+      [false, null],
+    );
+    expect(block?.compareDocumentPosition(el.querySelector('app-disclosure')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    TestBed.resetTestingModule();
+    const member = await render(PIOTR, { status: 200, body: [HRB] });
+    expect([member.text('h2'), member.text('app-empty-state p')]).toEqual([
+      ['Every project is archived'],
+      ['Open one under Archived to read it. Ask an Owner or Admin for a new one.'],
+    ]);
   });
   it('leaves the Ideas board out, archived or not: the sidebar’s Ideas reaches it', async () => {
     const board = {

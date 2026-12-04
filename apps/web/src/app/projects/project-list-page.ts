@@ -54,14 +54,17 @@ export class ProjectListPage {
   protected readonly archived = computed(
     () => this.projects()?.filter((project) => project.archivedAt !== null) ?? [],
   );
-  /** None while loading or after a failure: what to say depends on the answer. */
+  /** None while loading, after a failure, or with no project to pick (the block under the header says it). */
   protected readonly lead = computed(() => {
     const projects = this.active();
-    if (this.store.failed() || projects === null) return undefined;
-    return projects.length === 0
-      ? $localize`Nothing here yet.`
-      : $localize`Pick a project to open its issues.`;
+    if (this.store.failed() || !projects?.length) return undefined;
+    return $localize`Pick a project to open its issues.`;
   });
+  /** Every project is archived: the block's lead, for those who may start a new one and for those who ask. */
+  protected readonly archivedLead = {
+    create: $localize`Open one under Archived to read it, or start a new one.`,
+    ask: $localize`Open one under Archived to read it. Ask an Owner or Admin for a new one.`,
+  };
 
   constructor() {
     void this.store.load();
