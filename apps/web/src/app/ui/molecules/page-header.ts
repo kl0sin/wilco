@@ -50,7 +50,7 @@ export class TitleCrumb {}
             (click)="help?.toggle($any($event.currentTarget))"
           >
             <app-icon name="help" [size]="16" /><span class="tip" aria-hidden="true"
-              >{{ helpLabel(title) }} <kbd>?</kbd></span
+              >{{ helpLabel(title) }}<kbd>?</kbd></span
             >
           </button>
         }
@@ -167,22 +167,24 @@ export class TitleCrumb {}
       inset-inline-end: 0;
       z-index: var(--z-sticky);
       padding: var(--space-4) var(--space-8);
-      border-radius: var(--radius-sm);
-      background: var(--text);
-      color: var(--canvas);
+      border-radius: var(--radius-md);
+      background: var(--ink);
+      color: var(--on-ink);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
-      font-weight: var(--fw-ui);
       white-space: nowrap;
       pointer-events: none;
       opacity: 0;
       transition: opacity var(--dur-fast);
     }
+    /* The sidebar's tooltip look (shell.css .wl-tip). */
     .tip kbd {
+      margin-inline-start: var(--space-6);
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-xs);
-      opacity: 0.8;
+      font-weight: var(--fw-semibold);
+      color: var(--toast-text2);
     }
     .help:hover .tip,
     .help:focus-visible .tip {

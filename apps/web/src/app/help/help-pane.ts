@@ -53,7 +53,7 @@ import { CATEGORY_WORDS } from './help-words';
           (click)="store.close(true)"
         >
           <app-icon name="close" [size]="12" /><span class="tip" aria-hidden="true"
-            ><span i18n>Close</span> <kbd>{{ 'Esc' }}</kbd></span
+            ><span i18n>Close</span><kbd>{{ 'Esc' }}</kbd></span
           >
         </button>
       </div>
@@ -141,22 +141,24 @@ import { CATEGORY_WORDS } from './help-words';
       inset-block-start: calc(100% + var(--space-8));
       inset-inline-end: 0;
       padding: var(--space-4) var(--space-8);
-      border-radius: var(--radius-sm);
-      background: var(--text);
-      color: var(--canvas);
+      border-radius: var(--radius-md);
+      background: var(--ink);
+      color: var(--on-ink);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
-      font-weight: var(--fw-ui);
       white-space: nowrap;
       pointer-events: none;
       opacity: 0;
       transition: opacity var(--dur-fast);
     }
+    /* The sidebar's tooltip look (shell.css .wl-tip). */
     .tip kbd {
+      margin-inline-start: var(--space-6);
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-xs);
-      opacity: 0.8;
+      font-weight: var(--fw-semibold);
+      color: var(--toast-text2);
     }
     .wl-icon-button:hover .tip,
     .wl-icon-button:focus-visible .tip {
