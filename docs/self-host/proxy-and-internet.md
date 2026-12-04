@@ -1,0 +1,61 @@
+# Run behind a proxy and on the internet
+
+A public install sits behind a reverse proxy that ends TLS. The compose file publishes its ports on loopback only.
+
+## Behind a proxy
+
+1. Pass the original `Host` header to wilco (nginx: `proxy_set_header Host $host;`). `/mcp` accepts only the hostname of `WILCO_BASE_URL`.
+2. Pass `X-Forwarded-For`.
+3. Set `TRUSTED_PROXIES` to the proxies really in front of the API: a hop count, or a list such as `loopback, 10.0.0.0/8`.
+
+The client address in the audit log, for the sign-in rate limit and for the failed-token limit of `/mcp` is taken from `X-Forwarded-For` only through those proxies.
+
+| If `TRUSTED_PROXIES` is                     | Then                                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Unset, behind a proxy                       | Every audit entry shows the proxy's address, and the rate limits count everyone as one address.          |
+| A hop count larger than the real proxies    | A client chooses its own address through `X-Forwarded-For`.                                             |
+| A hop count with no proxy in front          | wilco trusts a forged `X-Forwarded-For`.                                                                 |
+
+## Let assistants sign in
+
+Assistants connect to `<WILCO_BASE_URL>/mcp/oauth` (sign-in in the browser) or `<WILCO_BASE_URL>/mcp` (a token). How people connect is in the guide: [Connect Claude or another assistant](../guide/assistants/connect-an-assistant.md).
+
+- Sign-in in the browser works where the address is `https://`, or `http://localhost` or another loopback address. On a plain `http://` address that is not loopback (such as `http://wilco.lan`) clients refuse to sign in, so the page offers only tokens.
+- `/mcp` takes only a bearer token in the `Authorization` header, never a session cookie, and a token works nowhere else. A bearer token on `/api/v1` is refused.
+- The Claude Desktop add-on (`<WILCO_BASE_URL>/connect/wilco.mcpb`, about 2 MB) is made for your install's address when the API starts. It holds no secret, so its address needs no sign-in. It is the `mcp-remote` bridge pinned in `apps/api/mcpb/`.
+
+## Let Claude reach wilco from the internet
+
+claude.ai, and Claude Desktop's own connectors, connect from Anthropic's servers. They reach wilco only when it is on the internet over `https`.
+
+1. Make wilco reachable from the internet at its `https` `WILCO_BASE_URL`.
+2. Set `WILCO_PUBLIC=true`.
+
+"Connect your assistant" then offers **Add to Claude**, which opens claude.ai's dialog filled in. The connection then works in Claude Desktop, on claude.ai and in the Claude app. wilco cannot tell a public `https` address from one behind a VPN, so it never guesses: without the setting the page offers the add-on for Claude Desktop and says why claude.ai cannot connect.
+
+## Let GitHub send webhooks
+
+When a project connects GitHub, GitHub sends its events to `<WILCO_BASE_URL>/api/v1/code/github/webhook`. That address must be reachable by GitHub over `https`.
+
+- Only github.com is supported (`GITHUB_URL`, `GITHUB_API_URL`). GitLab and Bitbucket are not.
+- One organisation connects one GitHub App.
+- A webhook missed while wilco was unreachable is not fetched again. GitHub keeps deliveries three days for a manual redelivery.
+- Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
+
+How an Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
+
+## Rate limits and request sizes
+
+| What                         | Limit                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Google sign-in starts        | 20 per 10 seconds per client address                                                        |
+| `/mcp` per token             | 300 requests or 300 tool calls a minute (each call of a batch counts), then 429             |
+| Failed tokens on `/mcp`      | 30 from one address in 10 minutes, then 429                                                 |
+| A request to `/mcp`          | 512 kB                                                                                      |
+| A request to `/api/v1`       | 100 kB (a file upload takes up to `ATTACHMENT_MAX_MB`)                                      |
+| A request to `/api/auth`     | 16 kB, answered with a JSON 413 before Better Auth reads it                                 |
+| Web sessions                 | No limit                                                                                    |
+
+Every bad token on `/mcp` (missing, malformed, unknown, revoked, expired, or of a disabled person) gets the same 401, which names the connect page. The failed-token limit keeps log noise and lookups down; a token is protected by its 256 random bits.
+
+The limits are kept in memory, per process: two API processes count separately. The `/mcp` limit counts in fixed windows, so a client that sends at the end of one window and the start of the next can make up to twice the limit within one window's length.

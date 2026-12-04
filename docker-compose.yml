@@ -44,7 +44,7 @@ services:
     ports:
       - '127.0.0.1:3000:3000'
     volumes:
-      # The attachments' files: back it up with the database (README, "Backups").
+      # The attachments' files: back it up with the database (docs/self-host/backups-and-upgrades.md).
       - files:/data/attachments
     depends_on:
       migrate:

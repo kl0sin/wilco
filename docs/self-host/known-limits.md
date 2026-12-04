@@ -1,0 +1,55 @@
+# Known limits
+
+What wilco does not do yet, and where it stops. Each limit says what to do instead where there is something.
+
+
+## Access and tokens
+
+- Web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries to the audit log without bound. A per-person limit is the fix when it is needed.
+- Removing a person's project role ends that access at once and revokes only their tokens limited to that project; their sessions live on.
+- Lowering an organisation Owner or Admin to Member revokes no token: their tokens limited to a private project they lost read nothing, and read again if they are raised back.
+- Making a project private revokes no token: the tokens limited to it of people who lose access read nothing from then on, and read again if it goes back to the organisation.
+- A token's name and last use are visible to its owner only.
+- The Claude Code line with a token stores it in `~/.claude.json`, and pasted into a terminal it is kept in the shell history. The Claude Code plugin keeps it in the system keychain instead.
+- A token that may change issues lets an assistant act on text other people wrote, which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data.
+- `assignee=me` in a shared filter link means whoever opens it.
+- An `https:` image in a description is loaded from its host by every reader's browser (the Content-Security-Policy allows `img-src https:`), so whoever writes a description can see the readers' IP addresses and when they read it. wilco does not proxy remote images.
+
+## Sessions and unsaved work
+
+- A sign-in should not be relied on beyond seven days: renewal while using the app is not built, and how long a session lasts was not measured.
+- A description or a comment being written is kept in the browser tab until it is saved or cancelled, with the version it was written against, so a change somebody else saved meanwhile meets the conflict banner instead of being overwritten. Other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost when a session ends.
+
+## Projects, fields and deleted issues
+
+- The people screen loads everyone at once and finds by name in the browser, which stays quick to about 2,000 people.
+- Custom field values cannot be set over MCP, nor when an issue is created: they are set on the issue page (or with `PATCH /api/v1/issues/<key>`), and assistants read them with `get_issue`.
+- A required field is enforced when a save clears it, not when an issue is created, so existing issues are never blocked.
+- A removed (retired) status or issue type cannot be restored; its name can be used again. Retired custom fields and options can be restored.
+- A deleted issue whose status or issue type was retired after the delete cannot be restored (409 `restore_retired`). Deleted issues cannot be searched or filtered in Settings › Deleted issues, and a deleted issue's page shows no links or activity until it is restored.
+
+## Sprints, boards and time
+
+- A sprint ends when somebody next reads or plans in its project after its last day (the backlog, the board, the issue list's sprint filter, `get_project_schema`, `search_issues` with a sprint, `get_board`), not at midnight: there is no job runner. The history and the audit log record it at that moment, written by wilco.
+- Changing the organisation's time zone moves "today" at once, and nothing else: sprint days stay the dates they were, a sprint whose last day has now passed ends on the next read, and one that already ended stays ended when the zone moves back. A board or backlog already open in another tab keeps the old "today" until it is opened again.
+- There are no live updates: another person's moves show on the backlog when the page is next loaded, and on the board when it is next read (after your own refused move, a scope or filter change, or a return to the tab).
+- "Since your last visit" lasts until the app is loaded again. A visit is stamped only once the whole board has been shown without filters, so a visit that never showed every card marks more next time, never less. A change saved in the moment between the board's read and its stamp can be left unmarked.
+- The board reads 200 cards a page with one "Show more" for the whole board, the done panel shows at most 30 issues (then links to the issue list filtered to the done statuses), and "Changed since my last visit" filters the cards already loaded.
+- The "stuck" chip is worked out on every board read from the project's last eight weeks of moves, without a cache; with 200,000 history rows in one project it was measured at about 55 ms.
+- A card whose status was removed after the board was loaded is not shown until the board is read again.
+- Escape cancels a drag on the board or the backlog while the card is lifted, as letting go outside every column does: the card flies back and nothing moves.
+- `get_board` shows no "changed since" marks (a token has no visit), shows no done panel on a later page, and says nothing while a project is being imported. A board visit is recorded in an archived project too.
+
+## Search and size
+
+- `search_issues` and `GET /api/v1/issues?text=` read every live issue of the projects you can see, without a text index. Measured on 100,000 invented issues in three projects, one search took 37 to 56 ms in the database (about 5 ms at 10,000), when it matched only the title and the key; it now also reads descriptions and live comments and was not measured again. A trigram index on the title alone would not help, because the same search also matches the start of a key.
+- A comment, like a description, is sent in one request under the 100 kB body limit of `/api/v1`, so a comment near 50,000 characters of non-Latin text can be refused as too large.
+
+## Files
+
+- Attachments have no virus scan, no quota and no storage other than the volume.
+- A file is stored only when its name's kind is one its first bytes allow: PNG, JPEG, GIF, WebP, PDF, MP4, WebM, QuickTime, text, CSV, JSON, ZIP, the office formats, and SVG and HTML as downloads only. A PNG saved as `.jpg` is refused, and HEIC is not taken. A JPEG, PNG or WebP is stored without its metadata.
+- A removed file's bytes are kept for ten minutes, so Undo can bring it back.
+- Over MCP a token deletes only the files its person added, Owners and Admins included.
+- An MCP file link (`/api/v1/mcp-files/…`) is a bearer capability: whoever holds it can use it without signing in, it can appear in a proxy's access log, and it ends after ten minutes.
+- A file's link copied into another issue draws nothing there, and a link written inside code counts as a use.

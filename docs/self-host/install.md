@@ -1,0 +1,64 @@
+# Install wilco
+
+wilco is one container image (the API serves the web app) and PostgreSQL 18. The repository's `docker-compose.yml` runs both.
+
+## Try it on your computer
+
+You need Docker with Compose.
+
+1. In a copy of the repository, run:
+
+   ```sh
+   docker compose up
+   ```
+
+   This builds one image, runs the migrations once as a separate database role, and starts the app.
+
+2. Open http://localhost:3000. http://localhost:3000/readyz answers when it is ready (`/healthz` answers while the process runs).
+3. Sign in on the sign-in page as `anna@example.com`. She is the Owner.
+
+To fill it with invented demo data, see "Demo data" in the [README](../../README.md#demo-data).
+
+## What the compose file is
+
+The compose file is a development setup:
+
+- Every password in it and in `docker/postgres/init.sql` is an example value.
+- `NODE_ENV` is `development` and the development sign-in is on, so anyone who reaches port 3000 can sign in as `anna@example.com`, the configured `OWNER_EMAIL`, and become Owner, without proof. See [Set up sign-in](sign-in.md#the-development-sign-in).
+- That is why it publishes its ports on loopback only (`127.0.0.1`).
+
+## Make it a real install
+
+A real install changes all of these. Each setting is in [Settings](settings.md).
+
+1. Replace the example passwords of the two database roles (`docker/postgres/init.sql`).
+2. Set your own `DATABASE_URL` (the application role) and, for the migrate command only, `MIGRATION_DATABASE_URL` (the migration role, with its password).
+3. Set `NODE_ENV=production`. The image's default is `production`; the compose file overrides it.
+4. Set `WILCO_BASE_URL` to the `https` address people open.
+5. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
+6. Set your own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`.
+7. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
+8. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
+9. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
+
+With `NODE_ENV=production` the API refuses to start with the development sign-in, with an `http` address, or with an example secret from this repository. [Settings](settings.md#what-the-api-refuses-to-start-with) lists every refusal.
+
+## The two database roles
+
+- `wilco_migrator` owns the tables and runs the migrations (the `migrate` service, `node apps/api/dist/migrate-cli.js`).
+- `wilco_app` is what the running API uses. It cannot change the schema, and the API refuses to start as a role that can.
+
+`docker/postgres/init.sql` creates both, the databases `wilco`, `wilco_test` and `wilco_e2e`, and their grants. It runs only when the data volume is empty. After you change it, recreate the volume with `docker compose down -v`, which deletes the data.
+
+## The database port
+
+PostgreSQL is published on host port 54320, on loopback only. Address it as `127.0.0.1`, never `localhost`: `localhost` dials `[::1]` first, where nothing listens, and because 54320 is inside the ephemeral port range such a dial now and then leaves from port 54320 itself, connects to itself and hangs until the connect timeout. The tests refuse a `localhost` database URL.
+
+## If it does not start
+
+| You see                                                    | Do this                                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| The API stops with lines such as `WILCO_BASE_URL: …`       | Each line names a setting and what is wrong with it. Fix it in [Settings](settings.md) and start again.        |
+| `DEV_SIGN_IN: no sign-in method is on`                     | Set both Google settings, or `DEV_SIGN_IN=true` on a development instance.                                     |
+| Port 3000 is taken                                         | The development API (`pnpm --filter @wilco/api start`) uses it too. Stop one before starting the other.        |
+| A change to `init.sql` has no effect                       | It runs only on an empty volume: `docker compose down -v`, which deletes the data.                            |

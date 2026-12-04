@@ -1,6 +1,6 @@
 # Trial import findings
 
-Fill this in after the first real trial run of `import:jira` (see the README, "Trial import from Jira"). Numbers and field names only: never a name, key, summary, site or email from the adopter's Jira.
+Fill this in after the first real trial run of `import:jira` (see [Try an import from Jira](../self-host/import-from-jira.md)). Numbers and field names only: never a name, key, summary, site or email from the adopter's Jira.
 
 ## 1. Run
 

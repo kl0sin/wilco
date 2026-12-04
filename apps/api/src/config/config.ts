@@ -36,7 +36,7 @@ const required = { error: 'is required' };
 // Better Auth's public default, which signs nothing anyone could not forge.
 const BETTER_AUTH_DEFAULT_SECRET = 'better-auth-secret-12345678901234567890';
 
-// Every secret this repository publishes as an example (docker-compose.yml, the README, the test environment): public, so refused in production. A unit test keeps this list in step with those files.
+// Every secret this repository publishes as an example (docker-compose.yml, docs/self-host/, the test environment): public, so refused in production. A unit test keeps this list in step with those files.
 export const EXAMPLE_SECRETS: ReadonlySet<string> = new Set([
   'dev-only-secret-change-me-dev-only-secret',
   'test-only-secret-test-only-secret-0001',

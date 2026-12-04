@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConfigError, EXAMPLE_SECRETS, loadConfig } from './config.js';
@@ -231,9 +231,11 @@ describe('loadConfig', () => {
 
   it('knows every example secret of the repository', () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const selfHost = new URL('../../../../docs/self-host/', import.meta.url);
     const text = [
       '../../../../docker-compose.yml',
       '../../../../README.md',
+      ...readdirSync(selfHost).map((file) => `../../../../docs/self-host/${file}`),
       '../../test/support/env.ts',
     ]
       .map(read)
@@ -241,7 +243,7 @@ describe('loadConfig', () => {
     const found = [
       ...text.matchAll(/(?:_SECRET|_PASSWORD)['"]?[=:] ?['"]?([^\s'"]+)/g),
       ...text.matchAll(/postgres(?:ql)?:\/\/[^:@\s]+:([^@\s]+)@/g),
-      // The settings table of the README: "Example `value`" in a secret's row.
+      // The settings table of docs/self-host/settings.md: "Example `value`" in a secret's row.
       ...text.matchAll(/^\| `\w+_SECRET` [^\n]*Example `([^`]+)`/gm),
     ].map((match) => match[1]);
     expect(found.length).toBeGreaterThan(5);
