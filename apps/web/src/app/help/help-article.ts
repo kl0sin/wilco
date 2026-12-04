@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { Icon } from '../ui/atoms/icon';
@@ -8,44 +9,62 @@ import type { GuideBlock } from './guide-blocks';
  */
 @Component({
   selector: 'app-help-article',
-  imports: [CodeBlock, Icon],
+  imports: [CodeBlock, Icon, NgTemplateOutlet],
   host: { '(click)': 'follow($event)' },
   template: `
-    @for (block of blocks(); track $index) {
-      @switch (block.kind) {
-        @case ('heading') {
-          @if (block.depth === 2) {
-            <h2 [id]="idPrefix() + block.id" tabindex="-1">{{ block.text }}</h2>
-          } @else {
-            <h3 [id]="idPrefix() + block.id" tabindex="-1">{{ block.text }}</h3>
+    <ng-template #draw let-list>
+      @for (block of asBlocks(list); track $index) {
+        @switch (block.kind) {
+          @case ('heading') {
+            @if (block.depth === 2) {
+              <h2 [id]="idPrefix() + block.id" tabindex="-1">{{ block.text }}</h2>
+            } @else {
+              <h3 [id]="idPrefix() + block.id" tabindex="-1">{{ block.text }}</h3>
+            }
+          }
+          @case ('figure') {
+            <figure class="shot">
+              <button type="button" class="zoom" (click)="zoom(block, $any($event.currentTarget))">
+                <img
+                  [src]="block.src"
+                  [alt]="block.alt"
+                  [attr.width]="block.size?.[0]"
+                  [attr.height]="block.size?.[1]"
+                /><span class="tw:sr-only" i18n>(opens larger)</span>
+              </button>
+            </figure>
+          }
+          @case ('code') {
+            <app-code-block
+              [code]="block.code"
+              [label]="block.shell ? terminal : code"
+              [caption]="block.shell ? terminal : code"
+              [captionIcon]="block.shell ? 'terminal' : 'code'"
+              wrap
+            />
+          }
+          @case ('list') {
+            @if (block.ordered) {
+              <ol class="steps" [style.counter-reset]="'step ' + (block.start - 1)">
+                @for (item of block.items; track $index) {
+                  <li><ng-container *ngTemplateOutlet="draw; context: { $implicit: item }" /></li>
+                }
+              </ol>
+            } @else {
+              <ul class="steps">
+                @for (item of block.items; track $index) {
+                  <li><ng-container *ngTemplateOutlet="draw; context: { $implicit: item }" /></li>
+                }
+              </ul>
+            }
+          }
+          @case ('html') {
+            <div class="flow prose wl-guide-flow" [innerHTML]="block.html"></div>
           }
         }
-        @case ('figure') {
-          <figure class="shot">
-            <button type="button" class="zoom" (click)="zoom(block, $any($event.currentTarget))">
-              <img
-                [src]="block.src"
-                [alt]="block.alt"
-                [attr.width]="block.size?.[0]"
-                [attr.height]="block.size?.[1]"
-              /><span class="tw:sr-only" i18n>(opens larger)</span>
-            </button>
-          </figure>
-        }
-        @case ('code') {
-          <app-code-block
-            [code]="block.code"
-            [label]="block.shell ? terminal : code"
-            [caption]="block.shell ? terminal : code"
-            [captionIcon]="block.shell ? 'terminal' : 'code'"
-            wrap
-          />
-        }
-        @default {
-          <div class="flow prose wl-guide-flow" [innerHTML]="block.html"></div>
-        }
       }
-    }
+    </ng-template>
+    <ng-container *ngTemplateOutlet="draw; context: { $implicit: blocks() }" />
     <dialog #larger class="larger" [attr.aria-label]="zoomed()?.alt" (close)="unzoom()">
       @if (zoomed(); as shown) {
         <button
@@ -126,6 +145,45 @@ import type { GuideBlock } from './guide-blocks';
       max-inline-size: var(--measure-prose);
       margin-block: var(--space-8) var(--space-12);
     }
+    /* A list whose steps hold code blocks (Connect's), drawn here: the guide's look of prose.css's .wl-guide-flow lists. */
+    .steps {
+      --guide-list-indent: 22px;
+      --guide-step-top: -1px;
+      max-inline-size: var(--measure-reading);
+      margin: 0 0 var(--space-10);
+      padding: 0;
+    }
+    ul.steps {
+      padding-inline-start: var(--guide-list-indent);
+      list-style: disc;
+    }
+    ol.steps {
+      list-style: none;
+    }
+    .steps > li + li {
+      margin-block-start: var(--space-4);
+    }
+    ol.steps > li {
+      position: relative;
+      padding-inline-start: var(--space-36);
+      counter-increment: step;
+    }
+    ol.steps > li::before {
+      content: counter(step);
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block-start: var(--guide-step-top);
+      display: grid;
+      place-items: center;
+      inline-size: var(--space-24);
+      block-size: var(--space-24);
+      border-radius: var(--radius-round);
+      box-shadow: var(--ring-hairline);
+      font-size: var(--fs-small);
+      font-weight: var(--fw-strong);
+      color: var(--text2);
+      font-variant-numeric: tabular-nums;
+    }
     /* The picture, larger: over a veil, at most the window, Escape or Close to leave. */
     .larger {
       --larger-max-inline: calc(100vw - 2 * var(--space-24));
@@ -161,6 +219,10 @@ import type { GuideBlock } from './guide-blocks';
 })
 export class HelpArticle {
   readonly blocks = input.required<readonly GuideBlock[]>();
+  /** The template's own recursion hands its blocks over untyped. */
+  protected asBlocks(list: unknown): readonly GuideBlock[] {
+    return list as readonly GuideBlock[];
+  }
   /** Put before each heading's id, so a pane's ids never clash with the page's. */
   readonly idPrefix = input('');
   /** Follows a link to another page of the guide (`/help/<path>#heading`). */

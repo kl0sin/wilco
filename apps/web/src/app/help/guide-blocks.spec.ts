@@ -29,6 +29,25 @@ describe('guideBlocks', () => {
     ]);
   });
 
+  it('draws a list whose steps hold a code block item by item, so the code block is the app’s', () => {
+    expect(
+      blocks('1. Open a terminal.\n\n   ```sh\n   claude mcp add wilco\n   ```\n\n2. Type /mcp.'),
+    ).toEqual([
+      {
+        kind: 'list',
+        ordered: true,
+        start: 1,
+        items: [
+          [
+            { kind: 'html', html: '<p>Open a terminal.</p>\n' },
+            { kind: 'code', code: 'claude mcp add wilco', shell: true },
+          ],
+          [{ kind: 'html', html: '<p>Type /mcp.</p>\n' }],
+        ],
+      },
+    ]);
+  });
+
   it('links the guide’s own pages in the app, keeps a page not written yet as words, and says where a self-host page lives', () => {
     const [list] = blocks(
       '- [Plan a sprint](plan-a-sprint.md)\n- [Connect](../assistants/connect-an-assistant.md#use-a-token)\n- [Epics](group-work-into-epics.md)\n- [Reach it](../self-host/reach-from-the-internet.md)\n- [Notes](#write-the-notes)\n- [Site](https://example.com)',

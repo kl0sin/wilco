@@ -130,8 +130,9 @@ test('finds a page from the sidebar’s Help, reads it, opens the screen’s hel
     await page.goto(`/projects/${key}/releases`);
     await expect(help).toBeVisible();
     await page.keyboard.press('ControlOrMeta+k');
-    await page.keyboard.type('milestone');
     const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+    await expect(menu.getByRole('combobox')).toBeFocused();
+    await page.keyboard.type('milestone');
     const option = menu.getByRole('option', { name: /Plan and ship a release/ });
     await expect(option).toBeVisible();
     await expect(menu.getByRole('option', { name: /Search help for “milestone”/ })).toBeVisible();

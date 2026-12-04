@@ -5,7 +5,9 @@ export type GuideBlock =
   | { kind: 'heading'; depth: 2 | 3; id: string; text: string }
   | { kind: 'figure'; src: string; alt: string; size: readonly [number, number] | null }
   | { kind: 'code'; code: string; shell: boolean }
-  | { kind: 'html'; html: string };
+  | { kind: 'html'; html: string }
+  /** A list whose steps hold a code block: drawn item by item, so each code block is the app's with Copy. */
+  | { kind: 'list'; ordered: boolean; start: number; items: GuideBlock[][] };
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -76,8 +78,34 @@ export function guideBlocks(
       },
     },
   });
+  const codeOf = (token: Tokens.Code): GuideBlock => ({
+    kind: 'code',
+    code: token.text,
+    shell: token.lang === 'sh' || token.lang === 'bash',
+  });
+  const holdsCode = (token: Token): boolean =>
+    token.type === 'list' &&
+    (token as Tokens.List).items.some((item) => item.tokens.some((each) => each.type === 'code'));
   const blocks: GuideBlock[] = [];
   for (const token of marked.lexer(markdown) as Token[]) {
+    if (holdsCode(token)) {
+      const list = token as Tokens.List;
+      blocks.push({
+        kind: 'list',
+        ordered: list.ordered,
+        start: typeof list.start === 'number' ? list.start : 1,
+        items: list.items.map((item) =>
+          item.tokens
+            .filter((each) => each.type !== 'space')
+            .map((each) =>
+              each.type === 'code'
+                ? codeOf(each as Tokens.Code)
+                : { kind: 'html' as const, html: marked.parser([each]) },
+            ),
+        ),
+      });
+      continue;
+    }
     if (token.type === 'space') continue;
     if (token.type === 'heading') {
       const { depth, text } = token as Tokens.Heading;
@@ -103,8 +131,7 @@ export function guideBlocks(
       }
     }
     if (token.type === 'code') {
-      const { text, lang } = token as Tokens.Code;
-      blocks.push({ kind: 'code', code: text, shell: lang === 'sh' || lang === 'bash' });
+      blocks.push(codeOf(token as Tokens.Code));
       continue;
     }
     const html = marked.parser([token]);
