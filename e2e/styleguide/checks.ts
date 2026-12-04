@@ -70,9 +70,13 @@ const tabStops = (page: Page): Promise<Stop[]> =>
     });
   });
 
+/** A writing field, as base.css names it: a text input, a text area or an editor's host that can be changed. */
+const WRITING =
+  ":is(input:not([type='checkbox'], [type='radio']), textarea, [contenteditable]):read-write";
+
 /** What the focused element shows: its walk index, whether it matches :focus-visible, and the ring the eye sees: its own when it is visible and outlined, otherwise the one on the tile (label) or row that draws it. Nothing further up counts. */
 export const focused = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((WRITING) => {
     const node = document.activeElement as HTMLElement | null;
     if (!node || node === document.body) return null;
     const resolve = (value: string) => {
@@ -109,16 +113,16 @@ export const focused = (page: Page) =>
       })(),
       visible: node.matches(':focus-visible'),
       // A writing field (a text input, a text area, the description editor's text) shows focus with its caret alone, in the signal colour, and no ring (CLAUDE.md's UI rules; design-system.md 5.1, Input). A field that cannot be changed draws no caret and keeps the ring.
-      writing: node.matches(':read-write'),
+      writing: node.matches(WRITING),
       caret:
-        node.matches(':read-write') &&
+        node.matches(WRITING) &&
         (node.isContentEditable
           ? getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)'
           : getComputedStyle(node).caretColor === resolve('var(--accent)')),
       ring,
       expected,
     };
-  });
+  }, WRITING);
 
 /** Opens a page with nothing focused yet, so the first Tab lands on the first stop, once what enters has entered (a part in its first frame is still transparent and shows no ring). */
 export async function open(page: Page, path: string) {
