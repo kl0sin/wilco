@@ -77,7 +77,7 @@ Click a card to see the issue over the board, without leaving it. In it, J and K
 
 ## The Done panel
 
-Done issues sit in the panel at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the panel's top to fold it into a narrow rail, and click the rail to show it again.
+Done issues sit in the panel at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the panel's top to fold it into a narrow rail, and click the rail to show it again. Where not every column fits beside the panel, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
 
 ## On a phone
 
@@ -86,7 +86,7 @@ The board shows one column at a time. Choose it under **Column**. Move a card wi
 ## Limits
 
 - A board with many cards shows the first ones; "Some cards are not shown yet." with **Show more** loads the rest.
-- When the columns do not fit, the board scrolls sideways under the **Done** panel.
+- When the columns do not fit, the board scrolls sideways beside the **Done** rail or panel.
 - Viewers and people in an archived project read the board and move nothing.
 - The board shows no totals of cards per column.
 
