@@ -422,7 +422,7 @@ export class ForYouPage {
   private readonly session = inject(SessionStore);
   private readonly projectList = inject(ProjectsStore);
   protected readonly person = this.session.person;
-  /** The all-clear stage's way on: up to four of the person's projects, as the shell's list has them (read, never asked for here: the sidebar asks). */
+  /** The all-clear stage's way on: up to four of the person's projects, as the shell's list has them (Ideas boards and archived ones left out). */
   protected readonly projects = computed(() =>
     (this.projectList.projects() ?? [])
       .filter((project) => project.kind !== 'ideas' && project.archivedAt === null)
@@ -475,6 +475,12 @@ export class ForYouPage {
 
   constructor() {
     void this.load();
+    // The all-clear stage offers the person's projects: the shell's list, asked for once if no page has yet.
+    effect(() => {
+      const read = this.answer();
+      if (this.state() === 'ready' && read && !read.needs.length && !read.follow.length)
+        untracked(() => void this.projectList.ensure());
+    });
     // The pane (issue preview design, "The address"): below 900 px a ?peek goes to the issue's page with For you under it; otherwise the row it opens turns quiet, the card keeps clear of the pane, and focus goes back to the row on close.
     effect(() => {
       const peek = this.peek();

@@ -2,7 +2,8 @@ import { signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
-import type { ForYou, Issue } from '@wilco/contracts';
+import type { ForYou, Issue, ProjectListItem } from '@wilco/contracts';
+import { FLT } from '../connect/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { PreviewGesture } from '../commands/preview-gesture';
 import { IssuePreview } from '../issues/issue-preview';
@@ -139,6 +140,52 @@ describe('ForYouPage (For you design, "The page")', () => {
     expect(el.querySelector('.showing')).toBeNull();
     // No parts: the stage's h2 is its only heading, and no project is known to offer.
     expect([el.querySelectorAll('h2').length, el.querySelectorAll('ul').length]).toEqual([1, 0]);
+  });
+
+  it('offers up to four of the person’s projects on the calm stage, no Ideas board and no archived one', async () => {
+    let made = 0;
+    const project = (key: string, extra: Partial<ProjectListItem> = {}): ProjectListItem => ({
+      ...FLT,
+      id: `019aa0c0-0000-7000-8000-00000000070${made++}`,
+      key,
+      name: `Project ${key}`,
+      ...extra,
+    });
+    const { el } = await render({
+      [READ]: ok(fyCalm()),
+      'GET /projects': {
+        status: 200,
+        body: [
+          project('DSP', { name: 'Dispatch' }),
+          project('IDEA', { name: 'Ideas', kind: 'ideas' }),
+          project('OLD', { archivedAt: '2026-11-01T10:00:00.000Z' }),
+          project('DPF', { name: 'Depot floor' }),
+          project('AB'),
+          project('CD'),
+          project('EF'),
+        ],
+      },
+    });
+    expect([
+      words(el.querySelector('.calm .mine-h')),
+      // The tile is hidden from screen readers (aria-hidden): the name beside it says the project.
+      [...el.querySelectorAll('.calm .mine a')].map((link) => [
+        [...link.childNodes]
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent)
+          .join('')
+          .trim(),
+        link.getAttribute('href'),
+      ]),
+    ]).toEqual([
+      'Your projects',
+      [
+        ['Dispatch', '/projects/DSP'],
+        ['Depot floor', '/projects/DPF'],
+        ['Project AB', '/projects/AB'],
+        ['Project CD', '/projects/CD'],
+      ],
+    ]);
   });
 
   it('stamps the look once, with the read’s own time, after the read was drawn, then clears the mark', async () => {
