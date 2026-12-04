@@ -246,7 +246,13 @@ const PANE_UNDER = 'app-page-header, app-ideas-showing';
         </app-page-header>
         @if (form === 'none' && placeName(); as name) {
           <!-- A project without its own Ideas (never started, or archived by Undo): its Admin starts them here (Ideas per project design, "/projects/DSP/ideas without Ideas"). -->
-          <app-empty-state fill [scene]="mayStart() ? 'first' : 'calm'" [lead]="noIdeas(name)">
+          <app-empty-state
+            fill
+            [scene]="mayStart() ? 'first' : 'calm'"
+            [heading]="noIdeas(name)"
+            lead="It is where the business puts ideas and follows them to delivery."
+            i18n-lead
+          >
             @if (mayStart()) {
               <button type="button" appButton="ink" size="md" [busy]="starting()" (click)="start()">
                 {{ startLabel(name) }}
@@ -632,7 +638,7 @@ export class IdeasPage {
     return key === null ? ['/ideas'] : ['/projects', key, 'ideas'];
   });
   protected noIdeas(name: string): string {
-    return $localize`${name}:project: has no Ideas yet.`;
+    return $localize`${name}:project: has no Ideas yet`;
   }
   protected startLabel(name: string): string {
     return $localize`Start Ideas for ${name}:project:`;

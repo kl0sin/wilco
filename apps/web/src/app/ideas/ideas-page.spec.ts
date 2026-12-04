@@ -1172,12 +1172,15 @@ describe('IdeasPage: a project’s own Ideas', () => {
 
   it('offers a project Admin the start when the project has no Ideas, and anyone else the sentence alone', async () => {
     const admin = await open('/projects/DPF/ideas', { 'GET /projects/DPF/ideas': MISSING });
+    // A heading like the other first-use stages, and the lead the Ideas board's own stage says.
     expect([
+      admin.words('app-empty-state h2'),
       admin.words('app-empty-state p'),
       admin.words('app-empty-state button'),
       admin.words('app-page-header p'),
     ]).toEqual([
-      'Depot floor has no Ideas yet.',
+      'Depot floor has no Ideas yet',
+      'It is where the business puts ideas and follows them to delivery.',
       'Start Ideas for Depot floor',
       'What Depot floor is weighing, before it becomes work.',
     ]);
@@ -1190,9 +1193,9 @@ describe('IdeasPage: a project’s own Ideas', () => {
       'Member',
     );
     expect([
-      member.words('app-empty-state p'),
+      member.words('app-empty-state h2'),
       member.el.querySelector('app-empty-state button'),
-    ]).toEqual(['Depot floor has no Ideas yet.', null]);
+    ]).toEqual(['Depot floor has no Ideas yet', null]);
   });
 
   it('is the app’s “Project not found” for a project the person cannot read, naming nothing of it', async () => {

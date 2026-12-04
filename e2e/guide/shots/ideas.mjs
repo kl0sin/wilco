@@ -136,7 +136,7 @@ export default async function ({ open, area, mark, unmark, settle }) {
   await maja.goto('/projects/DPF/ideas');
   await settle(maja);
   await area(maja, 'project-ideas-start', [
-    seen(maja, 'Depot floor has no Ideas yet.'),
+    seen(maja, 'Depot floor has no Ideas yet'),
     maja.getByRole('button', { name: 'Start Ideas for Depot floor' }),
   ]);
   await maja.context().close();
