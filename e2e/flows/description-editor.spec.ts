@@ -405,7 +405,7 @@ test('the New issue dialog writes its description in the same editor, toolbar on
   expect(created.ok()).toBe(true);
   await page.goto(`/projects/${key}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
-  await page.getByRole('button', { name: 'New issue' }).click();
+  await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await expect(dialog.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await expect(dialog.getByRole('toolbar', { name: 'Formatting' })).toBeVisible();
@@ -496,7 +496,7 @@ test('the keyboard reaches a task box and the toolbar without changing the list,
 
   // The dialog creates from its toolbar too.
   await page.goto(`/projects/${key}`);
-  await page.getByRole('button', { name: 'New issue' }).click();
+  await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await dialog.getByRole('textbox', { name: 'Title' }).fill('From the toolbar');
   await dialog.getByRole('textbox', { name: 'Description', exact: true }).click();

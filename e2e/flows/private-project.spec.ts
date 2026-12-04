@@ -29,7 +29,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await signIn(piotr, `piotr.p.${run}@example.com`, PIOTR);
 
     // Anna creates it as private, with one issue.
-    await page.getByRole('link', { name: 'New project' }).click();
+    await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
     await page.getByLabel('Name', { exact: true }).fill(SECRET);
     await page.getByLabel('Key', { exact: true }).fill(KEY);
     await page.getByRole('radio', { name: 'Private' }).check();

@@ -137,7 +137,9 @@ test('General: a rename saved from the save bar, then archived read-only with th
   await expect(page.getByText(`${RENAMED} is no longer archived.`)).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.goto(`/projects/${KEY}`);
-  await expect(page.getByRole('button', { name: 'New issue' })).toBeVisible();
+  await expect(
+    page.locator('app-page-header').getByRole('button', { name: 'New issue' }),
+  ).toBeVisible();
 });
 
 test('Issue types, statuses and resolutions: added, moved from the keyboard, and a status removed with its issue moved', async ({

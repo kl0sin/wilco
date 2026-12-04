@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Creates an issue through the page header's New issue dialog (Issues, Backlog or Board): opens it, types the title, presses Enter in it, and waits until the dialog has closed. */
+/** Creates an issue through the page header's New issue dialog (Issues, Backlog or Board; the header's button, not an empty page's stage's): opens it, types the title, presses Enter in it, and waits until the dialog has closed. */
 export async function createIssue(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New issue' }).click();
+  await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await expect(dialog.getByRole('textbox', { name: 'Title' })).toBeFocused();
   await dialog.getByRole('textbox', { name: 'Title' }).fill(title);

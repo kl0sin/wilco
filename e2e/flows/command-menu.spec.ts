@@ -49,7 +49,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
 
   // 1. Mod+K opens it from the page, focus in the field; the empty list is the board's, row 1 the page's New issue (its button shown first, so the row is there when the menu opens), its page marked Current.
   await openBoard(page, DSP);
-  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
+  await expect(
+    page.locator('app-page-header').getByRole('button', { name: 'New issue', exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(menu(page)).toBeVisible();
   await expect(field(page)).toBeFocused();
@@ -142,7 +144,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   // The title is empty, so an Enter that got through would only say the title is missing: that sentence must not show either.
   const noTitle = newIssue.getByText('Give the issue a title.');
   await openBoard(page, DSP);
-  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
+  await expect(
+    page.locator('app-page-header').getByRole('button', { name: 'New issue', exact: true }),
+  ).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(field(page)).toBeFocused();
   await expect(selected(page)).toContainText('New issue');
@@ -755,7 +759,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.emulateMedia({ colorScheme: 'light' });
   await openBoard(page, DSP);
   // The page's New issue and the project list arrive after the heading; their rows join the empty list, so the menu opens once both are there.
-  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
+  await expect(
+    page.locator('app-page-header').getByRole('button', { name: 'New issue', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('aside .trigger .name', { hasText: 'Dispatch' })).toBeVisible();
   await openMenu();
   const options = menu(page).getByRole('option');

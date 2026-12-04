@@ -50,7 +50,7 @@ test('a page change is a view transition, skipped before it starts under reduced
   await countTransitions(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signIn(page);
-  await page.getByRole('link', { name: 'New project' }).click();
+  await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeFocused();
   const reduced = await page.evaluate(() => window.transitions);
   expect(reduced.started).toBeGreaterThan(0);

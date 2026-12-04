@@ -83,7 +83,7 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await signIn(jan, `jan.${run}@example.com`, JAN);
 
     // Anna makes Dispatch, private, with one issue; Piotr may comment, Jan reads.
-    await page.getByRole('link', { name: 'New project' }).click();
+    await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Dispatch');
     await page.getByLabel('Key', { exact: true }).fill(KEY);
     await page.getByRole('radio', { name: 'Private' }).check();
@@ -326,7 +326,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
       (await (await piotr.request.get('/api/v1/me')).json()) as { user: { id: string } }
     ).user.id;
 
-    await page.getByRole('link', { name: 'New project' }).click();
+    await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Depot floor');
     await page.getByLabel('Key', { exact: true }).fill(WRITE_KEY);
     await page.getByRole('radio', { name: 'Private' }).check();

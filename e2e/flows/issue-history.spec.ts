@@ -21,7 +21,7 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await expect(page.getByText('Loading projects…')).toHaveCount(0);
   await checkAccessibility(page, 'the project list');
-  await page.getByRole('link', { name: 'New project' }).click();
+  await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeVisible();
   // The page change runs as a view transition; focus still lands on the new page's heading, not on the snapshot.
