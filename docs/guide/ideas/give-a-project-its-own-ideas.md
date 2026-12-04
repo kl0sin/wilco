@@ -14,9 +14,9 @@ Besides the organisation's Ideas, any project can have Ideas of its own, such as
 1. Open the project's Settings › **General** (Settings in the project's sidebar).
 2. Under **Ideas**, click **Start Ideas for Dispatch**.
 
-You can also start them from the project's Ideas address, such as `/projects/DPF/ideas`, which says "Depot floor has no Ideas yet." to a project Admin:
+You can also start them from the project's Ideas address, such as `/projects/DPF/ideas`, which says "Depot floor has no Ideas yet" to a project Admin:
 
-![Ideas of Depot floor before they are started: Depot floor has no Ideas yet. and the button Start Ideas for Depot floor.](../images/project-ideas-start.png)
+![Ideas of Depot floor before they are started: Depot floor has no Ideas yet, and the button Start Ideas for Depot floor.](../images/project-ideas-start.png)
 
 wilco opens the new Ideas with the caret in the line to put in an idea, and says "Ideas started for Dispatch." with **Undo**. Undo archives them again.
 
