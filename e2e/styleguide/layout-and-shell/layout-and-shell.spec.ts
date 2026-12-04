@@ -162,9 +162,22 @@ test('the empty, failed and missing states arrive without moving under reduced m
     name: 'wl-enter',
     within: state,
   });
+  // What moves and will end: the empty state's stage keeps its backdrop's loops going while it is shown (empty-states take A); under reduced motion they stand still, which the loop below checks.
+  const ending = () =>
+    page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === 'running' &&
+            Number(animation.effect?.getTiming().duration) > 1 &&
+            animation.effect?.getTiming().iterations !== Infinity,
+        )
+        .map((animation) => (animation as CSSAnimation).animationName ?? 'transition'),
+    );
   const arrival = async () => {
     await expect.poll(() => caught(page)).not.toBeNull();
-    await expect.poll(() => moving(page)).toEqual([]);
+    await expect.poll(ending).toEqual([]);
     return {
       ...(await caught(page))!,
       settled: await page.evaluate(
@@ -181,6 +194,7 @@ test('the empty, failed and missing states arrive without moving under reduced m
     await page.goto(`/styleguide/pages/${sample}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const { at, settled, motions } = await arrival();
+    expect(await moving(page), sample).toEqual([]);
     // Nothing in the state lasts longer than the 0.01 ms the reduced-motion tokens leave, and its box stands where it settles from the first frame drawn.
     expect(
       motions.filter((motion) => motion.duration > 1),
