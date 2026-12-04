@@ -4,6 +4,9 @@
 .git
 .superpowers
 docs
+# The guide the app shows in Help ships with it (help prototype, notes.md); its proposal does not.
+!docs/guide
+docs/guide/PROPOSAL.md
 pb.html
 **/.env*
 **/coverage

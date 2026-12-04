@@ -26,6 +26,7 @@ import { ProjectService } from '../projects/project.service.js';
 import { oauthBase } from '../oauth/rules.js';
 import { bearerToken } from '../tokens/token-secret.js';
 import { TokenService } from '../tokens/token.service.js';
+import { Guide } from '../help/guide.js';
 import { FileLinkService, tokenAccess } from './file-links.js';
 import { cleanClientName, serverInstructions } from './text.js';
 import { registerTools } from './tools.js';
@@ -145,6 +146,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly releases: ReleasesService,
     private readonly attachments: AttachmentService,
     private readonly fileLinks: FileLinkService,
+    private readonly guide: Guide,
   ) {
     // The base URL's hostname, any port (decision 6).
     const hostname = new URL(config.baseUrl).hostname;
@@ -326,6 +328,7 @@ export class McpHandler implements OnApplicationShutdown {
       releases: this.releases,
       attachments: this.attachments,
       fileLinks: this.fileLinks,
+      guide: this.guide,
       calls: this.fileLinks.perToken,
       logger: this.logger,
     });

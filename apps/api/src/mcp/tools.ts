@@ -95,6 +95,7 @@ import {
 import { Readable } from 'node:stream';
 import * as z from 'zod/mini';
 import type { Access } from '../access/access.js';
+import type { Guide } from '../help/guide.js';
 import { apiError, isApiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
@@ -117,6 +118,7 @@ import type { PlanningService } from '../issues/planning.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
+import { registerHelpTools } from './help-tools.js';
 import { registerReleaseTools } from './release-tools.js';
 import {
   boardLines,
@@ -165,6 +167,7 @@ export type ToolContext = {
   releases: ReleasesService;
   attachments: AttachmentService;
   fileLinks: FileLinkService;
+  guide: Guide; // the guide's index, read at start (help prototype)
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
 };
@@ -836,6 +839,9 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         );
       }, logger),
   );
+
+  // The guide's tools (help prototype, notes.md "What the MCP tools share with it"): for every token.
+  registerHelpTools(server, context.guide, (ctx) => callAccess(context, ctx), run, logger);
 
   // The release tools (release planning design, "MCP tools"): reads for every token, writes for issues:write only.
   registerReleaseTools(

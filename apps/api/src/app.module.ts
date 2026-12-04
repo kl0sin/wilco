@@ -21,6 +21,8 @@ import { OrganisationController } from './organisation/organisation.controller.j
 import { OrganisationService } from './organisation/organisation.service.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
+import { Guide } from './help/guide.js';
+import { HelpController } from './help/help.controller.js';
 import { IdeasController, ProjectIdeasController } from './ideas/ideas.controller.js';
 import { IdeasService } from './ideas/ideas.service.js';
 import { ReadinessService } from './health/readiness.service.js';
@@ -77,6 +79,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ViewsController,
     CodeController,
     ReleasesController,
+    HelpController,
   ],
   providers: [
     ReadinessService,
@@ -106,6 +109,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ReleasesService,
     WebhookHandler,
     McpHandler,
+    Guide,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
     // Every Nest route needs a session unless it is marked Public().
