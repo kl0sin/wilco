@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import {
   Component,
+  DOCUMENT,
   ElementRef,
   afterNextRender,
   computed,
@@ -43,8 +44,8 @@ import { CATEGORY_WORDS } from './help-words';
             type="search"
             autocomplete="off"
             spellcheck="false"
-            placeholder="For example: ship a release, fix version, connect Claude"
-            i18n-placeholder
+            maxlength="200"
+            [placeholder]="placeholder"
             [attr.aria-controls]="'help-results'"
             [value]="query()"
             (input)="type(field.value)"
@@ -171,6 +172,11 @@ export class HelpHome {
     return this.found().length ? $localize`Results updated.` : $localize`Nothing found.`;
   });
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
+  /** Whole on a phone too: the short example under 640 px. */
+  protected readonly placeholder = inject(DOCUMENT).defaultView?.matchMedia?.('(width < 640px)')
+    .matches
+    ? $localize`For example: ship a release`
+    : $localize`For example: ship a release, fix version, connect Claude`;
 
   constructor() {
     void this.store.load();
