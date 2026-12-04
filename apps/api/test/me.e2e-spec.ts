@@ -14,10 +14,13 @@ import { startBoard, startDelivery, startIdeasOf } from './support/ideas.js';
 // The two OAuth endpoints are public by the MCP sign-in design: a client registers and trades its code before it holds any session or token.
 const PUBLIC_ROUTES = [
   'GET /api/v1/auth/methods',
+  // The MCP file links carry their own signed ticket instead of a session (attachments design, "Over MCP").
+  'GET /api/v1/mcp-files/:ticket',
   'GET /healthz',
   'GET /readyz',
   'POST /api/v1/oauth/register',
   'POST /api/v1/oauth/token',
+  'PUT /api/v1/mcp-files/:ticket',
 ];
 
 describe('who am I', () => {
