@@ -1,0 +1,92 @@
+// Views: the issue list's filters, saving a view, a saved view in the sidebar with its menu, and the board. It saves two views of Dispatch once (Bugs on Issues, Map work on the Board) and changes nothing else.
+const VIEWS = [
+  { page: 'issues', name: 'Bugs', query: 'type=Bug' },
+  { page: 'board', name: 'Map work', query: 'label=map&scope=sprint' },
+];
+
+export default async function ({ as, open, area, mark, unmark, settle }) {
+  const piotr = await as('piotr');
+  const saved = await piotr('GET', '/api/v1/projects/DSP/views');
+  for (const view of VIEWS)
+    if (!saved.some((each) => each.name === view.name))
+      await piotr('POST', '/api/v1/projects/DSP/views', view);
+
+  const page = await open('piotr');
+  // The filters: Type set to Bug, the Showing line with Save as a view and Clear filters.
+  await page.goto('/projects/DSP?type=Bug');
+  await settle(page);
+  const rows = page.getByRole('main').getByRole('listitem');
+  await area(page, 'filter-bar', [
+    page.getByRole('heading', { level: 1 }),
+    page.getByRole('button', { name: 'Clear filters' }),
+    rows.nth(2),
+  ]);
+  // A filter's menu, opened.
+  await page.getByRole('button', { name: 'Label', exact: true }).click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  await page.waitForTimeout(200);
+  await area(
+    page,
+    'filter-menu',
+    [page.getByRole('button', { name: 'Label', exact: true }), menu],
+    12,
+  );
+  await page.keyboard.press('Escape');
+
+  // Save as a view: V opens the name field; nothing is saved.
+  await page.goto('/projects/DSP?type=Bug&priority=high');
+  await settle(page);
+  await page.getByRole('heading', { level: 1 }).focus();
+  await page.keyboard.press('v');
+  const name = page.getByRole('textbox', { name: 'A name for this view' });
+  await name.waitFor();
+  await name.fill('Urgent bugs');
+  await area(page, 'views-save', [
+    page.getByRole('heading', { level: 1 }),
+    page.getByRole('button', { name: /New issue/ }),
+    name,
+  ]);
+  await page.keyboard.press('Escape');
+
+  // A saved view open, and its options in the sidebar.
+  const side = page.getByRole('complementary', { name: 'Sidebar' });
+  await side.getByRole('link', { name: 'Bugs' }).click();
+  await settle(page);
+  await side.getByRole('button', { name: 'Options of the view Bugs' }).click();
+  const options = page.getByRole('menu');
+  await options.waitFor();
+  await page.waitForTimeout(200);
+  await area(page, 'views-sidebar', [
+    side.getByText('Views', { exact: true }),
+    side.getByRole('link', { name: 'Map work' }),
+    options,
+  ]);
+  await page.keyboard.press('Escape');
+  await page.context().close();
+
+  // The board, as Anna K., whose last visit the seed stamped: the scope, the changed marks, Next changed, a card's Move button, the Done panel.
+  const anna = await open('anna');
+  await anna.goto('/projects/DSP/board');
+  await settle(anna);
+  const sheet = anna.getByRole('main');
+  const handle = anna.getByRole('button', { name: /^Move DSP-\d+$/ }).first();
+  await mark(anna, [
+    anna.getByRole('navigation', { name: 'Board scope' }),
+    anna.getByRole('button', { name: /Changed since my last visit/ }),
+    anna.getByRole('button', { name: /Next changed/ }),
+    handle,
+    anna.getByRole('complementary', { name: 'Done issues' }),
+  ]);
+  await area(anna, 'board-overview', [sheet], 0);
+  await unmark(anna);
+  // A card's Move menu.
+  await handle.click();
+  const moves = anna.getByRole('menu');
+  await moves.waitFor();
+  await anna.waitForTimeout(200);
+  const card = handle.locator('xpath=ancestor::li[1]');
+  await area(anna, 'board-move-menu', [card, moves], 12);
+  await anna.keyboard.press('Escape');
+  await anna.context().close();
+}

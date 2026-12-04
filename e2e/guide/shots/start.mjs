@@ -1,0 +1,97 @@
+// Start: the shell with its parts marked, the phone's top line and menu, the account menu, For you, the follow line and the command menu. Nothing is changed.
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const shot = (name) =>
+  join(dirname(fileURLToPath(import.meta.url)), `../../../docs/guide/images/${name}.png`);
+
+export default async function ({ open, area, mark, settle }) {
+  const page = await open('piotr', { width: 1440, height: 800 });
+  await page.goto('/projects/DSP');
+  await settle(page);
+  const side = page.getByRole('complementary', { name: 'Sidebar' });
+  await mark(page, [
+    side.getByRole('button', { name: 'Search or jump to' }),
+    side.getByRole('link', { name: /^For you/ }),
+    side.getByRole('button', { name: /Dispatch/ }),
+    side.getByRole('navigation', { name: 'Project' }),
+    side.getByRole('navigation', { name: 'Workspace' }),
+    side.getByRole('button', { name: /Piotr/ }),
+    page.getByRole('button', { name: /New issue/ }),
+  ]);
+  await page.screenshot({ path: shot('start-shell') });
+  console.log('  start-shell.png');
+  await page.reload();
+  await settle(page);
+
+  // The account menu: the theme and Sign out.
+  await side.getByRole('button', { name: /Piotr/ }).click();
+  const theme = page.locator('.panel').filter({ hasText: 'Theme' });
+  await theme.waitFor();
+  await area(page, 'start-account-menu', [theme, side.getByRole('button', { name: /Piotr/ })], 12);
+  await page.keyboard.press('Escape');
+
+  // The command menu on an issue, empty and then typed.
+  await page.goto('/issues/DSP-14');
+  await settle(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+  await menu.waitFor();
+  await page.waitForTimeout(300);
+  // The dialog covers the window; the panel is the part to shoot.
+  const panel = [menu.locator('app-command-panel')];
+  await area(page, 'find-menu', panel, 12);
+  await page.keyboard.type('map');
+  await menu.getByText('Dark map style for night shifts').waitFor();
+  await settle(page);
+  await area(page, 'find-typed', panel, 12);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // The follow line under the title of an issue assigned to Piotr.
+  await page.goto('/issues/DSP-10');
+  await settle(page);
+  await area(
+    page,
+    'for-you-follow',
+    [
+      page.getByText(/^Assigned to/),
+      page.getByText(/^You (follow it|do not follow it)/).locator('xpath=..'),
+    ],
+    8,
+  );
+  await page.context().close();
+
+  // For you, as Maja W., whose first look it is on a fresh seed.
+  const maja = await open('maja', { width: 1440, height: 1000 });
+  await maja.goto('/for-you');
+  await settle(maja);
+  const needs = maja.getByRole('heading', { name: 'Needs you' });
+  const follows = maja.getByRole('heading', { name: 'On what you follow' });
+  await needs.waitFor();
+  // On what you follow is there for one look: a second run on the same database has only Needs you.
+  const rows = maja.getByRole('list', { name: 'On what you follow' }).getByRole('listitem');
+  const followed = (await rows.count()) > 1;
+  await mark(maja, followed ? [needs, follows] : [needs]);
+  await area(maja, 'for-you-page', [
+    maja.getByRole('heading', { level: 1 }),
+    followed ? rows.nth(1) : needs,
+  ]);
+  await maja.context().close();
+
+  // The phone: the top line, then the menu opened from it.
+  const phone = await open('piotr', { width: 390, height: 844 });
+  await phone.goto('/projects/DSP');
+  await settle(phone);
+  await phone.screenshot({
+    path: shot('start-phone'),
+    clip: { x: 0, y: 0, width: 390, height: 520 },
+  });
+  console.log('  start-phone.png');
+  await phone.getByRole('button', { name: 'Menu' }).click();
+  await phone.getByRole('dialog', { name: 'Sidebar' }).waitFor();
+  await phone.waitForTimeout(300);
+  await phone.screenshot({ path: shot('start-phone-menu') });
+  console.log('  start-phone-menu.png');
+  await phone.context().close();
+}

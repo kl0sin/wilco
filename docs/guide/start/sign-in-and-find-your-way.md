@@ -1,0 +1,82 @@
+---
+title: Sign in and find your way
+summary: Sign in, open a project, and learn the sidebar, the theme and the phone layout.
+for: Everyone who signs in to wilco.
+also: log in, login, account, sidebar, navigation, menu, dark mode, theme, mobile, phone, projects, home, sign out, log out
+---
+
+# Sign in and find your way
+
+wilco keeps your team's work as issues, in projects. This page shows where everything is, so you can find your way from the first minute.
+
+## Sign in
+
+1. Open your wilco's address, such as `https://wilco.example.com`.
+2. Click **Continue with Google** and choose the account your organisation gave you.
+
+The first time you sign in, wilco makes your account. You see the projects you are a member of, and the projects your organisation lets everyone read.
+
+| You see                                          | It means                                                                                             |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| "This account is not from an allowed domain."    | Your wilco takes only some email domains. Sign in with your work account.                            |
+| "This account has been disabled."                | An Admin of your organisation has turned your account off. Ask them to turn it on again.             |
+| "Your session ended. Sign in to continue."       | You were signed out, for example after a long time away. Sign in again. |
+| "This server has no way to sign in turned on yet." | Ask whoever runs your wilco to turn on a way to sign in.                                           |
+
+## Open a project
+
+After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", and when the project last changed. Click a project to open its issues.
+
+## The sidebar
+
+The sidebar is on the left of every page.
+
+![wilco with Dispatch's Issues open: the sidebar with Search or jump to, For you, the project Dispatch and its pages, Workspace and Piotr's name at the bottom; the issue list on the right with New issue.](../images/start-shell.png)
+
+1. **Search or jump to** opens the command menu, where you find any issue, project or page by typing. ⌘K (Ctrl+K on Windows and Linux) opens it from anywhere. See [Find anything with ⌘K](find-anything.md).
+2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
+3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board.
+4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
+5. **Workspace**: the organisation's **Ideas** board, all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**.
+6. Your name. It opens your account menu, with the theme and **Sign out**.
+7. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
+
+### Why Dispatch shows Ideas twice
+
+A project can keep its own ideas. Dispatch does, so it has an **Ideas** row among its pages. Those are Dispatch's ideas. **Ideas** under **Workspace** is the organisation's Ideas board, shared by everyone. They are two lists. See [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+
+### Fold the sidebar
+
+To get more room, click **Fold the sidebar to icons** at the top of the sidebar, or press [ outside a text field. The sidebar shows only its icons; hover one to see its name. Click the wilco mark, or press [ again, to unfold it.
+
+## Change the theme
+
+![The account menu: Piotr and his email, Theme with Light, Dark and Auto, and Sign out.](../images/start-account-menu.png)
+
+1. Click your name at the bottom of the sidebar.
+2. Under **Theme**, choose **Light**, **Dark** or **Auto**. **Auto** follows your system.
+
+The choice is kept on this browser. **Sign out** is in the same menu.
+
+## On a phone
+
+On a narrow screen, the sidebar folds away behind a slim line at the top.
+
+![Dispatch's issues on a phone: the top line with the menu button, wilco, For you and search; the issues below.](../images/start-phone.png)
+
+- **Menu** (the three lines, top left) opens the sidebar over the page. Close it with the ×, by tapping the page behind it, or with Escape.
+- The two buttons on the right open **For you** and the command menu.
+- A tap on an issue opens its page. Back returns to the list where you were.
+
+![The sidebar opened over the page on a phone, with the same parts as on a wide screen.](../images/start-phone-menu.png)
+
+## What you can do depends on your role
+
+Each project gives you a role: **Admin**, **Member** or **Viewer**. A Viewer reads everything in the project and changes nothing: the controls that change data are not offered. If a page in this guide describes something you do not see, ask a project Admin for a role. See [Who sees what](../admin/who-sees-what.md).
+
+## Related
+
+- [See what needs you](see-what-needs-you.md)
+- [Find anything with ⌘K](find-anything.md)
+- [Keyboard shortcuts](keyboard-shortcuts.md)
+- [Words wilco uses](words-wilco-uses.md)
