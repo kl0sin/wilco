@@ -1,0 +1,53 @@
+---
+title: Create a project
+summary: Start a project for a team from a template, choose who sees it, and give it the key every issue starts with.
+for: Organisation Owners and Admins. Members do not see New project.
+also: new project, space, board, template, key, private, workspace, team, scrum, kanban
+---
+
+# Create a project
+
+A project holds the issues of one team, such as Dispatch (DSP). Its template gives it its statuses and issue types, and its key starts every issue: DSP-1, DSP-2. Only organisation Owners and Admins create projects. Anyone else asks one of them.
+
+1. Open **Projects** in the sidebar, under **Workspace**.
+2. Click **New project**.
+3. Under **Template**, pick one:
+   - **Software team**: Task, Bug and Epic. Work moves To do, In progress, Code review, Ready for QA, In QA, Done and Closed.
+   - **Simple**: Tasks only, To do, In progress and Done. Any move is allowed.
+   - **Ideas**: the organisation's Ideas board, where the business puts ideas in and follows them to delivery. See [Start the Ideas board](start-the-ideas-board.md).
+4. Under **Who sees it**, pick **Everyone in the organisation** or **Private**. See the table below.
+5. Type a **Name**. wilco suggests a **Key** from it, and shows what your issues will be called. Change the key if you like.
+6. Add a **Description** if you want one: one sentence, shown under the name on the project list.
+7. Click **Create project**.
+
+![New project: the templates Software team, Simple and Ideas, Who sees it, the Name Returns desk with the key RD and its issues RD-1, RD-2, RD-3, and the Description. Beside it, what the template brings and what happens next.](../images/project-new-form.png)
+
+You land on the empty issue list. Type a title in the top field and press Enter to add the first issue. See [Create an issue](../issues/create-an-issue.md).
+
+## Who sees it
+
+| Choice                                                         | Who sees it                                                    | Who changes its issues                                    |
+| -------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------- |
+| **Everyone in the organisation**                               | Everyone who signs in.                                         | Everyone who signs in.                                    |
+| **Private**                                                    | Its members, and organisation Owners and Admins.               | Its Members and Admins.                                   |
+| **Everyone in the organisation reads it; its members change it** | Everyone who signs in.                                       | Its Members and Admins. Offered for Ideas, and later in Settings for any project. |
+
+When you create a private project, you become its first member, as its Admin. Add the others on its **Members** page: see [Give people a role in a project](give-people-a-role.md). You can change who sees it later in the project's **Settings**, under **General**.
+
+## The key
+
+A key is 2 to 10 capital letters and digits, starting with a letter, such as `DSP` or `DPF2`. Two projects cannot share one.
+
+The key cannot change once the project is created: Settings says "Keys cannot change yet." Choose it with care, because people type it and it is in every branch name and link.
+
+## Limits
+
+- A project cannot be deleted. When it is no longer used, archive it: see [Archive a project](archive-a-project.md).
+- The organisation has one Ideas board. Once it exists, the Ideas template refuses a second one. A delivery project can have its own Ideas: see [Give a project its own ideas](../ideas/give-a-project-its-own-ideas.md).
+- The template sets the start. Statuses, types and the workflow can be changed afterwards: see [Change statuses, types and the workflow](change-statuses-types-and-workflow.md).
+
+## Related
+
+- [Give people a role in a project](give-people-a-role.md)
+- [Change statuses, types and the workflow](change-statuses-types-and-workflow.md)
+- [Who sees what](who-sees-what.md)

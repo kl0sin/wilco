@@ -87,5 +87,15 @@ export default async function ({ BASE, open, area, mark, settle }) {
     page.getByRole('heading', { name: 'Your connections' }),
     page.getByText('Revoke stops an assistant at once.'),
   ]);
+  // What to ask: the Connected page right after the sign-in, and the issue's copy line.
+  await page.goto('/connect/done');
+  await settle(page);
+  await area(page, 'ask-connected', [
+    page.getByRole('heading', { name: 'Connected', exact: true }),
+    page.getByRole('heading', { name: /^Try asking/ }).locator('..'),
+  ]);
+  await page.goto('/issues/DSP-14');
+  await settle(page);
+  await area(page, 'ask-copy-line', [page.locator('app-issue-header')]);
   await page.context().close();
 }
