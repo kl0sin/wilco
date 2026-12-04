@@ -13,6 +13,8 @@ import {
   addAttachmentOutput,
   addCommentInput,
   addCommentOutput,
+  commentBodySchema,
+  descriptionSchema,
   attachmentIdsIn,
   attachmentLink,
   deleteAttachmentInput,
@@ -1257,14 +1259,29 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               comment: place === 'comment' ? 'required' : 'only_with_to_comment',
             });
           const bytes = inlineBytes(content, encoding ?? 'base64');
-          if (kindByName(name) === null) throw kindNotAllowed();
+          const kind = kindByName(name);
+          if (kind === null) throw kindNotAllowed();
           // Read first, so a key outside the token answers as every tool's does.
           const issue = await issues.get(access, key);
+          // The id chosen here, so the text that will link the file is checked before anything is stored.
+          const fileId = id ?? uuidv7();
+          const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
+          const picture = lookOf(kind) === 'image';
+          const body = comment !== undefined && picture ? `${comment}\n\n${markdown}` : comment;
+          if (body !== undefined && !z.safeParse(commentBodySchema, body).success)
+            throw validationFailed({ comment: 'too_long' });
+          const withLink = (text: string) =>
+            text.trim() === '' ? markdown : `${text.trimEnd()}\n\n${markdown}`;
+          if (
+            place === 'description' &&
+            !z.safeParse(descriptionSchema, withLink(issue.description)).success
+          )
+            throw validationFailed({ description: 'too_long' });
           const { attachment, created } = await context.attachments.upload(
             access,
             issue.key,
             {
-              ...(id === undefined ? {} : { id }),
+              id: fileId,
               name,
               // For a comment or the description: held until that write takes it, in the same call.
               ...(place === 'issue' ? {} : { held: 'true' as const }),
@@ -1273,15 +1290,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               headers: { 'content-length': String(bytes.length) },
             }),
           );
-          const markdown = attachmentLink(attachment);
           let written: Comment | null = null;
           let issueVersion: number | null = null;
-          if (comment !== undefined) {
+          if (body !== undefined) {
             // As the app's composer: a picture in the text, any other file as a row under it.
-            const picture = attachment.look === 'image';
             written = (
               await comments.add(access, issue.key, {
-                body: picture ? `${comment}\n\n${markdown}` : comment,
+                body,
                 ...(picture ? {} : { attachments: [attachment.id] }),
                 ...(id === undefined ? {} : { id }),
               })
@@ -1293,10 +1308,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
               ? now.version
               : (
                   await issues.update(access, issue.key, {
-                    description:
-                      now.description.trim() === ''
-                        ? markdown
-                        : `${now.description.trimEnd()}\n\n${markdown}`,
+                    description: withLink(now.description),
                     version: now.version,
                   })
                 ).version;

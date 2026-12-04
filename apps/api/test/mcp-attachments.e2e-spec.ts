@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { attachmentListSchema, type CreatedToken } from '@wilco/contracts';
+import { attachmentListSchema, COMMENT_MAX, type CreatedToken } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { FileLinkService, tokenAccess } from '../src/mcp/file-links.js';
@@ -177,6 +177,18 @@ describe('MCP file tools', () => {
       comment: 'Where does this go?',
     });
     expect(stray.isError).toBe(true);
+    // A text that the picture's link would take past the comment's limit: refused before the file is stored.
+    const long = await callTool(anna, 'add_attachment', {
+      key: 'DSP-2',
+      name: 'long.png',
+      content: b64(files.png),
+      to: 'comment',
+      comment: 'x'.repeat(COMMENT_MAX - 10),
+    });
+    expect(long.structured).toMatchObject({ error: { fields: { comment: 'too_long' } } });
+    expect(
+      await rows(sql`select 1 from attachment where name in ('bare.png', 'stray.png', 'long.png')`),
+    ).toEqual([]);
     expect(byName.size).toBe((await list('DSP-2')).length);
   });
 
