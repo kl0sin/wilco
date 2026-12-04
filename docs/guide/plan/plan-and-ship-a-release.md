@@ -7,7 +7,7 @@ also: version, fix version, milestone, release notes, changelog, ship, cut, targ
 
 # Plan and ship a release
 
-A release is a set of issues that go out together, such as **1.1**. Every project always has one **next release**, and you can plan more after it. The Ideas board has no releases.
+A release is a set of issues that go out together, such as **1.1**. Every project always has one **next release**, and you can plan more after it.
 
 Open **Releases** in the project's sidebar.
 
@@ -18,17 +18,13 @@ Open **Releases** in the project's sidebar.
 
 ## How an issue gets into a release
 
-There are two ways.
-
 - **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out. It stays there if it is reopened.
 - **It joins by itself.** An issue in no release joins the next release when it is Done. If it is reopened before the release ships, it leaves again.
-
-wilco never moves a planned issue to another release by itself.
 
 ## Give the next release a target and a line
 
 1. On **Releases**, click the next release's name, such as **1.1**.
-2. In **Details**, click the **Target** value and pick a day. Enter keeps it; Escape leaves it as it was.
+2. In **Details**, click the **Target** value and pick a day.
 3. Under **Description**, click **Edit** (or press E), write one line on what the release brings, and save. To start from the issues' titles instead, see [Write the release notes](#write-the-release-notes).
 
 You can rename a release the same way, in **Details**, while it is planned. Its address changes with the name.
@@ -114,7 +110,7 @@ If an Admin has connected GitHub and set at least two environments, such as stag
 
 - The button reads **Cut 1.1** instead of Ship. Cutting takes what is on the staging branch now, and the release ships by itself when production gets it. One release is open at a time.
 - An issue in no release joins the next release when its code reaches staging, not when it is Done.
-- When an issue planned for a later release already has its code on staging, the release page shows it under **Suggested by the code**, with how wilco matched it. Choose **Move to 1.1** or **Keep in 1.2**. A match found only in a commit message says "This may be a stray reference". The plan stands until a person moves it.
+- When an issue planned for a later release already has its code on staging, the release page shows it under **Suggested by the code**. Choose **Move to 1.1** or **Keep in 1.2**. A match found only in a commit message says "This may be a stray reference". The plan stands until a person moves it.
 
 ## With an assistant
 
