@@ -152,7 +152,7 @@ const noSidewaysScroll = (page: Page) =>
     )
     .toBeLessThanOrEqual(0);
 
-/** Opens the board; with `done` (the default), the Done column open too: a board whose lanes do not all fit beside it starts with the column folded (the owner, 2026-12-04), and a press on its rail opens it until the board's room changes. */
+/** Opens the board; with `done` (the default), the Done column open too: a board whose lanes do not all fit beside it starts with the column folded (the owner, 2026-12-04), and a press on its rail opens it and is kept (in this browser) while a lane and a half fit beside it. */
 async function openBoard(page: Page, key: string, query = '', done = true): Promise<void> {
   const read = boardRead(page, key);
   await page.goto(`/projects/${key}/board${query}`);
@@ -295,6 +295,9 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
       .poll(() => keysIn(column(page, 'To do')))
       .toEqual([1, 2, 3, 4].map((n) => `${KEY}-${n}`));
     expect(atTop).toEqual([]);
+    // The lanes do not all fit beside the open Done column: it starts folded; its rail opens it, and the choice is kept.
+    await page.getByRole('button', { name: 'Show the Done column' }).click();
+    await expect(page.locator('app-board-done-panel')).toBeVisible();
 
     // 3. Move to from a card: Closed asks for a resolution in the move panel, then takes the note; the card lands in the done panel with its resolution.
     await handle(page, `${KEY}-2`).focus();
@@ -1031,7 +1034,7 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
         headers: origin(page),
       }),
     );
-    await openBoard(page, KEY);
+    await openBoard(page, KEY, '', false);
     await expect(rail).toHaveAttribute('aria-expanded', 'false');
     const sent = writes(page);
     await drag(
@@ -1069,7 +1072,7 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
         headers: origin(page),
       }),
     );
-    await openBoard(page, KEY);
+    await openBoard(page, KEY, '', false);
     sent.length = 0;
     await drag(
       page,

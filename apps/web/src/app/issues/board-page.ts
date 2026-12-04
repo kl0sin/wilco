@@ -106,6 +106,7 @@ import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import {
   BoardDoneRail,
+  type DoneRoom,
   foldedFor,
   lanesFit,
   readDoneChoice,
@@ -347,12 +348,12 @@ export class BoardPage {
   protected readonly retry = new Retry();
   /** Below 600 px: one column at a time. */
   protected readonly single = signal(false);
-  /** The Done column folded to a rail (design 2026-11-23). Folded by hand, remembered per browser; otherwise open only where every lane fits beside it (`foldedFor`), decided again whenever the room changes (`room`: a resize, the help docked, the lanes known), never on every pixel, so a press on the rail holds until then. */
+  /** The Done column folded to a rail (design 2026-11-23). The person's choice is remembered per browser; `foldedFor` decides from it and the room (`room`): without a choice open only where every lane fits beside it. Decided again whenever the room changes (a resize, the help docked, the lanes known), never on every pixel, so a press on the rail holds until then. */
   protected readonly doneFolded = signal(readDoneChoice() === 'folded');
   /** The board's width, measured on the host as it changes. */
   private readonly width = signal(0);
-  /** The room beside the open Done column: `all` the open lanes, `some` (a lane and half of the next), or `none` (the help docked, a narrow window). */
-  private readonly room = computed(() => {
+  /** The room beside the open Done column (`DoneRoom`); null while it cannot be measured. */
+  private readonly room = computed((): DoneRoom | null => {
     const width = this.width();
     const lanes = this.lanes().open.length;
     // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
@@ -651,7 +652,7 @@ export class BoardPage {
       const room = this.room();
       if (room === null || room === measured) return;
       measured = room;
-      untracked(() => this.doneFolded.set(foldedFor(readDoneChoice(), room === 'all')));
+      untracked(() => this.doneFolded.set(foldedFor(readDoneChoice(), room)));
     });
     let swept: string | null = null;
     effect(() => {

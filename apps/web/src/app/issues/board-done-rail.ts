@@ -34,9 +34,13 @@ export function lanesFit(
   return width >= lanes * (size.lane + size.gap) + size.done + 2 * size.side;
 }
 
-/** Whether the Done column is folded for the room the board has (`fits`, `lanesFit`): folded once the person folded it; otherwise open only where every lane fits beside it, so it never covers a lane (the owner, 2026-12-04). Opened by hand it stays open until the room changes. */
-export function foldedFor(choice: 'folded' | 'open' | null, fits: boolean): boolean {
-  return choice === 'folded' || !fits;
+/** The room beside the open Done column: `all` the open lanes fit (`lanesFit`), `some` a lane and half of the next, `none` less (the help docked, a narrow window). */
+export type DoneRoom = 'all' | 'some' | 'none';
+
+/** Whether the Done column is folded for the room the board has: without a choice, open only where every lane fits beside it, so it never covers a lane (the owner, 2026-12-04); opened by the person, open unless it would leave less than a lane and a half; folded by the person, folded. */
+export function foldedFor(choice: 'folded' | 'open' | null, room: DoneRoom): boolean {
+  if (choice === 'folded') return true;
+  return choice === 'open' ? room === 'none' : room !== 'all';
 }
 
 export function storeDoneFolded(folded: boolean): void {

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { BoardCard, Status } from '@wilco/contracts';
 import {
   BoardDoneRail,
+  type DoneRoom,
   foldedFor,
   lanesFit,
   readDoneChoice,
@@ -121,7 +122,7 @@ describe('BoardDoneRail', () => {
     expect(rail.classList.contains('refused')).toBe(false);
   });
 
-  it('opens by itself only where every lane fits beside it, and stays folded once the person folded it', () => {
+  it('opens by itself only where every lane fits beside it, and keeps the person’s choice while the board has room for it', () => {
     expect(readDoneChoice()).toBeNull();
     // 1440 with the sidebar open, a board 1184 px wide: six lanes do not fit beside the open column, two do.
     expect([lanesFit(1184, 6), lanesFit(1184, 2)]).toEqual([false, true]);
@@ -129,17 +130,20 @@ describe('BoardDoneRail', () => {
     expect([lanesFit(1664, 4), lanesFit(1696, 4)]).toEqual([false, true]);
     // Nothing laid out (tests), or no lane known yet: it fits.
     expect([lanesFit(0, 6), lanesFit(1184, 0)]).toEqual([true, true]);
-    expect([foldedFor(null, true), foldedFor(null, false)]).toEqual([false, true]);
-    // Opened by hand, the room still decides when it next changes; folded by hand, it stays folded.
-    storeDoneFolded(false);
-    expect(readDoneChoice()).toBe('open');
-    expect([foldedFor(readDoneChoice(), true), foldedFor(readDoneChoice(), false)]).toEqual([
+    expect(['all', 'some', 'none'].map((room) => foldedFor(null, room as DoneRoom))).toEqual([
       false,
       true,
+      true,
     ]);
+    // Opened by the person: open while a lane and a half fit beside it; folded by the person: folded.
+    storeDoneFolded(false);
+    expect(readDoneChoice()).toBe('open');
+    expect(
+      ['all', 'some', 'none'].map((room) => foldedFor(readDoneChoice(), room as DoneRoom)),
+    ).toEqual([false, false, true]);
     storeDoneFolded(true);
     expect(readDoneChoice()).toBe('folded');
-    expect(foldedFor(readDoneChoice(), true)).toBe(true);
+    expect(foldedFor(readDoneChoice(), 'all')).toBe(true);
   });
 
   it('takes blocked storage for no choice', () => {
