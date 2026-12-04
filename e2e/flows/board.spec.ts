@@ -972,6 +972,12 @@ test("drops on the folded Done column: lit as a lane, written as the same drop o
     await expect(page.locator('app-board-done-panel')).toHaveCount(0);
     await page.getByRole('button', { name: 'Show the Done column' }).click();
     await expect(page.locator('app-board-done-panel')).toBeVisible();
+    // Measured again as the window changes: at 1000 it would leave less than a lane and a half, so it folds; back at 1280 the choice holds.
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await expect(page.getByRole('button', { name: 'Show the Done column' })).toBeVisible();
+    await expect(page.locator('app-board-done-panel')).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await expect(page.locator('app-board-done-panel')).toBeVisible();
     const todo = column(page, 'To do');
     const done = await statusOf(page, KEY, 'Done');
     const box = async (locator: Locator) => {
