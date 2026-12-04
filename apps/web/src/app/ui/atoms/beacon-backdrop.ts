@@ -1,4 +1,7 @@
-import { Component, booleanAttribute, input } from '@angular/core';
+import { Dialog } from '@angular/cdk/dialog';
+import { Component, booleanAttribute, inject, input } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map, merge } from 'rxjs';
 import type { PersonRef } from '@wilco/contracts';
 import { Face, type FaceDrawing, type FaceSize } from './face';
 import { Icon, type IconName } from './icon';
@@ -13,13 +16,13 @@ interface Orbit {
 /** Invented people only: the drawings are what shows, never a name. */
 const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
 
-/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture.
+/** The sign-in backdrop (signin mockup): a signal pulsing out from behind the card over four still rings, and the drawn faces of the mockup orbiting on them, upright. Decoration only: hidden from screen readers, never in the way of a pointer, contained, resting while a dialog is open, and still under reduced motion (the pulses at a quiet pose, the faces at their start angles). It reaches up behind the top bar as drawn, and is centred on the stage under it; the faces fade out before they reach the bar. The Connected page (connect-done prototype, take A) reuses it: `arrival` sends one ring out from behind the card, once, and the assistant's ink tile (its icon) joins the people on Piotr's and Jan's orbit, between them and at their pace; `quiet` leaves the pulses out (Not connected: the signal did not go out). Every one-shot declares only its start, so reduced motion and a finished run are the same picture.
  *
  * `centred`: the empty state's stage (empty-states prototype, take A, approved 2026-12-04). The drawing sits in the middle of its host, a tenth larger, and the pulses start outside the words (at 0.42, past the block's corners) a little quieter, so no line crosses a sentence; under 640 px it shrinks to 60 % and the faces leave (they would cross the words). `faces` false leaves the people out; `lone` draws one still ring only (a filter with no match). */
 @Component({
   selector: 'app-beacon-backdrop',
   imports: [Face, Icon],
-  host: { 'aria-hidden': 'true', '[class.centred]': 'centred()' },
+  host: { 'aria-hidden': 'true', '[class.centred]': 'centred()', '[class.resting]': 'resting()' },
   template: `
     <svg class="rings" viewBox="0 0 1400 1400">
       @for (radius of lone() ? one : rings; track radius) {
@@ -258,6 +261,10 @@ const NOBODY: PersonRef = { id: 'backdrop', name: '', image: null };
         opacity: 0;
       }
     }
+    /* A dialog over the page: the loops rest where they are, and go on when it closes. */
+    :host(.resting) * {
+      animation-play-state: paused;
+    }
     @media (prefers-reduced-motion: reduce) {
       .pulse,
       .orbit,
@@ -292,6 +299,14 @@ export class BeaconBackdrop {
   readonly faces = input(true, { transform: booleanAttribute });
   /** One still ring and nobody on it: a filter with no match. */
   readonly lone = input(false, { transform: booleanAttribute });
+  private readonly dialog = inject(Dialog);
+  /** A dialog is open over the page. */
+  protected readonly resting = toSignal(
+    merge(this.dialog.afterOpened, this.dialog.afterAllClosed).pipe(
+      map(() => this.dialog.openDialogs.length > 0),
+    ),
+    { initialValue: this.dialog.openDialogs.length > 0 },
+  );
   protected readonly nobody = NOBODY;
   protected readonly rings = [300, 420, 540, 660];
   protected readonly one = [300];

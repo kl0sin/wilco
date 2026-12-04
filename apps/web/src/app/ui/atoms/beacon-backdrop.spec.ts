@@ -1,7 +1,24 @@
+import { Dialog } from '@angular/cdk/dialog';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BeaconBackdrop } from './beacon-backdrop';
 
+@Component({ template: `<p></p>` })
+class Over {}
+
 describe('BeaconBackdrop', () => {
+  it('rests its loops while a dialog is open over the page, and goes on when it closes', async () => {
+    const fixture = TestBed.createComponent(BeaconBackdrop);
+    const el = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    const ref = TestBed.inject(Dialog).open(Over);
+    await fixture.whenStable();
+    const resting = el.classList.contains('resting');
+    ref.close();
+    await fixture.whenStable();
+    expect([resting, el.classList.contains('resting')]).toEqual([true, false]);
+  });
+
   it('draws the rings, six pulses and five orbiting faces, all hidden from screen readers', async () => {
     const fixture = TestBed.createComponent(BeaconBackdrop);
     await fixture.whenStable();
