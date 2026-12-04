@@ -72,6 +72,13 @@
   align-items: center;
   min-block-size: var(--control-xxl);
 }
+/* Beside a pane (the preview's \`reserve\`, the docked help) a title may wrap (issue-row.ts): 10 px stay above and below the text, so a long title does not touch the rows' hairlines, and a one-line row stays 44 px. Wider than a phone only: there the two-line rows keep their own padding. */
+@media (width >= 640px) {
+  :host(.reserve) .list-row,
+  :host-context(.wl-with-help) .list-row {
+    padding-block: var(--space-10);
+  }
+}
 /* The row whose issue the preview shows: the press fill while it is open (issue preview design, "The pane"), picked in both themes and apart from a hovered row's fill, also under the pointer; no ring, no colour. */
 .list-row.open {
   background: var(--press);

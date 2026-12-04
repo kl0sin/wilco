@@ -140,6 +140,22 @@ describe('IssueRow', () => {
     expect(declared(el.querySelector('.title') as Element, 'text-overflow')).toContain('ellipsis');
   });
 
+  // The owner chose whole words over rows that keep their height (2026-12-01): beside a pane the title wraps instead of ending in "…".
+  it('wraps the title in whole words beside the preview’s pane or the docked help, and ellipsizes it otherwise', async () => {
+    const { el } = await render(listItem(fleetIssue()));
+    const title = el.querySelector('.title') as Element;
+    const wide = () => declared(title, 'white-space', '(width >= 640px)');
+    expect(wide()).toBe('');
+    el.classList.add('reserve');
+    expect([wide(), declared(title, 'overflow-wrap', '(width >= 640px)')]).toEqual([
+      'normal',
+      'break-word',
+    ]);
+    el.classList.remove('reserve');
+    el.classList.add('wl-with-help');
+    expect(wide()).toBe('normal');
+  });
+
   it('sizes the key column for the project key and four digits, so FLT-99 to FLT-100 moves no title', async () => {
     const { el } = await render(listItem(fleetIssue({ key: 'FLT-7' })));
     const sizer = el.querySelector('.key-sizer') as Element;

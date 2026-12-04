@@ -303,8 +303,16 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
         pointer-events: none;
       }
     }
-    /* The issue list's card while it keeps clear of the preview's pane (\`reserve\`, issue preview design, "On the issue list"): one line each, the title keeping its room as the card narrows; the Epic column goes first (its name is still said in the link's description), then priority and size, as the list's columns. The same beside the docked help (\`.wl-with-help\`, shell.css), whose column narrows the card as the preview's clearance does. The list without a pane, and a phone's two-line rows, are as they were. */
-    @container issue-list (width < 640px) {
+    /* Beside a pane (the preview's \`reserve\`, the docked help's \`.wl-with-help\`) the title wraps, whole words on as many lines as it needs, instead of ending in an ellipsis: the owner chose whole words over rows that keep their height (2026-12-01, as For you's rows). A phone's two-line rows keep their own rule. */
+    @media (width >= 640px) {
+      :host-context(.reserve) .title,
+      :host-context(.wl-with-help) .title {
+        white-space: normal;
+        overflow-wrap: break-word;
+      }
+    }
+    /* The issue list's card while it keeps clear of the preview's pane (\`reserve\`, issue preview design, "On the issue list"): the title keeping its room as the card narrows; the Epic column goes first, under 760 px of card (its name is still said in the link's description; at 1440 its 200 px would wrap most titles onto two lines), then priority and size, as the list's columns. The same beside the docked help (\`.wl-with-help\`, shell.css), whose column narrows the card as the preview's clearance does. The list without a pane, and a phone's two-line rows, are as they were. */
+    @container issue-list (width < 760px) {
       :host-context(.reserve) .epic,
       :host-context(.wl-with-help) .epic {
         display: none;
