@@ -347,15 +347,16 @@ export class BoardPage {
   protected readonly retry = new Retry();
   /** Below 600 px: one column at a time. */
   protected readonly single = signal(false);
-  /** The Done column folded to a rail (design 2026-11-23). Folded by hand, remembered per browser; otherwise open only where every lane fits beside it (\`foldedFor\`), decided again whenever the room changes (\`room\`: a resize, the help docked, the lanes known), never on every pixel, so a press on the rail holds until then. */
+  /** The Done column folded to a rail (design 2026-11-23). Folded by hand, remembered per browser; otherwise open only where every lane fits beside it (`foldedFor`), decided again whenever the room changes (`room`: a resize, the help docked, the lanes known), never on every pixel, so a press on the rail holds until then. */
   protected readonly doneFolded = signal(readDoneChoice() === 'folded');
   /** The board's width, measured on the host as it changes. */
   private readonly width = signal(0);
-  /** The room beside the open Done column: \`all\` the open lanes, \`some\` (a lane and half of the next), or \`none\` (the help docked, a narrow window). */
+  /** The room beside the open Done column: `all` the open lanes, `some` (a lane and half of the next), or `none` (the help docked, a narrow window). */
   private readonly room = computed(() => {
     const width = this.width();
     const lanes = this.lanes().open.length;
-    if (!width || !lanes) return 'all';
+    // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
+    if (!width || !lanes) return null;
     const style = getComputedStyle(this.host);
     const px = (name: string, fallback: number) =>
       parseFloat(style.getPropertyValue(name)) || fallback;
@@ -644,11 +645,11 @@ export class BoardPage {
       observer.observe(this.host);
       destroy.onDestroy(() => observer.disconnect());
     }
-    // The Done column follows the room each time its answer changes, the person's fold kept (\`foldedFor\`).
+    // The Done column follows the room each time its answer changes, the person's fold kept (`foldedFor`).
     let measured: string | null = null;
     effect(() => {
       const room = this.room();
-      if (room === measured) return;
+      if (room === null || room === measured) return;
       measured = room;
       untracked(() => this.doneFolded.set(foldedFor(readDoneChoice(), room === 'all')));
     });
