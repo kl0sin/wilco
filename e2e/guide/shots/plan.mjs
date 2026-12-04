@@ -9,7 +9,7 @@ export default async function ({ BASE, open, area, mark, unmark, settle }) {
   await area(page, 'release-releases-page', [
     page.getByRole('heading', { level: 1 }),
     later,
-    page.getByText(/^Where each issue is shows/),
+    page.getByText(/^To see where each issue is/),
   ]);
   await page.goto('/projects/DSP/releases/1.1');
   await settle(page);

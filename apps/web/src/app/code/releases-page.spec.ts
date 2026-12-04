@@ -134,7 +134,9 @@ describe('ReleasesPage', () => {
     const { el, text } = await render({ 'GET /projects/DSP/releases': ok(risky) });
     expect(text(el.querySelector('.next button.go'))).toBe('Ship 2.5');
     expect(el.querySelector('[id^="releases-on-"]')).toBeNull();
-    expect(text(el.querySelector('.note'))).toContain('Settings › Code and environments');
+    expect(text(el.querySelector('.note.every'))).toBe(
+      'To see where each issue is, add environments in Settings › Code and environments.',
+    );
     expect(text(el.querySelector('.next .target'))).toBe('Target Sat 5 Dec');
     expect(text(el.querySelector('.next .risk'))).toBe('Not started yet, target in 2 days');
   });

@@ -227,7 +227,7 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
   - "Plan a later release" opens the prototype's form in place: Name, prefilled by the rule; Target, an optional native date field; "Plan 2.8" and Cancel.
   - The toast: "Planned 2.8.", with no Undo (deleting a release is left out).
 - **Every release** lists the open and shipped releases, as today.
-- **Under the panes** (by Done), the quiet line "Where each issue is shows once the project has environments…", as today.
+- **Under the panes** (by Done), the quiet line "To see where each issue is, add environments in…", as today.
 
 ### The release page (`/projects/:key/releases/:name`)
 
