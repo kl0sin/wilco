@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { ApplicationRef, signal } from '@angular/core';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
@@ -650,6 +650,62 @@ describe('ForYouPage with the issue preview’s pane (For you design, "The page"
     el.append(field);
     press(field, 'r');
     expect(clicked).toHaveBeenCalledTimes(1);
+  });
+
+  // The pane's Activity is drawn after its header, later on a busy machine: an R pressed before its comment row is there waits for it, instead of being dropped (polish 2026-12-05).
+  it('keeps an R pressed before the pane drew its comment row, and answers it when the row is drawn', async () => {
+    const { el, tick } = await render({ [READ]: ok(fyMonday()) }, undefined, '/?peek=DSP-253');
+    const pane = el.querySelector('app-issue-preview [data-key-holder]')!;
+    const composerRow = (withWrite: boolean) => {
+      const composer = document.createElement('app-comment-composer');
+      const write = document.createElement('button');
+      write.className = 'write';
+      const clicked = vi.fn();
+      write.addEventListener('click', clicked);
+      if (withWrite) composer.append(write);
+      return { composer, clicked };
+    };
+    const drawn = async (composer: Element) => {
+      pane.querySelector('app-comment-composer')?.remove();
+      pane.append(composer);
+      TestBed.inject(ApplicationRef).tick();
+      await tick(0);
+    };
+    link(el, 'DSP-253').focus();
+    expect(press(link(el, 'DSP-253'), 'r')).toBe(false);
+    const first = composerRow(true);
+    await drawn(first.composer);
+    expect(first.clicked).toHaveBeenCalledTimes(1);
+    // Answered once: a later drawing opens nothing.
+    const again = composerRow(true);
+    await drawn(again.composer);
+    expect(again.clicked).not.toHaveBeenCalled();
+
+    // Dropped when the pane walks on before the row is drawn.
+    pane.querySelector('app-comment-composer')?.remove();
+    link(el, 'DSP-253').focus();
+    press(link(el, 'DSP-253'), 'r');
+    await TestBed.inject(Router).navigateByUrl('/?peek=DSP-224');
+    await tick(0);
+    const walked = composerRow(true);
+    await drawn(walked.composer);
+    expect(walked.clicked).not.toHaveBeenCalled();
+
+    // Dropped when focus moved meanwhile, and when the row came without Write a comment (a Viewer).
+    pane.querySelector('app-comment-composer')?.remove();
+    link(el, 'DSP-224').focus();
+    press(link(el, 'DSP-224'), 'r');
+    link(el, 'DSP-253').focus();
+    const moved = composerRow(true);
+    await drawn(moved.composer);
+    expect(moved.clicked).not.toHaveBeenCalled();
+    pane.querySelector('app-comment-composer')?.remove();
+    link(el, 'DSP-224').focus();
+    press(link(el, 'DSP-224'), 'r');
+    await drawn(composerRow(false).composer);
+    const later = composerRow(true);
+    await drawn(later.composer);
+    expect(later.clicked).not.toHaveBeenCalled();
   });
 
   it('leaves R alone without the pane', async () => {

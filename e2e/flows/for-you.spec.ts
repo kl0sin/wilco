@@ -619,13 +619,22 @@ test('For you, a mention that waits: through an open and the next look, answered
   await expect(you.getByRole('heading', { level: 1, name: 'For you' })).toBeFocused();
 
   // R and ⌘/Ctrl Enter in the pane answer the ask: the row says so, and the next look drops it.
+  // R pressed while the pane still reads the issue (its answer held here) waits for the comment row and puts the caret in it once it is drawn (for-you-page.ts, `pendingReply`).
+  let release = () => undefined as void;
+  const held = new Promise<void>((done) => (release = done));
+  await you.route(`**/api/v1/issues/${askKey}`, async (route) => {
+    await held;
+    await route.continue();
+  });
   await opener(you, askKey).click();
-  await expect(pane(you).locator('h2.title')).toHaveText(ASK);
-  // R answers in the comment the pane offers: its Activity is drawn after the header, later on a busy machine, and R before it does nothing (for-you-page.ts, `reply`), as for a person who sees no field yet.
-  await expect(pane(you).locator('app-comment-composer button.write')).toBeVisible();
+  await expect(pane(you)).toBeVisible();
   await opener(you, askKey).focus();
   await you.keyboard.press('r');
+  await expect(pane(you).locator('app-comment-composer')).toHaveCount(0);
+  release();
+  await expect(pane(you).locator('h2.title')).toHaveText(ASK);
   await expect(pane(you).locator('app-comment-composer :focus')).toHaveCount(1);
+  await you.unroute(`**/api/v1/issues/${askKey}`);
   await you.keyboard.type(`Checked, it holds ${run}`);
   const posted = you.waitForResponse(
     (response) =>

@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  afterEveryRender,
   afterNextRender,
   computed,
   effect,
@@ -483,6 +484,8 @@ export class ForYouPage {
   private readonly arriving = new Set<string>();
   /** The key whose comment R opened: once it is posted, focus goes to the pane's title. */
   private replying: string | null = null;
+  /** R pressed before the pane drew its comment row (its Activity comes after the header, later on a busy machine): the key and where focus stood, so the row's first drawing answers it, unless the pane walked on or focus moved meanwhile. */
+  private pendingReply: { key: string; from: Element | null } | null = null;
 
   constructor() {
     void this.load();
@@ -515,6 +518,7 @@ export class ForYouPage {
       (link) => this.origin.set(link),
     );
     inject(DestroyRef).onDestroy(remove);
+    afterEveryRender(() => this.replyWhenDrawn(), { injector: this.injector });
   }
 
   private async load(): Promise<void> {
@@ -753,15 +757,32 @@ export class ForYouPage {
     }
   }
 
-  /** R: the pane's "Write a comment", as the Comment verb opens it; an open composer takes the caret. Nothing while the pane offers no comment. */
+  /** R: the pane's "Write a comment", as the Comment verb opens it; an open composer takes the caret. Pressed before the pane drew its comment row, it waits for it (`pendingReply`); nothing while the pane offers no comment. */
   private reply(key: string): void {
     const composer = this.host.querySelector('app-issue-preview app-comment-composer');
     const write = composer?.querySelector<HTMLElement>('button.write');
     const field = composer?.querySelector<HTMLElement>('[contenteditable="true"], textarea');
-    if (!write && !field) return;
+    if (!write && !field) {
+      // No row yet: kept for its drawing. A row without Write a comment (a Viewer, an archived project) answers no R.
+      if (!composer) this.pendingReply = { key, from: document.activeElement };
+      return;
+    }
     this.replying = key;
     if (write) write.click();
     else field?.focus();
+  }
+
+  /** A kept R, once the pane's comment row is drawn: answered out of this render, since Write a comment draws its field with a render of its own. */
+  private replyWhenDrawn(): void {
+    const pending = this.pendingReply;
+    if (!pending) return;
+    if (pending.key !== this.peek() || document.activeElement !== pending.from) {
+      this.pendingReply = null;
+      return;
+    }
+    if (!this.host.querySelector('app-issue-preview app-comment-composer')) return;
+    this.pendingReply = null;
+    queueMicrotask(() => this.reply(pending.key));
   }
 
   /** The next or previous row of the drawn order, focus on it (the pane is unseeded, so focus left in it could fall to the body while it loads); at an edge, said. */
