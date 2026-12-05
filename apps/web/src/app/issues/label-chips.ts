@@ -5,7 +5,6 @@ import {
   ElementRef,
   InjectionToken,
   type Signal,
-  afterNextRender,
   afterRenderEffect,
   booleanAttribute,
   effect,
@@ -289,11 +288,7 @@ export class LabelChips {
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(() => this.fit());
       observer.observe(this.host);
-      // And the box they sit in: a host shrunk to "+N" keeps its width when that box widens (a row's meta on a line of its own), so it would never be fitted again.
-      afterNextRender(() => {
-        const room = this.host.offsetParent;
-        if (room) observer.observe(room);
-      });
+      this.observer = observer;
       destroy.onDestroy(() => observer.disconnect());
     }
     void document.fonts?.ready.then(() => {
@@ -342,7 +337,17 @@ export class LabelChips {
   }
 
   /** One line, as many as fit, measured; unmeasured (no layout yet: the probe has no width) every chip shows and "+N" does not. A line laid out with no room at all (the board card's, its blocked and stuck chips taking it) is measured: "+N", or nothing where the labels give way. */
+  private observer: ResizeObserver | null = null;
+  /** The box the labels sit in, watched too: a host shrunk to "+N" keeps its width when that box widens (a row's meta on a line of its own), so it would never be fitted again. Taken on the first fit with a layout, since a host out of sight (a narrow card's row) has none. */
+  private room: Element | null = null;
+
   private fit(): void {
+    const box = this.host.offsetParent;
+    if (box && box !== this.room && this.observer) {
+      if (this.room) this.observer.unobserve(this.room);
+      this.observer.observe(box);
+      this.room = box;
+    }
     const items = [...this.host.querySelectorAll<HTMLElement>(':scope > .label')];
     for (const item of items) {
       item.hidden = false;
