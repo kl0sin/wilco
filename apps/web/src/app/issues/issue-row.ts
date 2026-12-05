@@ -26,7 +26,7 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
   return { key, title, status, type, assignee, parent, epicColor, project };
 }
 
-/** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. It lays out nothing itself: its cells take the columns of the list's grid (`IssueList`), so every row lines up. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
+/** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. Its cells take the columns of the list's grid (`IssueList`), so every row lines up; only the title's cell lays out its own: the title, then the meta (labels, the Epic column) at its end, or on a line under the title where the title would keep less than its measure. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
 @Component({
   selector: 'app-issue-row',
   host: {
@@ -80,19 +80,27 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       [attr.data-peek]="peek() ? item.key : null"
       [attr.aria-current]="open() ? 'true' : null"
       ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title-cell"
-        ><span class="title" [class.quiet]="quiet()">{{ item.title }}</span>
-        @if (epic() === 'after' && item.parent; as parent) {
-          <app-epic-tag class="after" [epic]="parent" name="hidden" />
-        }
-        @if (labelled()) {
-          <!-- Words after the title, out of the link's name (hidden from screen readers), said in its description. -->
-          <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
-        }
-        @if (epic() === 'column' && !ownEpic()) {
-          <!-- The Epic column (epics design): the last box of the title's cell, as wide on every row, so the tags line up and the title wraps first. An epic's own row has none: its title takes the room. -->
-          <span class="epic">
-            @if (item.parent; as parent) {
-              <app-epic-tag class="wide" [epic]="parent" />
+        ><span class="title" [class.quiet]="quiet()"
+          >{{ item.title }}
+          @if (epic() === 'after' && item.parent; as parent) {
+            <!-- A sprint's row: the epic's glyph after the title's last word, so it never takes a line of its own. -->
+            <app-epic-tag class="after" [epic]="parent" name="hidden" />
+          }
+        </span>
+        @if (labelled() || epicColumn()) {
+          <!-- The meta after the title (labels, then the Epic column): at the cell's end while the title keeps its measure beside it, else on a line of its own under the title. -->
+          <span class="meta">
+            @if (labelled()) {
+              <!-- Words after the title, out of the link's name (hidden from screen readers), said in its description. -->
+              <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
+            }
+            @if (epicColumn()) {
+              <!-- The Epic column (epics design): the meta's last box, as wide on every row, so the tags line up. A row with no epic keeps it empty only beside labels, so the labels line up; an epic's own row has none. -->
+              <span class="epic">
+                @if (item.parent; as parent) {
+                  <app-epic-tag class="wide" [epic]="parent" />
+                }
+              </span>
             }
           </span>
         }</span
@@ -144,6 +152,10 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     :host {
       /* The Epic column: 200 px in the issue list, 150 px in the backlog (epics design). */
       --row-epic: 200px;
+      /* The title's measure: the least it keeps beside the meta (about 40 characters); a cell with less room puts the meta on a line under it. */
+      --row-measure: 36ch;
+      /* The labels' widest box on the title's line (board-labels prototype). */
+      --row-labels: 300px;
       display: contents;
     }
     :host(.compact) {
@@ -171,36 +183,46 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       align-items: center;
       min-inline-size: 0;
     }
-    /* The title, then its labels in a box as wide as they need up to the cap (board-labels prototype: 300 px, 24vw; and never more than 40 % of the cell, so a narrow list keeps its titles readable): the title gives way first, by wrapping. */
+    /* The title takes the free room; the meta (labels, the Epic column) takes what it needs at the cell's end, so its tags line up row under row. Where the title would keep less than its measure beside it, the meta wraps to a line of its own under the title, on the title's start (the owner, 2026-12-05: a long title with three labels and an epic wrapped to six lines). 10 px over and under the cell, so a long title does not touch the rows' hairlines and a one-line row stays 44 px; a row with a foot line has its own 10 px over its first line (below). */
     .title-cell {
-      --row-labels: min(clamp(0px, 24vw, 300px), 40%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-6) var(--space-10);
+      min-inline-size: 0;
+    }
+    :host(:not(.footed)) .title-cell {
+      padding-block: var(--space-10);
+    }
+    /* The title wraps, whole words on as many lines as it needs, never ending in an ellipsis: the owner chose whole words over rows that keep their height (2026-12-01, beside a pane; 2026-12-05, everywhere). It asks for its measure, or its own width when shorter, so a short title keeps the meta on its line; it grows to its own width, and the room left after it pushes the meta to the end. */
+    .title {
+      flex: 1 1 min(var(--row-measure), 100%);
+      max-inline-size: max-content;
+      min-inline-size: 0;
+      margin-inline-end: auto;
+      overflow-wrap: break-word;
+      font-weight: var(--fw-medium);
+    }
+    .title.quiet {
+      color: var(--text3);
+    }
+    .after {
+      margin-inline-start: var(--space-6);
+      vertical-align: middle;
+    }
+    .meta {
       display: flex;
       align-items: center;
       gap: var(--space-10);
       min-inline-size: 0;
     }
-    /* The title wraps, whole words on as many lines as it needs, never ending in an ellipsis: the owner chose whole words over rows that keep their height (2026-12-01, beside a pane; 2026-12-05, everywhere). 10 px over and under it, so a long title does not touch the rows' hairlines and a one-line row stays 44 px; a row with a foot line has its own 10 px over its first line (below). */
-    .title {
-      flex: 0 1 auto;
-      min-inline-size: 0;
-      overflow-wrap: break-word;
-      font-weight: var(--fw-medium);
-    }
-    :host(:not(.footed)) .title {
-      margin-block: var(--space-10);
-    }
     .labels {
-      flex: none;
       max-inline-size: var(--row-labels);
-    }
-    .title.quiet {
-      color: var(--text3);
     }
     .epic {
       flex: none;
       display: flex;
       inline-size: var(--row-epic);
-      margin-inline-start: auto;
     }
     .narrow {
       display: none;
@@ -272,8 +294,11 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
         grid-area: 2 / type-start / 3 / face-end;
         display: block;
       }
+      :host(:not(.footed)) .title-cell {
+        padding-block: 0;
+      }
       /* A cut label beside a cut title helps neither: the link still says them. */
-      .labels {
+      .meta {
         display: none;
       }
       .title {
@@ -290,7 +315,6 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       .priority,
       .size,
       .key-sizer,
-      .epic,
       .after {
         display: none;
       }
@@ -304,7 +328,9 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     /* The issue list's card while it keeps clear of the preview's pane (\`reserve\`, issue preview design, "On the issue list"): the title keeping its room as the card narrows; the Epic column goes first, under 760 px of card (its name is still said in the link's description; at 1440 its 200 px would wrap most titles onto two lines), then priority and size, as the list's columns. The same beside the docked help (\`.wl-with-help\`, shell.css), whose column narrows the card as the preview's clearance does. The list without a pane, and a phone's two-line rows, are as they were. */
     @container issue-list (width < 760px) {
       :host-context(.reserve) .epic,
-      :host-context(.wl-with-help) .epic {
+      :host-context(.wl-with-help) .epic,
+      :host-context(.reserve) .meta:not(:has(.labels)),
+      :host-context(.wl-with-help) .meta:not(:has(.labels)) {
         display: none;
       }
     }
@@ -320,8 +346,7 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     @container issue-list (width < 420px) {
       :host(.compact) .priority,
       :host(.compact) .size,
-      :host(.compact) .labels,
-      :host(.compact) .epic {
+      :host(.compact) .meta {
         display: none;
       }
     }
@@ -355,6 +380,10 @@ export class IssueRow {
     return item && footsIt(item) ? item : null;
   });
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
+  /** The Epic column's box: on a row with an epic, and empty beside labels, so they line up with the labels of the rows that have one; none on an epic's own row. */
+  protected readonly epicColumn = computed(
+    () => this.epic() === 'column' && !this.ownEpic() && (!!this.item().parent || this.labelled()),
+  );
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** The epic page's rows: every row leads with its status glyph (epics design "The web: the epic page"), and draws no priority. */

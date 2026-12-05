@@ -150,13 +150,28 @@ describe('IssueRow', () => {
     ]).toEqual(['', 'anywhere']);
   });
 
-  // The owner chose whole words over rows that keep their height (2026-12-01 beside a pane, 2026-12-05 everywhere, the Sprints pane's rows the case in point): the title wraps in every list, 10 px over and under it so a one-line row stays 44 px; a row with a foot line keeps its own 10 px over its first line, so its title takes none (night CI 2026-12-04, foot-line flow).
-  it('gives the title 10 px over and under it, but not on a row with a foot line, which keeps its own insets', async () => {
+  // The owner chose whole words over rows that keep their height (2026-12-01 beside a pane, 2026-12-05 everywhere, the Sprints pane's rows the case in point): the title wraps in every list, its cell 10 px over and under it so a one-line row stays 44 px; a row with a foot line keeps its own 10 px over its first line, so the cell takes none (night CI 2026-12-04, foot-line flow).
+  it('gives the title’s cell 10 px over and under it, but not on a row with a foot line, which keeps its own insets', async () => {
     const { el } = await render(listItem(fleetIssue()));
-    const title = el.querySelector('.title') as Element;
-    expect(declared(title, 'margin-block')).toBe('var(--space-10)');
+    const cell = el.querySelector('.title-cell') as Element;
+    expect([
+      declared(cell, 'padding-block'),
+      declared(cell, 'padding-block', 'width < 640px'),
+    ]).toEqual(['var(--space-10)', '0px']);
     el.querySelector('app-issue-row')!.classList.add('footed');
-    expect(declared(title, 'margin-block')).toBe('');
+    expect(declared(cell, 'padding-block')).toBe('');
+  });
+
+  // 2026-12-05, a long title beside three labels and an epic wrapped to six lines: the title asks for its measure (or its own width), and the meta wraps under it, on its start, where the cell has less.
+  it('keeps the title its measure and wraps the meta under it, never the other way round', async () => {
+    const { el } = await render(listItem(fleetIssue()));
+    const [cell, title] = ['.title-cell', '.title'].map((s) => el.querySelector(s) as Element);
+    expect([
+      declared(cell!, 'flex-wrap'),
+      declared(title!, 'flex'),
+      declared(title!, 'max-inline-size'),
+      declared(title!, 'margin-inline-end'),
+    ]).toEqual(['wrap', '1 1 min(var(--row-measure), 100%)', 'max-content', 'auto']);
   });
 
   it('sizes the key column for the project key and four digits, so FLT-99 to FLT-100 moves no title', async () => {

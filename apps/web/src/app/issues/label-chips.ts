@@ -5,6 +5,7 @@ import {
   ElementRef,
   InjectionToken,
   type Signal,
+  afterNextRender,
   afterRenderEffect,
   booleanAttribute,
   effect,
@@ -288,6 +289,11 @@ export class LabelChips {
     if (typeof ResizeObserver === 'function') {
       const observer = new ResizeObserver(() => this.fit());
       observer.observe(this.host);
+      // And the box they sit in: a host shrunk to "+N" keeps its width when that box widens (a row's meta on a line of its own), so it would never be fitted again.
+      afterNextRender(() => {
+        const room = this.host.offsetParent;
+        if (room) observer.observe(room);
+      });
       destroy.onDestroy(() => observer.disconnect());
     }
     void document.fonts?.ready.then(() => {

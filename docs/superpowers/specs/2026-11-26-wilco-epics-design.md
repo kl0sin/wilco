@@ -273,9 +273,9 @@ The same component everywhere; only where it sits and whether the name shows dif
 | Board card | On the key line, right after the key, `flex: 0 1 auto` so it shrinks before anything else on the line; the name cut on a crowded card ("Driver ap…"). With the board's `EPIC_FILTER` provided, wrapped in a pointer-shortcut button (`tabindex="-1"`, `aria-hidden`, as the label chips are) that filters the board to that epic, or clears it when it is that filter. The card link's description starts "Epic: <name>." The card does not grow (prototype: 154 px worst card, +0). |
 | The board's done panel | As on the card. |
 | Backlog, grouped, a row inside a group | Nothing: the group names it. |
-| Backlog, One list | A column of its own, 150 px, before priority and size, so it never cuts the title; empty for a row with no epic. An epic's own row draws its own tag, name hidden, in place of the type glyph (from its `epicColor`), and nothing in the column. |
+| Backlog, One list | A column of its own, 150 px, before priority and size, at the end of the title's cell after the labels; empty for a row with no epic only beside its labels, so they line up (a bare row's title takes the room). Where the title would keep less than its measure (36ch) beside the labels and the column, both move to a line under the title, on its start (2026-12-05). An epic's own row draws its own tag, name hidden, in place of the type glyph (from its `epicColor`), and nothing in the column. |
 | Sprint rows (the backlog's sprint pane) | The tag with its name hidden, after the title; the title keeps the room. The row's words say the name. |
-| Issue list | An "Epic" column, 200 px, before size and face; the name cut. |
+| Issue list | An "Epic" column, 200 px, before size and face; the name cut. A row with no epic has none, so its title takes the room; where the title would keep less than its measure beside it, the tag moves under the title (2026-12-05). |
 | Issue page header | On the key line, after the key: "· in [tag]", the tag wrapped in a link to the epic's page (the built key line is the type glyph and the key, and stays so; no type words are added). |
 | Details, the Parent row | The key, then the tag (see below). |
 | Command menu | The Parent verb's choices; an issue result's row shows the tag with its name hidden after the key. |

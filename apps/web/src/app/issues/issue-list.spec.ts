@@ -208,11 +208,11 @@ describe('IssueList', () => {
       ['violet', 'shown', DRIVER.title],
       ['violet', 'hidden', DRIVER.title],
     ]);
-    // The cell holds the column on a row with no epic too, so the titles line up.
-    expect([
-      second?.querySelector('.epic') !== null,
-      second?.querySelector('app-epic-tag'),
-    ]).toEqual([true, null]);
+    // A row with no epic and no labels has no empty column: its title takes the room (2026-12-05).
+    expect([second?.querySelector('.epic'), second?.querySelector('app-epic-tag')]).toEqual([
+      null,
+      null,
+    ]);
     expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
     expect(described(el, second)).not.toContain(undefined);
     expect(described(el, second).some((words) => words?.startsWith('Epic'))).toBe(false);

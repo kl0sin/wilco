@@ -359,21 +359,27 @@ describe('BacklogList', () => {
         .split(' ')
         .map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim());
 
-    it('draws One list’s Epic column, empty for a row with no epic', async () => {
+    it('draws One list’s Epic column, empty for a row with no epic only beside its labels', async () => {
       const { host, fixture, el, rows } = await render();
       host.epics.set(true);
-      host.backlog.set([backlogItem('FLT-529', { parent: DRIVER }), backlogItem('FLT-530')]);
+      host.backlog.set([
+        backlogItem('FLT-529', { parent: DRIVER }),
+        backlogItem('FLT-530', { labels: ['depot'] }),
+        backlogItem('FLT-531'),
+      ]);
       await fixture.whenStable();
-      const [first, second] = rows(0);
+      const [first, second, third] = rows(0);
       expect(
         [...(first?.querySelectorAll('.epic app-epic-tag, app-epic-tag.narrow') ?? [])].map((tag) =>
           tag.getAttribute('data-name'),
         ),
       ).toEqual(['shown', 'hidden']);
+      // The labels end where the Epic column starts on every row; a bare row's title takes the room.
       expect([
-        second?.querySelector('.epic') !== null,
+        second?.querySelector('.meta .labels + .epic') !== null,
         second?.querySelector('app-epic-tag'),
-      ]).toEqual([true, null]);
+        third?.querySelector('.meta'),
+      ]).toEqual([true, null, null]);
       expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
     });
 
