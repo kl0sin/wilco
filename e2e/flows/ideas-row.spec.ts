@@ -51,6 +51,18 @@ const ideaOf = (board: Board, title: string, owner?: string) =>
     (item) => item.title === title && (owner === undefined || item.owner?.name === owner),
   )!;
 
+/** Deletes the updates a pass posted on a seeded idea that may still stand: a pass cut short (a refused edit on a busy machine, 2026-12-04) would leave its health the idea's latest for the retry and the flows after it on the same database. A deleted update answers 204 again, so each is tried until one answers so, a few times, as a stalled server may refuse the first. */
+async function takeBack(page: Page, ids: readonly string[]): Promise<void> {
+  for (const id of ids)
+    for (let tries = 0; tries < 5; tries += 1) {
+      const answer = await page.request
+        .delete(`/api/v1/comments/${id}`, { headers: { origin: new URL(page.url()).origin } })
+        .catch(() => null);
+      if (answer?.ok()) break;
+      await page.waitForTimeout(2_000);
+    }
+}
+
 /** The answer to the next request of that method whose path matches. */
 const answerTo = (page: Page, method: string, path: RegExp): Promise<Response> =>
   page.waitForResponse(
@@ -223,6 +235,8 @@ for (const width of [1440, 390] as const)
       test.setTimeout(180_000);
       const ctx = await context(browser, width, colorScheme);
       const page = await ctx.newPage();
+      // The updates this pass posts on the seeded idea, taken back in its finally if the pass is cut short.
+      const posts: string[] = [];
       try {
         await signIn(page, 'jan@example.com', 'Jan S.');
         const board = await openList(page);
@@ -294,6 +308,7 @@ for (const width of [1440, 390] as const)
         const posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
         await composer.locator('textarea').press('Enter');
         expect((await posted).status()).toBe(201);
+        posts.push(((await (await posted).json()) as { id: string }).id);
         await page.unroute(updates);
         await expect(row.locator('app-idea-state .cell app-health')).toHaveText('At risk');
         await expect(row.locator('app-idea-state .say')).toHaveText(`${SAID} (as kept)`);
@@ -346,6 +361,7 @@ for (const width of [1440, 390] as const)
         const alone = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
         await off.press('Enter');
         expect((await alone).status()).toBe(201);
+        posts.push(((await (await alone).json()) as { id: string }).id);
         await expect(row.locator('app-idea-state .say')).toHaveText('Set to Off track');
         await expect(page.getByText(`Set to Off track on “${SHIFT}”`)).toBeVisible();
         const undone = answerTo(page, 'DELETE', /\/comments\/[^/]+$/);
@@ -534,6 +550,7 @@ for (const width of [1440, 390] as const)
         }
         await expect(page).toHaveURL(new RegExp(`/issues/${shift.key}$`));
       } finally {
+        await takeBack(page, posts);
         await ctx.close();
       }
     });

@@ -82,6 +82,18 @@ async function send<T>(
   return (answer.status() === 204 ? null : await answer.json()) as T;
 }
 
+/** Deletes the updates a pass posted on a seeded idea that may still stand: a pass cut short (a refused edit on a busy machine, 2026-12-04) would leave its health the idea's latest for the retry and the flows after it on the same database. A deleted update answers 204 again, so each is tried until one answers so, a few times, as a stalled server may refuse the first. */
+async function takeBack(page: Page, ids: readonly string[]): Promise<void> {
+  for (const id of ids)
+    for (let tries = 0; tries < 5; tries += 1) {
+      const answer = await page.request
+        .delete(`/api/v1/comments/${id}`, { headers: { origin: new URL(page.url()).origin } })
+        .catch(() => null);
+      if (answer?.ok()) break;
+      await page.waitForTimeout(2_000);
+    }
+}
+
 /** The answer to the next request of that method whose path matches. */
 const answerTo = (page: Page, method: string, path: RegExp): Promise<Response> =>
   page.waitForResponse(
@@ -163,7 +175,7 @@ for (const width of [1440, 390] as const)
       const touch = width < 640;
       const ctx = await context(browser, width, colorScheme);
       const page = await ctx.newPage();
-      // The updates this pass posts on the seeded idea: a pass cut short (a refused edit on a busy machine, 2026-12-04) takes them back in its finally, so its At risk never stays the idea's latest health for the retry and the flows after it (ideas-row reads the idea On track).
+      // The updates this pass posts on the seeded idea, taken back in its finally if the pass is cut short (ideas-row reads the idea On track).
       const posts: string[] = [];
       try {
         await signIn(page, 'jan@example.com', 'Jan S.');
@@ -295,11 +307,7 @@ for (const width of [1440, 390] as const)
         expect(HEALTH[now.latestUpdate?.health ?? ''] ?? 'No update yet').toBe(health);
         await noSideScroll(page);
       } finally {
-        // Already deleted ones answer an error, which changes nothing.
-        for (const id of posts)
-          await page.request
-            .delete(`/api/v1/comments/${id}`, { headers: origin(page) })
-            .catch(() => undefined);
+        await takeBack(page, posts);
         await ctx.close();
       }
     });
