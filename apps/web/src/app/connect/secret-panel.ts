@@ -88,10 +88,12 @@ let panels = 0;
             <div class="steps">
               <p i18n>
                 The line above is kept in your shell history and in <code>~/.claude.json</code>.
-                Instead, install wilco's plugin for Claude Code from a copy of wilco (its README
-                says how): <code>/plugin install wilco --marketplace &lt;wilco folder&gt;</code>. It
-                asks for the address <code>{{ mcpUrl() }}</code> and for the token, and keeps the
-                token in your keychain.
+                Instead, install wilco's token plugin for Claude Code from a copy of wilco:
+                <code
+                  >claude plugin install wilco-token --marketplace &lt;wilco folder&gt; --config
+                  mcp_url={{ mcpUrl() }}</code
+                >. Then run <code>/plugin configure wilco-token&#64;wilco</code> in Claude Code: it
+                asks for the token and keeps it in your keychain.
               </p>
             </div>
           </app-disclosure>
@@ -249,6 +251,7 @@ let panels = 0;
       font-size: var(--fs-mono-sm);
       font-stretch: var(--stretch-mono);
       color: var(--text);
+      overflow-wrap: anywhere;
     }
     .foot {
       display: flex;

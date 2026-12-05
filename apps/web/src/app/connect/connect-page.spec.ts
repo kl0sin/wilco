@@ -680,9 +680,10 @@ describe('ConnectPage', () => {
       expect(page.el.querySelector('app-connect-steps pre')?.textContent).toContain(
         'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
       );
-      expect(words(page.el.querySelector('app-connect-steps .note'))).toBe(
+      expect([...page.el.querySelectorAll('app-connect-steps .note')].map(words)).toEqual([
         'Added wilco with a token before? Run claude mcp remove wilco first.',
-      );
+        "Want wilco's skill too? Instead of the line, install wilco's plugin from a copy of wilco: claude plugin install wilco --marketplace <wilco folder> --config mcp_url=https://wilco.example.com/mcp/oauth. It signs in the same way.",
+      ]);
       await pick(page, 'codex');
       expect(page.el.querySelector('app-connect-steps pre')?.textContent).toContain(
         'codex mcp add wilco --url https://wilco.example.com/mcp/oauth',

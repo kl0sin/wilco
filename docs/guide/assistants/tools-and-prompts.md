@@ -83,22 +83,22 @@ A prompt is a ready request your assistant can start from. Some assistants list 
 
 ## The Claude Code plugin
 
-wilco has a plugin for Claude Code. It connects Claude Code to wilco with a token and keeps the token in your system keychain, never in a settings file or your shell history. It also adds the skill `/wilco:wilco`, which tells Claude how to find an issue, read its brief, start it, comment on it and move it.
+wilco has a plugin for Claude Code. It connects Claude Code to wilco by signing in with your browser, as the one line on **Connect your assistant** does, and adds the skill `/wilco:wilco`, which tells Claude how to find an issue, read its brief, start it, comment on it and move it.
 
-Use it when Claude Code connects with a token instead of signing in with the browser. The plugin is in wilco's source, so you need a copy of it on your computer. Ask whoever runs your wilco where to find it.
+The plugin is in wilco's source, so you need a copy of it on your computer. Ask whoever runs your wilco where to find it.
 
-1. On **Connect your assistant**, under **Connect with a token instead**, click **Create token**, then **Create token** again in the form, and copy the token.
-2. Under the token, in **Paste it into your assistant**, choose **Claude Code** and open **Keep it out of shell history and files**. It shows the address the plugin asks for, which ends in `/mcp`.
-3. In Claude Code, run this with the folder of your copy of wilco. The path must not contain spaces.
+1. On **Connect your assistant**, choose **Claude Code**. Under the steps it shows the plugin's line with your wilco's sign-in address, which ends in `/mcp/oauth`.
+2. In a terminal, run it with the folder of your copy of wilco:
 
    ```text
-   /plugin install wilco --marketplace /path/to/wilco
+   claude plugin install wilco --marketplace /path/to/wilco --config mcp_url=https://wilco.example.com/mcp/oauth
    ```
 
-4. Claude Code asks for **wilco MCP address** and **wilco token**. Paste the address from step 2 and the token.
-5. Run `/mcp`. wilco shows as connected.
+3. In Claude Code, run `/mcp` and choose wilco. Your browser opens wilco: click **Allow**.
 
-To change the address or the token later, run `/plugin`, open wilco and configure it. When the token is revoked or expires, the assistant says wilco answered 401: create a new token and set it the same way.
+To change the address later, run `/plugin`, open wilco and configure it. When the connection is revoked or expires, run `/mcp`, choose wilco and sign in again.
+
+Where sign-in with the browser is off (a plain `http://` address that is not on your own computer), the plugin `wilco-token` connects with a token instead and keeps it in your system keychain. Create a token, open **Keep it out of shell history and files** under it, and follow the two lines there. Its skill is `/wilco-token:wilco`.
 
 ## Limits
 

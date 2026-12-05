@@ -6,7 +6,7 @@ wilco is an open-source issue tracker that a team hosts itself and uses instead 
 - **Running wilco:** [Run wilco yourself](docs/self-host/README.md): install, settings, sign-in, proxy, backups, upgrades, limits.
 - **Building wilco:** this page.
 
-The repository holds the NestJS API (`apps/api`, with the MCP server at `/mcp`), the Angular web app (`apps/web`), the schemas both share (`packages/contracts`), the Playwright flows (`e2e`) and the Claude Code plugin (`plugins/claude-code`). What each feature does and why is in its design in [docs/superpowers/specs/](docs/superpowers/specs/).
+The repository holds the NestJS API (`apps/api`, with the MCP server at `/mcp`), the Angular web app (`apps/web`), the schemas both share (`packages/contracts`), the Playwright flows (`e2e`) and the Claude Code plugins (`plugins/claude-code`, `plugins/claude-code-token`). What each feature does and why is in its design in [docs/superpowers/specs/](docs/superpowers/specs/).
 
 ## Develop
 
@@ -46,7 +46,7 @@ DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco pnpm
 
 To build and check the whole stack in one go, run `./scripts/smoke.sh`. It prints `smoke ok` when the stack builds, starts and answers, and a person signs in through the development sign-in as `anna@example.com` and is Owner. It needs `curl` and a free port 3000, and it ends with `docker compose down`, which also stops a running `db`. The stack (`docker compose up`, see [Install wilco](docs/self-host/install.md)) and the development API both use port 3000: stop one before starting the other.
 
-`claude plugin validate plugins/claude-code` checks the Claude Code plugin; how people install it is in the guide's [Tools and prompts](docs/guide/assistants/tools-and-prompts.md).
+`claude plugin validate plugins/claude-code` and `claude plugin validate plugins/claude-code-token` check the Claude Code plugins; how people install it is in the guide's [Tools and prompts](docs/guide/assistants/tools-and-prompts.md).
 
 `pnpm run ci` runs everything CI runs: install, format, build, lint, type checks, tests, the generated types check, the image build and the end-to-end flow. It starts the `db` container and leaves it running, and like `pnpm run e2e` below it needs a free port 3100. It leaves the development app on port 3000 and its database `wilco` as they were. The API's e2e tests (`pnpm --filter @wilco/api test:e2e`) and `pnpm run ci` wipe the database `wilco_test`.
 

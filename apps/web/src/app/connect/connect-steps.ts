@@ -332,6 +332,15 @@ export type Story = 'steps' | 'waiting' | 'connected';
           <p class="note" i18n>
             Added wilco with a token before? Run <code>claude mcp remove wilco</code> first.
           </p>
+          <p class="note" i18n>
+            Want wilco's skill too? Instead of the line, install wilco's plugin from a copy of
+            wilco:
+            <code
+              >claude plugin install wilco --marketplace &lt;wilco folder&gt; --config mcp_url={{
+                oauthUrl()
+              }}</code
+            >. It signs in the same way.
+          </p>
         }
         @if (use() === 'codex') {
           <p class="note" i18n>No browser opened? Run <code>codex mcp login wilco</code>.</p>

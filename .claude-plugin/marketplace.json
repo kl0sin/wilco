@@ -1,12 +1,17 @@
 {
   "name": "wilco",
   "owner": { "name": "wilco" },
-  "description": "wilco's plugin for Claude Code.",
+  "description": "wilco's plugins for Claude Code.",
   "plugins": [
     {
       "name": "wilco",
       "source": "./plugins/claude-code",
-      "description": "Connects Claude Code to wilco over MCP, with the token kept in your keychain, and a /wilco skill."
+      "description": "Connects Claude Code to wilco over MCP with sign-in in the browser, and a /wilco skill."
+    },
+    {
+      "name": "wilco-token",
+      "source": "./plugins/claude-code-token",
+      "description": "Connects Claude Code to wilco over MCP with a token kept in your keychain, and a /wilco skill. For a wilco where sign-in in the browser is off."
     }
   ]
 }

@@ -127,8 +127,10 @@ describe('SecretPanel', () => {
     button('Keep it out of shell history and files')?.click();
     await settle();
     const text = panels()[0]?.textContent?.replace(/\s+/g, ' ') ?? '';
-    expect(text).toContain('/plugin install wilco --marketplace <wilco folder>');
-    expect(text).toContain(`It asks for the address ${MCP_URL} and for the token`);
+    expect(text).toContain(
+      `claude plugin install wilco-token --marketplace <wilco folder> --config mcp_url=${MCP_URL}`,
+    );
+    expect(text).toContain('Then run /plugin configure wilco-token@wilco in Claude Code');
   });
 
   it('never puts the secret in an aria-label, a live region or the announcer', async () => {

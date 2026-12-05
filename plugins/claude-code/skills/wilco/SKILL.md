@@ -6,7 +6,7 @@ argument-hint: '[issue key or what to do]'
 
 # Working with wilco
 
-wilco is the team's issue tracker. Its tools come from this plugin's `wilco` MCP server. The server's instructions say whom you work as, whether the token may change anything, and which projects it reaches; go by them. A project the token does not reach answers as not found.
+wilco is the team's issue tracker. Its tools come from this plugin's `wilco` MCP server. The server's instructions say whom you work as, whether the connection may change anything, and which projects it reaches; go by them. A project the connection does not reach answers as not found.
 
 Request: $ARGUMENTS
 
@@ -33,5 +33,5 @@ To take an issue, call `start_issue` with its key: it assigns the issue to the t
 ## Rules
 
 - Change nothing the person did not ask for. Show a draft first when you create an issue or write a long comment.
-- A read-only token has no write tools: say what the person can do in wilco instead.
-- On a 401 the token was revoked or expired: tell the person to create a new one on wilco's Connect your assistant page and run `/plugin` to set it.
+- A read-only connection has no write tools: say what the person can do in wilco instead.
+- On a 401 the connection was revoked or expired. Signed in with the browser: tell the person to run `/mcp`, choose wilco and sign in again. With a token: tell them to create a new one on wilco's Connect your assistant page and run `/plugin` to set it.

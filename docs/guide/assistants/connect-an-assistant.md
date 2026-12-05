@@ -48,6 +48,8 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
 
 If you added wilco with a token before, run `claude mcp remove wilco` first. Claude Code does not sign in while a token is set.
 
+For wilco's skill as well, install [wilco's plugin](tools-and-prompts.md#the-claude-code-plugin) instead of the line. It signs in the same way.
+
 ## Codex
 
 1. Paste the line from the page in your terminal:
@@ -98,7 +100,7 @@ Use a token for scripts and CI, for assistants that cannot open a browser, and w
 
 The panel says "Waiting for the first call…" until the assistant connects, then "Connected as Claude Code, just now". You can have 20 active tokens.
 
-For Claude Code, the wilco plugin keeps the token in your system keychain instead of a settings file. See [The Claude Code plugin](tools-and-prompts.md#the-claude-code-plugin).
+For Claude Code, the plugin `wilco-token` keeps the token in your system keychain instead of a settings file. See [The Claude Code plugin](tools-and-prompts.md#the-claude-code-plugin).
 
 ## Try it
 

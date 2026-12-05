@@ -1,30 +1,22 @@
 {
   "name": "wilco",
   "displayName": "wilco",
-  "version": "0.1.0",
-  "description": "Connects Claude Code to a wilco issue tracker over MCP with a personal token kept in your keychain, plus the /wilco:wilco skill for working on issues.",
+  "version": "0.2.0",
+  "description": "Connects Claude Code to a wilco issue tracker over MCP with sign-in in the browser, plus the /wilco:wilco skill for working on issues.",
   "author": { "name": "wilco" },
   "keywords": ["issues", "mcp", "wilco"],
   "userConfig": {
     "mcp_url": {
       "type": "string",
-      "title": "wilco MCP address",
-      "description": "The address on wilco's Connect your assistant page, for example http://localhost:3000/mcp.",
-      "required": true
-    },
-    "token": {
-      "type": "string",
-      "title": "wilco token",
-      "description": "A token from wilco's Connect your assistant page. It is kept in your system keychain, not in your settings.",
-      "sensitive": true,
+      "title": "wilco sign-in address",
+      "description": "The address on wilco's Connect your assistant page that ends in /mcp/oauth, for example http://localhost:3000/mcp/oauth.",
       "required": true
     }
   },
   "mcpServers": {
     "wilco": {
       "type": "http",
-      "url": "${user_config.mcp_url}",
-      "headers": { "Authorization": "Bearer ${user_config.token}" }
+      "url": "${user_config.mcp_url}"
     }
   }
 }
