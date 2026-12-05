@@ -22,6 +22,7 @@ Assistants connect to `<WILCO_BASE_URL>/mcp/oauth` (sign-in in the browser) or `
 
 - Sign-in in the browser works where the address is `https://`, or `http://localhost` or another loopback address. On a plain `http://` address that is not loopback (such as `http://wilco.lan`) clients refuse to sign in, so the page offers only tokens.
 - `/mcp` takes only a bearer token in the `Authorization` header, never a session cookie, and a token works nowhere else. A bearer token on `/api/v1` is refused.
+- An assistant that signs in either registers with wilco, which works on every install, or names itself by an `https` address that wilco fetches its details from (Client ID Metadata Documents, which Claude Code, claude.ai and VS Code prefer). The second needs wilco to reach the internet, so it is on only where `WILCO_MCP_CIMD` is `true`, by default where `WILCO_PUBLIC` is. Where it is on and wilco cannot get out, sign-in ends on "This sign-in link is not valid" and the log says `oauth client document refused`: set `WILCO_MCP_CIMD=false`. wilco fetches only public addresses, with no redirects, at most 5 KB within 5 s.
 - The Claude Desktop add-on (`<WILCO_BASE_URL>/connect/wilco.mcpb`, about 2 MB) is made for your install's address when the API starts. It holds no secret, so its address needs no sign-in. It is the `mcp-remote` bridge pinned in `apps/api/mcpb/`.
 
 ## Let Claude reach wilco from the internet

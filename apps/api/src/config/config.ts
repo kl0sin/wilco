@@ -2,6 +2,7 @@ import { statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
+import type { ClientDocumentNet } from '../oauth/client-document.js';
 
 export const CONFIG: unique symbol = Symbol('CONFIG');
 
@@ -18,6 +19,10 @@ export type Config = {
   devSignIn: boolean;
   // The install is reachable from the internet, so Claude's servers can connect to it (Claude Desktop and claude.ai connectors, "Add to Claude"). Only the owner knows this: an https address behind a VPN looks the same.
   public: boolean;
+  // Clients may name themselves by a Client ID Metadata Document (CIMD), which wilco fetches from the internet (MCP sign-in design, "CIMD"). WILCO_MCP_CIMD, or WILCO_PUBLIC when it is not set: an install on a company network often has no way out, and a client that is told CIMD works does not fall back to registering.
+  clientDocuments: boolean;
+  // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
+  clientDocumentNet?: ClientDocumentNet;
   trustedProxies: false | number | string[];
   // Where GitHub is (code and releases design, "Security"): read only when a connection is made, then kept on it. Tests point both at a local stub.
   github: { url: string; apiUrl: string };
@@ -166,6 +171,10 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
     .transform((value) => value === 'true'),
+  WILCO_MCP_CIMD: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .transform((value) => value === 'true')
+    .optional(),
   TRUSTED_PROXIES: z
     .string()
     .refine(
@@ -265,6 +274,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
         : undefined,
     devSignIn: data.DEV_SIGN_IN,
     public: data.WILCO_PUBLIC,
+    clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: { dir: data.ATTACHMENTS_DIR, maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024 },

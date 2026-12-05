@@ -27,6 +27,14 @@ import { originOf } from '../http/request-context.js';
 import { cleanClientName } from '../mcp/text.js';
 import { TokenService } from '../tokens/token.service.js';
 import {
+  type ClientDocument,
+  type ClientDocumentNet,
+  DocumentRefused,
+  fetchClientDocument,
+  isClientDocumentUrl,
+  PUBLIC_INTERNET,
+} from './client-document.js';
+import {
   addressKey,
   oauthBase,
   pkceMatches,
@@ -50,6 +58,10 @@ const CODE_SECONDS = 60;
 const REGISTRATIONS = { max: 20, windowMs: 3_600_000 } as const;
 export const UNUSED_CLIENTS_MAX = 1000;
 const UNUSED_CLIENTS_RETRY_SECONDS = 3600;
+// CIMD: a fetched document is kept 5 minutes (claude.ai's own max-age), so the preview and the Allow seconds later fetch it once; each person fetches at most 30 new documents in 10 minutes.
+const DOCUMENT_TTL_MS = 300_000;
+const DOCUMENTS_KEPT = 200;
+const DOCUMENT_FETCHES = { max: 30, windowMs: 600_000 } as const;
 const hashCode = (code: string): Buffer => createHash('sha256').update(code).digest();
 const field = (body: unknown, name: string): string | undefined => {
   const value = (body as Record<string, unknown> | null | undefined)?.[name];
@@ -69,6 +81,11 @@ export class OauthService {
   // `<base>/mcp/oauth`: the resource and the issuer; null where OAuth is off.
   readonly issuer: string | null;
   private readonly documents: Map<string, object>;
+  // CIMD (decision 4, "CIMD"): on where the install allows it, the network it fetches through, and the documents fetched lately.
+  private readonly clientDocuments: boolean;
+  private readonly net: ClientDocumentNet;
+  private readonly fetched = new Map<string, { until: number; client: ClientDocument }>();
+  private readonly fetches = new Limiter(DOCUMENT_FETCHES.max, DOCUMENT_FETCHES.windowMs);
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -76,8 +93,12 @@ export class OauthService {
     private readonly tokens: TokenService,
   ) {
     this.issuer = oauthBase(config.baseUrl);
+    this.clientDocuments = config.clientDocuments;
+    if (config.clientDocumentNet && config.nodeEnv === 'production')
+      throw new Error('clientDocumentNet is a test hook and is refused in production.');
+    this.net = config.clientDocumentNet ?? PUBLIC_INTERNET;
     const at = (path: string) => new URL(path, config.baseUrl).href;
-    // Decision 2: path-inserted only, never at the root. No CIMD, refresh, revocation or OIDC in v1.
+    // Decision 2: path-inserted only, never at the root. No refresh, revocation or OIDC in v1; CIMD where the install allows it.
     this.documents = new Map(
       this.issuer === null
         ? []
@@ -105,6 +126,7 @@ export class OauthService {
                 token_endpoint_auth_methods_supported: ['none'],
                 scopes_supported: OAUTH_SCOPES,
                 authorization_response_iss_parameter_supported: true,
+                ...(config.clientDocuments ? { client_id_metadata_document_supported: true } : {}),
               },
             ],
           ],
@@ -207,28 +229,27 @@ export class OauthService {
 
   // GET /api/v1/oauth/authorize: what the consent page shows, or where its error goes (decision 7).
   async preview(access: Access, params: AuthorizeParams): Promise<AuthorizePreview> {
-    const read = await this.read(params);
+    const { read, client } = await this.read(params, access.caller.userId);
     if (read.kind === 'invalid') return { error: 'invalid_request', redirect: null };
     if (read.kind === 'error')
       return {
         error: new URL(read.redirect).searchParams.get('error') ?? 'invalid_request',
         redirect: read.redirect,
       };
-    const client = await this.db
-      .selectFrom('oauth_client')
-      .select('name')
-      .where('id', '=', read.clientId)
-      .executeTakeFirstOrThrow();
+    // Every install of a CIMD client shares its client id, so a new connection replaces nothing (decision 8, "CIMD").
+    const earlier = isClientDocumentUrl(read.clientId)
+      ? undefined
+      : await this.tokens.earlier(access.caller.userId, read.clientId);
     return {
-      client: { name: client.name, redirectHost: new URL(read.redirectUri).hostname },
+      client: { name: client?.name ?? '', redirectHost: new URL(read.redirectUri).hostname },
       access: read.access,
-      earlier: (await this.tokens.earlier(access.caller.userId, read.clientId)) ?? null,
+      earlier: earlier ?? null,
     };
   }
 
   // POST /api/v1/oauth/authorize: Deny, or Allow after the checks the token's create will run, which stores a code bound to the request and the page's choices (decisions 6 and 7).
   async decide(access: Access, decision: AuthorizeDecision): Promise<AuthorizeAnswer> {
-    const read = await this.read(decision.params);
+    const { read, client } = await this.read(decision.params, access.caller.userId);
     if (read.kind === 'invalid')
       throw apiError(400, 'invalid_authorization_request', words.invalidLink);
     if (read.kind === 'error') return { redirect: read.redirect };
@@ -251,6 +272,19 @@ export class OauthService {
         .deleteFrom('oauth_code')
         .where('expires_at', '<', sql<Date>`now() - interval '1 hour'`)
         .execute();
+      // A CIMD client gets its row here, for the code's and the token's reference, renewed so the cleanup of unused clients leaves it alone for a day.
+      if (client && isClientDocumentUrl(client.id))
+        await trx
+          .insertInto('oauth_client')
+          .values({ id: client.id, name: client.name, redirect_uris: client.redirect_uris })
+          .onConflict((oc) =>
+            oc.column('id').doUpdateSet({
+              name: client.name,
+              redirect_uris: client.redirect_uris,
+              created_at: sql<Date>`now()`,
+            }),
+          )
+          .execute();
       await trx
         .insertInto('oauth_code')
         .values({
@@ -418,18 +452,50 @@ export class OauthService {
     });
   }
 
-  // The request as decision 5 reads it, with its client looked up. Where OAuth is off, the page has nothing to show.
-  private async read(params: AuthorizeParams) {
+  // The request as decision 5 reads it, with its client: a registered one from the table, a CIMD one from its document. Where OAuth is off, the page has nothing to show.
+  private async read(params: AuthorizeParams, userId: string) {
     if (this.issuer === null) throw apiError(404, 'not_found', 'Not found');
+    const id = params.client_id;
+    // With CIMD off, a URL is no client, even one whose row is left from when it was on.
     const client =
-      params.client_id === undefined
+      id === undefined
         ? undefined
-        : await this.db
-            .selectFrom('oauth_client')
-            .select(['id', 'redirect_uris'])
-            .where('id', '=', params.client_id)
-            .executeTakeFirst();
-    return readAuthorizationRequest(params, client, this.issuer);
+        : isClientDocumentUrl(id)
+          ? this.clientDocuments
+            ? await this.clientDocument(id, userId)
+            : undefined
+          : await this.db
+              .selectFrom('oauth_client')
+              .select(['id', 'name', 'redirect_uris'])
+              .where('id', '=', id)
+              .executeTakeFirst();
+    return { read: readAuthorizationRequest(params, client, this.issuer), client };
+  }
+
+  // A CIMD client's document, fetched under the guards of client-document.ts or taken from the last 5 minutes. A refusal is logged with its reason and reads as an unknown client: the page shows the invalid link.
+  private async clientDocument(url: string, userId: string): Promise<ClientDocument | undefined> {
+    const now = Date.now();
+    const kept = this.fetched.get(url);
+    if (kept && kept.until > now) return kept.client;
+    if (!this.fetches.hit(`user:${userId}`).allowed) {
+      this.logger.warn({ msg: 'oauth client document refused: too many fetches', userId });
+      return undefined;
+    }
+    try {
+      const client = await fetchClientDocument(url, this.net);
+      // ponytail: emptied when full, not least-recently-used; a few hundred clients a day never reach it.
+      if (this.fetched.size >= DOCUMENTS_KEPT) this.fetched.clear();
+      this.fetched.set(url, { until: now + DOCUMENT_TTL_MS, client });
+      return client;
+    } catch (error) {
+      if (!(error instanceof DocumentRefused)) throw error;
+      this.logger.warn({
+        msg: 'oauth client document refused (WILCO_MCP_CIMD=false turns CIMD off where wilco cannot reach the internet)',
+        clientId: url,
+        reason: error.message,
+      });
+      return undefined;
+    }
   }
 }
 

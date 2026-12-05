@@ -41,7 +41,7 @@ Connecting takes one line and one click. The person runs `claude mcp add --trans
   - `registration_endpoint`: `<base>/api/v1/oauth/register`.
   - `response_types_supported: ["code"]`, `grant_types_supported: ["authorization_code"]` and `code_challenge_methods_supported: ["S256"]`. Without the last one, clients must refuse.
   - `token_endpoint_auth_methods_supported: ["none"]`, `scopes_supported` as above, and `authorization_response_iss_parameter_supported: true`.
-  - No `client_id_metadata_document_supported` in v1 (decision 4). No `offline_access`, no `revocation_endpoint`, and no OIDC document.
+  - `client_id_metadata_document_supported: true` only where CIMD is on (decision 4, "CIMD, built 2026-12-05"). No `offline_access`, no `revocation_endpoint`, and no OIDC document.
 - **Why these URLs work.** With an issuer that has a path, the SDK client tries `/.well-known/oauth-authorization-server/mcp/oauth` first. That is `buildDiscoveryUrls` in 2.4.0. RFC 8414 lets the endpoints sit outside the issuer's path. This proves the SDK client only. The Claude Code release people use and Codex stay unverified until the live check (plan, step 2). If either cannot use an issuer with a path, the owner decides; the metadata does not move to the root on its own.
 - **How the documents are served.** Both are mounted in `configureApp` before Nest, like `McpHandler`, and answer GET on their exact paths only, as `application/json`. Every other `/.well-known/*` stays the JSON 404.
 
@@ -77,6 +77,16 @@ Connecting takes one line and one click. The person runs `claude mcp add --trans
   - the client host shown on the consent page;
   - the localhost-only warning;
   - the decision 8 key changed, because every install of a CIMD client shares one `client_id`.
+- **CIMD, built 2026-12-05** (`apps/api/src/oauth/client-document.ts`):
+  - **The setting.** `WILCO_MCP_CIMD`, defaulting to `WILCO_PUBLIC`. A public install reaches the internet, and claude.ai prefers CIMD there. An install on a company network often has no way out, and a client told CIMD works does not fall back to DCR, so a wrong "on" breaks sign-in while a wrong "off" only means DCR. Where it is on, the authorization server metadata adds `client_id_metadata_document_supported: true`. DCR stays on either way.
+  - **Which ids are fetched.** An `https:` URL exactly as the URL parser writes it back (so no dot segments, default port or case to rewrite), with a path other than `/`, no user info, no fragment, at most 2000 characters. With the setting off such an id is an unknown client, even when a row is left from when it was on.
+  - **The fetch.** The host is resolved once. Every address it answers must be public: not this host, private, link-local, carrier NAT, documentation, benchmarking, multicast or reserved for IPv4; for IPv6 only global unicast (2000::/3) outside 6to4, Teredo, NAT64-style and documentation ranges, so an IPv4-mapped address is refused too. The connection is pinned to the first address through `lookup`, so TLS still checks the name. Only a 200 is read, so no redirect is followed; the media type must be `application/json` (parameters ignored); at most 5 KB, counted as it arrives; 5 s in all, DNS included. `Accept: application/json`, `User-Agent: wilco`.
+  - **The document.** Its `client_id` must equal the URL exactly. `redirect_uris`: 1 to 5, each passing DCR's redirect rule. `token_endpoint_auth_method` absent or `none`. `client_name` is cleaned as at registration, or the URL's host when absent. A refusal reads as an unknown client (the invalid-link page) and is logged as `oauth client document refused` with its reason and the setting's name.
+  - **Cache and limit.** A document is kept 5 minutes in memory (claude.ai's own `max-age`), so the preview and the Allow fetch once. Each person fetches at most 30 new documents in 10 minutes. Fetches happen only on the consent page's two routes, which need a session.
+  - **The row.** Allow upserts the client into `oauth_client` (id the URL, name and redirects from the document, `created_at` renewed), in the transaction that stores the code, for the code's and the token's reference. The token endpoint is unchanged.
+  - **Decision 8 for CIMD.** A CIMD client's new token replaces nothing and counts toward the cap of 20, and the consent page shows no "Replaces its earlier connection". A consent-page choice could bring replacement back; it needs a prototype first.
+  - **The consent page** is unchanged: it shows the redirect host, and its "wilco cannot confirm this name" line shows for every client, which covers the localhost-only warning.
+  - **Tests.** Unit (`client-document.spec.ts`): addresses, URL shapes, SSRF refused before any connection, a host answering a public and a private address, and redirect, media type, size, time, `client_id`, redirects and auth method against a local server. API e2e (`mcp-oauth-cimd.e2e-spec.ts`): through `Config.clientDocumentNet`, a test hook that no environment variable sets and production refuses, which sends only `cimd.example.com` to a local document server.
 
 ### 5. Redirect URIs and the authorization request
 
@@ -125,7 +135,7 @@ Connecting takes one line and one click. The person runs `claude mcp add --trans
 - **The key is (person, `client_id`).** `api_token` gets `oauth_client_id`. When a token is minted for a client, the person's live tokens for that same `client_id` are revoked in the same transaction, before the cap is counted. Each gets the audit entry `token_revoked` with reason `replaced`.
 - **Why it should be safe under DCR, unverified.** The expectation is that each install registers its own client, so a second computer gets its own `client_id` and keeps its own token. claude.ai is expected to use one registration per connector, and its tokens belong to each person, so members would not replace each other. No source confirms either. The live check (plan, step 2) logs in twice from one install and once from a second, and compares the `client_id`s.
 - **What rides on it.** If a client registers again at every login, replacement never fires and the cap of 20 fills over time. An office behind one address could then also reach the 20 registrations an hour. If two installs share one `client_id`, the second login signs out the first. Either way, the rule changes before delivery 3.
-- **When CIMD arrives** (decision 4), every install of a client shares one `client_id`, and this key would sign out the other computer. CIMD must therefore come with a different rule, for example a checkbox on the consent page.
+- **When CIMD arrives** (decision 4), every install of a client shares one `client_id`, and this key would sign out the other computer. CIMD must therefore come with a different rule, for example a checkbox on the consent page. As built, a CIMD client's tokens replace nothing (decision 4, "CIMD, built 2026-12-05").
 
 ### 9. `/mcp/oauth`'s 401 and the failure limit
 
@@ -219,7 +229,6 @@ Migration `0030_mcp_oauth`:
 
 ## Left out
 
-- **CIMD** (decision 4) and its SSRF guard.
 - **Refresh tokens and rotation** (decision 10).
 - **Step-up with 403 `insufficient_scope`.** A read token never sees write tools, so the case does not arise.
 - **`revocation_endpoint` (RFC 7009).** Revoke is on the connect page.

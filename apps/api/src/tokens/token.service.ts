@@ -22,6 +22,7 @@ import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { MCPB_PATH } from '../connect/mcpb.js';
+import { isClientDocumentUrl } from '../oauth/client-document.js';
 import { oauthBase } from '../oauth/rules.js';
 import { MembershipService } from '../people/membership.service.js';
 import { TOKEN_PATTERN, hashToken, newTokenSecret } from './token-secret.js';
@@ -37,6 +38,9 @@ export type FoundToken = {
 
 // The sign-in client a token is minted for (MCP sign-in, decision 8).
 export type OauthMint = { clientId: string };
+// A registered client is one install, so its new token replaces the earlier one. Every install of a CIMD client shares its URL as the client id: replacing would sign out the person's other computer, so its tokens stand side by side and count toward the cap. ponytail: a consent-page choice ("replace the earlier one") would bring replacement back; it needs a prototype first.
+const replaces = (oauth: OauthMint | undefined): oauth is OauthMint =>
+  oauth !== undefined && !isClientDocumentUrl(oauth.clientId);
 
 // What a token answer is made of; never the hash.
 const TOKEN_COLUMNS = [
@@ -230,7 +234,7 @@ export class TokenService {
   ): Promise<CreatedToken> {
     const { caller } = access;
     const projectIds = await this.checks(trx, access, input, oauth);
-    if (oauth) {
+    if (replaces(oauth)) {
       const replaced = await trx
         .updateTable('api_token')
         .set({ revoked_at: sql<Date>`now()` })
@@ -323,7 +327,7 @@ export class TokenService {
       .where('user_id', '=', caller.userId)
       .where('revoked_at', 'is', null)
       .where('expires_at', '>', sql<Date>`now()`)
-      .$if(oauth !== undefined, (q) =>
+      .$if(replaces(oauth), (q) =>
         q.where('oauth_client_id', 'is distinct from', oauth?.clientId ?? null),
       )
       .executeTakeFirstOrThrow();

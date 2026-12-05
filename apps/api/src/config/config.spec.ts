@@ -42,6 +42,7 @@ describe('loadConfig', () => {
       google: undefined,
       devSignIn: true,
       public: false,
+      clientDocuments: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: { dir: resolve('.data/attachments'), maxBytes: 25 * 1024 * 1024 },
@@ -60,6 +61,14 @@ describe('loadConfig', () => {
   it('reads WILCO_PUBLIC as true or false', () => {
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).public).toBe(true);
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'false' }).public).toBe(false);
+  });
+  it('reads WILCO_MCP_CIMD, which follows WILCO_PUBLIC when it is not set', () => {
+    expect(loadConfig(valid).clientDocuments).toBe(false);
+    expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).clientDocuments).toBe(true);
+    expect(loadConfig({ ...valid, WILCO_MCP_CIMD: 'true' }).clientDocuments).toBe(true);
+    expect(
+      loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_MCP_CIMD: 'false' }).clientDocuments,
+    ).toBe(false);
   });
   it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
     expect(
@@ -96,6 +105,7 @@ describe('loadConfig', () => {
     ['OWNER_EMAIL', ['anna', 'anna@example.net', 'anna@example.com.example.net']],
     ['DEV_SIGN_IN', ['yes']],
     ['WILCO_PUBLIC', ['yes', '1']],
+    ['WILCO_MCP_CIMD', ['yes', 'on']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
     ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
     ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],
