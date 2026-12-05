@@ -20,6 +20,47 @@ test('the enter sample and the toast in both tones pass axe', async ({ page }) =
   await checkAccessibility(page, 'foundations with a confirmation toast');
 });
 
+test('three rows leave at once: each stays in its place, inert and hidden while it fades, then all go', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/styleguide/foundations');
+  const rows = page.locator('.leave-rows li');
+  await expect(rows).toHaveCount(5);
+  // Each leave is paused as it starts, so its middle is read on its own clock, not the test's.
+  await page.evaluate(() =>
+    document.addEventListener(
+      'animationstart',
+      (event) => {
+        if ((event.target as Element).matches('.leave-rows li'))
+          for (const animation of (event.target as Element).getAnimations()) animation.pause();
+      },
+      { capture: true },
+    ),
+  );
+  await page.getByRole('button', { name: 'Remove three rows' }).click();
+  const state = () =>
+    rows.evaluateAll((items) =>
+      items.map((item) => ({
+        text: item.textContent?.trim(),
+        leaving: (item as HTMLElement).inert && item.getAttribute('aria-hidden') === 'true',
+        paused: item.getAnimations().some((animation) => animation.playState === 'paused'),
+      })),
+    );
+  await expect.poll(state).toEqual(
+    [101, 102, 103, 104, 105].map((n) => ({
+      text: `DSP-${n}`,
+      leaving: n !== 101 && n !== 105,
+      paused: n !== 101 && n !== 105,
+    })),
+  );
+  await rows.evaluateAll((items) => {
+    for (const item of items) for (const animation of item.getAnimations()) animation.finish();
+  });
+  await expect(rows).toHaveText(['DSP-101', 'DSP-105']);
+  await expect(page.locator('.leave-rows [inert]')).toHaveCount(0);
+});
+
 test('the count chip’s number is bold, whoever renders the chip', async ({ page }) => {
   await page.goto('/styleguide/foundations');
   const number = page.locator('app-chip[data-tone="count"] b').first();

@@ -263,6 +263,9 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     .sample-form p {
       margin: 0;
     }
+    .leave-rows {
+      margin: var(--space-12) 0 0;
+    }
     .sample {
       margin: var(--space-12) 0 0;
       padding: var(--space-16) var(--space-18);
@@ -385,6 +388,11 @@ export class Styleguide {
   protected readonly theme = inject(ThemeService);
   private readonly toasts = inject(SampleToasts);
   protected readonly sample = signal(false);
+  /** Rows of a list leaving together: each stays in its place, inert, while it fades (foundations.spec.ts). */
+  protected readonly fewer = signal(false);
+  protected readonly leaveRows = computed(() =>
+    this.fewer() ? ['DSP-101', 'DSP-105'] : ['DSP-101', 'DSP-102', 'DSP-103', 'DSP-104', 'DSP-105'],
+  );
   protected readonly busy = signal(false);
   /** How often the busy sample's form went out: Enter while busy must not count. */
   protected readonly sent = signal(0);

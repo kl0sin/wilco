@@ -228,6 +228,23 @@
         </p>
       }
 
+      <h3 i18n>Rows that leave, three at once</h3>
+      <button
+        type="button"
+        appButton
+        size="md"
+        [attr.aria-pressed]="fewer()"
+        (click)="fewer.set(!fewer())"
+        i18n
+      >
+        Remove three rows
+      </button>
+      <ul class="leave-rows">
+        @for (row of leaveRows(); track row) {
+          <li [appLeave]="'wl-exit'">{{ row }}</li>
+        }
+      </ul>
+
       <h3 i18n>Toast, a failure, a confirmation and a move with Undo, after every drop and drag</h3>
       <ul>
         <li>
