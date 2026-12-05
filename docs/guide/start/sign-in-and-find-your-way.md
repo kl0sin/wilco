@@ -31,15 +31,17 @@ After you sign in, **Projects** lists every project you can see. Each row says h
 
 The sidebar is on the left of every page.
 
-![wilco with Dispatch's Issues open: the sidebar with Search or jump to, For you, the project Dispatch and its pages, Workspace and Piotr's name at the bottom; the issue list on the right with New issue.](../images/start-shell.png)
+![wilco with Dispatch's Issues open: the sidebar with Search or jump to, For you, the project Dispatch and its pages, Workspace, then Help and Piotr's name at the bottom; the issue list on the right with New issue and the help button.](../images/start-shell.png)
 
 1. **Search or jump to** opens the command menu, where you find any issue, project or page by typing. ⌘K (Ctrl+K on Windows and Linux) opens it from anywhere. See [Find anything with ⌘K](find-anything.md).
 2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
 3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board.
 4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
 5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**.
-6. Your name. It opens your account menu, with the theme and **Sign out**.
-7. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
+6. **Help** opens this guide inside wilco: search it, or pick a page.
+7. Your name. It opens your account menu, with the theme and **Sign out**.
+8. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
+9. The help button at the end of a page's header, or ? outside a text field, opens the guide's page about the page you are on: beside it where there is room, else on its own page. See [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ### Why Dispatch has two rows for ideas
 

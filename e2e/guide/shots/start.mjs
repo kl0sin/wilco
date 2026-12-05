@@ -16,8 +16,10 @@ export default async function ({ open, area, mark, settle }) {
     side.getByRole('button', { name: /Dispatch/ }),
     side.getByRole('navigation', { name: 'Project' }),
     side.getByRole('navigation', { name: 'Workspace' }),
+    side.getByRole('link', { name: 'Help' }),
     side.getByRole('button', { name: /Piotr/ }),
     page.getByRole('button', { name: /New issue/ }),
+    page.getByRole('button', { name: /^Help: / }),
   ]);
   await page.screenshot({ path: shot('start-shell') });
   console.log('  start-shell.png');

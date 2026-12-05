@@ -16,11 +16,11 @@ Besides the organisation's Ideas, any project can have Ideas of its own, such as
 
 You can also start them from the project's Ideas address, such as `/projects/DPF/ideas`, which says "Depot floor has no Ideas yet" to a project Admin:
 
-![Ideas of Depot floor before they are started: Depot floor has no Ideas yet, and the button Start Ideas for Depot floor.](../images/project-ideas-start.png)
+![Ideas of Depot floor before they are started: under the page's header, Depot floor has no Ideas yet, It is where the business puts ideas and follows them to delivery, and the button Start Ideas for Depot floor.](../images/project-ideas-start.png)
 
 wilco opens the new Ideas with the caret in the line to put in an idea, and says "Ideas started for Dispatch." with **Undo**. Undo archives them again.
 
-A Member or Viewer reads "Dispatch has no Ideas yet. A project Admin can start them here." An archived project cannot start Ideas until it is unarchived.
+A Member or Viewer sees the same page without the button, and reads in Settings "Dispatch has no Ideas yet. A project Admin can start them here." An archived project cannot start Ideas until it is unarchived.
 
 ## Find them
 

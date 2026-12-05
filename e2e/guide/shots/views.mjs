@@ -51,6 +51,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await area(page, 'views-save', [
     page.getByRole('heading', { level: 1 }),
     page.getByRole('button', { name: /New issue/ }),
+    page.getByRole('button', { name: 'Clear filters' }),
     name,
   ]);
   await page.keyboard.press('Escape');
@@ -71,7 +72,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await page.keyboard.press('Escape');
   await page.context().close();
 
-  // The board, as Anna K., whose last visit the seed stamped: the scope, the changed marks, Next changed, a card's Move button, the Done panel.
+  // The board, as Anna K., whose last visit the seed stamped: the scope, the changed marks, Next changed, a card's Move button, the Done column folded to its rail (the board's default where not every column fits beside it).
   const anna = await open('anna');
   await anna.goto('/projects/DSP/board');
   await settle(anna);
@@ -84,7 +85,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     anna.getByRole('button', { name: /Changed since my last visit/ }),
     anna.getByRole('button', { name: /Next changed/ }),
     handle,
-    anna.getByRole('complementary', { name: 'Done issues' }),
+    anna.getByRole('button', { name: 'Show the Done column' }),
   ]);
   await area(anna, 'board-overview', [sheet], 0);
   await unmark(anna);

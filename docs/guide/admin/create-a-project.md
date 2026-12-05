@@ -22,7 +22,7 @@ A project holds the issues of one team, such as Dispatch (DSP). Its template giv
 
 ![New project: the templates Software team, Simple and Ideas, Who sees it, the Name Returns desk with the key RD and its issues RD-1, RD-2, RD-3, and the Description. Beside it, what the template brings and what happens next.](../images/project-new-form.png)
 
-You land on the empty issue list. Type a title in the top field and press Enter to add the first issue. See [Create an issue](../issues/create-an-issue.md).
+You land on the project's issue list, which says **Start with the first issue**. Click **New issue**, or press C anywhere, to write it. It also offers a line to ask your assistant, and **Add people to Returns desk**. See [Create an issue](../issues/create-an-issue.md).
 
 ## Who sees it
 

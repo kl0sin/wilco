@@ -11,7 +11,7 @@ Once an assistant is connected to wilco, ask it in your own words. It finds the 
 
 Right after you connect, wilco's **Connected** page offers three things to try. **Copy** copies one, to paste into your assistant.
 
-![The Connected page: Claude Code can now work in wilco as Piotr, Read and change issues, All projects, Until 4 Mar 2027, and Try asking Claude with three questions, each with Copy.](../images/ask-connected.png)
+![The Connected page: Claude Code can now work in wilco as Piotr, Read and change issues, All projects, the day it ends, and Try asking Claude with three questions, each with Copy.](../images/ask-connected.png)
 
 ## Start work on an issue
 

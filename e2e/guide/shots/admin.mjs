@@ -84,11 +84,12 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     [
       page.getByRole('heading', { name: 'Fields', level: 2 }),
       page.getByText('Customer', { exact: true }).first(),
-      page.getByText('Off. Values on issues are kept.').first(),
+      // The first field that is off, whole: the shot ends on its row's edge, before the next row.
+      page.locator('li.field').filter({ hasText: 'Off. Values on issues are kept.' }).first(),
     ],
     16,
-    { bottom: 40 },
-  ); // room to close the last card under its last line
+    { bottom: 0 },
+  );
 
   // People: the list, and the menu of one person.
   await page.goto('/people');

@@ -17,7 +17,7 @@ The message stays until you click **Dismiss**, make another change or go to anot
 
 | You did                                                       | Undo puts back                                         |
 | ------------------------------------------------------------- | ------------------------------------------------------ |
-| Dropped a card on the board, in any column or the done panel  | The status, the resolution and the card's place.       |
+| Dropped a card on the board, in any column or the Done column | The status, the resolution and the card's place.       |
 | Dragged a row on the backlog, in the order or into a sprint   | The sprint and the row's place in the order.           |
 | Changed an issue's **Parent** (epic)                           | The epic it had.                                       |
 | Changed an issue's **Release**                                 | The release it was in, or none.                        |

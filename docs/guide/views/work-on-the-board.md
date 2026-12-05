@@ -11,18 +11,18 @@ The board shows a project's issues as cards, one column per status, in the workf
 
 Open **Board** in the project's sidebar.
 
-![Dispatch's board: Sprint 2 with its days left and goal, the filters, the line about your last visit with Next changed, the columns To do, Reopened and In progress with their cards, and the Done panel on the right.](../images/board-overview.png)
+![Dispatch's board: Sprint 2 with its days left and goal, the filters, the line about your last visit with Next changed, the columns To do, Reopened, In progress and the start of Code review with their cards, and the Done column folded to a rail on the right.](../images/board-overview.png)
 
 1. **Sprint** or **All open**: which issues the board shows.
 2. **Changed since my last visit**: shows only the cards that changed since you last looked.
 3. **Next changed** (or press J): goes to the next changed card.
 4. A card's **Move** button: every move of the card, from the keyboard or a menu.
-5. The **Done** panel: the issues that are done, by their done status.
+5. The **Done** column, here folded to a rail: click it to see the issues that are done, by their done status.
 
 ## What the board shows
 
-- **Sprint** shows the issues of the running sprint. The header says the sprint's name, how far it has got, the working days left and its goal. When no sprint runs, the board says "No sprint is running." with **Plan in the backlog**. See [Plan a sprint](../plan/plan-a-sprint.md).
-- **All open** shows every open issue of the project, in or out of a sprint. The **Done** panel then shows "Done in the last 14 days".
+- **Sprint** shows the issues of the running sprint. The header says the sprint's name, how far it has got, the working days left and its goal. When no sprint runs, the board says "No sprint is running." with **Plan in the backlog** and **Show all open issues**. See [Plan a sprint](../plan/plan-a-sprint.md).
+- **All open** shows every open issue of the project, in or out of a sprint. The **Done** column then shows "Done in the last 14 days".
 
 The filters above the columns narrow the cards. See [Filter the issue list](filter-the-issue-list.md).
 
@@ -75,9 +75,9 @@ The marks stay while you open cards and come back. When you reload the page or o
 
 Click a card to see the issue over the board, without leaving it. In it, J and K go to the next and the previous card of the same column, and ← and → to the card beside it in the next column. Escape closes it. See [Preview an issue without leaving the list](../issues/preview-an-issue.md).
 
-## The Done panel
+## The Done column
 
-Done issues sit in the panel at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the panel's top to fold it into a narrow rail, and click the rail to show it again. Where not every column fits beside the panel, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
+Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. A card dropped on the rail goes to the first done status. Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
 
 ## On a phone
 
@@ -86,7 +86,7 @@ The board shows one column at a time. Choose it under **Column**. Move a card wi
 ## Limits
 
 - A board with many cards shows the first ones; "Some cards are not shown yet." with **Show more** loads the rest.
-- When the columns do not fit, the board scrolls sideways beside the **Done** rail or panel.
+- When the columns do not fit, the board scrolls sideways beside the **Done** rail or column.
 - Viewers and people in an archived project read the board and move nothing.
 - The board shows no totals of cards per column.
 

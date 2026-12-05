@@ -31,6 +31,8 @@ An issue is under **Needs you** when someone:
 
 It stays there until you open the issue. A comment that mentions you stays until you answer it: comment on the issue, change it, or say there is **Nothing to answer**.
 
+When nothing needs you and nothing you follow moved, the page says **Nothing needs you**, with links to your projects.
+
 ## What you follow
 
 You follow an issue, without doing anything, when you are assigned to it, reported it, wrote on it or were mentioned in it. Anything someone else does on it, such as a move, a comment or a changed field, shows under **On what you follow** the next time you look. After that look it leaves the page.

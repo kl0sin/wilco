@@ -41,7 +41,7 @@ A status of the done kind, such as **Closed**, can ask how the work ended: **Dup
 
 ## What changes with the status
 
-- A done status ends the work. On the board, the issue goes to the done panel.
+- A done status ends the work. On the board, the issue goes to the Done column.
 - An issue in no release joins the next release when it is Done. See [Plan and ship a release](../plan/plan-and-ship-a-release.md).
 - Every move is kept in the issue's history with who, when, the note and the resolution. See [See who changed what](see-who-changed-what.md).
 

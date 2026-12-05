@@ -80,12 +80,16 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   const move = page.getByRole('button', { name: 'Move', exact: true });
   await move.waitFor();
   await page.evaluate(() => document.activeElement?.blur());
+  // The pointer that chose Closed would rest on a choice and mark it as hovered.
+  await page.mouse.move(0, 0);
   await pause();
   await area(page, 'move-panel', [page.locator('app-move-panel')], 8);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
   // Files: the description card's strip and rows, then the viewer.
   await settle(page);
+  // Off the file rows, so none shows as hovered.
+  await page.mouse.move(0, 0);
   await pause();
   await area(page, 'files-description-card', [page.locator('app-description-card')], 8);
   // The viewer in a window of the usual height, where it fills the screen.
@@ -98,11 +102,11 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     .click();
   const viewer = short.getByRole('dialog');
   await viewer.waitFor();
-  // The video's first frame, not its loading spinner.
-  await short.waitForFunction(
-    () => (document.querySelector('[role=dialog] video')?.readyState ?? 4) >= 2,
-  );
-  await short.waitForTimeout(800);
+  // The video's first frame, not its loading arc: the whole video is in (HAVE_ENOUGH_DATA).
+  await short.waitForFunction(() => document.querySelector('video.one')?.readyState === 4);
+  // Off the video: hovered, Chrome's own controls draw over the frame.
+  await short.mouse.move(0, 0);
+  await short.waitForTimeout(1500);
   await area(short, 'files-viewer', [viewer], 0);
   await short.context().close();
 

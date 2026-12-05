@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../../../docs/guide/images');
 
-// Ideas: the organisation's Ideas board and Dispatch's own Ideas as seeded, shot as Jan S. (on the board, not its Admin); Workspace › Ideas as Piotr; a project without Ideas as Maja W., Depot floor's Admin. Nothing is put in, posted or started: the adder and the composer are shot open and left.
+// Ideas: the organisation's Ideas board and Dispatch's own Ideas as seeded, shot as Jan S. (on the board, not its Admin); Workspace › All ideas as Piotr; a project without Ideas as Maja W., Depot floor's Admin. Nothing is put in, posted or started: the adder and the composer are shot open and left.
 export default async function ({ open, area, mark, unmark, settle }) {
   /** A shot of a box given by its corners, for a part no one element bounds. */
   const shot = async (page, name, x0, y0, x1, y1) => {
@@ -134,12 +134,12 @@ export default async function ({ open, area, mark, unmark, settle }) {
   ]);
   await piotr.context().close();
 
-  const maja = await open('maja', tall);
+  // The whole page: the header and the stage under it, at the usual window height.
+  const maja = await open('maja');
   await maja.goto('/projects/DPF/ideas');
   await settle(maja);
-  await area(maja, 'project-ideas-start', [
-    seen(maja, 'Depot floor has no Ideas yet'),
-    maja.getByRole('button', { name: 'Start Ideas for Depot floor' }),
-  ]);
+  await seen(maja, 'Depot floor has no Ideas yet').waitFor();
+  await maja.getByRole('button', { name: 'Start Ideas for Depot floor' }).waitFor();
+  await area(maja, 'project-ideas-start', [maja.getByRole('main')], 0);
   await maja.context().close();
 }

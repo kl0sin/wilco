@@ -17,7 +17,7 @@ Only Owners change these settings. Others read "Only an Owner can change the nam
 4. Read **Before you save**: it says how the change moves the end of the day, and whether "today" becomes another day.
 5. Click **Save** in the bar at the foot.
 
-![Organisation settings, General: the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence Today in the organisation is Friday, December 4, and Use your time zone.](../images/org-general.png)
+![Organisation settings, General: the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence that says the day it is in the organisation, and Use your time zone.](../images/org-general.png)
 
 wilco says "Saved" and the line under **Time zone** says what today is in the organisation.
 
