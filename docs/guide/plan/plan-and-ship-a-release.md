@@ -42,11 +42,11 @@ On an issue, use the **Release** row in **Details**:
 
 ![The Release row of an issue opened: 1.1 next, 1.2, 1.3 and None.](../images/release-issue-picker.png)
 
-The list shows every planned release with its target. **None** says what it means for this issue: "joins the next release when Done" for an issue in no release, and "stays out until someone plans it" for an issue that is in one.
+**None** says what it means for this issue: "joins the next release when Done" for an issue in no release, and "stays out until someone plans it" for an issue that is in one.
 
 From anywhere, press ⌘K (Ctrl+K on Windows and Linux) on an issue and choose **Add DSP-14 to a release…**.
 
-Each change says what it did at the bottom of the screen, with **Undo**.
+Each change says what it did, with **Undo**.
 
 ## See how far it has got
 
@@ -77,7 +77,7 @@ A release that has shipped keeps its issues as they went out. Only planned relea
 ## Plan a later release
 
 1. On **Releases**, click **Plan a later release**.
-2. **Name** is filled in with the next number, such as **1.4**. Change it if you like.
+2. **Name** is filled in with the next number, such as **1.4**.
 3. **Target** is optional.
 4. Click **Plan 1.4**.
 
@@ -106,7 +106,7 @@ While a release has no description, its page offers two buttons under **Descript
 
 ## When the project has environments
 
-If an Admin has connected GitHub and set at least two environments, such as staging and production, the project releases by environments. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md). Then:
+Until then, **Releases** ends with "To see where each issue is, add environments in Settings › Code and environments." If an Admin has connected GitHub and set at least two environments, such as staging and production, the project releases by environments. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md). Then:
 
 - The button reads **Cut 1.1** instead of Ship. Cutting takes what is on the staging branch now, and the release ships by itself when production gets it. One release is open at a time.
 - An issue in no release joins the next release when its code reaches staging, not when it is Done.
