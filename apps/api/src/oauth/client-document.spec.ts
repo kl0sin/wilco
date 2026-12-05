@@ -143,6 +143,9 @@ describe('fetchClientDocument through a local document server', () => {
       if (path === '/secret')
         return json(good(path, { token_endpoint_auth_method: 'client_secret_basic' }));
       if (path === '/scheme') return json(good(path, { redirect_uris: ['myapp://callback'] }));
+      if (path === '/long-name')
+        return json(good(path, { client_name: `Claude Code (claude.ai) ${'x'.repeat(200)}` }));
+      if (path === '/nameless') return json(good(path, { client_name: undefined }));
       if (path === '/many')
         return json(good(path, { redirect_uris: Array(6).fill('https://depot.example.com/cb') }));
       if (path === '/slow') {
@@ -169,12 +172,18 @@ describe('fetchClientDocument through a local document server', () => {
   it('reads a good document, with or without a charset', async () => {
     expect(await fetchClientDocument(`${URL_BASE}/good`, net)).toEqual({
       id: `${URL_BASE}/good`,
-      name: 'Depot runner',
+      name: 'Depot runner (cimd.example.com)',
       redirect_uris: ['http://localhost/callback', 'http://127.0.0.1/callback'],
     });
     expect((await fetchClientDocument(`${URL_BASE}/bare-type`, net)).id).toBe(
       `${URL_BASE}/bare-type`,
     );
+  });
+  it('keeps the host whole beside a long name, and names a nameless client by its host', async () => {
+    const { name } = await fetchClientDocument(`${URL_BASE}/long-name`, net);
+    expect(name).toMatch(/^Claude Code \(claude\.ai\) x+ \(cimd\.example\.com\)$/);
+    expect(name.length).toBeLessThanOrEqual(100);
+    expect((await fetchClientDocument(`${URL_BASE}/nameless`, net)).name).toBe('cimd.example.com');
   });
   it.each([
     ['/other-id', /another client_id/],

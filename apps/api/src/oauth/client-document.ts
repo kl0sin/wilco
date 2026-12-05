@@ -181,9 +181,15 @@ export async function fetchClientDocument(
   const method = fields.token_endpoint_auth_method;
   if (method !== undefined && method !== 'none')
     refuse('the document asks for a token_endpoint_auth_method other than none');
+  // The name is the document's own word, the host is what the fetch proved: the page shows both, "Claude Code (claude.ai)". The name is cut, never the host, so a long name cannot push the host out of the 100 characters.
+  const host = target.hostname;
+  if (host.length > 90) refuse('the client id has a host longer than 90 characters');
+  const said = cleanClientName(fields.client_name)
+    ?.slice(0, 100 - host.length - 3)
+    .trim();
   return {
     id: url,
-    name: cleanClientName(fields.client_name) ?? target.hostname,
+    name: said ? `${said} (${host})` : host,
     redirect_uris: redirects as string[],
   };
 }

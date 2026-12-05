@@ -120,7 +120,7 @@ describe('MCP sign-in with client ID metadata documents', () => {
 
   it('signs in a client named by its document, and two installs keep their own tokens', async () => {
     expect((await preview(params(RUNNER, pkce().challenge))).body).toEqual({
-      client: { name: 'Depot runner', redirectHost: 'localhost' },
+      client: { name: 'Depot runner (cimd.example.com)', redirectHost: 'localhost' },
       access: 'issues:write',
       earlier: null,
     });
