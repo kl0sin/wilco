@@ -202,18 +202,20 @@ async function read(url: string, net: ClientDocumentNet): Promise<ClientDocument
   const method = fields.token_endpoint_auth_method;
   if (method !== undefined && method !== 'none')
     refuse('the document asks for a token_endpoint_auth_method other than none');
-  // The name is the document's own word, the host is what the fetch proved: the page shows them apart, the row as "Claude Code (claude.ai)". Parentheses go from the name, so it cannot fake a host of its own. The name is cut by code points, never the host, so a long name cannot push the host out of the 100 characters.
+  // The name is the document's own word, the host is what the fetch proved: the page shows them apart, the row as "Claude Code (claude.ai)". Brackets of every kind go from the name, so it cannot fake a host of its own. The name is cut at a code point, never the host, so a long name cannot push the host out of the 100 characters.
   const host = target.hostname;
   if (host.length > 90) refuse('the client id has a host longer than 90 characters');
-  const said =
-    Array.from(cleanClientName(fields.client_name)?.replace(/[()]/g, '') ?? '')
-      .slice(0, 100 - host.length - 3)
-      .join('')
-      .trim() || null;
+  // Whole code points, as many as fit in UTF-16 units, which the token form's 100 counts.
+  let said = '';
+  for (const point of cleanClientName(fields.client_name)?.replace(/[\p{Ps}\p{Pe}]/gu, '') ?? '') {
+    if (said.length + point.length > 100 - host.length - 3) break;
+    said += point;
+  }
+  said = said.trim();
   return {
     id: url,
     name: said ? `${said} (${host})` : host,
-    said,
+    said: said || null,
     host,
     redirect_uris: redirects as string[],
   };

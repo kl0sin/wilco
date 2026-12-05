@@ -168,7 +168,8 @@ describe('fetchClientDocument through a local document server', () => {
         return json(
           good(path, { client_name: 'Claude\u3164\u115f\u1160\uffa0\u2800\u2028\u2029 Code' }),
         );
-      if (path === '/only-fillers') return json(good(path, { client_name: '\u3164 () \u2800' }));
+      if (path === '/only-fillers')
+        return json(good(path, { client_name: '\u3164 () \uff08\uff09 \u2800' }));
       if (path === '/reset') {
         res.setHeader('Content-Type', 'application/json');
         res.write('{"client_id":');
@@ -221,11 +222,12 @@ describe('fetchClientDocument through a local document server', () => {
       said: null,
     });
   });
-  it('cuts a name by code points, never through a character', async () => {
+  it('cuts a name by code points, never through a character, within the 100 of a token name', async () => {
     const { name, said } = await fetchClientDocument(`${URL_BASE}/astral`, net);
-    expect(said).toBe('🙂'.repeat(100 - 'cimd.example.com'.length - 3));
+    // The token form checks its name in UTF-16 units: an emoji is two.
+    expect(said).toBe('🙂'.repeat(Math.floor((100 - 'cimd.example.com'.length - 3) / 2)));
     expect(name).not.toMatch(/\p{Cs}/u);
-    expect(Array.from(name).length).toBe(100);
+    expect(name.length).toBeLessThanOrEqual(100);
   });
   it('drops fillers that show as nothing, and a name made only of them', async () => {
     expect((await fetchClientDocument(`${URL_BASE}/fillers`, net)).said).toBe('Claude Code');
