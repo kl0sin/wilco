@@ -24,6 +24,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { CodeEnvironments } from './code-environments';
 import { refusalText } from './refusals';
 import { SettingsStore } from './settings.store';
+import { Enter } from '../ui/atoms/enter-leave';
 
 /** The prefix refused, by the contract or by the server's 422 (design, "Security": every zod code reads the same). */
 export const PREFIX_ERROR = $localize`A prefix is empty or ends in /, with letters, digits, . _ - only.`;
@@ -39,6 +40,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 @Component({
   selector: 'app-code-settings',
   imports: [
+    Enter,
     ButtonDirective,
     CheckboxDirective,
     CodeEnvironments,

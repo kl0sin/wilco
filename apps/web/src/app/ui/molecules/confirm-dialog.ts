@@ -12,6 +12,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { announcerId } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
+import { Enter } from '../atoms/enter-leave';
 
 /** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). `returnTo` is where focus goes back when the element that had it will be gone by then (a menu's item: its "⋯"). `run`, when given, is what the action does: the dialog stays open with the action busy (`busyLabel` said politely), Cancel unavailable and Escape and the backdrop held until it settles (sprint frame 15), and only then answers. */
 export interface ConfirmRequest {
@@ -38,9 +39,10 @@ let dialogs = 0;
  */
 @Component({
   selector: 'app-dialog-card',
+  imports: [Enter],
   host: { '[attr.aria-owns]': 'announcer' },
   template: `
-    <div class="card" animate.enter="wl-enter">
+    <div class="card" [appEnter]="'wl-enter'">
       <h2 class="wl-heading-section" [id]="ids.headingId">{{ heading() }}</h2>
       <p [id]="ids.bodyId"><ng-content /></p>
       <ng-content select="[cardExtra]" />

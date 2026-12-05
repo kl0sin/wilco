@@ -6,18 +6,19 @@ import { Icon } from '../ui/atoms/icon';
 import { RelativeTimePipe } from '../ui/format/relative-time';
 import { connectionName } from './clients';
 import { assistantIcon } from './connect-tiles';
+import { Leave } from '../ui/atoms/enter-leave';
 
 let lists = 0;
 
 /** "Your connections" (connect-simple prototype): sign-ins and tokens in one list card for the rail, newest first. Each row: the assistant's icon (a key for a token), its name, how it connected ("Signed in with your browser" or "Token wilco_3f9a…"), when it was last used, and Revoke named "Revoke <name>". The connection that just arrived says "Connected just now". The ended list has no Revoke and says when each ended. */
 @Component({
   selector: 'app-connection-list',
-  imports: [ButtonDirective, DatePipe, Icon, RelativeTimePipe],
+  imports: [Leave, ButtonDirective, DatePipe, Icon, RelativeTimePipe],
   template: `
     <ul class="wl-card conns">
       @for (token of tokens(); track token.id) {
         @let name = nameOf(token);
-        <li class="conn" [attr.data-token]="token.id" animate.leave="wl-fade-out">
+        <li class="conn" [attr.data-token]="token.id" [appLeave]="'wl-fade-out'">
           <span class="bot" aria-hidden="true"
             ><app-icon [name]="token.kind === 'sign-in' ? iconOf(name) : 'key'"
           /></span>

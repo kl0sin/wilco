@@ -223,7 +223,7 @@
         Show the sample
       </button>
       @if (sample()) {
-        <p class="sample" animate.enter="wl-enter" animate.leave="wl-exit" i18n>
+        <p class="sample" [appEnter]="'wl-enter'" [appLeave]="'wl-exit'" i18n>
           A part that enters and leaves
         </p>
       }

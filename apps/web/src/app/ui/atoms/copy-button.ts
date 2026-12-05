@@ -11,6 +11,7 @@ import {
 import { announcePolitely } from './announce';
 import { ButtonDirective } from './button';
 import { Icon } from './icon';
+import { Enter } from './enter-leave';
 
 /** `xl` sits beside a 40 px field (the secret), `md` beside a 32 px pill (the issue page's copy line), `sm` in a code block's bar. */
 export type CopyButtonSize = 'sm' | 'md' | 'xl';
@@ -18,7 +19,7 @@ export type CopyButtonSize = 'sm' | 'md' | 'xl';
 /** Copies a text and says so (controls mockup): the one home of the inline "Copied" confirmation (docs/design/design-system.md 4.2). It copies through CDK's Clipboard, which needs no secure context; the text is never rendered, put in an attribute or announced. After a copy, "Copied" (a check in --chip-ok, the word in --text) enters beside the button, on the side away from the edge (`confirm`), and is said politely; the next copy shows it again. When the copy does not work, nothing is said here and `failed` fires (and `copied` when it does), so the part around it selects the text for the person and says how to copy it by hand. */
 @Component({
   selector: 'app-copy-button',
-  imports: [ButtonDirective, Icon],
+  imports: [Enter, ButtonDirective, Icon],
   host: { '[attr.data-confirm]': 'confirm()' },
   template: `
     <button
@@ -38,7 +39,7 @@ export type CopyButtonSize = 'sm' | 'md' | 'xl';
       }
     </button>
     @for (copy of copies(); track copy) {
-      <span class="copied" animate.enter="wl-enter"
+      <span class="copied" [appEnter]="'wl-enter'"
         ><app-icon name="check" /><span i18n>Copied</span></span
       >
     }

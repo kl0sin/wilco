@@ -75,7 +75,7 @@
           }
         </ul>
       } @else {
-        <div class="nobody" animate.enter="wl-enter">
+        <div class="nobody" [appEnter]="'wl-enter'">
           <div class="faces" aria-hidden="true">
             @for (person of store.people().slice(0, 3); track person.id) {
               <app-face [person]="person" [size]="40" decorative />

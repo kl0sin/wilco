@@ -37,6 +37,7 @@ import {
 } from './time-zones';
 import { askToLeave, warnBeforeUnload, type HasDraft } from './unsaved';
 import { ZoneSelect } from './zone-select';
+import { Enter } from '../ui/atoms/enter-leave';
 
 type Field = 'name' | 'timeZone';
 
@@ -46,7 +47,7 @@ const TICK = 30_000;
 /** The organisation's name and time zone (org-settings prototype, variant B), edited as a draft with the save bar as the project's General is: the draft keeps the fields the person touched, every other one follows each answer and reload, and Save sends only touched fields that differ. The zone is chosen from every IANA zone the browser knows (a searchable select: a city, a region or an offset such as +5:30), the person's own zone first and one click away under the field, each with its offset and the time there now. Before a save the section says what the new zone does to the days. Owners only (`updateSettings`); for everyone else a definition list. */
 @Component({
   selector: 'app-org-general-section',
-  imports: [FormField, InputDirective, LinkDirective, PageState, SaveBar, ZoneSelect],
+  imports: [Enter, FormField, InputDirective, LinkDirective, PageState, SaveBar, ZoneSelect],
   providers: [OrganisationStore],
   templateUrl: './org-general-section.html',
   styleUrl: './org-general-section.css',

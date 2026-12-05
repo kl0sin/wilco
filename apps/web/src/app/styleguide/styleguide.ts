@@ -58,6 +58,7 @@ import {
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
+import { Enter, Leave } from '../ui/atoms/enter-leave';
 
 /** The styleguide's clock: Friday 20 November 2026, 15:00 in the viewer's zone. */
 const STYLEGUIDE_NOW = new Date(2026, 10, 20, 15, 0);
@@ -130,6 +131,8 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
 @Component({
   selector: 'app-styleguide',
   imports: [
+    Enter,
+    Leave,
     ButtonDirective,
     LinkDirective,
     InputDirective,

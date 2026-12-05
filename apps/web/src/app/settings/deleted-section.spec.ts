@@ -246,7 +246,7 @@ describe('DeletedSection', () => {
       await settle();
       expect(button('Restore FLT-221')?.getAttribute('aria-busy')).toBe('true');
       expect(button('Restore FLT-180')?.hasAttribute('aria-disabled')).toBe(false);
-      // No row ever leaves with animate.leave: the reorder's pictures carry it.
+      // No row ever leaves with appLeave: the reorder's pictures carry it.
       expect(el.querySelector('[animate\\.leave]')).toBeNull();
       answer.open();
       await vi.waitFor(() => expect(keys()).toEqual(['FLT-180', 'FLT-97']));

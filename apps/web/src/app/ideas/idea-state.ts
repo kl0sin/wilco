@@ -6,12 +6,13 @@ import { KeyCap } from '../ui/atoms/key-cap';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import type { StateView } from './idea-words';
 import { UpdateComposer, type UpdateDraft } from './update-composer';
+import { Enter, Leave } from '../ui/atoms/enter-leave';
 
 /** The row's state zone, "Two zones" (ideas design, "The row"): line one, the health at one x down the whole list, then the share at a fixed x (the done-only bar, "37% done", "from 27% a week ago" wrapping under the bar when the zone is narrow); line two, who said the latest word and when, never cut, or "Raised by …" while there is none, and for a person who may post, Update at the zone's right edge (the speech mark and the word, always drawn, a 44 px hit area by padding below 640, its U key cap shown while the row has focus); line three, the sentence cut at two lines, or while `composing` the composer in its place, under the line holding Update, so nothing above it moves. For a person who may post, the health opens the composer too (a pointer's habit: out of the tab order, Update is the one stop). Nothing in it is filled but the dial and the thin bar. */
 @Component({
   selector: 'app-idea-state',
   host: { class: 'state' },
-  imports: [Face, Health, KeyCap, StatusGlyph, UpdateComposer],
+  imports: [Enter, Leave, Face, Health, KeyCap, StatusGlyph, UpdateComposer],
   template: `
     @let view = state();
     @if (health() || delivery()) {
@@ -88,7 +89,7 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       <div class="tail">
         @if (composing()) {
           <app-update-composer
-            animate.leave="leaving"
+            [appLeave]="'leaving'"
             [subject]="subject()"
             [current]="current()"
             [busy]="busy()"
@@ -99,7 +100,7 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
             (cancelled)="cancelled.emit()"
           />
         } @else if (update() && view.say; as say) {
-          <p class="say" [class.bare]="say.bare" [animate.enter]="sayEnter()">{{ say.text }}</p>
+          <p class="say" [class.bare]="say.bare" [appEnter]="sayEnter()">{{ say.text }}</p>
         }
       </div>
     }

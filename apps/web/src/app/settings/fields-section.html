@@ -103,7 +103,7 @@
                         <p
                           class="wl-error"
                           [id]="'types-error-' + item.field.id"
-                          animate.enter="wl-enter"
+                          [appEnter]="'wl-enter'"
                         >
                           <app-icon name="warning" /><ng-container i18n
                             >Choose at least one type.</ng-container

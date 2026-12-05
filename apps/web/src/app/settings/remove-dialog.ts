@@ -8,6 +8,7 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { DialogCard, openDialogCard, type DialogIds } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
+import { Enter } from '../ui/atoms/enter-leave';
 
 /** Where a removed status's or type's issues go (decision 7), and for a status with resolutions which one they get. Empty when no issue uses it. */
 export interface RemoveChoice {
@@ -43,6 +44,7 @@ type CardData = RemoveDialogData & DialogIds;
 @Component({
   selector: 'app-remove-dialog',
   imports: [
+    Enter,
     ButtonDirective,
     DialogCard,
     FormField,
@@ -96,7 +98,7 @@ type CardData = RemoveDialogData & DialogIds;
         </div>
       }
       @if (!inUse() && error(); as error) {
-        <p class="wl-error refused" cardExtra animate.enter="wl-enter">{{ error }}</p>
+        <p class="wl-error refused" cardExtra [appEnter]="'wl-enter'">{{ error }}</p>
       }
       <button
         type="button"

@@ -165,7 +165,7 @@
               (blur)="savePrefix($any($event.target))"
             />
             @for (save of saves(); track save) {
-              <span class="saved" animate.enter="wl-enter"
+              <span class="saved" [appEnter]="'wl-enter'"
                 ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
               >
             }

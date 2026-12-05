@@ -12,11 +12,12 @@ import {
 import { announcePolitely } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
+import { Enter, Leave } from '../atoms/enter-leave';
 
 /** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
 @Component({
   selector: 'app-save-bar',
-  imports: [ButtonDirective, Icon],
+  imports: [Enter, Leave, ButtonDirective, Icon],
   template: `
     @if (dirty() || saved()) {
       <div
@@ -24,8 +25,8 @@ import { Icon } from '../atoms/icon';
         class="bar"
         role="region"
         [attr.aria-label]="dirty() ? unsavedName : savedName"
-        animate.enter="wl-enter"
-        animate.leave="wl-exit"
+        [appEnter]="'wl-enter'"
+        [appLeave]="'wl-exit'"
       >
         @if (dirty()) {
           <span class="label"
@@ -50,7 +51,7 @@ import { Icon } from '../atoms/icon';
               Discard
             </button>
           } @else {
-            <span class="saved" animate.enter="wl-enter"
+            <span class="saved" [appEnter]="'wl-enter'"
               ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
             >
           }

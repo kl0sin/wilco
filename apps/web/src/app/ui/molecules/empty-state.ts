@@ -1,6 +1,7 @@
 import { Component, booleanAttribute, input } from '@angular/core';
 import { BeaconBackdrop } from '../atoms/beacon-backdrop';
 import { Mark } from '../atoms/mark';
+import { Enter } from '../atoms/enter-leave';
 
 /** How much of the sign-in's backdrop stands behind the block (empty-states prototype, take A): `first` the rings, the people orbiting and the pulses (nothing was made yet: something is about to start here, the one place the backdrop moves in orange); `calm` the rings and the people (all clear, or a Viewer's first look: nothing goes out); `quiet` one still ring (a filter with no match); `none` nothing (a section, a card). */
 export type EmptyScene = 'first' | 'calm' | 'quiet' | 'none';
@@ -12,7 +13,7 @@ export type EmptyScene = 'first' | 'calm' | 'quiet' | 'none';
  */
 @Component({
   selector: 'app-empty-state',
-  imports: [BeaconBackdrop, Mark],
+  imports: [Enter, BeaconBackdrop, Mark],
   host: { '[attr.data-fill]': 'fill() ? "" : null' },
   template: `
     @let shown = scene();
@@ -24,7 +25,7 @@ export type EmptyScene = 'first' | 'calm' | 'quiet' | 'none';
         [faces]="faces()"
       />
     }
-    <div class="block" animate.enter="wl-enter">
+    <div class="block" [appEnter]="'wl-enter'">
       <div class="art">
         <ng-content select="[art]"><app-mark [size]="40" /></ng-content>
       </div>

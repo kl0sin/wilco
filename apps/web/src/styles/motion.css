@@ -69,7 +69,7 @@
     }
   }
 
-  /* Applied with animate.enter="wl-enter" and animate.leave="wl-exit". */
+  /* Applied with [appEnter]="'wl-enter'" and [appLeave]="'wl-exit'" (ui/atoms/enter-leave.ts). */
   .wl-enter {
     animation: wl-enter var(--dur-base) var(--curve-out) both;
   }
@@ -78,7 +78,7 @@
     animation: wl-exit var(--dur-fast) var(--curve-in) both;
   }
 
-  /* Opacity only, for something that leaves from inside a clipping card (a list row): animate.leave="wl-fade-out". */
+  /* Opacity only, for something that leaves from inside a clipping card (a list row): [appLeave]="'wl-fade-out'". */
   .wl-fade-out {
     animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
   }

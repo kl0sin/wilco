@@ -56,6 +56,7 @@ import {
   sprintOptions,
   typeOptions,
 } from './property-options';
+import { Enter } from '../ui/atoms/enter-leave';
 
 const TITLE_EMPTY = $localize`Give the issue a title.`;
 const TITLE_LONG = $localize`A title has at most 255 characters.`;
@@ -112,6 +113,7 @@ export class LabelsField implements FieldContext {
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
+    Enter,
     ButtonDirective,
     DescriptionField,
     EpicTag,

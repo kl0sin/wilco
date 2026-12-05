@@ -4,6 +4,7 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { AttachmentsStore } from './attachments.store';
 import { FileGlyph } from './file-glyph';
+import { Enter } from '../ui/atoms/enter-leave';
 
 interface Row {
   id: string;
@@ -16,12 +17,12 @@ interface Row {
 /** The files a comment being written carries as rows (attachments design, "A comment with files"): under its text, each with its glyph, name and size ("Uploading" with its bar while it goes) and "×" ("Remove sizes.csv"), which stops an upload or leaves the file out of the comment. A picture is in the text instead. */
 @Component({
   selector: 'app-composer-files',
-  imports: [ButtonDirective, FileGlyph, Icon],
+  imports: [Enter, ButtonDirective, FileGlyph, Icon],
   template: `
     @if (rows().length) {
       <ul>
         @for (row of rows(); track row.id) {
-          <li animate.enter="wl-enter">
+          <li [appEnter]="'wl-enter'">
             <app-file-glyph class="look" [name]="row.look" />
             <span class="name">{{ row.name }}</span>
             <span class="size">

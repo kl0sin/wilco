@@ -43,6 +43,7 @@ import { ListRow } from '../ui/molecules/list-row';
 import { LinkPicker } from '../issues/link-picker';
 import { LinkSearch } from '../issues/link-search';
 import { IdeaPageState } from './idea-page-state';
+import { Enter } from '../ui/atoms/enter-leave';
 
 const UNDO = $localize`Undo`;
 const now = (key: string) => $localize`${key}:key: now delivers this idea.`;
@@ -81,6 +82,7 @@ function refusedWords(key: string, error: Refusal): string | null {
 @Component({
   selector: 'app-delivered-by',
   imports: [
+    Enter,
     RouterLink,
     CdkMenu,
     CdkMenuItem,
@@ -131,7 +133,7 @@ function refusedWords(key: string, error: Refusal): string | null {
           >
             @for (row of rows(); track trackOf(row, $index)) {
               @if (row.visible) {
-                <li class="wl-row item" [class.menu]="mayChange()" [animate.enter]="entering()">
+                <li class="wl-row item" [class.menu]="mayChange()" [appEnter]="entering()">
                   <span class="name">
                     @if (row.level === 'epic') {
                       <a

@@ -1,6 +1,7 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { ButtonDirective } from '../atoms/button';
 import { Mark } from '../atoms/mark';
+import { Enter } from '../atoms/enter-leave';
 
 export type PageStateKind = 'loading' | 'failed' | 'missing';
 export type PageStateLook = 'plain' | 'framed';
@@ -8,7 +9,7 @@ export type PageStateLook = 'plain' | 'framed';
 /** What a page shows instead of its content (docs/design/design-system.md 5.2): `loading` says `message` in a status and shows the projected placeholder (skeleton rows and the cards around them, hidden from screen readers), which fades in only once the wait has lasted; `failed` says it in an alert with a "Try again" that emits `retry` (while `busy`, the button is busy and the alert stays; when the try ends the alert is rendered anew, so a repeated failure is said again); `missing` shows `heading` and `message` as the page's heading and lead, with the page's way back projected as `[action]` (this part imports nothing from the router). With `heading`, the state renders the page's one h1 (for screen readers only while loading or failed; an h2 at `level` 2); without it, the page keeps its own header. `look="framed"` (the issue page, issue-c-states frames 01 to 08): the loading sentence is for screen readers only, because the placeholder is the page's own shape; failed and missing stand centred in the quiet ring frame under the quiet mark, the missing heading in the section size. */
 @Component({
   selector: 'app-page-state',
-  imports: [ButtonDirective, Mark],
+  imports: [Enter, ButtonDirective, Mark],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (heading(); as heading) {
@@ -26,7 +27,7 @@ export type PageStateLook = 'plain' | 'framed';
         <div class="placeholder" aria-hidden="true"><ng-content /></div>
       }
       @case ('failed') {
-        <div class="failed" [class.frame]="framed()" animate.enter="wl-enter">
+        <div class="failed" [class.frame]="framed()" [appEnter]="'wl-enter'">
           @if (framed()) {
             <app-mark tone="quiet" [size]="40" />
           }
@@ -48,7 +49,7 @@ export type PageStateLook = 'plain' | 'framed';
         </div>
       }
       @case ('missing') {
-        <div [class.frame]="framed()" animate.enter="wl-enter">
+        <div [class.frame]="framed()" [appEnter]="'wl-enter'">
           @if (framed()) {
             <app-mark tone="quiet" [size]="40" />
             @if (heading(); as heading) {

@@ -22,6 +22,7 @@ import { EmptyState } from '../ui/molecules/empty-state';
 import { refocusInSettings, refusalText, reloaded } from './refusals';
 import { FIELD_KINDS } from './field-kinds';
 import { SettingsStore } from './settings.store';
+import { Enter } from '../ui/atoms/enter-leave';
 
 type Change = Omit<SetProjectField, 'version'>;
 
@@ -29,6 +30,7 @@ type Change = Omit<SetProjectField, 'version'>;
 @Component({
   selector: 'app-fields-section',
   imports: [
+    Enter,
     RouterLink,
     ButtonDirective,
     CheckboxDirective,

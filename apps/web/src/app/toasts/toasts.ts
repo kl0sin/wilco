@@ -2,18 +2,19 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ToastService } from './toast.service';
+import { Enter, Leave } from '../ui/atoms/enter-leave';
 
 /** The one toast: fades in when a message appears and out when it is dismissed; a replaced message swaps its text in place. */
 @Component({
   selector: 'app-toasts',
-  imports: [ButtonDirective, RouterLink],
+  imports: [Enter, Leave, ButtonDirective, RouterLink],
   template: `
     @if (toasts.current(); as toast) {
       <div
         class="toast"
         [attr.role]="toast.tone === 'done' ? 'status' : 'alert'"
-        animate.enter="wl-enter"
-        animate.leave="wl-exit"
+        [appEnter]="'wl-enter'"
+        [appLeave]="'wl-exit'"
       >
         <!-- One line, so the words carry no space at either end; the name (a branch) after one space, in mono. -->
         <!-- prettier-ignore -->

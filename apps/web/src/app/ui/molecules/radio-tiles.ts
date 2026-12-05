@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { announcePolitely } from '../atoms/announce';
 import { Icon } from '../atoms/icon';
+import { Enter } from '../atoms/enter-leave';
 
 let groups = 0;
 let tiles = 0;
@@ -18,7 +19,7 @@ let tiles = 0;
 /** A choice of one among a few, each drawn as a tile (new-project mockup): a real fieldset with its legend around `app-radio-tile`s, two to a row and one below 640 px. Each tile is a label around a native radio, so the browser gives arrow keys, the checked state and the form's own submit; `value` is the chosen tile's value (`''` while none is). `error` is said under the tiles and describes the fieldset while it is there, which is then invalid; it is not a live region: whoever sets it calls `focus()`, as with the form field (docs/design/design-system.md 5.2). Public component tokens: `--radio-tiles-gap` here, `--radio-tile-pad`, `--radio-tile-heading-size` and `--radio-tile-heading-line` on the tiles, and the radio atom's `--radio-box` (the move panel's compact tiles). */
 @Component({
   selector: 'app-radio-tiles',
-  imports: [Icon],
+  imports: [Enter, Icon],
   template: `
     <fieldset
       [attr.aria-describedby]="error() ? errorId : null"
@@ -27,7 +28,7 @@ let tiles = 0;
       <legend class="wl-label">{{ legend() }}</legend>
       <div class="tiles"><ng-content /></div>
       @if (error(); as error) {
-        <p class="wl-error" [id]="errorId" animate.enter="wl-enter">
+        <p class="wl-error" [id]="errorId" [appEnter]="'wl-enter'">
           <app-icon name="warning" [size]="12" />{{ error }}
         </p>
       }

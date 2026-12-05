@@ -2,7 +2,7 @@
   class="dialog"
   [class.closing]="closing()"
   novalidate
-  animate.enter="wl-dialog-in"
+  [appEnter]="'wl-dialog-in'"
   (submit)="$event.preventDefault(); create()"
 >
   <header class="top">
@@ -200,7 +200,7 @@
       Separate labels with commas.
     </p>
     @if (labelsError(); as error) {
-      <p class="wl-error" [id]="labelsField.errorId" animate.enter="wl-enter">{{ error }}</p>
+      <p class="wl-error" [id]="labelsField.errorId" [appEnter]="'wl-enter'">{{ error }}</p>
     }
   </div>
   <footer class="foot">

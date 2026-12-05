@@ -22,6 +22,7 @@ import { announcePolitely } from '../atoms/announce';
 import { reducedMotion, reordering, withReorderMotion } from '../atoms/reorder-motion';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
+import { Enter, Leave } from '../atoms/enter-leave';
 
 /** What a row template is given: the item, its place, and whether it is first or last. */
 export interface ReorderRowContext<T> {
@@ -79,7 +80,7 @@ let lists = 0;
 @Component({
   selector: 'app-reorder-list',
   host: { '[class.dense]': 'dense()' },
-  imports: [NgTemplateOutlet, ButtonDirective, Icon],
+  imports: [Enter, Leave, NgTemplateOutlet, ButtonDirective, Icon],
   template: `
     <ul class="wl-list" [class.bare]="!framed()" [attr.aria-label]="label()">
       @for (item of shown(); track idOf()(item); let index = $index, first = $first, last = $last) {
@@ -94,8 +95,8 @@ let lists = 0;
           (drop)="dropOn($event, index)"
           (dragend)="dragEnd($event)"
           (pointerup)="disarm($event)"
-          [animate.enter]="entering()"
-          animate.leave="wl-fade-out"
+          [appEnter]="entering()"
+          [appLeave]="'wl-fade-out'"
         >
           @if (!disabled()) {
             <span class="handle" aria-hidden="true" tabindex="-1" (pointerdown)="arm($event)"

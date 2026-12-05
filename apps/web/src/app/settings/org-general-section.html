@@ -58,7 +58,7 @@
           </button>
         }
         @if (change(); as change) {
-          <div class="before" animate.enter="wl-enter">
+          <div class="before" [appEnter]="'wl-enter'">
             <h3 class="wl-heading-small" i18n>Before you save</h3>
             <p>
               {{ change.ends }}

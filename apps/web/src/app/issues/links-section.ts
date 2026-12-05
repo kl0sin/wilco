@@ -20,6 +20,7 @@ import { KeyCap } from '../ui/atoms/key-cap';
 import { LinkPicker } from './link-picker';
 import { LinkRow } from './link-row';
 import { LINK_GROUPS, LINK_ORDER } from './link-words';
+import { Enter } from '../ui/atoms/enter-leave';
 
 const LINK = $localize`Link an issue`;
 const DONE = $localize`Done linking`;
@@ -35,7 +36,7 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
     '[class.gone]': '!shown()',
     '(keydown.escape)': 'escape($event)',
   },
-  imports: [ButtonDirective, Icon, KeyCap, LinkPicker, LinkRow, ReorderCard],
+  imports: [Enter, ButtonDirective, Icon, KeyCap, LinkPicker, LinkRow, ReorderCard],
   template: `
     @if (shown()) {
       <!-- Links the card's reorder rules (reorder-card.css) with the section. -->
@@ -91,7 +92,7 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
                   [link]="link"
                   [canRemove]="mayRemove(link)"
                   [pending]="pending().has(link.id)"
-                  [animate.enter]="sliding() ? [] : entering()"
+                  [appEnter]="sliding() ? [] : entering()"
                   [style.view-transition-name]="sliding() ? 'row-' + link.issue.id : null"
                   [style.view-transition-class]="
                     sliding() && pending().has(link.id) ? 'wl-row wl-arriving' : null

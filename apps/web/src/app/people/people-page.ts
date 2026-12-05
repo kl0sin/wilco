@@ -27,6 +27,7 @@ import { PeopleStore, type PersonOutcome } from './people.store';
 import { PersonRow } from './person-row';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { rowActions } from './row-actions';
+import { Enter } from '../ui/atoms/enter-leave';
 
 /** "Piotr is now an Admin.": one whole sentence per role, for translation. */
 const NOW_A: Record<OrganisationRole, (name: string) => string> = {
@@ -39,6 +40,7 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
 @Component({
   selector: 'app-people-page',
   imports: [
+    Enter,
     ButtonDirective,
     CopyButton,
     Face,
