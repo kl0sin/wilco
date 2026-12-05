@@ -329,11 +329,10 @@ function refusedWords(key: string, error: Refusal): string | null {
       min-inline-size: 0;
       border-radius: var(--radius-key);
     }
+    /* The title wraps in whole words, as the lists' titles do (issue-row.ts); the row's 6 px and its 52 px keep a one-line row as it was. */
     .title {
       min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: break-word;
       font-weight: var(--fw-medium);
     }
     .hidden .title {

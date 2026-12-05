@@ -28,11 +28,9 @@ let rows = 0;
     <!-- Out of sight in the key column, as the issue list's: it keeps the column as wide as the project key and four digits, so the titles do not move when the widest key leaves. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
     <a class="link" appListRow [details]="details()" [routerLink]="['/issues', item.key]"
-      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span
-        class="title"
-        [title]="item.title"
-        >{{ item.title }}</span
-      ></a
+      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title">{{
+        item.title
+      }}</span></a
     >
     <!-- Said in the link's description; on screen the deleter's face, as the issue list's face column, and the time: two cells, or the first line's end under 640. -->
     <span class="meta" aria-hidden="true">
@@ -89,11 +87,11 @@ let rows = 0;
       align-items: center;
       min-inline-size: 0;
     }
+    /* The title wraps in whole words, as the issue list's (issue-row.ts): 10 px over and under it, so a one-line row stays 44 px. */
     .title {
       min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
+      margin-block: var(--space-10);
+      overflow-wrap: break-word;
       font-weight: var(--fw-medium);
     }
     .meta {
@@ -132,7 +130,7 @@ let rows = 0;
       color: var(--text3);
       white-space: nowrap;
     }
-    /* Under 640: the glyph, the key and the row's end on the first line; the title on its own, up to two lines; then the deleter's face and the time in --text2. Line one cannot hold the face and the time too: a ten-letter project key, or "Cannot be restored", would cut the time at 390. */
+    /* Under 640: the glyph, the key and the row's end on the first line; the title on its own, whole; then the deleter's face and the time in --text2. Line one cannot hold the face and the time too: a ten-letter project key, or "Cannot be restored", would cut the time at 390. */
     @media (width < 640px) {
       :host {
         grid-template-columns:
@@ -158,10 +156,7 @@ let rows = 0;
       }
       .title {
         grid-area: 2 / type-start / 3 / end-end;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
+        margin-block: 0;
         overflow-wrap: anywhere;
       }
       .meta {

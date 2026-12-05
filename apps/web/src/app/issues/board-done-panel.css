@@ -125,12 +125,11 @@ app-board-handle {
   flex: none;
 }
 
+/* The title on its own line, wrapping in whole words as the lists' titles do (issue-row.ts). */
 .title {
   grid-column: -2;
   min-inline-size: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--text);

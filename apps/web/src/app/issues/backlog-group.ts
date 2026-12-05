@@ -174,8 +174,8 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       align-items: center;
       gap: var(--space-10);
       inline-size: 100%;
-      block-size: var(--control-xl);
-      padding: 0 var(--space-8) 0 var(--space-4);
+      min-block-size: var(--control-xl);
+      padding: var(--space-10) var(--space-8) var(--space-10) var(--space-4);
       border: 0;
       border-radius: var(--radius-nav);
       background: none;
@@ -205,11 +205,10 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
     app-epic-tag {
       flex: none;
     }
+    /* The epic's name wraps in whole words, as the rows' titles do (the owner, 2026-12-05): a one-line head keeps its 40 px fold. */
     .name {
       min-inline-size: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       font-weight: var(--fw-strong);
     }
     .key {

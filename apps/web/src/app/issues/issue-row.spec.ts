@@ -130,30 +130,33 @@ describe('IssueRow', () => {
     ]);
   });
 
-  it('keeps a 160-character title whole in the name, and ellipsizes it in sight', async () => {
+  it('keeps a 160-character title whole in the name and in sight, wrapping in whole words', async () => {
     const title = `${'Stocktake of the northern warehouse before the quarter ends, '.repeat(3)}`
       .slice(0, 160)
       .trim();
     const { el, link } = await render(listItem(fleetIssue({ key: 'LOGISTICS1-1234', title })));
     expect(title.length).toBeGreaterThan(150);
     expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe(`LOGISTICS1-1234 ${title}`);
-    expect(declared(el.querySelector('.title') as Element, 'text-overflow')).toContain('ellipsis');
+    const cell = el.querySelector('.title') as Element;
+    expect([
+      declared(cell, 'text-overflow'),
+      declared(cell, 'white-space'),
+      declared(cell, 'overflow-wrap'),
+    ]).toEqual(['', '', 'break-word']);
+    // Under 640 too: the title's own line holds it whole, no clamp at two lines.
+    expect([
+      declared(cell, '-webkit-line-clamp', 'width < 640px'),
+      declared(cell, 'overflow-wrap', 'width < 640px'),
+    ]).toEqual(['', 'anywhere']);
   });
 
-  // The owner chose whole words over rows that keep their height (2026-12-01): beside a pane the title wraps instead of ending in "…".
-  it('wraps the title in whole words beside the preview’s pane or the docked help, and ellipsizes it otherwise', async () => {
+  // The owner chose whole words over rows that keep their height (2026-12-01 beside a pane, 2026-12-05 everywhere, the Sprints pane's rows the case in point): the title wraps in every list, 10 px over and under it so a one-line row stays 44 px; a row with a foot line keeps its own 10 px over its first line, so its title takes none (night CI 2026-12-04, foot-line flow).
+  it('gives the title 10 px over and under it, but not on a row with a foot line, which keeps its own insets', async () => {
     const { el } = await render(listItem(fleetIssue()));
     const title = el.querySelector('.title') as Element;
-    const alone = declared(title, 'white-space');
-    expect(alone).not.toContain('normal | normal');
-    el.classList.add('reserve');
-    expect([declared(title, 'white-space'), declared(title, 'overflow-wrap')]).toEqual([
-      `${alone} | normal`,
-      expect.stringContaining('break-word'),
-    ]);
-    el.classList.remove('reserve');
-    el.classList.add('wl-with-help');
-    expect(declared(title, 'white-space')).toBe(`${alone} | normal`);
+    expect(declared(title, 'margin-block')).toBe('var(--space-10)');
+    el.querySelector('app-issue-row')!.classList.add('footed');
+    expect(declared(title, 'margin-block')).toBe('');
   });
 
   it('sizes the key column for the project key and four digits, so FLT-99 to FLT-100 moves no title', async () => {

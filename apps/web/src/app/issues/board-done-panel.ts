@@ -16,7 +16,7 @@ import { EpicShortcut } from './epic-filter';
 
 let panels = 0;
 
-/** The open Done column's sections at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the epic's tag as on a card, the resolution for a status that has them, the assignee's face, the title on one line; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle. Presentational: it emits the move picked. */
+/** The open Done column's sections at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the epic's tag as on a card, the resolution for a status that has them, the assignee's face, the title, whole, wrapping; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle. Presentational: it emits the move picked. */
 @Component({
   selector: 'app-board-done-panel',
   imports: [

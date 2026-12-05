@@ -69,6 +69,17 @@ describe('BoardDonePanel', () => {
     expect(el.querySelector('aside')?.getAttribute('aria-label')).toBe('Done issues');
   });
 
+  // Whole words over a cut (the owner, 2026-12-05): a row's title wraps on its own line.
+  it('wraps a row’s title in whole words instead of ending it in an ellipsis', async () => {
+    const { el } = await render();
+    const title = el.querySelector('li .title')!;
+    expect([
+      declared(title, 'text-overflow'),
+      declared(title, 'white-space'),
+      declared(title, 'overflow-wrap'),
+    ]).toEqual(['', '', 'break-word']);
+  });
+
   it('says "Done in the last 14 days" on the Kanban view only', async () => {
     const sprint = await render();
     expect(sprint.el.textContent).not.toContain('Done in the last 14 days');

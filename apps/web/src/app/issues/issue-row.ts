@@ -89,7 +89,7 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
           <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
         }
         @if (epic() === 'column' && !ownEpic()) {
-          <!-- The Epic column (epics design): the last box of the title's cell, as wide on every row, so the tags line up and the title is cut first. An epic's own row has none: its title takes the room. -->
+          <!-- The Epic column (epics design): the last box of the title's cell, as wide on every row, so the tags line up and the title wraps first. An epic's own row has none: its title takes the room. -->
           <span class="epic">
             @if (item.parent; as parent) {
               <app-epic-tag class="wide" [epic]="parent" />
@@ -171,7 +171,7 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       align-items: center;
       min-inline-size: 0;
     }
-    /* The title, then its labels in a box as wide as they need up to the cap (board-labels prototype: 300 px, 24vw; and never more than 40 % of the cell, so a narrow list keeps its titles readable): the title is cut first. */
+    /* The title, then its labels in a box as wide as they need up to the cap (board-labels prototype: 300 px, 24vw; and never more than 40 % of the cell, so a narrow list keeps its titles readable): the title gives way first, by wrapping. */
     .title-cell {
       --row-labels: min(clamp(0px, 24vw, 300px), 40%);
       display: flex;
@@ -179,13 +179,15 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       gap: var(--space-10);
       min-inline-size: 0;
     }
+    /* The title wraps, whole words on as many lines as it needs, never ending in an ellipsis: the owner chose whole words over rows that keep their height (2026-12-01, beside a pane; 2026-12-05, everywhere). 10 px over and under it, so a long title does not touch the rows' hairlines and a one-line row stays 44 px; a row with a foot line has its own 10 px over its first line (below). */
     .title {
       flex: 0 1 auto;
       min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
+      overflow-wrap: break-word;
       font-weight: var(--fw-medium);
+    }
+    :host(:not(.footed)) .title {
+      margin-block: var(--space-10);
     }
     .labels {
       flex: none;
@@ -275,10 +277,6 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
         display: none;
       }
       .title {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
         overflow-wrap: anywhere;
       }
       .status {
@@ -302,12 +300,6 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
         justify-self: end;
         pointer-events: none;
       }
-    }
-    /* Beside a pane (the preview's \`reserve\`, the docked help's \`.wl-with-help\`) the title wraps, whole words on as many lines as it needs, instead of ending in an ellipsis: the owner chose whole words over rows that keep their height (2026-12-01, as For you's rows). (A pane docks only on a wide window, so a phone's two-line rows are never beside one.) */
-    :host-context(.reserve) .title,
-    :host-context(.wl-with-help) .title {
-      white-space: normal;
-      overflow-wrap: break-word;
     }
     /* The issue list's card while it keeps clear of the preview's pane (\`reserve\`, issue preview design, "On the issue list"): the title keeping its room as the card narrows; the Epic column goes first, under 760 px of card (its name is still said in the link's description; at 1440 its 200 px would wrap most titles onto two lines), then priority and size, as the list's columns. The same beside the docked help (\`.wl-with-help\`, shell.css), whose column narrows the card as the preview's clearance does. The list without a pane, and a phone's two-line rows, are as they were. */
     @container issue-list (width < 760px) {

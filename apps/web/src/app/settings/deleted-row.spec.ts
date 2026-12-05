@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { DeletedIssueItem } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { DeletedRow } from './deleted-row';
 import { EPIC, PIOTR_REF, deletedItem } from './testing';
 
@@ -65,10 +66,15 @@ describe('DeletedRow', () => {
     expect(row().querySelector('app-type-icon svg')?.getAttribute('aria-label')).toBe('Bug');
     expect(link()?.getAttribute('href')).toBe('/issues/FLT-221');
     expect(text(link())).toBe('FLT-221 Route screen forgets the route after a phone call');
-    // The whole title is in its title, for the cut one.
-    expect(link()?.querySelector('.title')?.getAttribute('title')).toBe(
-      'Route screen forgets the route after a phone call',
-    );
+    // The title is never cut (the owner's whole words, 2026-12-05): it wraps, under 640 too, so no tooltip stands in for it.
+    const title = link()!.querySelector('.title')!;
+    expect([
+      title.getAttribute('title'),
+      declared(title, 'text-overflow'),
+      declared(title, 'white-space'),
+      declared(title, 'overflow-wrap'),
+      declared(title, '-webkit-line-clamp', 'width < 640px'),
+    ]).toEqual([null, '', '', 'break-word', '']);
     const who = row().querySelector('app-person-label');
     expect([text(who), who?.querySelector('app-face')?.getAttribute('aria-label')]).toEqual([
       '',

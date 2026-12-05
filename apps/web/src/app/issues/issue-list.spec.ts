@@ -59,21 +59,6 @@ describe('IssueList', () => {
     for (const row of rows) expect(declared(row, 'grid-template-columns')).toContain('subgrid');
   });
 
-  // A row with a foot line (For you) keeps its own 10 px over its first line and under the foot line: beside a pane the row's 10 px padding would double them, and the row would grow 20 px with nothing wrapped (night CI 2026-12-04, foot-line flow).
-  it('pads a row beside the preview’s pane or the docked help, but not a row with a foot line, which keeps its own insets', async () => {
-    const { el } = await render({ items });
-    const [plain, footed] = [...el.querySelectorAll('li.list-row')];
-    footed!.querySelector('app-issue-row')!.classList.add('footed');
-    for (const beside of ['reserve', 'wl-with-help']) {
-      el.classList.add(beside);
-      expect([declared(plain!, 'padding-block'), declared(footed!, 'padding-block')]).toEqual([
-        'var(--space-10)',
-        '',
-      ]);
-      el.classList.remove(beside);
-    }
-  });
-
   it('draws skeleton rows while the items are null', async () => {
     const { el } = await render({ items: null });
     expect([

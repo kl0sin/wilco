@@ -86,11 +86,11 @@ let rows = 0;
       align-items: center;
       min-inline-size: 0;
     }
+    /* The title wraps in whole words, as the issue list's (issue-row.ts): with the row's 4 px, 10 over and under it, so a one-line row stays 44 px. */
     .title {
       min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
+      margin-block: var(--space-6);
+      overflow-wrap: break-word;
       font-weight: var(--fw-medium);
     }
     .title.quiet {

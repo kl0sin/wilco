@@ -8,6 +8,7 @@ import { SessionStore } from '../session/session.store';
 import { PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
+import { declared } from '../ui/atoms/testing';
 import { ID_PREFIX } from '../issues/id-prefix';
 import { DeliveredBy } from './delivered-by';
 import { IdeaBody, IdeaPageState } from './idea-sections';
@@ -193,6 +194,19 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     );
     expect(tidy(row.querySelector('.project')?.textContent)).toBe('Dispatch');
     expect(tidy(row.querySelector('.end')?.textContent)).toBe('In progress');
+  });
+
+  // Whole words over a cut (the owner, 2026-12-05): a row's title wraps in its 52 px row.
+  it('wraps a row’s title in whole words instead of ending it in an ellipsis', async () => {
+    const { el } = await render({
+      states: [ideaState(3, { items: [...IDEA3_DELIVERY, delivered(WORK.dsp214, null, 3)] })],
+    });
+    const title = el.querySelector('ul.items a.title')!;
+    expect([
+      declared(title, 'text-overflow'),
+      declared(title, 'white-space'),
+      declared(title, 'overflow-wrap'),
+    ]).toEqual(['', '', 'break-word']);
   });
 
   // Issue preview plan, task 4a.2: Delivered by is a reading place, walked as drawn; a hidden item has no link, so nothing opens it.

@@ -2,6 +2,7 @@ import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueLink } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { LinkRow } from './link-row';
 import { issueLink, status } from './testing';
 
@@ -76,6 +77,18 @@ describe('LinkRow', () => {
   it('says Unassigned in the description when nobody has it', async () => {
     const { description } = await render(issueLink('DSP-212', 'blocked_by'));
     expect(description()).toEqual(['To do', 'Unassigned']);
+  });
+
+  // Whole words over a cut (the owner, 2026-12-05): the title wraps, 10 px over and under it with the row's 4, so a one-line row stays 44 px.
+  it('wraps a long title in whole words instead of ending it in an ellipsis', async () => {
+    const { a } = await render(issueLink('DSP-212', 'blocked_by'));
+    const title = a.querySelector('.title')!;
+    expect([
+      declared(title, 'text-overflow'),
+      declared(title, 'white-space'),
+      declared(title, 'overflow-wrap'),
+      declared(title, 'margin-block'),
+    ]).toEqual(['', '', 'break-word', 'var(--space-6)']);
   });
 
   it('quiets the title of a done issue only', async () => {

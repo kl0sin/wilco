@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { EpicSummary, IssueListItem } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { BacklogGroup } from './backlog-group';
 import { shareOf } from './epic-share';
 import type { Moved } from './backlog-list';
@@ -89,6 +90,13 @@ describe('BacklogGroup', () => {
     expect(text(button?.querySelector('.name'))).toBe(
       'Driver app works offline in tunnels and car parks',
     );
+    // Whole words, never an ellipsis (the owner, 2026-12-05): the name wraps and the fold grows with it.
+    expect([
+      declared(button!.querySelector('.name')!, 'text-overflow'),
+      declared(button!.querySelector('.name')!, 'white-space'),
+      declared(button!, 'block-size'),
+      declared(button!, 'min-block-size'),
+    ]).toEqual(['', '', '', 'var(--control-xl)']);
     expect(text(button?.querySelector('app-issue-key'))).toBe('FLT-180');
     expect(text(el.querySelector('.share .percent'))).toBe('40% done');
     const bar = el.querySelector<HTMLElement>('.share .bar');

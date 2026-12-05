@@ -56,7 +56,9 @@ for (const width of [1440, 390]) {
           // Every cell on one grid: the key, the title, the face and the time start at one x in every row.
           for (const cell of ['app-issue-key.key', '.title', 'app-person-label', 'time'])
             expect(new Set(await lefts(rows, cell)).size, cell).toBe(1);
-          await expect(rows.nth(0).locator('.title')).toHaveCSS('text-overflow', 'ellipsis');
+          // The title is never cut: it wraps in whole words (the owner, 2026-12-05).
+          await expect(rows.nth(0).locator('.title')).toHaveCSS('white-space', 'normal');
+          await expect(rows.nth(0).locator('.title')).toHaveCSS('text-overflow', 'clip');
         } else {
           // Under 640 the title has its own line under the key; the deleter's face and the time share the line under it. In every row the key keeps one line and the time is whole, "Cannot be restored" beside the key included.
           const key = await box(rows.nth(0).locator('app-issue-key.key'));
