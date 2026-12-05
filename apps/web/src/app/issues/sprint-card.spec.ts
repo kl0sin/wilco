@@ -205,7 +205,7 @@ describe('SprintCard', () => {
     expect(declared(heading, 'outline')).toBe('var(--focus-ring)');
   });
 
-  // Epics plan task 2.4: a sprint row names its epic by the tag with its name hidden, after the title; the title keeps the room.
+  // Epics plan task 2.4: a sprint row names its epic by the tag with its name hidden, after the title; the title keeps the room. Since 2026-12-05 the tag follows the title's last word, inside it, so it never takes a line of its own.
   it('draws a row’s epic as its tag with the name hidden after the title', async () => {
     const driver = {
       key: 'FLT-180',
@@ -222,7 +222,7 @@ describe('SprintCard', () => {
       tags.map((tag) => [
         tag.closest('li')?.getAttribute('data-key'),
         tag.getAttribute('data-name'),
-        tag.previousElementSibling?.classList.contains('title'),
+        tag.parentElement?.classList.contains('title'),
       ]),
     ).toEqual([['FLT-501', 'hidden', true]]);
   });
