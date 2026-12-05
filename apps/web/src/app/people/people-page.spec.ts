@@ -18,6 +18,7 @@ import {
   TOM_ROW,
   refused,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const JAN_ME: Me = {
   user: { id: JAN_ROW.id, name: 'Jan S.', email: 'jan@example.com', image: null, avatar: null },
@@ -67,7 +68,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, options:
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const toasts = TestBed.createComponent(Toasts);
   const fixture = TestBed.createComponent(PeoplePage);
-  if (options.query !== undefined) fixture.componentRef.setInput('q', options.query);
+  if (options.query !== undefined) setRoute('queryParams', { q: options.query });
   const el = fixture.nativeElement as HTMLElement;
   const settle = async () => {
     await fixture.whenStable();

@@ -18,6 +18,7 @@ import {
   pageBoard,
   STAGES,
 } from './page-testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 /** Olek B., the business side, on the board (a Member binding of Ideas). */
@@ -96,7 +97,7 @@ async function render(
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', key);
+  setRoute('params', { key });
   await fixture.whenStable();
   await vi.waitFor(() =>
     expect(fixture.nativeElement.querySelector('app-idea-head')).not.toBeNull(),

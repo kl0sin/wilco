@@ -7,7 +7,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
   viewChild,
@@ -16,6 +15,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { Issue } from '@wilco/contracts';
 import { DeletedIssues } from '../api/deleted-issues';
 import { CommandRegistry } from '../commands/command-registry';
@@ -205,7 +205,10 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
   `,
 })
 export class IssuePage {
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
   private readonly work = viewChild(IssueWork);
   private readonly session = inject(SessionStore);
   /** The project a project's own idea belongs to (`DSPI` → `DSP`), for its crumbs; null for the organisation's. */

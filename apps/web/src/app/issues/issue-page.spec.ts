@@ -35,6 +35,7 @@ import {
   listedProject,
   status,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
@@ -186,7 +187,7 @@ async function render(
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', 'FLT-449');
+  setRoute('params', { key: 'FLT-449' });
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -200,7 +201,7 @@ async function render(
     );
   /** Opens another issue and waits until it shows, while other answers may still be held. */
   const open = async (key: string, title: string) => {
-    fixture.componentRef.setInput('key', key);
+    setRoute('params', { key: key });
     await vi.waitFor(() => expect(text(el.querySelector('h1'))).toBe(title));
   };
   return { fixture, el, server, text, lines, earlier, open };
@@ -422,7 +423,7 @@ describe('IssuePage', () => {
       held: { 'GET /issues/FLT-450': late.promise },
     });
     const store = fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore);
-    fixture.componentRef.setInput('key', 'FLT-450');
+    setRoute('params', { key: 'FLT-450' });
     fixture.detectChanges();
     expect([store.issue(), store.project(), store.activity(), store.activityCursor()]).toEqual([
       null,
@@ -573,7 +574,7 @@ describe('IssuePage', () => {
   });
   it('asks for the issue, its project, its history, its people, its links and its follow by encoded key', async () => {
     const { fixture, server } = await render({ 'GET /issues/A%2FB-1': ok(issue) });
-    fixture.componentRef.setInput('key', 'A/B-1');
+    setRoute('params', { key: 'A/B-1' });
     await fixture.whenStable();
     expect(server.calls.map((call) => call.path).slice(-6)).toEqual([
       '/issues/A%2FB-1',

@@ -23,6 +23,7 @@ import {
   status,
   type,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
 const loop = listItem(
@@ -90,7 +91,7 @@ async function render(
   await TestBed.inject(SessionStore).load();
   if (url !== undefined) await TestBed.inject(Router).navigateByUrl(url);
   const fixture = TestBed.createComponent(IssueListPage);
-  fixture.componentRef.setInput('key', 'FLT');
+  setRoute('params', { key: 'FLT' });
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -120,7 +121,7 @@ async function render(
     [...el.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Show more');
   /** Switches to TWO and waits until it shows, while other answers may still be held. */
   const toTwo = async () => {
-    fixture.componentRef.setInput('key', 'TWO');
+    setRoute('params', { key: 'TWO' });
     await vi.waitFor(() => expect(el.textContent).toContain('TWO-7'));
   };
   const posts = () =>
@@ -406,7 +407,7 @@ describe('IssueListPage', () => {
       'POST /projects/TWO/issues': 'offline',
     });
     await add('Keyboard shortcuts on the board');
-    fixture.componentRef.setInput('key', 'TWO');
+    setRoute('params', { key: 'TWO' });
     await fixture.whenStable();
     await add('Keyboard shortcuts on the board');
     const [failed, again] = posts();
@@ -1201,7 +1202,7 @@ describe('IssueListPage filters', () => {
       },
       { url: '/?type=Bug' },
     );
-    fixture.componentRef.setInput('key', 'TWO');
+    setRoute('params', { key: 'TWO' });
     await fixture.whenStable();
     expect(issueGets()).toEqual(['/projects/FLT/issues?type=Bug']);
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('TWO-7');

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   codeIssueEnvironmentsSchema,
@@ -40,13 +40,10 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, role = '
   const show = vi.fn();
   TestBed.configureTestingModule({
     providers: [
-      provideRouter(
-        [
-          { path: 'projects/:key/releases', component: ReleasesPage },
-          { path: 'projects/:key/releases/:name', children: [] },
-        ],
-        withComponentInputBinding(),
-      ),
+      provideRouter([
+        { path: 'projects/:key/releases', component: ReleasesPage },
+        { path: 'projects/:key/releases/:name', children: [] },
+      ]),
       { provide: NOW, useValue: () => CODE_NOW },
       { provide: ToastService, useValue: { show } },
       {

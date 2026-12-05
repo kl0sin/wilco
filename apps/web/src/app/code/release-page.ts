@@ -9,12 +9,13 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { CodeRelease, CodeReleaseWarning } from '@wilco/contracts';
 import { DescriptionCard } from '../issues/description-card';
 import { ProjectsStore } from '../projects/projects.store';
@@ -79,8 +80,14 @@ export const releaseMarkdown = (project: string, name: string, text: string): st
   styleUrls: ['./release-rows.css', './release-page.css'],
 })
 export class ReleasePage {
-  readonly key = input.required<string>();
-  readonly name = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
+  readonly name = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['name'] as string)),
+    { requireSync: true },
+  );
   protected readonly code = inject(CodeStore);
   private readonly projects = inject(ProjectsStore);
   private readonly clipboard = inject(Clipboard);

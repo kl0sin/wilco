@@ -10,7 +10,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   linkedSignal,
   signal,
   untracked,
@@ -19,6 +18,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import {
   OPEN_SPRINTS_CAP,
   type EpicRef,
@@ -230,7 +230,10 @@ const PANE_UNDER = { header: 'app-page-header', showing: 'app-page-header, app-b
   styleUrl: './backlog-page.css',
 })
 export class BacklogPage {
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
   protected readonly store = inject(BacklogStore);
   private readonly toasts = inject(ToastService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

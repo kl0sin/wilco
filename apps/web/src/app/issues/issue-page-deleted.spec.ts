@@ -14,6 +14,7 @@ import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
 import { FLEET, fleetIssue } from './testing';
 import { CODE_PROJECT, DSP_224_CODE } from '../code/testing';
+import { setRoute } from '../../route-testing';
 
 // The deleted issue's own page, for Admins (deleted issues design, "The web: a deleted issue's page, for Admins"; plan task 2.5).
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -75,7 +76,7 @@ async function render(
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', 'FLT-221');
+  setRoute('params', { key: 'FLT-221' });
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
   const settle = async () => {

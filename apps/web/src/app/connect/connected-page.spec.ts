@@ -12,6 +12,7 @@ import { Icon } from '../ui/atoms/icon';
 import { NOW } from '../ui/format/now';
 import { ConnectedPage } from './connected-page';
 import { NOW_ISO, list, token } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ago = (minutes: number) => new Date(Date.parse(NOW_ISO) - minutes * 60_000).toISOString();
 const desktop = token('d1', {
@@ -37,7 +38,7 @@ async function render(reply: Reply | null, result?: string | string[]) {
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(ConnectedPage);
-  if (result) fixture.componentRef.setInput('result', result);
+  if (result) setRoute('queryParams', { result });
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (selector: string) =>

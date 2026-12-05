@@ -8,12 +8,13 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { CodeReleaseMode, CodeReleaseRow, CodeReleaseSummary } from '@wilco/contracts';
 import { ProjectsStore } from '../projects/projects.store';
 import { mayWork } from '../session/project-role';
@@ -73,7 +74,10 @@ const NAME_INVALID = $localize`A name has letters, digits, . _ - only.`;
   styleUrls: ['./release-rows.css', './releases-page.css'],
 })
 export class ReleasesPage {
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
   protected readonly code = inject(CodeStore);
   private readonly toasts = inject(ToastService);
   private readonly shipper = inject(ShipRelease);

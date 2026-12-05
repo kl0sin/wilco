@@ -4,7 +4,7 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withViewTransitions } from '@angular/router';
+import { provideRouter, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { HelpStore } from './help/help.store';
 import { PAGE_HELP } from './ui/atoms/page-help';
@@ -23,7 +23,6 @@ export const appConfig: ApplicationConfig = {
     { provide: PAGE_HELP, useFactory: () => inject(HelpStore).header },
     provideRouter(
       routes,
-      withComponentInputBinding(),
       ...(VIEW_TRANSITIONS
         ? [
             withViewTransitions({

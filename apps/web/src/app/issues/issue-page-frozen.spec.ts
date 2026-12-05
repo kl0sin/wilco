@@ -11,6 +11,7 @@ import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
 import { IssuePage } from './issue-page';
 import { FLEET, SPRINTS, fleetIssue, issueLink } from './testing';
+import { setRoute } from '../../route-testing';
 
 /**
  * The issue page, frozen (issue preview plan, call 3 and task 1b.1): the page's DOM in every state, as a person's browser gets it (tags, every attribute but Angular's own, classes in order of name, text), against a file snapshot taken before the page's container was split out. A change to the page on purpose regenerates the snapshot in the same diff and says why.
@@ -229,7 +230,7 @@ async function frozen(
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', key);
+  setRoute('params', { key: key });
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
   if (hold) {

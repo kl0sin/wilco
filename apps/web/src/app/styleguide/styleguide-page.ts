@@ -1,5 +1,7 @@
-import { Component, Injectable, computed, effect, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, Injectable, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
@@ -281,7 +283,10 @@ class SampleHelp implements PageHelp {
 })
 export class StyleguidePage {
   /** From the address, so anything may come: an unknown name gets the default page. */
-  readonly sample = input.required<string>();
+  readonly sample = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['sample'] as string)),
+    { requireSync: true },
+  );
   /** Widths of the skeleton names, so the rows do not look stamped. */
   protected readonly rows = ['30%', '22%', '36%'];
   /** How often Try again was pressed on the failed sample, so the keyboard test sees the press arrive. */

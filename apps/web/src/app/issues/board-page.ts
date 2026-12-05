@@ -16,7 +16,6 @@ import {
   computed,
   effect,
   inject,
-  input,
   linkedSignal,
   signal,
   untracked,
@@ -26,6 +25,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import {
   issueSchema,
   type BoardCard,
@@ -263,7 +263,10 @@ const UNDO = $localize`Undo`;
   styleUrl: './board-page.css',
 })
 export class BoardPage {
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
   protected readonly store = inject(BoardStore);
   protected readonly session = inject(SessionStore);
   private readonly locale = inject(LOCALE_ID);

@@ -5,10 +5,11 @@ import {
   computed,
   effect,
   inject,
-  input,
   untracked,
 } from '@angular/core';
-import { Router, RouterLink, RouterOutlet, isActive } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, RouterOutlet, isActive } from '@angular/router';
+import { map } from 'rxjs';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -175,7 +176,10 @@ export class SettingsPage {
   protected readonly retry = new Retry();
 
   /** The project's key in the address. */
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
 
   protected readonly readOnlyLead = $localize`Only project Admins can change these settings.`;
   /** The skeleton nav's bars, as wide as the section names roughly are. */

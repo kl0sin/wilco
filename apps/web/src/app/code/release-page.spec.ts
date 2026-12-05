@@ -1,7 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { DESCRIPTION_EDITOR } from '../issues/description-field';
@@ -38,13 +38,10 @@ async function render(
   const copy = vi.fn<(text: string) => boolean>(() => true);
   TestBed.configureTestingModule({
     providers: [
-      provideRouter(
-        [
-          { path: 'projects/:key/releases/:name', component: ReleasePage },
-          { path: '**', children: [] },
-        ],
-        withComponentInputBinding(),
-      ),
+      provideRouter([
+        { path: 'projects/:key/releases/:name', component: ReleasePage },
+        { path: '**', children: [] },
+      ]),
       { provide: NOW, useValue: () => CODE_NOW },
       { provide: ToastService, useValue: { show } },
       { provide: Clipboard, useValue: { copy } },

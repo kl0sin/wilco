@@ -6,10 +6,12 @@ import {
   afterNextRender,
   computed,
   inject,
-  input,
   linkedSignal,
   viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
 import { HELP_CATEGORIES, type HelpCategory, searchHelp } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { Icon } from '../ui/atoms/icon';
@@ -142,9 +144,15 @@ import { CATEGORY_WORDS } from './help-words';
   `,
 })
 export class HelpHome {
-  /** The address's words and category (`?q=`, `?cat=`), bound by the router. */
-  readonly q = input<string>();
-  readonly cat = input<string>();
+  /** The address's words and category (`?q=`, `?cat=`). */
+  readonly q = toSignal(
+    inject(ActivatedRoute).queryParams.pipe(map((values) => values['q'] as string | undefined)),
+    { requireSync: true },
+  );
+  readonly cat = toSignal(
+    inject(ActivatedRoute).queryParams.pipe(map((values) => values['cat'] as string | undefined)),
+    { requireSync: true },
+  );
   protected readonly store = inject(HelpStore);
   private readonly session = inject(SessionStore);
   private readonly location = inject(Location);

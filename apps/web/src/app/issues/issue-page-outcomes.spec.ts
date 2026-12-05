@@ -8,6 +8,7 @@ import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { IssuePage } from './issue-page';
 import { FLEET, SPRINTS, fleetIssue, status } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const NOT_SAVED = 'Your change was not saved. Try again.';
@@ -40,7 +41,7 @@ describe('IssuePage, what a save says', () => {
     });
     await TestBed.inject(SessionStore).load();
     const fixture = TestBed.createComponent(IssuePage);
-    fixture.componentRef.setInput('key', 'FLT-449');
+    setRoute('params', { key: 'FLT-449' });
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const toast = () => TestBed.inject(ToastService).message();
@@ -118,7 +119,7 @@ async function page(routes: Record<string, Reply | readonly Reply[]> = {}) {
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', 'FLT-449');
+  setRoute('params', { key: 'FLT-449' });
   await fixture.whenStable();
   // The handlers are the template's; the command menu reaches them through the page's commands. They are the issue's container's (issue preview plan, task 1b.2).
   const handlers = fixture.debugElement.query(By.css('app-issue-work')).componentInstance as {

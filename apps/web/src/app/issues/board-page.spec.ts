@@ -26,6 +26,7 @@ import {
   PEOPLE,
   status,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const BOARD_GET = 'GET /projects/FLT/board';
@@ -125,7 +126,7 @@ async function render(
   const router = TestBed.inject(Router);
   await router.navigateByUrl(url);
   const fixture = TestBed.createComponent(BoardPage);
-  fixture.componentRef.setInput('key', 'FLT');
+  setRoute('params', { key: 'FLT' });
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -2385,7 +2386,7 @@ describe('BoardPage', () => {
         // Opening a card and coming back is a new entry of the board route: the same visit.
         fixture.destroy();
         const back = TestBed.createComponent(BoardPage);
-        back.componentRef.setInput('key', 'FLT');
+        setRoute('params', { key: 'FLT' });
         await back.whenStable();
         const again = back.nativeElement as HTMLElement;
         expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
@@ -2469,7 +2470,7 @@ describe('BoardPage, on the Ideas board', () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/projects/IDEA/board');
     const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput('key', 'IDEA');
+    setRoute('params', { key: 'IDEA' });
     await fixture.whenStable();
     expect([router.url, server.calls.map((call) => call.path)]).toEqual([
       '/projects/IDEA/ideas',
@@ -2507,7 +2508,7 @@ describe('BoardPage, on the Ideas board', () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/projects/DSPI/board');
     const fixture = TestBed.createComponent(BoardPage);
-    fixture.componentRef.setInput('key', 'DSPI');
+    setRoute('params', { key: 'DSPI' });
     await fixture.whenStable();
     expect([router.url, server.calls.map((call) => call.path)]).toEqual([
       '/projects/DSP/ideas',

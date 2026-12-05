@@ -1,5 +1,7 @@
-import { Component, Injectable, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, Injectable, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { Priority, Size } from '@wilco/contracts';
 import { themeOptions } from '../theme/theme-options';
 import { ThemeService } from '../theme/theme.service';
@@ -370,7 +372,12 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
 })
 export class Styleguide {
   /** The category drawn, from the route's data; none is the index. */
-  readonly category = input<StyleguideCategory>();
+  readonly category = toSignal(
+    inject(ActivatedRoute).data.pipe(
+      map((values) => values['category'] as StyleguideCategory | undefined),
+    ),
+    { requireSync: true },
+  );
   protected readonly categories = CATEGORIES;
   protected readonly shown = computed(() =>
     CATEGORIES.find((each) => each.path === this.category()),

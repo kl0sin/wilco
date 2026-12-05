@@ -1,12 +1,7 @@
-import {
-  Component,
-  PendingTasks,
-  computed,
-  inject,
-  input,
-  signal,
-  type OnInit,
-} from '@angular/core';
+import { Component, PendingTasks, computed, inject, signal, type OnInit } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { map } from 'rxjs';
 import { tokenListSchema, type Token } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -45,9 +40,12 @@ import { ConnectedCard } from './connected-card';
 })
 export class ConnectedPage implements OnInit {
   /** `?result=denied`, from the add-on's bridge after Deny. A repeated one binds as a list: its first value counts, as in the route's title. */
-  readonly result = input(undefined, {
-    transform: (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value),
-  });
+  readonly result = toSignal(
+    inject(ActivatedRoute).queryParams.pipe(
+      map((values) => [values['result'] as string | string[] | undefined].flat()[0]),
+    ),
+    { requireSync: true },
+  );
   protected readonly denied = computed(() => this.result() === 'denied');
   protected readonly person = inject(SessionStore).person;
   private readonly api = inject(ApiClient);

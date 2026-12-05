@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SAMPLE_PAGES, StyleguidePage, type SamplePage } from './styleguide-page';
+import { setRoute } from '../../route-testing';
 
 async function render(sample: SamplePage | string) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(StyleguidePage);
-  fixture.componentRef.setInput('sample', sample);
+  setRoute('params', { sample });
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const texts = (selector: string) =>

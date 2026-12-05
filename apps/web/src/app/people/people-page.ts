@@ -5,11 +5,12 @@ import {
   Injector,
   computed,
   inject,
-  input,
   linkedSignal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { map } from 'rxjs';
 import type { OrganisationRole, UserListItem } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
@@ -124,7 +125,10 @@ export class PeoplePage {
   protected readonly retry = new Retry();
 
   /** The search in the address (`?q=`). */
-  readonly q = input<string>();
+  readonly q = toSignal(
+    inject(ActivatedRoute).queryParams.pipe(map((values) => values['q'] as string | undefined)),
+    { requireSync: true },
+  );
   protected readonly query = linkedSignal(() => this.q() ?? '');
   private readonly field = viewChild(SearchField);
 

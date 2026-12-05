@@ -19,6 +19,7 @@ import {
   member,
   refused,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const MEMBERS = [member(ANNA_ROW, 'Admin'), member(PIOTR_ROW, 'Viewer'), member(TOM_ROW, 'Viewer')];
@@ -57,7 +58,7 @@ async function render(
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const toasts = TestBed.createComponent(Toasts);
   const fixture = TestBed.createComponent(MembersPage);
-  fixture.componentRef.setInput('key', options.key ?? 'SEC');
+  setRoute('params', { key: options.key ?? 'SEC' });
   const el = fixture.nativeElement as HTMLElement;
   const settle = async () => {
     await fixture.whenStable();
@@ -477,13 +478,13 @@ describe('MembersPage', () => {
   });
 
   it('forgets the chosen person when the address moves to another project', async () => {
-    const { fixture, pick, selectNamed, settle } = await render({
+    const { pick, selectNamed, settle } = await render({
       ...secret(),
       'GET /projects/FLT': ok(FLEET_PROJECT),
       'GET /projects/FLT/members': ok([member(ANNA_ROW, 'Admin')]),
     });
     await pick('Person to add', 'Jan S.');
-    fixture.componentRef.setInput('key', 'FLT');
+    setRoute('params', { key: 'FLT' });
     await settle();
     expect(selectNamed('Person to add')?.textContent?.trim()).toBe('Choose a person');
   });

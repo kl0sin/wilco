@@ -35,6 +35,7 @@ import {
   status,
   type,
 } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 /** FLT-449 in Code review, assigned to Piotr, in the running Sprint 14: Fleet lets it go anywhere (its transitions are from any status). */
@@ -90,7 +91,7 @@ async function render(
   });
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssuePage);
-  fixture.componentRef.setInput('key', 'FLT-449');
+  setRoute('params', { key: 'FLT-449' });
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -824,7 +825,7 @@ describe('IssuePage, its commands for the command menu', () => {
         'GET /issues/FLT-450/links': ok({ items: [] }),
       },
     });
-    fixture.componentRef.setInput('key', 'FLT-450');
+    setRoute('params', { key: 'FLT-450' });
     await fixture.whenStable();
     expect(commands()?.subject).toEqual({ key: 'FLT-450', title: 'Token expiry on a cold start' });
     expect(commands()?.verbs.map((verb) => verb.label)).toEqual([

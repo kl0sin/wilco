@@ -5,12 +5,13 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { HelpDoc, HelpCategory } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
 import { Page } from '../ui/layout/page';
@@ -259,8 +260,14 @@ import { CATEGORY_WORDS } from './help-words';
 })
 export class HelpPage {
   /** The route's two parts: `/help/<category>/<page>`. */
-  readonly category = input.required<string>();
-  readonly page = input.required<string>();
+  readonly category = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['category'] as string)),
+    { requireSync: true },
+  );
+  readonly page = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['page'] as string)),
+    { requireSync: true },
+  );
   private readonly store = inject(HelpStore);
   private readonly router = inject(Router);
   private readonly title = inject(Title);

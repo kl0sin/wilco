@@ -5,12 +5,13 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
 import type { ProjectMember, ProjectRole, UserListItem } from '@wilco/contracts';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
@@ -119,7 +120,10 @@ export class MembersPage {
   private readonly personSelect = viewChild<Select<string | null>>('person');
 
   /** The project's key in the address. */
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
 
   protected readonly me = this.session.person;
   protected readonly administers = computed(() => this.store.project()?.role === 'Admin');

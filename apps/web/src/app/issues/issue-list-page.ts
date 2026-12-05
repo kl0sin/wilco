@@ -8,13 +8,13 @@ import {
   computed,
   effect,
   inject,
-  input,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { map } from 'rxjs';
 import { Dialog } from '@angular/cdk/dialog';
 import type { Issue } from '@wilco/contracts';
 import {
@@ -218,7 +218,10 @@ const PANE_UNDER = 'app-page-header, .summary';
   `,
 })
 export class IssueListPage {
-  readonly key = input.required<string>();
+  readonly key = toSignal(
+    inject(ActivatedRoute).params.pipe(map((values) => values['key'] as string)),
+    { requireSync: true },
+  );
   protected readonly store = inject(IssueListStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);

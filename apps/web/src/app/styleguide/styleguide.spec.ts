@@ -2,11 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ThemeService } from '../theme/theme.service';
 import { CATEGORIES, Styleguide, type StyleguideCategory } from './styleguide';
+import { setRoute } from '../../route-testing';
 
 /** Draws one category's page, or with none the index. */
 async function render(category?: StyleguideCategory) {
+  // The route's data is there when the router makes the page.
+  if (category) setRoute('data', { category });
   const fixture = TestBed.createComponent(Styleguide);
-  if (category) fixture.componentRef.setInput('category', category);
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -111,6 +113,10 @@ describe('Styleguide', () => {
   });
 
   it('shows the planning parts: meters, tallies, backlog rows for a planner, with labels and for a Viewer, three sprint cards, and the dialog and the busy confirm on demand', async () => {
+    // Foundations first: both pages read the one root route of the spec, which the second render points at its own category.
+    const glyphs = (await render('foundations')).el.querySelector(
+      '[aria-labelledby="styleguide-glyphs"] app-sprint-meter',
+    );
     const { el, fixture } = await render('backlog');
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-planning"]',
@@ -124,9 +130,7 @@ describe('Styleguide', () => {
       section.querySelectorAll('app-sprint-card').length,
       // The cards add the active meter, the planned cards' tallies and the empty one's drop sentence.
       section.textContent?.includes('Drop issues here, or use Move to on an issue.'),
-      (await render('foundations')).el.querySelector(
-        '[aria-labelledby="styleguide-glyphs"] app-sprint-meter',
-      ),
+      glyphs,
       // Each meter sample says its state under it, so the samples tell apart by eye.
       [...section.querySelectorAll('.meter .caption')].map((caption) =>
         caption.textContent?.trim(),

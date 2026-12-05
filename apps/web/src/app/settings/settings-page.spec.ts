@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -12,6 +12,7 @@ import { GeneralSection } from './general-section';
 import { SettingsPage } from './settings-page';
 import { TypesSection } from './types-section';
 import { FLEET_SETTINGS, answered, refused, settingsAs } from './testing';
+import { setRoute } from '../../route-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
@@ -35,7 +36,7 @@ async function render(
   await TestBed.inject(SessionStore).load();
   const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
   const fixture = TestBed.createComponent(SettingsPage);
-  fixture.componentRef.setInput('key', options.key ?? 'FLT');
+  setRoute('params', { key: options.key ?? 'FLT' });
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = () => el.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -121,7 +122,7 @@ describe('SettingsPage', () => {
       ],
     });
     const fixture = TestBed.createComponent(SettingsPage);
-    fixture.componentRef.setInput('key', 'FLT');
+    setRoute('params', { key: 'FLT' });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Loading the settings…');
@@ -222,21 +223,18 @@ describe('SettingsPage', () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
       TestBed.configureTestingModule({
         providers: [
-          provideRouter(
-            [
-              {
-                path: 'projects/:key/settings',
-                component: SettingsPage,
-                children: [
-                  { path: '', component: GeneralSection },
-                  { path: 'types', component: TypesSection },
-                  { path: 'deleted', component: Blank },
-                  { path: 'code', component: Blank },
-                ],
-              },
-            ],
-            withComponentInputBinding(),
-          ),
+          provideRouter([
+            {
+              path: 'projects/:key/settings',
+              component: SettingsPage,
+              children: [
+                { path: '', component: GeneralSection },
+                { path: 'types', component: TypesSection },
+                { path: 'deleted', component: Blank },
+                { path: 'code', component: Blank },
+              ],
+            },
+          ]),
           { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
         ],
       });
