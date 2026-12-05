@@ -19,6 +19,7 @@ import {
   type Type,
 } from '@angular/core';
 import type { FileTarget } from '../attachments/attachments.store';
+import { linkProse } from '../ui/atoms/prose-styles';
 import { restoreEndings, toLF } from './line-endings';
 
 /** What the field asks of the loaded editor (`description-editor.ts`). */
@@ -34,6 +35,7 @@ let linked: Promise<void> | null = null;
 
 /** Links `editor.css` (the editor's text styles, built on their own and not injected: angular.json) once; answers when it has loaded or failed, so the editor does not show unstyled for a moment, or after two seconds at most, so a stalled sheet never holds the editor back. Every ask gets the same answer: a second ask while the sheet is on its way (the composer started the load on hover, the field asks again) waits for it too. */
 export function linkStyles(): Promise<void> {
+  void linkProse();
   linked ??= document.querySelector('link[data-wl-editor]')
     ? Promise.resolve()
     : new Promise((done) => {
@@ -57,6 +59,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
       Promise.all([
         import('./description-editor').then((loaded) => loaded.DescriptionEditor),
         linkStyles(),
+        linkProse(),
       ]).then(([editor]) => editor),
   },
 );

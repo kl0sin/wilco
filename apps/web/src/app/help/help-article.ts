@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { Icon } from '../ui/atoms/icon';
+import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import type { GuideBlock } from './guide-blocks';
 
 /**
@@ -10,7 +11,7 @@ import type { GuideBlock } from './guide-blocks';
 @Component({
   selector: 'app-help-article',
   imports: [CodeBlock, Icon, NgTemplateOutlet],
-  host: { '(click)': 'follow($event)' },
+  host: { '(click)': 'follow($event)', '[style.opacity]': 'prose() ? null : 0' },
   template: `
     <ng-template #draw let-list>
       @for (block of asBlocks(list); track $index) {
@@ -219,6 +220,8 @@ import type { GuideBlock } from './guide-blocks';
 })
 export class HelpArticle {
   readonly blocks = input.required<readonly GuideBlock[]>();
+  /** Drawn but not seen until prose.css is in, so the text never shows unstyled. */
+  protected readonly prose = inject(PROSE_STYLES);
   /** The template's own recursion hands its blocks over untyped. */
   protected asBlocks(list: unknown): readonly GuideBlock[] {
     return list as readonly GuideBlock[];

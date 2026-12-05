@@ -280,7 +280,7 @@ apps/web/src/
     tokens.css            # unlayered: colour blocks, scale block, reduced-motion block
     base.css              # @layer base: body type, the default focus ring, [tabindex='-1'] without ring, one bold (700) for b and strong
     motion.css            # @layer components: keyframes and the shared motion classes
-    prose.css             # @layer components: .prose (rendered Markdown)
+    prose.css             # @layer components: .prose (rendered Markdown); not in the initial styles: built on its own (angular.json, inject false) and linked by ui/atoms/prose-styles.ts with the first part that draws it (a description, a comment, a help article), which stays unseen until the sheet is in
     legacy.css            # unlayered: the old unprefixed globals, shrinking to empty (3.2)
   app/ui/atoms/button.css # @layer components: the CSS of an attribute-directive atom, next to its .ts
   app/ui/atoms/link.css

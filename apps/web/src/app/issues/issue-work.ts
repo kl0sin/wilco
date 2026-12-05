@@ -101,6 +101,7 @@ import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
+import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
 const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
@@ -770,6 +771,8 @@ export class IssueWork {
   }
 
   constructor() {
+    // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
+    inject(PROSE_STYLES);
     this.store.onConfirmed = (issue) => {
       // The person's own save answers a mention that waits on them.
       this.store.answered();

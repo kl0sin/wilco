@@ -42,6 +42,7 @@
             ],
             "styles": [
               "src/styles.css",
+              { "input": "src/styles/prose.css", "bundleName": "prose", "inject": false },
               { "input": "src/styles/editor.css", "bundleName": "editor", "inject": false },
               {
                 "input": "src/styles/reorder-card.css",
