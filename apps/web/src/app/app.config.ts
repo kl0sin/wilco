@@ -4,6 +4,7 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
+import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { provideRouter, withViewTransitions } from '@angular/router';
 import { routes } from './app.routes';
 import { HelpStore } from './help/help.store';
@@ -19,6 +20,8 @@ export const VIEW_TRANSITIONS = true;
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // A part's styles stay once loaded: a leaving element (appLeave, ui/atoms/enter-leave.ts) outlives its block, and the last instance of a part inside it (the idea's update composer) would otherwise fade out unstyled. Every component style is emulated, so what stays matches only that part's own elements.
+    { provide: REMOVE_STYLES_ON_COMPONENT_DESTROY, useValue: false },
     // The page header's help button reads the screen's help from the help store (help prototype, recommendation 8).
     { provide: PAGE_HELP, useFactory: () => inject(HelpStore).header },
     provideRouter(

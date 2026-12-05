@@ -8,21 +8,19 @@ type Classes = string | readonly string[];
 const classesOf = (value: Classes): string[] =>
   (typeof value === 'string' ? value.split(/\s+/) : [...value]).filter(Boolean);
 
-/** Calls `done` once the element's own CSS animations (the ones the classes started) have ended or been cancelled, or at once when they started none. It answers on the `animationend` that leaves none running, after the event as Angular's did, so a listener on it still finds the animation (the styleguide's motion checks read it there). */
+/** Calls `done` once the element's own finite CSS animations (the ones the classes started) have finished or been cancelled, or at once when they started none. By their `finished` promises, so a motion paused and then finished by script (as a flow does to step it) still ends; one task later, so the frame's `animationstart` and `animationend` have been dispatched by then and a listener on them still finds the animation (the styleguide's motion checks read it there). */
 const afterMotion = (el: HTMLElement, done: () => void): void => {
-  const running = () =>
-    el
-      .getAnimations()
-      .some((animation) => animation instanceof CSSAnimation && animation.playState !== 'finished');
-  if (!running()) return done();
-  const end = (event: Event) => {
-    if (event.target !== el || running()) return;
-    el.removeEventListener('animationend', end);
-    el.removeEventListener('animationcancel', end);
-    done();
-  };
-  el.addEventListener('animationend', end);
-  el.addEventListener('animationcancel', end);
+  const motions = el
+    .getAnimations()
+    .filter(
+      (animation) =>
+        animation instanceof CSSAnimation &&
+        Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+  if (motions.length === 0) return done();
+  void Promise.allSettled(motions.map((animation) => animation.finished)).then(() =>
+    setTimeout(done),
+  );
 };
 
 /** `[appEnter]="'wl-enter'"`: the element takes the classes when it is first drawn and gives them back once their animation has ended, so a later move or show never plays it again. The value is read once, at the first draw: a list passes `[]` until it has rendered, so the rows already there do not enter. */
