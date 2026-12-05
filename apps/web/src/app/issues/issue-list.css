@@ -72,9 +72,9 @@
   align-items: center;
   min-block-size: var(--control-xxl);
 }
-/* Beside a pane (the preview's \`reserve\`, the docked help) a title may wrap (issue-row.ts): 10 px stay above and below the text, so a long title does not touch the rows' hairlines, and a one-line row stays 44 px. A pane docks only on a wide window, never beside a phone's two-line rows. */
-:host(.reserve) .list-row,
-:host-context(.wl-with-help) .list-row {
+/* Beside a pane (the preview's \`reserve\`, the docked help) a title may wrap (issue-row.ts): 10 px stay above and below the text, so a long title does not touch the rows' hairlines, and a one-line row stays 44 px. A pane docks only on a wide window, never beside a phone's two-line rows. A row with a foot line keeps its own 10 px over its first line and under the line (issue-row.ts, foot-line.ts), so it takes none: it keeps its height beside a pane while its title fits. */
+:host(.reserve) .list-row:not(:has(> app-issue-row.footed)),
+:host-context(.wl-with-help) .list-row:not(:has(> app-issue-row.footed)) {
   padding-block: var(--space-10);
 }
 /* The row whose issue the preview shows: the press fill while it is open (issue preview design, "The pane"), picked in both themes and apart from a hovered row's fill, also under the pointer; no ring, no colour. */
