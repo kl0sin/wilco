@@ -244,6 +244,8 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   ).json()) as { epicColor: string };
   const next = before === 'moss' ? 'Indigo' : 'Moss';
   const trigger = details.getByRole('button', { name: /^Colour: / });
+  // The row in the middle of the window, as a person scrolls to it: focus alone leaves it at the window's foot, where the scroll it takes is whatever the header above happens to measure, and at 390 that can park the key line's "More" half under the top bar, which axe then reads as a target the bar's buttons cover.
+  await trigger.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await trigger.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('listbox')).toBeVisible();
