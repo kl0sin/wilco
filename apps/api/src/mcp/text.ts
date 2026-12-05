@@ -1068,7 +1068,7 @@ const columnLines = (columns: GetBoardOutput['columns']) =>
     ...(cards.length === 0 ? ['  (none)'] : cards.map(cardLine)),
   ]);
 
-// The board as a model reads it (decision 24 of part B): what it shows, each column with its cards in the one order, then the done panel (and whether it holds more than it shows: `doneMore`, the board's own flag), then how to read on.
+// The board as a model reads it (decision 24 of part B): what it shows, each column with its cards in the one order, then the Done column (and whether it holds more than it shows: `doneMore`, the board's own flag), then how to read on.
 export function boardLines(board: GetBoardOutput): string {
   const head =
     board.scope === 'sprint'

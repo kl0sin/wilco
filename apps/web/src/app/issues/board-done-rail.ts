@@ -51,7 +51,7 @@ export function storeDoneFolded(folded: boolean): void {
   }
 }
 
-/** The board's Done column, open (the done panel it wraps, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: it lights in that status's colour while a card is over it and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
+/** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: it lights in that status's colour while a card is over it and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
 @Component({
   selector: 'app-board-done-rail',
   imports: [Icon, StatusGlyph],

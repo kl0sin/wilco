@@ -395,7 +395,7 @@
   --list-row-two-line: 68px; /* a list row under 640 with a one-line title (10, the 22 px face's line, 4, a 20 px title line, 12): the epic section's skeleton rows and the issue page's room for them */
   --control-chip: 22px; /* a chip; also the row a custom multi-select lines its chips up with (m7 fix: promoted from app-chip's own --chip-height) */
   --control-tag: 20px; /* an epic's tag (epics design, "The web: the tag") */
-  --handle: 24px; /* the Move to handle of a backlog row, a board card and a done panel row (P2B fix: promoted from the two handles' own tokens) */
+  --handle: 24px; /* the Move to handle of a backlog row, a board card and a Done column row (P2B fix: promoted from the two handles' own tokens) */
   --handle-hit: var(
     --control-xxl
   ); /* the same handle below the split, where it is the way to move: a 44 px touch target */
@@ -450,7 +450,7 @@
   --aside-width: var(--side-panel); /* a reading page's side panel (design 2026-11-23: 380) */
   --rail-width: var(--side-panel); /* issue page details rail */
   --board-column: 314px; /* a board column and its cards' fixed width (plan P2B decision 30, board-c frame 01) */
-  --board-done-panel: var(--done-open); /* the board's done panel, open (design 2026-11-23: 320) */
+  --board-done-panel: var(--done-open); /* the board's Done column, open (design 2026-11-23: 320) */
   --board-gap: var(--space-16); /* between board columns, and between the strip and the panel */
   --auth-width: 440px; /* sign-in card */
   --measure: 440px; /* empty-state lead */

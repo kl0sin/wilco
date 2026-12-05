@@ -1,4 +1,4 @@
-/* The copy, the ghost, the preview and the arrival of the board's drag (board-drag.css holds the lanes' side), for the columns and the done panel. */
+/* The copy, the ghost, the preview and the arrival of the board's drag (board-drag.css holds the lanes' side), for the columns and the Done column. */
 /* The lifted copy (on the body, still in this style scope through its attributes): it follows the pointer, scaled and tilted (the tilt leans with the pointer's speed, set by the drag), on the orange rim and the lifted shadow (board-card.css draws the card's side). */
 li.wl-lifted {
   --wl-lift: 160ms;

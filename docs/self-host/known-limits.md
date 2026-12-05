@@ -34,11 +34,11 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - Changing the organisation's time zone moves "today" at once, and nothing else: sprint days stay the dates they were, a sprint whose last day has now passed ends on the next read, and one that already ended stays ended when the zone moves back. A board or backlog already open in another tab keeps the old "today" until it is opened again.
 - There are no live updates: another person's moves show on the backlog when the page is next loaded, and on the board when it is next read (after your own refused move, a scope or filter change, or a return to the tab).
 - "Since your last visit" lasts until the app is loaded again. A visit is stamped only once the whole board has been shown without filters, so a visit that never showed every card marks more next time, never less. A change saved in the moment between the board's read and its stamp can be left unmarked.
-- The board reads 200 cards a page with one "Show more" for the whole board, the done panel shows at most 30 issues (then links to the issue list filtered to the done statuses), and "Changed since my last visit" filters the cards already loaded.
+- The board reads 200 cards a page with one "Show more" for the whole board, the Done column shows at most 30 issues (then links to the issue list filtered to the done statuses), and "Changed since my last visit" filters the cards already loaded.
 - The "stuck" chip is worked out on every board read from the project's last eight weeks of moves, without a cache; with 200,000 history rows in one project it was measured at about 55 ms.
 - A card whose status was removed after the board was loaded is not shown until the board is read again.
 - Escape cancels a drag on the board or the backlog while the card is lifted, as letting go outside every column does: the card flies back and nothing moves.
-- `get_board` shows no "changed since" marks (a token has no visit), shows no done panel on a later page, and says nothing while a project is being imported. A board visit is recorded in an archived project too.
+- `get_board` shows no "changed since" marks (a token has no visit), shows no Done column on a later page, and says nothing while a project is being imported. A board visit is recorded in an archived project too.
 
 ## Search and size
 

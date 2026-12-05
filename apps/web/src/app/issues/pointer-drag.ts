@@ -99,7 +99,7 @@ export const DRAG_MOTION = {
   settle: 280, // the drop's flight into the slot
   back: 220, // the flight back to the ghost
   ring: 700, // the landed ring fading
-  edge: 64, // px band at a scroller's edges (the strip, the done panel, the page) where it scrolls
+  edge: 64, // px band at a scroller's edges (the strip, the Done column, the page) where it scrolls
   rest: 240, // ms the pointer rests in that band before it scrolls (the board's; the backlog starts at once)
   scroll: 840, // px a second at the very edge, less the farther from it
   scrollReduced: 240, // the same under reduced motion: a slow, readable pace
@@ -839,7 +839,7 @@ export class PointerDrag<T extends Draggable, Z> {
     }
   }
 
-  /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the done panel), found through anything that stands over them (a toast), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
+  /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the Done column), found through anything that stands over them (a toast), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
   private scrollers(x: number, y: number): { el: HTMLElement; box: ScrollBox }[] {
     const page = document.scrollingElement as HTMLElement | null;
     const found: { el: HTMLElement; box: ScrollBox }[] = [];

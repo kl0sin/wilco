@@ -278,7 +278,7 @@ export function windowDays(board: Pick<Board, 'scope' | 'sprint' | 'today'>): st
   return Array.from({ length: BOARD_DAYS }, (_, i) => addDays(board.today, i - (BOARD_DAYS - 1)));
 }
 
-/** One lane of the preview's walk on the board (issue preview design, "Walking"): an open status and its cards' keys as drawn, or the done panel's rows (`status` null) when it is shown. */
+/** One lane of the preview's walk on the board (issue preview design, "Walking"): an open status and its cards' keys as drawn, or the Done column's rows (`status` null) when it is shown. */
 export interface WalkLane {
   status: Status | null;
   keys: readonly string[];
@@ -290,7 +290,7 @@ export interface WalkAt {
   gone?: boolean;
 }
 
-/** The lanes of the walk as the board stands now: the open lanes, then the done panel as the last lane when it is shown. */
+/** The lanes of the walk as the board stands now: the open lanes, then the Done column as the last lane when it is shown. */
 export function walkLanes(
   project: ProjectDetail,
   board: Pick<Board, 'cards' | 'done'>,

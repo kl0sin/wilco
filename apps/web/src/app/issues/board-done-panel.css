@@ -1,4 +1,4 @@
-/* The done panel (board-c frame 01): the panel surface at the board's right, its own scroll; compact rows that change their background on hover, as rows do (design system 4.2), with the ring inside the row. --done-panel-width is public: the one-column board sets 100 %. */
+/* The open Done column's sections (board-c frame 01): the panel surface at the board's right, its own scroll; compact rows that change their background on hover, as rows do (design system 4.2), with the ring inside the row. --done-panel-width is public: the one-column board sets 100 %. */
 :host {
   --row-handle: var(--handle);
   --row-rule: 1px;

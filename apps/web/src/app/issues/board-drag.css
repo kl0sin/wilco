@@ -1,4 +1,4 @@
-/* The lanes' side of a drag (d-beacon-signal board, motion table), for the columns and the done panel's sections alike: the lane under the pointer lights in its status colour (`--st`), a lane the workflow refuses dims from pick-up and says why under its name, never by colour alone. Below, the lifted copy, the ghost, the preview and the arrival: the copy sits on the body but keeps this style scope through the attributes it was cloned with; board-card.css draws the card's side of each. */
+/* The lanes' side of a drag (d-beacon-signal board, motion table), for the columns and the Done column's sections alike: the lane under the pointer lights in its status colour (`--st`), a lane the workflow refuses dims from pick-up and says why under its name, never by colour alone. Below, the lifted copy, the ghost, the preview and the arrival: the copy sits on the body but keeps this style scope through the attributes it was cloned with; board-card.css draws the card's side of each. */
 :host {
   --refusal-indent: calc(var(--space-14) + var(--space-8));
   --wl-ring: 1.5px;

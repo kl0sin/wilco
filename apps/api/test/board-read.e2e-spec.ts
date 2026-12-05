@@ -383,7 +383,7 @@ describe('reading the board while an issue is closed', () => {
     const search = service.search.bind(service);
     const spy = vi.spyOn(service, 'search').mockImplementationOnce(async (...args) => {
       const cards = await search(...args);
-      // FLT-1 is closed by someone else between the open cards and the done panel.
+      // FLT-1 is closed by someone else between the open cards and the Done column.
       await client(f.app, f.piotr)
         .post('/issues/FLT-1/transition', { version: 1, toStatusId: f.status('Done').id })
         .expect(200);

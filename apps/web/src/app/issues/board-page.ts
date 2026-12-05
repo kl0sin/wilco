@@ -192,7 +192,7 @@ const NO_MORE_CHANGED = $localize`No more changed cards.`;
 /** The drop toast's button that puts the move back. */
 const UNDO = $localize`Undo`;
 
-/** The board page (`/projects/:key/board`, plan Task 13, board-c frames 01 to 13 and board-c-states 01 to 22): the container. It reads the scope and the filters from the address and loads the board through its own `BoardStore`: a new key is a new page entry, a change of the query reloads it with the board kept on screen, and so does a return to the tab. It shows the compact header (the sprint's name, goal, meter and working days left on the Scrum view, "Board" on the Kanban view), the scope links and the filter bar, the board-level "Show more", the states, and the board: the columns in a strip that scrolls both ways under their sticky heads and the done panel beside it, or below 600 px one column at a time, chosen with the Column select. Cards move (plan Task 14), "since your last visit" marks what changed with J and the changed filter (Task 15), and Move to copies the line for an assistant (Task 16). */
+/** The board page (`/projects/:key/board`, plan Task 13, board-c frames 01 to 13 and board-c-states 01 to 22): the container. It reads the scope and the filters from the address and loads the board through its own `BoardStore`: a new key is a new page entry, a change of the query reloads it with the board kept on screen, and so does a return to the tab. It shows the compact header (the sprint's name, goal, meter and working days left on the Scrum view, "Board" on the Kanban view), the scope links and the filter bar, the board-level "Show more", the states, and the board: the columns in a strip that scrolls both ways under their sticky heads and the Done column beside it, or below 600 px one column at a time, chosen with the Column select. Cards move (plan Task 14), "since your last visit" marks what changed with J and the changed filter (Task 15), and Move to copies the line for an assistant (Task 16). */
 @Component({
   selector: 'app-board-page',
   imports: [
@@ -582,7 +582,7 @@ export class BoardPage {
         : null;
     return card && project ? rowSeed(card, project) : null;
   });
-  /** The lanes the modal walks as the board stands now, the done panel last while it is shown (design, "Walking"). */
+  /** The lanes the modal walks as the board stands now, the Done column last while it is shown (design, "Walking"). */
   private readonly lanesToWalk = computed(() => {
     const project = this.store.project();
     const board = this.board();
@@ -1000,7 +1000,7 @@ export class BoardPage {
     else this.say(this.stuck(project, card, arrow.step));
   }
 
-  /** J inside the board region only (a column, the done panel), never in a field, with a modifier, while the move panel is open or a drag runs, or on a first visit (plan decision 17: a single-key shortcut active only on focus, WCAG 2.2 SC 2.1.4). */
+  /** J inside the board region only (a column, the Done column), never in a field, with a modifier, while the move panel is open or a drag runs, or on a first visit (plan decision 17: a single-key shortcut active only on focus, WCAG 2.2 SC 2.1.4). */
   private jPressed(event: KeyboardEvent): void {
     const target = event.target as Element | null;
     if (

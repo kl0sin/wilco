@@ -427,7 +427,7 @@ export const getBoardOutput = z.object({
   sprint: z.nullable(z.omit(boardSprintSchema, { goal: true })),
   columns: z.array(boardToolColumn),
   done: z.array(boardToolColumn),
-  // The done panel holds more than it shows (the board's own flag); false on a later page, which carries no panel.
+  // The Done column holds more than it shows (the board's own flag); false on a later page, which carries no panel.
   doneMore: z.boolean(),
   nextCursor: z.nullable(z.string()),
   archived: z.boolean(), // an archived project's board: nothing on it can be started or moved

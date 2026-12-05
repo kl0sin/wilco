@@ -299,7 +299,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     await page.getByRole('button', { name: 'Show the Done column' }).click();
     await expect(page.locator('app-board-done-panel')).toBeVisible();
 
-    // 3. Move to from a card: Closed asks for a resolution in the move panel, then takes the note; the card lands in the done panel with its resolution.
+    // 3. Move to from a card: Closed asks for a resolution in the move panel, then takes the note; the card lands in the Done column with its resolution.
     await handle(page, `${KEY}-2`).focus();
     await page.keyboard.press('Enter');
     const menu = page.getByRole('menu', { name: 'Move to' });
@@ -345,7 +345,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     await expect(activity.getByText('Dropped with the old map provider')).toBeVisible();
     await expect(activity.getByText(/moved this from To do to Closed/)).toBeVisible();
 
-    // 6. All open (the Kanban scope): "Board", the backlog's issue too, the done panel's 14 days; filtered by assignee through the address.
+    // 6. All open (the Kanban scope): "Board", the backlog's issue too, the Done column's 14 days; filtered by assignee through the address.
     await openBoard(page, KEY);
     await scope.getByRole('link', { name: 'All open' }).click();
     await expect(page).toHaveURL(/scope=open/);
@@ -1614,7 +1614,7 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await again).ok()).toBe(true);
     await expect(chip(2)).toHaveCount(0);
     expect(reads).toHaveLength(1);
-    // In progress sits under the open Done panel at 1440 (the strip shows two and a half columns): scrolled into the strip's view first, so the drop lands on it and not on the panel.
+    // In progress sits under the open Done column at 1440 (the strip shows two and a half columns): scrolled into the strip's view first, so the drop lands on it and not on the panel.
     await column(page, 'In progress').scrollIntoViewIfNeeded();
     const back = moved(page, KEY);
     const reread = boardRead(page, KEY);

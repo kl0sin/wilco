@@ -35,7 +35,7 @@ const ICONS: Readonly<Record<Exclude<CardMove['kind'], 'status'>, IconName>> = {
 const groupOf = (move: CardMove): number =>
   move.kind === 'status' ? 0 : move.kind === 'backlog' ? 2 : move.kind === 'copy' ? 3 : 1;
 
-/** The Move to button of a card and of a done panel row (board-c-moves frames 07 and 08; plan decision 16): a 24 px button named "Move FLT-449" (44 px below the split, where it is the only way to move), described by the board's keyboard sentence, that opens Move to (the shared `app-move-menu`): the allowed statuses with their glyphs, then the steps and edges, back to the backlog and the copy line, each group after a separator. Presentational: it emits the move picked. It is also the card's drag handle (the column makes it CDK's), drawn as a grip where a drag works and as "more" below the split. */
+/** The Move to button of a card and of a Done column row (board-c-moves frames 07 and 08; plan decision 16): a 24 px button named "Move FLT-449" (44 px below the split, where it is the only way to move), described by the board's keyboard sentence, that opens Move to (the shared `app-move-menu`): the allowed statuses with their glyphs, then the steps and edges, back to the backlog and the copy line, each group after a separator. Presentational: it emits the move picked. It is also the card's drag handle (the column makes it CDK's), drawn as a grip where a drag works and as "more" below the split. */
 @Component({
   selector: 'app-board-handle',
   imports: [ButtonDirective, CdkMenuTrigger, Icon, MenuHeld, MoveMenu, NgTemplateOutlet],

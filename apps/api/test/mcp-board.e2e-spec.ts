@@ -221,7 +221,7 @@ describe('get_board on a long board', () => {
         'FLT-205',
       ]);
       expect(second.nextCursor).toBeNull();
-      // The done panel came with the first page; a later one names no done status.
+      // The Done column came with the first page; a later one names no done status.
       expect(page.done.map((column) => column.status)).toEqual(['Done', 'Closed']);
       expect(second.done).toEqual([]);
       expect([page.doneMore, second.doneMore]).toEqual([false, false]);

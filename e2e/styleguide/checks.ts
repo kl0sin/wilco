@@ -44,7 +44,7 @@ const tabStops = (page: Page): Promise<Stop[]> =>
     return stops.map((node, index) => {
       // Kept in a list, not written on the node: an attribute written into a rich text editor's DOM makes it draw that node again, and the marker is gone.
       (window as unknown as { walkStops: HTMLElement[] }).walkStops = stops;
-      // A radio drawn by its tile, or a link stretched over its row (a board card and a done panel row too): the part the eye follows is the tile, row or card.
+      // A radio drawn by its tile, or a link stretched over its row (a board card and a Done column row too): the part the eye follows is the tile, row or card.
       const box = (
         node.closest('label, .wl-row, app-board-card, app-board-done-panel .row') ?? node
       ).getBoundingClientRect();
@@ -96,7 +96,7 @@ export const focused = (page: Page) =>
     };
     // A transparent native radio over its tile keeps the base outline nobody sees: skip it and read the tile's.
     const own = node.checkVisibility({ opacityProperty: true }) ? outline(node) : null;
-    // A board card and a done panel row ring the whole card or row when their stretched link has focus (design-system.md 5.3); a row of the sidebar folded to icons rings its box (shell.css).
+    // A board card and a Done column row ring the whole card or row when their stretched link has focus (design-system.md 5.3); a row of the sidebar folded to icons rings its box (shell.css).
     const ring =
       own ??
       outline(node.closest('label, .wl-row, app-board-card, app-board-done-panel .row')) ??
@@ -203,7 +203,7 @@ async function fits390(page: Page, path: string) {
       // A link inside a sentence of rendered Markdown (a comment's body) is the target size's inline exception: its size is the line's.
       .filter((node) => !node.matches('.prose a'))
       .map((node) => {
-        // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row (a board card's over the card, a done panel row's over the row).
+        // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row (a board card's over the card, a Done column row's over the row).
         const target =
           node.closest('label, .wl-row, app-board-card, app-board-done-panel .row') ?? node;
         const box = target.getBoundingClientRect();
