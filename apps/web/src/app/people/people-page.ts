@@ -124,9 +124,11 @@ export class PeoplePage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly retry = new Retry();
 
-  /** The search in the address (`?q=`). */
+  /** The search in the address (`?q=`); a repeated one counts its first value. */
   readonly q = toSignal(
-    inject(ActivatedRoute).queryParams.pipe(map((values) => values['q'] as string | undefined)),
+    inject(ActivatedRoute).queryParams.pipe(
+      map((values) => [values['q'] as string | string[] | undefined].flat()[0]),
+    ),
     { requireSync: true },
   );
   protected readonly query = linkedSignal(() => this.q() ?? '');

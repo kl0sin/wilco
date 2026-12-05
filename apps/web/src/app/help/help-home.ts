@@ -144,13 +144,17 @@ import { CATEGORY_WORDS } from './help-words';
   `,
 })
 export class HelpHome {
-  /** The address's words and category (`?q=`, `?cat=`). */
+  /** The address's words and category (`?q=`, `?cat=`); a repeated one counts its first value. */
   readonly q = toSignal(
-    inject(ActivatedRoute).queryParams.pipe(map((values) => values['q'] as string | undefined)),
+    inject(ActivatedRoute).queryParams.pipe(
+      map((values) => [values['q'] as string | string[] | undefined].flat()[0]),
+    ),
     { requireSync: true },
   );
   readonly cat = toSignal(
-    inject(ActivatedRoute).queryParams.pipe(map((values) => values['cat'] as string | undefined)),
+    inject(ActivatedRoute).queryParams.pipe(
+      map((values) => [values['cat'] as string | string[] | undefined].flat()[0]),
+    ),
     { requireSync: true },
   );
   protected readonly store = inject(HelpStore);

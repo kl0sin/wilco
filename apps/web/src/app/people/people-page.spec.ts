@@ -33,7 +33,7 @@ const TWO_OWNERS: readonly UserListItem[] = PEOPLE.map((person) =>
 
 interface Options {
   me?: Me;
-  query?: string;
+  query?: string | string[];
   /** Answers each confirm with this; null leaves the real dialog in place. */
   confirm?: boolean | null;
 }
@@ -210,6 +210,11 @@ describe('PeoplePage', () => {
 
   it('starts from the search in the address', async () => {
     const { names } = await render({ 'GET /users': ok(PEOPLE) }, { query: 'jan' });
+    expect(names()).toEqual(['Jan S.']);
+  });
+
+  it('takes the first of a repeated ?q=', async () => {
+    const { names } = await render({ 'GET /users': ok(PEOPLE) }, { query: ['jan', 'tom'] });
     expect(names()).toEqual(['Jan S.']);
   });
 
