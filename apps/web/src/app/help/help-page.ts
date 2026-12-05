@@ -14,6 +14,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import type { HelpDoc, HelpCategory } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
+import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { Page } from '../ui/layout/page';
 import { PageState } from '../ui/molecules/page-state';
 import { guideBlocks } from './guide-blocks';
@@ -302,6 +303,8 @@ export class HelpPage {
   private landed = '';
 
   constructor() {
+    // prose.css starts with the page, not when its text arrives, so the text is seldom held back for it.
+    inject(PROSE_STYLES)();
     void this.store.load();
     effect(() => {
       this.path();

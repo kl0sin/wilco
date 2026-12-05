@@ -12,6 +12,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import type { HelpDoc } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
+import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { PageState } from '../ui/molecules/page-state';
 import { guideBlocks } from './guide-blocks';
 import { HelpArticle } from './help-article';
@@ -215,6 +216,8 @@ export class HelpPane {
   private focused = false;
 
   constructor() {
+    // prose.css starts with the pane, not when the page arrives, so its text is seldom held back for it.
+    inject(PROSE_STYLES)();
     void this.store.load();
     effect(() => {
       this.path();
