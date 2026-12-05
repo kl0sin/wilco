@@ -772,7 +772,7 @@ export class IssueWork {
 
   constructor() {
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
-    inject(PROSE_STYLES);
+    inject(PROSE_STYLES)();
     this.store.onConfirmed = (issue) => {
       // The person's own save answers a mention that waits on them.
       this.store.answered();

@@ -18,7 +18,7 @@ import { renderMarkdown } from './markdown';
 export class MarkdownView {
   readonly source = input.required<string>();
   /** Drawn but not seen until prose.css is in, so the text never shows unstyled. */
-  protected readonly prose = inject(PROSE_STYLES);
+  protected readonly prose = inject(PROSE_STYLES)();
   private readonly store = inject(IssueStore, { optional: true });
   private readonly files = inject(AttachmentsStore, { optional: true });
   private readonly names = computed(

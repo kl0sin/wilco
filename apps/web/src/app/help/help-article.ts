@@ -221,7 +221,7 @@ import type { GuideBlock } from './guide-blocks';
 export class HelpArticle {
   readonly blocks = input.required<readonly GuideBlock[]>();
   /** Drawn but not seen until prose.css is in, so the text never shows unstyled. */
-  protected readonly prose = inject(PROSE_STYLES);
+  protected readonly prose = inject(PROSE_STYLES)();
   /** The template's own recursion hands its blocks over untyped. */
   protected asBlocks(list: unknown): readonly GuideBlock[] {
     return list as readonly GuideBlock[];
