@@ -163,6 +163,8 @@ for (const width of [1440, 390] as const)
       const touch = width < 640;
       const ctx = await context(browser, width, colorScheme);
       const page = await ctx.newPage();
+      // The updates this pass posts on the seeded idea: a pass cut short (a refused edit on a busy machine, 2026-12-04) takes them back in its finally, so its At risk never stays the idea's latest health for the retry and the flows after it (ideas-row reads the idea On track).
+      const posts: string[] = [];
       try {
         await signIn(page, 'jan@example.com', 'Jan S.');
         const shift = ideaOf(await board(page), SHIFT);
@@ -221,6 +223,7 @@ for (const width of [1440, 390] as const)
         let posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
         await field.press('Enter');
         const update = (await (await posted).json()) as { id: string };
+        posts.push(update.id);
         expect((await posted).status()).toBe(201);
         const lead = page.locator('app-update-stream ol.ups > li').first();
         await expect(lead.locator('.say')).toHaveText(SAID);
@@ -265,6 +268,7 @@ for (const width of [1440, 390] as const)
         posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
         await field.press('Enter');
         const alone = (await (await posted).json()) as { id: string };
+        posts.push(alone.id);
         await expect(head.locator('.now')).toContainText('Set to Off track');
         const undone = answerTo(page, 'DELETE', new RegExp(`/comments/${alone.id}$`));
         await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -291,6 +295,11 @@ for (const width of [1440, 390] as const)
         expect(HEALTH[now.latestUpdate?.health ?? ''] ?? 'No update yet').toBe(health);
         await noSideScroll(page);
       } finally {
+        // Already deleted ones answer an error, which changes nothing.
+        for (const id of posts)
+          await page.request
+            .delete(`/api/v1/comments/${id}`, { headers: origin(page) })
+            .catch(() => undefined);
         await ctx.close();
       }
     });
