@@ -27,7 +27,7 @@ Then run `/plugin configure wilco-token@wilco` in Claude Code: it asks for the t
 
 For one session without installing anything, start `claude --plugin-dir /path/to/wilco/plugins/claude-code`.
 
-To change the address or the token later, run `/plugin`, open the plugin and configure it. Version 0.1.0 of `wilco` connected with a token; since 0.2.0 that is `wilco-token`, and `wilco` signs in with the browser.
+To change the address or the token later, run `/plugin`, open the plugin and configure it. Version 0.1.0 of `wilco` connected with a token; since 0.2.0 that is `wilco-token`, and `wilco` signs in with the browser. After you move from 0.1.0 to the browser sign-in, revoke the old token under **Your connections** on wilco's **Connect your assistant** page: nothing uses it any more.
 
 ## Check it
 

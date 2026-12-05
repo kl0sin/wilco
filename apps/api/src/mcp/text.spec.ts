@@ -77,6 +77,8 @@ describe('cleanClientName', () => {
     // A right-to-left override, a zero-width space and a left-to-right isolate: each could show the name reversed or hide part of it.
     ['Claude‮ edoC​⁦', 'Claude edoC'],
     ['🙂'.repeat(101), '🙂'.repeat(100)],
+    // Hangul fillers, the Braille blank and the line and paragraph separators show as nothing.
+    ['\u3164\u115f\u1160\uffa0\u2800\u2028\u2029', null],
     ['\u0000\u0000', null],
     ['', null],
     ['   ', null],

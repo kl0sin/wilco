@@ -10,7 +10,14 @@ import { cleanClientName } from '../mcp/text.js';
 export const DOCUMENT_MAX_BYTES = 5 * 1024;
 export const DOCUMENT_TIMEOUT_MS = 5_000;
 
-export type ClientDocument = { id: string; name: string; redirect_uris: string[] };
+// `said` is the document's own name (cleaned, null for none), `host` what the fetch proved; `name` puts them together for the client's row: "Claude Code (claude.ai)".
+export type ClientDocument = {
+  id: string;
+  name: string;
+  said: string | null;
+  host: string;
+  redirect_uris: string[];
+};
 
 // How a fetch reaches the network: where a host is, and the request that connects there. Production uses PUBLIC_INTERNET; an e2e test hands its own through `Config.clientDocumentNet`, which no environment variable can set.
 export type ClientDocumentNet = {
@@ -81,12 +88,13 @@ export const PUBLIC_INTERNET: ClientDocumentNet = {
   request: httpsRequest,
 };
 
-// A client id wilco would fetch: an https URL exactly as the parser writes it back (so no dot segments, nothing it would rewrite), with a path, without user info or a fragment.
+// A client id wilco would fetch: an https URL exactly as the parser writes it back (so no dot segments, nothing it would rewrite), on port 443, with a path, without user info or a fragment.
 export function isClientDocumentUrl(value: string): boolean {
   if (!value.startsWith('https://') || value.length > 2000 || !URL.canParse(value)) return false;
   const url = new URL(value);
   return (
     url.href === value &&
+    url.port === '' &&
     url.pathname !== '/' &&
     url.username === '' &&
     url.password === '' &&
@@ -100,6 +108,17 @@ export async function fetchClientDocument(
   url: string,
   net: ClientDocumentNet = PUBLIC_INTERNET,
 ): Promise<ClientDocument> {
+  // Anything the network throws (a reset, a socket that closes mid-body) is a refusal too, so the consent page never answers 500.
+  return read(url, net).catch((error: unknown) =>
+    refuse(
+      error instanceof DocumentRefused
+        ? error.message
+        : `the document could not be fetched (${error instanceof Error ? error.message : String(error)})`,
+    ),
+  );
+}
+
+async function read(url: string, net: ClientDocumentNet): Promise<ClientDocument> {
   if (!isClientDocumentUrl(url)) refuse('the client id is not an https URL with a path');
   const target = new URL(url);
   const hostname = target.hostname.replace(/^\[(.*)\]$/, '$1');
@@ -126,6 +145,8 @@ export async function fetchClientDocument(
         method: 'GET',
         headers: { Accept: 'application/json', 'User-Agent': 'wilco' },
         lookup: pinned,
+        // Its own connection, never the global agent: with NODE_USE_ENV_PROXY that is a proxy, which would make the pin and the address check moot.
+        agent: false,
         signal: deadline,
       },
       (res) => {
@@ -181,15 +202,19 @@ export async function fetchClientDocument(
   const method = fields.token_endpoint_auth_method;
   if (method !== undefined && method !== 'none')
     refuse('the document asks for a token_endpoint_auth_method other than none');
-  // The name is the document's own word, the host is what the fetch proved: the page shows both, "Claude Code (claude.ai)". The name is cut, never the host, so a long name cannot push the host out of the 100 characters.
+  // The name is the document's own word, the host is what the fetch proved: the page shows them apart, the row as "Claude Code (claude.ai)". Parentheses go from the name, so it cannot fake a host of its own. The name is cut by code points, never the host, so a long name cannot push the host out of the 100 characters.
   const host = target.hostname;
   if (host.length > 90) refuse('the client id has a host longer than 90 characters');
-  const said = cleanClientName(fields.client_name)
-    ?.slice(0, 100 - host.length - 3)
-    .trim();
+  const said =
+    Array.from(cleanClientName(fields.client_name)?.replace(/[()]/g, '') ?? '')
+      .slice(0, 100 - host.length - 3)
+      .join('')
+      .trim() || null;
   return {
     id: url,
     name: said ? `${said} (${host})` : host,
+    said,
+    host,
     redirect_uris: redirects as string[],
   };
 }

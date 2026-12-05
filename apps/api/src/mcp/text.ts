@@ -43,10 +43,10 @@ import {
 import type * as z from 'zod/mini';
 import { apiError } from '../http/api-error.js';
 
-// Control and format characters (bidi controls and zero-width characters among them) and lone surrogates.
-const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Cs}]/gu;
+// Control and format characters (bidi controls and zero-width characters among them), lone surrogates, line and paragraph separators, and the fillers that are letters but show as nothing (Hangul fillers, Braille blank).
+const UNSHOWABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800]/gu;
 
-// What a client calls itself, as history keeps it: control and format characters (bidi controls and zero-width characters included) and lone surrogates removed, trimmed, at most 100 code points; nothing left is null. Untrusted: shown as a detail only.
+// What a client calls itself, as history keeps it: control and format characters (bidi controls and zero-width characters included), lone surrogates, separators and invisible fillers removed, trimmed, at most 100 code points; nothing left is null. Untrusted: shown as a detail only.
 export function cleanClientName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const clean = Array.from(value.replace(UNSHOWABLE, '').trim()).slice(0, 100).join('');

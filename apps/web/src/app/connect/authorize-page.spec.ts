@@ -74,6 +74,24 @@ describe('AuthorizePage', () => {
     expect(read?.checked).toBe(true);
   });
 
+  it('shows the host of a CIMD client apart from its name, with its whole client id', async () => {
+    const url = 'https://cimd.example.com/oauth/depot-runner';
+    const { el, text } = await render({
+      status: 200,
+      body: {
+        ...(READY as { body: object }).body,
+        client: {
+          name: 'Depot runner',
+          redirectHost: '127.0.0.1',
+          document: { host: 'cimd.example.com', url },
+        },
+      },
+    });
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Connect Depot runner to wilco');
+    expect(text()).toContain('Its details come from cimd.example.com.');
+    expect(el.querySelector('.client-id')?.textContent?.trim()).toBe(url);
+  });
+
   it('says it replaces an earlier connection', async () => {
     const earlier: Reply = {
       status: 200,

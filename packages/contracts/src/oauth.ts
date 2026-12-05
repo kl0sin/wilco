@@ -40,10 +40,14 @@ export const authorizeParamsSchema = z.object({
 });
 export type AuthorizeParams = z.infer<typeof authorizeParamsSchema>;
 
-// What the consent page shows (decision 7): the client as it named itself (untrusted) and where it returns; the access the request preselects; the client's earlier connection, which this one replaces (decision 8). Or an error: `redirect` set when the error goes back to the client, null for a link that is not valid.
+// What the consent page shows (decision 7): the client as it named itself (untrusted) and where it returns, and for a CIMD client the host its document came from and its whole client id; the access the request preselects; the client's earlier connection, which this one replaces (decision 8). Or an error: `redirect` set when the error goes back to the client, null for a link that is not valid.
 export const authorizePreviewSchema = z.union([
   z.object({
-    client: z.object({ name: z.string(), redirectHost: z.string() }),
+    client: z.object({
+      name: z.string(),
+      redirectHost: z.string(),
+      document: z.optional(z.object({ host: z.string(), url: z.string() })),
+    }),
     access: tokenScopeSchema,
     earlier: z.nullable(z.object({ lastUsedAt: z.nullable(z.iso.datetime()) })),
   }),

@@ -51,7 +51,7 @@ export function returnsByItself(redirect: string): boolean {
   return url.protocol === 'http:' && isLoopbackHost(url.hostname);
 }
 
-/** The consent page (MCP sign-in design, decision 7): an assistant opened it with its OAuth request in the address. It reads the request from the API, then shows who asks (the name it gave itself, never trusted), where it returns, and the token form with the asked access preselected and Deny and Allow as its buttons. Allow or Deny answers where to go next, and the page goes there with `location.assign`, not a form post (CSP `form-action 'self'`). */
+/** The consent page (MCP sign-in design, decision 7): an assistant opened it with its OAuth request in the address. It reads the request from the API, then shows who asks (the name it gave itself, never trusted; for a CIMD client also the host its document came from and its whole client id), where it returns, and the token form with the asked access preselected and Deny and Allow as its buttons. Allow or Deny answers where to go next, and the page goes there with `location.assign`, not a form post (CSP `form-action 'self'`). */
 @Component({
   selector: 'app-authorize-page',
   imports: [Page, PageHeader, PageState, TokenForm, RelativeTimePipe],
@@ -95,6 +95,12 @@ export function returnsByItself(redirect: string): boolean {
           @if (ready(); as preview) {
             <div class="facts">
               <p i18n>It returns to {{ preview.client.redirectHost }}.</p>
+              @if (preview.client.document; as document) {
+                <p>
+                  <ng-container i18n>Its details come from {{ document.host }}.</ng-container>
+                  <span class="client-id">{{ document.url }}</span>
+                </p>
+              }
               <p i18n>wilco cannot confirm this name. Allow only if you started this yourself.</p>
               @if (preview.earlier; as earlier) {
                 <p>
@@ -149,6 +155,13 @@ export function returnsByItself(redirect: string): boolean {
     /* The host is as the client sent it: it wraps, never pushes the page sideways. */
     .facts {
       overflow-wrap: anywhere;
+    }
+    /* A CIMD client's whole client id, quietly under the host it came from. */
+    .client-id {
+      display: block;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text3);
     }
     code {
       padding: 0 var(--space-4);

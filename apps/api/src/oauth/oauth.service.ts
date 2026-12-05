@@ -29,7 +29,6 @@ import { TokenService } from '../tokens/token.service.js';
 import {
   type ClientDocument,
   type ClientDocumentNet,
-  DocumentRefused,
   fetchClientDocument,
   isClientDocumentUrl,
   PUBLIC_INTERNET,
@@ -62,6 +61,35 @@ const UNUSED_CLIENTS_RETRY_SECONDS = 3600;
 const DOCUMENT_TTL_MS = 300_000;
 const DOCUMENTS_KEPT = 200;
 const DOCUMENT_FETCHES = { max: 30, windowMs: 600_000 } as const;
+const tokenless = (eb: ExpressionBuilder<DB, 'oauth_client'>) =>
+  eb.not(
+    eb.exists(
+      eb
+        .selectFrom('api_token')
+        .select(sql`1`.as('one'))
+        .whereRef('api_token.oauth_client_id', '=', 'oauth_client.id'),
+    ),
+  );
+// Clients that never got a token in a day and have no live code go, registered and CIMD alike.
+const sweepUnusedClients = (db: Kysely<DB>) =>
+  db
+    .deleteFrom('oauth_client')
+    .where('created_at', '<', sql<Date>`now() - interval '24 hours'`)
+    .where(tokenless)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('oauth_code')
+            .select(sql`1`.as('one'))
+            .whereRef('oauth_code.client_id', '=', 'oauth_client.id')
+            .where('oauth_code.expires_at', '>', sql<Date>`now()`),
+        ),
+      ),
+    )
+    .execute();
+// A registered client's row, or a CIMD client's document.
+type KnownClient = ClientDocument | { id: string; name: string; redirect_uris: string[] };
 const hashCode = (code: string): Buffer => createHash('sha256').update(code).digest();
 const field = (body: unknown, name: string): string | undefined => {
   const value = (body as Record<string, unknown> | null | undefined)?.[name];
@@ -169,36 +197,14 @@ export class OauthService {
       );
     const name = cleanClientName(parsed.data.client_name) ?? 'Assistant';
     const id = randomBytes(24).toString('base64url');
-    const tokenless = (eb: ExpressionBuilder<DB, 'oauth_client'>) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('api_token')
-            .select(sql`1`.as('one'))
-            .whereRef('api_token.oauth_client_id', '=', 'oauth_client.id'),
-        ),
-      );
-    await this.db
-      .deleteFrom('oauth_client')
-      .where('created_at', '<', sql<Date>`now() - interval '24 hours'`)
-      .where(tokenless)
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom('oauth_code')
-              .select(sql`1`.as('one'))
-              .whereRef('oauth_code.client_id', '=', 'oauth_client.id')
-              .where('oauth_code.expires_at', '>', sql<Date>`now()`),
-          ),
-        ),
-      )
-      .execute();
+    await sweepUnusedClients(this.db);
     // ponytail: counted before the insert, so registrations at the same moment may pass the ceiling by a few.
+    // Registered clients only: a CIMD row comes from a member's Allow, and must not use up the room DCR keeps for everyone.
     const { unused } = await this.db
       .selectFrom('oauth_client')
       .select((eb) => eb.fn.countAll<string>().as('unused'))
       .where(tokenless)
+      .where('id', 'not like', 'https://%')
       .executeTakeFirstOrThrow();
     if (Number(unused) >= UNUSED_CLIENTS_MAX) {
       this.logger.warn({ msg: 'oauth registration refused: too many clients without a token', ip });
@@ -240,8 +246,13 @@ export class OauthService {
     const earlier = isClientDocumentUrl(read.clientId)
       ? undefined
       : await this.tokens.earlier(access.caller.userId, read.clientId);
+    // A CIMD client's name and host stand apart on the page, with its whole client id quietly below.
+    const document =
+      client && 'host' in client
+        ? { name: client.said ?? client.host, document: { host: client.host, url: client.id } }
+        : { name: client?.name ?? '' };
     return {
-      client: { name: client?.name ?? '', redirectHost: new URL(read.redirectUri).hostname },
+      client: { ...document, redirectHost: new URL(read.redirectUri).hostname },
       access: read.access,
       earlier: earlier ?? null,
     };
@@ -272,8 +283,9 @@ export class OauthService {
         .deleteFrom('oauth_code')
         .where('expires_at', '<', sql<Date>`now() - interval '1 hour'`)
         .execute();
-      // A CIMD client gets its row here, for the code's and the token's reference, renewed so the cleanup of unused clients leaves it alone for a day.
-      if (client && isClientDocumentUrl(client.id))
+      // A CIMD client gets its row here, for the code's and the token's reference, renewed so the cleanup of unused clients leaves it alone for a day. That cleanup runs here too, so CIMD rows never wait for a registration to go.
+      if (client && isClientDocumentUrl(client.id)) {
+        await sweepUnusedClients(trx);
         await trx
           .insertInto('oauth_client')
           .values({ id: client.id, name: client.name, redirect_uris: client.redirect_uris })
@@ -285,6 +297,7 @@ export class OauthService {
             }),
           )
           .execute();
+      }
       await trx
         .insertInto('oauth_code')
         .values({
@@ -453,11 +466,18 @@ export class OauthService {
   }
 
   // The request as decision 5 reads it, with its client: a registered one from the table, a CIMD one from its document. Where OAuth is off, the page has nothing to show.
-  private async read(params: AuthorizeParams, userId: string) {
+  private async read(
+    params: AuthorizeParams,
+    userId: string,
+  ): Promise<{
+    read: ReturnType<typeof readAuthorizationRequest>;
+    client: KnownClient | undefined;
+  }> {
     if (this.issuer === null) throw apiError(404, 'not_found', 'Not found');
     const id = params.client_id;
     // With CIMD off, a URL is no client, even one whose row is left from when it was on.
-    const client =
+    const client:
+      ClientDocument | { id: string; name: string; redirect_uris: string[] } | undefined =
       id === undefined
         ? undefined
         : isClientDocumentUrl(id)
@@ -488,11 +508,10 @@ export class OauthService {
       this.fetched.set(url, { until: now + DOCUMENT_TTL_MS, client });
       return client;
     } catch (error) {
-      if (!(error instanceof DocumentRefused)) throw error;
       this.logger.warn({
         msg: 'oauth client document refused (WILCO_MCP_CIMD=false turns CIMD off where wilco cannot reach the internet)',
         clientId: url,
-        reason: error.message,
+        reason: error instanceof Error ? error.message : String(error),
       });
       return undefined;
     }
