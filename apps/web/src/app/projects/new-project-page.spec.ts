@@ -113,6 +113,16 @@ describe('NewProjectPage', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     expect(aside()).toEqual(['With the Simple template', 'Task', 'Who sees it', 'Next']);
   });
+  // A new project lands on the issue list's empty stage, "Start with the first issue", with New issue and C (empty states, 2026-12-04): the quick-add field the hint once named is gone.
+  it('says in the aside where a new project lands and how its first issue is added', async () => {
+    const { el } = await render();
+    const next = [...(el.querySelector('aside')?.querySelectorAll('section') ?? [])]
+      .find((section) => section.querySelector('h2')?.textContent?.trim() === 'Next')
+      ?.querySelector('p')
+      ?.textContent?.replace(/\s+/g, ' ')
+      .trim();
+    expect(next).toBe('You land on its empty issue list. New issue, or C, adds the first one.');
+  });
   it('says in the aside who sees the project, following the choice', async () => {
     const { el } = await render();
     const whoSeesIt = () =>
