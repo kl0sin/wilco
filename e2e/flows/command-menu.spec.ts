@@ -6,6 +6,8 @@ import { stampNow } from '../stamp.js';
 // The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
 const stamp = stampNow().toString(36).toUpperCase().slice(-7);
 const DSP = `D${stamp}`;
+/** The board's miss, which the flow then creates as an issue: its own word each run, since the title search reads every project and a retry on the same database would otherwise find the first attempt's issue. */
+const MISS = `zzqx${stamp.toLowerCase()}`;
 const JAN = `Jan ${stamp}`;
 const DPF = `P${stamp}`;
 
@@ -225,18 +227,18 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(menu(page)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/board$`));
   await checkAccessibility(page, 'the command menu saying a key is missing');
-  // A miss on the board: New issue “zzqx” is selected; Enter opens the dialog with the words as its title, the dialog's first Enter creates nothing, Mod+Enter creates it.
+  // A miss on the board: New issue “zzqx…” is selected; Enter opens the dialog with the words as its title, the dialog's first Enter creates nothing, Mod+Enter creates it.
   await page.keyboard.press('Escape');
-  await page.keyboard.type('zzqx');
-  await expect(menu(page).getByText('Nothing matches “zzqx”')).toBeVisible();
-  await expect(selected(page)).toContainText('New issue “zzqx”');
+  await page.keyboard.type(MISS);
+  await expect(menu(page).getByText(`Nothing matches “${MISS}”`)).toBeVisible();
+  await expect(selected(page)).toContainText(`New issue “${MISS}”`);
   await checkAccessibility(page, 'the command menu with no match');
   await page.keyboard.press('Enter');
   await expect(title).toBeFocused();
-  await expect(title).toHaveValue('zzqx');
+  await expect(title).toHaveValue(MISS);
   await page.keyboard.press('Enter');
   await expect(newIssue).toBeVisible();
-  expect(await titles(DSP)).not.toContain('zzqx');
+  expect(await titles(DSP)).not.toContain(MISS);
   const createdZzqx = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
@@ -245,7 +247,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.keyboard.press('ControlOrMeta+Enter');
   expect((await createdZzqx).ok()).toBe(true);
   await expect(newIssue).toHaveCount(0);
-  expect(await titles(DSP)).toContain('zzqx');
+  expect(await titles(DSP)).toContain(MISS);
   // From the issue page the miss row is shown but not selected: a typo never leaves the page. Picking it goes through Issues and opens the dialog with the words.
   await page.goto(`/issues/${DSP}-1`);
   await expect(
