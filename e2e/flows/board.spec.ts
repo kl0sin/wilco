@@ -158,6 +158,8 @@ async function openBoard(page: Page, key: string, query = '', done = true): Prom
   await page.goto(`/projects/${key}/board${query}`);
   expect((await read).ok()).toBe(true);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The fold is decided as the lanes are drawn (the room needs them), after the heading: read the rail only then.
+  await expect(page.locator('app-board-column').first()).toBeVisible();
   const rail = page.getByRole('button', { name: 'Show the Done column' });
   if (done && (await rail.isVisible())) {
     await rail.click();

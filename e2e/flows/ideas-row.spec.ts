@@ -503,7 +503,10 @@ for (const width of [1440, 390] as const)
           );
         expect(lonely, 'the board has a health and an owner no idea has together').toBeDefined();
         await page.goto(`/ideas?health=${lonely![0]}&owner=${lonely![1]}`);
-        await expect(page.getByText('No idea matches these filters.')).toBeVisible();
+        // The card's line, not the announcer's copy of it (which may say it too, and makes two matches).
+        await expect(
+          page.locator('p.none').getByText('No idea matches these filters.'),
+        ).toBeVisible();
 
         // Briefing reads the same filter and the same read: its Now holds exactly the list's Now; nothing is sent on switching; a title opens the idea.
         await openList(page, '?health=on_track');
