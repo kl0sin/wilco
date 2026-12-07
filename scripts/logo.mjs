@@ -7,7 +7,7 @@ export const MARK = 'M1.5 10.75a6 6 0 0 1 12 0zM10.5 13.25a6 6 0 0 0 12 0z';
 const INK = { x: 1.5, y: 4.75, w: 21, h: 14.5 };
 
 /** The lockup, in em of the word (tokens.css --lockup-mark, --lockup-gap; the mark's centre on the x-height's middle, 0.3 em up). */
-const LOCKUP = { mark: 0.857, gap: 0.226, centre: 0.3 };
+const LOCKUP = { mark: 6 / 7, gap: 0.226, centre: 0.3 };
 
 // "wilco" in Big Shoulders 800 and the social preview's line in Instrument Sans 500, shaped and turned into paths (the app's own font files, fontTools and HarfBuzz), so no font is needed to draw them: 100 units to the em, the baseline at y 0. Their ink: the word x 1.2 to 213, y -80 to 0.95.
 const WORD = {

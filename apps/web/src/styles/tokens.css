@@ -370,7 +370,7 @@
   --fs-display-brand: 28px;
   --lh-display-brand: 28px;
   /* The lockup, the mark beside the wordmark, in em of the word (logo direction D, lockup study 2026-12-07, .superpowers/prototypes/logo/lockup.html): the mark's ink 24 px wide beside the 28 px word, so it stands 0.99 of the x-height tall; the word after it on the sidebar's column (x 50); the word raised so the x-height's middle meets the mark's centre. */
-  --lockup-mark: 0.857em;
+  --lockup-mark: calc(1em * 6 / 7);
   --lockup-gap: 0.226em;
   --lockup-word-shift: -0.171em;
   --fs-display-workspace: 38px; /* the page title of a workspace page (Issues, Backlog, Board, Projects, People, Members) */
