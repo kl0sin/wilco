@@ -678,7 +678,7 @@ describe('ConnectPage', () => {
       const page = await render({ 'GET /tokens': signInList('vpn') });
       await pick(page, 'code');
       expect(page.el.querySelector('app-connect-steps pre')?.textContent).toContain(
-        'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
+        'claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp/oauth',
       );
       expect([...page.el.querySelectorAll('app-connect-steps .note')].map(words)).toEqual([
         'Added wilco with a token before? Run claude mcp remove wilco first.',

@@ -40,7 +40,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
 1. Click **Copy** and paste the line in your terminal. It looks like this, with your wilco's address:
 
    ```sh
-   claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth
+   claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp/oauth
    ```
 
 2. In Claude Code, type `/mcp` and choose **wilco**.

@@ -64,7 +64,7 @@ describe('snippets', () => {
   it('builds the sign-in lines and the claude.ai link with the address percent-encoded', () => {
     const oauth = 'https://wilco.example.com/mcp/oauth';
     expect(claudeCodeSignIn(oauth)).toBe(
-      'claude mcp add --transport http wilco https://wilco.example.com/mcp/oauth',
+      'claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp/oauth',
     );
     expect(codexSignIn(oauth)).toBe(
       'codex mcp add wilco --url https://wilco.example.com/mcp/oauth',

@@ -25,7 +25,7 @@ export function authorizationHeader(secret: string | null): string {
 
 // MCP sign-in (design 2026-12-03-wilco-mcp-oauth, decision 14): one line, then the browser.
 export function claudeCodeSignIn(oauthUrl: string): string {
-  return `claude mcp add --transport http wilco ${oauthUrl}`;
+  return `claude mcp add --transport http --scope user wilco ${oauthUrl}`;
 }
 export function codexSignIn(oauthUrl: string): string {
   return `codex mcp add wilco --url ${oauthUrl}`;
