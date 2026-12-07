@@ -6,7 +6,7 @@ The frame now uses the 248 px sidebar from `board.html` (the shell the owner cho
 
 ## What exists today
 
-- **Data.** Labels are free text on the issue (`labelsSchema`: 1 to 50 characters each, at most 20 per issue, no colour, no id). Commit `b71b59d` (feat/night-api, tonight) adds `labels: string[]` to board cards, the done panel and every issue list row (backlog included), in the issue's stored order, read in the same query. The board does not draw them yet.
+- **Data.** Labels are free text on the issue (`labelsSchema`: 1 to 50 characters each, at most 20 per issue, no colour, no id). A commit on `feat/night-api` (tonight) adds `labels: string[]` to board cards, the done panel and every issue list row (backlog included), in the issue's stored order, read in the same query. The board does not draw them yet.
 - **Filter.** Filtering is already built. `boardQuery.label` exists, the API matches any of the labels case-insensitively (`issue.service.ts`), the board header has a Label pill with its menu (`filter-bar.ts`, `store.labels()`), and `filters.ts` already says "Showing issues labelled X.". A click on a card's label only has to add that label to the URL's `label` param.
 - **Look.** The approved mockup `board.html` draws a ringed label tag under the title: 20 px tall, radius 6, 11.5 px at 600 in `--text2`. The app has since shipped a different chip for labels. The Details rail draws labels as `app-chip tone="label"`, which ellipsizes inside its cell. The real card has a `.chips` row under the title that only the stuck chip uses today.
 - **Card.** The lane is 314 px (`--board-column`) with 6 px padding, so a card is 302 px wide. The title is clamped to 2 lines, so the brief's three-line titles show as two lines and an ellipsis. Done and the compact card hide labels, as in the mockup.
@@ -39,7 +39,7 @@ Without labels, the cards here are 132 px (one-line title) to 152 px (two lines)
 
 ## What each needs from the API
 
-- **All three:** `labels: string[]` on board cards and issue list rows, which `b71b59d` adds tonight (until it is merged, it is new API). The prototype keeps the stored order, as that commit does. Filtering needs nothing new: a click sets the existing `label` URL param, and the existing pill and "Showing issues labelled X." follow from it.
+- **All three:** `labels: string[]` on board cards and issue list rows, which that commit adds tonight (until it is merged, it is new API). The prototype keeps the stored order, as that commit does. Filtering needs nothing new: a click sets the existing `label` URL param, and the existing pill and "Showing issues labelled X." follow from it.
 - **A and B:** nothing more.
 - **C:** a label entity per project (id, name, colour), a Settings screen to choose colours, and either a colour on each card label or a `labels: {name, colour}[]` map in the board response. Free-text labels have no stable home for a colour. A colour hashed from the name could be built without new data, but it would be arbitrary, could not be changed, and two labels could collide.
 

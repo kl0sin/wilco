@@ -170,7 +170,7 @@ The API is built from the bottom up: each task consumes only what the tasks befo
 
 ### Task 0: Reconcile with the code as built
 
-This plan was written against the repository at `4ca8d03` plus the design system's wave A work in the tree. Before anything else, compare what the code has with what the Consumes lines below assume. This task changes no code and no plan text: it writes a report the controller uses to correct Consumes lines before dispatching Task 1.
+This plan was written against the repository of the time plus the design system's wave A work in the tree. Before anything else, compare what the code has with what the Consumes lines below assume. This task changes no code and no plan text: it writes a report the controller uses to correct Consumes lines before dispatching Task 1.
 
 **Files:**
 - Read only: `apps/api/src/access/**`, `apps/api/src/http/**`, `apps/api/src/app.ts`, `apps/api/src/app.module.ts`, `apps/api/src/audit/audit-log.service.ts`, `apps/api/src/people/membership.service.ts`, `apps/api/src/projects/project.service.ts`, `apps/api/src/issues/issue.service.ts`, `apps/api/src/db/migrations/**`, `apps/api/src/config/config.ts`, `apps/api/test/support/**`, `packages/contracts/src/**`, `apps/web/src/app/ui/**`, `apps/web/src/app/api/**`, `apps/web/src/app/shell/user-menu.*`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/issues/activity-list.*`, `docs/design/design-system.md` (sections 5, 6.4, 10, 11), `scripts/ui-boundaries.test.mjs`, `e2e/**`.
@@ -184,7 +184,7 @@ One line per name: the name, what this plan assumes, what the code has, "same" o
 |---|---|
 | `Caller`, `RequestOrigin` (`access/caller.ts`) | `RequestOrigin = { via: 'web'; ip: string \| null; userAgent: string \| null; requestId: string }`; `Caller = RequestOrigin & { userId: string; credential: { kind: 'session'; id: string } }` |
 | `Access` (`access/access.ts`) | `{ caller: Caller; ability: AppAbility; bindings: readonly CallerBinding[] }` |
-| `defineAbilityFor(caller, bindings)`, `allowed`, `AppAbilities`, `highestRole`, `CallerBinding` | as in `access/ability.ts` at `4ca8d03`: explicit action lists, rules for the highest role, Admin's project and issue rules limited to `visibility: 'organisation'` |
+| `defineAbilityFor(caller, bindings)`, `allowed`, `AppAbilities`, `highestRole`, `CallerBinding` | as in `access/ability.ts` then: explicit action lists, rules for the highest role, Admin's project and issue rules limited to `visibility: 'organisation'` |
 | `visibleProjectIds(db, bindings)` | seven call sites: `project.service.ts` (`list`, `getSchema`), `issue.service.ts` (`create`, `update`, `transition`, `get`, `list`) |
 | `stillActive(trx, userId)` | module-private in `issue.service.ts`; the same check inline in `ProjectService.create` |
 | `actorColumns(caller)` | module-private in `issue.service.ts`; writes no `client_name` |
@@ -197,13 +197,13 @@ One line per name: the name, what this plan assumes, what the code has, "same" o
 | `apiError`, `validationFailed`, `ZodPipe` | `http/api-error.ts`, `http/zod.pipe.ts` |
 | `configureApp`, `finishApp`, `createApp`, `SECURITY_HEADERS`, `sendError`, `genericBody` | `app.ts`; Better Auth mounted with `express.use('/api/auth', …)` before `setGlobalPrefix` |
 | `Config` | `baseUrl`, `trustedProxies`, `nodeEnv` |
-| `startApp`, `testEnv`, `TEST_ORIGIN` (`http://localhost:3000`), `freshDatabase`, `rows`, `one`, `auditRows`, `eventRows`, `connect`, `TEST_MIGRATION_URL`, `TEST_APP_URL`, `signInAs`, `client`, `Person`, `startFleet`, `createIssue`, `uuidv7` | `apps/api/test/support/*` at `4ca8d03` |
+| `startApp`, `testEnv`, `TEST_ORIGIN` (`http://localhost:3000`), `freshDatabase`, `rows`, `one`, `auditRows`, `eventRows`, `connect`, `TEST_MIGRATION_URL`, `TEST_APP_URL`, `signInAs`, `client`, `Person`, `startFleet`, `createIssue`, `uuidv7` | `apps/api/test/support/*` then |
 | migrations | `0001` to `0004`; the next free number is `0005` |
 | contracts | `titleSchema`, `descriptionSchema`, `labelsSchema`, `versionSchema` module-private in `issues.ts`; `personRefSchema` strict in `access.ts`; `storable()` and `PROJECT_KEY` in `projects.ts`; `historyEntrySchema` without `clientName` |
 | web `ApiClient` | `get`, `post`, `patch`, never throws, `ApiResult<T>` |
 | web `fakeServer` | `api/testing.ts`, routes keyed `'METHOD /path'` |
-| web `ToastService` | `show(text, tone)` with `ToastTone = 'failure' \| 'done'`, `done` rendered `role="status"` (design system step 5; in the working tree at `55296b1`, uncommitted) |
-| web `ui/` | which of the wave A parts of design system section 10 steps 4 to 9 exist, committed or only in the working tree (at `55296b1` only step 4's atoms are committed; `ButtonDirective` with `variant` aliased `appButton`, `ButtonVariant`, `ButtonSize = 'md' \| 'lg' \| 'xl'`, and `LinkDirective` with `LinkTone` are untracked files of step 5): `ButtonDirective` (`appButton`, `busy`, `busyLabel`), `LinkDirective`, `InputDirective`, `FormField` with `FIELD_CONTEXT`, `Chip`, `Page`, `PageHeader`, `PageState`, `EmptyState`, `.wl-list`, `lastChange` pipe with `NOW`, the styleguide route |
+| web `ToastService` | `show(text, tone)` with `ToastTone = 'failure' \| 'done'`, `done` rendered `role="status"` (design system step 5; in the working tree, uncommitted) |
+| web `ui/` | which of the wave A parts of design system section 10 steps 4 to 9 exist, committed or only in the working tree (then only step 4's atoms are committed; `ButtonDirective` with `variant` aliased `appButton`, `ButtonVariant`, `ButtonSize = 'md' \| 'lg' \| 'xl'`, and `LinkDirective` with `LinkTone` are untracked files of step 5): `ButtonDirective` (`appButton`, `busy`, `busyLabel`), `LinkDirective`, `InputDirective`, `FormField` with `FIELD_CONTEXT`, `Chip`, `Page`, `PageHeader`, `PageState`, `EmptyState`, `.wl-list`, `lastChange` pipe with `NOW`, the styleguide route |
 | web `UserMenu` | CDK menu with theme radios and "Sign out" |
 | `scripts/ui-boundaries.test.mjs` | the dependency table of design system 6.4 |
 | `e2e/flows/issue-history.spec.ts`, `checkAccessibility` | the M3 flow and its axe helper |
@@ -2490,7 +2490,7 @@ The owner reviews the eight files in light and dark. Their changes are made in t
 
 - [ ] **Step 3: Check the wave A parts**
 
-From Task 0's report, list which wave A parts exist in `apps/web/src/app/ui/`, committed (at `55296b1` only step 4's atoms are; step 5's button, link, toasts and styleguide are in the working tree, uncommitted). Run the missing steps of design system section 10 (5 to 9) first, as their own commits, until `ButtonDirective`, `LinkDirective`, `InputDirective`, `FormField` (with `FIELD_CONTEXT`), `Chip`, `ProjectTile`, `Page`, `PageHeader`, `PageState`, `EmptyState`, `.wl-list`, the `lastChange` pipe with `NOW`, `ToastService.show(text, tone)` with `done` rendered `role="status"` (step 5), the styleguide route and `scripts/ui-boundaries.test.mjs` exist (decision 19 of this plan). `RadioTiles` is step 12; when it has not landed, Task 15 builds it (its Files list it) to its section 5.2 contract.
+From Task 0's report, list which wave A parts exist in `apps/web/src/app/ui/`, committed (then only step 4's atoms are; step 5's button, link, toasts and styleguide are in the working tree, uncommitted). Run the missing steps of design system section 10 (5 to 9) first, as their own commits, until `ButtonDirective`, `LinkDirective`, `InputDirective`, `FormField` (with `FIELD_CONTEXT`), `Chip`, `ProjectTile`, `Page`, `PageHeader`, `PageState`, `EmptyState`, `.wl-list`, the `lastChange` pipe with `NOW`, `ToastService.show(text, tone)` with `done` rendered `role="status"` (step 5), the styleguide route and `scripts/ui-boundaries.test.mjs` exist (decision 19 of this plan). `RadioTiles` is step 12; when it has not landed, Task 15 builds it (its Files list it) to its section 5.2 contract.
 
 Edge cases the mockups must draw: every state of decision 41 and connect-facts section 2 (loading, failed, empty, empty with ended tokens, the form with an error, busy, the secret panel on both tabs, copy failed, a row with hidden projects, expiring soon, ended rows, the cap, the revoke dialog), long names and Polish words wrapping, a 10-character project key, and 390 px. Browser check: the owner opens each HTML file in Chrome in light and dark, at 1280 and 390 px.
 
@@ -3336,7 +3336,7 @@ From decision 46, unchanged: tokens on `/api/v1` and a `@SessionOnly()` marker; 
 
 ## As built (2026-11-22)
 
-Where the code departs from this plan or settled what it left open, taken from the milestone's ledger, the task reports of groups m5a to m5d (API) and m5-web, and `docs/release/mcp-smoke.md`. The plan above is not rewritten. Commits: the plan `fc3b348`; API Tasks 1 to 3 `7dbec6d`, `f2b341d`; Tasks 4 to 6 `47d59bf`, `f2e240e`, `fe28bdb`; Tasks 7 to 9 `da8336d`; Tasks 10 to 13 `6931e13`, `2facde2`; the mockups of Task 14 `1aec38f` (on the wave A branch); wave A merged into the milestone branch at `85aa494`; web Tasks 15 to 17 `d481b63`, Tasks 18 to 22 `217cca2`, Task 23 `ac8e4e3`. `feat/m5-web` was not merged with a merge commit: main was fast-forwarded to it, at `feab6b8`, after milestone 6's web group A had landed on the same branch.
+Where the code departs from this plan or settled what it left open, taken from the milestone's ledger, the task reports of groups m5a to m5d (API) and m5-web, and `docs/release/mcp-smoke.md`. The plan above is not rewritten. `feat/m5-web` was not merged with a merge commit: main was fast-forwarded to it after milestone 6's web group A had landed on the same branch.
 
 ### Departures and rulings
 
@@ -3354,7 +3354,7 @@ Where the code departs from this plan or settled what it left open, taken from t
 - Task 13: the SDK caps a JSON-RPC batch at 100 messages (101 answers 400), so the batch case is four batches of 100 calls with refusals `[0, 0, 0, 100]`, and the 400 for 101 is asserted. The revoke-race poll is narrowed to a waiting lock of a session that also holds a lock on `issue`, because `pg_locks where not granted` is cluster-wide.
 - Wave A parts built inside this milestone (Tasks 15 to 17 and the web fix round): checkbox, button and link `danger` tone and button `sm`, disclosure (`--disclosure-indent`), confirm dialog, segmented tabs, select, copy button, secret field, code block, relative time, the radio atom with the selection tile, field group, `--hover-veil`, `.wl-heading-section`, `trackPending`, face 40, project tile 28 and the empty state's `[art]` slot. `LiveAnnouncer` is not used: wave A's `announcePolitely` says every sentence.
 - Web departures (m5-web report, 20 listed): the token row is an `li` with a Revoke named "Revoke <token>", not a row link; "Never used" on ended rows (connect frame 09); a 409 at the cap is a failure toast; the projects group is a fieldset (`app-field-group` after the fix round); loading and failed keep the page header and lead in sight (design system 5.2) where the plan and the mockup caption hide the h1. Fix round: revoking the panel's own token closes the panel and forgets the secret; a refresh asked before a create or revoke drops its answer.
-- Initial bundle: 376.44 kB at `85aa494`, 384.54 kB after the web fix round (warning 400 kB). Task 19 missed its "within 1 kB": `tokens.js` reaches `main` through the contracts index; the subpath remedy landed in wave C (`d1747b2`).
+- Initial bundle: 376.44 kB once wave A was merged, 384.54 kB after the web fix round (warning 400 kB). Task 19 missed its "within 1 kB": `tokens.js` reaches `main` through the contracts index; the subpath remedy landed in wave C.
 - Seen failing only intermittently: the styleguide cases "with a long heading at 1280 px the actions keep one row" and "every variant shows its spinner" (both now wait for what they measure), and "the missing state keeps the lead's gap" (now polls).
 
 ### Not verified
@@ -3372,7 +3372,7 @@ Where the code departs from this plan or settled what it left open, taken from t
 
 ## Checked against the code (2026-11-20)
 
-The revision of this plan after the three plan checks (`.superpowers/research/m5/plan-check-fresh.md`, `plan-check-api.md`, `plan-check-web-security.md`), against the tree at `55296b1` on `feat/a-design-system-and-pages` with design system step 5 uncommitted in the working tree. Nothing in the repository was changed except this plan. No docker, no database, no port.
+The revision of this plan after the three plan checks (`.superpowers/research/m5/plan-check-fresh.md`, `plan-check-api.md`, `plan-check-web-security.md`), against the tree on `feat/a-design-system-and-pages` with design system step 5 uncommitted in the working tree. Nothing in the repository was changed except this plan. No docker, no database, no port.
 
 Ran in this revision (scratch `m5-spikes/revise/`, Node 24.22.3, outside the repository):
 

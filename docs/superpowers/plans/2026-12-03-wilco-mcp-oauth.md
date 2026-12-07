@@ -4,7 +4,7 @@
 
 **Branches and landing.**
 
-- **Branch:** `feat/mcp-oauth`, in the worktree `../wilco-oauth`, from `main` 75b4c2c.
+- **Branch:** `feat/mcp-oauth`, in the worktree `../wilco-oauth`, from `main`.
 - **Two deliveries plus a live check between them:**
   - Delivery 1: the API, contracts and migration.
   - Step 2: the live check with real clients, before any web work.

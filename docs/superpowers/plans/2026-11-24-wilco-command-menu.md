@@ -554,7 +554,7 @@ What the design lists under "Later", and its non-goals:
 
 Where the menu as built departs from this plan or settled what it left open, taken from the part reports, the review fixes and the three integration reports (`.superpowers/sdd/command-menu/`). The plan above is not rewritten; where it and this section differ, this section says what is in the code.
 
-### Delivery A: parts 1 to 3 (c8ea006, e0a3211, 710f377, e75e855, 080643c)
+### Delivery A: parts 1 to 3
 
 Built: the groundwork (`mayWork` in `session/`, the switcher's helpers in `shell/recent-projects.ts`, `shell/project-views.ts`, the `commands/` service, the five `--command-*` tokens, the 16 px project tile); the panel as a molecule with its rows in the atom `ui/atoms/command-row.ts` from the start (task 2.2's split: the panel's styles alone measured 3.73 kB), and the styleguide's "Command menu" section; the launcher, the sidebar field, its folded form and the narrow button, the container with the ranking and the root rows, and the bundle marker.
 
@@ -569,7 +569,7 @@ Changed after the reviews and the first browser runs:
 - The panel uses `effect` and `afterNextRender` instead of `afterRenderEffect`, which had pulled 1.9 kB of `@angular/core` into main.
 - The field's styles are `.wl-jump` in `shell/shell.css` (task 3.5's fallback), next to `.wl-nav-link`, from the start; `sidebar.css` holds only the folded cap's rule. No global rule for the pane was needed: the container's own styles place the card.
 
-### Delivery B: parts 4 and 5 (efff85e, b9ec4c2, 41895ba, 04d624d, 0022ce6)
+### Delivery B: parts 4 and 5
 
 Built: New issue from every project page (the page's own dialog on Issues, Backlog and Board; the menu's own New issue through Issues elsewhere, carried by `newIssueRequest`), the dialog's hold on the menu's Enter (`issues/menu-enter.ts`), issues by key, by title and from Recent, New issue “…” on a miss. Part 5 searches titles in every readable project with one request (`GET /issues?text=`), as the bullet under Part 5 records; "Keys in any project" is gone and "Not in this plan" item 1 no longer holds.
 
@@ -581,7 +581,7 @@ Changed after the reviews and the first browser runs:
 - New issue opened from a miss keeps the guard on typed words: Escape asks "Discard this issue?".
 - Mod+Enter in the menu does nothing; the dialog's hold also stops a repeated Mod+Enter held since the menu, while a fresh Mod+Enter in the dialog still creates at once.
 
-### Delivery C: parts 6 to 8 (46e568d, edb54e3, 12d5675, 7ad3024, ba21607)
+### Delivery C: parts 6 to 8
 
 Built: the step machinery with Back, the breadcrumb and Sign out by a confirm; the issue page's Move (with the resolution step), Assign, Add to a sprint, Copy the line and Edit the description; the backlog's Plan a sprint (or Plan next sprint) and End the sprint.
 

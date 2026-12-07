@@ -866,7 +866,7 @@ The mockup features of decision 2 (crumb and paging, "changed since your last vi
 
 ## As built (2026-11-22)
 
-Where the code departs from this plan or settled what it left open, taken from `c0-reconcile.md`, the task reports of groups wc-a to wc-f, the bundle reports and `wave-c-mockups-report.md`. The plan above is not rewritten. Commits: the plan `6ac4a87`; the mockups of Task 1 `1e173d5`; Task 2 `ffe4ad3`; Task 5 `2430d04`; milestone 6 Task 12 `ef11b28`; Tasks 3 and 4 `9ef04f8`; Tasks 6 and 7 `9578ff3`; Tasks 8 and 9 `6547ab2`; Tasks 10, 11 and 11a `a559cb1`; Tasks 12 and 13 `0133583`; Task 14 with milestone 6 Tasks 15 to 17 `7cad843`, `e89f9d2`, `1f8d962`, `35ff35b`; the initial bundle `d1747b2`, `dd31625`, `5ec537c`.
+Where the code departs from this plan or settled what it left open, taken from `c0-reconcile.md`, the task reports of groups wc-a to wc-f, the bundle reports and `wave-c-mockups-report.md`. The plan above is not rewritten.
 
 ### Departures and rulings
 

@@ -1,6 +1,6 @@
 # wilco: Undo after every move
 
-Status: the owner was asked on 2026-11-25 whether Undo should follow every move and did not answer before the night. The default taken is yes: an Undo that appears after a few drops and not after others is harder to trust than none. This note settles the build from the code as it is on `main` at c2bb4fe. Where a question is still open, the conservative choice is built and listed under "Open for the owner".
+Status: the owner was asked on 2026-11-25 whether Undo should follow every move and did not answer before the night. The default taken is yes: an Undo that appears after a few drops and not after others is harder to trust than none. This note settles the build from the code as it is on `main`. Where a question is still open, the conservative choice is built and listed under "Open for the owner".
 
 ## What a move changes today
 
