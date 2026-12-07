@@ -303,18 +303,84 @@ describe('code linked to issues', () => {
         'Keep the canvas square',
         'Centre the pad on rotation',
       ]);
-      // The other issue is named in a commit message only: its commit is a direct commit on the pad's branch.
+      // The other issue is named in a commit message only: its commit is under the pad's branch, which lists only that commit for it.
       const second = await code(other.key);
       expect(second.counts).toEqual({ pullRequests: 0, commits: 1 });
-      expect(second.direct).toEqual([
+      expect(second.direct).toEqual([]);
+      expect(second.branches).toEqual([
         {
           repository: 'dispatch-team/dispatch-web',
-          branch,
+          name: branch,
+          deleted: false,
+          pullRequest: { number: 133, state: 'open' },
+          lastCommitAt: '2026-12-01T09:30:00.000Z',
           commits: [
             expect.objectContaining({
               firstLine: 'Keep the canvas square',
               author: { login: 'tom-r', name: 'Tom R.' },
             }),
+          ],
+        },
+      ]);
+    });
+
+    it('lists a commit on a branch that does not name the issue under that branch, and only a push to a main branch as a direct commit', async () => {
+      const item = await issue('Stop list jumps after a delivery');
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, 'stop-list-scroll', [
+          { message: 'Tidy the stop list', at: '2026-12-01T08:00:00Z' },
+          {
+            message: `Keep the stop list in place. Fixes ${item.key.toLowerCase()}.`,
+            at: '2026-12-01T09:00:00Z',
+          },
+        ]),
+      ).expect(200);
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [
+          { message: `Log the stop list's scroll, ${item.key}`, at: '2026-12-01T10:00:00Z' },
+        ]),
+      ).expect(200);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 170,
+            title: 'Stop list',
+            head: 'stop-list-scroll',
+            closedAt: '2026-12-01T11:00:00Z',
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await send('push', pushEvent(DISPATCH_WEB, 'stop-list-scroll', [], { deleted: true })).expect(
+        200,
+      );
+
+      const read = await code(item.key);
+      expect(read.counts).toEqual({ pullRequests: 0, commits: 2 });
+      expect(read.branches).toEqual([
+        {
+          repository: 'dispatch-team/dispatch-web',
+          name: 'stop-list-scroll',
+          deleted: true,
+          pullRequest: { number: 170, state: 'closed' },
+          lastCommitAt: '2026-12-01T09:00:00.000Z',
+          commits: [
+            expect.objectContaining({
+              firstLine: `Keep the stop list in place. Fixes ${item.key.toLowerCase()}.`,
+            }),
+          ],
+        },
+      ]);
+      expect(read.direct).toEqual([
+        {
+          repository: 'dispatch-team/dispatch-web',
+          branch: 'main',
+          commits: [
+            expect.objectContaining({ firstLine: `Log the stop list's scroll, ${item.key}` }),
           ],
         },
       ]);

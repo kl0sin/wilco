@@ -29,6 +29,7 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
+import { branchMatches } from './environments.service.js';
 import { convertManifest, installedRepositories } from './github-client.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
@@ -583,7 +584,31 @@ type CommitRow = {
   url: string;
 };
 
-/** An issue's code (`codeIssueSchema`), from the repositories its project uses now: its pull requests, the branches that name it with their commits, and the commits that name it pushed elsewhere ("Direct commits"), each commit once, the newest 500, the counts equal to the rows. */
+/** A project's main branches per repository, as patterns: the repository's default branch and the branches its environments read. A commit first pushed to one of them is a direct commit. */
+async function mainBranches(
+  db: Kysely<DB>,
+  projectId: string,
+  repositories: readonly string[],
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .selectFrom('code_repository')
+    .select(['id as repository_id', 'default_branch as branch'])
+    .where('id', 'in', repositories)
+    .where('default_branch', 'is not', null)
+    .unionAll(
+      db
+        .selectFrom('code_environment')
+        .select(['repository_id', 'branch'])
+        .where('project_id', '=', projectId),
+    )
+    .execute();
+  const mains = new Map<string, string[]>();
+  for (const { repository_id, branch } of rows)
+    if (branch !== null) mains.set(repository_id, [...(mains.get(repository_id) ?? []), branch]);
+  return mains;
+}
+
+/** An issue's code (`codeIssueSchema`), from the repositories its project uses now: its pull requests, the branches that name it with their commits, the branches that do not with the commits on them that name it, and the commits that name it pushed straight to a main branch ("Direct commits"), each commit once, the newest 500, the counts equal to the rows. */
 export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIssue> {
   const issue = await db
     .selectFrom('issue as i')
@@ -622,23 +647,25 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     .orderBy('p.opened_at', 'desc')
     .orderBy('p.number', 'desc')
     .execute();
-  const branches = await db
-    .selectFrom('code_branch as b')
-    .select(['b.id', 'b.repository_id', 'b.name', 'b.deleted_at'])
-    .select((eb) =>
-      eb
-        .selectFrom('code_pull_request as p')
-        .select(
-          sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null)::text`.as(
-            'pr',
-          ),
-        )
-        .whereRef('p.repository_id', '=', 'b.repository_id')
-        .whereRef('p.head_branch', '=', 'b.name')
-        .orderBy('p.opened_at', 'desc')
-        .limit(1)
-        .as('pull_request'),
-    )
+  const branchRows = () =>
+    db
+      .selectFrom('code_branch as b')
+      .select(['b.id', 'b.repository_id', 'b.name', 'b.deleted_at'])
+      .select((eb) =>
+        eb
+          .selectFrom('code_pull_request as p')
+          .select(
+            sql<string>`json_build_object('number', p.number, 'state', p.state, 'draft', p.draft, 'merged', p.merged_at is not null)::text`.as(
+              'pr',
+            ),
+          )
+          .whereRef('p.repository_id', '=', 'b.repository_id')
+          .whereRef('p.head_branch', '=', 'b.name')
+          .orderBy('p.opened_at', 'desc')
+          .limit(1)
+          .as('pull_request'),
+      );
+  const branches = await branchRows()
     .where('b.id', 'in', links.select('branch_id').where('branch_id', 'is not', null))
     .where('b.repository_id', 'in', repositories)
     .execute();
@@ -675,7 +702,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         eb
           .selectFrom('code_branch_commit as bc')
           .innerJoin('code_branch as b', 'b.id', 'bc.branch_id')
-          .select('b.name as branch')
+          .select(['b.id as branch_id', 'b.name as branch'])
           .whereRef('bc.commit_id', '=', 'c.id')
           .orderBy('bc.first_seen_at')
           .orderBy('b.name')
@@ -692,6 +719,7 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
       'c.author_name',
       'c.authored_at',
       'c.url',
+      'seen.branch_id',
       'seen.branch',
     ])
     .where('c.id', 'in', links.select('commit_id').where('commit_id', 'is not', null))
@@ -716,13 +744,13 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
     `${c.repository_id}|${c.author_login ?? c.author_name}|${c.first_line}|${c.authored_at.toISOString()}`;
   const placed = new Map<string, string>(); // commit → the branch it is listed under
   const copies = new Set<string>();
-  const order = branches
+  type Fold = { branch: (typeof branches)[number]; commits: CommitRow[] };
+  const newestFirst = (x: Fold, y: Fold) =>
+    (y.commits[0]?.authored_at.getTime() ?? 0) - (x.commits[0]?.authored_at.getTime() ?? 0) ||
+    x.branch.name.localeCompare(y.branch.name);
+  const order: Fold[] = branches
     .map((b) => ({ branch: b, commits: branchCommits.filter((c) => c.branch_id === b.id) }))
-    .sort(
-      (x, y) =>
-        (y.commits[0]?.authored_at.getTime() ?? 0) - (x.commits[0]?.authored_at.getTime() ?? 0) ||
-        x.branch.name.localeCompare(y.branch.name),
-    );
+    .sort(newestFirst);
   const kept: { row: CommitRow; at: number }[] = [];
   for (const { branch, commits } of order)
     for (const c of commits)
@@ -731,8 +759,29 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
         copies.add(copyOf(c));
         kept.push({ row: c, at: c.authored_at.getTime() });
       }
-  const direct = named.filter((c) => !placed.has(c.id) && !copies.has(copyOf(c)));
-  for (const c of direct) kept.push({ row: c, at: c.authored_at.getTime() });
+  // The rest are direct commits when pushed straight to a main branch (the repository's default branch, or a branch one of the project's environments reads); on any other branch they go under that branch, which lists only the commits that name this issue.
+  const rest = named.filter((c) => !placed.has(c.id) && !copies.has(copyOf(c)));
+  const mains = await mainBranches(db, issue.project_id, repositories);
+  const isMain = (c: (typeof named)[number]) =>
+    (mains.get(c.repository_id) ?? []).some((pattern) => branchMatches(pattern, c.branch));
+  const direct = rest.filter(isMain);
+  const loose = rest.filter((c) => !isMain(c));
+  if (loose.length > 0) {
+    const looseBranches = await branchRows()
+      .where(
+        'b.id',
+        'in',
+        loose.map((c) => c.branch_id),
+      )
+      .execute();
+    for (const branch of looseBranches) {
+      const commits = loose.filter((c) => c.branch_id === branch.id);
+      for (const c of commits) placed.set(c.id, branch.id);
+      order.push({ branch, commits });
+    }
+    order.sort(newestFirst);
+  }
+  for (const c of [...direct, ...loose]) kept.push({ row: c, at: c.authored_at.getTime() });
   const newest = new Set(
     kept
       .sort((a, b) => b.at - a.at || a.row.sha.localeCompare(b.row.sha))

@@ -193,7 +193,7 @@ export const codeCommitSchema = z.strictObject({
 });
 export type CodeCommit = z.infer<typeof codeCommitSchema>;
 
-/** A branch whose name names the issue, newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"). */
+/** A branch whose name names the issue, with its commits, or a branch that does not, with only its commits that name the issue; newest commit first. `pullRequest`: the newest pull request from it, or null ("no pull request"). */
 export const codeBranchSchema = z.strictObject({
   repository: z.string(),
   name: z.string(),
@@ -206,7 +206,7 @@ export const codeBranchSchema = z.strictObject({
 });
 export type CodeBranch = z.infer<typeof codeBranchSchema>;
 
-/** Commits that name the issue, pushed to a branch that does not ("Direct commits pushed to main in dispatch-web"). */
+/** Commits that name the issue, pushed straight to a main branch: the repository's default branch or a branch one of the project's environments reads ("Direct commits pushed to main in dispatch-web"). */
 export const codeDirectCommitsSchema = z.strictObject({
   repository: z.string(),
   branch: z.string(),
