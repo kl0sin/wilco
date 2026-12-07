@@ -1,4 +1,4 @@
-// The README's pictures in docs/readme/, each in light and dark, at 2x, without numbered marks. Run against a test stack filled by scripts/demo-seed.mjs, never port 3000:
+// The README's pictures in docs/readme/, each in light and dark, at 2x, without numbered marks. Run against a test stack filled by scripts/demo-seed.mjs after e2e/demo-people.mjs gave its people their fixed ids (so each has the same face in every picture), never port 3000:
 //   WILCO_URL=http://localhost:3270 node e2e/readme/shots.mjs [board consent assistant]
 // `board` marks the cards changed since Anna's last visit only on her first look after the seed, so run it first on a fresh seed. `assistant` signs in as Claude Code through the consent page, then drives /mcp with the MCP SDK client named "Claude Code": it starts DSP-16 and comments on it, so the issue's activity says "over MCP · Claude Code", and draws the calls that ran, with their real answers, as a plain terminal beside the issue page. It changes DSP-16, so it runs once per seed.
 import { createHash, randomBytes } from 'node:crypto';
@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { checkId } from '../demo-people.mjs';
 
 const BASE = process.env.WILCO_URL ?? '';
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE) || BASE.endsWith(':3000'))
@@ -37,6 +38,7 @@ async function open(who, name, viewport) {
     headers: { origin: BASE },
   });
   if (!signed.ok()) throw new Error(`Sign-in of ${who}: ${signed.status()}`);
+  checkId(who, (await signed.json()).userId);
   return page;
 }
 

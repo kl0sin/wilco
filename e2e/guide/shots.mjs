@@ -1,10 +1,11 @@
-// The user guide's screenshots (docs/superpowers/specs/2026-12-04-wilco-user-guide-design.md, "Screenshots"). Run against a test stack filled by scripts/demo-seed.mjs, never port 3000:
+// The user guide's screenshots (docs/superpowers/specs/2026-12-04-wilco-user-guide-design.md, "Screenshots"). Run against a test stack filled by scripts/demo-seed.mjs after e2e/demo-people.mjs gave its people their fixed ids (so each has the same face in every picture), never port 3000:
 //   WILCO_URL=http://localhost:3340 node e2e/guide/shots.mjs [category ...]
 // Each category of the guide has a module in e2e/guide/shots/ that makes the state its pages show (through the app or the public API) and writes docs/guide/images/<page>-<what>.png: light theme, 1440 wide, at 2x, reduced motion, each cropped to the part the page talks about. Numbered marks are drawn into the page with its own colours before the shot. The categories run in the guide's order, so the state one makes is there for the next; give names to run only some.
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { checkId } from '../demo-people.mjs';
 
 const BASE = process.env.WILCO_URL ?? '';
 if (!/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(BASE) || BASE.endsWith(':3000'))
@@ -30,6 +31,7 @@ async function as(who) {
     body: JSON.stringify({ email: `${who}@example.com`, name: people[who] }),
   });
   if (!signed.ok) throw new Error(`Sign-in of ${who}: ${signed.status}`);
+  checkId(who, (await signed.json()).userId);
   const cookie = signed.headers
     .getSetCookie()
     .map((line) => line.split(';')[0])
@@ -132,6 +134,7 @@ async function open(who = 'piotr', viewport = { width: 1440, height: 900 }) {
     headers: { origin: BASE },
   });
   if (!signed.ok()) throw new Error(`Sign-in of ${who}: ${signed.status()}`);
+  checkId(who, (await signed.json()).userId);
   return page;
 }
 
