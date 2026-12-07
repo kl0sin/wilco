@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, constants, createReadStream, createWriteStream, mkdirSync } from 'node:fs';
-import { open, rename, unlink } from 'node:fs/promises';
+import { open, rename, statfs, unlink } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import { join } from 'node:path';
 import type { AttachmentKind } from '@wilco/contracts';
@@ -34,6 +34,12 @@ export function ensureWritable(dir: string): void {
   } catch {
     throw new ConfigError('ATTACHMENTS_DIR: must be a directory the API can write');
   }
+}
+
+/** Whether `bytes` more fit on the disk of `dir` and still leave `floor` bytes free for everyone else on it (the database, the logs). */
+export async function roomFor(dir: string, bytes: number, floor: number): Promise<boolean> {
+  const { bavail, bsize } = await statfs(dir);
+  return bavail * bsize - bytes >= floor;
 }
 
 export const tmpPath = (dir: string) => join(dir, `tmp-${randomUUID()}`);

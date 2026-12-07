@@ -49,17 +49,32 @@ describe('loadConfig', () => {
       remoteImages: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
-      attachments: { dir: resolve('.data/attachments'), maxBytes: 25 * 1024 * 1024 },
+      attachments: {
+        dir: resolve('.data/attachments'),
+        maxBytes: 25 * 1024 * 1024,
+        minFreeBytes: 1024 * 1024 * 1024,
+      },
     });
   });
   it('reads the attachments limit in MB, 1 to 1024, and the directory as an absolute path', () => {
     expect(
       loadConfig({ ...valid, ATTACHMENT_MAX_MB: '2', ATTACHMENTS_DIR: '/data/attachments' })
         .attachments,
-    ).toEqual({ dir: '/data/attachments', maxBytes: 2 * 1024 * 1024 });
+    ).toEqual({
+      dir: '/data/attachments',
+      maxBytes: 2 * 1024 * 1024,
+      minFreeBytes: 1024 * 1024 * 1024,
+    });
     for (const value of ['0', '1025', '2.5', 'many'])
       expect(failure({ ...valid, ATTACHMENT_MAX_MB: value })).toBe(
         'ATTACHMENT_MAX_MB: must be a whole number of MB from 1 to 1024',
+      );
+  });
+  it('reads the free space uploads leave on the attachments disk in whole MB, 0 for none', () => {
+    expect(loadConfig({ ...valid, ATTACHMENTS_MIN_FREE_MB: '0' }).attachments.minFreeBytes).toBe(0);
+    for (const value of ['-1', '2.5', 'many'])
+      expect(failure({ ...valid, ATTACHMENTS_MIN_FREE_MB: value })).toBe(
+        'ATTACHMENTS_MIN_FREE_MB: must be a whole number of MB from 0 to 1000000000',
       );
   });
   it('reads WILCO_PUBLIC as true or false', () => {

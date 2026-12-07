@@ -16,7 +16,7 @@ import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
 import { fetchFile, fixtures, upload } from './support/attachments.js';
 import { one, rows } from './support/db.js';
-import { TEST_ATTACHMENTS_DIR, TEST_ORIGIN } from './support/env.js';
+import { TEST_ATTACHMENTS_DIR, TEST_ORIGIN, startApp } from './support/env.js';
 import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person, rawPost } from './support/http.js';
 
@@ -168,6 +168,28 @@ describe('attachments over /api/v1', () => {
     expect((await readdir(TEST_ATTACHMENTS_DIR)).filter((name) => name.startsWith('tmp-'))).toEqual(
       [],
     );
+  });
+
+  it('answers 507 before reading a byte when the file would leave less free space than the floor', async () => {
+    const key = await newIssue('Full disk');
+    // A second process on the same database and directory, with a floor no disk clears (1 PB).
+    const full = await startApp({ ATTACHMENTS_MIN_FREE_MB: '1000000000' });
+    try {
+      const before = await readdir(TEST_ATTACHMENTS_DIR);
+      const response = await upload(full, f.anna, key, 'notes.txt', files.text).expect(507);
+      expect([response.body, await readdir(TEST_ATTACHMENTS_DIR)]).toEqual([
+        {
+          statusCode: 507,
+          code: 'storage_full',
+          message: 'The server has no room for more files.',
+        },
+        before,
+      ]);
+    } finally {
+      await full.close();
+    }
+    // The default floor (1 GB) lets the same file in.
+    await added(key, 'notes.txt', files.text);
   });
 
   it('answers the stored file to the same id again, writing nothing twice', async () => {

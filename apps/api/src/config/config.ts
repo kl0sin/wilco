@@ -31,8 +31,8 @@ export type Config = {
   trustedProxies: false | number | string[];
   // Where GitHub is (code and releases design, "Security"): read only when a connection is made, then kept on it. Tests point both at a local stub.
   github: { url: string; apiUrl: string };
-  // Where the files of attachments are kept and how large one may be (attachments design, "Volume and backups"): the directory absolute, the limit in bytes.
-  attachments: { dir: string; maxBytes: number };
+  // Where the files of attachments are kept, how large one may be and how much free space an upload must leave there (attachments design, "Volume and backups"): the directory absolute, the sizes in bytes.
+  attachments: { dir: string; maxBytes: number; minFreeBytes: number };
 };
 
 export class ConfigError extends Error {
@@ -43,6 +43,7 @@ const portError = 'must be an integer from 1 to 65535';
 const maxMbError = 'must be a whole number of MB from 1 to 1024';
 const poolError = 'must be a whole number from 1 to 100';
 const timeoutError = 'must be a whole number of seconds from 1 to 3600';
+const minFreeError = 'must be a whole number of MB from 0 to 1000000000';
 const required = { error: 'is required' };
 
 // Better Auth's public default, which signs nothing anyone could not forge.
@@ -214,6 +215,12 @@ const schema = z.object({
     .min(1, maxMbError)
     .max(1024, maxMbError)
     .default(25),
+  ATTACHMENTS_MIN_FREE_MB: z.coerce
+    .number({ error: minFreeError })
+    .int(minFreeError)
+    .min(0, minFreeError)
+    .max(1_000_000_000, minFreeError)
+    .default(1024),
   // Created at start (main.ts), relative to the API's working directory outside the image.
   ATTACHMENTS_DIR: z
     .string()
@@ -310,6 +317,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     remoteImages: data.WILCO_REMOTE_IMAGES,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
-    attachments: { dir: data.ATTACHMENTS_DIR, maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024 },
+    attachments: {
+      dir: data.ATTACHMENTS_DIR,
+      maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024,
+      minFreeBytes: data.ATTACHMENTS_MIN_FREE_MB * 1024 * 1024,
+    },
   };
 }

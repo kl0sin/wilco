@@ -32,6 +32,7 @@ import {
   readHead,
   receive,
   removeAll,
+  roomFor,
   sha256Of,
   writePoster,
 } from '../attachments/storage.js';
@@ -50,6 +51,7 @@ export const attachmentNotFound = () =>
   apiError(404, 'attachment_not_found', 'Attachment not found');
 export const tooLarge = (maxBytes: number) =>
   apiError(413, 'too_large', `Too large: ${Math.floor(maxBytes / 1024 / 1024)} MB at most.`);
+const storageFull = () => apiError(507, 'storage_full', 'The server has no room for more files.');
 export const kindNotAllowed = () => apiError(415, 'kind_not_allowed', 'This kind is not allowed.');
 const undoExpired = () => apiError(409, 'undo_expired', 'The time to undo this has passed.');
 
@@ -171,6 +173,13 @@ export class AttachmentService {
     }
     const length = request.headers['content-length'];
     if (length !== undefined && Number(length) > max) throw tooLarge(max);
+    // Before a byte is read: as much as the file may be, under the floor of free space ATTACHMENTS_MIN_FREE_MB keeps.
+    const room = await roomFor(
+      this.dir,
+      length === undefined ? max : Number(length),
+      this.config.attachments.minFreeBytes,
+    );
+    if (!room) throw storageFull();
 
     const { tmp } = await receive(request, this.dir, max);
     let placed: string | undefined;
