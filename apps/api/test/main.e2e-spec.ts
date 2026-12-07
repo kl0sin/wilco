@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process';
 import { type AddressInfo, createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { sql } from 'kysely';
 import { assertBuildIsCurrent } from './support/build.js';
-import { TEST_MIGRATION_URL, freshDatabase } from './support/db.js';
+import { TEST_MIGRATION_URL, freshDatabase, resetTestDatabase, rows } from './support/db.js';
 import { testEnv } from './support/env.js';
 
 // Runs the built entry point, so `pnpm build` must have run first.
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
+const MIGRATE = fileURLToPath(new URL('../dist/migrate-cli.js', import.meta.url));
 
 // A port nothing listens on, so a process that does start never meets one running on 3000.
 async function sparePort(): Promise<string> {
@@ -21,10 +23,13 @@ async function sparePort(): Promise<string> {
 const processEnv = (overrides: NodeJS.ProcessEnv = {}) =>
   testEnv({ NODE_ENV: 'development', ...overrides });
 
-async function start(env: NodeJS.ProcessEnv): Promise<{ code: number | null; stderr: string }> {
+async function start(
+  env: NodeJS.ProcessEnv,
+  file = MAIN,
+): Promise<{ code: number | null; stderr: string }> {
   const port = env.PORT ?? (await sparePort());
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [MAIN], {
+    const child = spawn(process.execPath, [file], {
       env: { PATH: process.env.PATH ?? '', ...env, PORT: port },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
@@ -83,5 +88,24 @@ describe('the API process', () => {
     } finally {
       blocker.close();
     }
+  });
+});
+
+describe('the migrate command', () => {
+  beforeAll(() => assertBuildIsCurrent(MIGRATE));
+  afterAll(freshDatabase);
+  const tables = sql`select table_name from information_schema.tables where table_schema = 'public'`;
+
+  it('exits with 1 and changes nothing when NODE_ENV=production meets an example password', async () => {
+    await resetTestDatabase();
+    const { code, stderr } = await start(
+      { NODE_ENV: 'production', MIGRATION_DATABASE_URL: TEST_MIGRATION_URL },
+      MIGRATE,
+    );
+    expect([code, stderr]).toEqual([
+      1,
+      'MIGRATION_DATABASE_URL: must not use an example password from this repository when NODE_ENV=production\n',
+    ]);
+    expect(await rows(tables)).toEqual([]);
   });
 });

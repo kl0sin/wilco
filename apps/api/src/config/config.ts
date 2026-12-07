@@ -59,7 +59,7 @@ export const EXAMPLE_SECRETS: ReadonlySet<string> = new Set([
 ]);
 
 // The password of a database URL as the server receives it: percent-decoded, or as written when it does not decode.
-function databasePassword(url: string | undefined): string {
+export function databasePassword(url: string | undefined): string {
   const password = URL.parse(url ?? '')?.password ?? '';
   try {
     return decodeURIComponent(password);

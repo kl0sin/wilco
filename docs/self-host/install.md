@@ -48,15 +48,17 @@ The compose file is a development setup:
 
 A real install changes all of these. Each setting is in [Settings](settings.md).
 
-1. Replace the example passwords of the two database roles (`docker/postgres/init.sql`).
-2. Set your own `DATABASE_URL` (the application role) and, for the migrate command only, `MIGRATION_DATABASE_URL` (the migration role, with its password).
-3. Set `NODE_ENV=production`. The image's default is `production`; the compose file overrides it.
-4. Set `WILCO_BASE_URL` to the `https` address people open.
-5. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
-6. Set your own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`.
-7. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
-8. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
-9. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
+1. Replace the example passwords: the PostgreSQL superuser's (`POSTGRES_PASSWORD` of the `db` service in the compose file) and the two database roles' (`docker/postgres/init.sql`).
+2. In `init.sql`, drop the lines for the databases `wilco_test` and `wilco_e2e`: they are for the tests, and a real install needs only `wilco`.
+3. Remove the `ports` of the `db` service. The API and the migrate command reach the database inside Compose's network; a published port only lets more in.
+4. Set your own `DATABASE_URL` (the application role) and, for the migrate command only, `MIGRATION_DATABASE_URL` (the migration role, with its password). With `NODE_ENV=production` the migrate command refuses an example password.
+5. Set `NODE_ENV=production`. The image's default is `production`; the compose file overrides it for the app and the migrate command.
+6. Set `WILCO_BASE_URL` to the `https` address people open.
+7. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
+8. Set your own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`.
+9. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
+10. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
+11. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
 
 The API refuses to start with the development sign-in, or with an example secret from this repository, unless `WILCO_BASE_URL` is `http` on this computer (`localhost`, `127.0.0.1` or `[::1]`) and `NODE_ENV` is not `production`. With `NODE_ENV=production` it also refuses an `http` address. [Settings](settings.md#what-the-api-refuses-to-start-with) lists every refusal.
 
