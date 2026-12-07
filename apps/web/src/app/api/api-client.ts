@@ -38,9 +38,9 @@ export class ApiClient {
     return this.send('PUT', path, body, parser);
   }
 
-  /** A 204 has no body: it is ok with null data. A versioned removal sends its version and reads the answer (`DELETE /projects/:key/environments/:id`). */
-  delete<T = null>(path: string, body?: object, parser?: Parser<T>): Promise<ApiResult<T>> {
-    return this.send('DELETE', path, body, parser ?? (NOTHING as Parser<T>));
+  /** No body: the API never reads one on a DELETE, so a versioned removal puts its version in the query. A 204 is ok with null data. */
+  delete<T = null>(path: string, parser?: Parser<T>): Promise<ApiResult<T>> {
+    return this.send('DELETE', path, undefined, parser ?? (NOTHING as Parser<T>));
   }
 
   private async send<T>(

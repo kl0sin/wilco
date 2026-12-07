@@ -253,7 +253,7 @@ describe('CodeStore', () => {
     ]);
   });
 
-  it('sends the environments’ commands with the version shown, the removal’s in its body, and keeps each answer', async () => {
+  it('sends the environments’ commands with the version shown, the removal’s in its query, and keeps each answer', async () => {
     const { store, calls } = setup({
       'GET /projects/DSP/code': ok(CODE_PROJECT),
       'POST /projects/DSP/environments': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 8 }),
@@ -267,7 +267,7 @@ describe('CodeStore', () => {
         },
       },
       'PUT /projects/DSP/environments/order': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 9 }),
-      [`DELETE /projects/DSP/environments/${ENVIRONMENTS[2]!.id}`]: {
+      [`DELETE /projects/DSP/environments/${ENVIRONMENTS[2]!.id}?version=9`]: {
         status: 409,
         body: { statusCode: 409, code: 'environment_in_use', message: 'x' },
       },
@@ -299,7 +299,8 @@ describe('CodeStore', () => {
       ['POST', { version: 7, ...staging }],
       ['PATCH', { version: 8, name: 'dev' }],
       ['PUT', { version: 8, ids }],
-      ['DELETE', { version: 9 }],
+      // The API reads a removal's version from the query, never from a body (a DELETE body was refused with 400 against the real API).
+      ['DELETE', undefined],
     ]);
   });
 });

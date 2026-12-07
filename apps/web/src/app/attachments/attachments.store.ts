@@ -244,7 +244,6 @@ export class AttachmentsStore {
     this.motion(() => this.items.update((items) => items.filter((each) => each.id !== id)));
     const answer = await this.api.delete(
       `/attachments/${encodeURIComponent(id)}`,
-      undefined,
       attachmentRemovedSchema,
     );
     if (!answer.ok) {

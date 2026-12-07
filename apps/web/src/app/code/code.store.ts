@@ -214,7 +214,6 @@ export class CodeStore {
     return this.write(project, () =>
       this.api.delete(
         `/projects/${path(project)}/release-suggestions/${id}/answer`,
-        undefined,
         codeSuggestionAnsweredSchema,
       ),
     );
@@ -297,7 +296,10 @@ export class CodeStore {
 
   removeEnvironment(key: string, id: string): Promise<CodeOutcome> {
     return this.command(key, (version) =>
-      this.api.delete(`/projects/${path(key)}/environments/${id}`, { version }, codeProjectSchema),
+      this.api.delete(
+        `/projects/${path(key)}/environments/${id}?version=${version}`,
+        codeProjectSchema,
+      ),
     );
   }
 
