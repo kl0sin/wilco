@@ -19,6 +19,21 @@ You need Docker with Compose.
 
 To fill it with invented demo data, see "Demo data" in the [README](../../README.md#demo-data).
 
+To stop it, press Ctrl+C, or run `docker compose down` in the same folder. `docker compose down -v` also deletes the data.
+
+### Beside another copy
+
+Compose names the stack after the folder, and the stack takes port 3000, port 54320 and the image name `wilco:dev`. A second copy, such as another clone in a folder also called `wilco`, would take over the first one's containers and data. Give the second copy its own name, ports and image in a file `.env` next to `docker-compose.yml` (git ignores it):
+
+```sh
+COMPOSE_PROJECT_NAME=wilco-try
+WILCO_PORT=3200
+WILCO_DB_PORT=54420
+WILCO_IMAGE=wilco:try
+```
+
+Then `docker compose up` in that folder starts it on http://localhost:3200, and every later `docker compose` command there acts on it alone. `WILCO_PORT` also sets the address the app expects in the browser, so open it as `localhost`, with that port.
+
 ## What the compose file is
 
 The compose file is a development setup:
@@ -60,5 +75,5 @@ PostgreSQL is published on host port 54320, on loopback only. Address it as `127
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | The API stops with lines such as `WILCO_BASE_URL: …`       | Each line names a setting and what is wrong with it. Fix it in [Settings](settings.md) and start again.        |
 | `DEV_SIGN_IN: no sign-in method is on`                     | Set both Google settings, or `DEV_SIGN_IN=true` on a development instance.                                     |
-| Port 3000 is taken                                         | The development API (`pnpm --filter @wilco/api start`) uses it too. Stop one before starting the other.        |
+| Port 3000 is taken                                         | The development API (`pnpm --filter @wilco/api start`) uses it too. Stop one, or move this copy: see [Beside another copy](#beside-another-copy). |
 | A change to `init.sql` has no effect                       | It runs only on an empty volume: `docker compose down -v`, which deletes the data.                            |

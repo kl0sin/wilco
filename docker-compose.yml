@@ -1,5 +1,6 @@
 # Development setup: every password in this file and in docker/postgres/init.sql is an example value. A real deployment sets its own.
 # Ports are published on the loopback interface only. A public instance sits behind a reverse proxy with its own settings.
+# WILCO_PORT (3000), WILCO_DB_PORT (54320) and WILCO_IMAGE (wilco:dev) move a second copy beside a running one; docs/self-host/install.md says how.
 # The development sign-in is on and NODE_ENV is development, so anyone who reaches port 3000 can sign in as anna@example.com, who becomes Owner. A real deployment sets its own values and runs with NODE_ENV=production, where the API refuses to start with DEV_SIGN_IN=true.
 services:
   db:
@@ -8,7 +9,7 @@ services:
       # Development value for the superuser; the app and the migrate command use their own roles from init.sql.
       POSTGRES_PASSWORD: postgres
     ports:
-      - '127.0.0.1:54320:5432'
+      - '127.0.0.1:${WILCO_DB_PORT:-54320}:5432'
     volumes:
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - db-data:/var/lib/postgresql
@@ -21,7 +22,7 @@ services:
 
   migrate:
     build: .
-    image: wilco:dev
+    image: ${WILCO_IMAGE:-wilco:dev}
     command: ['node', 'apps/api/dist/migrate-cli.js']
     environment:
       MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/wilco
@@ -31,18 +32,18 @@ services:
 
   app:
     build: .
-    image: wilco:dev
+    image: ${WILCO_IMAGE:-wilco:dev}
     environment:
       DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco
       # Overrides the image's production default: this file is the development setup.
       NODE_ENV: development
-      WILCO_BASE_URL: http://localhost:3000
+      WILCO_BASE_URL: http://localhost:${WILCO_PORT:-3000}
       BETTER_AUTH_SECRET: dev-only-secret-change-me-dev-only-secret
       ALLOWED_EMAIL_DOMAINS: example.com
       OWNER_EMAIL: anna@example.com
       DEV_SIGN_IN: 'true'
     ports:
-      - '127.0.0.1:3000:3000'
+      - '127.0.0.1:${WILCO_PORT:-3000}:3000'
     volumes:
       # The attachments' files: back it up with the database (docs/self-host/backups-and-upgrades.md).
       - files:/data/attachments
