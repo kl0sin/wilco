@@ -33,6 +33,8 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
   'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'cross-origin-opener-policy': 'same-origin',
   'content-security-policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
 };
@@ -291,6 +293,28 @@ describe('routing', () => {
     it('keeps the health endpoints', async () => {
       await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
       await request(app.getHttpServer()).get('/readyz').expect(200);
+    });
+  });
+
+  describe('HSTS', () => {
+    it('tells browsers to keep to https for a year only when the base URL is https', async () => {
+      const secure = await startApp({
+        WILCO_BASE_URL: 'https://wilco.example.com',
+        DEV_SIGN_IN: undefined,
+      });
+      const plain = await startApp();
+      try {
+        expect([
+          (await request(secure.getHttpServer()).get('/healthz')).headers[
+            'strict-transport-security'
+          ],
+          (await request(plain.getHttpServer()).get('/healthz')).headers[
+            'strict-transport-security'
+          ],
+        ]).toEqual(['max-age=31536000', undefined]);
+      } finally {
+        await Promise.all([secure.close(), plain.close()]);
+      }
     });
   });
 });

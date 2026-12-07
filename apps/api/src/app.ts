@@ -88,13 +88,19 @@ function authBodyLimit(request: IncomingMessage, response: ServerResponse, next:
   request.on('data', onData).on('end', onEnd);
 }
 
-const SECURITY_HEADERS = {
+// HSTS only for an https base URL: an http one is a local install, which must stay reachable over http.
+const securityHeaders = (config: Config): Record<string, string> => ({
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  ...(config.baseUrl.startsWith('https:')
+    ? { 'Strict-Transport-Security': 'max-age=31536000' }
+    : {}),
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
-};
+});
 
 export function configureApp(app: INestApplication, config: Config): void {
   const express = app.getHttpAdapter().getInstance() as {
@@ -114,8 +120,9 @@ export function configureApp(app: INestApplication, config: Config): void {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   // Registered before anything else, so every response carries these, the 404s included.
+  const headers = Object.entries(securityHeaders(config));
   app.use((_request: unknown, response: ServerResponse, next: () => void) => {
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
+    for (const [name, value] of headers) response.setHeader(name, value);
     next();
   });
   // Private answers stay out of every cache, errors included: set first, so a route that sets its own (a file, a help picture) replaces it.

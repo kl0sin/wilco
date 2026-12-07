@@ -10,6 +10,8 @@ A public install sits behind a reverse proxy that ends TLS. The compose file pub
 
 The client address in the audit log, for the sign-in rate limit and for the failed-token limit of `/mcp` is taken from `X-Forwarded-For` only through those proxies.
 
+With an `https` `WILCO_BASE_URL`, wilco sends `Strict-Transport-Security: max-age=31536000` (HSTS): for a year, browsers that saw it open the host over `https` only, even when `http://` is typed. Serve the host over `https` for good before you set an `https` address, and leave the header to wilco (a proxy that adds its own sends it twice).
+
 | If `TRUSTED_PROXIES` is                     | Then                                                                                                     |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Unset, behind a proxy                       | Every audit entry shows the proxy's address, and the rate limits count everyone as one address.          |
