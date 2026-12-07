@@ -560,6 +560,51 @@ describe('environments', () => {
       });
     });
 
+    it('takes a key-less branch’s merged pull request and its merger to dev, as the Code section names it', async () => {
+      const item = await seedIssue('DSP', 'Stop list jumps after a delivery', f.anna.userId);
+      const jan = { name: 'Jan S.', username: 'jan-s' };
+      const fix = sha('keyless-p6-fix');
+      // The branch and the pull request name no key; only the commit does.
+      await push('keyless-p6', [{ sha: fix, message: `Fix ${item.key}`, author: jan }]);
+      await send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          {
+            number: 300,
+            title: 'Keep the stop list in place',
+            head: 'keyless-p6',
+            headSha: fix,
+            merged: { at: T(15), by: 'maja-w', sha: sha('keyless-p6-merge') },
+          },
+          'closed',
+        ),
+      ).expect(200);
+      await push(
+        'main',
+        [
+          { sha: fix, message: `Fix ${item.key}`, author: jan },
+          {
+            sha: sha('keyless-p6-merge'),
+            message: 'Merge pull request #300 from dispatch-team/keyless-p6',
+            author: { name: 'Maja W.', username: 'maja-w' },
+          },
+        ],
+        { pushedAt: T(15, 1) },
+      );
+      expect((await reached(item.key)).dev).toMatchObject({
+        sha: fix,
+        pullRequest: { number: 300 },
+        by: { login: 'maja-w' },
+      });
+      const code = (await as(f.anna).get(`/issues/${item.key}/code`).expect(200)).body as {
+        branches: { name: string; pullRequest: { number: number; state: string } | null }[];
+      };
+      expect(code.branches.map((b) => [b.name, b.pullRequest])).toEqual([
+        ['keyless-p6', { number: 300, state: 'merged' }],
+      ]);
+    });
+
     it('lists a commit pushed straight to a branch an environment reads as a direct commit', async () => {
       const item = await seedIssue('DSP', 'Hotfix the route sheet', f.anna.userId);
       // staging reads release/*: release/2.4 is not the repository's default branch, but a main branch all the same.

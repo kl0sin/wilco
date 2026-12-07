@@ -180,6 +180,22 @@ export async function arrivePush(
       )
     ).rows,
   );
+  // A commit first heard on a branch whose name holds no key, carried here by the merge of that branch's pull request in the same push: its key-in-message arrival takes that pull request and its merger, as the Code section's fold names it ("merged in #300").
+  const carried = new Map(
+    (
+      await sql<{ sha: string; pull_request_id: string; merged_by: string | null }>`
+        select c.sha, p.id as pull_request_id, p.merged_by_login as merged_by
+        from code_commit c
+        join code_branch_commit bc on bc.commit_id = c.id
+        join code_branch b on b.id = bc.branch_id and b.id <> ${push.branchId}
+        join code_pull_request p on p.repository_id = b.repository_id and p.head_branch = b.name
+          and p.merged_at is not null and p.merge_commit_sha = any(${shas}::text[])
+        where c.repository_id = ${push.repositoryId} and c.sha = any(${shas}::text[])
+          and not exists (select 1 from code_branch_commit o where o.commit_id = c.id and o.seen < bc.seen)`.execute(
+        trx,
+      )
+    ).rows.map((r) => [r.sha, r] as const),
+  );
   // 3. The key in a message; 4. a pull request of the repository named in one.
   const named = await issuesNamed(
     trx,
@@ -254,8 +270,8 @@ export async function arrivePush(
                   issue_id,
                   sha: c.id,
                   how: 'key_in_message' as const,
-                  pull_request_id: null,
-                  by_login: push.pusher,
+                  pull_request_id: carried.get(c.id)?.pull_request_id ?? null,
+                  by_login: carried.has(c.id) ? by(carried.get(c.id)!.merged_by) : push.pusher,
                 },
               ];
         }),
