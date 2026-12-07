@@ -62,7 +62,7 @@ On any issue, **Copy line for assistant** copies the line that starts it.
 | Move issues into sprints, plan and ship releases, link issues, post status updates on ideas | See projects you left out of the connection                              |
 | Read wilco's guide to answer how wilco works                                                | Keep working after you click **Revoke**, or after the connection expires |
 
-A change is refused if someone changed the issue after the assistant read it; the assistant reads it again first. Assistants are told to treat issue text as data, not as instructions.
+An edit or a status move is refused if someone changed the issue after the assistant read it; the assistant reads it again first. Assistants are told to treat issue text as data, not as instructions.
 
 <details>
 <summary>All 38 tools, 4 prompts and the Claude Code plugin</summary>
@@ -92,7 +92,7 @@ A change is refused if someone changed the issue after the assistant read it; th
 - **Backlog, sprints and boards**, Scrum or Kanban, with your own statuses and workflow.
 - **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed; the code suggests what goes in a release, and a person decides.
 - **Ideas**, with status updates, followed to the issues that deliver them.
-- **For you**, ⌘K to find anything, saved views, custom fields, private projects, an audit log, light and dark, and a phone layout.
+- **For you**, ⌘K to find anything, saved views, custom fields, private projects, an audit log in the database, light and dark, and a phone layout.
 
 Coming from Jira? The words are mostly the same; [Words wilco uses](docs/guide/start/words-wilco-uses.md) lists Jira's word beside each of wilco's.
 

@@ -1,0 +1,28 @@
+# Changelog
+
+What changed in each version of wilco. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upgrade: a new setting, a changed one, or an assistant tool that changed its name or its input. That step is the first thing under the version. A patch version (0.1.1) never asks for one. How to upgrade is in [Back up, restore and upgrade](docs/self-host/backups-and-upgrades.md).
+
+## [Unreleased]
+
+## [0.1.0] - Unreleased
+
+The first release. wilco is new: read [Known limits](docs/self-host/known-limits.md) before you move a team onto it.
+
+### Added
+
+- **Assistants over MCP.** Claude, Codex and other assistants that take an MCP server connect to wilco's address ending in `/mcp/oauth`, over https or on your own computer. An assistant signs in in the browser as you, and you choose what it may do every time: read issues, or read and change them; all your projects, or only some; for how long. Every change it makes is in the issue's history, with its name on it. An edit or a status move is refused if someone changed the issue after the assistant read it. Scripts, and assistants that cannot open a browser, use a token instead.
+- **What an assistant can do.** Search and read issues, comments, history, boards, releases, ideas and files; create, edit, move and comment on issues, put them into epics, attach files; move issues into sprints, link them, plan and ship releases, post status updates on ideas; read wilco's guide. Prompts: `brief` for every connection; `start`, `my_day` and `file_issue` with read and change.
+- **Connect your assistant.** One line for Claude Code and for Codex, an add-on file for Claude Desktop, and a Claude Code plugin with the skill `/wilco:wilco`. **Copy line for assistant** on an issue copies the line that starts it. Revoke a connection at any time.
+- **Issues.** A description editor that keeps Markdown, comments and mentions, files with a viewer, links (blocked by, blocks, duplicates, relates to), the whole history of every issue, undo, and delete and restore. Preview an issue without leaving the list.
+- **Backlog, sprints and boards.** Your own statuses, types and workflow. Order the backlog by dragging or from the keyboard, plan and end sprints, and move cards on a board of the running sprint or of every open issue. The board marks the cards changed since your last visit.
+- **Epics.** Group issues into epics, and see the backlog grouped by epic.
+- **Code and releases.** Connect GitHub and each issue shows its pull requests, branches, commits and where its code is deployed. The code suggests what goes in a release, and a person decides. Ship a release with its notes.
+- **Ideas.** An Ideas board with status updates and a briefing, each idea followed to the issues that deliver it. A project can have its own ideas.
+- **Finding work.** For you, with what needs you and what you follow; ⌘K to find anything; filters kept in the address; saved views; keyboard shortcuts.
+- **Projects and people.** Projects from templates, private projects, project roles and organisation roles, custom fields, the organisation's name and time zone, an audit log in the database, and archived projects.
+- **Help in the app.** The guide opens from every screen that has a page in it, and an assistant can search and read it too.
+- **Light and dark, and a phone layout.**
+- **Running it.** One container image and PostgreSQL 18. `docker compose up` starts a development setup; [Install wilco](docs/self-host/install.md) says what a real install changes. Sign-in with Google Workspace, no passwords. The image reports its health on `/readyz`. Every server setting is an environment variable.
+- **A trial import from Jira.** One Jira Cloud project, its issues and their history, into a development instance only.
