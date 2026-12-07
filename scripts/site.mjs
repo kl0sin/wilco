@@ -428,7 +428,7 @@ ${docs.cats
   .join('\n')}
   </div></details>
 </nav>
-<script>try{var r=document.currentScript.previousElementSibling;r.scrollTop=+sessionStorage.getItem('wilco-rail')||0}catch(e){}</script>`;
+<script>try{var r=document.currentScript.previousElementSibling.querySelector('.places-wrap');r.scrollTop=+sessionStorage.getItem('wilco-rail')||0}catch(e){}</script>`;
 }
 
 const TOC_HEAD = '<p class="rail-head">On this page</p>';

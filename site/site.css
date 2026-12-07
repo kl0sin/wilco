@@ -566,9 +566,17 @@ footer nav a {
   position: sticky;
   top: 16px;
   max-height: calc(100dvh - 32px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
   font-size: 15px;
-  padding-bottom: 16px;
+}
+/* The search field stays at the top of the rail; the list of pages, or the results, scroll under it. Their sides reach 10 px out, so a row's hover and the current page's card are not cut. */
+.places-wrap,
+.results {
+  min-height: 0;
+  overflow: auto;
+  margin-inline: -10px;
+  padding: 0 10px 16px;
 }
 .rail h2,
 .rail-head {
@@ -588,7 +596,7 @@ footer nav a {
   align-items: center;
   min-height: 32px;
   padding: 3px 10px;
-  margin-left: -10px;
+  margin-inline: -10px;
   border-radius: 9px;
   color: var(--text);
   text-decoration: none;
@@ -637,9 +645,12 @@ footer nav a {
   .rail {
     position: static;
     max-height: none;
-    overflow: visible;
     border-bottom: 1px solid var(--hairline);
     padding-bottom: 20px;
+  }
+  .places-wrap,
+  .results {
+    overflow: visible;
   }
 }
 
@@ -787,14 +798,10 @@ footer nav a {
 }
 
 /* Search in the docs: a field in the rail; the results replace the list while there are words. Writing fields show focus with the caret only. */
-/* The field stays at the top of the rail while its list scrolls. */
 .search {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  margin: 0 0 8px;
-  padding-top: 4px;
-  background: var(--canvas);
+  position: relative;
+  flex: none;
+  margin: 4px 0 8px;
 }
 .search input {
   width: 100%;
@@ -812,7 +819,7 @@ footer nav a {
 .search svg {
   position: absolute;
   left: 11px;
-  top: 16px;
+  top: 12px;
   width: 16px;
   height: 16px;
   color: var(--text3);
@@ -823,7 +830,7 @@ footer nav a {
 .search kbd {
   position: absolute;
   right: 8px;
-  top: 13px;
+  top: 9px;
   border-radius: 5px;
   padding: 1px 6px;
   box-shadow: inset 0 0 0 1px var(--hairline2);

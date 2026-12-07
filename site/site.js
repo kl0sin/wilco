@@ -49,7 +49,7 @@
   });
 
   // The docs' rail keeps its scroll from page to page (the page puts it back as it draws), and shows the current page.
-  const rail = document.querySelector('.docs .rail');
+  const rail = document.querySelector('.docs .places-wrap');
   if (rail) {
     addEventListener('pagehide', () => {
       try {
