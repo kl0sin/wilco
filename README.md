@@ -100,4 +100,4 @@ The flow needs `anna@example.com` to be an Owner or Admin. That holds on a new d
 
 ## Licence
 
-The licence has not been chosen yet.
+wilco is free software under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). You may run, change and share it; if you offer a changed wilco to others over a network, you must offer them its source too. The packages it uses keep their own licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

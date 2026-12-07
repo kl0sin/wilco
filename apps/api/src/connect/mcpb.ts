@@ -30,6 +30,7 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
     description: `Your issues, boards and ideas from wilco at ${baseUrl}.`,
     long_description: `Connects Claude to the wilco at ${baseUrl}. When Claude Desktop starts it for the first time, your browser opens wilco: sign in and click Allow. Nothing to copy.`,
     author: { name: 'wilco' },
+    license: 'AGPL-3.0-only',
     homepage: connect,
     server: {
       type: 'node',
