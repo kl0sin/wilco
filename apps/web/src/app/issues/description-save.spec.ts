@@ -77,6 +77,27 @@ function startOf(editor: Editor, where: string): number {
 }
 
 describe('the description save', () => {
+  it('reads a description’s raw HTML away from the page, on opening and on saving, so a handler in it never runs', () => {
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML')!;
+    const onPage: string[] = [];
+    Object.defineProperty(Element.prototype, 'innerHTML', {
+      ...own,
+      set(this: Element, html: string) {
+        // An element of a document with a window loads what it holds (an <img> fetches and fires onerror) even while detached.
+        if (this.ownerDocument.defaultView && html.includes('onerror')) onPage.push(html);
+        own.set!.call(this, html);
+      },
+    });
+    try {
+      const { editor, save } = open('Intro\n\n<img src=x onerror="alert(1)">\n\nOutro\n');
+      typeAfter(editor, 'Intro', ' more');
+      expect(save()).toContain('onerror');
+    } finally {
+      Object.defineProperty(Element.prototype, 'innerHTML', own);
+    }
+    expect(onPage).toEqual([]);
+  });
+
   it('gives back what was not touched byte for byte, its style and line endings included', () => {
     const source = 'Title\r\n=====\r\n\r\n* one\r\n* two\r\n\r\n__bold__ and *it*  \r\n';
     const { editor, base, save } = open(source);

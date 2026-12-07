@@ -1065,7 +1065,8 @@ function shown(editor: Editor, node: ProseNode): string | null {
 function stored(text: string, kept: readonly string[]): string[] {
   let markdown = text;
   for (const block of kept) markdown = markdown.replace(block, '\n\n');
-  const box = document.createElement('div');
+  // Parsed in the templates' inert document, as canonical() does: the raw HTML of a description never loads or runs.
+  const box = document.createElement('template').content.ownerDocument.createElement('div');
   box.innerHTML = compare.parse(markdown, { async: false });
   return [...box.children]
     .map((child) => canonical({ html: child.outerHTML, fromEditor: false }))

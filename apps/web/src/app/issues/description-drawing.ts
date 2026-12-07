@@ -2,7 +2,8 @@
  * A drawing as a string of its structure and text, the one canonical form that the save's read-back and the browser flows' oracle (`e2e/description-oracle.ts`) both compare (fix round 3): block types, list kinds, nesting and boundaries (two lists are two lists), task states, hard breaks (`␤`) apart from soft ones (a space), the words with the marks and link addresses on them as sets (nesting order and spaces at mark edges do not count), and a code block's text verbatim, every line and every space. `html` is the editor's DOM (`fromEditor`: its kept blocks and ProseMirror's placeholders left out) or what marked draws. It uses nothing from its module's scope, so a browser flow can hand it to the page as it is.
  */
 export function canonical({ html, fromEditor }: { html: string; fromEditor: boolean }): string {
-  const root = document.createElement('div');
+  // Parsed in the inert document templates use (one per page, no window): nothing in it loads or runs, as an <img onerror> in a description's raw HTML would on the page.
+  const root = document.createElement('template').content.ownerDocument.createElement('div');
   root.innerHTML = html;
   const out: string[] = [];
   const text = (value: string, marks: readonly string[]) => {
