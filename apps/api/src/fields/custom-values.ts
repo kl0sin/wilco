@@ -5,6 +5,10 @@ import type {
   FieldOption,
   ProjectField,
 } from '@wilco/contracts';
+import { type Kysely, type SqlBool, sql } from 'kysely';
+import type { Access } from '../access/access.js';
+import { visibleProjectIds } from '../access/visible-projects.js';
+import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
 
 type Field = Pick<ProjectField, 'type' | 'options'>;
@@ -33,6 +37,16 @@ export const toCustomField = (row: CustomFieldRow): CustomField => ({
   retiredAt: row.retired_at?.toISOString() ?? null,
 });
 export const fieldNotFound = () => apiError(404, 'field_not_found', 'Field not found');
+
+// A field the caller may know of (security review A2-2): set up in no project, or in one they read; a row switched off counts too. A private project's Ideas keeps its board fields to itself (Ideas per project design, "Fields"); Owners and Admins read every project, so they know every field. `GET /fields` and a project's settings list only these, and a project switches on only these (project-settings.service.ts).
+export const knownTo = (
+  db: Kysely<DB>,
+  access: Access,
+  field: 'custom_field.id' | 'f.id' = 'custom_field.id',
+) =>
+  sql<SqlBool>`(not exists (select from custom_field_project k where k.field_id = ${sql.ref(field)})
+    or exists (select from custom_field_project k where k.field_id = ${sql.ref(field)}
+      and k.project_id in (${visibleProjectIds(db, access)})))`;
 
 export const isEmpty = (value: CustomValue | null | undefined): boolean =>
   value === null ||

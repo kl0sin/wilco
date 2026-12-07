@@ -17,7 +17,7 @@ import type { Access } from '../access/access.js';
 import { drifted } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
-import { toCustomField } from '../fields/custom-values.js';
+import { knownTo, toCustomField } from '../fields/custom-values.js';
 
 // The caller's role in a project the SQL filter let through. The ability refusing it, or no role, means the SQL and the rules have drifted: fail loudly, never drop or show the row (M6 decision 25).
 export function readRole(access: Access, project: ProjectSubject): ProjectRole {
@@ -179,6 +179,7 @@ export async function settingsOf(
       ])
       .where('f.org_id', '=', orgId)
       .where('f.retired_at', 'is', null)
+      .where(knownTo(db, access, 'f.id'))
       .orderBy('f.position')
       .orderBy('f.id')
       .execute(),

@@ -22,7 +22,7 @@ import { apiError, validationFailed } from '../http/api-error.js';
 import { addToOwnView } from '../ideas/board-views.js';
 import { boardFieldsOf } from '../ideas/ideas-rows.js';
 import { ideasBoardAt, lockBoardFor } from '../projects/ideas-board.js';
-import { fieldNotFound, toCustomField } from './custom-values.js';
+import { fieldNotFound, knownTo, toCustomField } from './custom-values.js';
 
 const FIELD_COLUMNS = ['id', 'name', 'type', 'options', 'version', 'retired_at'] as const;
 type FieldRow = Selectable<Pick<DB['custom_field'], (typeof FIELD_COLUMNS)[number]>>;
@@ -47,7 +47,7 @@ const fieldShared = (organisationsIdeas = false) =>
 
 const SELECTS: ReadonlySet<string> = new Set(['select', 'multi_select']);
 
-// The organisation's custom field definitions (decision 19): read by every person with an organisation role, defined by Owners and Admins (`defineFields`). Never deleted: a field or an option is retired and keeps its values.
+// The organisation's custom field definitions (decision 19): read by every person with an organisation role, each field only where `knownTo` says, defined by Owners and Admins (`defineFields`). Never deleted: a field or an option is retired and keeps its values.
 @Injectable()
 export class CustomFieldService {
   constructor(
@@ -62,6 +62,7 @@ export class CustomFieldService {
       .selectFrom('custom_field')
       .select(FIELD_COLUMNS)
       .where('org_id', '=', await organisationId(this.db))
+      .where(knownTo(this.db, access))
       .orderBy(sql`retired_at is not null`)
       .orderBy(sql`case when retired_at is null then position end`)
       .orderBy('name')

@@ -478,3 +478,41 @@ describe('a project’s own Ideas before the organisation’s', () => {
     });
   });
 });
+
+// A private project's Ideas keeps its fields to itself (security review A2-2, A2-3): its fields are listed by `GET /fields` only to those who read it, and no other project switches one on or renames it. Dispatch (DSP) is private, Anna K. its Owner; Depot floor (DPF) is the organisation's, Piotr its Admin, who does not read Dispatch.
+describe('the fields of a private project’s Ideas', () => {
+  let f: Fleet;
+  let secret: { id: string; version: number };
+  const as = (who: Person) => client(f.app, who);
+  const names = async (who: Person) =>
+    ((await as(who).get('/fields').expect(200)).body as { name: string }[]).map((x) => x.name);
+
+  beforeAll(async () => {
+    f = await startFleet();
+    await startDelivery(f, 'DSP', 'Dispatch', 'private');
+    await startDelivery(f, 'DPF', 'Depot floor');
+    await as(f.anna).put(`/projects/DPF/members/${f.piotr.userId}`, { role: 'Admin' }).expect(200);
+    await startIdeasOf(f, 'DSP');
+    await startIdeasOf(f, 'DPF');
+    secret = (
+      await as(f.anna)
+        .post('/projects/DSP/ideas/fields', { name: 'Night dispatch codes', type: 'text' })
+        .expect(201)
+    ).body;
+    await as(f.anna).post('/fields', { name: 'Customer', type: 'text' }).expect(201);
+  });
+  afterAll(() => f?.app.close());
+
+  it('lists a field only to those who read a project it is set up in, or when it is set up in none', async () => {
+    expect(await names(f.piotr)).toContain('Customer');
+    expect(await names(f.piotr)).not.toContain('Night dispatch codes');
+    expect(await names(f.anna)).toContain('Night dispatch codes');
+    const switches = async (who: Person) =>
+      projectSettingsSchema
+        .parse((await as(who).get('/projects/DPF/settings').expect(200)).body)
+        .fields.map((x) => x.field.name);
+    expect(await switches(f.piotr)).toContain('Customer');
+    expect(await switches(f.piotr)).not.toContain('Night dispatch codes');
+    expect(await switches(f.anna)).toContain('Night dispatch codes');
+  });
+});
