@@ -80,6 +80,33 @@
       );
   }
 
+  // The hero's loops rest while it is out of sight or the tab is hidden, so they cost nothing below the fold.
+  const hero = document.querySelector('.hero');
+  if (hero && 'IntersectionObserver' in window) {
+    let inSight = true;
+    const rest = () => hero.classList.toggle('paused', !inSight || document.hidden);
+    new IntersectionObserver(([entry]) => {
+      inSight = entry.isIntersecting;
+      rest();
+    }).observe(hero);
+    addEventListener('visibilitychange', rest);
+  }
+  // While the owner compares the hero's three idle takes (?idle=a|b|c), a chip switches between them; the page without the parameter shows none.
+  const idle = new URLSearchParams(location.search).get('idle');
+  if (hero && /^[abc]$/.test(idle ?? '')) {
+    const chip = document.createElement('nav');
+    chip.className = 'idle-chip';
+    chip.setAttribute('aria-label', 'Idle takes');
+    chip.innerHTML =
+      'idle:' +
+      ['a', 'b', 'c']
+        .map((v) =>
+          v === idle ? `<b aria-current="true">${v}</b>` : `<a href="?idle=${v}">${v}</a>`,
+        )
+        .join('·');
+    document.body.append(chip);
+  }
+
   // A big picture below the window rises into place the first time it comes into sight, once its picture is ready; one already in sight is simply there.
   if (still || !('IntersectionObserver' in window)) return;
   const seen = new IntersectionObserver(

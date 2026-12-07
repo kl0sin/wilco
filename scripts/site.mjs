@@ -185,7 +185,7 @@ function page({ file, title, current = '', body, docs = false, scripts = [] }) {
 <link rel="icon" href="${to('assets/mark.svg')}" type="image/svg+xml">
 <link rel="stylesheet" href="${to('assets/tokens.css')}">
 <link rel="stylesheet" href="${to('assets/site.css')}">
-<script>try{var t=localStorage.getItem('wilco.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem('wilco.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}var i=/[?&]idle=([abc])(&|$)/.exec(location.search);document.documentElement.dataset.idle=i?i[1]:'a'</script>
 </head>
 <body${docs ? ' class="docs"' : ''} data-root="${root ? `${root}/` : ''}">
 <a class="skip" href="#main">Skip to the content</a>
@@ -232,16 +232,18 @@ const shot = (file, name, alt, lazy = true) => {
     .join('\n');
 };
 
-/** The hero: take C2 "Echo" of the README banner. The mark huge and cropped, its two halves apart so they can slide into place, three still rings from its gap and the beacon's one ring every 7 s. */
+/** The hero: take C2 "Echo" of the README banner. The mark huge and cropped, its two halves apart so they can slide into place, three still rings from its gap and the beacon's one ring every 7 s. The groups around them carry the idle motion after the intro (site.css, "The hero's idle"): `breath` the rings', `hold` the halves', `follow` the rings' and beacon's after the gap. */
 const hero = (file) => `<div class="hero">
   <div class="hero-art" aria-hidden="true">
     <svg viewBox="0 0 24 24">
-      <circle class="ring ring-1" cx="12" cy="12" r="2.4" fill="none" stroke="var(--accent)" stroke-width="0.119" stroke-opacity="0.9"/>
-      <circle class="ring ring-2" cx="12" cy="12" r="4.1" fill="none" stroke="var(--accent)" stroke-width="0.095" stroke-opacity="0.38"/>
-      <circle class="ring ring-3" cx="12" cy="12" r="5.8" fill="none" stroke="var(--accent)" stroke-width="0.071" stroke-opacity="0.16"/>
-      <circle class="beacon" cx="12" cy="12" r="7.6" fill="none" stroke="var(--accent)" stroke-width="0.06"/>
-      <path class="half half-a" d="${HALF_A}" fill="var(--text)"/>
-      <path class="half half-b" d="${HALF_B}" fill="var(--text)"/>
+      <g class="follow-a"><g class="follow-b">
+        <g class="breath breath-1"><circle class="ring ring-1" cx="12" cy="12" r="2.4" fill="none" stroke="var(--accent)" stroke-width="0.119" stroke-opacity="0.9"/></g>
+        <g class="breath breath-2"><circle class="ring ring-2" cx="12" cy="12" r="4.1" fill="none" stroke="var(--accent)" stroke-width="0.095" stroke-opacity="0.38"/></g>
+        <g class="breath breath-3"><circle class="ring ring-3" cx="12" cy="12" r="5.8" fill="none" stroke="var(--accent)" stroke-width="0.071" stroke-opacity="0.16"/></g>
+        <circle class="beacon" cx="12" cy="12" r="7.6" fill="none" stroke="var(--accent)" stroke-width="0.06"/>
+      </g></g>
+      <g class="hold-a"><path class="half half-a" d="${HALF_A}" fill="var(--text)"/></g>
+      <g class="hold-b"><path class="half half-b" d="${HALF_B}" fill="var(--text)"/></g>
     </svg>
   </div>
   <div class="wrap hero-wrap">
