@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { buffer } from 'node:stream/consumers';
 import { createDeflate, deflateSync } from 'node:zlib';
 import sharp from 'sharp';
 import { textPdf } from '../../test/support/attachments.js';
-import { readPdf } from './pdf.js';
+import { childFlags, readPdf } from './pdf.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'wilco-pdf-'));
 const file = (name: string, bytes: Buffer) => {
@@ -114,6 +115,24 @@ describe('readPdf', () => {
     for (const until = Date.now() + 2_500; Date.now() < until;);
     expect((await read)?.png?.length).toBeGreaterThan(1e6);
   }, 30_000);
+
+  // The child runs under Node's permission model: it reads its own code, pdf.js and the one file, and no other path (another attachment, the app's settings, /etc).
+  it('runs the child where it may read the PDF it was given and nothing else', () => {
+    const path = file('mine', textPdf(['Mine']));
+    const other = file('other', textPdf(['Not mine']));
+    const reads = (target: string) =>
+      spawnSync(
+        process.execPath,
+        [...childFlags(path), '-e', `require('node:fs').readFileSync(${JSON.stringify(target)})`],
+        { encoding: 'utf8', env: {} },
+      );
+    expect(
+      [path, other, '/etc/hosts'].map((target) => {
+        const run = reads(target);
+        return run.status === 0 ? 'read' : /ERR_ACCESS_DENIED/.exec(run.stderr)?.[0];
+      }),
+    ).toEqual(['read', 'ERR_ACCESS_DENIED', 'ERR_ACCESS_DENIED']);
+  });
 
   // Review of MCP gaps 2: one token queued PDFs faster than they drained, and every PDF read on the server waited behind them.
   it('answers null at once past four reads in line, and reads the four', async () => {
