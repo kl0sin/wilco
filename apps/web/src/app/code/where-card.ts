@@ -79,9 +79,11 @@ export function whereCard(where: CodeIssueEnvironments, now: Date, locale = 'en-
       ];
       if (reached.by)
         parts.push(
-          i === 0
-            ? $localize`merged by ${reached.by.name}:name:`
-            : $localize`promoted by ${reached.by.name}:name:`,
+          i > 0
+            ? $localize`promoted by ${reached.by.name}:name:`
+            : reached.pullRequest
+              ? $localize`merged by ${reached.by.name}:name:`
+              : $localize`pushed by ${reached.by.name}:name:`,
         );
       sub = parts.join(' · ');
     }

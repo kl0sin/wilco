@@ -65,6 +65,21 @@ describe('where an issue is: the words', () => {
     const now = new Date(Date.parse(DSP_216_WHERE.environments[2]!.reached!.at) + 30_000);
     expect(whereCard(DSP_216_WHERE, now).head).toBe('On production just now');
   });
+
+  it('says who pushed a commit straight to the first environment, merged only with a pull request', () => {
+    const first = DSP_221_WHERE.environments[0]!;
+    const pushed = {
+      ...DSP_221_WHERE,
+      environments: [
+        {
+          ...first,
+          reached: { ...first.reached!, how: 'key_in_message' as const, pullRequest: null },
+        },
+        ...DSP_221_WHERE.environments.slice(1),
+      ],
+    };
+    expect(whereCard(pushed, CODE_NOW).rows[0]!.sub).toBe('4e1a9c2 · pushed by Jan S.');
+  });
 });
 
 describe('WhereCard', () => {

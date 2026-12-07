@@ -241,7 +241,7 @@ export type CodeReachedHow = z.infer<typeof codeReachedHowSchema>;
 export const codeReleaseStateSchema = z.enum(['planned', 'open', 'shipped']);
 export type CodeReleaseState = z.infer<typeof codeReleaseStateSchema>;
 
-/** One environment for the issue. `reached`: the earliest arrival wilco heard (null: not there yet); `by` merged it (the first environment) or pushed it there (the others). */
+/** One environment for the issue. `reached`: the earliest arrival wilco heard (null: not there yet); `by`: on the first environment, who merged its pull request (`pullRequest` set) or pushed it there straight (none); on the others, who pushed or promoted it there. */
 export const codeIssueEnvironmentSchema = z.strictObject({
   id,
   name: z.string(),
