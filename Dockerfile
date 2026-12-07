@@ -27,6 +27,8 @@ COPY --from=build /src/apps/api/mcpb/node_modules apps/api/mcpb/node_modules
 COPY --from=build /src/apps/web/dist/web/browser web
 # The guide Help shows and search_help reads (help prototype, notes.md): read once at start from docs/guide beside apps/ (apps/api/src/help/guide.ts).
 COPY --from=build /src/docs/guide docs/guide
+# The licences of what the image ships, libvips' LGPL notice among them.
+COPY THIRD_PARTY_NOTICES.md ./
 # Attachments' files (attachments design, "Volume and backups"): a volume is mounted here, and a new one starts as this directory, writable by the user the API runs as.
 ENV ATTACHMENTS_DIR=/data/attachments
 RUN mkdir -p /data/attachments && chown node:node /data/attachments
