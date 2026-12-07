@@ -1,8 +1,8 @@
 /* The looks the sidebar shares with its deferred parts (the project's views, the switcher, the account row) and with the styleguide's samples, which cannot import one another's styles: the beacon, a quiet icon button and the rail (d-beacon-signal base.css, motion table; sidebar polish, take A with Glide, 2026-12-03). */
 @layer components {
-  /* The beacon: one ring from the logo every cycle; under reduced motion one still, faint ring. */
+  /* The beacon: one ring from the logo's gap every cycle (logo direction D, 2026-12-07): a sliver in the gap between the half discs opens into a circle around the mark and fades; the mark itself stays ink. Drawn at its end size (--beacon-reach widths of the mark, centred on the gap) and scaled up from the sliver, so the ring never grows thicker than its 2 px. Under reduced motion no ring: the mark at rest is the still pose. */
   .wl-beacon {
-    --beacon-scale: 2.3;
+    --beacon-reach: 1.7;
     --beacon-delay: 1.2s;
     position: relative;
     display: flex;
@@ -13,7 +13,11 @@
   .wl-beacon::after {
     content: '';
     position: absolute;
-    inset: 0;
+    inset-inline-start: calc((1 - var(--beacon-reach)) * 50%);
+    inset-block-start: 50%;
+    inline-size: calc(var(--beacon-reach) * 100%);
+    aspect-ratio: 1;
+    margin-block-start: calc(var(--beacon-reach) * -50%);
     border-radius: var(--radius-round);
     box-shadow: 0 0 0 var(--focus-offset) var(--accent);
     opacity: 0;
@@ -24,12 +28,12 @@
 
   @keyframes wl-beacon {
     0% {
-      transform: scale(1);
+      transform: scale(0.3, 0.02);
       opacity: 0.55;
     }
     30%,
     100% {
-      transform: scale(var(--beacon-scale));
+      transform: scale(1);
       opacity: 0;
     }
   }
@@ -37,8 +41,6 @@
   @media (prefers-reduced-motion: reduce) {
     .wl-beacon::after {
       animation: none;
-      opacity: 0.25;
-      transform: scale(1.5);
     }
   }
 
@@ -315,7 +317,7 @@
   }
 
   .wl-word {
-    margin-block-start: calc(var(--space-2) * -1);
+    margin-block-start: var(--lockup-word-shift);
     padding-inline-end: var(--space-4);
   }
 

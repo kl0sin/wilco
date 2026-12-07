@@ -40,7 +40,7 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  gap: var(--lockup-gap);
   margin-inline-end: auto;
   border-radius: var(--radius-md);
   font-family: var(--font-display);
@@ -51,7 +51,7 @@
   text-decoration: none;
 }
 .word {
-  margin-block-start: calc(var(--space-2) * -1);
+  margin-block-start: var(--lockup-word-shift);
 }
 .brand-line {
   display: flex;

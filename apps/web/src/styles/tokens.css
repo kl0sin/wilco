@@ -369,6 +369,10 @@
   --lh-display-section: 32px;
   --fs-display-brand: 28px;
   --lh-display-brand: 28px;
+  /* The lockup, the mark beside the wordmark, in em of the word (logo direction D, lockup study 2026-12-07, .superpowers/prototypes/logo/lockup.html): the mark's ink 24 px wide beside the 28 px word, so it stands 0.99 of the x-height tall; the word after it on the sidebar's column (x 50); the word raised so the x-height's middle meets the mark's centre. */
+  --lockup-mark: 0.857em;
+  --lockup-gap: 0.226em;
+  --lockup-word-shift: -0.171em;
   --fs-display-workspace: 38px; /* the page title of a workspace page (Issues, Backlog, Board, Projects, People, Members) */
   --lh-display-workspace: 40px;
   --fs-display-reading: 44px; /* the page title of a reading page (Issue, Settings, fields, Connect, New project, Status) */
@@ -480,7 +484,7 @@
   --dur-spin: 800ms;
   --dur-pulse: 12s; /* sign-in rings, from the mockup */
   --dur-reveal: 560ms; /* the theme's circle of light; JavaScript skips it under reduced motion */
-  --dur-beacon: 7s; /* one ring from the logo per cycle; still under reduced motion (shell) */
+  --dur-beacon: 7s; /* one ring from the gap of the logo per cycle; none under reduced motion (shell) */
   --dur-flow: 1600ms; /* the connect empty state's dotted line, three times, then still */
   --curve-out: cubic-bezier(0.2, 0, 0, 1); /* enter: fast start, soft landing */
   --curve-in: cubic-bezier(0.4, 0, 1, 1); /* exit */

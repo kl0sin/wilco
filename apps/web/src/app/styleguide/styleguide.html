@@ -105,13 +105,16 @@
     <section aria-labelledby="styleguide-project-atoms">
       <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
 
-      <h3 i18n>Mark at 16, 24 and 40 px, quiet at 40 and ink at 24; icons at 10 to 16 px</h3>
+      <h3 i18n>
+        Mark at 16, 24 and 40 px, quiet at 40, a round ink face at 24 and 22; icons at 10 to 16 px
+      </h3>
       <ul>
         <li><app-mark [size]="16" /></li>
         <li><app-mark /></li>
         <li><app-mark [size]="40" /></li>
         <li><app-mark tone="quiet" [size]="40" /></li>
         <li><app-mark tone="ink" /></li>
+        <li><app-mark tone="ink" [size]="22" /></li>
         @for (icon of icons; track icon) {
           <li><app-icon [name]="icon" [size]="10" /><app-icon [name]="icon" [size]="16" /></li>
         }
@@ -605,7 +608,7 @@
                   [fragment]="'styleguide-shell'"
                   [attr.inert]="rail.folded ? '' : null"
                   ><span class="wl-box"
-                    ><span class="wl-beacon"><app-mark /></span></span
+                    ><span class="wl-beacon"><app-mark lockup /></span></span
                   ><span class="wl-word" i18n="Product name">wilco</span></a
                 >
                 <button

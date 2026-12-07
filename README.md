@@ -1,4 +1,4 @@
-# wilco
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/lockup-dark.svg" /><img src="docs/readme/lockup-light.svg" alt="wilco" height="56" /></picture></h1>
 
 wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira: projects and issues with a complete change history, Scrum and Kanban boards, a backlog with sprints, epics, releases, an Ideas board, files, a link to GitHub, and an MCP server, so the assistant a person already uses can work on issues as that person.
 

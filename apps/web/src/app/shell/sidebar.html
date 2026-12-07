@@ -14,7 +14,7 @@
       <app-icon name="menu" [size]="16" />
     </button>
     <a class="brand" routerLink="/"
-      ><app-mark /><span class="word" i18n="Product name">wilco</span></a
+      ><app-mark lockup /><span class="word" i18n="Product name">wilco</span></a
     >
     <!-- For you (For you design, "The mark on the sidebar's row"): between the wordmark and the search, the mark at the glyph's top right. -->
     <a
@@ -65,7 +65,7 @@
         [attr.inert]="folded() ? '' : null"
         [attr.aria-hidden]="folded() ? 'true' : null"
         ><span class="wl-box"
-          ><span class="wl-beacon"><app-mark /></span></span
+          ><span class="wl-beacon"><app-mark lockup /></span></span
         ><span class="wl-word" i18n="Product name">wilco</span></a
       >
       <button
@@ -196,7 +196,7 @@
 } @else {
   <header class="brand-line">
     <a class="brand" routerLink="/"
-      ><app-mark /><span class="word" i18n="Product name">wilco</span></a
+      ><app-mark lockup /><span class="word" i18n="Product name">wilco</span></a
     >
   </header>
 }
