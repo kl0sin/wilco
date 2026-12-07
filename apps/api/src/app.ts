@@ -118,6 +118,14 @@ export function configureApp(app: INestApplication, config: Config): void {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
     next();
   });
+  // Private answers stay out of every cache, errors included: set first, so a route that sets its own (a file, a help picture) replaces it.
+  app.use(
+    ['/api/v1', '/api/auth'],
+    (_request: unknown, response: ServerResponse, next: () => void) => {
+      response.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
   // Before Better Auth and every Nest route: they take the client address and the request id from the headers this sets.
   express.set('trust proxy', config.trustedProxies);
   express.use(requestContext);

@@ -89,7 +89,7 @@ describe('links between issues', () => {
         );
         const made = issueLinkSchema.parse(answer.body);
         expect(made).toMatchObject({ as: wording, issue: { id: b.id, key: b.key } });
-        expect(answer.headers['cache-control']).toBeUndefined();
+        expect(answer.headers['cache-control']).toBe('no-store');
         expect(await stored(made.id)).toMatchObject({
           kind,
           from_issue_id: from === 'this' ? a.id : b.id,
@@ -215,7 +215,7 @@ describe('links between issues', () => {
       (await link(f.anna, a.key, { as: 'relates', other: b.key }).expect(201)).body,
     );
     const answer = await as(jan).delete(`/issues/${b.key}/links/${made.id}`).expect(204);
-    expect(answer.headers['cache-control']).toBeUndefined();
+    expect(answer.headers['cache-control']).toBe('no-store');
     expect(await stored(made.id)).toMatchObject({
       removed_at: expect.any(Date),
       removed_by: jan.userId,

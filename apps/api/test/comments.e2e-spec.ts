@@ -125,7 +125,7 @@ describe('comments over /api/v1', () => {
       .expect(200);
     const remove = await as(f.piotr).delete(`/comments/${comment.id}`).expect(204);
     for (const answer of [post, patch, remove])
-      expect(answer.headers['cache-control']).toBeUndefined();
+      expect(answer.headers['cache-control']).toBe('no-store');
   });
 
   describe('a repeated add', () => {

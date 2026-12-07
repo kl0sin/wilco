@@ -212,6 +212,20 @@ describe('routing', () => {
       expect(response.headers).toMatchObject(SECURITY_HEADERS);
     });
 
+    it('keeps private answers out of caches: no-store under /api/v1 and /api/auth, errors included, and nothing outside them', async () => {
+      const server = app.getHttpServer();
+      const cacheOf = async (path: string) =>
+        (await request(server).get(path)).headers['cache-control'];
+      expect([
+        await cacheOf('/api/v1/feature'),
+        await cacheOf('/api/v1/feature/who'),
+        await cacheOf('/api/v1/nothing'),
+        await cacheOf('/api/v1/auth/methods'),
+        await cacheOf('/api/auth/get-session'),
+        await cacheOf('/healthz'),
+      ]).toEqual(['no-store', 'no-store', 'no-store', 'no-store', 'no-store', undefined]);
+    });
+
     it('names a 401 without a code unauthenticated', async () => {
       await request(app.getHttpServer())
         .get('/api/v1/feature/who')
