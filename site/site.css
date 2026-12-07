@@ -905,9 +905,10 @@ footer nav a {
     transform: scale(0.3, 0.02);
   }
 }
+/* The beacon's ring stays a circle all the way: small in the gap, out to its full size as it fades. */
 @keyframes site-beacon {
   0% {
-    transform: scale(0.3, 0.02);
+    transform: scale(0.15);
     opacity: 0.55;
   }
   30%,
@@ -1012,49 +1013,13 @@ footer nav a {
   }
 }
 
-/* ---------- The hero's idle: after the intro, a quiet life in the mark until the page is left. Three takes to compare (?idle=a|b|c, set on <html> by the page's head); two go once one is chosen. Lengths inside the hero's SVG are its 24 grid: 0.1 is about 4.6 px at 1440 and 1.8 px at 390. ---------- */
-.idle-chip {
-  position: fixed;
-  z-index: 10;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 4px 2px 12px;
-  border-radius: 999px;
-  background: var(--card);
-  box-shadow: var(--menu-shadow);
-  font: 400 13px/1 var(--font-mono);
-  color: var(--text2);
-}
-.idle-chip a,
-.idle-chip b {
-  display: inline-grid;
-  place-items: center;
-  min-width: 28px;
-  min-height: 28px;
-  border-radius: 999px;
-  color: var(--text);
-}
-.idle-chip b {
-  background: var(--ink);
-  color: var(--on-ink);
-}
-@media (width < 700px) {
-  .idle-chip {
-    top: auto;
-    bottom: 12px;
-  }
-}
-/* Groups that scale do so from the gap, as the rings do. */
+/* ---------- The hero's idle: after the intro the three still rings breathe, until the hero leaves the screen. Groups that scale do so from the gap, as the rings do. ---------- */
 .breath {
   transform-origin: 12px 12px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* --- a. Breathing signal: the three still rings swell a little and fade back, one after another outward, on a 9 s breath; the beacon keeps its 7 s. --- */
+  /* The rings swell a little and fade back, one after another outward, on a 9 s breath; the beacon keeps its 7 s. */
   @keyframes idle-breathe {
     0%,
     100% {
@@ -1066,65 +1031,14 @@ footer nav a {
       opacity: 0.5;
     }
   }
-  [data-idle='a'] .breath {
+  .breath {
     animation: idle-breathe 9s ease-in-out 1.4s infinite;
   }
-  [data-idle='a'] .breath-2 {
+  .breath-2 {
     animation-delay: 2.6s;
   }
-  [data-idle='a'] .breath-3 {
+  .breath-3 {
     animation-delay: 3.8s;
-  }
-
-  /* --- b. Call and answer: on the beacon's beat, the upper half dips toward the gap as the ring leaves it, and the lower half answers with the same small rise as the ring opens. --- */
-  @keyframes idle-nudge {
-    0%,
-    14%,
-    100% {
-      transform: none;
-    }
-    5% {
-      transform: translateY(var(--nudge));
-    }
-  }
-  [data-idle='b'] .hold-a,
-  [data-idle='b'] .hold-b {
-    /* The beacon's period and start, less the 0.35 s to the nudge's peak: the call peaks as the ring leaves. */
-    animation: idle-nudge var(--dur-beacon) var(--curve-move) 1.05s infinite;
-    --nudge: 0.1px;
-  }
-  [data-idle='b'] .hold-b {
-    animation-delay: 2.25s;
-    --nudge: -0.1px;
-  }
-
-  /* --- c. Drift: the halves float a few px on long loops of different lengths, and the rings and the beacon follow the gap between them (each follow group takes one half's loop at half its reach). --- */
-  @keyframes idle-drift {
-    to {
-      transform: translate(var(--dx), var(--dy));
-    }
-  }
-  [data-idle='c'] :is(.hold-a, .follow-a) {
-    animation: idle-drift 11s ease-in-out 1.4s infinite alternate;
-  }
-  [data-idle='c'] :is(.hold-b, .follow-b) {
-    animation: idle-drift 14s ease-in-out 1.4s infinite alternate;
-  }
-  .hold-a {
-    --dx: 0.06px;
-    --dy: 0.09px;
-  }
-  .follow-a {
-    --dx: 0.03px;
-    --dy: 0.045px;
-  }
-  .hold-b {
-    --dx: -0.08px;
-    --dy: -0.05px;
-  }
-  .follow-b {
-    --dx: -0.04px;
-    --dy: -0.025px;
   }
 }
 

@@ -91,21 +91,6 @@
     }).observe(hero);
     addEventListener('visibilitychange', rest);
   }
-  // While the owner compares the hero's three idle takes (?idle=a|b|c), a chip switches between them; the page without the parameter shows none.
-  const idle = new URLSearchParams(location.search).get('idle');
-  if (hero && /^[abc]$/.test(idle ?? '')) {
-    const chip = document.createElement('nav');
-    chip.className = 'idle-chip';
-    chip.setAttribute('aria-label', 'Idle takes');
-    chip.innerHTML =
-      'idle:' +
-      ['a', 'b', 'c']
-        .map((v) =>
-          v === idle ? `<b aria-current="true">${v}</b>` : `<a href="?idle=${v}">${v}</a>`,
-        )
-        .join('·');
-    document.body.append(chip);
-  }
 
   // A big picture below the window rises into place the first time it comes into sight, once its picture is ready; one already in sight is simply there.
   if (still || !('IntersectionObserver' in window)) return;
