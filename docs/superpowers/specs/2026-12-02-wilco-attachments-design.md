@@ -1,6 +1,6 @@
 # wilco attachments: design (2026-12-02)
 
-**Inputs.** The prototype `/path/to/wilco/.superpowers/prototypes/attachments/` at take B (`notes.md`, `_src/att.js`, `_src/att.css`; `http://127.0.0.1:4400/attachments/?files=b`); the research `/path/to/wilco/.superpowers/sdd/code-and-releases/research.md` part D and its attachments table. **Contracts:** `packages/contracts/src/attachments.ts` with `attachments.spec.ts`, plus `createCommentSchema.attachments` (`comments.ts`) and the two attachment kinds of `historyChangeSchema` (`issues.ts`). **Plan:** `docs/superpowers/plans/2026-12-02-wilco-attachments.md`.
+**Inputs.** The prototype `.superpowers/prototypes/attachments/` at take B (`notes.md`, `_src/att.js`, `_src/att.css`; `http://127.0.0.1:4400/attachments/?files=b`); the research `.superpowers/sdd/code-and-releases/research.md` part D and its attachments table. **Contracts:** `packages/contracts/src/attachments.ts` with `attachments.spec.ts`, plus `createCommentSchema.attachments` (`comments.ts`) and the two attachment kinds of `historyChangeSchema` (`issues.ts`). **Plan:** `docs/superpowers/plans/2026-12-02-wilco-attachments.md`.
 
 ## Intent
 

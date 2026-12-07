@@ -1,6 +1,6 @@
 # wilco code, environments and releases: design (2026-12-02)
 
-**Inputs.** The research `/path/to/wilco/.superpowers/sdd/code-and-releases/research.md` (sections 2, 3, 5); the prototype `/path/to/wilco/.superpowers/prototypes/code-releases/` round 2, which the owner approved on 2026-12-01 (`notes.md` "Round 2", `_src/r2.js`, `_src/own2.css`, and `_src/app.js` for the parts round 2 keeps: the pull request row, the branch folds, Settings). Round 2 at take A is the visual reference; round 1 is never one. The contracts are `packages/contracts/src/code.ts`; where this text and the contract differ, the contract wins and the difference is reported. Plan: `docs/superpowers/plans/2026-12-02-wilco-code-and-releases.md`.
+**Inputs.** The research `.superpowers/sdd/code-and-releases/research.md` (sections 2, 3, 5); the prototype `.superpowers/prototypes/code-releases/` round 2, which the owner approved on 2026-12-01 (`notes.md` "Round 2", `_src/r2.js`, `_src/own2.css`, and `_src/app.js` for the parts round 2 keeps: the pull request row, the branch folds, Settings). Round 2 at take A is the visual reference; round 1 is never one. The contracts are `packages/contracts/src/code.ts`; where this text and the contract differ, the contract wins and the difference is reported. Plan: `docs/superpowers/plans/2026-12-02-wilco-code-and-releases.md`.
 
 ## Intent
 

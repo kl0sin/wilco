@@ -1,6 +1,6 @@
 // Renders every mockup to PNG at 1440x900, full page, light and dark.
 // node render.mjs [name ...]
-import { chromium } from '/path/to/wilco/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../../../../e2e/node_modules/@playwright/test/index.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 

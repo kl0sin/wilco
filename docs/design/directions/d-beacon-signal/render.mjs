@@ -1,7 +1,7 @@
 // node render.mjs            renders every page to PNG, 1440x900, full page, light and dark, plus the mid-drag board
 // node render.mjs test       drives the prototypes with the mouse and keyboard and asserts what happened
 // node render.mjs board ...  renders only the named pages
-import { chromium } from '/path/to/wilco/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../../../../e2e/node_modules/@playwright/test/index.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';

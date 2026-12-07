@@ -1,6 +1,6 @@
 # wilco MCP sign-in (OAuth): design (2026-12-03)
 
-**Inputs.** `/path/to/wilco/.superpowers/sdd/mcp-connect/`: `proposal.md` (Option B), `research.md` (the MCP authorization spec 2026-07-28 and how clients behave), `code.md` (the token model and handler, "A1"), `live.md` and `live-2.md`. Also the SDK client `@modelcontextprotocol/client` 2.4.0, read in `node_modules`: it builds the path-inserted well-known URLs for an issuer with a path, sends `resource`, and checks `iss`.
+**Inputs.** `.superpowers/sdd/mcp-connect/`: `proposal.md` (Option B), `research.md` (the MCP authorization spec 2026-07-28 and how clients behave), `code.md` (the token model and handler, "A1"), `live.md` and `live-2.md`. Also the SDK client `@modelcontextprotocol/client` 2.4.0, read in `node_modules`: it builds the path-inserted well-known URLs for an issuer with a path, sends `resource`, and checks `iss`.
 
 **What this changes.** `2026-11-19-wilco-design.md` §10, "OAuth later", said OAuth gets its own path, `/mcp` stays token-only and never points to OAuth metadata, and no metadata is published at the site root. The owner approved OAuth for a separate path only (first A, then B). This design keeps every word of that line: `/mcp` and the site root do not change. Plan: `docs/superpowers/plans/2026-12-03-wilco-mcp-oauth.md`.
 

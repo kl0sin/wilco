@@ -1,6 +1,6 @@
 // Builds the self-contained pages from _src/ and renders each to PNG in light and dark.
 // Run: source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && node render.mjs [page ...]
-import { chromium } from '/path/to/wilco/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../../../../e2e/node_modules/@playwright/test/index.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

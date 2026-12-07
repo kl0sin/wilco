@@ -1,5 +1,5 @@
 // Shots and a scripted check of a-one-list/index.html. Run: node shoot-a.mjs [shots|check|all]
-import { chromium } from '/path/to/wilco/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../../../../../../e2e/node_modules/@playwright/test/index.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';

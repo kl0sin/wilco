@@ -2,7 +2,7 @@
 
 **Design.** `docs/superpowers/specs/2026-12-03-wilco-release-planning-design.md`, cited by its headings.
 
-**Reference.** The prototype at `/path/to/wilco/.superpowers/prototypes/releases-plan/`. Serve it with `python3 -m http.server 4410 --bind 127.0.0.1 -d …/prototypes` and open `/releases-plan/`, in light and dark, at 1440 and 390. Its Releases page width is not the reference; the design's "The Releases page" is.
+**Reference.** The prototype at `.superpowers/prototypes/releases-plan/`. Serve it with `python3 -m http.server 4410 --bind 127.0.0.1 -d …/prototypes` and open `/releases-plan/`, in light and dark, at 1440 and 390. Its Releases page width is not the reference; the design's "The Releases page" is.
 
 **Branches and landing.**
 

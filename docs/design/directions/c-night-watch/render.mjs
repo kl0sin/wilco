@@ -1,5 +1,5 @@
 // Renders every mockup to PNG at 1440x900 (full page), light and dark, with Chrome.
-import { chromium } from '/path/to/wilco/e2e/node_modules/@playwright/test/index.mjs';
+import { chromium } from '../../../../e2e/node_modules/@playwright/test/index.mjs';
 const DIR = new URL('.', import.meta.url).pathname;
 const only = process.argv.slice(2);
 const names = ['board', 'issue', 'backlog-new-issue', 'overlays'].filter(n => !only.length || only.includes(n));
