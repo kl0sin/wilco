@@ -6,6 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { CodeSection } from './code-section';
+import { branchState } from './code-words';
 import {
   CODE_NOW,
   CODE_PROJECT,
@@ -54,6 +55,22 @@ describe('code fixtures', () => {
       CODE_PROJECT_SUSPENDED,
     ])
       expect(codeProjectSchema.safeParse(project).success).toBe(true);
+  });
+});
+
+describe('branchState', () => {
+  it('says the branch is deleted whatever became of its pull request, also without one', () => {
+    expect([
+      branchState({ number: 5, state: 'merged' }, true),
+      branchState({ number: 5, state: 'closed' }, true),
+      branchState(null, true),
+      branchState({ number: 5, state: 'closed' }, false),
+    ]).toEqual([
+      `merged in #${5}, branch deleted`,
+      `closed in #${5}, not merged, branch deleted`,
+      'no pull request, branch deleted',
+      `closed in #${5}, not merged`,
+    ]);
   });
 });
 

@@ -86,12 +86,12 @@ export function prWords(pr: CodePullRequest, now: Date, locale = 'en-US'): strin
   }
 }
 
-/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged", "no pull request". */
+/** A branch fold's state words: "open in #N", "draft in #N", "merged in #N, branch deleted", "closed in #N, not merged, branch deleted", "no pull request, branch deleted" (", branch deleted" for any deleted branch; GitHub closes the pull request of a deleted branch). */
 export function branchState(
   pr: { number: number; state: CodePullRequestState } | null,
   deleted: boolean,
 ): string {
-  if (!pr) return $localize`no pull request`;
+  if (!pr) return deleted ? $localize`no pull request, branch deleted` : $localize`no pull request`;
   const n = pr.number;
   switch (pr.state) {
     case 'merged':
@@ -99,7 +99,9 @@ export function branchState(
         ? $localize`merged in #${n}:number:, branch deleted`
         : $localize`merged in #${n}:number:`;
     case 'closed':
-      return $localize`closed in #${n}:number:, not merged`;
+      return deleted
+        ? $localize`closed in #${n}:number:, not merged, branch deleted`
+        : $localize`closed in #${n}:number:, not merged`;
     case 'draft':
       return $localize`draft in #${n}:number:`;
     default:
