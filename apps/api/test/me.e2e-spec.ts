@@ -104,6 +104,19 @@ describe('who am I', () => {
     const response = await me(jan.cookie).expect(401);
     expect(response.body.code).toBe('unauthenticated');
   });
+  it('ends a session 30 days after its sign-in, however often it was used', async () => {
+    const maja = await signInAs(app, 'maja@example.com', 'Maja W.');
+    // Used every day since: Better Auth moved its end each time, never its start.
+    const signedIn = (age: string) =>
+      rows(
+        sql`update session set created_at = now() - ${age}::interval where user_id = ${maja.userId}`,
+      );
+    await signedIn('29 days 23 hours');
+    await me(maja.cookie).expect(200);
+    await signedIn('30 days 1 minute');
+    expect((await me(maja.cookie).expect(401)).body.code).toBe('unauthenticated');
+    expect(await rows(sql`select 1 from session where user_id = ${maja.userId}`)).toEqual([]);
+  });
   it('stops a person with no organisation role', async () => {
     const tom = await signInAs(app, 'tom@example.com', 'Tom R.');
     await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);

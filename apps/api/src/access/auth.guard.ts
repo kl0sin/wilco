@@ -71,6 +71,9 @@ export const CurrentAccess = createParamDecorator(
   },
 );
 
+// A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days after the last use), never its start.
+export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 const refuse = {
   unauthenticated: () =>
     new UnauthorizedException({
@@ -106,6 +109,10 @@ export class AuthGuard implements CanActivate {
     const headers = fromNodeHeaders(request.headers);
     const session = await this.auth.api.getSession({ headers });
     if (!session || session.user.disabledAt) throw refuse.unauthenticated();
+    if (Date.now() - session.session.createdAt.getTime() > SESSION_MAX_AGE_MS) {
+      await (await this.auth.$context).internalAdapter.deleteSession(session.session.token);
+      throw refuse.unauthenticated();
+    }
     const bindings = await this.membership.bindingsOf(session.user.id);
     const organisationRole = highestRole(bindings);
     if (!organisationRole) throw refuse.noRole();
