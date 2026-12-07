@@ -415,7 +415,8 @@ describe('MCP file tools', () => {
     expect(removed.text).toMatch(
       new RegExp(`^Deleted piotr-note\\.txt from DSP-1\\. Until .* UTC restore_attachment`),
     );
-    expect(Date.parse(until) - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+    // `until` is the database's deleted_at plus ten minutes, so the database's clock can run a little ahead of this machine's: a second of leeway.
+    expect(Date.parse(until) - Date.now()).toBeLessThanOrEqual(10 * 60_000 + 1_000);
     expect((await list('DSP-1')).map((file) => file.id)).not.toContain(piotrsFile);
     // Only the one who deleted it brings it back.
     expect((await callTool(anna, 'restore_attachment', { id: piotrsFile, removal })).isError).toBe(
