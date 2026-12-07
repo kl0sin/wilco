@@ -1,5 +1,5 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { type ClientRequest, createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { codeIssueSchema, codeProjectSchema, type CodeIssue } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -20,6 +20,7 @@ import {
   pushEvent,
   type Repo,
   seedConnection,
+  APP_ID,
   sendWebhook,
   sha,
 } from './support/github.js';
@@ -170,6 +171,72 @@ describe('code linked to issues', () => {
       expect(heard.at).not.toBeNull();
     });
 
+    // Sends the headers and `sent` bytes of a body of `length`, and keeps the request open: its answer, if one comes before `client.destroy()`.
+    const opened = (event: string, appId: number, length: number | null, sent = 0) => {
+      let client!: ClientRequest;
+      const answer = new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const { port } = f.app.getHttpServer().address() as AddressInfo;
+        client = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/api/v1/code/github/webhook',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-GitHub-Event': event,
+              'X-GitHub-Hook-Installation-Target-ID': String(appId),
+              ...(length === null
+                ? { 'Transfer-Encoding': 'chunked' }
+                : { 'Content-Length': String(length) }),
+            },
+          },
+          (response) => {
+            let body = '';
+            response.setEncoding('utf8').on('data', (chunk: string) => (body += chunk));
+            response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+          },
+        );
+        client.on('error', reject);
+        client.write('x'.repeat(sent));
+      });
+      answer.catch(() => {});
+      return { client, answer };
+    };
+
+    it('answers by the Content-Length alone, the same for any App id, before reading the body', async () => {
+      for (const appId of [APP_ID, 31337]) {
+        const pushTooLarge = opened('push', appId, 26 * 1024 * 1024 + 1);
+        // wilco reads none of the other events, so it takes far less of them.
+        const pingTooLarge = opened('ping', appId, 64 * 1024 + 1);
+        const unsized = opened('push', appId, null, 10);
+        const answers = [
+          await pushTooLarge.answer,
+          await pingTooLarge.answer,
+          await unsized.answer,
+        ];
+        for (const { client } of [pushTooLarge, pingTooLarge, unsized]) client.destroy();
+        expect(answers.map(({ status, body }) => [status, JSON.parse(body).code])).toEqual([
+          [413, 'payload_too_large'],
+          [413, 'payload_too_large'],
+          [411, 'length_required'],
+        ]);
+      }
+    });
+
+    it('reads at most four bodies before their signature at once, answers 503 past that, and frees a place when a sender goes away', async () => {
+      const payload = pushEvent(DISPATCH_WEB, 'main', [{ message: 'Nothing here' }]);
+      const stalled = [APP_ID, 31337, APP_ID, 31337].map((appId) => opened('push', appId, 100, 10));
+      try {
+        // Each stalled sender holds a place once the server has its headers.
+        await expect.poll(async () => (await send('push', payload)).status).toBe(503);
+        stalled[0]!.client.destroy();
+        await expect.poll(async () => (await send('push', payload)).status).toBe(200);
+      } finally {
+        for (const { client } of stalled) client.destroy();
+      }
+    });
+
     it('links a push and a pull request by key, anywhere and in any case, and reads them back with counts equal to the rows', async () => {
       const pad = await issue('Signature pad draws off centre');
       const other = await issue('Driver app forgets the route');
@@ -302,13 +369,10 @@ describe('code linked to issues', () => {
       expect(await rows(sql`select 1 from code_delivery where id = ${delivery}`)).toEqual([]);
       await send('push', first, { delivery }).expect(200);
       expect((await code(item.key)).counts.commits).toBe(1);
-      // The same id again, whatever it carries now, is answered and not worked.
-      await send(
-        'push',
-        pushEvent(DISPATCH_API, 'main', [{ message: `${item.key} print once more` }]),
-        { delivery },
-      ).expect(200);
-      expect((await code(item.key)).counts.commits).toBe(1);
+      // The same signed body again under a new delivery id (the id is not signed) is answered and not worked.
+      const recorded = await deliveries();
+      await send('push', first).expect(200);
+      expect(await deliveries()).toBe(recorded);
     });
 
     it('takes pushed_at as a Unix time or an ISO string, and marks a forced push without deleting a commit', async () => {

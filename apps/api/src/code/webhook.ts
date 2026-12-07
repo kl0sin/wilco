@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { issueKeysIn } from '@wilco/contracts';
@@ -23,8 +24,13 @@ import { issuesNamed } from './link-keys.js';
 import { openSealed, sealedAt } from './seal.js';
 import { signedByGitHub } from './signature.js';
 
-// The largest body read (design, "What GitHub sends"); GitHub caps a payload at 25 MB.
+// The largest body read (design, "What GitHub sends"); GitHub caps a payload at 25 MB. An event wilco does not read is only checked, so it is taken far smaller (GitHub's ping is under 10 kB).
 const BODY_LIMIT = 26 * 1024 * 1024;
+const UNREAD_LIMIT = 64 * 1024;
+const READ_EVENTS = new Set(['push', 'pull_request', 'installation', 'installation_repositories']);
+// Bodies read before their signature is checked, at once: past it 503, so unsigned senders cannot hold more memory than this many bodies. A sender gets GitHub's own 10 s to finish one.
+const UNVERIFIED_MAX = 4;
+const READ_MS = 10_000;
 // The commits of one push wilco works, in the request (design: a queue comes when this nears GitHub's 10 seconds).
 export const PUSH_COMMITS = 2048;
 const EXACT_PATH = /^\/api\/v1\/code\/github\/webhook(?:\?|$)/;
@@ -49,33 +55,36 @@ class Refused extends Error {
   }
 }
 
-// The body, read whole under the limit; past it, 413 and nothing more is read.
+// The body, whose size the Content-Length already fixed (Node reads no more than it says): read whole within READ_MS, or refused.
 function rawBody(request: IncomingMessage): Promise<Buffer> {
-  const length = request.headers['content-length'];
-  if (length !== undefined && Number(length) > BODY_LIMIT) return Promise.reject(new Refused(413));
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    let size = 0;
-    request.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > BODY_LIMIT) {
-        request.removeAllListeners('data');
-        reject(new Refused(413));
-        return;
-      }
-      chunks.push(chunk);
+    const timer = setTimeout(() => {
+      reject(new Refused(408));
+      request.destroy();
+    }, READ_MS);
+    const fail = (): void => {
+      clearTimeout(timer);
+      reject(new Refused(400));
+    };
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      clearTimeout(timer);
+      resolve(Buffer.concat(chunks));
     });
-    request.on('end', () => resolve(Buffer.concat(chunks)));
-    request.on('error', reject);
+    // A sender gone before the end; after it, `close` changes nothing.
+    request.on('close', fail);
+    request.on('error', fail);
   });
 }
 
 const firstLine = (message: string): string => (message.split('\n')[0] ?? '').trim().slice(0, 1000);
 
-// `POST /api/v1/code/github/webhook`, mounted on Express before Nest's body parser (design, "What GitHub sends", and "Security"). In order: the connection by `X-GitHub-Hook-Installation-Target-ID` (the App id; missing or unknown 401), the raw body, its HMAC-SHA256 under that connection's webhook secret in constant time (401, logged without the body, no audit row), and only then the parse and one transaction whose first statement records the delivery id (a redelivery answers 200 and stops; a failed transaction leaves no row, so GitHub's redelivery is worked). A delivery for an installation wilco has not recorded is 202 and dropped; an event wilco does not read is 200 and dropped.
+// `POST /api/v1/code/github/webhook`, mounted on Express before Nest's body parser (design, "What GitHub sends", and "Security"). In order: the Content-Length (missing 411, past the event's limit 413), a place among the bodies read before their signature (503), the raw body, then the connection by `X-GitHub-Hook-Installation-Target-ID` (the App id; missing or unknown 401) and the body's HMAC-SHA256 under that connection's webhook secret in constant time (401, logged without the body, no audit row). Every answer before the signature is the same whatever the App id, so it does not tell which ids exist. Only then the parse and one transaction whose first statement records the delivery by the SHA-256 of its signed body (the delivery id header is not signed): the same body again, a redelivery or a replay, answers 200 and stops; a failed transaction leaves no row, so GitHub's redelivery is worked. A delivery for an installation wilco has not recorded is 202 and dropped; an event wilco does not read is 200 and dropped.
 @Injectable()
 export class WebhookHandler {
   private readonly logger = new Logger('GitHubWebhook');
+  private unverified = 0;
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -98,7 +107,8 @@ export class WebhookHandler {
     } catch (error) {
       if (error instanceof Refused) {
         if (error.status === 401) this.logger.warn({ msg: 'github webhook refused', requestId });
-        if (error.status === 413) res.setHeader('Connection', 'close');
+        // Refused before its body was read: the rest of it is not wanted.
+        if ([411, 413, 503].includes(error.status)) res.setHeader('Connection', 'close');
         return sendError(res, genericBody(error.status));
       }
       // Never a payload or a secret: the error's name and message only (a database error names a constraint, not values).
@@ -112,32 +122,22 @@ export class WebhookHandler {
   }
 
   private async answer(req: IncomingMessage): Promise<number> {
-    const target = req.headers['x-github-hook-installation-target-id'];
-    if (typeof target !== 'string' || !APP_ID.test(target)) throw new Refused(401);
-    const connection = await this.db
-      .selectFrom('code_connection')
-      .select(['id', 'org_id', 'webhook_secret'])
-      .where('app_id', '=', target)
-      .executeTakeFirst();
-    if (!connection) throw new Refused(401);
-    const body = await rawBody(req);
-    let secret: string;
-    try {
-      secret = openSealed(
-        this.config.authSecret,
-        connection.webhook_secret,
-        sealedAt('webhook_secret', connection.id),
-      );
-    } catch {
-      // Sealed under another BETTER_AUTH_SECRET: nothing can be checked, so nothing is heard (connect again).
-      throw new Refused(401);
-    }
-    if (!signedByGitHub(secret, body, req.headers['x-hub-signature-256'])) throw new Refused(401);
-
     const event = req.headers['x-github-event'];
-    const delivery = req.headers['x-github-delivery'];
-    if (typeof event !== 'string' || typeof delivery !== 'string' || delivery.length > 100)
-      throw new Refused(400);
+    const length = req.headers['content-length'];
+    if (length === undefined) throw new Refused(411);
+    const read = typeof event === 'string' && READ_EVENTS.has(event);
+    if (Number(length) > (read ? BODY_LIMIT : UNREAD_LIMIT)) throw new Refused(413);
+    if (this.unverified >= UNVERIFIED_MAX) throw new Refused(503);
+    this.unverified++;
+    let body: Buffer;
+    let connection: Connection;
+    try {
+      body = await rawBody(req);
+      connection = await this.signedConnection(req, body);
+    } finally {
+      this.unverified--;
+    }
+    if (typeof event !== 'string') throw new Refused(400);
     let json: unknown;
     try {
       json = JSON.parse(body.toString('utf8'));
@@ -155,8 +155,7 @@ export class WebhookHandler {
         .set({ last_heard_at: sql<Date>`now()` })
         .where('id', '=', connection.id)
         .execute();
-    const read = ['push', 'pull_request', 'installation', 'installation_repositories'];
-    if (!read.includes(event)) {
+    if (!read) {
       await touch(this.db);
       return 200;
     }
@@ -175,7 +174,12 @@ export class WebhookHandler {
     return this.db.transaction().execute(async (trx) => {
       const recorded = await trx
         .insertInto('code_delivery')
-        .values({ id: delivery, connection_id: connection.id, event })
+        .values({
+          // A replay is stopped only while its row is kept: pruning code_delivery (0024's note) would let an old signed body in again.
+          id: createHash('sha256').update(body).digest('hex'),
+          connection_id: connection.id,
+          event,
+        })
         .onConflict((oc) => oc.column('id').doNothing())
         .returning('id')
         .executeTakeFirst();
@@ -197,6 +201,31 @@ export class WebhookHandler {
       await work({ trx, connection, installationId: installation.id });
       return 200;
     });
+  }
+
+  // The connection of the App id the body names, when the body carries that connection's signature; anything else 401.
+  private async signedConnection(req: IncomingMessage, body: Buffer): Promise<Connection> {
+    const target = req.headers['x-github-hook-installation-target-id'];
+    if (typeof target !== 'string' || !APP_ID.test(target)) throw new Refused(401);
+    const connection = await this.db
+      .selectFrom('code_connection')
+      .select(['id', 'org_id', 'webhook_secret'])
+      .where('app_id', '=', target)
+      .executeTakeFirst();
+    if (!connection) throw new Refused(401);
+    let secret: string;
+    try {
+      secret = openSealed(
+        this.config.authSecret,
+        connection.webhook_secret,
+        sealedAt('webhook_secret', connection.id),
+      );
+    } catch {
+      // Sealed under another BETTER_AUTH_SECRET: nothing can be checked, so nothing is heard (connect again).
+      throw new Refused(401);
+    }
+    if (!signedByGitHub(secret, body, req.headers['x-hub-signature-256'])) throw new Refused(401);
+    return connection;
   }
 
   // The repository an event came from, as one of the installation's (a repository of another installation is never taken over): its id, or null to drop the event.
