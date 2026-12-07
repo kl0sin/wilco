@@ -11,7 +11,7 @@ import type {
   Status,
 } from '@wilco/contracts';
 
-/** For specs, the styleguide and the browser checks: the Ideas board of the approved prototype (`.superpowers/prototypes/ideas`, its twenty-one ideas), as `GET /ideas` answers it on Friday 27 November 2026. Invented data only. Type imports only, so a script can load this file as it is. */
+/** For specs, the styleguide and the browser checks: the Ideas board of the approved prototype (its twenty-one ideas), as `GET /ideas` answers it on Friday 27 November 2026. Invented data only. Type imports only, so a script can load this file as it is. */
 
 const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 

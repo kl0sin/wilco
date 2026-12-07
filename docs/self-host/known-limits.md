@@ -1,5 +1,7 @@
 # Known limits
 
+<!-- also: limitations, limits, not supported, missing features, roadmap, caveats -->
+
 What wilco does not do yet, and where it stops. Each limit says what to do instead where there is something.
 
 

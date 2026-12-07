@@ -8,7 +8,7 @@ import type { Config } from '../config/config.js';
 import { genericBody, sendError } from '../http/error-body.js';
 import { oauthBase } from '../oauth/rules.js';
 
-// Claude Desktop's add-on for this install (connect-simple prototype; the bridge proof in .superpowers/sdd/desktop-connect/scout.md): a .mcpb, which is a zip of the pinned mcp-remote bridge, its small entry point bridge.mjs and a manifest that names this install's /mcp/oauth. The bridge signs in through the browser on first start and keeps its own token in the person's home, so the file holds no secret, only the public address.
+// Claude Desktop's add-on for this install (connect-simple prototype): a .mcpb, which is a zip of the pinned mcp-remote bridge, its small entry point bridge.mjs and a manifest that names this install's /mcp/oauth. The bridge signs in through the browser on first start and keeps its own token in the person's home, so the file holds no secret, only the public address.
 
 export const MCPB_PATH = '/connect/wilco.mcpb';
 // package.json, package-lock.json, bridge.mjs, icon.png and, after `npm ci --omit=dev` (the image's build stage), node_modules. The same folder from src (tests) and dist (the image).

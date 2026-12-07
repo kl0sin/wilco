@@ -1,5 +1,7 @@
 # The audit log
 
+<!-- also: audit trail, history of changes, who changed what, compliance, logs, console logs, retention -->
+
 The `audit_log` table records, with who, when, from which address and with which outcome:
 
 - sign-ins, rejected sign-ins and sign-outs;

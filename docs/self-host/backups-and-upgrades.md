@@ -1,5 +1,7 @@
 # Back up, restore and upgrade
 
+<!-- also: backup, backups, pg_dump, restore, recovery, disaster recovery, upgrade, update, new version, migrations, attachments volume -->
+
 wilco keeps its data in two places: the PostgreSQL database, and the `files` volume that holds the attachments' files. Back up both, the database first, so every row has its bytes.
 
 ## Back up

@@ -1,5 +1,7 @@
 # Settings
 
+<!-- also: environment variables, env, configuration, config, .env, options -->
+
 wilco is set with environment variables. The API checks them all at start and stops with one line per problem, naming the variable and never echoing its value. For the API and the migrate command, an empty value counts as unset, so a blank variable gets the default.
 
 At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google settings.

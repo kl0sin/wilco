@@ -1,4 +1,4 @@
-// The logo's files, drawn from one place (logo direction D, "Exchange", 2026-12-07; the lockup study in .superpowers/prototypes/logo/lockup.html): the favicon with its dark variant, the touch and manifest icons, the README's mark and lockups, and the icons of Claude Desktop's add-on and the Claude Code plugins. Run `node scripts/logo.mjs` after changing the mark (apps/web/src/app/ui/atoms/mark.ts holds the same path; scripts/logo.test.mjs keeps them equal) and commit what it writes. The PNGs come from sharp, which apps/api already depends on.
+// The logo's files, drawn from one place (logo direction D, "Exchange", 2026-12-07, with its lockup study): the favicon with its dark variant, the touch and manifest icons, the README's mark and lockups, and the icons of Claude Desktop's add-on and the Claude Code plugins. Run `node scripts/logo.mjs` after changing the mark (apps/web/src/app/ui/atoms/mark.ts holds the same path; scripts/logo.test.mjs keeps them equal) and commit what it writes. The PNGs come from sharp, which apps/api already depends on.
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 

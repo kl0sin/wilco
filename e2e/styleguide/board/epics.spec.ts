@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-// The epic's tag and where it goes (epics plan, delivery 2): every measure jsdom cannot take lives here. The look is the prototype's "Tag alone" with the outlined glyph (.superpowers/prototypes/epics, card=tag).
+// The epic's tag and where it goes (epics plan, delivery 2): every measure jsdom cannot take lives here. The look is the prototype's "Tag alone" with the outlined glyph (card=tag).
 const section = (page: Page) => page.locator('section[aria-labelledby="styleguide-epics"]');
 const style = (locator: Locator, property: string) =>
   locator.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);

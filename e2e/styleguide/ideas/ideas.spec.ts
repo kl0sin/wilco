@@ -5,7 +5,7 @@ import { categoryChecks } from '../checks.js';
 // The styleguide's ideas page (/styleguide/ideas): the checks every page takes, then its own.
 categoryChecks('ideas');
 
-// The Ideas board's parts in the styleguide (ideas plan, delivery 2): the health and the scale ticks first, measured against the approved prototype's "1. Two zones" row (.superpowers/prototypes/ideas, row=1) and the design's weights.
+// The Ideas board's parts in the styleguide (ideas plan, delivery 2): the health and the scale ticks first, measured against the approved prototype's "1. Two zones" row (row=1) and the design's weights.
 const parts = (page: Page) => page.locator('app-ideas-parts');
 const healths = (page: Page) => parts(page).locator('.health-samples app-health');
 const scales = (page: Page) => parts(page).locator('.scale-samples li:not(.other) app-scale-ticks');

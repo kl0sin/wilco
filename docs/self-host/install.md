@@ -1,5 +1,7 @@
 # Install wilco
 
+<!-- also: install, setup, Docker, Docker Compose, deploy, self-host, server, PostgreSQL, requirements, getting started -->
+
 wilco is one container image (the API serves the web app) and PostgreSQL 18. The repository's `docker-compose.yml` runs both.
 
 ## Try it on your computer

@@ -1,5 +1,7 @@
 # Try an import from Jira
 
+<!-- also: Jira, migrate from Jira, migration, import, Atlassian, Jira Cloud, move from Jira -->
+
 The trial import reads one Jira Cloud project, its issues and their history, into a wilco project of the same key. It is there to check wilco's history model against real data (section 13 of [the design](../superpowers/specs/2026-11-19-wilco-design.md)).
 
 It runs on a development instance only: the command refuses to start unless `NODE_ENV` is `development` or `test`. Run it first on a throw-away database. People are matched by display name, which can attribute history to the wrong person, and history cannot be corrected once written.

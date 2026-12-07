@@ -1,5 +1,7 @@
 # Set up sign-in
 
+<!-- also: login, log in, Google sign-in, OAuth, SSO, authentication, Owner, roles, sessions -->
+
 People sign in with Google, or with the development sign-in where it is on. There are no passwords. Better Auth runs inside the API at `/api/auth`.
 
 ## Google

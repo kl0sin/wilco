@@ -1,4 +1,4 @@
-// The public site (docs/superpowers prototype "landing", option B, approved 2026-12-07): `node scripts/site.mjs [out]` writes plain HTML into site/dist (or `out`) from what the repository already has: the README's words (the product page below, kept equal to README.md by hand), CHANGELOG.md, docs/guide and docs/self-host. The app's tokens, fonts and mark; marked, the app's own; the search ranks pages with the app's scorer (packages/contracts/src/help-search.ts). Every link is relative, so the site works under any folder, as GitHub's project pages serve it (https://<owner>.github.io/wilco/). No request leaves the site. scripts/site-publish.sh puts it on the gh-pages branch.
+// The public site (the "landing" prototype, option B, approved 2026-12-07): `node scripts/site.mjs [out]` writes plain HTML into site/dist (or `out`) from what the repository already has: the README's words (the product page below, kept equal to README.md by hand), CHANGELOG.md, docs/guide and docs/self-host. The app's tokens, fonts and mark; marked, the app's own; the search ranks pages with the app's scorer (packages/contracts/src/help-search.ts). Every link is relative, so the site works under any folder, as GitHub's project pages serve it (https://<owner>.github.io/wilco/). No request leaves the site. .github/workflows/pages.yml publishes it on GitHub Pages.
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, posix, resolve } from 'node:path';
@@ -96,19 +96,22 @@ function readDocs() {
       .map((file) => {
         const { meta, body } = frontMatter(readFileSync(`${ROOT}${dir}/${file}`, 'utf8'));
         const path = `${id}/${file.slice(0, -3)}`;
-        // A self-host page has no front matter: its summary is its line on the self-host home.
+        // A self-host page has no front matter: its summary is its line on the self-host home, its search words a comment under its title (`<!-- also: … -->`, hidden on GitHub).
         const line = new RegExp(`\\]\\(${file}\\):\\s*(.*)$`, 'm').exec(hostHome)?.[1] ?? '';
         return {
           path,
           category: id,
           title: meta.title || /^# (.*)$/m.exec(body)?.[1] || path,
           summary: meta.summary || line.replace(/[`*]/g, '').replace(/^./, (c) => c.toUpperCase()),
-          also: (meta.also || '')
+          also: (meta.also || /^<!-- also: (.*) -->$/m.exec(body)?.[1] || '')
             .split(',')
             .map((e) => e.trim())
             .filter(Boolean),
           headings: headingsOf(body),
-          markdown: body.replace(/^\s*# .*\r?\n/, '').trimStart(),
+          markdown: body
+            .replace(/^\s*# .*\r?\n/, '')
+            .replace(/^<!-- also: .* -->\r?\n/m, '')
+            .trimStart(),
           source: `${dir}/${file}`,
         };
       })

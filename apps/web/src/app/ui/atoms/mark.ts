@@ -1,7 +1,7 @@
 import { Component, booleanAttribute, input } from '@angular/core';
 
 /**
- * The wilco mark (logo direction D, "Exchange", chosen 2026-12-07; `.superpowers/prototypes/logo/`): one dot cut in two and slid apart, the call and the answer. Two half discs of radius 6 on the 24 grid, overlapping by 3, 2.5 apart; the same path is in `public/favicon.svg`, `docs/readme/` and `scripts/logo.mjs` (`scripts/logo.test.mjs` keeps them equal). Ink at rest everywhere: orange is only the sidebar's beacon pulse (shell.css `.wl-beacon`), which starts in the gap. Decorative: the wordmark text or the heading next to it names it.
+ * The wilco mark (logo direction D, "Exchange", chosen 2026-12-07): one dot cut in two and slid apart, the call and the answer. Two half discs of radius 6 on the 24 grid, overlapping by 3, 2.5 apart; the same path is in `public/favicon.svg`, `docs/readme/` and `scripts/logo.mjs` (`scripts/logo.test.mjs` keeps them equal). Ink at rest everywhere: orange is only the sidebar's beacon pulse (shell.css `.wl-beacon`), which starts in the gap. Decorative: the wordmark text or the heading next to it names it.
  *
  * `tone`: `plain` in `--text`; `quiet` in `--text3`, for a failure or a missing page; `ink` a round `--text` face with the mark in `--card`, for wilco as the actor of its own changes, among people's round faces (activity 24, a board card's last change 22). `lockup`: the drawing cropped to its ink and sized by `--lockup-mark` in em of the wordmark beside it (tokens.css), for the brand rows.
  */

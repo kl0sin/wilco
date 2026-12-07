@@ -78,7 +78,7 @@ pnpm demo:seed
 
 ### The public site
 
-`node scripts/site.mjs` builds the site (the product page, the changelog and the guide) into `site/dist`; preview it with `python3 -m http.server 4500 --directory site/dist` and open http://127.0.0.1:4500/. `scripts/site-publish.sh` commits a build to the `gh-pages` branch and says how to push it.
+`node scripts/site.mjs` builds the site (the product page, the changelog and the guide) into `site/dist`; preview it with `python3 -m http.server 4500 --directory site/dist` and open http://127.0.0.1:4500/. GitHub publishes it on Pages when a release tag is pushed, or when the Pages workflow is run by hand (`.github/workflows/pages.yml`).
 
 ## Test
 
