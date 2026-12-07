@@ -35,6 +35,7 @@ import { CodeService } from '../code/code.service.js';
 import { ReleasesService } from '../code/releases.service.js';
 import { FollowService } from '../for-you/follow.service.js';
 import { ForYouService } from '../for-you/for-you.service.js';
+import { loggable } from '../http/loggable.js';
 
 // What the middleware reads. Express always sets method, url and originalUrl; under exactOptionalPropertyTypes the SDK's NodeIncomingMessageLike wants them as plain strings, which IncomingMessage's optional ones are not (checked: TS2379 without this type).
 export type McpRequest = IncomingMessage & {
@@ -249,7 +250,7 @@ export class McpHandler implements OnApplicationShutdown {
       };
       await this.node(req, res);
     } catch (error) {
-      this.logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+      this.logger.error(loggable(error));
       if (!res.headersSent) sendError(res, genericBody(500));
       else res.end();
     }
@@ -275,7 +276,7 @@ export class McpHandler implements OnApplicationShutdown {
     try {
       return await this.build(ctx);
     } catch (error) {
-      this.logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+      this.logger.error(loggable(error));
       throw error;
     }
   }

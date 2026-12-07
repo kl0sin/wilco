@@ -10,6 +10,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { genericBody, sendError } from '../http/error-body.js';
+import { loggable } from '../http/loggable.js';
 import { originOf } from '../http/request-context.js';
 import {
   installationOf,
@@ -111,12 +112,8 @@ export class WebhookHandler {
         if ([411, 413, 503].includes(error.status)) res.setHeader('Connection', 'close');
         return sendError(res, genericBody(error.status));
       }
-      // Never a payload or a secret: the error's name and message only (a database error names a constraint, not values).
-      this.logger.error({
-        msg: 'github webhook failed',
-        requestId,
-        error: error instanceof Error ? `${error.name}: ${error.message}` : 'unknown',
-      });
+      // Never a payload or a secret: a database error by its code and constraint only (loggable), since its message can quote values.
+      this.logger.error({ msg: 'github webhook failed', requestId, error: loggable(error) });
       if (!res.headersSent) sendError(res, genericBody(500));
     }
   }

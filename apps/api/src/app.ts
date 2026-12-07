@@ -14,6 +14,7 @@ import { AppModule } from './app.module.js';
 import { AUTH, type Auth } from './auth/auth.js';
 import type { Config } from './config/config.js';
 import { genericBody, sendError } from './http/error-body.js';
+import { loggable } from './http/loggable.js';
 import { requestContext } from './http/request-context.js';
 import { ensureWritable } from './attachments/storage.js';
 import { uploadType } from './attachments/upload-type.js';
@@ -30,9 +31,7 @@ class ErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<ServerResponse>();
     if (!(exception instanceof HttpException) || exception.getStatus() >= 500) {
-      this.logger.error(
-        exception instanceof Error ? (exception.stack ?? exception.message) : String(exception),
-      );
+      this.logger.error(loggable(exception));
     }
     if (response.headersSent) {
       response.end();

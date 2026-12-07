@@ -149,6 +149,7 @@ import {
   when,
 } from './text.js';
 import { runTool, type ToolOutcome } from './tool-result.js';
+import { loggable } from '../http/loggable.js';
 
 export type ToolContext = {
   access: Access; // the token's caller (clientName null), its ability and bindings, built once per request
@@ -1501,7 +1502,7 @@ async function mcpRead<T>(work: () => Promise<T>, logger: Logger): Promise<T> {
     if (error instanceof ProtocolError) throw error;
     if (error instanceof HttpException && error.getStatus() < 500)
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message);
-    logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    logger.error(loggable(error));
     throw new ProtocolError(ProtocolErrorCode.InternalError, 'Something went wrong. Try again.');
   }
 }

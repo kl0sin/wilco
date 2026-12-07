@@ -1,5 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { HttpException, type Logger } from '@nestjs/common';
+import { loggable } from '../http/loggable.js';
 
 export type ToolOutcome = {
   text: string;
@@ -95,7 +96,7 @@ export function toolError(
 ): CallToolResult {
   let body = codedBody(error);
   if (!body || (error instanceof HttpException && error.getStatus() >= 500))
-    logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    logger.error(loggable(error));
   if (!body) body = { code: 'internal_error', message: INTERNAL };
   if (limited && NOT_FOUND_IN_LIMIT.has(body.code))
     body.message = `${body.message.replace(/\.$/, '')}${OUTSIDE}`;
