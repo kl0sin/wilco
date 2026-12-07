@@ -72,7 +72,7 @@ On a planned release, open the row's **⋯** menu:
 - **Move to 1.2** moves it to another planned release.
 - **Take out of 1.1** takes it out. It then stays out of every release until someone plans it again, even when it is Done.
 
-A release that has shipped keeps its issues as they went out. Only planned releases change, with one exception: when the code shows an issue went out with a shipped release, **Move to 1.1** under **Suggested by the code** puts it there.
+A release that has shipped keeps its issues as they went out. Only planned releases change, but a suggestion's **Move** (below) works on a shipped one.
 
 ## Plan a later release
 
@@ -110,7 +110,7 @@ Until then, **Releases** ends with "To see where each issue is, add environments
 
 - The button reads **Cut 1.1** instead of Ship. Cutting takes what is on staging now, and the release ships by itself when it reaches production. One release is open at a time.
 - An issue in no release joins the next release when its code reaches staging, not when it is Done.
-- When an issue planned for a later release already has its code on staging, the release page shows it under **Suggested by the code**. Cutting 1.1 takes that code, not the issue. Choose **Move to 1.1** or **Keep in 1.2**. A match found only in a commit message says "This may be a stray reference". The plan stands until a person moves it.
+- An issue planned for a later release whose code is on staging shows on the release page under **Suggested by the code**. Cutting 1.1 takes that code, not the issue. Choose **Move to 1.1** or **Keep in 1.2**. A match only in a commit message says "This may be a stray reference".
 
 ## With an assistant
 
