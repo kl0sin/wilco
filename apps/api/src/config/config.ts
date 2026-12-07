@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
+import { isLoopbackHost } from '@wilco/contracts';
 import { z } from 'zod';
 import type { ClientDocumentNet } from '../oauth/client-document.js';
 
@@ -223,19 +224,24 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (production && raw.WILCO_BASE_URL && URL.parse(raw.WILCO_BASE_URL)?.protocol !== 'https:') {
     add('WILCO_BASE_URL', 'must use https when NODE_ENV=production');
   }
-  // An https base URL marks a real host, where nobody may sign in by typing an address.
-  if (raw.DEV_SIGN_IN === 'true' && URL.parse(raw.WILCO_BASE_URL ?? '')?.protocol === 'https:') {
-    add('DEV_SIGN_IN', 'must not be true with an https base URL');
+  // Any address but plain http on this computer marks a real host, which others can reach: nobody may sign in there by typing an address, and no published secret is taken there.
+  const base = URL.parse(raw.WILCO_BASE_URL ?? '');
+  const thisComputer = base?.protocol === 'http:' && isLoopbackHost(base.hostname);
+  if (raw.DEV_SIGN_IN === 'true' && raw.WILCO_BASE_URL && !thisComputer) {
+    add(
+      'DEV_SIGN_IN',
+      'must not be true unless WILCO_BASE_URL is http on localhost, 127.0.0.1 or [::1]',
+    );
   }
-  if (production) {
-    const example = 'must not be an example value from this repository when NODE_ENV=production';
+  // The test suites start real hosts with the test settings; the API process itself refuses NODE_ENV=test (main.ts).
+  if (production || (!thisComputer && raw.NODE_ENV !== 'test')) {
+    const where =
+      'when NODE_ENV=production or WILCO_BASE_URL is not http on localhost, 127.0.0.1 or [::1]';
+    const example = `must not be an example value from this repository ${where}`;
     if (EXAMPLE_SECRETS.has(raw.BETTER_AUTH_SECRET ?? '')) add('BETTER_AUTH_SECRET', example);
     if (EXAMPLE_SECRETS.has(raw.GOOGLE_CLIENT_SECRET ?? '')) add('GOOGLE_CLIENT_SECRET', example);
     if (EXAMPLE_SECRETS.has(databasePassword(raw.DATABASE_URL))) {
-      add(
-        'DATABASE_URL',
-        'must not use an example password from this repository when NODE_ENV=production',
-      );
+      add('DATABASE_URL', `must not use an example password from this repository ${where}`);
     }
   }
   if (raw.GOOGLE_CLIENT_ID && !raw.GOOGLE_CLIENT_SECRET) {

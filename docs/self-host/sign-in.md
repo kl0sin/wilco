@@ -32,7 +32,7 @@ A change of a role or a person, and a sign-out, must come from the origin of `WI
 
 `DEV_SIGN_IN=true` adds `POST /api/auth/dev/sign-in`, which takes `{"email": "...", "name": "..."}` and signs that person in without any proof, for any name and any address in an allowed domain. The sign-in page then shows a form for it. It is for local work and automated tests.
 
-`docker compose up` has it on, with `anna@example.com` as Owner. The API refuses to start with it when `NODE_ENV=production` or when `WILCO_BASE_URL` is `https`, because it lets anyone in an allowed domain sign in as anyone.
+`docker compose up` has it on, with `anna@example.com` as Owner. The API refuses to start with it when `NODE_ENV=production`, and unless `WILCO_BASE_URL` is `http` on `localhost`, `127.0.0.1` or `[::1]`, because it lets anyone in an allowed domain sign in as anyone.
 
 ## Sessions
 

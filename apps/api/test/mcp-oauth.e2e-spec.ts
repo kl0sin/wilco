@@ -629,7 +629,9 @@ describe('MCP sign-in limits', () => {
 
 describe('MCP sign-in on a plain-http base that is not loopback', () => {
   it('answers 404 on /mcp/oauth and both documents, and lists no OAuth address', async () => {
-    const app = await startApp({ WILCO_BASE_URL: 'http://wilco.lan' });
+    // Not this computer: Google only, as loadConfig requires. A fresh database, so no earlier development sign-in holds Anna's address.
+    await freshDatabase();
+    const app = await startApp({ WILCO_BASE_URL: 'http://wilco.lan', DEV_SIGN_IN: 'false' });
     const server = request(app.getHttpServer());
     await server.get(PRM).expect(404);
     await server.get(ASM).expect(404);
@@ -638,8 +640,15 @@ describe('MCP sign-in on a plain-http base that is not loopback', () => {
       .post('/api/v1/oauth/register')
       .send({ redirect_uris: [REDIRECT] })
       .expect(404);
-    const anna = await signInAs(app, 'anna@example.com', 'Anna K.');
-    const list = await server.get('/api/v1/tokens').set('Cookie', anna.cookie).expect(200);
+    const anna = cookieOf(
+      await googleSignIn(app, {
+        sub: 'g-anna',
+        email: 'anna@example.com',
+        name: 'Anna K.',
+        hd: 'example.com',
+      }),
+    );
+    const list = await server.get('/api/v1/tokens').set('Cookie', anna).expect(200);
     expect(list.body.oauthUrl).toBeNull();
     // No Claude Desktop add-on either: its address answers the JSON 404, not the web app's page.
     expect(list.body.mcpbUrl).toBeNull();

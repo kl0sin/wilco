@@ -17,6 +17,10 @@ async function sparePort(): Promise<string> {
   return String(port);
 }
 
+// The process refuses NODE_ENV=test, which only the suites' own applications use.
+const processEnv = (overrides: NodeJS.ProcessEnv = {}) =>
+  testEnv({ NODE_ENV: 'development', ...overrides });
+
 async function start(env: NodeJS.ProcessEnv): Promise<{ code: number | null; stderr: string }> {
   const port = env.PORT ?? (await sparePort());
   return new Promise((resolve, reject) => {
@@ -41,8 +45,13 @@ describe('the API process', () => {
   // The spawned API connects to the shared test database: start it from a known state, whatever file ran before this one (vitest orders files by earlier run times, so another file's leftovers, such as a privilege that role-guard.e2e-spec grants on purpose, made the start-up guard refuse intermittently).
   beforeAll(freshDatabase);
 
+  it('exits with 1 under NODE_ENV=test, which turns off the sign-in rate limits', async () => {
+    const { code, stderr } = await start(testEnv());
+    expect([code, stderr]).toEqual([1, 'NODE_ENV: must not be test for the API process\n']);
+  });
+
   it('exits with 1 when it is given the migration role', async () => {
-    const { code, stderr } = await start(testEnv({ DATABASE_URL: TEST_MIGRATION_URL }));
+    const { code, stderr } = await start(processEnv({ DATABASE_URL: TEST_MIGRATION_URL }));
     expect(code).toBe(1);
     expect(stderr).toBe(
       'DATABASE_URL must use the application role, not a role that can create tables.\n',
@@ -53,7 +62,7 @@ describe('the API process', () => {
 
   it('exits with 1 without naming the URL when the database cannot be reached', async () => {
     const { code, stderr } = await start(
-      testEnv({ DATABASE_URL: 'postgres://wilco_migrator:hunter2@127.0.0.1:1/wilco_test' }),
+      processEnv({ DATABASE_URL: 'postgres://wilco_migrator:hunter2@127.0.0.1:1/wilco_test' }),
     );
     expect(code).toBe(1);
     expect(stderr).toMatch(/^Cannot start: .+\n$/);
@@ -67,7 +76,7 @@ describe('the API process', () => {
     const address = blocker.address();
     const port = typeof address === 'object' && address ? address.port : 0;
     try {
-      const { code, stderr } = await start(testEnv({ PORT: String(port) }));
+      const { code, stderr } = await start(processEnv({ PORT: String(port) }));
       expect(code).toBe(1);
       // Nest logs the failure too, so the line is looked for, not matched whole.
       expect(stderr).toMatch(/^Cannot start: .*EADDRINUSE/m);

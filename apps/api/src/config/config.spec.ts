@@ -19,6 +19,8 @@ const production = {
   GOOGLE_CLIENT_ID: 'id',
   GOOGLE_CLIENT_SECRET: 'secret',
 };
+const REAL_HOST =
+  'when NODE_ENV=production or WILCO_BASE_URL is not http on localhost, 127.0.0.1 or [::1]';
 const failure = (env: NodeJS.ProcessEnv): string => {
   try {
     loadConfig(env);
@@ -230,10 +232,25 @@ describe('loadConfig', () => {
     },
   );
 
-  it('refuses the development sign-in with an https base URL', () => {
-    expect(failure({ ...valid, WILCO_BASE_URL: 'https://wilco.example.com' }).split('\n')).toEqual([
-      'DEV_SIGN_IN: must not be true with an https base URL',
+  it.each([
+    'https://wilco.example.com',
+    'https://localhost',
+    'http://wilco.lan',
+    'http://10.0.0.5:3000',
+  ])('refuses the development sign-in on %s', (base) => {
+    expect(failure({ ...valid, WILCO_BASE_URL: base }).split('\n')).toEqual([
+      'DEV_SIGN_IN: must not be true unless WILCO_BASE_URL is http on localhost, 127.0.0.1 or [::1]',
     ]);
+  });
+
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3100', 'http://[::1]:4200'])(
+    'takes the development sign-in on %s',
+    (base) => {
+      expect(loadConfig({ ...valid, WILCO_BASE_URL: base }).devSignIn).toBe(true);
+    },
+  );
+
+  it('takes a real host without the development sign-in outside production', () => {
     expect(
       loadConfig({ ...production, NODE_ENV: 'development', DEV_SIGN_IN: 'false' }).devSignIn,
     ).toBe(false);
@@ -278,7 +295,7 @@ describe('loadConfig', () => {
     ).not.toContain('example password');
   });
 
-  it.each([...EXAMPLE_SECRETS])('refuses the example secret %s in production only', (secret) => {
+  it.each([...EXAMPLE_SECRETS])('refuses the example secret %s on a real host', (secret) => {
     // A short one would be refused as BETTER_AUTH_SECRET for its length anyway.
     const long = secret.length >= 32;
     const env = {
@@ -287,12 +304,23 @@ describe('loadConfig', () => {
       GOOGLE_CLIENT_SECRET: secret,
       DATABASE_URL: `postgres://wilco_app:${secret}@db.example.com/wilco`,
     };
-    const example = 'must not be an example value from this repository when NODE_ENV=production';
-    expect(failure(env).split('\n')).toEqual([
+    const example = `must not be an example value from this repository ${REAL_HOST}`;
+    const lines = [
       ...(long ? [`BETTER_AUTH_SECRET: ${example}`] : []),
       `GOOGLE_CLIENT_SECRET: ${example}`,
-      'DATABASE_URL: must not use an example password from this repository when NODE_ENV=production',
-    ]);
-    expect(() => loadConfig({ ...env, NODE_ENV: 'development' })).not.toThrow();
+      `DATABASE_URL: must not use an example password from this repository ${REAL_HOST}`,
+    ];
+    expect(failure(env).split('\n')).toEqual(lines);
+    // Not production, but an https address or a host other than this computer is still a real host.
+    expect(failure({ ...env, NODE_ENV: 'development' }).split('\n')).toEqual(lines);
+    expect(
+      failure({ ...env, NODE_ENV: 'development', WILCO_BASE_URL: 'http://wilco.lan' }).split('\n'),
+    ).toEqual(lines);
+    // A development instance on this computer may use them, as the compose file does.
+    expect(() =>
+      loadConfig({ ...env, NODE_ENV: 'development', WILCO_BASE_URL: 'http://localhost:3000' }),
+    ).not.toThrow();
+    // The test suites start real hosts with the test settings; the API process refuses NODE_ENV=test (main.ts).
+    expect(() => loadConfig({ ...env, NODE_ENV: 'test' })).not.toThrow();
   });
 });

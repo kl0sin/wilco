@@ -58,7 +58,7 @@ A real install changes all of these. Each setting is in [Settings](settings.md).
 8. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
 9. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
 
-With `NODE_ENV=production` the API refuses to start with the development sign-in, with an `http` address, or with an example secret from this repository. [Settings](settings.md#what-the-api-refuses-to-start-with) lists every refusal.
+The API refuses to start with the development sign-in, or with an example secret from this repository, unless `WILCO_BASE_URL` is `http` on this computer (`localhost`, `127.0.0.1` or `[::1]`) and `NODE_ENV` is not `production`. With `NODE_ENV=production` it also refuses an `http` address. [Settings](settings.md#what-the-api-refuses-to-start-with) lists every refusal.
 
 ## The two database roles
 

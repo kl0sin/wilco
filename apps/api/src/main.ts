@@ -4,6 +4,9 @@ import { RoleGuardError } from './db/role-guard.js';
 
 try {
   const config = loadConfig(process.env);
+  // NODE_ENV=test turns off the sign-in rate limits, the logger and the example-secret check off loopback: it is for the test suites, which never start this file's process with it.
+  if (config.nodeEnv === 'test')
+    throw new ConfigError('NODE_ENV: must not be test for the API process');
   const app = await createApp(config);
   await app.listen(config.port);
 } catch (error) {

@@ -97,7 +97,8 @@ const env = (base: string) =>
     BETTER_AUTH_SECRET: 'fleet-test-secret-fleet-test-secret-01',
     ALLOWED_EMAIL_DOMAINS: 'example.com',
     OWNER_EMAIL: 'anna@example.com',
-    DEV_SIGN_IN: base.startsWith('https:') ? 'false' : 'true',
+    // Off this computer, Google only, as loadConfig requires.
+    DEV_SIGN_IN: /^http:\/\/localhost[:/]/.test(base) ? 'true' : 'false',
     GOOGLE_CLIENT_ID: 'id',
     GOOGLE_CLIENT_SECRET: 'secret',
   });
