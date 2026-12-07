@@ -11,11 +11,12 @@ import { oauthBase } from '../oauth/rules.js';
 // Claude Desktop's add-on for this install (connect-simple prototype; the bridge proof in .superpowers/sdd/desktop-connect/scout.md): a .mcpb, which is a zip of the pinned mcp-remote bridge, its small entry point bridge.mjs and a manifest that names this install's /mcp/oauth. The bridge signs in through the browser on first start and keeps its own token in the person's home, so the file holds no secret, only the public address.
 
 export const MCPB_PATH = '/connect/wilco.mcpb';
-// package.json, package-lock.json, bridge.mjs and, after `npm ci --omit=dev` (the image's build stage), node_modules. The same folder from src (tests) and dist (the image).
+// package.json, package-lock.json, bridge.mjs, icon.png and, after `npm ci --omit=dev` (the image's build stage), node_modules. The same folder from src (tests) and dist (the image).
 export const MCPB_DIR = join(import.meta.dirname, '../../mcpb');
 // Desktop starts bridge.mjs, which loads mcp-remote only for a real session (its own comment says why).
 const ENTRY = 'bridge.mjs';
 const PROXY = 'node_modules/mcp-remote/dist/proxy.js';
+const ICON = 'icon.png';
 // Claude Desktop fills this in with the folder it unpacked the add-on to.
 const HERE = '$' + '{__dirname}';
 
@@ -26,10 +27,12 @@ export function mcpbManifest(baseUrl: string): Record<string, unknown> {
     name: 'wilco',
     display_name: 'wilco',
     // Raised when the add-on changes, so installing a new one replaces the old.
-    version: '1.2.0',
+    version: '1.3.0',
     description: `Your issues, boards and ideas from wilco at ${baseUrl}.`,
     long_description: `Connects Claude to the wilco at ${baseUrl}. When Claude Desktop starts it for the first time, your browser opens wilco: sign in and click Allow. Nothing to copy.`,
     author: { name: 'wilco' },
+    // The wilco mark on its ink tile (scripts/logo.mjs), shown in Claude Desktop's list of add-ons.
+    icon: ICON,
     license: 'AGPL-3.0-only',
     homepage: connect,
     server: {
@@ -136,6 +139,7 @@ export function buildMcpb(dir: string, baseUrl: string): Buffer | null {
     { name: 'client.json', data: Buffer.from(JSON.stringify({ client_name: 'Claude Desktop' })) },
     { name: 'package.json', data: readFileSync(join(dir, 'package.json')) },
     { name: ENTRY, data: readFileSync(join(dir, ENTRY)) },
+    { name: ICON, data: readFileSync(join(dir, ICON)) },
     ...files(dir, 'node_modules'),
   ]);
 }

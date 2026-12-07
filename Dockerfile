@@ -22,7 +22,7 @@ WORKDIR /app
 COPY --from=build /deploy/api/package.json apps/api/package.json
 COPY --from=build /deploy/api/node_modules apps/api/node_modules
 COPY --from=build /deploy/api/dist apps/api/dist
-COPY --from=build /src/apps/api/mcpb/package.json /src/apps/api/mcpb/bridge.mjs apps/api/mcpb/
+COPY --from=build /src/apps/api/mcpb/package.json /src/apps/api/mcpb/bridge.mjs /src/apps/api/mcpb/icon.png apps/api/mcpb/
 COPY --from=build /src/apps/api/mcpb/node_modules apps/api/mcpb/node_modules
 COPY --from=build /src/apps/web/dist/web/browser web
 # The guide Help shows and search_help reads (help prototype, notes.md): read once at start from docs/guide beside apps/ (apps/api/src/help/guide.ts).

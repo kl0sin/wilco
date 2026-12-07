@@ -79,6 +79,7 @@ function bridge(): string {
   };
   put('package.json', '{"dependencies":{"mcp-remote":"0.16.7"}}');
   put('bridge.mjs', readFileSync(join(MCPB_DIR, 'bridge.mjs'), 'utf8'));
+  writeFileSync(join(dir, 'icon.png'), readFileSync(join(MCPB_DIR, 'icon.png')));
   put('host.mjs', HOST);
   put('node_modules/mcp-remote/dist/proxy.js', PROXY);
   put('node_modules/mcp-remote/dist/proxy.js.map', '{}');
@@ -148,6 +149,7 @@ describe('the Claude Desktop add-on', () => {
       'client.json',
       'package.json',
       'bridge.mjs',
+      'icon.png',
       'node_modules/mcp-remote/dist/proxy.js',
       'node_modules/undici/index.js',
     ]);
@@ -157,8 +159,9 @@ describe('the Claude Desktop add-on', () => {
     expect(manifest).toMatchObject({
       manifest_version: '0.3',
       name: 'wilco',
-      version: '1.2.0',
+      version: '1.3.0',
       homepage: 'https://wilco.example.com/connect',
+      icon: 'icon.png',
       server: { type: 'node', entry_point: 'bridge.mjs' },
       compatibility: { runtimes: { node: '>=20.18.1' } },
     });
@@ -238,7 +241,7 @@ describe('the Claude Desktop add-on', () => {
           result: {
             protocolVersion: '2025-11-25',
             capabilities: {},
-            serverInfo: { name: 'wilco', version: '1.2.0' },
+            serverInfo: { name: 'wilco', version: '1.3.0' },
           },
         },
       ]);

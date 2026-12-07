@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-only",
   "description": "Connects Claude Code to a wilco issue tracker over MCP with sign-in in the browser, plus the /wilco:wilco skill for working on issues.",
   "author": { "name": "wilco" },
+  "icon": "./icon.png",
   "keywords": ["issues", "mcp", "wilco"],
   "userConfig": {
     "mcp_url": {

@@ -59,7 +59,7 @@ const read = (chunk) => {
         result: {
           protocolVersion: message.params.protocolVersion,
           capabilities: {},
-          serverInfo: { name: 'wilco', version: '1.2.0' },
+          serverInfo: { name: 'wilco', version: '1.3.0' },
         },
       });
       continue;
