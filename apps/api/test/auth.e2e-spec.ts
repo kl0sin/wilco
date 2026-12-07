@@ -79,6 +79,25 @@ describe('Google sign-in', () => {
     expect((await googleSignIn(app, JAN)).headers.location).toBe('/');
     expect(await one(tokens)).toEqual({ access_token: null, refresh_token: null, id_token: null });
   });
+  it('never gives a person to another Google account with the same address, and logs it without the address', async () => {
+    // A recycled address: Google names a new account (another `sub`) with Jan's address.
+    const accounts = sql`select id, user_id, account_id, updated_at from account order by id`;
+    const before = await rows(accounts);
+    const sessions = (await rows(sql`select 1 from session`)).length;
+    const response = await googleSignIn(app, { ...JAN, sub: 'g-jan-recycled' });
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+    expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
+    expect(await rows(accounts)).toEqual(before);
+    expect(await rows(sql`select 1 from session`)).toHaveLength(sessions);
+    const entry = (await auditRows('sign_in_rejected')).at(-1);
+    expect(entry).toMatchObject({
+      outcome: 'denied',
+      actor_kind: 'user',
+      actor_id: null,
+      details: { reason: 'account_not_linked', method: 'google' },
+    });
+    expect(JSON.stringify(entry)).not.toContain(JAN.email);
+  });
   it.each([
     [
       'a hosted domain that is not allowed',

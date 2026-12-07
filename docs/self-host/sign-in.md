@@ -11,6 +11,8 @@ People sign in with Google, or with the development sign-in where it is on. Ther
 
 Only accounts whose Google Workspace domain (the hosted-domain claim) is in `ALLOWED_EMAIL_DOMAINS` get in. A personal Google account is refused even when its address ends with an allowed domain. A refused attempt is logged with its domain, never its address. wilco keeps no Google token after sign-in.
 
+A person is tied to the Google account they first signed in with. Another Google account with the same address, such as one made after the first was deleted and its address given out again, is refused (`account_not_linked`, logged without the address), so it never takes over the old person and their role. The app has no way yet to move a person to a new Google account. An address first used through the development sign-in cannot sign in with Google either.
+
 Google sign-in has been tested only against a stubbed token endpoint, never against real Google.
 
 ## Who gets in, and with which role

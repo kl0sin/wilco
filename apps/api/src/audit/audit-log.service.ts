@@ -24,7 +24,7 @@ type ChangedFields = (
 export type AuditDetails = {
   sign_in: { method: 'google' | 'dev' };
   sign_in_rejected: {
-    reason: 'domain_not_allowed' | 'user_disabled';
+    reason: 'domain_not_allowed' | 'user_disabled' | 'account_not_linked';
     method: 'google' | 'dev';
     hostedDomain?: string | null;
   };

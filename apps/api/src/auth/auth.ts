@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { betterAuth, type BetterAuthPlugin, type GenericEndpointContext } from 'better-auth';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { Kysely } from 'kysely';
 import type { RequestOrigin } from '../access/caller.js';
 import type { AuditDetails, AuditLogService } from '../audit/audit-log.service.js';
@@ -91,6 +91,26 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
     data: { ...account, accessToken: null, refreshToken: null, idToken: null },
   });
 
+  // Better Auth refuses the link (accountLinking below) before any hook of ours sees the person, and answers with a redirect to the sign-in page: the refusal is read off that answer.
+  const refusedLink: BetterAuthPlugin = {
+    id: 'wilco-refused-link',
+    hooks: {
+      after: [
+        {
+          matcher: (context) => context.path === '/callback/:id',
+          handler: createAuthMiddleware(async (context) => {
+            const location = context.context.responseHeaders?.get('location') ?? '';
+            if (/[?&]error=account_not_linked(&|$)/.test(location))
+              await rejected(originFrom(context), {
+                reason: 'account_not_linked',
+                method: 'google',
+              });
+          }),
+        },
+      ],
+    },
+  };
+
   return betterAuth({
     appName: 'wilco',
     // Level and text only: the extra arguments can be an error whose detail names a person.
@@ -159,6 +179,8 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       },
     },
     account: {
+      // A Google account signs in only as the person it first signed in as. Better Auth would otherwise give an existing person, found by address, to any Google account with that address: a recycled address would take over the old person's row and role. A refusal lands on `/sign-in?error=account_not_linked`.
+      accountLinking: { enabled: false },
       encryptOAuthTokens: true, // a second line behind the hooks that drop the tokens
       fields: {
         userId: 'user_id',
@@ -236,7 +258,11 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         ...(config.devSignIn ? { '/dev/sign-in': { window: 10, max: 10_000 } } : {}),
       },
     },
-    plugins: [allowlist(open), ...(config.devSignIn ? [devSignIn({ config, audit })] : [])],
+    plugins: [
+      allowlist(open),
+      refusedLink,
+      ...(config.devSignIn ? [devSignIn({ config, audit })] : []),
+    ],
   });
 }
 
