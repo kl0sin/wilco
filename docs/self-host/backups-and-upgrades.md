@@ -75,6 +75,6 @@ The migrations run as the migration role before the new API starts. With the com
    docker compose up -d --no-deps --wait app
    ```
 
-`docker compose up` alone does the same in order: `app` waits for `migrate` to finish. Back up before an upgrade: a migration is not undone by starting the older image.
+`docker compose up` alone does the same in order: `app` waits for `migrate` to finish. The migration role must own the database (as `init.sql` makes it), since a migration creates the `pg_trgm` extension for the text search. Back up before an upgrade: a migration is not undone by starting the older image.
 
 After Docker restarts, start the database and the app with `docker compose up -d --wait db app`.

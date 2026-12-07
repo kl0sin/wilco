@@ -1,11 +1,15 @@
 import { type IssueSearch, issueSearchSchema, projectSettingsSchema } from '@wilco/contracts';
 import request from 'supertest';
-import { sql } from 'kysely';
+import { CompiledQuery, type Kysely, sql } from 'kysely';
+import pg from 'pg';
+import { KYSELY } from '../src/db/db.module.js';
+import type { DB } from '../src/db/db.types.js';
 import { signInAs } from './support/auth.js';
 import { IssueService } from '../src/issues/issue.service.js';
 import { auditRows, eventRows, rows } from './support/db.js';
-import { createIssue, type Fleet, startFleet } from './support/fleet.js';
+import { createIssue, type Fleet, ownerAccess, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { bulkRank } from './support/links.js';
 
 // `GET /issues?text=`: the command menu's search across projects. Fleet (FLT) is open to the organisation; Dispatch (DSP) and Depot floor (DPF) are private, Piotr is a Member of DSP only and Jan S. a Viewer of DPF only, Tom R. holds no binding; Archive (ARC) is archived.
 describe('searching issues across projects', () => {
@@ -136,5 +140,65 @@ describe('searching issues across projects', () => {
   it('asks a person who is not signed in to sign in', async () => {
     const answer = await request(f.app.getHttpServer()).get('/api/v1/issues?text=reroute');
     expect([answer.status, answer.body.code]).toEqual([401, 'unauthenticated']);
+  });
+});
+
+describe('the text search on a large organisation', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+    // 20,000 issues with a description of a few sentences and a comment each; one description says "tachograph" and one comment "odometer". Below some thousands of rows a scan of every text costs the planner less than an index, and it rightly takes the scan.
+    const project = f.fleet.id;
+    await rows(sql`
+      insert into issue (project_id, number, type_id, status_id, title, reporter_id, rank, description)
+      select ${project}::uuid, n + 1, ${f.type('Task').id}::uuid, ${f.status('To do').id}::uuid, 'Work ' || n, ${f.anna.userId}::uuid, ${bulkRank(sql.ref('n'))},
+        case when n = 4321 then 'Export the tachograph files'
+        else repeat('The ' || (array['driver', 'depot', 'pallet', 'route', 'van', 'forklift', 'dock', 'invoice'])[n % 8 + 1] || ' needs a ' || (array['check', 'swap', 'fix', 'note', 'call', 'scan'])[n % 6 + 1] || ' before shift ' || n || '. ', 4) end
+      from generate_series(0, 19999) n`);
+    await rows(sql`update project set next_issue_number = 20001 where id = ${project}::uuid`);
+    await rows(sql`
+      insert into issue_comment (issue_id, project_id, author_id, body)
+      select i.id, i.project_id, ${f.anna.userId}::uuid,
+        case when i.number = 1234 then 'Check the odometer first' else 'Seen at the ' || (array['gate', 'bay', 'yard', 'ramp'])[i.number % 4 + 1] || ' on shift ' || i.number end
+      from issue i where i.project_id = ${project}::uuid`);
+    // Rows written after a GIN index wait in its pending list, which every search reads whole, until a vacuum moves them in, as autovacuum does on a real install.
+    await rows(sql`vacuum analyze issue`);
+    await rows(sql`vacuum analyze issue_comment`);
+  });
+  afterAll(() => f?.app.close());
+
+  it.each([
+    ['tachograph', 'FLT-4322', 'issue_text_trgm'],
+    ['odometer', 'FLT-1234', 'issue_comment_body_trgm'],
+  ])('finds "%s" through a trigram index, with no scan of every text', async (text, key, index) => {
+    const service = f.app.get(IssueService);
+    const db = f.app.get<Kysely<DB>>(KYSELY);
+    const owner = await ownerAccess(f.anna.userId);
+    // The statement search_issues sends, with its values, caught on its way to the driver.
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    let found: Awaited<ReturnType<IssueService['search']>>;
+    let calls: unknown[][];
+    try {
+      found = await service.search(owner, { text, textEverywhere: true }, 'updated', undefined, 25);
+    } finally {
+      calls = [...spy.mock.calls];
+      spy.mockRestore();
+    }
+    expect(found.items.map((item) => item.key)).toEqual([key]);
+    const sent = calls
+      .map(([statement, values]) => ({
+        text: typeof statement === 'string' ? statement : (statement as { text: string }).text,
+        values: (values ?? []) as unknown[],
+      }))
+      .find((call) => call.text.includes('ilike'));
+    if (!sent) throw new Error('The search statement was not sent.');
+    const [plan] = (
+      await db.executeQuery<{ 'QUERY PLAN': unknown }>(
+        CompiledQuery.raw(`explain (format json) ${sent.text}`, sent.values),
+      )
+    ).rows.map((row) => row['QUERY PLAN']);
+    const json = JSON.stringify(plan);
+    expect(json).toContain(`"Index Name":"${index}"`);
+    expect(json).not.toMatch(/"Seq Scan"[^}]*"Relation Name":"issue_comment"/);
   });
 });

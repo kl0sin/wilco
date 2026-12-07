@@ -9,6 +9,8 @@ export const CONFIG: unique symbol = Symbol('CONFIG');
 
 export type Config = {
   databaseUrl: string;
+  // The API's pool: how many connections it opens at most, and how long one statement may run before PostgreSQL ends it.
+  database: { poolSize: number; statementTimeoutMs: number };
   port: number;
   nodeEnv: 'development' | 'test' | 'production';
   webDist: string | undefined;
@@ -37,6 +39,8 @@ export class ConfigError extends Error {
 
 const portError = 'must be an integer from 1 to 65535';
 const maxMbError = 'must be a whole number of MB from 1 to 1024';
+const poolError = 'must be a whole number from 1 to 100';
+const timeoutError = 'must be a whole number of seconds from 1 to 3600';
 const required = { error: 'is required' };
 
 // Better Auth's public default, which signs nothing anyone could not forge.
@@ -121,6 +125,18 @@ const schema = z.object({
   DATABASE_URL: z
     .string({ error: 'is required' })
     .regex(/^postgres(ql)?:\/\//, 'must start with postgres:// or postgresql://'),
+  DATABASE_POOL_SIZE: z.coerce
+    .number({ error: poolError })
+    .int(poolError)
+    .min(1, poolError)
+    .max(100, poolError)
+    .default(10),
+  DATABASE_STATEMENT_TIMEOUT_SECONDS: z.coerce
+    .number({ error: timeoutError })
+    .int(timeoutError)
+    .min(1, timeoutError)
+    .max(3600, timeoutError)
+    .default(15),
   PORT: z.coerce
     .number({ error: portError })
     .int(portError)
@@ -267,6 +283,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const data = result.data;
   return {
     databaseUrl: data.DATABASE_URL,
+    database: {
+      poolSize: data.DATABASE_POOL_SIZE,
+      statementTimeoutMs: data.DATABASE_STATEMENT_TIMEOUT_SECONDS * 1000,
+    },
     port: data.PORT,
     nodeEnv: data.NODE_ENV,
     webDist: data.WEB_DIST,

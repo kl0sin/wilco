@@ -12,7 +12,7 @@ export const KYSELY: unique symbol = Symbol('KYSELY');
     {
       provide: KYSELY,
       inject: [CONFIG],
-      useFactory: (config: Config): Kysely<DB> => createDb<DB>(config.databaseUrl),
+      useFactory: (config: Config): Kysely<DB> => createDb<DB>(config.databaseUrl, config.database),
     },
   ],
   exports: [KYSELY],

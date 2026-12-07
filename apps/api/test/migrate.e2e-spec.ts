@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with MCP sign-in (0030)', () => {
-    expect(migrationNames().at(-1)).toBe('0030_mcp_oauth');
+  it('ends with the text search indexes (0031)', () => {
+    expect(migrationNames().at(-1)).toBe('0031_text_search');
   });
 
   it('applies nothing the second time', async () => {
@@ -130,6 +130,7 @@ describe('the next release of projects made before 0029', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0029_release_planning',
       '0030_mcp_oauth',
+      '0031_text_search',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {

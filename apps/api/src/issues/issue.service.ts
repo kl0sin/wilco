@@ -1143,26 +1143,27 @@ export class IssueService {
       .$if(updatedSince !== undefined, (query) =>
         query.where(sql<SqlBool>`issue.updated_at >= ${updatedSince}::timestamptz`),
       )
-      // Part of the title, or the start of the key ("FLT-4" finds FLT-4, FLT-40 …); for MCP also part of the description or of a live comment (a deleted one keeps no text).
-      // ponytail: every text match is a scan of the rows the other filters leave (no pg_trgm index on title, description or comment body, as 0006 notes); add GIN trigram indexes when a search is measured slow.
-      .$if(text !== undefined, (query) =>
-        query.where((eb) =>
-          eb.or([
-            eb('issue.title', 'ilike', containsPattern(text ?? '')),
-            eb(
-              sql<string>`project.key || '-' || issue.number`,
-              'like',
-              prefixPattern((text ?? '').toUpperCase()),
-            ),
-            ...(textEverywhere === true
-              ? [
-                  eb('issue.description', 'ilike', containsPattern(text ?? '')),
-                  sql<SqlBool>`exists (select from issue_comment c where c.project_id = issue.project_id and c.issue_id = issue.id and c.deleted_at is null and c.body ilike ${containsPattern(text ?? '')})`,
-                ]
-              : []),
-          ]),
-        ),
-      )
+      // Part of the title, or the start of the key ("FLT-4" finds FLT-4, FLT-40 …); for MCP also part of the description or of a live comment (a deleted one keeps no text). One `in` over the union of the three matches, so the planner joins it (a hashed semi-join that spills to disk when large): the texts are read once, through the trigram indexes of 0031 (issue_text_trgm, issue_comment_body_trgm; the EXPLAIN case of issue-search.e2e-spec.ts pins it), never row by row. An OR of the arms could use no index, and one past work_mem was rescanned for every row.
+      .$if(text !== undefined, (query) => {
+        const pattern = containsPattern(text ?? '');
+        const everywhere = textEverywhere === true;
+        const inProject = (alias: 't' | 'k' | 'c') =>
+          project === undefined
+            ? sql``
+            : sql` and ${sql.ref(`${alias}.project_id`)} = ${project.id}::uuid`;
+        return query.where(
+          sql<SqlBool>`issue.id in (
+            select t.id from issue t where t.deleted_at is null${inProject('t')} and (t.title ilike ${pattern}${everywhere ? sql` or t.description ilike ${pattern}` : sql``})
+            union all
+            select k.id from issue k join project kp on kp.id = k.project_id where k.deleted_at is null${inProject('k')} and kp.key || '-' || k.number like ${prefixPattern((text ?? '').toUpperCase())}${
+              everywhere
+                ? sql`
+            union all
+            select c.issue_id from issue_comment c where c.deleted_at is null${inProject('c')} and c.body ilike ${pattern}`
+                : sql``
+            })`,
+        );
+      })
       .$if(sprint === 'backlog', (query) => query.where(inBacklog))
       .$if(typeof sprint === 'number', (query) =>
         query.where(

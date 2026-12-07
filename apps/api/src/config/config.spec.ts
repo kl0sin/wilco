@@ -34,6 +34,7 @@ describe('loadConfig', () => {
   it('applies defaults', () => {
     expect(loadConfig(valid)).toEqual({
       databaseUrl: valid.DATABASE_URL,
+      database: { poolSize: 10, statementTimeoutMs: 15_000 },
       port: 3000,
       nodeEnv: 'development',
       webDist: undefined,
@@ -180,6 +181,22 @@ describe('loadConfig', () => {
       expect(message).toContain('PORT');
       expect(message).toContain('NODE_ENV');
     }
+  });
+
+  it('takes the pool size and the statement timeout, and refuses them outside their range', () => {
+    expect(
+      loadConfig({ ...valid, DATABASE_POOL_SIZE: '25', DATABASE_STATEMENT_TIMEOUT_SECONDS: '60' })
+        .database,
+    ).toEqual({ poolSize: 25, statementTimeoutMs: 60_000 });
+    for (const [name, value] of [
+      ['DATABASE_POOL_SIZE', '0'],
+      ['DATABASE_POOL_SIZE', '101'],
+      ['DATABASE_STATEMENT_TIMEOUT_SECONDS', '0'],
+      ['DATABASE_STATEMENT_TIMEOUT_SECONDS', '1.5'],
+    ] as const)
+      expect(failure({ ...valid, [name]: value }), `${name}=${value}`).toMatch(
+        new RegExp(`^${name}: must be a whole number`),
+      );
   });
 
   it('rejects a database URL that is not PostgreSQL', () => {
