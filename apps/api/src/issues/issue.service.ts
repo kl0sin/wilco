@@ -869,7 +869,7 @@ export class IssueService {
     return issue;
   }
 
-  // Under the project lock creates and moves take, as both change what the project's lists hold. Order of refusals, the comment delete's: hidden or missing 404 (not recorded), no `administer` 403 (recorded, whether or not the issue is deleted), already as asked nothing written, archived 409; a restore whose status or type was retired meanwhile 409 (where it would go is not decided: M7 decision 6). Answers the restored issue.
+  // Under the project lock creates and moves take, as both change what the project's lists hold. Order of refusals: a hidden project or a key that does not parse 404 (not recorded), no `administer` 403 (recorded, whether the issue exists, is deleted or not), a missing issue 404, already as asked nothing written, archived 409; a restore whose status or type was retired meanwhile 409 (where it would go is not decided: M7 decision 6). Answers the restored issue.
   private async setDeleted(
     access: Access,
     issueKey: string,
@@ -890,6 +890,26 @@ export class IssueService {
           const locked = await lockProject(trx, project.id);
           await stillActive(trx, access, project.id);
           stillMay(access, locked, 'read');
+          const projectRow = subject('Project', {
+            id: locked.id,
+            visibility: locked.visibility as Visibility,
+          });
+          // Before the issue is looked for (security review A2-5), as getDeleted: a reader without `administer` gets the same 403 for any number, so never learns which exist. The entry names the issue when there is one (a plain read, no lock).
+          if (!allowed(access.ability, 'administer', projectRow)) {
+            const named = await trx
+              .selectFrom('issue')
+              .select('id')
+              .where('project_id', '=', project.id)
+              .where('number', '=', parsed.number)
+              .executeTakeFirst();
+            throw new Denied({
+              action: restoring ? 'issue_restored' : 'issue_deleted',
+              outcome: 'denied',
+              ...byCaller(caller),
+              ...(named ? { target: { type: 'issue' as const, id: named.id } } : {}),
+              details: { key },
+            });
+          }
           const current = await trx
             .selectFrom('issue')
             .select(['id', 'type_id', 'status_id', 'deleted_at'])
@@ -898,18 +918,6 @@ export class IssueService {
             .forNoKeyUpdate()
             .executeTakeFirst();
           if (!current) throw refuse.issueNotFound();
-          const projectRow = subject('Project', {
-            id: locked.id,
-            visibility: locked.visibility as Visibility,
-          });
-          if (!allowed(access.ability, 'administer', projectRow))
-            throw new Denied({
-              action: restoring ? 'issue_restored' : 'issue_deleted',
-              outcome: 'denied',
-              ...byCaller(caller),
-              target: { type: 'issue', id: current.id },
-              details: { key },
-            });
           const readBack = async () =>
             restoring ? (await this.load(trx, access, idIs(current.id)))?.issue : undefined;
           // Before the archive, as the comment delete: a repeat whose first answer was lost still gets it.

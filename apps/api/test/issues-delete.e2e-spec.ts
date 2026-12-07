@@ -282,6 +282,28 @@ describe('deleting in a private project', () => {
     ]);
   });
 
+  // Security review A2-5: the right is checked before the issue is looked for, so a reader without it never learns which numbers exist.
+  it.each([
+    ['DELETE', '/issues/DPF-1', '/issues/DPF-999'],
+    ['POST', '/issues/DPF-1/restore', '/issues/DPF-999/restore'],
+  ] as const)(
+    '%s %s answers a Viewer exactly like %s, and records the missing one without a target',
+    async (method, existing, missing) => {
+      const send = (path: string) =>
+        method === 'DELETE' ? as(f.piotr).delete(path) : as(f.piotr).post(path, {});
+      const before = (await auditRows()).length;
+      const [shown, absent] = [await send(existing), await send(missing)];
+      expect([absent.status, absent.body]).toEqual([shown.status, shown.body]);
+      expect(shown.status).toBe(403);
+      expect(
+        (await auditRows()).slice(before).map((e) => [e.outcome, e.target_type, e.details]),
+      ).toEqual([
+        ['denied', 'issue', { key: 'DPF-1' }],
+        ['denied', null, { key: 'DPF-999' }],
+      ]);
+    },
+  );
+
   it.each([
     ['DELETE', '/issues/DPF-1', '/issues/NOPE-1'],
     ['POST', '/issues/DPF-1/restore', '/issues/NOPE-1/restore'],
