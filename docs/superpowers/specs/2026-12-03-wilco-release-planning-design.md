@@ -108,7 +108,7 @@ These come only by environments. See "Plan versus fact" for when they appear.
 
 - `code_release_suggestion` holds: `issue_id`, `to_release_id`, `strength` (`strong` or `weak`), `evidence` (jsonb, a snapshot), `first_seen_at`, `answer` (`move`, `keep` or null), `answered_by`, `answered_at`, and `answered_via` (`session` or `token`, with the client's name).
 - It is unique on `(issue_id, to_release_id)`. Cut does not change the row's id, so a suggestion made while 2.5 is planned keeps pointing at 2.5 when it is open and after it ships. The words change with 2.5's state (the prototype's `sugSay`):
-  - strong, planned: "Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.";
+  - strong, planned: "Planned for 2.6, but its code is on staging. Cutting 2.5 takes the code, not the issue." (until 2026-12-07 "…, so cutting 2.5 takes it.", which read as if the cut took the issue; the plan wins);
   - strong, open: "Planned for 2.6, but its code is in 2.5, which ships to production next.";
   - strong, shipped: "Planned for 2.6, but its code went out with 2.5.";
   - weak, planned: "Planned for 2.6. A commit on staging names it, so cutting 2.5 would take that commit.";
@@ -183,17 +183,17 @@ Only the next release can be shipped or cut, and only by its real name. Another 
 - **Refused** with 409 `nothing_to_cut` when it takes nothing. The web hides the button then.
 - **The toasts:**
   - by Done: "Shipped 2.5. 2.6 is the next release now."
-  - by environments: "Cut 2.5. It ships when production gets release/staging."
+  - by environments: "Cut 2.5. It ships when it reaches production." (environment names only, 2026-12-07)
 - **The dialog** is `ConfirmDialog` on the End sprint pattern, with the prototype's `dialogHtml` words:
   - The question: "Ship 2.5?" / "Cut 2.5?".
   - With unfinished issues, the sentence:
     - by Done: "2.5 ships now, with every Done issue in it. These issues are not Done:"
-    - by environments: "2.5 takes what is on release/staging now and ships when production gets it. These planned issues are not on staging:"
+    - by environments: "2.5 takes what is on staging now and ships when it reaches production. These planned issues are not on staging:" (the `cutFrom` and `shipsTo` names)
   - Then the issues as rows.
   - A `fieldset` with the legend "Where they go" and two radios:
     - "Move to 2.6" (preselected), with the small line "The next release after 2.5, target Fri 18 Dec." or "2.6 is planned for them, with no target yet." when it must be created;
     - "Take out of any release", with "They join a release again when they are Done, or when someone plans them." ("…when their code reaches staging…" by environments).
-  - Without unfinished issues, only the sentence: "2.5 ships now. Every issue in it is Done." / "2.5 takes what is on release/staging now. Every issue in it is there."
+  - Without unfinished issues, only the sentence: "2.5 ships now. Every issue in it is Done." / "2.5 takes what is on staging now. Every issue in it is there."
   - The action ("Ship 2.5" / "Cut 2.5") is in ink, and Cancel has first focus.
 - **One open release at a time.** While 2.5 is open, Releases shows "Cut 2.6 once 2.5 has shipped" in the quiet ink in place of the button.
 

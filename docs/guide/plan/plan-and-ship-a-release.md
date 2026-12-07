@@ -72,7 +72,7 @@ On a planned release, open the row's **⋯** menu:
 - **Move to 1.2** moves it to another planned release.
 - **Take out of 1.1** takes it out. It then stays out of every release until someone plans it again, even when it is Done.
 
-A release that has shipped keeps its issues as they went out. Only planned releases change.
+A release that has shipped keeps its issues as they went out. Only planned releases change, with one exception: when the code shows an issue went out with a shipped release, **Move to 1.1** under **Suggested by the code** puts it there.
 
 ## Plan a later release
 
@@ -108,9 +108,9 @@ While a release has no description, its page offers two buttons under **Descript
 
 Until then, **Releases** ends with "To see where each issue is, add environments in Settings › Code and environments." If an Admin has connected GitHub and set at least two environments, such as staging and production, the project releases by environments. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md). Then:
 
-- The button reads **Cut 1.1** instead of Ship. Cutting takes what is on the staging branch now, and the release ships by itself when production gets it. One release is open at a time.
+- The button reads **Cut 1.1** instead of Ship. Cutting takes what is on staging now, and the release ships by itself when it reaches production. One release is open at a time.
 - An issue in no release joins the next release when its code reaches staging, not when it is Done.
-- When an issue planned for a later release already has its code on staging, the release page shows it under **Suggested by the code**. Choose **Move to 1.1** or **Keep in 1.2**. A match found only in a commit message says "This may be a stray reference". The plan stands until a person moves it.
+- When an issue planned for a later release already has its code on staging, the release page shows it under **Suggested by the code**. Cutting 1.1 takes that code, not the issue. Choose **Move to 1.1** or **Keep in 1.2**. A match found only in a commit message says "This may be a stray reference". The plan stands until a person moves it.
 
 ## With an assistant
 

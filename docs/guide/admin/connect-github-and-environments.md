@@ -30,7 +30,7 @@ An organisation Owner or Admin does this once. Others see "An organisation admin
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
 4. Back in wilco, under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
-The page then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's settings there.
+The page then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads.
 
 Other projects of the organisation use the same app: their Admins tick their own repositories in their own settings.
 

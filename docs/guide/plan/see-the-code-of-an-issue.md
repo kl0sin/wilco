@@ -31,7 +31,7 @@ On the issue page, **Code** sits between **Linked issues** and **Activity**. It 
 Click **Code** to unfold it:
 
 - **Pull requests**: each with its state (**Open**, **Draft**, **Merged** or **Closed**), its number and title, its branches, and who it waits for, such as "opened 2 h ago · waiting for Tom R.'s review". The arrow opens it on GitHub.
-- **Commits**, grouped by branch. Each branch says where its work went, such as "open in #133", "merged in #128, branch deleted" or "no pull request". Open a branch to see its commits; **Show all commits** opens every branch. Commits pushed straight to a main branch are under **Direct commits**.
+- **Commits**, grouped by branch. Each branch says where its work went, such as "open in #133", "merged in #128" or "no pull request", and "branch deleted" once it is gone, such as "closed in #127, not merged, branch deleted". Open a branch to see its commits; **Show all commits** opens every branch. A commit that names the issue on a branch whose name does not is under that branch too. Commits pushed straight to a main branch (the repository's default branch, or a branch an environment reads) are under **Direct commits**.
 
 With nothing linked yet, the section says "No code yet." and offers **Copy branch name**.
 
@@ -45,6 +45,7 @@ When the project has environments, **Details** shows an **Environment** row, suc
 | -------------------------------------- | -------------------------------------------------------------- |
 | On staging since yesterday 09:40       | The furthest environment the code has reached, and since when. |
 | merged by Jan S.                       | Who merged the code into the first environment.                |
+| pushed by Jan S.                       | Who pushed the code straight to the first environment.         |
 | promoted by Maja W.                    | Who moved it on to a later environment.                        |
 | next                                   | The environment it reaches next.                               |
 | not yet                                | An environment further on.                                     |
