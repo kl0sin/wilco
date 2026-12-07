@@ -154,7 +154,7 @@ describe('Settings › Code and environments: the environments', () => {
 
   it('removes one after asking, and says why a release keeps it', async () => {
     const { part, fixture, toast, confirm, calls } = await render(CODE_PROJECT_ENVIRONMENTS, {
-      [`DELETE /projects/FLT/environments/${ENVIRONMENTS[2]!.id}`]: {
+      [`DELETE /projects/FLT/environments/${ENVIRONMENTS[2]!.id}?version=7`]: {
         status: 409,
         body: { statusCode: 409, code: 'environment_in_use', message: 'x' },
       },
@@ -172,7 +172,7 @@ describe('Settings › Code and environments: the environments', () => {
         returnTo: part().querySelectorAll('button[aria-label^="More for"]')[2],
       }),
     );
-    expect(calls.find((call) => call.method === 'DELETE')?.body).toEqual({ version: 7 });
+    expect(calls.find((call) => call.method === 'DELETE')?.path).toContain('?version=7');
     expect(toast).toHaveBeenCalledWith('A release uses it.');
   });
 
