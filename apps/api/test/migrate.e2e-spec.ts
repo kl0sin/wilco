@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the text search indexes (0031)', () => {
-    expect(migrationNames().at(-1)).toBe('0031_text_search');
+  it('ends with the GitHub account type (0032)', () => {
+    expect(migrationNames().at(-1)).toBe('0032_code_account_type');
   });
 
   it('applies nothing the second time', async () => {
@@ -131,6 +131,7 @@ describe('the next release of projects made before 0029', () => {
       '0029_release_planning',
       '0030_mcp_oauth',
       '0031_text_search',
+      '0032_code_account_type',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {

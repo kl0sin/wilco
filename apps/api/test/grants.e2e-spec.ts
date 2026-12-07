@@ -54,6 +54,7 @@ describe('the rights of the application role', () => {
         table: ['SELECT'],
         INSERT: [
           'account',
+          'account_type',
           'api_url',
           'app_id',
           'client_id',
@@ -67,6 +68,7 @@ describe('the rights of the application role', () => {
         ],
         UPDATE: [
           'account',
+          'account_type',
           'api_url',
           'app_id',
           'client_id',

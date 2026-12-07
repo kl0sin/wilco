@@ -242,6 +242,7 @@ export class CodeService {
         slug: app.slug,
         clientId: app.client_id,
         account: app.owner.login,
+        accountType: app.owner.type ?? null,
         pem: app.pem,
         webhookSecret: app.webhook_secret,
         clientSecret: app.client_secret,
@@ -353,6 +354,7 @@ export async function saveConnection(
     slug: string;
     clientId: string;
     account: string;
+    accountType: 'User' | 'Organization' | null;
     pem: string;
     webhookSecret: string;
     clientSecret: string;
@@ -365,6 +367,7 @@ export async function saveConnection(
     slug: app.slug,
     client_id: app.clientId,
     account: app.account,
+    account_type: app.accountType,
     // Sealed below, once the row's id is known: each value is bound to its row (seal.ts), and the app may not choose the id.
     private_key: Buffer.alloc(0),
     webhook_secret: Buffer.alloc(0),
@@ -517,7 +520,7 @@ async function connectionOf(
 ): Promise<CodeConnection> {
   const connection = await db
     .selectFrom('code_connection')
-    .select(['id', 'slug', 'account', 'github_url', 'created_at', 'last_heard_at'])
+    .select(['id', 'slug', 'account', 'account_type', 'github_url', 'created_at', 'last_heard_at'])
     .where('org_id', '=', orgId)
     .executeTakeFirst();
   if (!connection)
@@ -531,13 +534,21 @@ async function connectionOf(
     };
   const installations = await db
     .selectFrom('code_installation')
-    .select(['account', 'suspended_at'])
+    .select(['github_id', 'account', 'suspended_at'])
     .where('connection_id', '=', connection.id)
     .where('removed_at', 'is', null)
     .orderBy('created_at')
     .execute();
   const installUrl = new URL('/api/v1/code/github/install', config.baseUrl);
   installUrl.searchParams.set('project', projectKey);
+  // "Manage on GitHub": the settings of the installation whose account the page names, on the connection's GitHub; the App's page while its owner's kind is not known (a connection made before wilco kept it).
+  const shown = installations[0];
+  const manageUrl =
+    shown === undefined || connection.account_type === null
+      ? `${connection.github_url}/apps/${connection.slug}`
+      : connection.account_type === 'Organization'
+        ? `${connection.github_url}/organizations/${encodeURIComponent(shown.account)}/settings/installations/${shown.github_id}`
+        : `${connection.github_url}/settings/installations/${shown.github_id}`;
   return {
     state:
       installations.length === 0
@@ -549,7 +560,7 @@ async function connectionOf(
     account: installations[0]?.account ?? connection.account,
     since: connection.created_at.toISOString(),
     lastHeardAt: iso(connection.last_heard_at),
-    manageUrl: `${connection.github_url}/apps/${connection.slug}`,
+    manageUrl,
   };
 }
 

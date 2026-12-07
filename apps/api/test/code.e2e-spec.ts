@@ -21,6 +21,7 @@ import {
   type Repo,
   seedConnection,
   APP_ID,
+  INSTALLATION_ID,
   sendWebhook,
   sha,
 } from './support/github.js';
@@ -51,7 +52,7 @@ const stub: Server = createServer((req, res) => {
       client_secret: 'client-secret-from-github',
       webhook_secret: 'webhook-secret-from-github',
       pem: PEM,
-      owner: { login: ACCOUNT },
+      owner: { login: ACCOUNT, type: 'Organization' },
     });
   if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`) {
     const [head, body, signature] = (req.headers.authorization ?? '')
@@ -767,7 +768,8 @@ describe('code linked to issues', () => {
           installUrl: 'http://localhost:3000/api/v1/code/github/install?project=DPF',
         },
         account: ACCOUNT,
-        manageUrl: `${stubUrl}/apps/wilco-${ACCOUNT}`,
+        // The installation's settings on the organisation (the seed's default kind of account).
+        manageUrl: `${stubUrl}/organizations/${ACCOUNT}/settings/installations/${INSTALLATION_ID}`,
       });
       expect(admin.repositories.map((r) => [r.fullName, r.used])).toEqual([
         ['dispatch-team/dispatch-api', false],
@@ -989,6 +991,17 @@ describe('code linked to issues', () => {
         .expect(404);
       const installed = await project();
       expect(installed.connection.state).toBe('installed');
+      // "Manage on GitHub" opens the installation's settings: an organisation's, a person's, or the App's page while wilco does not know which.
+      const manage = async (type: string | null) => {
+        await rows(sql`update code_connection set account_type = ${type} returning id`);
+        return (await project()).connection.manageUrl;
+      };
+      expect(installed.connection.manageUrl).toBe(
+        `${stubUrl}/organizations/${ACCOUNT}/settings/installations/8800101`,
+      );
+      expect(await manage('User')).toBe(`${stubUrl}/settings/installations/8800101`);
+      expect(await manage(null)).toBe(`${stubUrl}/apps/wilco-dispatch`);
+      await manage('Organization');
       expect(installed.repositories.map((r) => r.fullName)).toEqual(['dispatch-team/dispatch-ops']);
       expect(
         (await auditRows()).slice(before).map((e) => [e.action, e.actor_kind, e.details]),

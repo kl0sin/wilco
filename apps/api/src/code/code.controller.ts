@@ -229,6 +229,7 @@ const seedSchema = z.strictObject({
     .max(2 ** 50),
   webhookSecret: z.string().min(16).max(200),
   account: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/),
+  accountType: z.enum(['User', 'Organization']).default('Organization'),
   installationId: z
     .number()
     .int()
@@ -278,6 +279,7 @@ export class CodeDevController {
           slug: `wilco-${body.account.toLowerCase()}`,
           clientId: `Iv1.dev${body.appId}`,
           account: body.account,
+          accountType: body.accountType,
           pem: 'development seed: no key',
           webhookSecret: body.webhookSecret,
           clientSecret: 'development seed: no secret',

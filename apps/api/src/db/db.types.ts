@@ -146,6 +146,7 @@ export interface CodeCommit {
 
 export interface CodeConnection {
   account: string;
+  account_type: string | null;
   api_url: string;
   app_id: Int8;
   client_id: string;

@@ -38,7 +38,11 @@ export const conversionSchema = z.object({
   client_secret: z.string().min(1),
   webhook_secret: z.string().min(1),
   pem: z.string().min(1),
-  owner: z.object({ login: z.string().max(100) }),
+  // A person or an organisation; anything else GitHub may add is not known.
+  owner: z.object({
+    login: z.string().max(100),
+    type: z.enum(['User', 'Organization']).nullish().catch(null),
+  }),
 });
 export type Conversion = z.infer<typeof conversionSchema>;
 

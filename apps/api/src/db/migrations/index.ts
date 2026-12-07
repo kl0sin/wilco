@@ -28,6 +28,7 @@ import { tokenLastClient } from './0028_token_last_client.js';
 import { releasePlanning } from './0029_release_planning.js';
 import { mcpOauth } from './0030_mcp_oauth.js';
 import { textSearch } from './0031_text_search.js';
+import { codeAccountType } from './0032_code_account_type.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -60,6 +61,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0029_release_planning': releasePlanning,
   '0030_mcp_oauth': mcpOauth,
   '0031_text_search': textSearch,
+  '0032_code_account_type': codeAccountType,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();
