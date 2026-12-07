@@ -1,4 +1,9 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/lockup-dark.svg" /><img src="docs/readme/lockup-light.svg" alt="wilco" height="56" /></picture></h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.png">
+    <img src="docs/readme/banner-light.png" width="800" alt="wilco: will comply.">
+  </picture>
+</p>
 
 <p align="center">
   <b>An issue tracker your AI assistant can work in, on your own server.</b>
