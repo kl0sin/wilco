@@ -101,7 +101,7 @@ Coming from Jira? The words are mostly the same; [Words wilco uses](docs/guide/s
 You need Docker with Compose.
 
 ```sh
-git clone <repo-url> wilco
+git clone https://github.com/kl0sin/wilco.git
 cd wilco
 docker compose up
 ```

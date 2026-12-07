@@ -8,7 +8,7 @@ import { MARK, lockup } from './logo.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..') + '/';
 /** The repository's address on GitHub: not chosen yet. Every link to the repository comes from here. */
-export const REPO = 'https://github.com/OWNER/wilco';
+export const REPO = 'https://github.com/kl0sin/wilco';
 const blob = (path) => `${REPO}/blob/main/${path}`;
 const VERSION = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version;
 const fromWeb = createRequire(`${ROOT}apps/web/package.json`);
