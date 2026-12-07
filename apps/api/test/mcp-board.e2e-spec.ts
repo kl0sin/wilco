@@ -121,7 +121,7 @@ describe('get_board', () => {
     const mcp = await mcpClient(f.app, read, 'modern');
     await rows(sql`revoke select on board_visit from wilco_app`);
     try {
-      // The test app prints the cause of a 500, so an unexpected one in a full run can be read.
+      // The test app prints the cause of a 500 by its code only (http/loggable.ts keeps the database's message out of the log): 42501 is insufficient_privilege, and board_visit is the only table this test takes away.
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       let printed: string;
       try {
@@ -130,7 +130,7 @@ describe('get_board', () => {
         printed = stderr.mock.calls.join('');
         stderr.mockRestore();
       }
-      expect(printed).toContain('permission denied for table board_visit');
+      expect(printed).toContain('DatabaseError 42501');
       const result = await callTool(mcp, 'get_board', { project: 'FLT', scope: 'open' });
       expect(result.isError).toBe(false);
       expect(cardKeys(z.parse(getBoardOutput, result.structured).columns)['To do']).toEqual([
