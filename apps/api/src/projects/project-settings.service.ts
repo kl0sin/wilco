@@ -15,6 +15,7 @@ import { type Kysely, type SqlBool, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { readableProject } from '../access/visible-projects.js';
 import { AuditLogService } from '../audit/audit-log.service.js';
+import { knownTo } from '../fields/custom-values.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
@@ -179,6 +180,7 @@ export class ProjectSettingsService {
           .where('id', '=', fieldId)
           .where('org_id', '=', await organisationId(trx))
           .where('retired_at', 'is', null)
+          .where(knownTo(trx, access)) // a field set up only in projects the caller does not read is no field to them (security review A2-3)
           .forShare()
           .executeTakeFirst();
         if (!field) throw settingsError.fieldNotFound();

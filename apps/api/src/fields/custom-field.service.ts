@@ -284,7 +284,7 @@ export class CustomFieldService {
   }
 
   // One field command (decision 18, the lock order of Global Constraints): the organisation row for share, the caller's live bindings and an ability from them, defineFields or a recorded 403, then the field row FOR UPDATE and its version, then the work and its entry in the same transaction.
-  // From the board (`scope` 'board'): the board row FOR UPDATE and `plan` on it in place of `defineFields` (a recorded 403 names the board), 409 on an archived board; the field must be shown in Ideas (else 404) and in no other project (else 409 `field_shared`); the answer is the field as the board reads it.
+  // From the board (`scope` 'board'): the board row FOR UPDATE and `plan` on it in place of `defineFields` (a recorded 403 names the board), 409 on an archived board; the field must be shown in Ideas (else 404), in no other project (else 409 `field_shared`) and, from a project's own Ideas, in no project the caller does not read (else 404); the answer is the field as the board reads it.
   private command<S extends Scope = 'organisation'>(
     access: Access,
     fieldId: string | null,
@@ -369,6 +369,9 @@ export class CustomFieldService {
                   where o.field_id = s.field_id
                     and o.project_id in (select id from project where kind = 'ideas' and parent_id is null)
                     and o.project_id in (${visibleProjectIds(trx, access)}))`.as('organisations'),
+                sql<boolean>`exists (select from custom_field_project o
+                  where o.field_id = s.field_id
+                    and o.project_id not in (${visibleProjectIds(trx, access)}))`.as('hidden'),
               ])
               .where('s.project_id', '=', board.id)
               .where('s.field_id', '=', field.id)
@@ -377,6 +380,8 @@ export class CustomFieldService {
             if (!shown || field.retired_at !== null) throw fieldNotFound();
             // ponytail: an Admin switching the field on elsewhere at this moment locks that project, not this field, so the two can both commit; lock the field in setField if that ever matters.
             if (shown.shared) throw fieldShared(board.parentId !== null && shown.organisations);
+            // Set up in a project the caller does not read (security review A2-3): that board's field, answered as no field at all, naming no project. After `shared`, so a field shared with the organisation's Ideas answers as before; the organisation's own Ideas keeps changing the template fields every project's Ideas shares, private ones' too.
+            if (board.parentId !== null && shown.hidden) throw fieldNotFound();
           }
           if (field && version !== null && version !== field.version)
             throw apiError(409, 'version_conflict', 'This field has changed since you loaded it.', {

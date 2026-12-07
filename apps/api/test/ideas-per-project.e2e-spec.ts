@@ -486,6 +486,8 @@ describe('the fields of a private project’s Ideas', () => {
   const as = (who: Person) => client(f.app, who);
   const names = async (who: Person) =>
     ((await as(who).get('/fields').expect(200)).body as { name: string }[]).map((x) => x.name);
+  const nameOf = async (id: string) =>
+    (await one(sql<{ name: string }>`select name from custom_field where id = ${id}::uuid`)).name;
 
   beforeAll(async () => {
     f = await startFleet();
@@ -514,5 +516,43 @@ describe('the fields of a private project’s Ideas', () => {
     expect(await switches(f.piotr)).toContain('Customer');
     expect(await switches(f.piotr)).not.toContain('Night dispatch codes');
     expect(await switches(f.anna)).toContain('Night dispatch codes');
+  });
+
+  it('answers a switch of that field in another project as an unknown field, writing nothing', async () => {
+    const version = async () =>
+      projectSettingsSchema.parse(
+        (await as(f.piotr).get('/projects/DPF/settings').expect(200)).body,
+      ).project.configVersion;
+    const body = { enabled: true, required: false, typeIds: null };
+    const hidden = await as(f.piotr)
+      .put(`/projects/DPF/fields/${secret.id}`, { version: await version(), ...body })
+      .expect(404);
+    const unknown = await as(f.piotr)
+      .put(`/projects/DPF/fields/01900000-0000-7000-8000-000000000000`, {
+        version: await version(),
+        ...body,
+      })
+      .expect(404);
+    expect(hidden.body).toEqual(unknown.body);
+    expect(
+      await rows(sql`select 1 from custom_field_project where field_id = ${secret.id}::uuid`),
+    ).toHaveLength(1);
+  });
+
+  it('answers a rename from another board as an unknown field, even once an Admin showed it there', async () => {
+    // Shown on Depot floor's Ideas by hand, as an organisation Admin who reads both could do.
+    await rows(
+      sql`insert into custom_field_project (project_id, field_id, enabled) select id, ${secret.id}::uuid, true from project where key = 'DPFI'`,
+    );
+    const answer = await as(f.piotr)
+      .patch(`/projects/DPF/ideas/fields/${secret.id}`, { version: secret.version, name: 'Mine' })
+      .expect(404);
+    expect(answer.body.code).toBe('field_not_found');
+    expect(JSON.stringify(answer.body)).not.toContain('Dispatch');
+    expect(await nameOf(secret.id)).toBe('Night dispatch codes');
+    // Anna reads both: the field is hers to rename from either board.
+    await as(f.anna)
+      .patch(`/projects/DPF/ideas/fields/${secret.id}`, { version: secret.version, name: 'Codes' })
+      .expect(200);
   });
 });
