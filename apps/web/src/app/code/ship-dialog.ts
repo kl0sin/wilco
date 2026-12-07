@@ -241,7 +241,7 @@ export class ShipRelease {
   ): ShipAsk {
     const name = release.name;
     const env = release.cutFrom;
-    const where = env ? (env.branch.includes('*') ? env.name : env.branch) : '';
+    const shipsTo = release.shipsTo?.name ?? '';
     const unfinished = release.issues.filter((one) => one.unfinished);
     const target = after?.target ? targetDay(after.target, this.locale) : null;
     const created = nextReleaseName(name, taken);
@@ -249,10 +249,10 @@ export class ShipRelease {
       heading: env ? $localize`Cut ${name}:name:?` : $localize`Ship ${name}:name:?`,
       body: unfinished.length
         ? env
-          ? $localize`${name}:name: takes what is on ${where}:branch: now and ships when production gets it. These planned issues are not on ${env.name}:environment::`
+          ? $localize`${name}:name: takes what is on ${env.name}:environment: now and ships when it reaches ${shipsTo}:shipsTo:. These planned issues are not on ${env.name}:environment::`
           : $localize`${name}:name: ships now, with every Done issue in it. These issues are not Done:`
         : env
-          ? $localize`${name}:name: takes what is on ${where}:branch: now. Every issue in it is there.`
+          ? $localize`${name}:name: takes what is on ${env.name}:environment: now. Every issue in it is there.`
           : $localize`${name}:name: ships now. Every issue in it is Done.`,
       action: shipVerb(env ? 'environments' : 'done', name),
       unfinished,
@@ -275,7 +275,7 @@ export class ShipRelease {
       const next = this.code.releases(project)?.next.name ?? '';
       this.toasts.show(
         outcome.value.state === 'open'
-          ? $localize`Cut ${release.name}:name:. It ships when ${outcome.value.shipsTo?.name ?? ''}:environment: gets ${outcome.value.toBranch ?? ''}:branch:.`
+          ? $localize`Cut ${release.name}:name:. It ships when it reaches ${outcome.value.shipsTo?.name ?? ''}:environment:.`
           : $localize`Shipped ${release.name}:name:. ${next}:next: is the next release now.`,
         'done',
       );

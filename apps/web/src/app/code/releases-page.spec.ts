@@ -247,7 +247,7 @@ describe('ReleasesPage', () => {
     const words = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
     expect(words(dialog.querySelector('h2'))).toBe('Cut 2.5?');
     expect(words(dialog.querySelector('p'))).toBe(
-      '2.5 takes what is on staging now and ships when production gets it. These planned issues are not on staging:',
+      '2.5 takes what is on staging now and ships when it reaches production. These planned issues are not on staging:',
     );
     expect([...dialog.querySelectorAll('li app-issue-key')].map(words)).toEqual([
       'DSP-240',
@@ -271,10 +271,7 @@ describe('ReleasesPage', () => {
       path: '/projects/DSP/releases/2.5/ship',
       body: { unfinished: 'out' },
     });
-    expect(show).toHaveBeenCalledWith(
-      'Cut 2.5. It ships when production gets release/staging.',
-      'done',
-    );
+    expect(show).toHaveBeenCalledWith('Cut 2.5. It ships when it reaches production.', 'done');
     // The button that opened the dialog is gone: focus goes to the page's heading, not the body.
     await harness.fixture.whenStable();
     expect(el.querySelector('.next button.go')).toBeNull();

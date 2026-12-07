@@ -177,7 +177,7 @@ export class CodeParts {
     openDialogCard<boolean, ShipAsk, ShipDialog>(this.dialog, ShipDialog, {
       heading: $localize`Cut 2.5?`,
       body: left
-        ? $localize`2.5 takes what is on staging now and ships when production gets it. These planned issues are not on staging:`
+        ? $localize`2.5 takes what is on staging now and ships when it reaches production. These planned issues are not on staging:`
         : $localize`2.5 takes what is on staging now. Every issue in it is there.`,
       action: $localize`Cut 2.5`,
       unfinished: left ? RELEASE_25.issues.filter((one) => one.unfinished) : [],

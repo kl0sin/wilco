@@ -383,9 +383,7 @@ for (const [viewport, colorScheme] of [
       await checkAccessibility(page, `the Cut dialog at ${viewport.width}`);
       await shot(page, 'flow-cut-dialog', colorScheme);
       await dialog.getByRole('button', { name: 'Cut 1.0' }).click();
-      await expect(
-        toast(page, 'Cut 1.0. It ships when production gets release/staging.'),
-      ).toBeVisible();
+      await expect(toast(page, 'Cut 1.0. It ships when it reaches production.')).toBeVisible();
       await expect(page.locator('.bar .state.open')).toHaveText('Open, ships to production');
       await expect(page.locator('app-release-issues .row')).toHaveText([new RegExp(moved)]);
       await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
