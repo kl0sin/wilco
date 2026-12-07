@@ -53,10 +53,9 @@ const pathOf = (url = '/'): string =>
   URL.canParse(url, 'http://wilco') ? new URL(url, 'http://wilco').pathname : '';
 
 const CODE_SECONDS = 60;
-// Decision 4: open registration cannot grow the table without bound. Per address (an IPv6 one by its /64), and for the whole install: while this many clients have no token, registration answers 429 until the daily cleanup clears them, so many addresses together stay bounded too.
+// Decision 4: open registration cannot grow the table without bound. Per address (an IPv6 one by its /64), and for the whole install: at most this many registered clients have no token, a new one making room by dropping the oldest (security review A2-6: refusing it let about 50 addresses block registration for everyone until the daily cleanup).
 const REGISTRATIONS = { max: 20, windowMs: 3_600_000 } as const;
 export const UNUSED_CLIENTS_MAX = 1000;
-const UNUSED_CLIENTS_RETRY_SECONDS = 3600;
 // CIMD: a fetched document is kept 5 minutes (claude.ai's own max-age), so the preview and the Allow seconds later fetch it once; each person fetches at most 30 new documents in 10 minutes.
 const DOCUMENT_TTL_MS = 300_000;
 const DOCUMENTS_KEPT = 200;
@@ -70,23 +69,24 @@ const tokenless = (eb: ExpressionBuilder<DB, 'oauth_client'>) =>
         .whereRef('api_token.oauth_client_id', '=', 'oauth_client.id'),
     ),
   );
+// No sign-in of the client is under way.
+const codeless = (eb: ExpressionBuilder<DB, 'oauth_client'>) =>
+  eb.not(
+    eb.exists(
+      eb
+        .selectFrom('oauth_code')
+        .select(sql`1`.as('one'))
+        .whereRef('oauth_code.client_id', '=', 'oauth_client.id')
+        .where('oauth_code.expires_at', '>', sql<Date>`now()`),
+    ),
+  );
 // Clients that never got a token in a day and have no live code go, registered and CIMD alike.
 const sweepUnusedClients = (db: Kysely<DB>) =>
   db
     .deleteFrom('oauth_client')
     .where('created_at', '<', sql<Date>`now() - interval '24 hours'`)
     .where(tokenless)
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('oauth_code')
-            .select(sql`1`.as('one'))
-            .whereRef('oauth_code.client_id', '=', 'oauth_client.id')
-            .where('oauth_code.expires_at', '>', sql<Date>`now()`),
-        ),
-      ),
-    )
+    .where(codeless)
     .execute();
 // A registered client's row, or a CIMD client's document.
 type KnownClient = ClientDocument | { id: string; name: string; redirect_uris: string[] };
@@ -198,21 +198,27 @@ export class OauthService {
     const name = cleanClientName(parsed.data.client_name) ?? 'Assistant';
     const id = randomBytes(24).toString('base64url');
     await sweepUnusedClients(this.db);
-    // ponytail: counted before the insert, so registrations at the same moment may pass the ceiling by a few.
-    // Registered clients only: a CIMD row comes from a member's Allow, and must not use up the room DCR keeps for everyone.
-    const { unused } = await this.db
-      .selectFrom('oauth_client')
-      .select((eb) => eb.fn.countAll<string>().as('unused'))
-      .where(tokenless)
-      .where('id', 'not like', 'https://%')
-      .executeTakeFirstOrThrow();
-    if (Number(unused) >= UNUSED_CLIENTS_MAX) {
-      this.logger.warn({ msg: 'oauth registration refused: too many clients without a token', ip });
-      return {
-        ...oauthError(429, 'rate_limited', 'Too many registrations. Try again later.'),
-        retryAfter: UNUSED_CLIENTS_RETRY_SECONDS,
-      };
-    }
+    // Room for this one: registered clients with no token and no sign-in under way beyond the newest UNUSED_CLIENTS_MAX - 1 go, oldest first. Registered clients only: a CIMD row comes from a member's Allow, and must not use up the room DCR keeps for everyone. ponytail: under a flood a client registered moments ago, its person still on the consent page, can go too and its sign-in starts over; registrations at the same moment may pass the ceiling by a few.
+    const dropped = await this.db
+      .deleteFrom('oauth_client')
+      .where('id', 'in', (eb) =>
+        eb
+          .selectFrom('oauth_client')
+          .select('id')
+          .where(tokenless)
+          .where(codeless)
+          .where('id', 'not like', 'https://%')
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .offset(UNUSED_CLIENTS_MAX - 1),
+      )
+      .executeTakeFirst();
+    if (dropped.numDeletedRows > 0n)
+      this.logger.warn({
+        msg: 'oauth registration made room: dropped clients without a token',
+        dropped: Number(dropped.numDeletedRows),
+        ip,
+      });
     const row = await this.db
       .insertInto('oauth_client')
       .values({ id, name, redirect_uris: parsed.data.redirect_uris })

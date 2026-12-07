@@ -1,4 +1,4 @@
-// Counts hits per key in fixed windows. ponytail: in memory, so one process only (spec section 9); a second replica needs a shared store. Memory is bounded: the map is emptied when the window turns, and holds at most `maxKeys` keys; a new key when it is full is refused until the window turns (decision 6 of this plan).
+// Counts hits per key in fixed windows. ponytail: in memory, so one process only (spec section 9); a second replica needs a shared store. Memory is bounded: the map is emptied when the window turns, and holds at most `maxKeys` keys; a new key when it is full makes room by forgetting the oldest key (security review A2-6: refusing it let a flood of addresses refuse everyone's first hit). ponytail: a forgotten key starts its count again, so a flood of 50,000 new keys inside one window frees the oldest key's count; a sliding window or a shared store if that is ever seen.
 export class Limiter {
   private window = -1;
   private readonly counts = new Map<string, number>();
@@ -23,7 +23,10 @@ export class Limiter {
       retryAfter: Math.max(1, Math.ceil(((window + 1) * this.windowMs - now) / 1000)),
     };
     const seen = this.counts.get(key);
-    if (seen === undefined && this.counts.size >= this.maxKeys) return refused;
+    if (seen === undefined && this.counts.size >= this.maxKeys) {
+      const oldest = this.counts.keys().next().value;
+      if (oldest !== undefined) this.counts.delete(oldest); // a Map keeps the order keys came in
+    }
     const count = (seen ?? 0) + 1;
     this.counts.set(key, count);
     return count <= this.max ? { allowed: true, retryAfter: 0 } : refused;

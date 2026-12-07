@@ -24,13 +24,16 @@ describe('Limiter', () => {
     for (let i = 0; i < 3; i++) l.hit('a');
     expect(l.hit('a').retryAfter).toBe(1);
   });
-  it('refuses a new key once it holds maxKeys keys, keeps serving the keys it has, and starts over in the next window', () => {
+  // Security review A2-6: a flood of new keys must not refuse everyone else's first hit, so the oldest key goes to make room.
+  it('takes a new key once it holds maxKeys keys by forgetting the oldest, and keeps counting the rest', () => {
     const l = new Limiter(3, 60_000, () => clock, 2);
-    expect([l.hit('a').allowed, l.hit('b').allowed]).toEqual([true, true]);
-    expect(l.hit('c')).toEqual({ allowed: false, retryAfter: 40 });
+    for (let i = 0; i < 3; i++) l.hit('b');
     expect(l.hit('a').allowed).toBe(true);
-    clock += 40_000;
     expect(l.hit('c').allowed).toBe(true);
+    // 'b' was the oldest: forgotten, it starts again, while 'c' keeps its count.
+    expect(l.hit('b').allowed).toBe(true);
+    for (let i = 0; i < 2; i++) l.hit('c');
+    expect(l.hit('c').allowed).toBe(false);
   });
   it('holds the limits of /mcp', () => {
     expect([PER_TOKEN, FAILURES_PER_ADDRESS]).toEqual([

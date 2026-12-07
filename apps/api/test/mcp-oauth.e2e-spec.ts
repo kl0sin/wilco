@@ -605,16 +605,17 @@ describe('MCP sign-in limits', () => {
     await f.app.close();
   });
 
-  it('refuses registrations while too many clients have no token, until they are cleared', async () => {
+  // Security review A2-6: a flood of registrations from many addresses never refuses the next one; the oldest clients that never got a token make room.
+  it('makes room for a registration by dropping the oldest clients without a token', async () => {
     const f = await startFleet();
     await rows(
-      sql`insert into oauth_client (id, name, redirect_uris) select 'unused-' || n, 'Assistant', array['http://127.0.0.1/cb'] from generate_series(1, ${UNUSED_CLIENTS_MAX}) n`,
+      sql`insert into oauth_client (id, name, redirect_uris, created_at) select 'unused-' || n, 'Assistant', array['http://127.0.0.1/cb'], now() - make_interval(secs => ${UNUSED_CLIENTS_MAX} - n) from generate_series(1, ${UNUSED_CLIENTS_MAX}) n`,
     );
-    const full = await register(f.app).expect(429);
-    expect(full.body.error).toBe('rate_limited');
-    expect(Number(full.headers['retry-after'])).toBeGreaterThan(0);
-    await rows(sql`update oauth_client set created_at = now() - interval '25 hours'`);
-    await register(f.app).expect(201);
+    const made = (await register(f.app).expect(201)).body.client_id as string;
+    const ids = (await rows(sql<{ id: string }>`select id from oauth_client`)).map((r) => r.id);
+    expect(ids).toHaveLength(UNUSED_CLIENTS_MAX);
+    expect(ids).not.toContain('unused-1');
+    expect(ids).toEqual(expect.arrayContaining(['unused-2', `unused-${UNUSED_CLIENTS_MAX}`, made]));
     await f.app.close();
   });
 
