@@ -152,7 +152,13 @@
         (input)="typed(which, 'branch', $any($event.target).value)"
       />
     </app-form-field>
-    <app-form-field label="Address" i18n-label optional [error]="errors.url ?? null">
+    <app-form-field
+      class="add-url"
+      label="Address"
+      i18n-label
+      optional
+      [error]="errors.url ?? null"
+    >
       <input
         appInput
         type="url"
