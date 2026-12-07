@@ -85,7 +85,7 @@ pnpm run test
 step 'e2e tests'
 pnpm --filter @wilco/api test:e2e
 
-# Each browser run on its own: the styleguide beside the API e2e specs (2026-12-02, with the machine's swap full) took 11.1 min against 6.6 alone and slowed the specs from 7.7 to 15.7 min. One retry in the browser runs only (e2e/playwright.config.ts), and each flaky step names every test that needed it.
+# Each browser run on its own: the styleguide beside the API e2e specs (measured 2026-12-02) took 11.1 min against 6.6 alone and slowed the specs from 7.7 to 15.7 min. One retry in the browser runs only (e2e/playwright.config.ts), and each flaky step names every test that needed it.
 step 'styleguide, every category'
 rm -f "$results/report-look.json" "$results/report-flows.json"
 look=0

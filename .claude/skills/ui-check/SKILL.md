@@ -1,16 +1,16 @@
 ---
 name: ui-check
-description: Use when a wilco change alters what a screen looks like or how it responds (layout, spacing, motion, focus, a new part), before reporting it done or showing it to the owner.
+description: Use when a wilco change alters what a screen looks like or how it responds (layout, spacing, motion, focus, a new part), before reporting it done or showing it to anyone.
 ---
 
 # Check a wilco UI change in a real browser
 
-Passing tests do not show what the owner will see. Look at the changed screen yourself, measure what the rules name, and report what you looked at and what you did not.
+Passing tests do not show what people will see. Look at the changed screen yourself, measure what the rules name, and report what you looked at and what you did not.
 
 ## Where to look
 
 - On a test stack (preferred): the branch's slot, `http://localhost:<3100 + 10 per letter after a>`, signed in through the development sign-in. Write freely there.
-- On the development app: `http://localhost:3000` (never `127.0.0.1`), read only, unless the owner said otherwise.
+- On the development app: `http://localhost:3000` (never `127.0.0.1`), read only.
 - A part on its own: `/styleguide/<category>` on the dev server.
 
 Use Playwright (a small script under the job's tmp folder, or the flow's own steps) or the browser tools you have.
@@ -26,7 +26,7 @@ At 1440 × 900, 1920 × 1080 and 390 × 844, each in light and in dark:
 5. **Keyboard.** Tab reaches the new controls in visual order with a visible ring, Enter or Space acts, Escape closes and focus returns to the trigger.
 6. **axe** (WCAG 2.2 AA) on the page in both themes.
 
-Take screenshots of the four combinations and look at them. Put them in `.superpowers/sdd/<feature>/shots/`.
+Take screenshots of the four combinations and look at them. Keep them in the job's tmp folder, outside the tracked tree.
 
 ## Report
 
@@ -34,4 +34,4 @@ Take screenshots of the four combinations and look at them. Put them in `.superp
 - What you did not check and why (for example "not seen on port 3000", "dark at 390 not taken").
 - Anything that differs from the approved prototype or design, with the screenshot path.
 
-A new look the owner has not seen yet: build options or a clickable prototype, open them side by side in his browser (`open <file>.html`), recommend one, and wait for his choice before building.
+A new look nobody has approved yet: build options or a clickable prototype, show them side by side in a browser, recommend one, and wait for a choice before building.

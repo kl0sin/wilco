@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Lands the checked-out integration branch on local main after TARGETED checks (the owner's CI policy of 2026-12-02; the full CI runs once a night).
+# Lands the checked-out integration branch on local main after TARGETED checks (the full CI runs on its own, never for a single change).
 # Usage: land.sh <name> [--all] [--look | --look=board,issue] [--api "test/a.e2e-spec.ts test/b.e2e-spec.ts"] [flows/x.spec.ts ...]
 # Beyond the quick checks and the unit suites it runs what the branch's change needs: scripts/affected.mjs reads `git diff --name-only main...HEAD` and chooses the styleguide categories that show the changed files (apps/web/src/app/styleguide/covers.json), the flow files about them (e2e/flows/covers.json) and the API e2e-spec files of the changed API folders, and prints what it chose and why. The options add to that choice:
 #   --all    everything: the whole styleguide project, every flow, every API e2e spec
@@ -7,7 +7,7 @@
 #   --api    API e2e-spec files, run on the control database wilco_test_ctl
 #   flows/x.spec.ts   flow files
 #   --dry    prints what it would run, and stops
-# Prints LANDED <sha> or STOPPED <step>; every log goes to .superpowers/sdd/logs/land-<name>-<step>.log
+# Prints LANDED <sha> or STOPPED <step>; every log goes to .superpowers/sdd/logs/land-<name>-<step>.log (git-ignored)
 cd ${WILCO_LAND_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/..} || exit 2
 source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
 name=$1; shift

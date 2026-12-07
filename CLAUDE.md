@@ -9,23 +9,23 @@ A self-hosted issue tracker (an open-source Jira alternative). pnpm workspace:
 
 The look is "Beacon, signal". The rules for parts, tokens, motion and the reviewer checklist are in `docs/design/design-system.md` (section 9 is the checklist). Each feature has a design in `docs/superpowers/specs/` and a plan in `docs/superpowers/plans/`. Read the feature's design before changing it.
 
-Use Node 24. In a shell that does not have it: `source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && …`.
+Use Node 24 (`.nvmrc`). With nvm, in a shell that does not have it: `source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && …`.
 
 ## Checks
 
 Run the smallest check that proves the change. A whole suite runs only where the table says.
 
-| What                                            | Command                                                                                                                                                                                                                                                                                 | When                                         |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Format                                          | `pnpm run format:check` (fix: `pnpm exec prettier --write <files>`)                                                                                                                                                                                                                     | every change                                 |
-| Script tests (tokens, boundaries, bundle, maps) | `node --test scripts/*.test.mjs`                                                                                                                                                                                                                                                        | every change                                 |
-| Types and lint                                  | `pnpm --filter @wilco/<api\|web\|contracts\|e2e> run typecheck`, `… run lint`                                                                                                                                                                                                           | every change                                 |
-| One unit spec                                   | API: `cd apps/api && pnpm exec vitest run src/x/y.spec.ts`; web: `cd apps/web && pnpm exec ng test --watch=false --include src/app/x/y.spec.ts`                                                                                                                                         | while working                                |
-| Whole unit suites                               | `pnpm --filter @wilco/api run test`; `cd apps/web && pnpm exec ng test --watch=false`                                                                                                                                                                                                   | before landing (land.sh runs them)           |
-| One API e2e spec                                | `cd apps/api && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/<db> TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<db> pnpm exec vitest run --config ./vitest.config.e2e.ts test/x.e2e-spec.ts` on a test database of your own | the specs your change touches                |
-| Flow files                                      | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e flows/x.spec.ts --project chromium chromium-shared`                                                                                                                                                                      | the flows of the screens you touched         |
-| One styleguide category                         | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e styleguide/<category>/ --project styleguide`                                                                                                                                                                             | when a part's look changed                   |
-| Full CI                                         | `WILCO_E2E_CHANNEL=chrome pnpm run ci`                                                                                                                                                                                                                                                  | once a night only, never for a single change |
+| What                                            | Command                                                                                                                                                                                                                                                                                 | When                                                                                          |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Format                                          | `pnpm run format:check` (fix: `pnpm exec prettier --write <files>`)                                                                                                                                                                                                                     | every change                                                                                  |
+| Script tests (tokens, boundaries, bundle, maps) | `node --test scripts/*.test.mjs`                                                                                                                                                                                                                                                        | every change                                                                                  |
+| Types and lint                                  | `pnpm --filter @wilco/<api\|web\|contracts\|e2e> run typecheck`, `… run lint`                                                                                                                                                                                                           | every change                                                                                  |
+| One unit spec                                   | API: `cd apps/api && pnpm exec vitest run src/x/y.spec.ts`; web: `cd apps/web && pnpm exec ng test --watch=false --include src/app/x/y.spec.ts`                                                                                                                                         | while working                                                                                 |
+| Whole unit suites                               | `pnpm --filter @wilco/api run test`; `cd apps/web && pnpm exec ng test --watch=false`                                                                                                                                                                                                   | before landing (land.sh runs them)                                                            |
+| One API e2e spec                                | `cd apps/api && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/<db> TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<db> pnpm exec vitest run --config ./vitest.config.e2e.ts test/x.e2e-spec.ts` on a test database of your own | the specs your change touches                                                                 |
+| Flow files                                      | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e flows/x.spec.ts --project chromium chromium-shared`                                                                                                                                                                      | the flows of the screens you touched                                                          |
+| One styleguide category                         | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e styleguide/<category>/ --project styleguide`                                                                                                                                                                             | when a part's look changed                                                                    |
+| Full CI                                         | `WILCO_E2E_CHANNEL=chrome pnpm run ci`                                                                                                                                                                                                                                                  | GitHub Actions runs it on pull requests and pushes to main; locally never for a single change |
 
 - `--project chromium` alone is refused: always name `chromium chromium-shared` for flows.
 - A flow path matches as a pattern (`backlog.spec.ts` also runs `epics-backlog.spec.ts`); give the full name.
@@ -33,7 +33,7 @@ Run the smallest check that proves the change. A whole suite runs only where the
 
 ## The queue: one heavy run at a time
 
-The machine runs one heavy thing at a time; two browser runs side by side push the load past 100 and make both time out. Every suite, browser run, build or CI goes through `scripts/heavy.py`, which shares one queue across all worktrees:
+Browser runs and whole suites are heavy: two side by side on an ordinary computer slow each other down until both time out. Every suite, browser run, build or CI goes through `scripts/heavy.py`, which shares one queue across all worktrees on the computer:
 
 ```sh
 python3 scripts/heavy.py --log /tmp/x.log -- <command>          # a heavy run: waits for the slot
@@ -46,7 +46,7 @@ A run started in the background is not finished until `--await` prints DONE. Do 
 
 ## Test stacks and databases
 
-- Port 3000 and the database `wilco` are the development app someone is looking at. Tests never run against them and never write data there.
+- Port 3000 and the database `wilco` are your development app. Tests never run against them and never write data there.
 - Browser flows run on their own stack: `WILCO_E2E_SLOT=<b..z>` gives port 3100 + 10 per letter after `a`, database `wilco_e2e_<slot>`, image `wilco:e2e-<slot>`. Pick a letter no other job uses. The image is rebuilt only when its sources changed.
 - API e2e specs need a database of their own on the shared container: create it as `postgres` (owner `wilco_migrator`, `GRANT USAGE ON SCHEMA public TO wilco_app`; `scripts/land.sh` shows the exact statements) and drop it when done.
 - Test database addresses use `127.0.0.1`, never `localhost` (port 54320 is in the macOS ephemeral range; `localhost` dials `::1` first and caused random 500s).
@@ -68,7 +68,7 @@ A run started in the background is not finished until `--await` prints DONE. Do 
 
 ## UI rules
 
-The owner judges the product by looking at it and rates UI/UX very highly. These are settled decisions; a change that breaks one is a bug.
+UI and UX are judged by looking at the product. These are settled decisions; a change that breaks one is a bug.
 
 - A new look or interaction is shown first as options or a working prototype in the browser, with a recommendation, before it is built. Small fixes to an approved look go straight in.
 - Views are consistent with each other: one page header, one grid, two page widths. A spacing asymmetry or misalignment reads as a bug.

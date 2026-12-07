@@ -6,7 +6,7 @@
   heavy.py --light [--log FILE] -- cmd...   a light run (single spec files, a dev server and a browser for a look): it takes no slot and runs beside one heavy run, but waits while the full CI holds the machine, so it never disturbs a CI
   heavy.py --await FILE [SECONDS]    wait in the foreground (default 540 s) until FILE ends with its EXIT line; prints the tail and DONE or PENDING
 
-One run at a time: two browser runs side by side put the load over 100 and made each other time out (2026-11-30). Locks die with the process, so a crash never leaves one behind."""
+One run at a time: two browser runs side by side slow each other down until both time out. Locks die with the process, so a crash never leaves one behind."""
 import fcntl, os, subprocess, sys, time
 # One lock folder for the whole machine, so every worktree's runs share the queue.
 D = os.environ.get('WILCO_QUEUE_DIR', os.path.expanduser('~/.cache/wilco-queue'))
