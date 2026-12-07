@@ -30,7 +30,7 @@ import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
 import { convertManifest, installedRepositories } from './github-client.js';
-import { openSealed, seal } from './seal.js';
+import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
 // The newest commits an issue answers (design, call 6); the counts equal the rows.
@@ -273,7 +273,7 @@ export class CodeService {
       slug: row.slug,
       githubUrl: row.github_url,
       apiUrl: row.api_url,
-      pem: openSealed(this.config.authSecret, row.private_key),
+      pem: openSealed(this.config.authSecret, row.private_key, sealedAt('private_key', row.id)),
     };
   }
 
@@ -341,7 +341,7 @@ export async function codeCommand(
   );
 }
 
-/** Saves the organisation's connection, its key and secrets sealed (the manifest's return and the development seed). */
+/** Saves the organisation's connection, its key and secrets sealed and bound to its row (the manifest's return and the development seed), in the caller's transaction. */
 export async function saveConnection(
   trx: Kysely<DB>,
   config: Config,
@@ -364,9 +364,10 @@ export async function saveConnection(
     slug: app.slug,
     client_id: app.clientId,
     account: app.account,
-    private_key: seal(config.authSecret, app.pem),
-    webhook_secret: seal(config.authSecret, app.webhookSecret),
-    client_secret: seal(config.authSecret, app.clientSecret),
+    // Sealed below, once the row's id is known: each value is bound to its row (seal.ts), and the app may not choose the id.
+    private_key: Buffer.alloc(0),
+    webhook_secret: Buffer.alloc(0),
+    client_secret: Buffer.alloc(0),
     created_by: userId,
   };
   // Another App replaces the old one: the old App's installations no longer hear anything, so they end, and the person installs the new App.
@@ -394,6 +395,15 @@ export async function saveConnection(
     )
     .returning('id')
     .executeTakeFirstOrThrow();
+  await trx
+    .updateTable('code_connection')
+    .set({
+      private_key: seal(config.authSecret, app.pem, sealedAt('private_key', id)),
+      webhook_secret: seal(config.authSecret, app.webhookSecret, sealedAt('webhook_secret', id)),
+      client_secret: seal(config.authSecret, app.clientSecret, sealedAt('client_secret', id)),
+    })
+    .where('id', '=', id)
+    .execute();
   return id;
 }
 

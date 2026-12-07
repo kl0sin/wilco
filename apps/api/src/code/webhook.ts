@@ -20,7 +20,7 @@ import {
 import { arrivePullRequest, arrivePush, environmentsFor } from './arrivals.js';
 import { suggestFor } from './suggestions.js';
 import { issuesNamed } from './link-keys.js';
-import { openSealed } from './seal.js';
+import { openSealed, sealedAt } from './seal.js';
 import { signedByGitHub } from './signature.js';
 
 // The largest body read (design, "What GitHub sends"); GitHub caps a payload at 25 MB.
@@ -123,7 +123,11 @@ export class WebhookHandler {
     const body = await rawBody(req);
     let secret: string;
     try {
-      secret = openSealed(this.config.authSecret, connection.webhook_secret);
+      secret = openSealed(
+        this.config.authSecret,
+        connection.webhook_secret,
+        sealedAt('webhook_secret', connection.id),
+      );
     } catch {
       // Sealed under another BETTER_AUTH_SECRET: nothing can be checked, so nothing is heard (connect again).
       throw new Refused(401);
