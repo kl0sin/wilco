@@ -35,7 +35,7 @@ const scheme = (light, dark) =>
   `<style>.t{fill:${light[0]}}.g{fill:${light[1]}}@media (prefers-color-scheme: dark){.t{fill:${dark[0]}}.g{fill:${dark[1]}}}</style>`;
 
 /** The lockup on its baseline (y 0), 100 units to the em, in one colour: the mark's ink from x 0, the word after the gap. */
-function lockup(fill) {
+export function lockup(fill) {
   const s = (LOCKUP.mark * 100) / INK.w;
   const centre = -LOCKUP.centre * 100;
   const wordX = (LOCKUP.mark + LOCKUP.gap) * 100 - WORD.left;
