@@ -775,8 +775,10 @@ export async function issueCode(db: Kysely<DB>, issueId: string): Promise<CodeIs
   const mains = await mainBranches(db, issue.project_id, repositories);
   const isMain = (c: (typeof named)[number]) =>
     (mains.get(c.repository_id) ?? []).some((pattern) => branchMatches(pattern, c.branch));
-  const direct = rest.filter(isMain);
   const loose = rest.filter((c) => !isMain(c));
+  // A rebase merge's copy of a loose commit on a main branch is that commit again.
+  for (const c of loose) copies.add(copyOf(c));
+  const direct = rest.filter((c) => isMain(c) && !copies.has(copyOf(c)));
   if (loose.length > 0) {
     const looseBranches = await branchRows()
       .where(

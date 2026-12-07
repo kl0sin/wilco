@@ -397,6 +397,36 @@ describe('code linked to issues', () => {
       }
     });
 
+    it('lists a rebase-merged commit of a branch without the key once, under that branch', async () => {
+      const item = await issue('Depot list sorts by name');
+      const maja = { name: 'Maja W.', username: 'maja-w' };
+      const at = '2026-12-01T12:00:00Z';
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, 'sort-depots', [
+          { sha: sha('sort-depots-1'), message: `Sort the depots, ${item.key}`, at, author: maja },
+        ]),
+      ).expect(200);
+      // A rebase merge copies it onto main: same author, first line and time, another SHA.
+      await send(
+        'push',
+        pushEvent(DISPATCH_WEB, 'main', [
+          {
+            sha: sha('sort-depots-1-rebased'),
+            message: `Sort the depots, ${item.key}`,
+            at,
+            author: maja,
+          },
+        ]),
+      ).expect(200);
+      const read = await code(item.key);
+      expect(read.counts.commits).toBe(1);
+      expect(read.direct).toEqual([]);
+      expect(read.branches.map((b) => [b.name, b.commits.map((c) => c.sha)])).toEqual([
+        ['sort-depots', [sha('sort-depots-1')]],
+      ]);
+    });
+
     it('matches a key after any prefix, in any case, never after a letter or inside a longer number, and only for live issues of a project that uses the repository', async () => {
       const live = await issue('Dock 4 door sensor');
       const gone = await issue('Old dock alarm');
