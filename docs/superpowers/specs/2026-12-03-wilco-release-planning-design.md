@@ -410,7 +410,7 @@ Release changes are `issue_event` `field_changed` with `field_key: 'release'`, a
 ## Access and audit
 
 - **Reads** go through `deliveryProject`, as today. A suggestion's evidence shows only to readers of the project. A deleted issue appears in no group, no suggestion and no MCP answer.
-- **Writes** need `plan` on the project. MCP writes need `issues:write`. `set_release` with a key of another project is refused as unknown, as `set_parent` refuses it.
+- **Writes** need `plan` on the project. MCP writes need `issues:write`. Every write checks the caller again after it locks the project's row: still active (`stillActive`: a token revoked or a binding lowered meanwhile is 403), still reading the project as it is now (else 404) and still planning in it (else 403). `set_release` with a key of another project is refused as unknown, as `set_parent` refuses it.
 - **Audit**, each in `AuditDetails` and the details-keys map of `audit-log.service.ts`, with ids only:
   - `code_release_planned`
   - `code_release_changed` (name or target)

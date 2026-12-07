@@ -28,6 +28,7 @@ import { type Kysely, sql } from 'kysely';
 import * as z from 'zod/mini';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { stillActive } from '../access/still-active.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -36,6 +37,7 @@ import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { releaseHistoryRow as historyRow } from '../issues/history-rows.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
+import { lockProject, stillMay } from '../issues/sprint-settle.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
 import { actorNames, deliveryProject, usedRepositories } from './code.service.js';
@@ -296,7 +298,7 @@ export class ReleasesService {
     if (body.name !== undefined && isReservedReleaseName(body.name)) throw refuse.reserved();
     const project = await this.mayWrite(access, key, 'code_release_planned');
     return this.db.transaction().execute(async (trx) => {
-      await lockWrite(trx, project.id);
+      await lockWrite(trx, access, project.id);
       const name = body.name ?? (await freshReleaseName(trx, project.id));
       if (await taken(trx, project.id, name)) throw refuse.taken();
       const target = body.target ?? null;
@@ -327,9 +329,9 @@ export class ReleasesService {
     body: CodeReleasePatch,
   ): Promise<CodeRelease> {
     if (body.name !== undefined && isReservedReleaseName(body.name)) throw refuse.reserved();
-    const project = await this.mayWrite(access, key, null);
+    const project = await this.mayWrite(access, key, 'code_release_changed');
     return this.db.transaction().execute(async (trx) => {
-      await lockWrite(trx, project.id);
+      await lockWrite(trx, access, project.id);
       const id = await releaseId(trx, project.id, name, false);
       const row = await trx
         .selectFrom('code_release')
@@ -393,7 +395,7 @@ export class ReleasesService {
     const project = await this.mayWrite(access, key, 'code_release_cut');
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
-        await lockWrite(trx, project.id);
+        await lockWrite(trx, access, project.id);
         const envs = await environmentsOf(trx, project.id);
         const mode = modeOf(envs);
         const id = await releaseId(trx, project.id, name, false);
@@ -540,7 +542,7 @@ export class ReleasesService {
         return parsed.number;
       }) ?? [];
     return this.db.transaction().execute(async (trx) => {
-      await lockWrite(trx, project.id);
+      await lockWrite(trx, access, project.id);
       const mode = await lockCutFrom(trx, project.id);
       const target =
         body.release === null
@@ -728,7 +730,7 @@ export class ReleasesService {
   ): Promise<CodeSuggestionAnswered> {
     const project = await this.mayWrite(access, key, 'code_release_suggestion_answered');
     return this.db.transaction().execute(async (trx) => {
-      await lockWrite(trx, project.id);
+      await lockWrite(trx, access, project.id);
       await lockCutFrom(trx, project.id);
       const s = await shownSuggestion(trx, project.id, suggestionId);
       if (s.answer !== null) {
@@ -794,7 +796,7 @@ export class ReleasesService {
   ): Promise<CodeSuggestionAnswered> {
     const project = await this.mayWrite(access, key, 'code_release_suggestion_answered');
     return this.db.transaction().execute(async (trx) => {
-      await lockWrite(trx, project.id);
+      await lockWrite(trx, access, project.id);
       const s = await shownSuggestion(trx, project.id, suggestionId);
       if (s.answer === 'move') throw refuse.answered();
       if (s.answer === 'keep')
@@ -894,7 +896,7 @@ export class ReleasesService {
       | 'code_release_planned'
       | 'code_release_issues_changed'
       | 'code_release_suggestion_answered'
-      | null,
+      | 'code_release_changed',
   ): Promise<{ id: string; key: string }> {
     const project = await deliveryProject(this.db, access, key);
     const { visibility } = await this.db
@@ -903,14 +905,13 @@ export class ReleasesService {
       .where('id', '=', project.id)
       .executeTakeFirstOrThrow();
     if (mayPlan(access, project.id, visibility as Visibility)) return project;
-    if (action !== null)
-      await this.audit.record({
-        action,
-        details: {},
-        outcome: 'denied',
-        ...byCaller(access.caller),
-        target: { type: 'project', id: project.id },
-      });
+    await this.audit.record({
+      action,
+      details: {},
+      outcome: 'denied',
+      ...byCaller(access.caller),
+      target: { type: 'project', id: project.id },
+    });
     throw forbidden();
   }
 }
@@ -929,14 +930,12 @@ export function mayPlan(access: Access, projectId: string, visibility: Visibilit
   );
 }
 
-// The project's row first (every release write), refused when archived.
-async function lockWrite(trx: Kysely<DB>, projectId: string): Promise<void> {
-  const row = await trx
-    .selectFrom('project')
-    .select('archived_at')
-    .where('id', '=', projectId)
-    .forNoKeyUpdate()
-    .executeTakeFirstOrThrow();
+// The project's row first (every release write), then the caller as they are now (security review A2-1): still active, still reading it (else the missing project's 404) and still planning in it on the locked visibility (else 403), as views.service's command does. Refused when archived.
+async function lockWrite(trx: Kysely<DB>, access: Access, projectId: string): Promise<void> {
+  const row = await lockProject(trx, projectId);
+  await stillActive(trx, access, projectId);
+  stillMay(access, row, 'read');
+  if (!mayPlan(access, projectId, row.visibility as Visibility)) throw forbidden();
   if (row.archived_at !== null) throw settingsError.archived();
 }
 

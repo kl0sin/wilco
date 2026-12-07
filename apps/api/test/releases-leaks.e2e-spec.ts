@@ -189,6 +189,7 @@ describe('environment and release leaks', () => {
       .expect(403);
     expect((await auditRows()).slice(before).map((e) => [e.action, e.outcome, e.details])).toEqual([
       ['code_release_planned', 'denied', {}],
+      ['code_release_changed', 'denied', {}],
       ['code_release_cut', 'denied', {}],
       ['code_release_issues_changed', 'denied', {}],
       ['code_release_suggestion_answered', 'denied', {}],

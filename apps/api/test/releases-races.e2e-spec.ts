@@ -5,11 +5,19 @@ import {
   codeReleaseSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
-import { connect, eventRows, rows, TEST_MIGRATION_URL, untilWaiting } from './support/db.js';
+import {
+  connect,
+  eventRows,
+  holdingProject,
+  rows,
+  TEST_MIGRATION_URL,
+  untilWaiting,
+} from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { DISPATCH_WEB, pushEvent, seedConnection, sendWebhook, sha } from './support/github.js';
 import { client, type Person } from './support/http.js';
 import { seedIssue } from './support/links.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // Two people planning at once (release planning design, "Locks"): every release write takes the project's row first and, by environments, staging's row after it, as arrivals take it. Depot floor (DPF) ships by Done; Dispatch (DSP) moves code from dev to staging to production on dispatch-web.
 describe('release planning races', () => {
@@ -153,6 +161,57 @@ describe('release planning races', () => {
       to: '1.0',
       answer: null,
     });
+  });
+
+  // Every release write checks the caller again under the project's lock (security review A2-1): a right lost while the write waits stops it with nothing written.
+  it('refuses a release write whose rights went while it waited', async () => {
+    const plans = () =>
+      rows(
+        sql`select count(*)::int as n from code_release where project_id = (select id from project where key = 'DPF')`,
+      );
+    const before = await plans();
+    const role = (to: string) =>
+      sql`update role_binding set role = ${to} where principal_id = ${f.piotr.userId}::uuid and scope_id = (select id from project where key = 'DPF')`;
+    await as(f.anna).put(`/projects/DPF/members/${f.piotr.userId}`, { role: 'Member' }).expect(200);
+    const lowered = await holdingProject(
+      (trx) => role('Viewer').execute(trx),
+      () => as(f.piotr).post('/projects/DPF/releases', {}),
+      'DPF',
+    );
+    await as(f.anna).delete(`/projects/DPF/members/${f.piotr.userId}`).expect(204);
+    expect([lowered.status, lowered.body.code]).toEqual([403, 'forbidden']);
+    // Made private meanwhile, the bindings untouched: Piotr no longer reads it.
+    const planned = codeReleaseSchema.parse(
+      (await as(f.anna).get('/projects/DPF/releases/1.2').expect(200)).body,
+    );
+    const hidden = await holdingProject(
+      (trx) => sql`update project set visibility = 'private' where key = 'DPF'`.execute(trx),
+      () =>
+        as(f.piotr).patch('/projects/DPF/releases/1.2', {
+          version: planned.version,
+          description: 'Raced',
+        }),
+      'DPF',
+    );
+    await rows(sql`update project set visibility = 'organisation' where key = 'DPF'`);
+    expect([hidden.status, hidden.body.code]).toEqual([404, 'project_not_found']);
+    const token = await tokenFor(f.app, f.piotr, { scope: 'issues:write' });
+    const mcp = await mcpClient(f.app, token.secret, 'modern');
+    const revoked = await holdingProject(
+      (trx) =>
+        sql`update api_token set revoked_at = now() where id = ${token.token.id}::uuid`.execute(
+          trx,
+        ),
+      () => callTool(mcp, 'create_release', { project: 'DPF' }),
+      'DPF',
+    );
+    expect(revoked.isError).toBe(true);
+    expect(await plans()).toEqual(before);
+    expect(
+      await rows(
+        sql`select description, version from code_release where name = '1.2' and project_id = (select id from project where key = 'DPF')`,
+      ),
+    ).toEqual([{ description: planned.description, version: planned.version }]);
   });
 
   it('answers one suggestion twice at once: one answer is recorded', async () => {
