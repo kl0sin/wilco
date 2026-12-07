@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
+import { readRecentIssues, rememberIssue } from '../commands/recent-issues';
+import { readRecent, rememberRecent } from '../shell/recent-projects';
 import { keepDraft, readDraft } from './drafts';
 import { remoteImages } from './remote-images';
 import { SessionClient } from './session.client';
@@ -19,7 +21,10 @@ function setup(me: Me | null | 'error' = ANNA) {
 }
 
 describe('SessionStore', () => {
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
   it('has nobody before it has asked', () => {
     const { store } = setup();
     expect([store.status(), store.person(), store.role(), store.rules()]).toEqual([
@@ -69,6 +74,26 @@ describe('SessionStore', () => {
       [],
     ]);
     expect(navigate).toHaveBeenCalledWith('/sign-in');
+  });
+  it('forgets the recent issues and projects (their titles) at a confirmed sign-out, and only then', async () => {
+    const { client, store, router } = setup();
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await store.load();
+    const id = ANNA.user.id;
+    rememberIssue(id, {
+      key: 'DSP-1',
+      title: 'Bay 7 pad is short',
+      status: { name: 'To do', color: 'grey', category: 'todo' },
+    });
+    rememberRecent('DSP', id);
+    client.signOut.mockResolvedValueOnce(false);
+    await store.signOut();
+    const kept = [readRecentIssues(id).length, readRecent(id)];
+    await store.signOut();
+    expect([kept, [readRecentIssues(id).length, readRecent(id)]]).toEqual([
+      [1, ['DSP']],
+      [0, []],
+    ]);
   });
   it('keeps the person when the server did not confirm the sign-out', async () => {
     const { client, store, router } = setup();

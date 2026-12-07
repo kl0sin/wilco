@@ -1,5 +1,5 @@
 const RECENT_KEY = 'wilco.recent-projects';
-/** Recent projects are the signed-in person's own: one key per person, so another person on the same browser starts with none (and nobody's list is cleared). */
+/** Recent projects are the signed-in person's own: one key per person, so another person on the same browser starts with none. A sign-out clears every list (session.store.ts). */
 const recentKey = (person: string) => `${RECENT_KEY}.${person}`;
 /** The project views a switch keeps: the same view in the other project (Board stays Board); an issue or a settings section goes to the view itself. */
 const VIEWS = ['backlog', 'board', 'members', 'settings'];

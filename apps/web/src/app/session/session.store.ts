@@ -7,6 +7,18 @@ import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
 
+/** The recent issues' and projects' keys (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles and names stay on a browser only until someone signs out. */
+const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.'];
+
+function forgetRecents(): void {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (RECENTS.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
+  } catch {
+    // Blocked storage keeps nothing.
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
   private readonly client = inject(SessionClient);
@@ -76,6 +88,7 @@ export class SessionStore {
     this.seq++;
     this.answer.set(null);
     keepOnlyDraftsOf(null);
+    forgetRecents();
     await this.router.navigateByUrl('/sign-in');
     return true;
   }
