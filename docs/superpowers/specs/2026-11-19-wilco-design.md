@@ -392,7 +392,7 @@ The look is called Beacon. The mockups are in `docs/design/beacon/` as standalon
 What defines it:
 
 - **Layout.** White cards with a soft shadow on a cool grey canvas: a 16 px radius for page cards, 12 px for panels, menus and tiles. Compact headers: no large counters or charts above the content.
-- **Colour.** Navy ink for text and for the selected state. Orange is rare: the mark, today's bar in the sprint meter, the main action on a screen, and "new since your last visit". Status colours appear only on the small status glyph.
+- **Colour.** Navy ink for text and for the selected state. Orange is rare: the beacon's pulse from the mark (the mark itself is ink at rest, since the logo of 2026-12-07), today's bar in the sprint meter, the main action on a screen, and "new since your last visit". Status colours appear only on the small status glyph.
 - **Type.** Big Shoulders 800 only for the wordmark and the page heading. Instrument Sans for everything else. Martian Mono for keys and data.
 - **Keys.** The project part is quiet and the number is bold: FLT-**449**.
 - **People.** A face next to every action and person.

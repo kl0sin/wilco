@@ -9,7 +9,7 @@ Files: `board.html` (the working drag prototype), `issue.html`, `backlog-new-iss
 - **Header height.** B wins. Title, sprint with meter, scope switch and the primary action sit on one 40 px line, with filters below, so the header is 100 px instead of A's 132.
 - **Status mark.** B's dial replaces A's glyphs, in A's colours: dashed ring, quarter, half, three quarters, seven eighths, then a check disc. In QA needed a step between three quarters and the check.
 - **Board.** A's cards and lanes beat B's flat board. Done stays A's real column pinned at the end, not C's bottom tray.
-- **Orange.** It marks the primary action, the current page, today on the meter, the landing slot, the lifted card's rim and the beacon, and nothing else. C's always-on valid-lane rims are dropped: only the lane under the pointer lights.
+- **Orange.** It marks the primary action, the current page, today on the meter, the landing slot, the lifted card's rim and the beacon's pulse (the mark itself stays ink at rest, logo direction D, 2026-12-07), and nothing else. C's always-on valid-lane rims are dropped: only the lane under the pointer lights.
 - **Default theme.** Light, with dark a full equal. The theme control sits in the sidebar's brand row, where the circle reveal starts.
 - **Keyboard hints.** B shows them always. Here they appear next to primary actions and filters, and on hover for nav rows and properties, which is quieter than B.
 
