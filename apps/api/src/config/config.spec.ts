@@ -299,7 +299,7 @@ describe('loadConfig', () => {
     const selfHost = new URL('../../../../docs/self-host/', import.meta.url);
     const text = [
       '../../../../docker-compose.yml',
-      '../../../../README.md',
+      '../../../../CONTRIBUTING.md',
       ...readdirSync(selfHost).map((file) => `../../../../docs/self-host/${file}`),
       '../../test/support/env.ts',
     ]

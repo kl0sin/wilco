@@ -19,7 +19,7 @@ You need Docker with Compose.
 4. Click **New project** to make the first project, then **New issue** in it. See [Create a project](../guide/admin/create-a-project.md).
 5. To connect Claude or another assistant, open **Connect your assistant** in the sidebar. See [Connect Claude or another assistant](../guide/assistants/connect-an-assistant.md).
 
-To fill it with invented demo data, see "Demo data" in the [README](../../README.md#demo-data): it needs Node 24 and pnpm as well, and signs in as the seven demo people.
+To fill it with invented demo data, see "Demo data" in [CONTRIBUTING.md](../../CONTRIBUTING.md#demo-data): it needs Node 24 and pnpm as well, and signs in as the seven demo people.
 
 To stop it, press Ctrl+C, or run `docker compose down` in the same folder. `docker compose down -v` also deletes the data.
 
