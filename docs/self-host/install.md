@@ -6,18 +6,20 @@ wilco is one container image (the API serves the web app) and PostgreSQL 18. The
 
 You need Docker with Compose.
 
-1. In a copy of the repository, run:
+1. In a clone of the repository, run:
 
    ```sh
    docker compose up
    ```
 
-   This builds one image, runs the migrations once as a separate database role, and starts the app.
+   This builds one image, runs the migrations once as a separate database role, and starts the app. The first run spends most of its time building the image; later runs reuse it. The first lines say `pull access denied for wilco`: Compose looks for the image online before it builds it, and that is expected. With `docker compose up -d --wait` it runs in the background and the command returns once the app is ready.
 
 2. Open http://localhost:3000. http://localhost:3000/readyz answers when it is ready (`/healthz` answers while the process runs).
-3. Sign in on the sign-in page as `anna@example.com`. She is the Owner.
+3. On the sign-in page, type `anna@example.com` and any name, such as Anna K., and click **Sign in**. She is the Owner.
+4. Click **New project** to make the first project, then **New issue** in it. See [Create a project](../guide/admin/create-a-project.md).
+5. To connect Claude or another assistant, open **Connect your assistant** in the sidebar. See [Connect Claude or another assistant](../guide/assistants/connect-an-assistant.md).
 
-To fill it with invented demo data, see "Demo data" in the [README](../../README.md#demo-data).
+To fill it with invented demo data, see "Demo data" in the [README](../../README.md#demo-data): it needs Node 24 and pnpm as well, and signs in as the seven demo people.
 
 To stop it, press Ctrl+C, or run `docker compose down` in the same folder. `docker compose down -v` also deletes the data.
 
@@ -32,7 +34,7 @@ WILCO_DB_PORT=54420
 WILCO_IMAGE=wilco:try
 ```
 
-Then `docker compose up` in that folder starts it on http://localhost:3200, and every later `docker compose` command there acts on it alone. `WILCO_PORT` also sets the address the app expects in the browser, so open it as `localhost`, with that port.
+Then `docker compose up` in that folder starts it on http://localhost:3200, and every later `docker compose` command there acts on it alone. `WILCO_PORT` also sets the address the app expects in the browser, so open it as `localhost`, with that port. The demo seed then needs the address too: `WILCO_URL=http://localhost:3200 pnpm demo:seed`.
 
 ## What the compose file is
 
