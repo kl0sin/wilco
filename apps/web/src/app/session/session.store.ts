@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { keepOnlyDraftsOf } from './drafts-sweep';
+import { allowRemoteImages } from './remote-images';
 import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
@@ -63,7 +64,10 @@ export class SessionStore {
     if (n !== this.seq) return;
     this.answer.set(answer);
     // Somebody else signed in on this tab: nothing another person typed is theirs to see. An ended session (null) keeps the drafts.
-    if (answer !== null && answer !== 'error') keepOnlyDraftsOf(answer.user.id);
+    if (answer !== null && answer !== 'error') {
+      keepOnlyDraftsOf(answer.user.id);
+      allowRemoteImages(answer.remoteImages === true);
+    }
   }
 
   /** Signs out once the server confirms it; otherwise leaves the person in place and returns false. */

@@ -1,3 +1,4 @@
+import { allowRemoteImages } from '../session/remote-images';
 import { renderMarkdown } from './markdown';
 
 it('renders GitHub-flavoured Markdown', () => {
@@ -30,8 +31,23 @@ it('keeps the state of a task list as the name of its box, and drops images that
   expect(html).toContain(
     '<li class="task"><span class="wl-checkbox wl-checkbox--disabled" role="img" aria-label="Not done"></span>open</li>',
   );
-  expect(html).toContain('<img src="https://example.com/map.png" alt="map">');
-  expect(html).not.toMatch(/javascript:|http:\/\/example|<input/);
+  expect(html).toContain('<a href="https://example.com/map.png" rel="noopener noreferrer">map</a>');
+  expect(html).not.toMatch(/<img|javascript:|http:\/\/example|<input/);
+});
+it('draws a picture from another host as a link to it, its alt text or address as the words, unless the install lets remote pictures load', () => {
+  const source =
+    '![map](https://example.com/map.png) ![](https://example.com/b.png) [![build](https://example.com/badge.svg)](https://example.com/ci)';
+  const off = renderMarkdown(source);
+  allowRemoteImages(true);
+  try {
+    expect([off, renderMarkdown(source)]).toEqual([
+      // A picture in a link is its words in that link, never a link in a link.
+      '<p><a href="https://example.com/map.png" rel="noopener noreferrer">map</a> <a href="https://example.com/b.png" rel="noopener noreferrer">https://example.com/b.png</a> <a href="https://example.com/ci" rel="noopener noreferrer">build</a></p>\n',
+      '<p><img src="https://example.com/map.png" alt="map"> <img src="https://example.com/b.png" alt=""> <a href="https://example.com/ci" rel="noopener noreferrer"><img src="https://example.com/badge.svg" alt="build"></a></p>\n',
+    ]);
+  } finally {
+    allowRemoteImages(false);
+  }
 });
 it('draws a task item as a read-only box in a loose list and keeps the rest of the item as it was', () => {
   const html = renderMarkdown(

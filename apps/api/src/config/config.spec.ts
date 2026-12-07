@@ -46,6 +46,7 @@ describe('loadConfig', () => {
       devSignIn: true,
       public: false,
       clientDocuments: false,
+      remoteImages: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: { dir: resolve('.data/attachments'), maxBytes: 25 * 1024 * 1024 },
@@ -64,6 +65,10 @@ describe('loadConfig', () => {
   it('reads WILCO_PUBLIC as true or false', () => {
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).public).toBe(true);
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'false' }).public).toBe(false);
+  });
+  it('reads WILCO_REMOTE_IMAGES as true or false, off by default', () => {
+    expect(loadConfig(valid).remoteImages).toBe(false);
+    expect(loadConfig({ ...valid, WILCO_REMOTE_IMAGES: 'true' }).remoteImages).toBe(true);
   });
   it('reads WILCO_MCP_CIMD, which follows WILCO_PUBLIC when it is not set', () => {
     expect(loadConfig(valid).clientDocuments).toBe(false);
@@ -109,6 +114,7 @@ describe('loadConfig', () => {
     ['DEV_SIGN_IN', ['yes']],
     ['WILCO_PUBLIC', ['yes', '1']],
     ['WILCO_MCP_CIMD', ['yes', 'on']],
+    ['WILCO_REMOTE_IMAGES', ['yes', '1']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
     ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
     ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],

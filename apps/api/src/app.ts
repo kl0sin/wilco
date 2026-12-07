@@ -88,7 +88,7 @@ function authBodyLimit(request: IncomingMessage, response: ServerResponse, next:
   request.on('data', onData).on('end', onEnd);
 }
 
-// HSTS only for an https base URL: an http one is a local install, which must stay reachable over http.
+// HSTS only for an https base URL: an http one is a local install, which must stay reachable over http. Pictures from any https host only with WILCO_REMOTE_IMAGES (a reader's browser would tell the host who reads); people's Google pictures always.
 const securityHeaders = (config: Config): Record<string, string> => ({
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
@@ -98,8 +98,7 @@ const securityHeaders = (config: Config): Record<string, string> => ({
   ...(config.baseUrl.startsWith('https:')
     ? { 'Strict-Transport-Security': 'max-age=31536000' }
     : {}),
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  'Content-Security-Policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src ${config.remoteImages ? "'self' data: https: blob:" : "'self' data: blob: https://*.googleusercontent.com"}; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,
 });
 
 export function configureApp(app: INestApplication, config: Config): void {

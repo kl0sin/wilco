@@ -1154,6 +1154,40 @@ describe('files in the text (attachments design, "Adding a file")', () => {
     ]);
   });
 
+  it('draws a picture from another host as a link to it, with or without the issue’s files, and the oracle reads that as the picture', async () => {
+    const { canonical } = await import('./description-drawing');
+    const { descriptionExtensions } = await import('./description-schema');
+    const { loadDescription } = await import('./description-save');
+    const { Editor } = await import('@tiptap/core');
+    const source = '![map](https://example.com/map.png)';
+    const { el } = await inCard(source, 'description');
+    const bare = new Editor({
+      element: document.createElement('div'),
+      extensions: descriptionExtensions(),
+      injectCSS: false,
+    });
+    loadDescription(bare, source);
+    const drawn = canonical({
+      html: '<p><img src="https://example.com/map.png" alt="map"></p>',
+      fromEditor: false,
+    });
+    expect(
+      [el.querySelector('.ProseMirror')!, bare.view.dom].map((view) => [
+        view.querySelector('img:not(.ProseMirror-separator)'),
+        [...view.querySelectorAll('a')].map((link) => [
+          link.getAttribute('href'),
+          link.textContent,
+        ]),
+        canonical({ html: view.innerHTML, fromEditor: true }) === drawn,
+      ]),
+    ).toEqual(Array(2).fill([null, [['https://example.com/map.png', 'map']], true]));
+    // Not followed from inside the text being written.
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    el.querySelector('.ProseMirror a')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    bare.destroy();
+  });
+
   it('in a comment being written, a file that is not a picture stands as a row, never a link in the text', async () => {
     const { paste, files, editor } = await inCard('Sizes:', 'comment');
     paste([new File(['x'], 'pad-sizes.csv')]);

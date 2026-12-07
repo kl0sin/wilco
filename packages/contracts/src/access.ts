@@ -50,6 +50,8 @@ export const meSchema = z.object({
       archived: z.boolean(),
     }),
   ),
+  // Whether pictures from any https host may load (the install's WILCO_REMOTE_IMAGES); absent is no, and the web draws such a picture as a link.
+  remoteImages: z.optional(z.boolean()),
 });
 export type IdeasPlace = Me['ideasBoards'][number];
 export type Me = z.infer<typeof meSchema>;

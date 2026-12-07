@@ -1,4 +1,5 @@
 import { attachmentIdOf, attachmentPath, mentionAt } from '@wilco/contracts';
+import { remoteImages } from '../session/remote-images';
 import {
   Lexer,
   Marked,
@@ -63,6 +64,8 @@ let names: ReadonlyMap<string, string> = new Map();
 let files: ReadonlySet<string> = new Set();
 /** The pictures' sizes where the server gave them: the `<img>` reserves its box before it loads. */
 let sizes: ReadonlyMap<string, readonly [number, number]> = new Map();
+/** Inside a link's words: a picture there is drawn as its words alone, never a link in a link. */
+let inLink = false;
 const OPEN = (name: string) => $localize`Open ${name}:name:`;
 
 /** A mention in the stored form (For you design, "Reading"), read before the link tokenizer with the matcher every side shares: drawn as text, "@" and the person's current name, or the stored label, quiet, when the id is not among `names` (a person who has left, been disabled, or no longer reads the project). Never a link; the id never reaches the page. */
@@ -123,15 +126,24 @@ const markdown = new Marked({
           ? `<img src="${attachmentPath(file)}"${box} alt="${escapeHtml(text)}" class="wl-file" role="button" tabindex="0" aria-label="${escapeHtml(OPEN(text))}">`
           : '';
       }
-      return /^https:\/\//i.test(href) ? false : escapeHtml(text); // false: marked's own <img>
+      if (!/^https:\/\//i.test(href)) return escapeHtml(text);
+      if (remoteImages()) return false; // marked's own <img>
+      // The CSP lets no other host's picture load (a reader's browser would tell the host who reads): a link to it.
+      if (inLink) return escapeHtml(text);
+      return `<a href="${escapeHtml(href)}" rel="noopener noreferrer">${escapeHtml(text || href)}</a>`;
     },
     link(token) {
       const file = attachmentIdOf(token.href);
       if (file && !files.has(file)) return '';
       if (!LINK_ADDRESS.test(token.href)) return this.parser.parseInline(token.tokens);
-      return Renderer.prototype.link
-        .call(this, token)
-        .replace(/^<a href="[^"]*"/, '$& rel="noopener noreferrer"');
+      inLink = true;
+      try {
+        return Renderer.prototype.link
+          .call(this, token)
+          .replace(/^<a href="[^"]*"/, '$& rel="noopener noreferrer"');
+      } finally {
+        inLink = false;
+      }
     },
   },
 });

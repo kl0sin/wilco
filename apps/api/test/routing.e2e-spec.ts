@@ -36,7 +36,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'cross-origin-opener-policy': 'same-origin',
   'content-security-policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
 };
 
 // Public: these routes test the error answers, not the session guard.
@@ -293,6 +293,20 @@ describe('routing', () => {
     it('keeps the health endpoints', async () => {
       await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
       await request(app.getHttpServer()).get('/readyz').expect(200);
+    });
+  });
+
+  describe('remote images', () => {
+    it('lets pages load pictures from any https host only with WILCO_REMOTE_IMAGES=true', async () => {
+      const app = await startApp({ WILCO_REMOTE_IMAGES: 'true' });
+      try {
+        const policy = (await request(app.getHttpServer()).get('/healthz')).headers[
+          'content-security-policy'
+        ];
+        expect(policy).toContain("img-src 'self' data: https: blob:;");
+      } finally {
+        await app.close();
+      }
     });
   });
 

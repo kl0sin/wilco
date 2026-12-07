@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { keepDraft, readDraft } from './drafts';
+import { remoteImages } from './remote-images';
 import { SessionClient } from './session.client';
 import { SessionStore } from './session.store';
 import { ANNA, PIOTR } from './testing';
@@ -151,6 +152,14 @@ describe('SessionStore', () => {
     keepDraft(PIOTR.user.id, 'FLT-2', 'Piotr wrote');
     await store.signOut();
     expect(readDraft(PIOTR.user.id, 'FLT-2')).toBeNull();
+  });
+  it('tells the drawings whether the install lets pictures from other hosts load', async () => {
+    const { client, store } = setup({ ...ANNA, remoteImages: true });
+    await store.load();
+    const on = remoteImages();
+    client.me.mockResolvedValue(ANNA);
+    await store.refresh();
+    expect([on, remoteImages()]).toEqual([true, false]);
   });
   it('knows the Ideas board the person reads by its key alone, and none before the answer, for nobody or with no board', async () => {
     const { client, store } = setup({

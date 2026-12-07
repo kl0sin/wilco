@@ -880,11 +880,18 @@ export function blocksOf(
   });
 }
 
+/** A box in the inert document templates use (no window): what is drawn in it never loads, a picture from another host included. */
+const inertBox = () =>
+  document.createElement('template').content.ownerDocument.createElement('div');
+
 /** Whether the editor shows `nodes` as marked draws `source`, in the canonical form. */
 function showsAsDrawn(editor: Editor, nodes: readonly JSONContent[], source: string): boolean {
-  const box = document.createElement('div');
+  const box = inertBox();
   const serializer = DOMSerializer.fromSchema(editor.schema);
-  for (const node of nodes) box.append(serializer.serializeNode(editor.schema.nodeFromJSON(node)));
+  for (const node of nodes)
+    box.append(
+      serializer.serializeNode(editor.schema.nodeFromJSON(node), { document: box.ownerDocument }),
+    );
   return (
     canonical({ html: box.innerHTML, fromEditor: true }) ===
     canonical({ html: compare.parse(source, { async: false }), fromEditor: false })
@@ -919,9 +926,11 @@ function rowShowsAsDrawn(
   const source = header
     ? `${line}\n${rows.delimiter}`
     : `${rows.parts[0]?.body ?? ''}\n${rows.delimiter}\n${line}`;
-  const box = document.createElement('div');
+  const box = inertBox();
   box.append(
-    DOMSerializer.fromSchema(editor.schema).serializeNode(table.type.create(table.attrs, [row])),
+    DOMSerializer.fromSchema(editor.schema).serializeNode(table.type.create(table.attrs, [row]), {
+      document: box.ownerDocument,
+    }),
   );
   const lastRow = (drawing: string) => /<tr>(?:(?!<tr>).)*<\/tr>(?=<\/table>)/.exec(drawing)?.[0];
   return (
@@ -1056,8 +1065,10 @@ interface Piece {
 /** What the editor shows of a node, in the canonical form; null for a kept block (compared by its bytes, not its drawing). */
 function shown(editor: Editor, node: ProseNode): string | null {
   if (node.type.name === 'rawMarkdown') return null;
-  const box = document.createElement('div');
-  box.append(DOMSerializer.fromSchema(editor.schema).serializeNode(node));
+  const box = inertBox();
+  box.append(
+    DOMSerializer.fromSchema(editor.schema).serializeNode(node, { document: box.ownerDocument }),
+  );
   return canonical({ html: box.innerHTML, fromEditor: true });
 }
 
@@ -1066,7 +1077,7 @@ function stored(text: string, kept: readonly string[]): string[] {
   let markdown = text;
   for (const block of kept) markdown = markdown.replace(block, '\n\n');
   // Parsed in the templates' inert document, as canonical() does: the raw HTML of a description never loads or runs.
-  const box = document.createElement('template').content.ownerDocument.createElement('div');
+  const box = inertBox();
   box.innerHTML = compare.parse(markdown, { async: false });
   return [...box.children]
     .map((child) => canonical({ html: child.outerHTML, fromEditor: false }))

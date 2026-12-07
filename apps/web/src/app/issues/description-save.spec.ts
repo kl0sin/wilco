@@ -98,6 +98,24 @@ describe('the description save', () => {
     expect(onPage).toEqual([]);
   });
 
+  it('draws the editor’s blocks for its comparisons away from the page, so no picture in them loads', () => {
+    const own = Element.prototype.setAttribute;
+    const loads: string[] = [];
+    Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
+      if (this.ownerDocument.defaultView && this.tagName === 'IMG' && name === 'src')
+        loads.push(value);
+      own.call(this, name, value);
+    };
+    try {
+      const { editor, save } = open('Intro\n\n![map](https://example.com/map.png)\n\nOutro\n');
+      typeAfter(editor, 'Intro', ' more');
+      expect(save()).toContain('![map](https://example.com/map.png)');
+    } finally {
+      Element.prototype.setAttribute = own;
+    }
+    expect(loads).toEqual([]);
+  });
+
   it('gives back what was not touched byte for byte, its style and line endings included', () => {
     const source = 'Title\r\n=====\r\n\r\n* one\r\n* two\r\n\r\n__bold__ and *it*  \r\n';
     const { editor, base, save } = open(source);

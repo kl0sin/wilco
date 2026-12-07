@@ -13,7 +13,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - The Claude Code line with a token stores it in `~/.claude.json`, and pasted into a terminal it is kept in the shell history. The Claude Code plugin keeps it in the system keychain instead.
 - A token that may change issues lets an assistant act on text other people wrote, which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data.
 - `assignee=me` in a shared filter link means whoever opens it.
-- An `https:` image in a description is loaded from its host by every reader's browser (the Content-Security-Policy allows `img-src https:`), so whoever writes a description can see the readers' IP addresses and when they read it. wilco does not proxy remote images.
+- A picture from another host in a description or comment shows as a link to it, with its alt text, unless `WILCO_REMOTE_IMAGES=true`. With that setting, every reader's browser loads it from its host (the Content-Security-Policy then allows `img-src https:`), so whoever wrote it can see the readers' IP addresses and when they read it. wilco does not proxy remote pictures. People's Google pictures always load from Google.
 
 ## Sessions and unsaved work
 

@@ -62,6 +62,8 @@ describe('who am I', () => {
     const body = meSchema.parse((await me(person.cookie).expect(200)).body);
     expect(body.user).toEqual({ id: person.userId, name, email, image: null, avatar: null });
     expect(body.organisationRole).toBe(role);
+    // The install's setting, so the web draws a remote picture as a link where the CSP would block it.
+    expect(body.remoteImages).toBe(false);
     const ability = createMongoAbility(body.rules as never);
     expect(ability.can('read', 'Organisation')).toBe(true);
     expect(ability.can('nameOwner', 'Organisation')).toBe(mayNameOwners);

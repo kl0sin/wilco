@@ -24,6 +24,8 @@ export type Config = {
   public: boolean;
   // Clients may name themselves by a Client ID Metadata Document (CIMD), which wilco fetches from the internet (MCP sign-in design, "CIMD"). WILCO_MCP_CIMD, or WILCO_PUBLIC when it is not set: an install on a company network often has no way out, and a client that is told CIMD works does not fall back to registering.
   clientDocuments: boolean;
+  // Pictures in descriptions and comments load from any https host (WILCO_REMOTE_IMAGES): each reader's browser then asks that host, which learns who read and when. Off by default, where such a picture shows as a link.
+  remoteImages: boolean;
   // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
   clientDocumentNet?: ClientDocumentNet;
   trustedProxies: false | number | string[];
@@ -192,6 +194,10 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .transform((value) => value === 'true')
     .optional(),
+  WILCO_REMOTE_IMAGES: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .default('false')
+    .transform((value) => value === 'true'),
   TRUSTED_PROXIES: z
     .string()
     .refine(
@@ -301,6 +307,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     devSignIn: data.DEV_SIGN_IN,
     public: data.WILCO_PUBLIC,
     clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
+    remoteImages: data.WILCO_REMOTE_IMAGES,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: { dir: data.ATTACHMENTS_DIR, maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024 },

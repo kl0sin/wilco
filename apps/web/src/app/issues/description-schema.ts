@@ -12,6 +12,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { Marked, type marked } from 'marked';
 import { attachmentIdOf, attachmentPath, escapeLabel } from '@wilco/contracts';
+import { remoteImages } from '../session/remote-images';
 import { Mention, mentionsInMarkedRuns } from './mention-node';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
@@ -421,8 +422,8 @@ const imageMarkdown = (node: JSONContent): string => {
   return title ? `![${alt}](${src} "${String(title)}")` : `![${alt}](${src})`;
 };
 
-/** Draws an image of the editor's text: a file of the issue by its state (its local preview at 55 % with the bar at its foot while it uploads; nothing when it is not live), any other image as itself. The `src` attribute is only ever the stored address; a `blob:` lives in this view alone. */
-function fileImageView(files: FileDrawing) {
+/** Draws an image of the editor's text: a file of the issue by its state (its local preview at 55 % with the bar at its foot while it uploads; nothing when it is not live; live where there are no `files`), any other image as itself, or as a link to it (`data-image` tells the oracle it stands for the picture) when the install keeps other hosts' pictures out. The `src` attribute is only ever the stored address; a `blob:` lives in this view alone. */
+function fileImageView(files?: FileDrawing) {
   return ({ node }: { node: ProseNode }) => {
     let current = node;
     const dom = document.createElement('span');
@@ -434,7 +435,22 @@ function fileImageView(files: FileDrawing) {
     const draw = () => {
       const src = String(current.attrs['src'] ?? '');
       const id = attachmentIdOf(src);
-      const state = id ? files.state(id) : 'live';
+      if (!id && !remoteImages()) {
+        // A picture in a link never gets here: that line opens as kept Markdown.
+        const link = document.createElement('a');
+        link.href = src;
+        link.rel = 'noopener noreferrer nofollow';
+        link.tabIndex = -1;
+        link.dataset['image'] = src;
+        // Not followed from inside the text being written.
+        link.addEventListener('click', (event) => event.preventDefault());
+        link.textContent = String(current.attrs['alt'] ?? '') || src;
+        dom.hidden = false;
+        dom.replaceChildren(link);
+        return;
+      }
+      if (img.parentNode !== dom) dom.replaceChildren(img);
+      const state = id && files ? files.state(id) : 'live';
       img.alt = String(current.attrs['alt'] ?? '');
       if (current.attrs['title']) img.title = String(current.attrs['title']);
       dom.hidden = state === 'none';
@@ -452,9 +468,9 @@ function fileImageView(files: FileDrawing) {
         img.setAttribute('src', state.upload.preview);
       dom.classList.add('up');
       bar.style.setProperty('--p', String(state.upload.progress));
-      if (!bar.isConnected) dom.append(bar);
+      if (bar.parentNode !== dom) dom.append(bar);
     };
-    const stop = files.watch(draw);
+    const stop = files?.watch(draw);
     draw();
     return {
       dom,
@@ -464,7 +480,7 @@ function fileImageView(files: FileDrawing) {
         draw();
         return true;
       },
-      destroy: stop,
+      destroy: () => stop?.(),
       ignoreMutation: () => true,
     };
   };
@@ -474,7 +490,7 @@ function fileImageView(files: FileDrawing) {
 const fileImage = (files?: FileDrawing) =>
   Image.extend({
     renderMarkdown: imageMarkdown,
-    ...(files ? { addNodeView: () => fileImageView(files) } : {}),
+    addNodeView: () => fileImageView(files),
   }).configure({ inline: true });
 
 /** The editor's schema and its Markdown: what the description editor edits and what the save module and the corpus test parse and write with. `extra` adds the component's own keys and placeholder; `files` draws the issue's files (the issue page's editors; none in the New issue dialog and the corpus test). */

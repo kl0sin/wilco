@@ -77,6 +77,9 @@ export function canonical({ html, fromEditor }: { html: string; fromEditor: bool
       del: 's',
     };
     // A mention: the editor's atom and marked's link to the reserved form are the same words (the id is in neither drawing the editor makes).
+    // The editor's link for a picture from another host stands for that picture.
+    if (fromEditor && element.hasAttribute('data-image'))
+      return void out.push(`<img ${element.getAttribute('data-image') ?? ''}>`);
     if (
       element.classList.contains('wl-mention') ||
       /^mention:user\//.test(element.getAttribute('href') ?? '')

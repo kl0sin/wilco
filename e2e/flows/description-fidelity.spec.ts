@@ -121,6 +121,6 @@ test('typing into each document of the corpus changes it by exactly what was typ
       dirty.push(`${name} (${kind}): ${JSON.stringify(markdown)} became ${JSON.stringify(stored)}`);
   }
   expect(dirty).toEqual([]);
-  // The documents with a place to type outside kept blocks (and under the limit with the typed words).
-  expect(typed).toBe(105);
+  // The documents with a place to type outside kept blocks (and under the limit with the typed words); a paragraph of a picture from another host alone is one, as the picture shows as a link's words (WILCO_REMOTE_IMAGES is off).
+  expect(typed).toBe(106);
 });

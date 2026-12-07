@@ -34,6 +34,13 @@ export class SessionController {
     const ideasBoard = await ideasBoardOf(this.db, { caller, bindings });
     // Every Ideas the caller reads, by the same read: the shell draws a project's Ideas row from it.
     const ideasBoards = await ideasBoardsOf(this.db, { caller, bindings });
-    return { user, organisationRole, rules: rules as Me['rules'], ideasBoard, ideasBoards };
+    return {
+      user,
+      organisationRole,
+      rules: rules as Me['rules'],
+      ideasBoard,
+      ideasBoards,
+      remoteImages: this.config.remoteImages,
+    };
   }
 }

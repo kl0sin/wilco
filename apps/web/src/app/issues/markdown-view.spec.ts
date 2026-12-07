@@ -59,13 +59,15 @@ it('never lets script, handlers or script addresses into the page', async () => 
     expect.stringContaining('sanitizing unsafe URL value javascript:alert(1)'),
   );
 });
-it('shows https images only, and keeps the state of a task list readable', async () => {
+it('links https images only, and keeps the state of a task list readable', async () => {
   const el = await render(
     '![map](https://example.com/map.png)\n\n![bad](javascript:alert(2))\n\n- [x] call the crew\n- [ ] check the tablet',
   );
-  expect([...el.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual([
-    'https://example.com/map.png',
-  ]);
+  // A picture from another host is a link to it (the install's WILCO_REMOTE_IMAGES is off).
+  expect([
+    el.querySelector('img'),
+    [...el.querySelectorAll('a')].map((link) => [link.getAttribute('href'), link.textContent]),
+  ]).toEqual([null, [['https://example.com/map.png', 'map']]]);
   // The state of a task item reaches the page as its box's name (the sanitizer drops inputs, wave C Task 8).
   expect(
     [...el.querySelectorAll('li')].map((item) => [
@@ -145,7 +147,8 @@ it('keeps disguised script and data addresses, entities and smuggled handlers ha
     [...el.querySelectorAll('a')]
       .filter((link) => schemeOf(link.getAttribute('href') ?? '').startsWith('http'))
       .map((link) => link.getAttribute('rel')),
-  ).toEqual(['noopener noreferrer', 'noopener noreferrer']);
+    // The quoted picture is a link to it too (remote pictures are off).
+  ).toEqual(['noopener noreferrer', 'noopener noreferrer', 'noopener noreferrer']);
   expect(el.textContent).toContain('<script>alert(1)</script>');
 });
 it('shows a description marked cannot nest as text, without an error', async () => {
