@@ -250,12 +250,13 @@ export class AttachmentService {
     return { attachment: await this.readOne(this.db, access, at, row.id), path: this.path(row.id) };
   }
 
-  /** `PUT /attachments/:id/poster`: a PDF's or video's first picture from its uploader, PNG or JPEG under POSTER_MAX_BYTES, re-encoded into the thumbnail once; a second is ignored. */
+  /** `PUT /attachments/:id/poster`: a PDF's or video's first picture from its uploader, PNG or JPEG under POSTER_MAX_BYTES, re-encoded into the thumbnail once; a second is ignored. A write on the issue (security review A2-4): the uploader still needs `update` on it and a project that is not archived, as an upload does, checked again under the lock. */
   async poster(access: Access, id: string, request: IncomingMessage): Promise<void> {
-    const { row } = await this.readable(access, id);
+    const { row, at } = await this.readable(access, id);
     const look = lookOf(row.kind as AttachmentKind);
     if (row.uploader_id !== access.caller.userId || (look !== 'pdf' && look !== 'video'))
       throw attachmentNotFound();
+    await this.mayAdd(access, at.key);
     const length = request.headers['content-length'];
     if (length !== undefined && Number(length) > POSTER_MAX_BYTES) throw tooLarge(POSTER_MAX_BYTES);
     if (row.thumb) return;
@@ -266,6 +267,9 @@ export class AttachmentService {
         throw kindNotAllowed();
       await writePoster(tmp, `${tmp}.thumb`, look).catch(() => Promise.reject(kindNotAllowed()));
       await this.db.transaction().execute(async (trx) => {
+        const parsed = parseIssueKey(at.key);
+        if (!parsed) throw attachmentNotFound(); // never: `at.key` is built from the row
+        await this.lockIssue(trx, access, parsed);
         const taken = await trx
           .updateTable('attachment')
           .set({ thumb: true })

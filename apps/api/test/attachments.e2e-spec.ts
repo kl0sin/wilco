@@ -275,6 +275,34 @@ describe('attachments over /api/v1', () => {
     expect((await list(key)).items[0]).toMatchObject({ id: pdf.id, thumb: true });
   });
 
+  // A poster is a write on the issue (security review A2-4): its uploader needs `update` on the issue and a project that is not archived, as an upload does.
+  it('refuses a poster from an uploader who no longer writes there, or in an archived project', async () => {
+    const key = await newIssue('Poster rights');
+    const pdf = await added(key, 'route-card.pdf', files.pdf, {}, f.piotr);
+    const put = () =>
+      request(f.app.getHttpServer())
+        .put(`/api/v1/attachments/${pdf.id}/poster`)
+        .set('Cookie', f.piotr.cookie)
+        .set('Origin', TEST_ORIGIN)
+        .set('Content-Type', 'image/png')
+        .send(files.png);
+    // Read only by the organisation now: Piotr is a Viewer there.
+    await rows(sql`update project set visibility = 'organisation_read' where key = 'FLT'`);
+    try {
+      expect((await put().expect(403)).body.code).toBe('forbidden');
+    } finally {
+      await rows(sql`update project set visibility = 'organisation' where key = 'FLT'`);
+    }
+    await rows(sql`update project set archived_at = now() where key = 'FLT'`);
+    try {
+      expect((await put().expect(409)).body.code).toBe('project_archived');
+    } finally {
+      await rows(sql`update project set archived_at = null where key = 'FLT'`);
+    }
+    expect((await list(key)).items[0]).toMatchObject({ id: pdf.id, thumb: false });
+    await put().expect(204);
+  });
+
   it('deletes with an Undo inside its time; after it, 409 and the sweep takes the bytes', async () => {
     const key = await newIssue('Delete');
     const file = await added(key, 'pad-sizes.csv', files.csv);
