@@ -1991,7 +1991,7 @@ describe('releases in the text', () => {
     ).toEqual([
       'On staging since 2026-12-03 10:00 UTC',
       'Planned for release 2.6.',
-      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+      'Planned for 2.6, but its code is on staging. Cutting 2.5 takes the code, not the issue.',
     ]);
   });
 

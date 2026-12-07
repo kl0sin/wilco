@@ -823,7 +823,7 @@ describe('DetailsRail, on an idea', () => {
     const from = el.querySelector('.from-code')!;
     expect(tidy(from.querySelector('h3')?.textContent ?? '')).toBe('From the code');
     expect(tidy(from.querySelector('.say')?.textContent ?? '')).toBe(
-      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+      'Planned for 2.6, but its code is on staging. Cutting 2.5 takes the code, not the issue.',
     );
     expect([...from.querySelectorAll('button')].map((b) => tidy(b.textContent ?? ''))).toEqual([
       'Move to 2.5',

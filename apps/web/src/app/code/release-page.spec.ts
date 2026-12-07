@@ -323,7 +323,7 @@ describe('ReleasePage', () => {
     );
     const [strong, weak] = [...section.querySelectorAll('app-release-suggestion')];
     expect(text(strong!.querySelector('.say'))).toBe(
-      'Planned for 2.6, but its code is on staging, so cutting 2.5 takes it.',
+      'Planned for 2.6, but its code is on staging. Cutting 2.5 takes the code, not the issue.',
     );
     expect(
       [...strong!.querySelectorAll('[aria-label="How wilco matched it"] li')].map((li) => text(li)),

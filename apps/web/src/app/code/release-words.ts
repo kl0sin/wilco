@@ -118,7 +118,7 @@ export function suggestionWords(one: CodeReleaseSuggestion, env: string, shipsTo
     ? $localize`Planned for ${from}:from:, but its code went out with ${to}:to:.`
     : toState === 'open'
       ? $localize`Planned for ${from}:from:, but its code is in ${to}:to:, which ships to ${shipsTo}:environment: next.`
-      : $localize`Planned for ${from}:from:, but its code is on ${env}:environment:, so cutting ${to}:to: takes it.`;
+      : $localize`Planned for ${from}:from:, but its code is on ${env}:environment:. Cutting ${to}:to: takes the code, not the issue.`;
 }
 
 /** One line of "How wilco matched it": the glyph, the thing (mono for a branch or a commit), what it is, and how it matched. */

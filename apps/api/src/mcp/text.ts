@@ -364,7 +364,7 @@ export function suggestionSentence(s: CodeReleaseSuggestion): string {
   const on = oneLine(s.evidence.commit?.environment ?? 'staging');
   if (s.strength === 'strong')
     return s.toState === 'planned'
-      ? `Planned for ${from}, but its code is on ${on}, so cutting ${to} takes it.`
+      ? `Planned for ${from}, but its code is on ${on}. Cutting ${to} takes the code, not the issue.`
       : s.toState === 'open'
         ? `Planned for ${from}, but its code is in ${to}, which ships next.`
         : `Planned for ${from}, but its code went out with ${to}.`;
