@@ -62,7 +62,7 @@ export default defineConfig({
   retries,
   // Two runs in one checkout must not wipe each other's results, which each run clears at its start.
   outputDir,
-  // Browsers at once in the whole run: the flows' workers and chromium-shared's one, and the styleguide's in what is left (its own three when it runs alone). Seven at once (3 + 1 + 3, beside the app and the styleguide's server) stalled a run for minutes on 2026-12-02, with this machine's swap full; five is a ceiling, not yet a proven one.
+  // Browsers at once in the whole run: the flows' workers and chromium-shared's one, and the styleguide's in what is left (its own three when it runs alone). Seven at once (3 + 1 + 3, beside the app and the styleguide's server) stalled a run for minutes on 2026-12-02; five is a ceiling, not yet a proven one.
   workers: flowWorkers + 2,
   // A ceiling for a busy machine: quiet, the slowest test takes about 33 s; with the load average near 40 a styleguide test with many axe scans took 60 s.
   timeout: 120_000,
