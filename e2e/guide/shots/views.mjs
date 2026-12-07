@@ -60,6 +60,8 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   const side = page.getByRole('complementary', { name: 'Sidebar' });
   await side.getByRole('link', { name: 'Bugs' }).click();
   await settle(page);
+  // The view's whole list stands behind the menu.
+  await page.getByRole('main').getByText('DSP-17', { exact: true }).waitFor();
   await side.getByRole('button', { name: 'Options of the view Bugs' }).click();
   const options = page.getByRole('menu');
   await options.waitFor();
