@@ -332,10 +332,13 @@ export function codeLines(code: CodeIssue): string[] {
             (pr) => pr.repository === repository && pr.number === pullRequest.number,
           ),
       )
-      .map(({ name, pullRequest }) =>
-        pullRequest === null
-          ? `branch ${oneLine(name)}, no pull request`
-          : `branch ${oneLine(name)}, ${pullRequest.state} in #${pullRequest.number}`,
+      .map(
+        ({ name, pullRequest, deleted }) =>
+          `branch ${oneLine(name)}, ${
+            pullRequest === null
+              ? 'no pull request'
+              : `${pullRequest.state} in #${pullRequest.number}`
+          }${deleted ? ', branch deleted' : ''}`,
       ),
     ...code.direct.map(
       (group) => `commits pushed to ${oneLine(group.branch)} in ${oneLine(group.repository)}`,

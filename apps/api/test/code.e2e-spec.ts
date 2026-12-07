@@ -390,7 +390,7 @@ describe('code linked to issues', () => {
       const mcp = await mcpClient(f.app, token.secret, 'modern');
       try {
         expect((await callTool(mcp, 'get_issue', { key: item.key })).text).toContain(
-          'Code: branch stop-list-scroll, closed in #170; commits pushed to main in dispatch-team/dispatch-web',
+          'Code: branch stop-list-scroll, closed in #170, branch deleted; commits pushed to main in dispatch-team/dispatch-web',
         );
       } finally {
         await mcp.close();
