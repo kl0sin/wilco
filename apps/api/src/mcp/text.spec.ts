@@ -1857,6 +1857,24 @@ describe("an issue's code in the text (get_issue)", () => {
       'Branch name: feature/dsp-221-signature-pad-draws-off-centre',
     ]);
   });
+
+  it('names a branch whose pull request does not name the issue by that pull request', () => {
+    const branch = {
+      repository: 'dispatch-team/dispatch-web',
+      name: 'stop-list-scroll',
+      deleted: true,
+      pullRequest: { number: 5, state: 'closed' as const },
+      lastCommitAt: null,
+      commits: [],
+    };
+    expect(codeLines(code({ branches: [branch] }))[0]).toBe(
+      'Code: branch stop-list-scroll, closed in #5',
+    );
+    // A pull request the issue's list has is said there, not again by its branch.
+    expect(codeLines(code({ pullRequests: [pr(5, 'closed')], branches: [branch] }))[0]).toBe(
+      'Code: #5 closed, not merged',
+    );
+  });
 });
 
 describe('where an issue is in the text (get_issue)', () => {

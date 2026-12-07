@@ -385,6 +385,16 @@ describe('code linked to issues', () => {
           ],
         },
       ]);
+      // An assistant reads the branch too, by its pull request, which names no issue.
+      const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        expect((await callTool(mcp, 'get_issue', { key: item.key })).text).toContain(
+          'Code: branch stop-list-scroll, closed in #170; commits pushed to main in dispatch-team/dispatch-web',
+        );
+      } finally {
+        await mcp.close();
+      }
     });
 
     it('matches a key after any prefix, in any case, never after a letter or inside a longer number, and only for live issues of a project that uses the repository', async () => {

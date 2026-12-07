@@ -307,7 +307,7 @@ export function issueText(
   ]);
 }
 
-/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none, direct commits by where they were pushed, then the branch name "Copy branch name" gives (alone while the project uses no repository). No count: the Code section's head is the only place one shows. */
+/** get_issue's code (code and releases design, "Privacy": the same code as the page): each pull request by its state, branches with none or with one the list does not have, direct commits by where they were pushed, then the branch name "Copy branch name" gives (alone while the project uses no repository). No count: the Code section's head is the only place one shows. */
 export function codeLines(code: CodeIssue): string[] {
   const branchLine = `Branch name: ${oneLine(code.branchName)}`;
   // A project that uses no repository has no Code section on the page; "Copy branch name" is there all the same.
@@ -323,9 +323,20 @@ export function codeLines(code: CodeIssue): string[] {
           : `, waiting for ${pr.waitingFor.map((who) => oneLine(who.name)).join(' and ')}`;
       return `${head} ${pr.state} ${oneLine(pr.headBranch)} → ${oneLine(pr.baseBranch)}${waiting}`;
     }),
+    // A branch says its pull request when the issue's list does not have it (a branch without the key, whose pull request names another issue or none).
     ...code.branches
-      .filter((branch) => branch.pullRequest === null)
-      .map((branch) => `branch ${oneLine(branch.name)}, no pull request`),
+      .filter(
+        ({ repository, pullRequest }) =>
+          pullRequest === null ||
+          !code.pullRequests.some(
+            (pr) => pr.repository === repository && pr.number === pullRequest.number,
+          ),
+      )
+      .map(({ name, pullRequest }) =>
+        pullRequest === null
+          ? `branch ${oneLine(name)}, no pull request`
+          : `branch ${oneLine(name)}, ${pullRequest.state} in #${pullRequest.number}`,
+      ),
     ...code.direct.map(
       (group) => `commits pushed to ${oneLine(group.branch)} in ${oneLine(group.repository)}`,
     ),
