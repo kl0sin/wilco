@@ -32,4 +32,7 @@ ENV ATTACHMENTS_DIR=/data/attachments
 RUN mkdir -p /data/attachments && chown node:node /data/attachments
 USER node
 EXPOSE 3000
+# Ready once the API answers /readyz (database reachable). The image has no curl, so Node asks. The migrate command runs from this image too and turns it off (docker-compose.yml).
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+  CMD ["node", "-e", "fetch('http://localhost:'+(process.env.PORT||3000)+'/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 CMD ["node", "apps/api/dist/main.js"]

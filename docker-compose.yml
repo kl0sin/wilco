@@ -28,6 +28,9 @@ services:
       MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/wilco
       # Overrides the image's production default, which refuses the example password.
       NODE_ENV: development
+    # A one-shot command: the image's health check is for the API.
+    healthcheck:
+      disable: true
     depends_on:
       db:
         condition: service_healthy
@@ -74,6 +77,8 @@ services:
     environment:
       MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/${WILCO_E2E_DB:-wilco_e2e}
       NODE_ENV: development
+    healthcheck:
+      disable: true
     depends_on:
       db:
         condition: service_healthy

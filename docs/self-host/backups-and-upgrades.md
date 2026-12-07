@@ -78,3 +78,5 @@ The migrations run as the migration role before the new API starts. With the com
 `docker compose up` alone does the same in order: `app` waits for `migrate` to finish. The migration role must own the database (as `init.sql` makes it), since a migration creates the `pg_trgm` extension for the text search. Back up before an upgrade: a migration is not undone by starting the older image.
 
 After Docker restarts, start the database and the app with `docker compose up -d --wait db app`.
+
+The image is built on `node:<version>-slim` and `postgres:18` by tag, not by digest, so a rebuild takes the newest patch of each: security fixes arrive with no change here, and so could a broken or tampered base. To build from exactly the bases you checked, pin them by digest (`FROM node:24.22.3-slim@sha256:…` in the `Dockerfile`, `image: postgres:18@sha256:…` in the compose file) and move the pins yourself. The image reports its health from `/readyz`, so `docker ps` and an orchestrator see when the API cannot reach its database.
