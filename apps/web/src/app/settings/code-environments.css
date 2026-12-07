@@ -23,6 +23,15 @@
   flex-direction: column;
   gap: var(--space-16);
 }
+/* The Code section's cards above have 28 px sides: the form's text starts on their edge; under 640 it keeps the inner padding of the other Settings add forms. */
+.add {
+  padding-inline: var(--space-28);
+}
+@media (width < 640px) {
+  .add {
+    padding-inline: var(--space-16);
+  }
+}
 /* The address grows as the name does, so its example address shows whole. */
 .add-url {
   flex: 1 1 var(--add-name-basis);
