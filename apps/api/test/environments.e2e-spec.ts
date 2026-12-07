@@ -559,5 +559,17 @@ describe('environments', () => {
         openPullRequests: [],
       });
     });
+
+    it('lists a commit pushed straight to a branch an environment reads as a direct commit', async () => {
+      const item = await seedIssue('DSP', 'Hotfix the route sheet', f.anna.userId);
+      // staging reads release/*: release/2.4 is not the repository's default branch, but a main branch all the same.
+      await push('release/2.4', [{ sha: sha('release-24-hotfix'), message: `Hotfix ${item.key}` }]);
+      const code = (await as(f.anna).get(`/issues/${item.key}/code`).expect(200)).body as {
+        branches: unknown[];
+        direct: { branch: string; commits: unknown[] }[];
+      };
+      expect(code.branches).toEqual([]);
+      expect(code.direct.map((d) => [d.branch, d.commits.length])).toEqual([['release/2.4', 1]]);
+    });
   });
 });
