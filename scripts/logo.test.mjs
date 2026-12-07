@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { MARK, png, text } from './logo.mjs';
+import { LOCKUP, MARK, png, text } from './logo.mjs';
 
 // The logo is drawn in one place (scripts/logo.mjs) and the app's mark holds the same path: a change to one without the other, or without running the script, fails here.
 
@@ -31,4 +31,11 @@ test('the web manifest names icons that exist', () => {
     const file = readFileSync(`apps/web/public/${icon.src}`);
     assert.equal(`${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`, icon.sizes);
   }
+});
+
+test("the README lockups use the app's lockup tokens", () => {
+  const tokens = readFileSync('apps/web/src/styles/tokens.css', 'utf8');
+  const [, a, b] = tokens.match(/--lockup-mark: calc\(1em \* (\d+) \/ (\d+)\);/);
+  const [, gap] = tokens.match(/--lockup-gap: ([\d.]+)em;/);
+  assert.deepEqual([LOCKUP.mark, LOCKUP.gap], [a / b, +gap]);
 });

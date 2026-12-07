@@ -369,7 +369,7 @@
   --lh-display-section: 32px;
   --fs-display-brand: 28px;
   --lh-display-brand: 28px;
-  /* The lockup, the mark beside the wordmark, in em of the word (logo direction D, lockup study 2026-12-07, .superpowers/prototypes/logo/lockup.html): the mark's ink 24 px wide beside the 28 px word, so it stands 0.99 of the x-height tall; the word after it on the sidebar's column (x 50); the word raised so the x-height's middle meets the mark's centre. */
+  /* The lockup, the mark beside the wordmark, in em of the word (logo direction D, lockup study 2026-12-07, .superpowers/prototypes/logo/lockup.html; scripts/logo.mjs draws the README lockups and the social preview from the same numbers, and scripts/logo.test.mjs holds them equal): the mark's ink 6/7 em wide, 24 px beside the 28 px word, so it stands 0.99 of the x-height tall; the gap of the free-standing lockups (the slim top line, the signed-out line, the README), the same 0.226 em the sidebar's grid gives, where the word starts on the rail's column at x 50 after the 36 px box; the word raised so the x-height's middle meets the mark's centre (from Big Shoulders' metrics: baseline 0.8855 em down a line of 1, x-height 0.6). */
   --lockup-mark: calc(1em * 6 / 7);
   --lockup-gap: 0.226em;
   --lockup-word-shift: -0.171em;
