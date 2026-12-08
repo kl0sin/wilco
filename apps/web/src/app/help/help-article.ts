@@ -196,7 +196,7 @@ import type { GuideBlock } from './guide-blocks';
       color: var(--text2);
       font-variant-numeric: tabular-nums;
     }
-    /* The picture, larger, as the file viewer shows a file (attachments design): the whole window on its near-opaque ground, the picture whole in the middle at most its own size, Close on a card in the window's corner, never on the picture. Escape, Close or a click beside the picture leaves. */
+    /* The picture, larger, laid out as the file viewer shows a file (attachments design) but over the dialogs' veil, so the page still shows under it (the owner, 2026-12-08: the viewer's ground was too dark here): the whole window, the picture whole in the middle at most its own size, Close on a card in the window's corner, never on the picture. Escape, Close or a click beside the picture leaves. */
     .larger {
       --larger-pad: var(--space-56);
       position: fixed;
@@ -217,7 +217,7 @@ import type { GuideBlock } from './guide-blocks';
       animation: wl-fade-in var(--dur-base) var(--curve-out);
     }
     .larger::backdrop {
-      background: var(--viewer-backdrop);
+      background: var(--veil);
     }
     .larger[open]::backdrop {
       animation: wl-fade-in var(--dur-base) var(--curve-out);
@@ -227,7 +227,7 @@ import type { GuideBlock } from './guide-blocks';
       max-inline-size: 100%;
       max-block-size: calc(100dvh - 2 * var(--larger-pad));
       border-radius: var(--radius-md);
-      box-shadow: var(--menu-shadow);
+      box-shadow: var(--ring-hairline), var(--menu-shadow);
       cursor: default;
     }
     .larger .close {
