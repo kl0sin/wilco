@@ -147,6 +147,14 @@ export class ReleaseIssues {
       : words;
   }
 
+  /** By environments, a Done row of the next release whose code is not on `cutFrom` yet: Cut would leave it behind. */
+  protected notThere(row: Row): string | null {
+    const env = this.release().cutFrom;
+    return env && row.group === 'done' && row.unfinished
+      ? $localize`not on ${env.name}:environment:`
+      : null;
+  }
+
   protected day(iso: string | null): string {
     return iso === null ? $localize`no target yet` : targetDay(iso, this.locale);
   }

@@ -129,6 +129,13 @@ export class ReleasePage {
     const list = this.list();
     return this.mayWrite() && !!this.release()?.next && !!list && list.takes && list.open === null;
   });
+  /** By environments, where Cut would be while nothing in the next release is on `cutFrom` yet: "No Cut yet: nothing in 1.1 is on staging." */
+  protected readonly noCut = computed(() => {
+    const list = this.list();
+    return (
+      this.mayWrite() && !!this.release()?.next && !!list?.cutFrom && !list.takes && !list.open
+    );
+  });
   /** Pending suggestions, to this release and for its issues to another. */
   protected readonly pending = computed(() =>
     (this.release()?.suggestions ?? []).filter((one) => one.answer === null),

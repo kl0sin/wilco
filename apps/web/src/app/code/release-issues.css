@@ -11,6 +11,10 @@
   grid-template-columns: var(--space-14) var(--space-72) minmax(0, 1fr) auto auto;
   padding-inline-end: var(--space-12);
 }
+.how b {
+  font-weight: var(--fw-medium);
+  color: var(--text2);
+}
 .how {
   color: var(--text3);
   text-align: end;

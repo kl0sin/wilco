@@ -71,6 +71,10 @@
             >
               {{ verb(release) }}
             </button>
+          } @else if (noCut() && release.cutFrom) {
+            <span class="wait" i18n
+              >No Cut yet: nothing in {{ release.name }} is on {{ release.cutFrom.name }}.</span
+            >
           }
           <button type="button" appButton="ghost" size="md" (click)="copy(release)">
             <app-icon name="copy" /><span i18n>Copy as Markdown</span>
@@ -88,6 +92,13 @@
             >
           }
         </div>
+        @if (release.next && release.state === 'planned' && release.cutFrom && release.shipsTo) {
+          <p class="why" i18n>
+            {{ release.name }} is cut from {{ release.cutFrom.name }} and ships when
+            {{ release.shipsTo.name }} gets it. Done issues go with it only once their code is on
+            {{ release.cutFrom.name }}. At the cut, you choose where the rest go.
+          </p>
+        }
       </div>
       <aside class="wl-card rail" aria-labelledby="release-details">
         <h2 id="release-details" i18n>Details</h2>
@@ -176,7 +187,9 @@
               <div class="gap">
                 <dt i18n>Cut from</dt>
                 <dd>
-                  <span class="sha">{{ release.cutFrom.branch }}</span>
+                  {{ release.cutFrom.name }}&ngsp;<span class="quiet"
+                    >({{ release.cutFrom.branch }})</span
+                  >
                 </dd>
               </div>
               <div>

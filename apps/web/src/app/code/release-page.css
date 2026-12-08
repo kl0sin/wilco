@@ -174,3 +174,16 @@ dd {
     row-gap: var(--space-24);
   }
 }
+/* By environments, where Cut would be while nothing is on `cutFrom`, and the sentence on what Cut needs (github-polish 6a). */
+.wait {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.why {
+  max-inline-size: 72ch;
+  margin: var(--space-12) 0 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}

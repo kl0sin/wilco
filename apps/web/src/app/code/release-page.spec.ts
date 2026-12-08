@@ -296,11 +296,40 @@ describe('ReleasePage', () => {
       'Target Fri 11 Dec · in 8 days',
       'Planned by Anna K.',
       'Target set Mon 30 Nov',
-      'Cut from release/*',
+      'Cut from staging (release/*)',
       'Ships to production',
     ]);
     expect(el.querySelectorAll('dd .value-btn').length).toBe(2);
     expect(button('Copy line for assistant')).toBeDefined();
+    expect(text(el.querySelector('.why'))).toBe(
+      '2.5 is cut from staging and ships when production gets it. Done issues go with it only once their code is on staging. At the cut, you choose where the rest go.',
+    );
+    expect(el.querySelector('.bar .wait')).toBeNull();
+  });
+
+  it('by environments with nothing on staging: “No Cut yet” where Cut would be, and a Done row not on staging says so', async () => {
+    const release = {
+      ...RELEASE_25,
+      issues: RELEASE_25.issues.map((one) =>
+        one.key === 'DSP-242' ? { ...one, where: null, unfinished: true } : one,
+      ),
+    };
+    const { el, text, button } = await render(
+      {
+        'GET /projects/DSP/releases': ok({ ...RELEASES, takes: false }),
+        'GET /projects/DSP/releases/2.5': ok(release),
+        'GET /projects/DSP/releases/2.5/draft': ok(DRAFT_24),
+      },
+      'Member',
+      '/projects/DSP/releases/2.5',
+    );
+    expect(button('Cut 2.5')).toBeUndefined();
+    expect(text(el.querySelector('.bar .wait'))).toBe('No Cut yet: nothing in 2.5 is on staging.');
+    const row = [...el.querySelectorAll('app-release-issues li')].find((li) =>
+      text(li).includes('DSP-242'),
+    );
+    expect(text(row?.querySelector('.how'))).toMatch(/ · not on staging$/);
+    expect(text(row?.querySelector('.how b'))).toBe('not on staging');
   });
 
   it('shows the code’s suggestions with their evidence, a weak one marked; Move and Keep each described by its issue; the plan stands', async () => {

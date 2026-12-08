@@ -76,6 +76,10 @@
                 <button #ship type="button" class="go" appButton="accent" (click)="shipNext(ship)">
                   {{ verb(releases.mode, next.name) }}
                 </button>
+              } @else if (releases.cutFrom; as cutFrom) {
+                <p class="go wait" i18n>
+                  No Cut yet: nothing in {{ next.name }} is on {{ cutFrom.name }}.
+                </p>
               }
             }
           </div>
@@ -201,7 +205,16 @@
             </ul>
           </section>
         }
-        @if (releases.mode === 'done') {
+        @if (releases.cutFrom && releases.shipsTo) {
+          <p class="note every">
+            <ng-container i18n
+              >{{ projectName() }} releases by environments: cut from {{ releases.cutFrom.name }},
+              shipped when {{ releases.shipsTo.name }} gets it.</ng-container
+            >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n
+              >Settings › Code and environments</a
+            >
+          </p>
+        } @else if (releases.mode === 'done') {
           <p class="note every">
             <ng-container i18n>To see where each issue is, add environments in</ng-container
             >&ngsp;<a appLink [routerLink]="['/projects', key(), 'settings', 'code']" i18n

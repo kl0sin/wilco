@@ -123,6 +123,20 @@ describe('ReleasesPage', () => {
     expect(text(el.querySelector('.next .wait'))).toBe('Cut 2.5 once 2.4 has shipped');
   });
 
+  it('by environments with nothing on staging: “No Cut yet” where Cut would be, and how the project releases under the panes, with the way to Settings', async () => {
+    const { el, text } = await render({
+      'GET /projects/DSP/releases': ok({ ...RELEASES, takes: false }),
+    });
+    expect(el.querySelector('.next button')).toBeNull();
+    expect(text(el.querySelector('.next .wait'))).toBe('No Cut yet: nothing in 2.5 is on staging.');
+    expect(text(el.querySelector('.note.every'))).toBe(
+      'Dispatch releases by environments: cut from staging, shipped when production gets it. Settings › Code and environments',
+    );
+    expect(el.querySelector('.note.every a')?.getAttribute('href')).toBe(
+      '/projects/DSP/settings/code',
+    );
+  });
+
   it('by Done: Ship 2.5, no On dev, the line to Settings; the risk word in the last two days, the days said once', async () => {
     const risky = {
       ...RELEASES_BY_DONE,

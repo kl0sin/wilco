@@ -35,7 +35,12 @@
               class="title"
               [routerLink]="['/issues', row.key]"
               >{{ row.title }}</a
-            >&ngsp;<span class="at how">{{ how(row) }}</span>
+            >&ngsp;<span class="at how"
+              >{{ how(row) }}
+              @if (notThere(row); as words) {
+                &ngsp;·&ngsp;<b>{{ words }}</b>
+              }
+            </span>
             @if (editable()) {
               <button
                 type="button"

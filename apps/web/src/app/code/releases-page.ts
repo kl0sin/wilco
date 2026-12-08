@@ -107,6 +107,9 @@ export class ReleasesPage {
   protected readonly saving = signal(false);
   protected readonly nameError = signal<string | null>(null);
   private readonly projects = inject(ProjectsStore);
+  protected readonly projectName = computed(
+    () => this.projects.projects()?.find((one) => one.key === this.key())?.name ?? this.key(),
+  );
   /** A project Member or Admin plans and ships; a Viewer reads. */
   protected readonly mayPlan = computed(() =>
     mayWork(this.projects.projects()?.find((one) => one.key === this.key())),
