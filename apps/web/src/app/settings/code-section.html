@@ -122,28 +122,98 @@
           }
         </div>
         <h3 i18n>Repositories for {{ project.name }}</h3>
-        <ul class="repos">
-          @for (repo of code.repositories; track repo.id) {
-            <li>
-              @if (store.editable()) {
-                <label>
-                  <input
-                    type="checkbox"
-                    appCheckbox
-                    [checked]="repo.used"
-                    [unavailable]="saving()"
-                    (change)="tick(repo.id, $any($event.target))"
-                  />
+        @let repos = lists();
+        @if (repos.used.length) {
+          <ul class="repos">
+            @for (repo of repos.used; track repo.id) {
+              <li>
+                @if (store.editable()) {
+                  <label>
+                    <input
+                      type="checkbox"
+                      appCheckbox
+                      [checked]="repo.used"
+                      [unavailable]="saving()"
+                      (change)="tick(repo.id, $any($event.target))"
+                    />
+                    <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
+                    <small>{{ repoWords(repo, project.name) }}</small>
+                  </label>
+                } @else {
                   <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
                   <small>{{ repoWords(repo, project.name) }}</small>
-                </label>
-              } @else {
-                <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
-                <small>{{ repoWords(repo, project.name) }}</small>
-              }
-            </li>
+                }
+              </li>
+            }
+          </ul>
+        } @else if (store.editable()) {
+          <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
+        } @else {
+          <p class="quiet" i18n>None yet.</p>
+        }
+        @if (store.editable()) {
+          @if (!repos.others.length) {
+            <p class="quiet" i18n>
+              Every repository on {{ connection.account }} is here. Add more to the app on GitHub.
+            </p>
+          } @else if (repos.folds) {
+            <app-disclosure
+              [level]="3"
+              heading="Other repositories on {{ connection.account }}"
+              i18n-heading
+              [(open)]="othersOpen"
+            >
+              <ng-container [ngTemplateOutlet]="others" />
+            </app-disclosure>
+          } @else {
+            @if (repos.used.length) {
+              <h3 class="others-h" i18n>Other repositories on {{ connection.account }}</h3>
+            }
+            <ng-container [ngTemplateOutlet]="others" />
           }
-        </ul>
+          <ng-template #others>
+            <div class="others">
+              @if (repos.filters) {
+                <app-search-field
+                  class="filter"
+                  label="Find a repository"
+                  i18n-label
+                  [(value)]="filter"
+                />
+              }
+              @if (repos.matching.length) {
+                <ul class="cells">
+                  @for (repo of repos.matching; track repo.id) {
+                    @let name = parts(repo.fullName);
+                    <li>
+                      <label>
+                        <input
+                          type="checkbox"
+                          appCheckbox
+                          [checked]="repo.used"
+                          [unavailable]="saving()"
+                          (change)="tick(repo.id, $any($event.target))"
+                        />
+                        <span class="mono">
+                          <span>{{ name[0] }}</span>
+                          @if (name[1]) {
+                            <mark>{{ name[1] }}</mark>
+                          }
+                          <span>{{ name[2] }}</span>
+                        </span>
+                      </label>
+                      @if (usedBy(repo); as words) {
+                        &ngsp;<small>{{ words }}</small>
+                      }
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="quiet" i18n>No repository matches “{{ filter().trim() }}”.</p>
+              }
+            </div>
+          </ng-template>
+        }
       </div>
     }
     <h3 class="wl-heading-section part" i18n>Branch names</h3>

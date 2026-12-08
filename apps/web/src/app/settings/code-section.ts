@@ -20,6 +20,8 @@ import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { NOW } from '../ui/format/now';
 import { relativeTime } from '../ui/format/relative-time';
+import { SearchField } from '../ui/atoms/search-field';
+import { Disclosure } from '../ui/molecules/disclosure';
 import { FormField } from '../ui/molecules/form-field';
 import { CodeEnvironments } from './code-environments';
 import { refusalText } from './refusals';
@@ -33,10 +35,12 @@ const CODE_RULES: Readonly<Record<string, string>> = {
   repository_in_use: $localize`An environment reads it.`,
   environment_in_use: $localize`A release uses it.`,
 };
+/** The filter over the other repositories shows from this many on (fewer read at a glance), and they fold behind one line from here when the project uses something. */
+export const FILTER_FROM = 9;
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
 const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, and one tick per repository of the installation, saved at once; suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
   imports: [
@@ -44,10 +48,12 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     ButtonDirective,
     CheckboxDirective,
     CodeEnvironments,
+    Disclosure,
     FormField,
     Icon,
     InputDirective,
     NgTemplateOutlet,
+    SearchField,
   ],
   templateUrl: './code-section.html',
   styles: `
@@ -57,6 +63,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       --step-gutter: calc(var(--step-mark) + var(--space-12));
       --field-width: 360px;
       --prefix-width: 240px;
+      /* The narrowest column of the other repositories: the card holds as many as fit. */
+      --repo-cell: 200px;
       /* The hairline that joins the steps' markers, and the marker's own ring. */
       --step-line: 1px;
       display: block;
@@ -246,7 +254,65 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       margin-block-start: calc(var(--space-6) - var(--space-20));
       overflow-wrap: anywhere;
     }
+    /* The other repositories: a hairline above their heading when it is not a fold. */
+    .others-h {
+      padding-block-start: var(--space-16);
+      box-shadow: var(--divider);
+    }
+    /* The fold's toggle is a control's height: it sits 4 px into the card's gaps around it. */
+    app-disclosure {
+      --disclosure-indent: 0;
+      --disclosure-font-size: var(--fs-small);
+      margin-block: calc(var(--space-4) * -1);
+    }
+    .others {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-16);
+    }
+    app-disclosure .others {
+      padding-block-start: var(--space-6);
+    }
+    .filter {
+      max-inline-size: var(--field-width);
+    }
+    .cells {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--repo-cell), 1fr));
+      gap: var(--space-8) var(--space-20);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    h3 + .others {
+      margin-block-start: calc(var(--space-12) - var(--space-20));
+    }
+    .cells li {
+      min-inline-size: 0;
+    }
+    .cells label {
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
+      min-block-size: var(--space-24);
+      cursor: pointer;
+    }
+    .cells .mono {
+      overflow-wrap: anywhere;
+    }
+    .cells small {
+      display: block;
+    }
+    mark {
+      border-radius: var(--radius-xs);
+      background: var(--lane);
+      color: inherit;
+      box-shadow: var(--ring-hairline);
+    }
     @media (width < 640px) {
+      .cells {
+        grid-template-columns: minmax(0, 1fr);
+      }
       .card {
         padding: var(--space-20) var(--space-16);
       }
@@ -302,6 +368,28 @@ export class CodeSettingsSection {
 
   /** The project whose fresh read has answered for the person signed in: nothing is drawn before it, so an older read of the store (another page's, another person's) never shows here. */
   protected readonly fresh = signal<string | null>(null);
+  /** The repositories the project used when this visit read them: they lead the list, and a tick moves no row until the next visit. */
+  private readonly leading = signal<ReadonlySet<string>>(new Set());
+  /** The other repositories' fold, and the filter's words. */
+  protected readonly othersOpen = signal(false);
+  protected readonly filter = signal('');
+  protected readonly lists = computed(() => {
+    const repos = this.code.project(this.key())?.repositories ?? [];
+    const leading = this.leading();
+    const used = repos.filter((repo) => leading.has(repo.id));
+    const others = repos.filter((repo) => !leading.has(repo.id));
+    const typed = this.filter().trim().toLowerCase();
+    return {
+      used,
+      others,
+      matching: typed
+        ? others.filter((repo) => this.short(repo.fullName).toLowerCase().includes(typed))
+        : others,
+      /** Folded behind one line only when the project uses something and the others need the filter. */
+      folds: used.length > 0 && others.length >= FILTER_FROM,
+      filters: others.length >= FILTER_FROM,
+    };
+  });
   private readonly personId = computed(() => this.session.person()?.id);
 
   constructor() {
@@ -311,7 +399,14 @@ export class CodeSettingsSection {
       untracked(() => {
         this.fresh.set(null);
         this.typedPrefix.set(null);
-        if (key) void this.code.loadProject(key, true).then(() => this.fresh.set(key));
+        this.othersOpen.set(false);
+        this.filter.set('');
+        if (key)
+          void this.code.loadProject(key, true).then(() => {
+            const used = this.code.project(key)?.repositories.filter((repo) => repo.used) ?? [];
+            this.leading.set(new Set(used.map((repo) => repo.id)));
+            this.fresh.set(key);
+          });
       });
     });
   }
@@ -342,14 +437,41 @@ export class CodeSettingsSection {
     return parts.join(' · ');
   }
 
+  /** A leading row's words: what wilco reads there ("Not used by Dispatch" once unticked), then who else uses it, for an Admin. */
   protected repoWords(repo: CodeRepository, project: string): string {
-    if (!repo.used) return $localize`Installed, not used by ${project}:project:`;
     const read = this.code
       .project(this.key())
       ?.environments.some((env) => env.repositoryId === repo.id);
-    return read
-      ? $localize`Branches, pull requests and the environments’ branches`
-      : $localize`Branches and pull requests`;
+    const words = !repo.used
+      ? $localize`Not used by ${project}:project:`
+      : read
+        ? $localize`Branches, pull requests and the environments’ branches`
+        : $localize`Branches and pull requests`;
+    const also = this.store.editable() ? this.usedBy(repo) : '';
+    return also ? `${words} · ${also}` : words;
+  }
+
+  /** "Used by Depot floor", "Also used by Depot floor" once this project ticks it too, "another project" for one the reader cannot read; empty when no other project ticks it. */
+  protected usedBy(repo: CodeRepository): string {
+    const names = repo.usedBy.filter((name) => name !== null);
+    const hidden = repo.usedBy.length - names.length;
+    if (hidden === 1) names.push($localize`another project`);
+    else if (hidden > 1) names.push($localize`other projects`);
+    if (!names.length) return '';
+    const list = new Intl.ListFormat(this.locale, { type: 'conjunction' }).format(names);
+    return repo.used
+      ? $localize`Also used by ${list}:projects:`
+      : $localize`Used by ${list}:projects:`;
+  }
+
+  /** The name split around the filter's words, which the template marks. */
+  protected parts(fullName: string): readonly [string, string, string] {
+    const name = this.short(fullName);
+    const typed = this.filter().trim().toLowerCase();
+    const at = typed ? name.toLowerCase().indexOf(typed) : -1;
+    return at < 0
+      ? [name, '', '']
+      : [name.slice(0, at), name.slice(at, at + typed.length), name.slice(at + typed.length)];
   }
 
   /** "Create the GitHub App" is a plain link to wilco's connect page; a name GitHub cannot have is said under the field instead. */

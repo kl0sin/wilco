@@ -57,7 +57,7 @@ async function render(
 describe('CodeSettingsSection', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('connected: who it is connected as, when GitHub was last heard, Manage on GitHub, and one tick per repository with its words', async () => {
+  it('connected: who it is connected as, when GitHub was last heard, Manage on GitHub, the used repositories first with their words, then the others', async () => {
     const { el, text } = await render(CODE_PROJECT);
     expect(text(el.querySelector('.lead'))).toBe(
       'Pull requests, branches and commits that name a Fleet key show on the issue.',
@@ -77,8 +77,97 @@ describe('CodeSettingsSection', () => {
     ).toEqual([
       ['dispatch-web Branches, pull requests and the environments’ branches', true],
       ['dispatch-api Branches and pull requests', true],
-      ['depot-kiosk Installed, not used by Fleet', false],
     ]);
+    // Eight or fewer others: open, under their own heading, with no filter and no fold.
+    expect([...el.querySelectorAll('h3')].map((h) => text(h))).toContain(
+      'Other repositories on dispatch-team',
+    );
+    expect(el.querySelector('app-disclosure, app-search-field')).toBeNull();
+    expect(
+      [...el.querySelectorAll('.cells li')].map((row) => [
+        text(row),
+        row.querySelector<HTMLInputElement>('input')?.checked,
+      ]),
+    ).toEqual([['depot-kiosk', false]]);
+  });
+
+  it('keeps every row where it is after a tick until the next visit: an untick reads “Not used by”, a tick stays among the others', async () => {
+    const after = (used: readonly string[]) => ({
+      ...CODE_PROJECT,
+      version: 8,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: used.includes(repo.id) })),
+    });
+    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const { el, fixture, text } = await render(CODE_PROJECT, {
+      more: {
+        'PUT /projects/FLT/code/repositories': [ok(after([web!])), ok(after([web!, kiosk!]))],
+      },
+    });
+    el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    await fixture.whenStable();
+    expect(text(el.querySelectorAll('.repos li')[1])).toBe('dispatch-api Not used by Fleet');
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.cells li')].map((row) => text(row))).toEqual(['depot-kiosk']);
+    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
+  });
+
+  it('folds nine or more others behind one line once the project uses something; the filter finds by name and marks the words', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      ...REPOSITORIES[2]!,
+      id: `5a1e0c0d-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+      fullName: `dispatch-team/route-tool-${i}`,
+    }));
+    const { el, fixture, text } = await render({
+      ...CODE_PROJECT,
+      repositories: [...REPOSITORIES.slice(0, 2), ...many],
+    });
+    const toggle = el.querySelector<HTMLButtonElement>('app-disclosure button')!;
+    expect(text(toggle)).toBe('Other repositories on dispatch-team');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    await fixture.whenStable();
+    const field = el.querySelector<HTMLInputElement>('app-search-field input')!;
+    expect(field.getAttribute('aria-label')).toBe('Find a repository');
+    expect(el.querySelectorAll('.cells li')).toHaveLength(9);
+    field.value = 'TOOL-3';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.cells li')].map((row) => text(row))).toEqual(['route-tool-3']);
+    expect(text(el.querySelector('.cells mark'))).toBe('tool-3');
+    field.value = 'nothing';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(text(el.querySelector('.others .quiet'))).toBe('No repository matches “nothing”.');
+  });
+
+  it('shows every repository open while the project uses none, with no heading over the others', async () => {
+    const { el, text } = await render({
+      ...CODE_PROJECT,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: false })),
+    });
+    expect(text(el.querySelector('.card > .quiet'))).toBe(
+      'None yet. Tick the ones Fleet works in.',
+    );
+    expect(el.querySelector('app-disclosure, .others-h')).toBeNull();
+    expect(el.querySelectorAll('.cells li')).toHaveLength(3);
+  });
+
+  it('tells an Admin which other projects tick a repository: by name, “Also used by” once this one ticks it too, “another project” when they cannot read it', async () => {
+    const { el, text } = await render({
+      ...CODE_PROJECT,
+      repositories: [
+        { ...REPOSITORIES[0]!, usedBy: ['Depot floor'] },
+        REPOSITORIES[1]!,
+        { ...REPOSITORIES[2]!, usedBy: ['Depot floor', null] },
+      ],
+    });
+    expect(text(el.querySelector('.repos li'))).toBe(
+      'dispatch-web Branches, pull requests and the environments’ branches · Also used by Depot floor',
+    );
+    expect(text(el.querySelector('.cells li'))).toBe(
+      'depot-kiosk Used by Depot floor and another project',
+    );
   });
 
   it('saves a tick at once, the whole set with the version shown, then reads the settings again for their version', async () => {
@@ -90,13 +179,13 @@ describe('CodeSettingsSection', () => {
     const { el, fixture, calls } = await render(CODE_PROJECT, {
       more: { 'PUT /projects/FLT/code/repositories': ok(answer) },
     });
-    el.querySelectorAll<HTMLInputElement>('.repos input')[2]!.click();
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
     await fixture.whenStable();
     expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
       { version: 7, repositoryIds: REPOSITORIES.map((repo) => repo.id) },
     ]);
     expect(calls.filter((call) => call.path === '/projects/FLT/settings')).toHaveLength(2);
-    expect(el.querySelectorAll<HTMLInputElement>('.repos input')[2]!.checked).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
   });
 
   it('says a refused untick in words', async () => {
@@ -253,6 +342,7 @@ describe('CodeSettingsSection', () => {
     expect(el.querySelector('input')).toBeNull();
     expect(text(el.querySelector('.read'))).toBe('feature/');
     expect(el.querySelectorAll('.repos li')).toHaveLength(2);
+    expect(el.querySelector('.cells, app-disclosure, .others-h')).toBeNull();
   });
 
   it('says when the code settings could not be read, with Try again', async () => {

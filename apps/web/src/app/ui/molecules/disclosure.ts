@@ -27,7 +27,7 @@ let disclosures = 0;
     <div class="body" [id]="id" [hidden]="!open()"><ng-content /></div>
   `,
   styles: `
-    /* --disclosure-indent is public: a list card under the toggle (Ended tokens) lines up with the page instead. */
+    /* --disclosure-indent is public: a list card under the toggle (Ended tokens) lines up with the page instead. --disclosure-font-size too: a toggle among a card's small headings (Settings › Code's other repositories) takes their size. */
     :host {
       display: block;
     }
@@ -44,7 +44,7 @@ let disclosures = 0;
       border-radius: var(--radius-md);
       background: none;
       font: inherit;
-      font-size: var(--fs-body);
+      font-size: var(--disclosure-font-size, var(--fs-body));
       line-height: var(--lh-body);
       font-weight: var(--fw-semibold);
       color: var(--text);
