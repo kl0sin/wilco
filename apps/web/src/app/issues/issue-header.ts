@@ -102,7 +102,7 @@ import { StatusControl } from './status-control';
         /></a>
       }
       @if (canDelete()) {
-        <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 28 px sit inside the line's 20, so nothing under it moves. -->
+        <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 32 px square is centred on the line's 20, so nothing under it moves. -->
         <button
           #more
           type="button"
@@ -278,11 +278,14 @@ import { StatusControl } from './status-control';
       line-height: var(--lh-small);
       color: var(--text3);
     }
-    /* The "⋯" keeps the line's end and its size; the tag gives way first. Its negative block margin keeps the line 20 tall. Its ink is the comment's "⋯" (the text colour), not the line's quiet --text3. */
+    /* The "⋯" keeps the line's end and its size; the tag gives way first. It is the page's help button's square (32, radius-md), centred on the 20 px line by its negative block margin, so the two stand on one line and nothing under it moves. Its ink is the comment's "⋯" (the text colour), not the line's quiet --text3. */
     .more {
+      --button-height: var(--control-md);
+      --button-width: var(--control-md);
       flex: none;
-      margin-block: calc(-1 * var(--space-4));
+      margin-block: calc((var(--keyline-height) - var(--control-md)) / 2);
       margin-inline-start: auto;
+      border-radius: var(--radius-md);
       color: var(--text);
     }
     /* The tag is cut with an ellipsis where the line runs out (390). */

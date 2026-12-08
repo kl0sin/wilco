@@ -226,11 +226,12 @@ let frames = 0;
       grid-area: head;
       min-inline-size: 0;
     }
-    /* The page header spaces nothing here: the grid's gap stands between the header and the body, and the move panel its own 24. Its heading part is not clipped, so the focus ring of the title and the status shows; its help stands at the top, on the key line. */
+    /* The page header spaces nothing here: the grid's gap stands between the header and the body, and the move panel its own 24. Its heading part is not clipped, so the focus ring of the title and the status shows; its help stands at the top, centred on the 20 px key line, as the key line's "⋯" is. */
     app-page-header {
       --page-header-space: 0;
       --page-header-text-overflow: visible;
       --page-header-actions-align: flex-start;
+      --page-header-actions-offset: calc((var(--space-20) - var(--control-md)) / 2);
     }
     .heading {
       flex: 1 1 100%;

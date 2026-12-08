@@ -44,7 +44,8 @@ export type SearchFieldSize = 'md' | 'lg';
       display: block;
       color: var(--text3);
     }
-    app-icon {
+    /* The lens only: the clear button's cross sits centred in its own box. */
+    :host > app-icon {
       position: absolute;
       inset-block: 0;
       inset-inline-start: var(--search-icon-start);
