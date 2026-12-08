@@ -36,11 +36,12 @@ small {
   padding-block-start: var(--space-16);
   box-shadow: var(--divider);
 }
-/* The fold's toggle is a control's height: it sits 4 px into the card's gaps around it. */
+/* The fold's toggle is a control's height: it sits 4 px into the card's gaps around it. Moved in by 6 px, its words line up with the repositories' names above; what it opens moves back to the card's edge. */
 app-disclosure {
   --disclosure-indent: 0;
   --disclosure-font-size: var(--fs-small);
   margin-block: calc(var(--space-4) * -1);
+  margin-inline-start: var(--space-6);
 }
 .others {
   display: flex;
@@ -48,6 +49,7 @@ app-disclosure {
   gap: var(--space-16);
 }
 app-disclosure .others {
+  margin-inline-start: calc(var(--space-6) * -1);
   padding-block-start: var(--space-6);
 }
 .filter {
