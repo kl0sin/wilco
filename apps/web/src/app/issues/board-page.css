@@ -88,9 +88,10 @@
   min-inline-size: min(100%, var(--filters-min));
 }
 
-/* The since-line closes the filter line, its sentence on two short lines at most. */
+/* The since-line closes the filter line on one line (the owner, 2026-12-08: two short lines looked broken): it never shrinks beside the filters, so without the room it moves whole to a line of its own; only narrower than the sheet does its sentence wrap. */
 app-board-since {
-  --since-said-max: 30ch;
+  flex: none;
+  max-inline-size: 100%;
   margin-inline-start: auto;
 }
 

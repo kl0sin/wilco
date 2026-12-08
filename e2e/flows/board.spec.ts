@@ -838,7 +838,7 @@ test('since your last visit: another person changes two cards; the line, the mar
     const stamp = visited(page, KEY);
     await openBoard(page, KEY);
     expect((await stamp).ok()).toBe(true);
-    await expect(page.getByText(/^Your last visit was/)).toHaveCount(0);
+    await expect(page.getByText(/^Changed since your last visit,/)).toHaveCount(0);
     await expect(page.getByRole('img', { name: 'Changed since your last visit' })).toHaveCount(0);
 
     // 2. Piotr changes the titles of two cards in To do (the first and the last) and the priority of one in In progress.
@@ -860,9 +860,7 @@ test('since your last visit: another person changes two cards; the line, the mar
 
     // 3. Anna's next visit (a full load): the line without a number, the marks on those three cards only.
     await openBoard(page, KEY);
-    await expect(
-      page.getByText(/^Your last visit was .+\. Marked cards changed since then\.$/),
-    ).toBeVisible();
+    await expect(page.getByText(/^Changed since your last visit, .+\.$/)).toBeVisible();
     const mark = (key: string) =>
       card(page, key).getByRole('img', { name: 'Changed since your last visit' });
     await expect(mark(`${KEY}-1`)).toBeVisible();

@@ -64,7 +64,7 @@ If someone else moved the card meanwhile, your move is not saved and the board s
 
 ## Catch up since your last visit
 
-From your second visit on, the board says when you last looked, such as "Your last visit was 4 hours ago. Marked cards changed since then." Each card changed since then by someone else carries the orange mark.
+From your second visit on, the board says when you last looked, such as "Changed since your last visit, 4 hours ago." Each card changed since then by someone else carries the orange mark.
 
 - **Changed since my last visit** keeps only those cards on the board.
 - **Next changed**, or J, goes to the next marked card. After the last one, wilco says "No more changed cards."

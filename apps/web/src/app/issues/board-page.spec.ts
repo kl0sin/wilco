@@ -2004,7 +2004,7 @@ describe('BoardPage', () => {
         const { el } = await board();
         const line = el.querySelector('.since');
         expect(words(line?.querySelector('.said'))).toBe(
-          'Your last visit was 4 hours ago. Marked cards changed since then.',
+          'Changed since your last visit, 4 hours ago.',
         );
         expect(line?.querySelector('time')?.getAttribute('datetime')).toBe(BOARD.lastVisit);
         // The mark leads the line as its legend: the sentence says it, so it is not named twice.
@@ -2264,14 +2264,8 @@ describe('BoardPage', () => {
 
       it('says a last visit a day or more back by its day', async () => {
         for (const [lastVisit, said] of [
-          [
-            '2026-11-22T08:00:00.000Z',
-            'Your last visit was yesterday. Marked cards changed since then.',
-          ],
-          [
-            '2026-11-12T08:00:00.000Z',
-            'Your last visit was 12 Nov. Marked cards changed since then.',
-          ],
+          ['2026-11-22T08:00:00.000Z', 'Changed since your last visit, yesterday.'],
+          ['2026-11-12T08:00:00.000Z', 'Changed since your last visit, on 12 Nov.'],
         ] as const) {
           const page = await board({
             [BOARD_GET]: ok({ ...BOARD, lastVisit }),
@@ -2391,7 +2385,7 @@ describe('BoardPage', () => {
         const again = back.nativeElement as HTMLElement;
         expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
         expect(words(again.querySelector('.since .said'))).toBe(
-          'Your last visit was 4 hours ago. Marked cards changed since then.',
+          'Changed since your last visit, 4 hours ago.',
         );
         expect(again.querySelectorAll('app-changed-mark').length).toBeGreaterThan(1);
       });

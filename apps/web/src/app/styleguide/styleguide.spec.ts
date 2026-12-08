@@ -714,7 +714,7 @@ describe('Styleguide', () => {
       [...section.querySelectorAll('app-filter-pill button[aria-pressed]')].map((pill) =>
         pill.getAttribute('aria-pressed'),
       ),
-      text.includes('Marked cards changed since then.'),
+      text.includes('Changed since your last visit,'),
       section.querySelectorAll('ul.cards app-board-card').length,
       section.querySelectorAll('ul.cards app-board-card app-label-chips').length,
       section.querySelectorAll('ul.cards app-board-handle').length,

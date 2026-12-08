@@ -1,23 +1,32 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, inject, input, LOCALE_ID, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { VIEW_WORDS } from './view-words';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { KeyCap } from '../ui/atoms/key-cap';
-import { RelativeTimePipe } from '../ui/format/relative-time';
+import { NOW } from '../ui/format/now';
+import { sentenceTime } from '../ui/format/relative-time';
 
-/** "Since your last visit" above the board (board-c frame 01, moves frames 12 to 14; plan decisions 17 and 19): the changed mark as the line's legend, when the last visit was in words and no number ("Your last visit was 4 hours ago. Marked cards changed since then."), and "Next changed", which carries `aria-keyshortcuts="J"` and shows the J key cap (hidden from the name: the button says what it does). Below 640 px the button goes under the sentence (frame 11). Presentational: it emits `next`. */
+/** "Since your last visit" above the board (board-c frame 01, moves frames 12 to 14; plan decisions 17 and 19): the changed mark as the line's legend, when the last visit was in words and no number ("Changed since your last visit, 4 hours ago.", the words of the changed filter beside it and of the marks; the owner, 2026-12-08: the longer sentence took two lines), and "Next changed", which carries `aria-keyshortcuts="J"` and shows the J key cap (hidden from the name: the button says what it does). Below 640 px the button goes under the sentence (frame 11). Presentational: it emits `next`. */
 @Component({
   selector: 'app-board-since',
-  imports: [ButtonDirective, ChangedMark, KeyCap, RelativeTimePipe, RouterLink],
+  imports: [ButtonDirective, ChangedMark, KeyCap, RouterLink],
   template: `
     <p class="since">
       <app-changed-mark size="line" decorative />
-      <span class="said"
-        ><span i18n
-          >Your last visit was <time [attr.datetime]="since()">{{ since() | relativeTime }}</time>.
-          Marked cards changed since then.</span
-        >
+      <span class="said">
+        @let when = visit();
+        @if (when.on) {
+          <span i18n
+            >Changed since your last visit, on
+            <time [attr.datetime]="since()">{{ when.words }}</time>.</span
+          >
+        } @else {
+          <span i18n
+            >Changed since your last visit,
+            <time [attr.datetime]="since()">{{ when.words }}</time>.</span
+          >
+        }
         @if (outside(); as whole) {
           &ngsp;<span class="outside"
             >{{ words.outside }}
@@ -102,6 +111,12 @@ export class BoardSince {
   /** With a saved view open and changes outside it, the whole board's link: the line adds "Some changes are outside this view: the whole board." (views design, "The board"). */
   readonly outside = input<readonly string[] | null>(null);
   protected readonly words = VIEW_WORDS;
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  /** The visit in a sentence's words: "3 hours ago", "yesterday", or a day that takes "on" ("on 12 Nov"). */
+  protected readonly visit = computed(() =>
+    sentenceTime(new Date(this.since()), this.now(), this.locale),
+  );
   /** The key J answers to: a key, not a word. */
   protected readonly key = 'J';
 }
