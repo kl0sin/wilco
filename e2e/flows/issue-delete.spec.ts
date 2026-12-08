@@ -188,10 +188,11 @@ for (const width of [1440, 390]) {
       const admin = await measure(page);
       expect(admin.height).toBe(20);
       expect(await measure(piotr)).toEqual(admin);
-      // The "⋯" inside the line at its end, 28 px; at 390 the long epic tag is cut before it.
+      // The "⋯" at the line's end, the help button's 32 px square centred on the line; at 390 the long epic tag is cut before it.
       const line = (await page.locator('app-issue-header .keyline').boundingBox())!;
       const button = (await more.boundingBox())!;
-      expect(button.height).toBe(28);
+      expect([button.width, button.height]).toEqual([32, 32]);
+      expect(button.y + button.height / 2).toBeCloseTo(line.y + line.height / 2, 0);
       expect(button.x + button.width).toBeLessThanOrEqual(line.x + line.width + 0.5);
       if (narrow)
         expect(
