@@ -294,6 +294,8 @@ for (const viewport of [
         await tick.check();
         expect((await ticked).ok()).toBe(true);
         await expect(tick).toBeChecked();
+        // dispatch-web is the last of 85 rows: at 390 the tick scrolled it far down, where axe counts the rows half under the sticky top line as too small. Read the page from its top.
+        await page.evaluate(() => window.scrollTo(0, 0));
         await checkAccessibility(page, `Settings › Code and environments at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
 
@@ -367,9 +369,10 @@ for (const viewport of [
           await copied(page, 'Copy branch name', `Copied the branch name ${name('feature/')}`),
         ).toBe(name('feature/'));
         await page.goto(`/projects/${key}/settings/code`);
+        // dispatch-web (one GitHub id on every run) may be ticked by an earlier run's project too.
         // The next visit: dispatch-web first with what wilco reads there, the 84 others folded behind one line, Branch names within the first screen.
         await expect(page.locator('app-code-settings .repos li')).toHaveText([
-          /^dispatch-web\s+Branches and pull requests$/,
+          /^dispatch-web\s+Branches and pull requests( · Also used by .+)?$/,
         ]);
         const others = page.getByRole('button', { name: 'Other repositories on dispatch-team' });
         await expect(others).toHaveAttribute('aria-expanded', 'false');

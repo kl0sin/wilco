@@ -165,11 +165,12 @@ for (const width of [1280, 390] as const)
     await expect(second.getByRole('button', { name: 'Add production' })).toBeVisible();
     const edge = await second.boundingBox();
     expect(edge!.x + edge!.width).toBeLessThanOrEqual(width);
+    // After axe, which waits for the dialog's opening to settle: measured mid-scale, a 24 px target reads 23.99.
+    await checkAccessibility(page, `the Add production dialog at ${width} px`);
     for (const target of await second.locator('a, button').all()) {
       const box = await target.boundingBox();
       expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
     }
-    await checkAccessibility(page, `the Add production dialog at ${width} px`);
     await second.getByRole('button', { name: 'Cancel' }).click();
     await expect(second).toBeHidden();
   });
