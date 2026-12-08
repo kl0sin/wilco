@@ -1,0 +1,23 @@
+name: Suggest an improvement
+description: Something wilco could do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Check [Known limits](https://kl0sin.github.io/wilco/docs/self-host/known-limits.html) and the open issues first; a thumbs-up on an existing one counts.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The work you or your team do, and where wilco gets in the way. This matters more than a proposed solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you imagine it working, if you have an idea.
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead
