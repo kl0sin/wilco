@@ -2,7 +2,7 @@
 
 <!-- also: reverse proxy, nginx, Caddy, Traefik, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
 
-A public install sits behind a reverse proxy that ends TLS. The compose file publishes its ports on loopback only.
+A public install sits behind a reverse proxy that ends TLS. [Install on a server](install-on-a-server.md) puts Caddy there for you; the development compose file publishes its ports on loopback only.
 
 ## Behind a proxy
 

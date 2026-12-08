@@ -1,7 +1,15 @@
 # The server install (docs/self-host/install-on-a-server.md): wilco's published image, PostgreSQL 18, and Caddy in front for https. Every secret and the site's address come from .env beside this file (.env.example lists them); a missing one stops Compose with a line naming it.
 # The repository's docker-compose.yml is the development setup; this file is not. NODE_ENV stays the image's production, so the API refuses the development sign-in, an http address and the repository's example secrets.
+# Each container's log is kept to 3 files of 10 MB, so a long-running server does not fill its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
 services:
   db:
+    logging: *logging
     image: postgres:18
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -21,6 +29,7 @@ services:
 
   # Runs the migrations as the migration role, then exits. `app` starts only after it succeeds, so an upgrade migrates before the new API serves.
   migrate:
+    logging: *logging
     image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
     command: ['node', 'apps/api/dist/migrate-cli.js']
     environment:
@@ -33,6 +42,7 @@ services:
         condition: service_healthy
 
   app:
+    logging: *logging
     image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
     environment:
       DATABASE_URL: postgres://wilco_app:${WILCO_APP_PASSWORD:?set WILCO_APP_PASSWORD in .env}@db:5432/wilco
@@ -67,6 +77,7 @@ services:
 
   # Gets and renews the certificate for WILCO_DOMAIN (ports 80 and 443 must reach it) and passes requests to the app.
   caddy:
+    logging: *logging
     image: caddy:2
     environment:
       WILCO_DOMAIN: ${WILCO_DOMAIN:?set WILCO_DOMAIN in .env}

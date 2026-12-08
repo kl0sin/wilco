@@ -6,7 +6,8 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 
 ## Before you start
 
-- A Linux server with Docker and Docker Compose. The image is for `linux/amd64` (Intel and AMD processors).
+- A Linux server with Docker Engine and its Compose plugin, version 2 (`docker compose version`), installed as [Docker's own guide](https://docs.docker.com/engine/install/) says. The `docker.io` package of Ubuntu's own repository has no `docker compose`.
+- An Intel or AMD processor: the image is for `linux/amd64`. On an ARM server `docker compose pull` stops with `no matching manifest`; build the image from the repository there instead, as [Install wilco](install.md) does.
 - A domain, such as `wilco.example.com`, pointing at the server, with ports 80 and 443 open to it. Caddy gets the certificate for it.
 - A Google Workspace and a Google OAuth client. Google Workspace sign-in is the only way into a real install. See [Set up sign-in](sign-in.md#google): the client's redirect URI is `https://<your domain>/api/auth/callback/google`.
 
@@ -21,7 +22,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
    done
    ```
 
-   Or clone the repository and work in its `deploy` folder.
+   Or clone the release, `git clone --branch v0.1.0 https://github.com/kl0sin/wilco.git`, and work in its `deploy` folder.
 
 2. Copy the settings file:
 
@@ -29,8 +30,8 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
    cp .env.example .env
    ```
 
-3. Make the secrets. Run `openssl rand -hex 32` three times and put one result in each of `POSTGRES_PASSWORD`, `WILCO_MIGRATOR_PASSWORD` and `WILCO_APP_PASSWORD`. Use hex: the two role passwords go into a `postgres://` address, where the `/` and `+` of base64 break it. Run `openssl rand -base64 32` once for `BETTER_AUTH_SECRET`.
-4. Fill in the rest of `.env`: `WILCO_DOMAIN`, `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
+3. Make the secrets. Run `openssl rand -hex 32` three times and put one result in each of `POSTGRES_PASSWORD`, `WILCO_MIGRATOR_PASSWORD` and `WILCO_APP_PASSWORD`. Use hex, not a password of your own: the two role passwords go into a `postgres://` address, where characters such as `@`, `/`, `:`, `#` or `+` break it. Run `openssl rand -base64 32` once for `BETTER_AUTH_SECRET`.
+4. Fill in the rest of `.env`: `WILCO_DOMAIN` (the name alone, such as `wilco.example.com`, with no `https://`), `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
 5. Start it:
 
    ```sh
@@ -43,7 +44,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 
 The database passwords are read only the first time, when the database volume is empty. Changing them in `.env` later does not change them in the database.
 
-`TRUSTED_PROXIES` is set to `1` in `compose.yml`, for Caddy, the one proxy in front of wilco. If you put another proxy or a load balancer in front of the server, read [Run behind a proxy and on the internet](proxy-and-internet.md) and change it.
+`TRUSTED_PROXIES` is set to `1` in `compose.yml`, for Caddy, the one proxy in front of wilco. With a load balancer in front of the server as well, raise it in `compose.yml` and tell Caddy to trust the load balancer too (`trusted_proxies` in the Caddyfile's global options), or every person shows as the load balancer's address. See [Run behind a proxy and on the internet](proxy-and-internet.md).
 
 ## Upgrade
 
@@ -75,5 +76,6 @@ Follow [Back up, restore and upgrade](backups-and-upgrades.md), in the install's
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `required variable … is missing a value`                 | Fill in that value in `.env`.                                                                             |
 | `docker compose logs app` shows lines such as `OWNER_EMAIL: …` | Each line names a setting and what is wrong with it. Fix it in `.env` and run `docker compose up -d --wait` again. |
-| `migrate` exits with `password authentication failed`    | The role passwords in `.env` changed after the first start: put the first ones back. Or the first start could not set up the database (`docker compose logs db` says why): on a new install with no data yet, `docker compose down -v` and start again. |
+| `migrate` or `app` logs `password authentication failed` | The role passwords in `.env` changed after the first start: put the first ones back. Or the first start could not set up the database (`docker compose logs db` says why): on a new install with no data yet, `docker compose down -v` and start again. |
+| `docker compose logs app` shows `getaddrinfo ENOTFOUND …` or `Invalid URL` | A role password has a character a `postgres://` address cannot hold. On a new install with no data yet: `docker compose down -v`, put `openssl rand -hex 32` passwords in `.env`, and start again. |
 | The browser cannot reach the domain                      | Check that the domain points at the server and that ports 80 and 443 are open. `docker compose logs caddy` says why a certificate failed. |
