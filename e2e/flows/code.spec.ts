@@ -272,12 +272,20 @@ for (const viewport of [
           webhookSecret: WEBHOOK_SECRET,
           account: 'dispatch-team',
           installationId: installation,
-          repositories: [{ id: WEB.id, fullName: WEB.full_name }],
+          // 85 repositories, as an App installed on all of an organisation's: nothing used yet, so all open with the filter.
+          repositories: [
+            { id: WEB.id, fullName: WEB.full_name },
+            ...Array.from({ length: 84 }, (_, i) => ({
+              id: appId * 100 + i,
+              fullName: `dispatch-team/depot-tool-${String(i).padStart(2, '0')}`,
+            })),
+          ],
         });
         await page.goto(`/projects/${key}/settings/code`);
+        await expect(page.getByRole('searchbox', { name: 'Find a repository' })).toBeVisible();
         await expect(page.getByRole('heading', { level: 2, name: 'GitHub' })).toBeVisible();
         await expect(page.getByText('Connected as the app')).toBeVisible();
-        const tick = page.getByRole('checkbox', { name: /^dispatch-web / });
+        const tick = page.getByRole('checkbox', { name: 'dispatch-web', exact: true });
         const ticked = page.waitForResponse(
           (r) =>
             r.url().endsWith(`/projects/${key}/code/repositories`) &&
@@ -359,6 +367,21 @@ for (const viewport of [
           await copied(page, 'Copy branch name', `Copied the branch name ${name('feature/')}`),
         ).toBe(name('feature/'));
         await page.goto(`/projects/${key}/settings/code`);
+        // The next visit: dispatch-web first with what wilco reads there, the 84 others folded behind one line, Branch names within the first screen.
+        await expect(page.locator('app-code-settings .repos li')).toHaveText([
+          /^dispatch-web\s+Branches and pull requests$/,
+        ]);
+        const others = page.getByRole('button', { name: 'Other repositories on dispatch-team' });
+        await expect(others).toHaveAttribute('aria-expanded', 'false');
+        const branchNames = page.getByRole('heading', { name: 'Branch names' });
+        if (viewport.width >= 1440)
+          expect((await branchNames.boundingBox())!.y).toBeLessThan(viewport.height);
+        await others.click();
+        await expect(page.locator('app-code-settings .cells li')).toHaveCount(84);
+        await page.getByRole('searchbox', { name: 'Find a repository' }).fill('tool-07');
+        await expect(page.locator('app-code-settings .cells li')).toHaveText(['depot-tool-07']);
+        await checkAccessibility(page, `the other repositories at ${viewport.width}`);
+        if (viewport.width < 640) await noSideScroll(page, viewport.width);
         const prefix = page.getByRole('textbox', { name: 'Branch prefix' });
         await expect(prefix).toHaveValue('feature/');
         const saved = page.waitForResponse(

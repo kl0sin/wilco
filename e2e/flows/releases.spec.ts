@@ -258,11 +258,14 @@ for (const [viewport, colorScheme] of [
       const seeded = await seed(page, [
         'Show a driver’s breaks on the route',
         'Pin a note for the driver to a stop',
+        'Print the day’s route sheet from the console',
       ]);
       key = seeded.key;
-      const [moved, left] = seeded.issues as [string, string];
+      const [moved, left, printed] = seeded.issues as [string, string, string];
+      // Done while the project releases by Done: the next release takes it by fact.
+      await finish(page, key, printed);
 
-      // 1. A connection through the dev route, dispatch-web ticked, three environments added in Settings.
+      // 1. A connection through the dev route, dispatch-web ticked, three environments added in Settings. The second asks first, naming the Done issue whose code is not on dev; Cancel adds nothing.
       const appId = 500_000 + Math.floor(Math.random() * 100_000);
       const installation = appId + 1;
       await post(page, '/dev/code/connection', {
@@ -274,7 +277,7 @@ for (const [viewport, colorScheme] of [
       });
       await page.goto(`/projects/${key}/settings/code`);
       const ticked = page.waitForResponse((r) => r.url().endsWith('/code/repositories'));
-      await page.getByRole('checkbox', { name: /^dispatch-web / }).check();
+      await page.getByRole('checkbox', { name: 'dispatch-web', exact: true }).check();
       expect((await ticked).ok()).toBe(true);
       const add = page.locator('app-code-environments form.add');
       for (const [name, branch] of [
@@ -289,8 +292,28 @@ for (const [viewport, colorScheme] of [
             r.url().endsWith(`/projects/${key}/environments`) && r.request().method() === 'POST',
         );
         await add.getByRole('button', { name: 'Add', exact: true }).click();
+        if (name === 'staging') {
+          const ask = page.getByRole('dialog', { name: 'Add staging?' });
+          await expect(ask).toContainText(
+            'Dispatch then releases by environments. A release is cut from dev and ships when staging gets it.',
+          );
+          await expect(ask.locator('li app-issue-key')).toHaveText([printed]);
+          await expect(ask.getByRole('link', { name: 'Open 1.0' })).toBeVisible();
+          await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused();
+          await checkAccessibility(page, `Add staging? at ${viewport.width}`);
+          await shot(page, 'flow-second-environment', colorScheme);
+          await ask.getByRole('button', { name: 'Cancel' }).click();
+          await expect(ask).toHaveCount(0);
+          await expect(page.locator('app-code-environments .env')).toHaveCount(1);
+          await add.getByRole('button', { name: 'Add', exact: true }).click();
+          await ask.getByRole('button', { name: 'Add staging' }).click();
+          await expect(
+            toast(page, 'Added staging. Dispatch releases by environments now.'),
+          ).toBeVisible();
+        }
         expect((await added).ok()).toBe(true);
       }
+      await expect(page.locator('app-code-environments .env')).toHaveCount(3);
 
       // 2. The plan: 1.1 planned after 1.0; one issue in 1.1, the other in 1.0.
       await post(page, `/projects/${key}/releases`, { name: '1.1' });
@@ -396,6 +419,9 @@ for (const [viewport, colorScheme] of [
       await page.goto(`/projects/${key}/releases`);
       await expect(page.locator('.next .name')).toHaveText('1.1');
       await expect(page.locator('.next .wait')).toHaveText('Cut 1.1 once 1.0 has shipped');
+      await expect(page.locator('.note.every')).toContainText(
+        'Dispatch releases by environments: cut from staging, shipped when production gets it.',
+      );
       await expect(
         page
           .locator('section')

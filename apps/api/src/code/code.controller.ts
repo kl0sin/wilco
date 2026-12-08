@@ -243,7 +243,8 @@ const seedSchema = z.strictObject({
         fullName: z.string().regex(/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/),
       }),
     )
-    .max(20),
+    // Up to an organisation's worth: the code flow lists 85, as the live test met them.
+    .max(100),
 });
 
 // `POST /api/v1/dev/code/connection` (plan, "How GitHub is simulated"): mounted only where development sign-in is on, never in production. Seeds the organisation's connection (made again, it replaces the App), an installation and its repositories, sealed as the real path seals them, so specs and flows can post signed webhooks. An organisation Owner or Admin only.
