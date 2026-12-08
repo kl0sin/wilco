@@ -1,5 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { Icon } from '../ui/atoms/icon';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
@@ -10,7 +19,7 @@ import type { GuideBlock } from './guide-blocks';
  */
 @Component({
   selector: 'app-help-article',
-  imports: [CodeBlock, Icon, NgTemplateOutlet],
+  imports: [ButtonDirective, CodeBlock, Icon, NgTemplateOutlet],
   host: { '(click)': 'follow($event)', '[style.opacity]': 'prose() ? null : 0' },
   template: `
     <ng-template #draw let-list>
@@ -70,7 +79,9 @@ import type { GuideBlock } from './guide-blocks';
       @if (zoomed(); as shown) {
         <button
           type="button"
-          class="wl-icon-button close"
+          class="close"
+          appButton="ghost"
+          size="md"
           aria-label="Close the picture"
           i18n-aria-label
           (click)="larger.close()"
@@ -185,36 +196,54 @@ import type { GuideBlock } from './guide-blocks';
       color: var(--text2);
       font-variant-numeric: tabular-nums;
     }
-    /* The picture, larger: over a veil, at most the window, Escape or Close to leave. */
+    /* The picture, larger, as the file viewer shows a file (attachments design): the whole window on its near-opaque ground, the picture whole in the middle at most its own size, Close on a card in the window's corner, never on the picture. Escape, Close or a click beside the picture leaves. */
     .larger {
-      --larger-max-inline: calc(100vw - 2 * var(--space-24));
-      --larger-max-block: calc(100dvh - 2 * var(--space-24));
-      max-inline-size: var(--larger-max-inline);
-      max-block-size: var(--larger-max-block);
-      padding: 0;
+      --larger-pad: var(--space-56);
+      position: fixed;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      max-inline-size: none;
+      max-block-size: none;
+      margin: 0;
+      padding: var(--larger-pad);
       border: 0;
-      border-radius: var(--radius-md);
-      background: none;
-      overflow: visible;
+      background: transparent;
+      overflow: auto;
     }
     .larger[open] {
+      display: grid;
+      place-items: center;
       animation: wl-fade-in var(--dur-base) var(--curve-out);
     }
     .larger::backdrop {
-      background: var(--veil);
+      background: var(--viewer-backdrop);
+    }
+    .larger[open]::backdrop {
+      animation: wl-fade-in var(--dur-base) var(--curve-out);
     }
     .larger img {
       display: block;
-      max-inline-size: var(--larger-max-inline);
-      max-block-size: var(--larger-max-block);
+      max-inline-size: 100%;
+      max-block-size: calc(100dvh - 2 * var(--larger-pad));
       border-radius: var(--radius-md);
       box-shadow: var(--menu-shadow);
+      cursor: default;
     }
     .larger .close {
-      position: absolute;
-      inset: var(--space-8) var(--space-8) auto auto;
+      --button-width: var(--control-md);
+      position: fixed;
+      inset: var(--space-12) var(--space-12) auto auto;
+      border-radius: var(--radius-md);
       background: var(--card);
-      box-shadow: var(--ring-hairline);
+      color: var(--text);
+      box-shadow: var(--ring-hairline), var(--menu-shadow);
+    }
+    @media (width < 640px) {
+      .larger {
+        --larger-pad: var(--space-12);
+        padding-block-start: var(--space-56);
+      }
     }
   `,
 })
@@ -241,6 +270,16 @@ export class HelpArticle {
     this.zoomFrom = from;
     this.zoomed.set({ src: block.src, alt: block.alt });
     this.larger().nativeElement.showModal();
+  }
+
+  constructor() {
+    // A click on the window around the picture (the dialog itself, not the picture or Close) leaves. A pointer's shortcut only: Escape is the keyboard's, so it is bound here, not as a template (click) the a11y lint would ask a key of.
+    afterNextRender(() => {
+      const dialog = this.larger().nativeElement;
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    });
   }
 
   protected unzoom(): void {
