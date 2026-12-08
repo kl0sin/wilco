@@ -41,13 +41,12 @@ import { organisationId } from '../db/organisation.js';
 import { forbidden } from '../http/api-error.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { CodeService, saveConnection } from './code.service.js';
+import { connectPage } from './connect-page.js';
 import { EnvironmentsService } from './environments.service.js';
 import { recordInstallation } from './webhook.js';
 
 // A removal's version, from the query (a DELETE has no body), as a saved view's removal takes it.
 const versionQuery = new ZodPipe(z.coerce.number().int().positive());
-
-const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const redirect = (res: ServerResponse, location: string): void => {
   res.statusCode = 302;
@@ -131,7 +130,7 @@ export class CodeController {
     return this.environments.remove(access, key, id, { version });
   }
 
-  // A page that posts the App's manifest to GitHub, with its own CSP (the app's `form-action 'self'` forbids posting to GitHub): the form may go to GitHub only, and the one script that submits it runs by its nonce.
+  // A page that posts the App's manifest to GitHub (`connect-page.ts`), with its own CSP (the app's `form-action 'self'` forbids posting to GitHub): the form may go to GitHub only, the one script that submits it runs by its nonce, and the two fonts load from the app's own `/fonts/`.
   @Get('code/github/connect')
   async connect(
     @CurrentAccess() access: Access,
@@ -168,20 +167,18 @@ export class CodeController {
     const nonce = randomBytes(16).toString('base64');
     res.setHeader(
       'Content-Security-Policy',
-      `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; form-action ${new URL(github).origin}; base-uri 'none'; frame-ancestors 'none'`,
+      `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; font-src 'self'; form-action ${new URL(github).origin}; base-uri 'none'; frame-ancestors 'none'`,
     );
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    res.end(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Connecting to GitHub</title></head>
-<body style="font: 15px system-ui, sans-serif; margin: 48px;">
-<form id="manifest" method="post" action="${escape(action.href)}">
-<input type="hidden" name="manifest" value="${escape(JSON.stringify(manifest))}">
-<p>Taking you to GitHub to create wilco's app.</p>
-<noscript><button type="submit">Continue to GitHub</button></noscript>
-</form>
-<script nonce="${nonce}">document.getElementById('manifest').submit();</script>
-</body></html>`);
+    res.end(
+      connectPage({
+        action: action.href,
+        manifest: JSON.stringify(manifest),
+        account: query.account,
+        nonce,
+      }),
+    );
   }
 
   @Get('code/github/manifest-return')

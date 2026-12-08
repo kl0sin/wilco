@@ -811,14 +811,29 @@ describe('code linked to issues', () => {
         // The installation's settings on the organisation (the seed's default kind of account).
         manageUrl: `${stubUrl}/organizations/${ACCOUNT}/settings/installations/${INSTALLATION_ID}`,
       });
-      expect(admin.repositories.map((r) => [r.fullName, r.used])).toEqual([
-        ['dispatch-team/dispatch-api', false],
-        ['dispatch-team/dispatch-web', true],
+      // Dispatch ticks both: an Admin who reads Dispatch sees its name on each.
+      expect(admin.repositories.map((r) => [r.fullName, r.used, r.usedBy])).toEqual([
+        ['dispatch-team/dispatch-api', false, ['Dispatch']],
+        ['dispatch-team/dispatch-web', true, ['Dispatch']],
       ]);
       expect(admin.environments).toEqual([]);
       expect((await project('DPF', tom)).repositories.map((r) => r.fullName)).toEqual([
         'dispatch-team/dispatch-web',
       ]);
+      // A project Admin who cannot read Dispatch (Tom, an organisation Member, Dispatch private) sees "another project": null, never its name.
+      await as(f.anna).put(`/projects/DPF/members/${tom.userId}`, { role: 'Admin' }).expect(200);
+      await rows(sql`update project set visibility = 'private' where key = 'DSP'`);
+      try {
+        const hidden = await project('DPF', tom);
+        expect(hidden.repositories.map((r) => [r.fullName, r.usedBy])).toEqual([
+          ['dispatch-team/dispatch-api', [null]],
+          ['dispatch-team/dispatch-web', [null]],
+        ]);
+        expect(JSON.stringify(hidden)).not.toContain('Dispatch"');
+      } finally {
+        await rows(sql`update project set visibility = 'organisation' where key = 'DSP'`);
+        await as(f.anna).delete(`/projects/DPF/members/${tom.userId}`).expect(204);
+      }
       await tick([], 'DPF');
     });
 
@@ -929,9 +944,14 @@ describe('code linked to issues', () => {
         .expect(200);
       expect(page.headers['content-security-policy']).toMatch(
         new RegExp(
-          `^default-src 'none'; script-src 'nonce-[^']+'; style-src 'unsafe-inline'; form-action ${stubUrl}; `,
+          `^default-src 'none'; script-src 'nonce-[^']+'; style-src 'unsafe-inline'; font-src 'self'; form-action ${stubUrl}; base-uri 'none'; frame-ancestors 'none'$`,
         ),
       );
+      // The stage's words: the organisation named, the fonts from the app's own /fonts/, the button for a slow GitHub (shown without script too).
+      expect(page.text).toContain('Confirm wilco’s app for <b>dispatch-team</b> there.');
+      expect(page.text).toContain('url(/fonts/big-shoulders-latin-wght-normal.woff2)');
+      expect(page.text).toContain('url(/fonts/instrument-sans-latin-wdth-normal.woff2)');
+      expect(page.text).toContain('<button type="submit">Continue to GitHub</button>');
       const action = /action="([^"]+)"/.exec(page.text)?.[1]?.replaceAll('&#38;', '&') ?? '';
       expect(action).toMatch(
         new RegExp(
@@ -953,6 +973,7 @@ describe('code linked to issues', () => {
       });
       const own = await as(f.anna).get('/code/github/connect?project=DSP&account=').expect(200);
       expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
+      expect(own.text).toContain('Confirm wilco’s app there. You come back here after.');
     });
 
     it('takes the manifest return once, from the person who started it, and keeps the App sealed', async () => {
