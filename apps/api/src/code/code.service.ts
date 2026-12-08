@@ -469,9 +469,9 @@ export async function codeProjectOf(
     ).map((r) => r.repository_id),
   );
   const installed = (await installedOf(db, project.org_id)).filter((r) => admin || used.has(r.id));
-  // The other projects that tick each repository: a name the reader may read, else null ("another project").
+  // The other live projects that tick each repository, for the project's Admin only (the one who ticks): a name the reader may read, else null ("another project").
   const usedBy = new Map<string, (string | null)[]>();
-  if (installed.length)
+  if (admin && installed.length)
     for (const row of await db
       .selectFrom('project_repository as pr')
       .innerJoin('project as p', 'p.id', 'pr.project_id')
@@ -481,6 +481,7 @@ export async function codeProjectOf(
         eb('p.id', 'in', visibleProjectIds(db, access)).as('readable'),
       ])
       .where('pr.project_id', '!=', projectId)
+      .where('p.archived_at', 'is', null)
       .where(
         'pr.repository_id',
         'in',

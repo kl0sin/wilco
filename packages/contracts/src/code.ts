@@ -92,7 +92,7 @@ export type CodeConnectQuery = z.infer<typeof codeConnectQuery>;
 
 /* ===== Repositories and the project's code settings ===== */
 
-/** A repository of the installation. `used`: ticked for this project (only ticked repositories link keys of its issues). `usedBy`: the other projects that tick it, by name, oldest tick first; null for one the reader cannot read. */
+/** A repository of the installation. `used`: ticked for this project (only ticked repositories link keys of its issues). `usedBy`: for the project's Admin, the other live (not archived) projects that tick it, by name, oldest tick first, null for one the reader cannot read; empty for everyone else. */
 export const codeRepositorySchema = z.strictObject({
   id,
   fullName: z.string(),

@@ -817,13 +817,24 @@ describe('code linked to issues', () => {
         ['dispatch-team/dispatch-web', true, ['Dispatch']],
       ]);
       expect(admin.environments).toEqual([]);
-      expect((await project('DPF', tom)).repositories.map((r) => r.fullName)).toEqual([
-        'dispatch-team/dispatch-web',
+      // A reader who is not the project's Admin (Tom, an organisation Member) learns no other project's use: usedBy is empty, Dispatch public or private.
+      expect((await project('DPF', tom)).repositories.map((r) => [r.fullName, r.usedBy])).toEqual([
+        ['dispatch-team/dispatch-web', []],
       ]);
+      // An archived project uses nothing any more.
+      await rows(sql`update project set archived_at = now() where key = 'DSP'`);
+      try {
+        expect((await project('DPF')).repositories.map((r) => r.usedBy)).toEqual([[], []]);
+      } finally {
+        await rows(sql`update project set archived_at = null where key = 'DSP'`);
+      }
       // A project Admin who cannot read Dispatch (Tom, an organisation Member, Dispatch private) sees "another project": null, never its name.
       await as(f.anna).put(`/projects/DPF/members/${tom.userId}`, { role: 'Admin' }).expect(200);
       await rows(sql`update project set visibility = 'private' where key = 'DSP'`);
       try {
+        await as(f.anna).delete(`/projects/DPF/members/${tom.userId}`).expect(204);
+        expect((await project('DPF', tom)).repositories.map((r) => r.usedBy)).toEqual([[]]);
+        await as(f.anna).put(`/projects/DPF/members/${tom.userId}`, { role: 'Admin' }).expect(200);
         const hidden = await project('DPF', tom);
         expect(hidden.repositories.map((r) => [r.fullName, r.usedBy])).toEqual([
           ['dispatch-team/dispatch-api', [null]],
