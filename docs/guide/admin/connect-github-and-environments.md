@@ -26,13 +26,15 @@ Open the project's **Settings**, then **Code and environments**.
 An organisation Owner or Admin does this once. Others see "An organisation admin connects GitHub."
 
 1. Under **Create wilco’s app on GitHub**, type the **GitHub organisation** that owns your repositories, such as `dispatch-team`. Leave it empty for your own GitHub account.
-2. Click **Create the GitHub App**. GitHub opens with the app's details filled in by wilco. Confirm it there.
+2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If GitHub takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
 4. Back in wilco, under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
 The page then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again.
 
-Other projects of the organisation use the same app: their Admins tick their own repositories in their own settings.
+The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click. A ticked or unticked repository stays where it is until you open the page again.
+
+Other projects of the organisation use the same app: their Admins tick their own repositories in their own settings. A repository another project uses says so, such as "Used by Depot floor", or "Used by another project" when you cannot open that project. Two projects may use the same repository.
 
 ## How wilco finds an issue's code
 
@@ -71,7 +73,7 @@ Each issue's **Details** then show an **Environment** row: where its code is, an
 | No environment, or one  | By Done: an issue in no release joins the next release when it is Done. **Ship** ships it.                      |
 | Two or more             | By environments: an issue joins when its code reaches the environment releases are cut from, such as staging. **Cut** takes what is there now, and the release ships by itself when its code reaches the environment it ships to, such as production. |
 
-Cut your last release by Done before you add the second environment. See [Plan and ship a release](../plan/plan-and-ship-a-release.md).
+Adding the second environment asks first, such as "Add production?". It names the next release's Done issues whose code is not on staging: they go out only once it is. To ship them by Done, click **Open 1.1** and ship it first. **Add production** always adds the environment. See [Plan and ship a release](../plan/plan-and-ship-a-release.md).
 
 ## Limits
 

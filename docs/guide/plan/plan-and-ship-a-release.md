@@ -106,9 +106,9 @@ While a release has no description, its page offers two buttons under **Descript
 
 ## When the project has environments
 
-Until then, **Releases** ends with "To see where each issue is, add environments in Settings › Code and environments." If an Admin has connected GitHub and set at least two environments, such as staging and production, the project releases by environments. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md). Then:
+Until then, **Releases** ends with a link to add them. With two environments, such as staging and production, the project releases by environments, and **Releases** says so. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md). Then:
 
-- The button reads **Cut 1.1** instead of Ship. Cutting takes what is on staging now, and the release ships by itself when it reaches production. One release is open at a time.
+- The button reads **Cut 1.1** instead of Ship. Cutting takes what is on staging now, and the release ships by itself when it reaches production. One release is open at a time. Until something in 1.1 is on staging, it says "No Cut yet".
 - An issue in no release joins the next release when its code reaches staging, not when it is Done.
 - An issue planned for a later release whose code is on staging shows on the release page under **Suggested by the code**. Cutting 1.1 takes that code, not the issue. Choose **Move to 1.1** or **Keep in 1.2**. A match only in a commit message says "This may be a stray reference".
 

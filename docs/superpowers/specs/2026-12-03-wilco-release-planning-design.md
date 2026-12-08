@@ -218,7 +218,7 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
   - "Target Fri 11 Dec · in 3 days" ("No target yet"), with no dot: orange stays on the Ship or Cut button and on "Open";
   - the risk word beside the target when it applies;
   - the share bar;
-  - at the right, the accent "Ship 2.5" (by Done) or "Cut 2.5" (by environments), for those who may plan, while it takes something.
+  - at the right, the accent "Ship 2.5" (by Done) or "Cut 2.5" (by environments), for those who may plan, while it takes something; by environments, while it takes nothing and nothing is open, "No Cut yet: nothing in 2.5 is on staging." in its place (2026-12-08, code-and-releases design, "GitHub polish").
   - The next release's rows live on its page, not here.
 - **On dev** is as today. A row planned for a release adds "in 2.5" before its time.
 - **Later releases.**
@@ -227,7 +227,7 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
   - "Plan a later release" opens the prototype's form in place: Name, prefilled by the rule; Target, an optional native date field; "Plan 2.8" and Cancel.
   - The toast: "Planned 2.8.", with no Undo (deleting a release is left out).
 - **Every release** lists the open and shipped releases, as today.
-- **Under the panes** (by Done), the quiet line "To see where each issue is, add environments in…", as today.
+- **Under the panes** (by Done), the quiet line "To see where each issue is, add environments in…", as today; by environments, "Dispatch releases by environments: cut from staging, shipped when production gets it." with the link "Settings › Code and environments" (2026-12-08).
 
 ### The release page (`/projects/:key/releases/:name`)
 
@@ -236,13 +236,13 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
   - Name and Target are edited in place while the release is planned (Enter keeps, Escape leaves). Target reads "Fri 11 Dec · in 3 days", or "None yet".
   - "Planned by", which reads "wilco" for a row wilco created.
   - "Target set Mon 30 Nov".
-  - By environments: "Cut from" (the branch) and "Ships to".
+  - By environments: "Cut from" (the environment's name with its branch, "staging (main)", since 2026-12-08) and "Ships to".
   - Once cut, the rows of today (Cut, Cut by, From, To).
 - **The header.**
   - The state: "Next release" or "Planned"; "Open, ships to production" with the orange dot; "Shipped Mon 16:10".
   - The target and the risk word (planned only).
   - The share bar.
-  - On the next release, the Ship or Cut button.
+  - On the next release, the Ship or Cut button; by environments, "No Cut yet: nothing in 2.5 is on staging." in its place while it takes nothing, and under the header "2.5 is cut from staging and ships when production gets it. Done issues go with it only once their code is on staging. At the cut, you choose where the rest go." (2026-12-08).
   - "Copy as Markdown", and "Compare" once cut.
 - **Suggestions** (by environments only), a section between Description and Issues, headed "Suggested by the code" with "The plan stands until a person moves it." Each entry has:
   - the status glyph, key and title;
@@ -254,7 +254,7 @@ The exact words and looks are the prototype's (`app.js`, `shots/`) unless this t
   - "Add issues" and "Add the epic's issues" are in the heading row while the release is planned.
   - The groups are Not started, In progress and Done, by status category. A group with no rows draws no heading.
   - With no rows: "No issues yet. Add them here, or pick this release in an issue's Details."
-  - Each row has its status glyph, key, title and the "how" word.
+  - Each row has its status glyph, key, title and the "how" word; by environments, a Done row of the next release that Cut would leave behind adds "· not on staging" (2026-12-08).
   - On a planned release, "More for DSP-244" holds "Move to 2.7" (the other planned releases, each with its target) and "Take out".
   - The adder: "Find an issue by key or title". Each option says "in no release", or "in 2.7, moves here".
   - The epic menu's caption: "Its issues in no release join 2.5".
