@@ -1,0 +1,87 @@
+# The server install (docs/self-host/install-on-a-server.md): wilco's published image, PostgreSQL 18, and Caddy in front for https. Every secret and the site's address come from .env beside this file (.env.example lists them); a missing one stops Compose with a line naming it.
+# The repository's docker-compose.yml is the development setup; this file is not. NODE_ENV stays the image's production, so the API refuses the development sign-in, an http address and the repository's example secrets.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Read only by init-db.sh, on the first start with an empty volume. Changing them later changes nothing in the database.
+      WILCO_MIGRATOR_PASSWORD: ${WILCO_MIGRATOR_PASSWORD:?set WILCO_MIGRATOR_PASSWORD in .env}
+      WILCO_APP_PASSWORD: ${WILCO_APP_PASSWORD:?set WILCO_APP_PASSWORD in .env}
+    volumes:
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, so the temporary socket-only server that runs init-db.sh does not count as ready.
+      test: ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Runs the migrations as the migration role, then exits. `app` starts only after it succeeds, so an upgrade migrates before the new API serves.
+  migrate:
+    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
+    command: ['node', 'apps/api/dist/migrate-cli.js']
+    environment:
+      MIGRATION_DATABASE_URL: postgres://wilco_migrator:${WILCO_MIGRATOR_PASSWORD:?set WILCO_MIGRATOR_PASSWORD in .env}@db:5432/wilco
+    # A one-shot command: the image's health check is for the API.
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
+    environment:
+      DATABASE_URL: postgres://wilco_app:${WILCO_APP_PASSWORD:?set WILCO_APP_PASSWORD in .env}@db:5432/wilco
+      WILCO_BASE_URL: ${WILCO_BASE_URL:-https://${WILCO_DOMAIN:?set WILCO_DOMAIN in .env}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:?set ALLOWED_EMAIL_DOMAINS in .env}
+      OWNER_EMAIL: ${OWNER_EMAIL:?set OWNER_EMAIL in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
+      WILCO_PUBLIC: ${WILCO_PUBLIC:-false}
+      # Exactly one proxy, Caddy, stands in front: the app publishes no port, so every request comes through it. Caddy replaces any X-Forwarded-For a client sends with the client's own address.
+      TRUSTED_PROXIES: '1'
+    volumes:
+      # The attachments' files: back it up with the database (docs/self-host/backups-and-upgrades.md).
+      - files:/data/attachments
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The image has no curl, so Node asks.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Gets and renews the certificate for WILCO_DOMAIN (ports 80 and 443 must reach it) and passes requests to the app.
+  caddy:
+    image: caddy:2
+    environment:
+      WILCO_DOMAIN: ${WILCO_DOMAIN:?set WILCO_DOMAIN in .env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  files:
+  caddy-data:
+  caddy-config:

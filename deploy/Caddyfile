@@ -1,0 +1,4 @@
+# wilco behind Caddy (docs/self-host/install-on-a-server.md). Caddy gets the certificate for WILCO_DOMAIN, sends http to https, and passes the Host header and the client's address (X-Forwarded-For) on to the app. wilco sends HSTS itself, so it is not set here: a proxy that adds it sends it twice.
+{$WILCO_DOMAIN} {
+	reverse_proxy app:3000
+}
