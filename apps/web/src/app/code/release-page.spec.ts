@@ -310,8 +310,11 @@ describe('ReleasePage', () => {
   it('by environments with nothing on staging: “No Cut yet” where Cut would be, and a Done row not on staging says so', async () => {
     const release = {
       ...RELEASE_25,
+      // Every row not on staging; only the Done one says so (the others are not done yet anyway).
       issues: RELEASE_25.issues.map((one) =>
-        one.key === 'DSP-242' ? { ...one, where: null, unfinished: true } : one,
+        one.key === 'DSP-242'
+          ? { ...one, where: null, unfinished: true }
+          : { ...one, unfinished: true },
       ),
     };
     const { el, text, button } = await render(
@@ -330,6 +333,10 @@ describe('ReleasePage', () => {
     );
     expect(text(row?.querySelector('.how'))).toMatch(/ · not on staging$/);
     expect(text(row?.querySelector('.how b'))).toBe('not on staging');
+    expect(release.issues.some((one) => one.group !== 'done')).toBe(true);
+    expect(el.querySelectorAll('app-release-issues .how b')).toHaveLength(
+      release.issues.filter((one) => one.group === 'done').length,
+    );
   });
 
   it('shows the code’s suggestions with their evidence, a weak one marked; Move and Keep each described by its issue; the plan stands', async () => {

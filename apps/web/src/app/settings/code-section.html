@@ -147,7 +147,9 @@
             }
           </ul>
         } @else if (store.editable()) {
-          <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
+          @if (!repos.ticked) {
+            <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
+          }
         } @else {
           <p class="quiet" i18n>None yet.</p>
         }

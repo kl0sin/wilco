@@ -153,6 +153,42 @@ describe('CodeSettingsSection', () => {
     expect(el.querySelectorAll('.cells li')).toHaveLength(3);
   });
 
+  it('drops “None yet” at the first tick, the ticked row staying where it is', async () => {
+    const none = REPOSITORIES.map((repo) => ({ ...repo, used: false }));
+    const { el, fixture, text } = await render(
+      { ...CODE_PROJECT, repositories: none },
+      {
+        more: {
+          'PUT /projects/FLT/code/repositories': ok({
+            ...CODE_PROJECT,
+            version: 8,
+            repositories: none.map((repo, at) => ({ ...repo, used: at === 0 })),
+          }),
+        },
+      },
+    );
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    expect(text(el)).not.toContain('None yet');
+    expect(el.querySelector('.repos')).toBeNull();
+    expect(el.querySelectorAll('.cells li')).toHaveLength(3);
+    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
+  });
+
+  it('keeps exactly eight others open, with no fold and no filter', async () => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      ...REPOSITORIES[2]!,
+      id: `5a1e0c0d-0000-4000-8000-0000000002${String(i).padStart(2, '0')}`,
+      fullName: `dispatch-team/route-tool-${i}`,
+    }));
+    const { el } = await render({
+      ...CODE_PROJECT,
+      repositories: [...REPOSITORIES.slice(0, 2), ...eight],
+    });
+    expect(el.querySelector('app-disclosure, app-search-field')).toBeNull();
+    expect(el.querySelectorAll('.cells li')).toHaveLength(8);
+  });
+
   it('tells an Admin which other projects tick a repository: by name, “Also used by” once this one ticks it too, “another project” when they cannot read it', async () => {
     const { el, text } = await render({
       ...CODE_PROJECT,
@@ -336,9 +372,17 @@ describe('CodeSettingsSection', () => {
 
   it('shows a project Member the prefix and the repositories to read, nothing to change', async () => {
     const { el, text } = await render(
-      { ...CODE_PROJECT, repositories: REPOSITORIES.slice(0, 2) },
+      {
+        ...CODE_PROJECT,
+        // Even were the API to send another project's use, a Member never reads it.
+        repositories: REPOSITORIES.slice(0, 2).map((repo) => ({
+          ...repo,
+          usedBy: ['Depot floor'],
+        })),
+      },
       { me: PIOTR, settings: settingsAs('Member') },
     );
+    expect(text(el)).not.toContain('Depot floor');
     expect(el.querySelector('input')).toBeNull();
     expect(text(el.querySelector('.read'))).toBe('feature/');
     expect(el.querySelectorAll('.repos li')).toHaveLength(2);

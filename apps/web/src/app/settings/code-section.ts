@@ -299,6 +299,8 @@ export class CodeSettingsSection {
       /** Folded behind one line only when the project uses something and the others need the filter. */
       folds: used.length > 0 && others.length >= FILTER_FROM,
       filters: others.length >= FILTER_FROM,
+      /** Something is ticked now, wherever its row stands: "None yet" goes at the first tick. */
+      ticked: repos.some((repo) => repo.used),
     };
   });
   private readonly personId = computed(() => this.session.person()?.id);

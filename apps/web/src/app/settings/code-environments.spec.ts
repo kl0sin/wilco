@@ -155,8 +155,16 @@ describe('Settings › Code and environments: the environments', () => {
 
   it('asks before the second environment, naming the next release’s Done issues not on the first; Cancel adds nothing, Add adds and says so', async () => {
     const one = { ...CODE_PROJECT, environments: [ENVIRONMENTS[1]!] };
+    // The first Done issue is on staging already: it goes with the Cut, so the dialog leaves it out.
+    const first = RELEASE_25_BY_DONE.issues.find((issue) => issue.group === 'done')!;
+    const release = {
+      ...RELEASE_25_BY_DONE,
+      issues: RELEASE_25_BY_DONE.issues.map((issue) =>
+        issue === first ? { ...issue, where: 'staging' } : issue,
+      ),
+    };
     const { part, type, fixture, calls, toast } = await render(one, {
-      'GET /projects/FLT/releases/next': ok(RELEASE_25_BY_DONE),
+      'GET /projects/FLT/releases/next': ok(release),
       'POST /projects/FLT/environments': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 8 }),
     });
     type('environment-name', 'production');
@@ -172,8 +180,9 @@ describe('Settings › Code and environments: the environments', () => {
     expect(words).toContain(
       'Fleet then releases by environments. A release is cut from staging and ships when production gets it.',
     );
-    const done = RELEASE_25_BY_DONE.issues.filter((issue) => issue.group === 'done');
+    const done = release.issues.filter((issue) => issue.group === 'done' && issue.where === null);
     expect(done.length).toBeGreaterThan(0);
+    expect(done).not.toContainEqual(expect.objectContaining({ key: first.key }));
     expect(
       [...dialog()!.querySelectorAll('li app-issue-key')].map((key) => key.textContent?.trim()),
     ).toEqual(done.map((issue) => issue.key));
