@@ -79,6 +79,7 @@ const PROJECT_CODE = {
       fullName: WEB.full_name,
       url: `https://github.com/${WEB.full_name}`,
       used: true,
+      usedBy: [],
     },
   ],
   branchPrefix: 'feature/',

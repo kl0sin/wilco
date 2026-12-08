@@ -202,6 +202,7 @@ const repo = (n: number, name: string, used: boolean) => ({
   fullName: `dispatch-team/${name}`,
   url: gh(`dispatch-team/${name}`),
   used,
+  usedBy: [] as (string | null)[],
 });
 export const REPOSITORIES = [
   repo(1, 'dispatch-web', true),

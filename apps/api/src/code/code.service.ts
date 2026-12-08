@@ -19,7 +19,7 @@ import {
 import { type Kysely, sql } from 'kysely';
 import { allowed, highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { projectNotFound, readableProject } from '../access/visible-projects.js';
+import { projectNotFound, readableProject, visibleProjectIds } from '../access/visible-projects.js';
 import { type AuditChange, AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
@@ -468,14 +468,38 @@ export async function codeProjectOf(
         .execute()
     ).map((r) => r.repository_id),
   );
-  const repositories = (await installedOf(db, project.org_id))
-    .filter((r) => admin || used.has(r.id))
-    .map((r) => ({
-      id: r.id,
-      fullName: r.full_name,
-      url: `${r.github_url}/${r.full_name}`,
-      used: used.has(r.id),
-    }));
+  const installed = (await installedOf(db, project.org_id)).filter((r) => admin || used.has(r.id));
+  // The other projects that tick each repository: a name the reader may read, else null ("another project").
+  const usedBy = new Map<string, (string | null)[]>();
+  if (installed.length)
+    for (const row of await db
+      .selectFrom('project_repository as pr')
+      .innerJoin('project as p', 'p.id', 'pr.project_id')
+      .select((eb) => [
+        'pr.repository_id',
+        'p.name',
+        eb('p.id', 'in', visibleProjectIds(db, access)).as('readable'),
+      ])
+      .where('pr.project_id', '!=', projectId)
+      .where(
+        'pr.repository_id',
+        'in',
+        installed.map((r) => r.id),
+      )
+      .orderBy('pr.created_at')
+      .orderBy('p.name')
+      .execute())
+      usedBy.set(row.repository_id, [
+        ...(usedBy.get(row.repository_id) ?? []),
+        row.readable ? row.name : null,
+      ]);
+  const repositories = installed.map((r) => ({
+    id: r.id,
+    fullName: r.full_name,
+    url: `${r.github_url}/${r.full_name}`,
+    used: used.has(r.id),
+    usedBy: usedBy.get(r.id) ?? [],
+  }));
   return {
     version: project.config_version,
     connection: await connectionOf(db, config, project.org_id, project.key),
