@@ -31,7 +31,7 @@ const NOTHING_YET = $localize`No issues in this epic yet. Drag a row here, or us
 const ALL_IN_SPRINTS = $localize`Everything open of this epic is in a sprint.`;
 const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
 
-/** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line: the grip (the pointer's, from 900 px on hover), the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. When its height changes (a fold, rows arriving, Show more) it changes at once and the groups under it slide from where they stood, the rows it reveals fading in; nothing moves under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
+/** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line, and an epic's head is the drag's surface for its group, as a row is its own (no grip): the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. When its height changes (a fold, rows arriving, Show more) it changes at once and the groups under it slide from where they stood, the rows it reveals fading in; nothing moves under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
 @Component({
   selector: 'app-backlog-group',
   host: {
@@ -66,11 +66,6 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
     >
       <!-- A row dropped on the head joins the epic keeping its place (epics design, "Moves, one rule"). -->
       <div listHead class="head" data-drop-whole>
-        @if (epic) {
-          <span class="grip" aria-hidden="true"><app-icon name="grip" [size]="14" /></span>
-        } @else {
-          <span class="spacer"></span>
-        }
         <h3>
           <button
             type="button"
@@ -129,13 +124,11 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
     </app-backlog-list>
   `,
   styles: `
-    /* Component tokens: the share's bar (72 px, 44 px below 640: epics design), the head's line, the grip's and the link's boxes, the skeleton's line. */
+    /* Component tokens: the share's bar (72 px, 44 px below 640: epics design), the head's line, the link's box, the skeleton's line. */
     :host {
       --share-bar: 72px;
       --share-bar-narrow: 44px;
       --share-line: 4px;
-      --grip-w: 20px;
-      --grip-h: 30px;
       --open-box: 30px;
       --sk-line: 12px;
       --sk-short: 40%;
@@ -148,20 +141,6 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       min-block-size: var(--control-xxl);
       padding-inline-end: var(--space-6);
       container: group-head / inline-size;
-    }
-    .grip,
-    .spacer {
-      display: grid;
-      place-items: center;
-      flex: none;
-      inline-size: var(--grip-w);
-      block-size: var(--grip-h);
-      color: var(--text3);
-      opacity: 0;
-      transition: opacity var(--dur-fast) var(--curve-out);
-    }
-    .head:hover .grip {
-      opacity: 1;
     }
     h3 {
       flex: 1;
@@ -294,12 +273,6 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
     .state button {
       align-self: flex-start;
       margin-block-end: var(--space-12);
-    }
-    @media (width < 900px), (hover: none) {
-      .grip,
-      .spacer {
-        display: none;
-      }
     }
     /* A narrow list (the backlog's own pane beside the sprints at a window of about 1000): the narrow look by the head's own width, so the epic's name keeps its room first; the key and the share's words go and the bar is the shorter one (the fold's name still says both). */
     @container group-head (width < 400px) {

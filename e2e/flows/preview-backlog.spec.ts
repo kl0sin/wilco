@@ -313,7 +313,7 @@ test.describe('the pane on the backlog', () => {
     const grip = (await page
       .locator('app-backlog-group')
       .filter({ has: page.getByRole('button', { name: new RegExp(`^${HANDOVER}`) }) })
-      .locator('.grip')
+      .locator('button.fold')
       .boundingBox())!;
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await page.mouse.down();

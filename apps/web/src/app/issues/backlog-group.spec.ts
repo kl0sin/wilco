@@ -109,8 +109,8 @@ describe('BacklogGroup', () => {
     const open = el.querySelector('a.open');
     expect(open?.getAttribute('aria-label')).toBe('Open FLT-180');
     expect(open?.getAttribute('href')).toBe('/issues/FLT-180');
-    // The grip is the pointer's, never a tab stop or a word.
-    expect(el.querySelector('.grip')?.getAttribute('aria-hidden')).toBe('true');
+    // No grip: the head itself is the pointer's drag surface.
+    expect(el.querySelector('.grip')).toBeNull();
     expect(el.textContent).not.toMatch(/\bof \d|\d+ issues/);
   });
 

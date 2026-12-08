@@ -18,7 +18,7 @@ export interface EpicDragHooks {
 /** How far into a group's top a pointer still means "before it": half the group, at most this. */
 const BEFORE_BAND = 40;
 
-/** The drag of an epic's group by its grip between the other epics' heads (epics design, "Moves, one rule"; the prototype's epic drag): written apart from `PointerDrag`, whose items are rows with a live preview, because a group is as tall as its rows. A press on a grip (`.grip` in `app-backlog-group`, shown on hover from 900 px) past the drag threshold lifts a copy of the group's head, at most 480 px wide, 16 px right of and below the pointer so the line above the target stays in view, and never past the window's edges; the group under the pointer takes a line above or below it and the copy says "Before …" or "After …". Near the window's top or bottom the page scrolls, as a row's drag does. A release on a line tells the page; Escape, a release elsewhere, a pointer cancel or the window losing focus put it back and tell nothing. "No epic" is never a target and never moves. */
+/** The drag of an epic's group by its grip between the other epics' heads (epics design, "Moves, one rule"; the prototype's epic drag): written apart from `PointerDrag`, whose items are rows with a live preview, because a group is as tall as its rows. A press on an epic's head (`div[listhead]` in `app-backlog-group`, its fold included, its link not) past the drag threshold lifts a copy of the group's head, at most 480 px wide, 16 px right of and below the pointer so the line above the target stays in view, and never past the window's edges; the group under the pointer takes a line above or below it and the copy says "Before …" or "After …". Near the window's top or bottom the page scrolls, as a row's drag does. A release on a line tells the page; Escape, a release elsewhere, a pointer cancel or the window losing focus put it back and tell nothing. "No epic" is never a target and never moves. */
 export class EpicDrag {
   private press: { group: HTMLElement; key: string; x: number; y: number } | null = null;
   private drag: {
@@ -67,12 +67,12 @@ export class EpicDrag {
 
   private down(e: PointerEvent): void {
     if (e.button !== 0 || this.drag || !this.hooks.enabled()) return;
-    const group = (e.target as Element | null)
-      ?.closest?.('.grip')
-      ?.closest<HTMLElement>('app-backlog-group');
+    // The whole head is the surface, as a row is its own; its fold too (a click without travel still folds), not its link.
+    const target = e.target as Element | null;
+    if (target?.closest?.('a, input, button:not(.fold)')) return;
+    const group = target?.closest?.('div[listhead]')?.closest<HTMLElement>('app-backlog-group');
     const key = group?.dataset['group']?.slice('epic:'.length);
     if (!group || !key || key === 'none') return;
-    e.preventDefault();
     this.press = { group, key, x: e.clientX, y: e.clientY };
   }
 
@@ -115,6 +115,8 @@ export class EpicDrag {
   private start(press: { group: HTMLElement; key: string; x: number; y: number }): void {
     const head = press.group.querySelector<HTMLElement>('div[listhead]');
     if (!head) return;
+    // The press is not held back (a click on the fold still folds and focuses it): what it began to select goes.
+    getSelection()?.removeAllRanges();
     const scope = head.getAttributeNames().filter((name) => name.startsWith('_ngcontent'));
     const made = (className: string, tag = 'div') => {
       const el = document.createElement(tag);

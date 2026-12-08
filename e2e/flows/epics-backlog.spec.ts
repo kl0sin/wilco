@@ -540,10 +540,10 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
   expect(into.sprint).toBe(s.sprint);
   expect(into.parent).toBeUndefined();
 
-  // An epic's head between heads, by its grip: the epic before another, said under it.
+  // An epic's head between heads, picked up by its fold (the whole head is the surface): the epic before another, said under it.
   const head = group(page, BILLING).locator('div[listhead]');
   await head.hover();
-  const grip = (await group(page, BILLING).locator('.grip').boundingBox())!;
+  const grip = (await group(page, BILLING).locator('button.fold').boundingBox())!;
   const target = (await group(page, DRIVER).boundingBox())!;
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();

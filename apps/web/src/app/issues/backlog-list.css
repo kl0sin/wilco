@@ -2,21 +2,14 @@
 
 :host {
   --wl-hair: 1px;
-  /* Where a row's content starts inside the card's 4 px: on the head's and the foot's 14 px from the card's edge (a sprint's name, its tally; the rows' hairlines), on the chevron in a group (its head's 20 px grip slot, 4 px gap and the fold's 4 px). */
+  /* Where a row's content starts inside the card's 4 px: on the head's and the foot's 14 px from the card's edge (a sprint's name, its tally; the rows' hairlines), on the chevron in a group (the fold's 4 px; the head has no grip). */
   --row-inset: var(--space-10);
   /* The Move to button's column where it has one (below the split, without hover). */
   --row-move: var(--handle);
 }
 
 :host([data-group]) {
-  --row-inset: var(--space-28);
-}
-
-/* Below the split and without hover the group's head has no grip slot: its chevron is 4 px in. */
-@media (width < 900px), (hover: none) {
-  :host([data-group]) {
-    --row-inset: var(--space-4);
-  }
+  --row-inset: var(--space-4);
 }
 
 @media (width < 900px) {
