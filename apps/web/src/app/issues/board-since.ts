@@ -81,9 +81,9 @@ import { sentenceTime } from '../ui/format/relative-time';
     .whole:hover {
       text-decoration-color: var(--text);
     }
+    /* The legend on the sentence's middle: beside one line it stands with the sentence and the button; under 640, where the sentence may wrap, on its first line. */
     app-changed-mark {
-      align-self: flex-start;
-      margin-block-start: var(--space-4);
+      align-self: center;
     }
     /* The key cap close to the pill's end (frame 01). */
     button {
@@ -100,6 +100,10 @@ import { sentenceTime } from '../ui/format/relative-time';
       button {
         grid-column: 2;
         justify-self: start;
+      }
+      app-changed-mark {
+        align-self: start;
+        margin-block-start: var(--space-4);
       }
     }
   `,

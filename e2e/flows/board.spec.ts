@@ -861,6 +861,14 @@ test('since your last visit: another person changes two cards; the line, the mar
     // 3. Anna's next visit (a full load): the line without a number, the marks on those three cards only.
     await openBoard(page, KEY);
     await expect(page.getByText(/^Changed since your last visit, .+\.$/)).toBeVisible();
+    // The mark, the line's legend, stands on the sentence's first line (the owner, 2026-12-08: it sat above a one-line sentence).
+    const legend = await page.locator('app-board-since').evaluate((since) => {
+      const said = since.querySelector('.said')!;
+      const line = parseFloat(getComputedStyle(said).lineHeight);
+      const mark = since.querySelector('app-changed-mark')!.getBoundingClientRect();
+      return Math.abs(mark.top + mark.height / 2 - (said.getBoundingClientRect().top + line / 2));
+    });
+    expect(legend).toBeLessThan(1.5);
     const mark = (key: string) =>
       card(page, key).getByRole('img', { name: 'Changed since your last visit' });
     await expect(mark(`${KEY}-1`)).toBeVisible();
