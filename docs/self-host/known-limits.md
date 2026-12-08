@@ -7,6 +7,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 ## Access and tokens
 
+- People sign in only with a Google Workspace account from a domain in `ALLOWED_EMAIL_DOMAINS` (or the development sign-in). Personal Google accounts, passwords and other sign-in providers are not supported, and Google sign-in has been tested only against a stubbed token endpoint. See [Set up sign-in](sign-in.md).
 - Web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries to the audit log without bound. A per-person limit is the fix when it is needed.
 - Removing a person's project role ends that access at once and revokes only their tokens limited to that project; their sessions live on.
 - Lowering an organisation Owner or Admin to Member revokes no token: their tokens limited to a private project they lost read nothing, and read again if they are raised back.

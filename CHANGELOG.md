@@ -6,7 +6,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-09
 
 The first release. wilco is new: read [Known limits](docs/self-host/known-limits.md) before you move a team onto it.
 
