@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, computed, inject, input, signal } from '@angular/core';
@@ -7,19 +8,21 @@ import {
   type CodeEnvironmentCreate,
   type CodeProject,
 } from '@wilco/contracts';
+import { firstValueFrom } from 'rxjs';
 import { CodeStore, type CodeOutcome } from '../code/code.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
-import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { ConfirmDialog, openDialogCard } from '../ui/molecules/confirm-dialog';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
 import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { refusalText } from './refusals';
 import { RowEditing } from './row-editing';
+import { SecondEnvironmentDialog, type SecondEnvironmentAsk } from './second-environment-dialog';
 import { SettingsStore } from './settings.store';
 
 /** What an environment's form holds: Name, Repository, Branch or pattern, Address. */
@@ -52,7 +55,7 @@ export function environmentErrors(
 }
 
 /**
- * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add. No rows and nothing to add: the app's empty state, as the organisation's Fields draws it.
+ * Settings › Code and environments' environments (code-and-releases design, "Settings › Code and environments", Environments; round 1's Settings): in the order code moves, each row its name, then its repository, branch or pattern and address; Move up and Move down (the app's reorderable list) and More with Edit and Remove, as the statuses list draws them; "Add an environment" under the card, which asks first when it would make the project's second environment ("Add production?", `second-environment-dialog.ts`), since releases then go by environments, not by Done. Project Admins change them; everyone else reads. Not connected: the reason first, the rows dimmed, no Add. No rows and nothing to add: the app's empty state, as the organisation's Fields draws it.
  */
 @Component({
   selector: 'app-code-environments',
@@ -86,6 +89,9 @@ export class CodeEnvironments {
   private readonly settings = inject(SettingsStore);
   private readonly toasts = inject(ToastService);
   private readonly confirm = inject(ConfirmDialog);
+  private readonly dialog = inject(Dialog);
+  /** While "Add production?" is read or open: Add sends nothing more. */
+  private asking = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly rows = new RowEditing(inject(Injector), this.host);
   protected readonly positions = MENU_POSITIONS;
@@ -152,14 +158,50 @@ export class CodeEnvironments {
     else this.refused(outcome, this.editErrors, draft);
   }
 
+  /** Adds the environment; the project's second one asks first (`askSecond`). It never blocks: "Add production" always adds. */
   protected async addOne(): Promise<void> {
     const draft = { ...this.add(), repositoryId: this.add().repositoryId || this.firstRepo() };
     const errors = environmentErrors(draft);
     this.addErrors.set(errors);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length || this.busy() || this.asking) return;
+    const [only, ...more] = this.code().environments;
+    const second = only !== undefined && !more.length;
+    if (second) {
+      this.asking = true;
+      const yes = await this.askSecond(draft.name.trim(), only.name).finally(
+        () => (this.asking = false),
+      );
+      if (!yes) return;
+    }
     const outcome = await this.run(() => this.store.addEnvironment(this.project(), body(draft)));
-    if (outcome.ok) this.add.set(empty());
-    else this.refused(outcome, this.addErrors, draft);
+    if (outcome.ok) {
+      this.add.set(empty());
+      if (second)
+        this.toasts.show(
+          $localize`Added ${draft.name.trim()}:name:. ${this.projectName()}:project: releases by environments now.`,
+          'done',
+        );
+    } else this.refused(outcome, this.addErrors, draft);
+  }
+
+  /** "Add production?": one read of the next release (`GET …/releases/next`) for its Done issues not on the first environment (with one environment, `where` is that one or nothing); a failed read asks without them. True to add. */
+  private async askSecond(name: string, cutFrom: string): Promise<boolean> {
+    const project = this.project();
+    await this.store.loadRelease(project, 'next');
+    const release = this.store.release(project, 'next');
+    const ref = openDialogCard<boolean, SecondEnvironmentAsk, SecondEnvironmentDialog>(
+      this.dialog,
+      SecondEnvironmentDialog,
+      {
+        project,
+        projectName: this.projectName(),
+        name,
+        cutFrom,
+        release: release?.name ?? null,
+        issues: release?.issues.filter((one) => one.group === 'done' && one.where === null) ?? [],
+      },
+    );
+    return (await firstValueFrom(ref.closed)) === true;
   }
 
   protected async remove(env: CodeEnvironment, index: number): Promise<void> {

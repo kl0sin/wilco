@@ -8,6 +8,7 @@ import {
   CODE_PROJECT_ENVIRONMENTS,
   CODE_PROJECT_NONE,
   ENVIRONMENTS,
+  RELEASE_25_BY_DONE,
   REPOSITORIES,
 } from '../code/testing';
 import { SessionClient } from '../session/session.client';
@@ -150,6 +151,52 @@ describe('Settings › Code and environments: the environments', () => {
     expect(
       part().querySelector<HTMLInputElement>('.add input[name="environment-name"]')?.value,
     ).toBe('');
+  });
+
+  it('asks before the second environment, naming the next release’s Done issues not on the first; Cancel adds nothing, Add adds and says so', async () => {
+    const one = { ...CODE_PROJECT, environments: [ENVIRONMENTS[1]!] };
+    const { part, type, fixture, calls, toast } = await render(one, {
+      'GET /projects/FLT/releases/next': ok(RELEASE_25_BY_DONE),
+      'POST /projects/FLT/environments': ok({ ...CODE_PROJECT_ENVIRONMENTS, version: 8 }),
+    });
+    type('environment-name', 'production');
+    type('branch', 'production');
+    const submit = () =>
+      part().querySelector<HTMLButtonElement>('.add button[type="submit"]')!.click();
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    submit();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    const words = dialog()!.textContent!.replace(/\s+/g, ' ');
+    expect(dialog()!.querySelector('h2')?.textContent?.trim()).toBe('Add production?');
+    expect(words).toContain(
+      'Fleet then releases by environments. A release is cut from staging and ships when production gets it.',
+    );
+    const done = RELEASE_25_BY_DONE.issues.filter((issue) => issue.group === 'done');
+    expect(done.length).toBeGreaterThan(0);
+    expect(
+      [...dialog()!.querySelectorAll('li app-issue-key')].map((key) => key.textContent?.trim()),
+    ).toEqual(done.map((issue) => issue.key));
+    expect(words).toContain('To ship them by Done, ship 2.5 first. Open 2.5');
+    const button = (name: string) =>
+      [...dialog()!.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(button('Cancel')));
+    button('Cancel').click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(calls.filter((call) => call.method === 'POST')).toHaveLength(0);
+    submit();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    button('Add production').click();
+    await vi.waitFor(() => expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1));
+    await fixture.whenStable();
+    expect(toast).toHaveBeenCalledWith(
+      'Added production. Fleet releases by environments now.',
+      'done',
+    );
+    // The third environment asks nothing.
+    expect(calls.filter((call) => call.path === '/projects/FLT/releases/next')).toHaveLength(2);
   });
 
   it('removes one after asking, and says why a release keeps it', async () => {

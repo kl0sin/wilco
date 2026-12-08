@@ -81,6 +81,7 @@ const STYLEGUIDE_SHOWS = [
   'code/ship-dialog.ts',
   'code/testing.ts',
   'settings/code-environments.ts',
+  'settings/second-environment-dialog.ts',
   'settings/deleted-row.ts',
   'settings/ideas-part.ts',
   'settings/settings.store.ts',

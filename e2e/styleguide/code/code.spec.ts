@@ -109,7 +109,7 @@ test('Settings’ environments, not connected, keep their contrast', async ({ pa
   await checkAccessibility(page, 'Settings’ environments, not connected');
 });
 
-// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, and the Cut dialog with "Move to 2.6" chosen and Cancel focused; nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
+// Release planning (delivery 2): the code's suggestion (strong, weak with "This may be a stray reference"), a later release's issues with the kept line, the share bar, the Cut dialog with "Move to 2.6" chosen and Cancel focused, and "Add production?" with its Done issues; nothing scrolls sideways at 390, every target is 24 px, axe in both themes.
 for (const width of [1280, 390] as const)
   test(`the release parts at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -153,4 +153,23 @@ for (const width of [1280, 390] as const)
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await parts.getByRole('button', { name: 'Open Cut 2.5 with every issue there' }).click();
     await expect(page.getByRole('dialog', { name: 'Cut 2.5?' }).getByRole('radio')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Adding the second environment (github-polish 6a, option B): the Done issues not on staging, Cancel first, the action in ink, never orange.
+    await parts.getByRole('button', { name: 'Open Add production' }).click();
+    const second = page.getByRole('dialog', { name: 'Add production?' });
+    await expect(second).toContainText(
+      'Dispatch then releases by environments. A release is cut from staging and ships when production gets it.',
+    );
+    await expect(second.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await expect(second.getByRole('link', { name: 'Open 2.5' })).toBeVisible();
+    await expect(second.getByRole('button', { name: 'Add production' })).toBeVisible();
+    const edge = await second.boundingBox();
+    expect(edge!.x + edge!.width).toBeLessThanOrEqual(width);
+    for (const target of await second.locator('a, button').all()) {
+      const box = await target.boundingBox();
+      expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(24);
+    }
+    await checkAccessibility(page, `the Add production dialog at ${width} px`);
+    await second.getByRole('button', { name: 'Cancel' }).click();
+    await expect(second).toBeHidden();
   });

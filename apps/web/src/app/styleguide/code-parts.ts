@@ -13,6 +13,7 @@ import {
   CODE_PROJECT_NONE,
   RELEASES,
   RELEASE_25,
+  RELEASE_25_BY_DONE,
   RELEASE_26,
   SUGGESTION_247,
   SUGGESTION_250,
@@ -23,6 +24,10 @@ import {
 } from '../code/testing';
 import { WhereCard } from '../code/where-card';
 import { CodeEnvironments } from '../settings/code-environments';
+import {
+  SecondEnvironmentDialog,
+  type SecondEnvironmentAsk,
+} from '../settings/second-environment-dialog';
 import { SettingsStore } from '../settings/settings.store';
 import { NOW } from '../ui/format/now';
 import { ANSWER_MS } from './pretend-server';
@@ -98,6 +103,12 @@ import { ANSWER_MS } from './pretend-server';
       </button>
       <button type="button" appButton class="ship-none" (click)="ship(false)" i18n>
         Open Cut 2.5 with every issue there
+      </button>
+    </p>
+    <h3 i18n>Adding the second environment, with Done issues not on staging (takes focus)</h3>
+    <p class="shares">
+      <button type="button" appButton class="second-env" (click)="second()" i18n>
+        Open Add production
       </button>
     </p>
     <h3 i18n>The share bar: some done and in progress, all done, none yet</h3>
@@ -186,6 +197,21 @@ export class CodeParts {
       outNote: $localize`They join a release again when their code reaches staging, or when someone plans them.`,
       run: () => new Promise((done) => setTimeout(done, ANSWER_MS)),
     });
+  }
+  /** "Add production?" with 2.5's Done issues, as Settings asks it before the second environment. */
+  protected second(): void {
+    openDialogCard<boolean, SecondEnvironmentAsk, SecondEnvironmentDialog>(
+      this.dialog,
+      SecondEnvironmentDialog,
+      {
+        project: 'DSP',
+        projectName: 'Dispatch',
+        name: 'production',
+        cutFrom: 'staging',
+        release: '2.5',
+        issues: RELEASE_25_BY_DONE.issues.filter((one) => one.group === 'done'),
+      },
+    );
   }
   protected readonly dsp221 = DSP_221_CODE;
   protected readonly dsp224 = DSP_224_CODE;
