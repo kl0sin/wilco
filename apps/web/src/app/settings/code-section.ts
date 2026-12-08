@@ -56,6 +56,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     SearchField,
   ],
   templateUrl: './code-section.html',
+  styleUrl: './code-repositories.css',
   styles: `
     :host {
       /* The steps' marker and the gap after it: every text of the card starts after them. */
@@ -199,38 +200,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-sm);
     }
-    h3:not(.part) {
-      margin: 0;
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      font-weight: var(--fw-semibold);
-    }
-    .repos {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-8);
-      margin: calc(var(--space-12) - var(--space-20)) 0 0;
-      padding: 0;
-      list-style: none;
-    }
-    .repos label,
-    .repos li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-4) var(--space-10);
-      min-block-size: var(--control-md);
-    }
-    small {
-      flex-basis: 100%;
-      padding-inline-start: calc(var(--space-24) + var(--space-2));
-      font-size: var(--fs-caption);
-      line-height: var(--lh-caption);
-      color: var(--text3);
-    }
-    .repos li:not(:has(label)) small {
-      padding: 0;
-    }
     .saved {
       display: inline-flex;
       align-items: center;
@@ -254,65 +223,7 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       margin-block-start: calc(var(--space-6) - var(--space-20));
       overflow-wrap: anywhere;
     }
-    /* The other repositories: a hairline above their heading when it is not a fold. */
-    .others-h {
-      padding-block-start: var(--space-16);
-      box-shadow: var(--divider);
-    }
-    /* The fold's toggle is a control's height: it sits 4 px into the card's gaps around it. */
-    app-disclosure {
-      --disclosure-indent: 0;
-      --disclosure-font-size: var(--fs-small);
-      margin-block: calc(var(--space-4) * -1);
-    }
-    .others {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-16);
-    }
-    app-disclosure .others {
-      padding-block-start: var(--space-6);
-    }
-    .filter {
-      max-inline-size: var(--field-width);
-    }
-    .cells {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(var(--repo-cell), 1fr));
-      gap: var(--space-8) var(--space-20);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    h3 + .others {
-      margin-block-start: calc(var(--space-12) - var(--space-20));
-    }
-    .cells li {
-      min-inline-size: 0;
-    }
-    .cells label {
-      display: flex;
-      align-items: center;
-      gap: var(--space-10);
-      min-block-size: var(--space-24);
-      cursor: pointer;
-    }
-    .cells .mono {
-      overflow-wrap: anywhere;
-    }
-    .cells small {
-      display: block;
-    }
-    mark {
-      border-radius: var(--radius-xs);
-      background: var(--lane);
-      color: inherit;
-      box-shadow: var(--ring-hairline);
-    }
     @media (width < 640px) {
-      .cells {
-        grid-template-columns: minmax(0, 1fr);
-      }
       .card {
         padding: var(--space-20) var(--space-16);
       }
