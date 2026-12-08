@@ -2,14 +2,10 @@
 
 :host {
   --wl-hair: 1px;
-  /* Where a row's content starts inside the card's 4 px: on the head's and the foot's 14 px from the card's edge (a sprint's name, its tally; the rows' hairlines), on the chevron in a group (the fold's 4 px; the head has no grip). */
+  /* Where a row's content starts inside the card's 4 px: 14 px from the card's edge in every list, grouped by epic or not, on the head's and the foot's line (a sprint's name, its tally; a group's chevron; the rows' hairlines). */
   --row-inset: var(--space-10);
   /* The Move to button's column where it has one (below the split, without hover). */
   --row-move: var(--handle);
-}
-
-:host([data-group]) {
-  --row-inset: var(--space-4);
 }
 
 @media (width < 900px) {

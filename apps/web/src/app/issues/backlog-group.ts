@@ -148,13 +148,14 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       margin: 0;
       font: inherit;
     }
+    /* Its chevron on the rows' 14 px from the card's edge (backlog-list.css --row-inset), as One list's glyphs stand. */
     .fold {
       display: flex;
       align-items: center;
       gap: var(--space-10);
       inline-size: 100%;
       min-block-size: var(--control-xl);
-      padding: var(--space-10) var(--space-8) var(--space-10) var(--space-4);
+      padding: var(--space-10) var(--space-8) var(--space-10) var(--space-10);
       border: 0;
       border-radius: var(--radius-nav);
       background: none;
