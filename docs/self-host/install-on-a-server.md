@@ -16,7 +16,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 
    ```sh
    mkdir wilco && cd wilco
-   for f in compose.yml Caddyfile init-db.sh .env.example; do
+   for f in compose.yml Caddyfile init-db.sql .env.example; do
      curl -fsSLO "https://raw.githubusercontent.com/kl0sin/wilco/v0.1.0/deploy/$f"
    done
    ```
@@ -75,5 +75,5 @@ Follow [Back up, restore and upgrade](backups-and-upgrades.md), in the install's
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `required variable … is missing a value`                 | Fill in that value in `.env`.                                                                             |
 | `docker compose logs app` shows lines such as `OWNER_EMAIL: …` | Each line names a setting and what is wrong with it. Fix it in `.env` and run `docker compose up -d --wait` again. |
-| `migrate` exits with `password authentication failed`    | The role passwords in `.env` changed after the first start. Put the first ones back.                      |
+| `migrate` exits with `password authentication failed`    | The role passwords in `.env` changed after the first start: put the first ones back. Or the first start could not set up the database (`docker compose logs db` says why): on a new install with no data yet, `docker compose down -v` and start again. |
 | The browser cannot reach the domain                      | Check that the domain points at the server and that ports 80 and 443 are open. `docker compose logs caddy` says why a certificate failed. |
