@@ -17,7 +17,7 @@ describe('the running version and the newest release', () => {
   const asked: string[] = [];
   const releases = [
     { tag_name: 'v0.2.0', draft: false, prerelease: false, published_at: '2026-12-20T09:00:00Z' },
-    { tag_name: 'v0.1.1', draft: false, prerelease: false, published_at: '2026-12-10T09:00:00Z' },
+    { tag_name: 'v0.1.0', draft: false, prerelease: false, published_at: '2026-12-09T09:00:00Z' },
     {
       tag_name: 'v0.3.0-rc.1',
       draft: false,
