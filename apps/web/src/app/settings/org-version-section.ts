@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   LOCALE_ID,
@@ -181,19 +182,19 @@ export class OrgVersionSection {
 
   constructor() {
     const landed = this.store.load();
-    // The sidebar's line: once the version is drawn, its heading takes focus and comes into sight (the router does not scroll to a fragment, and the app focuses the page's h1).
-    if (inject(ActivatedRoute).snapshot.fragment === 'version')
-      void landed.then(() =>
-        afterNextRender(
-          () => {
-            const heading = this.heading()?.nativeElement;
-            if (!heading) return;
-            heading.tabIndex = -1;
-            heading.focus();
-          },
-          { injector: this.injector },
-        ),
-      );
+    // The sidebar's line (`#version`), from another page or from this one: once the version is drawn, the heading takes focus and comes into sight (the router does not scroll to a fragment, and the app focuses the page's h1).
+    const fragment = inject(ActivatedRoute).fragment.subscribe((name) => {
+      if (name === 'version')
+        void landed.then(() => afterNextRender(() => this.land(), { injector: this.injector }));
+    });
+    inject(DestroyRef).onDestroy(() => fragment.unsubscribe());
+  }
+
+  private land(): void {
+    const heading = this.heading()?.nativeElement;
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus();
   }
 
   /** "0.1" of "0.1.2": the image's tag line. */

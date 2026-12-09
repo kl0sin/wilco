@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import type { Me, WilcoVersion } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -46,7 +47,7 @@ async function render(
       provideRouter([]),
       { provide: NOW, useValue: () => NOON },
       { provide: SessionClient, useValue: { me: () => Promise.resolve(options.me ?? ANNA) } },
-      { provide: ActivatedRoute, useValue: { snapshot: { fragment: options.fragment ?? null } } },
+      { provide: ActivatedRoute, useValue: { fragment: of(options.fragment ?? null) } },
     ],
   });
   await TestBed.inject(SessionStore).load();

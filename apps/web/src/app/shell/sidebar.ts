@@ -155,9 +155,9 @@ export class Sidebar {
   protected readonly searchKeys = shortcutAria('Mod K');
 
   constructor() {
-    // A page that opens closes the slide-over; focus then goes to the new page's heading (App).
+    // A page that opens closes the slide-over; focus then goes to the new page's heading (App). A part of the page shown (the update line's `#version` on Settings itself) closes it too.
     effect(() => {
-      this.path();
+      this.url();
       this.open.set(false);
     });
     // Everything but the sidebar is inert while it slides over the page, so focus stays in it.

@@ -322,11 +322,18 @@ describe('Sidebar', () => {
     ]).toEqual(['false', false]);
   });
 
-  it('closes the slide-over when a page opens', async () => {
+  it('closes the slide-over when a page, or a part of it, opens', async () => {
     const { el, settle } = await render(ANNA.user);
     el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
     await settle();
     await TestBed.inject(Router).navigateByUrl('/people');
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
+    // A part of the page shown (the update line's #version on Settings itself) closes it too.
+    el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/people#version');
     await settle();
     expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
   });
