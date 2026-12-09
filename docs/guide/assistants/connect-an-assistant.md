@@ -35,7 +35,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
 
 ## Claude Code
 
-![Connect Claude Code: paste one line in the terminal, type /mcp in a new Claude Code session and choose Authenticate, then click Allow in the browser.](../images/connect-claude-code.png)
+![Connect Claude Code: paste one line in the terminal, type /mcp in a new Claude Code session, choose wilco and then Authenticate, then click Allow in the browser.](../images/connect-claude-code.png)
 
 1. Click **Copy** and paste the line in your terminal. It looks like this, with your wilco's address:
 
