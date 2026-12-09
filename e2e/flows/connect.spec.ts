@@ -142,7 +142,9 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     expect(listed.status()).toBe(200);
     const tools = ((await rpc(listed)).result?.tools ?? []).map((tool) => tool.name);
     expect(tools).toHaveLength(39);
-    expect(tools).toEqual(expect.arrayContaining(['list_projects', 'create_issue', 'start_issue', 'delete_issue']));
+    expect(tools).toEqual(
+      expect.arrayContaining(['list_projects', 'create_issue', 'start_issue', 'delete_issue']),
+    );
 
     // The page looks again by itself every few seconds while it waits: no click.
     await expect(page.getByText('Connected as Claude Code, just now.')).toBeVisible({
