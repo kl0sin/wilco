@@ -17,7 +17,7 @@ A project Admin can delete an issue today, but only by typing "delete issue" int
 
 ## Non-goals
 
-Permanent deletion: the code has none (no route, no command, `issue_event` and the history tables never cascade, and the product's rule is that nothing history points to is hard-deleted), and this design adds none. Deleting or restoring through MCP or a personal token (a token never administers, and the product keeps deletion in the interface). Bulk delete or bulk restore. A search or filters on the deleted list (open question 5). Restoring an issue whose status or type was retired meanwhile (M7 decision 6 leaves where it would go undecided; open question 4). A trash that empties itself after a time. Showing deleted issues in the issue list, the backlog, the board, search or the command menu's results.
+Permanent deletion: the code has none (no route, no command, `issue_event` and the history tables never cascade, and the product's rule is that nothing history points to is hard-deleted), and this design adds none. Deleting or restoring through MCP or a personal token (a token never administers, and the product keeps deletion in the interface; changed by `2026-12-09-wilco-mcp-fields-and-delete-design.md`: an Admin's write token now deletes with `delete_issue`, and restoring stays in the app). Bulk delete or bulk restore. A search or filters on the deleted list (open question 5). Restoring an issue whose status or type was retired meanwhile (M7 decision 6 leaves where it would go undecided; open question 4). A trash that empties itself after a time. Showing deleted issues in the issue list, the backlog, the board, search or the command menu's results.
 
 ## Anti-goals
 
@@ -40,7 +40,7 @@ Read on this tree; each point decides something below.
 - **Every read leaves a deleted issue out**, the issue's own read included (`load` has `issue.deleted_at is null`; `get` answers 404 for it). `GET /issues/:key` is used by the issue page, the board's read-back, MCP `get_issue` and others, so it cannot change meaning.
 - **Index.** `issue_deleted on issue (id) where deleted_at is not null` (0004), for the project list's activity anti-join. There is no per-project index of deleted rows.
 - **An existing leak, small.** A Member who reads the project gets 403 on `DELETE` or `restore` of a deleted issue's key and 404 on a number never used. So whether a number was ever used is knowable to a reader of the project today. It tells nothing a reader cannot see already: keys are numbered in sequence, so DSP-220 and DSP-222 on the list say DSP-221 exists or existed. Its title, content and who deleted it are not knowable, and this design keeps it so.
-- **Tokens** never administer (`ability.ts`: "a token never administers anything"), so every route here answers a token as a non-Admin.
+- **Tokens** never administer (`ability.ts`: "a token never administers anything"), so every route here answers a token as a non-Admin. (Changed by `2026-12-09-wilco-mcp-fields-and-delete-design.md`: deleting is now `delete` on the Issue, which a write token keeps; `/api/v1` takes no bearer, so a token deletes only through MCP's `delete_issue`.)
 - **The web.** Delete is the command menu's typed-only verb "Delete DSP-221…" for Admins of a project that is not archived (`issue-commands.ts`), running `IssuePage.removeIssue`: the confirm dialog (heading "Delete DSP-221?", body "DSP-221 leaves the issue list, the backlog and the board for everyone, and its page no longer opens. Its history is kept.", action "Delete issue", tone danger, Cancel focused, busy "Deleting the issue…"), then the issue list, then the toast "DSP-221 deleted." (no Undo), and the issue leaves Recent (`forgetIssue`). A 404 keeps the page with "DSP-221 is no longer there."; a 403 or archive with the save refusal's sentence. The body does not yet carry the epics design's sentence for an epic ("Its issues show no epic until it is restored.").
 - **Toasts** (`toast.service.ts`): one at a time; a new one replaces the last; every completed navigation clears it; Dismiss stays; there is no timer (undo design: "No timer, no Z"). A toast takes a link ("Open") and an action (Undo) together. An Undo is never offered for an Undo.
 - **The issue page has no "more" menu.** Its key line is the type glyph, the key and, for a child, "· in" and the epic's tag (`issue-header.ts`). The app's "more" pattern is the comment's "⋯" (Edit, Copy link, Delete…) and the member row's "More for Piotr" whose menu holds Remove… alone (`member-row.ts`); both open the app's menu (`appMenuPanel`) and, for a destructive item, the confirm dialog.
@@ -115,6 +115,8 @@ And in `mcp.ts`, beside `issueListQuery`: `deletedIssueListQuery = z.strictObjec
 Why a non-Admin cannot tell a deleted issue from a missing one through the new read: the `administer` check runs on the caller's ability before the service touches `issue`, so for that caller a deleted key, a live key and a key never used run the same code (the project read, the check, the throw) and answer the same status, body and headers. The `x-request-id` header differs per request for everyone, as today.
 
 **MCP.** Unchanged. Nothing over MCP lists or reads deleted issues, deletes or restores: a token never administers, and the product keeps deletion in the interface. `get_issue` keeps answering a deleted key as missing.
+
+Changed by `2026-12-09-wilco-mcp-fields-and-delete-design.md`: `delete_issue` deletes over MCP as the web does, for the project's Admins with a write token; nothing over MCP lists, reads or restores deleted issues.
 
 **History and audit.** Unchanged in kind: a delete writes one `deleted` row, a restore one `restored` row, each with its actor, channel and request id; the toast's Undo of a delete is a restore and writes a `restored` row; the Undo of a restore is a second delete and writes a second `deleted` row with a new `deleted_at` and the person who pressed it as `deleted_by`. History is never rewritten to hide a delete that was undone. A refused delete or restore keeps its `audit_log` entry (`issue_deleted` or `issue_restored`, denied). The two reads write nothing. A restore raises the issue's `version` and writes a row, so an Undo of an earlier move on that issue answers `changed_meanwhile`, as after any edit.
 
@@ -258,7 +260,7 @@ When it cannot be restored (no action in the banner):
 
 | Action | Who |
 |---|---|
-| Delete an issue (the "⋯", the command menu) | `administer` on the project: its Admins, organisation Owners and Admins. Never a token. Not in an archived project. |
+| Delete an issue (the "⋯", the command menu) | `administer` on the project: its Admins, organisation Owners and Admins. Never a token. Not in an archived project. Changed by `2026-12-09-wilco-mcp-fields-and-delete-design.md`: now `delete` on the Issue, granted where `administer` is and kept by a write token. |
 | See Settings, Deleted issues, and its list | The same. |
 | Open a deleted issue's page | The same; everyone else gets today's "Issue not found". |
 | Restore (a row, the banner, the toast's Undo) | The same, in a project that is not archived. |

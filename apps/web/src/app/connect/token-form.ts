@@ -90,7 +90,9 @@ let forms = 0;
           <span i18n>Search and read issues and their history.</span>
         </app-radio-tile>
         <app-radio-tile value="issues:write" heading="Read and change issues" i18n-heading>
-          <span i18n>Also create, edit and move issues.</span>
+          <span i18n
+            >Also create, edit and move issues, and delete them where you are an Admin.</span
+          >
         </app-radio-tile>
       </app-radio-tiles>
       <app-field-group class="projects" legend="Projects" i18n-legend [error]="projectsError()">

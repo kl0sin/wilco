@@ -1739,6 +1739,8 @@ type CustomSent = {
   values: Record<string, CustomValue | null>; // by field id, as PATCH /issues/:key takes them
   names: string[]; // the fields' own names, in the order sent
   fields: readonly ProjectField[]; // the fields shown for the type, for the words of a refusal
+  project: string; // the project's name, for the words of a refusal
+  people: Map<string, string>; // a person field's id to the name of the person sent, for the words of a refusal
 };
 
 // What a field takes, in one sentence: the words of every refused value.
@@ -1776,7 +1778,10 @@ async function customValuesOf(
   );
   const values: Record<string, CustomValue | null> = {};
   const names: string[] = [];
-  for (const [name, value] of Object.entries(sent)) {
+  const people = new Map<string, string>();
+  for (const [name, raw] of Object.entries(sent)) {
+    // Blank text clears whatever the kind, as "" and [] do: never a list holding "", never an option "  ".
+    const value = typeof raw === 'string' && raw.trim() === '' ? '' : raw;
     const field = byName(fields, name);
     if (!field)
       throw apiError(
@@ -1805,16 +1810,26 @@ async function customValuesOf(
           : fieldTakes(field),
       );
     };
+    const person =
+      field.type === 'user' && typeof value === 'string' && value !== ''
+        ? await assigneeOf(context, access, value.trim(), 'can be chosen here')
+        : undefined;
+    if (typeof person === 'string') {
+      const found = (await context.issues.peopleNames([person])).get(person);
+      if (found !== undefined) people.set(field.id, found);
+    }
     values[field.id] =
-      field.type === 'select' && typeof value === 'string'
-        ? optionId(value)
-        : field.type === 'multi_select' && (typeof value === 'string' || Array.isArray(value))
-          ? [value].flat().map(optionId)
-          : field.type === 'user' && typeof value === 'string' && value.trim() !== ''
-            ? ((await assigneeOf(context, access, value.trim(), 'can be chosen here')) ?? null)
-            : value;
+      value === ''
+        ? ''
+        : field.type === 'select' && typeof value === 'string'
+          ? optionId(value)
+          : field.type === 'multi_select' && (typeof value === 'string' || Array.isArray(value))
+            ? [value].flat().map(optionId)
+            : person !== undefined
+              ? person
+              : value;
   }
-  return { values, names, fields };
+  return { values, names, fields, project: oneLine(schema.name), people };
 }
 
 // A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name; any other error as it is.
@@ -1836,7 +1851,9 @@ function customRefusal(custom: CustomSent | undefined) {
           ? `${oneLine(field.name)} is required on this issue and cannot be cleared.`
           : code === 'unknown'
             ? `${oneLine(field.name)} is not a field of this issue's type.`
-            : fieldTakes(field),
+            : custom.people.has(field.id)
+              ? `${oneLine(custom.people.get(field.id) ?? '')} cannot read ${custom.project}.`
+              : fieldTakes(field),
       );
     }
     if (said.length === 0) throw error;

@@ -61,7 +61,7 @@ An issue can be assigned only to someone who can read its project. The assignee 
 
 An assistant connected to wilco works as you and never does more than you can. On top of that, its connection limits it:
 
-- **Read issues** reads; **Read and change issues** also creates, edits, moves and comments.
+- **Read issues** reads; **Read and change issues** also creates, edits, moves and comments, and deletes issues where you are an Admin.
 - It reaches all the projects you can see, or only the ones you chose.
 - It never changes settings, roles, people or projects, whatever your roles.
 

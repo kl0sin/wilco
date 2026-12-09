@@ -29,7 +29,7 @@ To take an issue, call `start_issue` with its key: it assigns the issue to the t
 - `add_comment` with the key and a short Markdown body: what was done, what is next, or the question.
 - `transition_issue` with a status name from `get_issue`'s possible moves.
 - `create_issue` and `update_issue` set custom fields, such as an idea's Horizon or Impact, in `fields` by the field's name; `get_project_schema` lists the fields and their options.
-- `delete_issue` only when the person asks: it deletes as the app's Delete does, and only the project's Admins can, and can restore it in Settings › Deleted issues.
+- `delete_issue` only when the person asks: it deletes as the app's Delete does; only the project's Admins can delete; they restore it in Settings › Deleted issues.
 - Leave `id` out of `add_comment` and `create_issue`; pass one only when you retry a call that may have landed.
 
 ## Rules

@@ -232,6 +232,62 @@ describe('custom values and delete over MCP', () => {
       expect((await eventRows()).length).toBe(before2);
     });
 
+    it('clears with blank text whatever the kind, a multi-select and a select included', async () => {
+      const issue = issueOf(
+        await callTool(anna, 'create_issue', {
+          project: 'FLT',
+          title: 'Gate log',
+          type: 'Bug',
+          fields: { Customer: 'Contoso', Platforms: ['iOS'], 'Release note': 'Gate log back.' },
+        }),
+      );
+      const cleared = await callTool(anna, 'update_issue', {
+        key: issue.key,
+        version: issue.version,
+        fields: { Platforms: '', 'Release note': '   ' },
+      });
+      expect(cleared.isError).toBe(false);
+      expect(issueOf(cleared).customValues).toEqual({ Customer: 'Contoso' });
+      // A required select sent as blank is a clear, refused as one.
+      const blank = await callTool(anna, 'update_issue', {
+        key: issue.key,
+        version: issueOf(cleared).version,
+        fields: { Customer: '  ' },
+      });
+      expect(blank.text).toBe(
+        'Customer is required on this issue and cannot be cleared. Check these fields: fields.Customer.',
+      );
+    });
+
+    it('names a person who cannot read the project', async () => {
+      await as()
+        .post('/projects', {
+          key: 'DPF',
+          name: 'Depot floor',
+          template: 'software',
+          visibility: 'private',
+        })
+        .expect(201);
+      const config = (await as().get('/projects/DPF/settings').expect(200)).body.project
+        .configVersion as number;
+      await as()
+        .put(`/projects/DPF/fields/${reviewer.id}`, {
+          version: config,
+          enabled: true,
+          required: false,
+          typeIds: null,
+        })
+        .expect(200);
+      const refused = await callTool(anna, 'create_issue', {
+        project: 'DPF',
+        title: 'Forklift bay lights',
+        fields: { Reviewer: 'Piotr' },
+      });
+      expect(refused.text).toBe(
+        'Piotr cannot read Depot floor. Check these fields: fields.Reviewer.',
+      );
+    });
+
     it('takes the live option of a label a retired one shares', async () => {
       const now = customFieldSchema.parse(
         (await as().get('/fields').expect(200)).body.find((x: CustomField) => x.id === customer.id),
@@ -333,6 +389,27 @@ describe('custom values and delete over MCP', () => {
       const list = (await as().get('/projects/FLT/deleted-issues').expect(200)).body;
       expect(list.items[0]).toMatchObject({ key: issue.key, restorable: true });
       await as().post(`/issues/${issue.key}/restore`).expect(200);
+    });
+
+    it('lets a Member delete where a binding makes them Admin, and refuses them elsewhere with one denied entry', async () => {
+      await as()
+        .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'software' })
+        .expect(201);
+      await as().put(`/projects/DSP/members/${f.piotr.userId}`, { role: 'Admin' }).expect(200);
+      const theirs = issueOf(
+        await callTool(anna, 'create_issue', { project: 'DSP', title: 'Stop list twice' }),
+      );
+      const gone = await callTool(piotr, 'delete_issue', { key: theirs.key, version: 1 });
+      expect([gone.isError, gone.structured]).toEqual([false, { key: theirs.key, deleted: true }]);
+      const elsewhere = issueOf(
+        await callTool(anna, 'create_issue', { project: 'FLT', title: 'Not theirs' }),
+      );
+      const before = (await auditRows()).length;
+      const refused = await callTool(piotr, 'delete_issue', { key: elsewhere.key, version: 1 });
+      expect(refused.structured).toMatchObject({ error: { code: 'forbidden' } });
+      expect(
+        (await auditRows()).slice(before).map((e) => [e.action, e.outcome, e.details]),
+      ).toEqual([['issue_deleted', 'denied', { key: elsewhere.key }]]);
     });
 
     it('refuses a Member as REST refuses, with the same audit entry, and writes nothing', async () => {
