@@ -37,7 +37,10 @@ export type AppAbilities =
       'read' | 'create' | 'administer' | 'plan',
       'Project' | (ProjectSubject & ForcedSubject<'Project'>),
     ]
-  | ['read' | 'create' | 'update' | 'transition', 'Issue' | (IssueSubject & ForcedSubject<'Issue'>)]
+  | [
+      'read' | 'create' | 'update' | 'transition' | 'delete',
+      'Issue' | (IssueSubject & ForcedSubject<'Issue'>),
+    ]
   | ['read' | 'create' | 'revoke', 'Token' | (TokenSubject & ForcedSubject<'Token'>)];
 export type AppAbility = MongoAbility<AppAbilities>;
 
@@ -139,7 +142,7 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
     can(['read', 'updateSettings', 'nameOwner', 'defineFields'], 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
     can(['read', 'create', 'administer', 'plan'], 'Project');
-    can(['read', 'create', 'update', 'transition'], 'Issue');
+    can(['read', 'create', 'update', 'transition', 'delete'], 'Issue');
   } else if (role === 'Admin') {
     // Custom field definitions are the organisation's, managed by Owners and Admins (spec 9, decision 18). Organisation settings stay with Owners.
     can(['read', 'defineFields'], 'Organisation');
@@ -149,7 +152,7 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
     );
     // Project Admin in every project, private ones included (spec section 9).
     can(['read', 'create', 'administer', 'plan'], 'Project');
-    can(['read', 'create', 'update', 'transition'], 'Issue');
+    can(['read', 'create', 'update', 'transition', 'delete'], 'Issue');
   } else if (role === 'Member') {
     can('read', 'Organisation');
     can('read', 'User');
@@ -170,7 +173,10 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
       can(['create', 'update', 'transition'], 'Issue', { projectId: { $in: member } });
       can('plan', 'Project', { id: { $in: member } });
     }
-    if (admin.length > 0) can('administer', 'Project', { id: { $in: admin } });
+    if (admin.length > 0) {
+      can('administer', 'Project', { id: { $in: admin } });
+      can('delete', 'Issue', { projectId: { $in: admin } });
+    }
   }
   if (role) can(['read', 'create', 'revoke'], 'Token', { userId: caller.userId });
 
@@ -180,14 +186,14 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   );
 }
 
-// What a token keeps of its owner's rules: reading, and with issues:write the three issue commands. Nothing else, so a token never administers anything (`administer` and the Token subject included).
+// What a token keeps of its owner's rules: reading, and with issues:write the issue commands, delete included (MCP fields and delete design: deleting an issue is `delete` on the Issue, granted where `administer` on its project is). Nothing else, so a token never administers anything (`administer` and the Token subject included) and never restores an issue.
 const TOKEN_KEEPS: Record<TokenScope, Readonly<Record<string, readonly string[]>>> = {
   'issues:read': { Organisation: ['read'], User: ['read'], Project: ['read'], Issue: ['read'] },
   'issues:write': {
     Organisation: ['read'],
     User: ['read'],
     Project: ['read'],
-    Issue: ['read', 'create', 'update', 'transition'],
+    Issue: ['read', 'create', 'update', 'transition', 'delete'],
   },
 };
 

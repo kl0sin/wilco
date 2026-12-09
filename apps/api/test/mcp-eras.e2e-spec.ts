@@ -32,6 +32,7 @@ const WRITE_TOOLS = [
   'create_release',
   'delete_attachment',
   'delete_comment',
+  'delete_issue',
   'edit_comment',
   'link_issues',
   'move_issues_to_sprint',
@@ -58,7 +59,7 @@ describe('MCP end to end', () => {
   afterAll(() => f?.app.close());
 
   it.each(ERAS)(
-    'lists sixteen tools to a read token and thirty-eight to a write token (%s)',
+    'lists sixteen tools to a read token and thirty-nine to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],
@@ -74,8 +75,10 @@ describe('MCP end to end', () => {
               tool.name,
               {
                 readOnlyHint: !write,
-                // delete_comment removes a text for good, and a deleted file is gone after its Undo time, so a client asks its person first.
-                destructiveHint: ['delete_comment', 'delete_attachment'].includes(tool.name),
+                // delete_comment removes a text for good, a deleted file is gone after its Undo time, and a deleted issue leaves every list until an Admin restores it, so a client asks its person first.
+                destructiveHint: ['delete_comment', 'delete_attachment', 'delete_issue'].includes(
+                  tool.name,
+                ),
                 // A new release and a Ship are not repeated by a retry: a second Ship of the same name is refused. Each file call stores, links or removes one file anew.
                 idempotentHint: ![
                   'create_issue',

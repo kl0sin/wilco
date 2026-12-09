@@ -12,7 +12,7 @@ An assistant connected to wilco works through tools: small commands it calls by 
 Which tools an assistant gets depends on its connection:
 
 - **Read issues**: the 16 tools that read.
-- **Read and change issues**: all 38.
+- **Read and change issues**: all 39.
 
 Every tool works as you, in the projects you can see and the connection allows, and never does more than you can in the app. No tool changes settings, roles, people or projects.
 
@@ -43,8 +43,9 @@ These come only with **Read and change issues**.
 
 | Tool                        | What it does                                                                                                   |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `create_issue`              | Creates an issue in a project, with a type, an assignee, an epic and a sprint.                                 |
-| `update_issue`              | Changes an issue's fields. Nothing is saved if someone changed the issue since it was read.                   |
+| `create_issue`              | Creates an issue in a project, with a type, an assignee, an epic, a sprint and custom fields.                  |
+| `update_issue`              | Changes an issue's fields. Nothing is saved if someone changed the issue since it was read. |
+| `delete_issue`              | Deletes an issue as **Delete issue…** does. For a project's Admins, who restore it in Settings. |
 | `transition_issue`          | Moves an issue to another status, with a resolution where the status needs one.                               |
 | `start_issue`               | Takes an issue: assigns it to you, moves it to in progress and answers its brief.                              |
 | `move_issues_to_sprint`     | Puts issues in a sprint or the backlog, at the top, the bottom or next to another issue.                       |

@@ -35,6 +35,8 @@ const ask = (
       return allowed(ability, 'update', issue);
     case 'issue transition':
       return allowed(ability, 'transition', issue);
+    case 'issue delete':
+      return allowed(ability, 'delete', issue);
     case 'fields define':
       return allowed(ability, 'defineFields', subject('Organisation', { id: 'org-1' }));
   }

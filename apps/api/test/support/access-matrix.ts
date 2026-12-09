@@ -18,6 +18,7 @@ export type Check =
   | 'issue create'
   | 'issue update'
   | 'issue transition'
+  | 'issue delete'
   | 'fields define';
 export type Row = {
   org: OrgRole;
@@ -37,6 +38,7 @@ export const CHECKS: readonly Check[] = [
   'issue create',
   'issue update',
   'issue transition',
+  'issue delete',
   'fields define',
 ];
 const LEVEL = { none: 0, Viewer: 1, Member: 2, Admin: 3 } as const;
@@ -53,7 +55,7 @@ function level(org: OrgRole, visibility: Visibility, bound: Bound): 0 | 1 | 2 | 
 function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Credential): Row {
   const effective = level(org, visibility, bound);
   const [scope, limit] = credential === 'session' ? [null, 'unlimited'] : credential.split(' ');
-  // A token never does more than its owner and never administers; its limit only takes away.
+  // A token never does more than its owner and never administers (it may delete an issue its owner may); its limit only takes away.
   const inside = limit === 'unlimited' || limit === 'this';
   const reads = effective >= 1 && inside;
   const writes = effective >= 2 && inside && scope !== 'issues:read';
@@ -72,6 +74,8 @@ function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Cre
       'issue create': writes,
       'issue update': writes,
       'issue transition': writes,
+      // A project's Admins delete its issues; a write token keeps that, inside its limit (MCP fields and delete design).
+      'issue delete': effective === 3 && inside && scope !== 'issues:read',
       // Organisation-wide: the visibility and the binding do not matter, and no token ever defines fields (decision 18).
       'fields define': (org === 'Owner' || org === 'Admin') && credential === 'session',
     },

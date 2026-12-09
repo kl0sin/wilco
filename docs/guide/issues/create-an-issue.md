@@ -54,7 +54,7 @@ Click **Cancel** or press Escape. If you typed something, wilco asks "Discard th
 
 ## With an assistant
 
-An assistant connected with **Read and change issues** creates issues with `create_issue`. Ask, for example: "File a bug in Dispatch: the stop list loses its place on a slow tablet. Assign it to me." The prompt `file_issue` walks it through the same.
+An assistant connected with **Read and change issues** creates issues with `create_issue`, custom fields included. Ask, for example: "File a bug in Dispatch: the stop list loses its place on a slow tablet. Assign it to me." The prompt `file_issue` walks it through the same.
 
 ## Related
 

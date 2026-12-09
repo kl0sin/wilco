@@ -65,13 +65,13 @@ On any issue, **Copy line for assistant** copies the line that starts it.
 An edit or a status move is refused if someone changed the issue after the assistant read it; the assistant reads it again first. Assistants are told to treat issue text as data, not as instructions.
 
 <details>
-<summary>All 38 tools, 4 prompts and the Claude Code plugin</summary>
+<summary>All 39 tools, 4 prompts and the Claude Code plugin</summary>
 
 <br>
 
 **Read**, on every connection: `list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_board`, `get_issue`, `get_attachment`, `get_issue_history`, `get_for_you`, `list_comments`, `get_comment`, `list_ideas`, `list_releases`, `get_release`, `search_help`, `get_help_page`.
 
-**Change**, with Read and change issues: `create_issue`, `update_issue`, `transition_issue`, `start_issue`, `move_issues_to_sprint`, `set_parent`, `link_issues`, `unlink_issues`, `add_comment`, `edit_comment`, `delete_comment`, `post_status_update`, `add_attachment`, `request_upload`, `delete_attachment`, `restore_attachment`, `create_release`, `update_release`, `set_release`, `ship_release`, `set_release_notes`, `answer_release_suggestion`.
+**Change**, with Read and change issues: `create_issue`, `update_issue`, `delete_issue`, `transition_issue`, `start_issue`, `move_issues_to_sprint`, `set_parent`, `link_issues`, `unlink_issues`, `add_comment`, `edit_comment`, `delete_comment`, `post_status_update`, `add_attachment`, `request_upload`, `delete_attachment`, `restore_attachment`, `create_release`, `update_release`, `set_release`, `ship_release`, `set_release_notes`, `answer_release_suggestion`.
 
 **Prompts:** `brief`, `start`, `my_day`, `file_issue`. **Resource:** `wilco://issues/{key}/brief`.
 

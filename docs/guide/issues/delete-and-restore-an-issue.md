@@ -55,7 +55,7 @@ If you open a deleted issue's address as an Admin, its page shows read-only unde
 
 - Only a project's Admins see **Deleted issues**, and only they see the **⋯** with **Delete issue…**.
 - An archived project's issues cannot be deleted or restored.
-- An assistant cannot delete or restore issues. Deleting stays in the app.
+- An assistant connected with **Read and change issues** by a project's Admin can delete its issues with `delete_issue`, when you ask it to. It cannot restore them: that stays in the app.
 
 ## Related
 

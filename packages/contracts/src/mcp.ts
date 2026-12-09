@@ -265,6 +265,21 @@ export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
 });
+// Custom values by the field's name as the project shows it, in any case (MCP fields and delete design): an option's label, a list of labels, a person as assignee takes one, a number, a date (YYYY-MM-DD), a text or true/false; null clears. At most 50, as PATCH takes them.
+const fieldsInput = z
+  .record(
+    z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
+    z.nullable(
+      z.union([
+        z.string().check(z.maxLength(2000), storable()),
+        z.number(),
+        z.boolean(),
+        z.array(z.string().check(z.maxLength(2000), storable())).check(z.maxLength(20)),
+      ]),
+    ),
+  )
+  .check(z.refine((values) => Object.keys(values).length <= 50, { message: 'too_big' }));
+export type FieldsInput = z.infer<typeof fieldsInput>;
 export const createIssueInput = z.strictObject({
   project: projectInput,
   title: titleSchema,
@@ -276,6 +291,7 @@ export const createIssueInput = z.strictObject({
   size: z.optional(z.nullable(sizeSchema)),
   parent: z.optional(issueKeyInput), // an epic of the project, by its key
   sprint: z.optional(sprintWord), // "current", "next", "backlog" or a sprint's name
+  fields: z.optional(fieldsInput),
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 export const updateIssueInput = z.strictObject({
@@ -288,7 +304,11 @@ export const updateIssueInput = z.strictObject({
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
+  fields: z.optional(fieldsInput),
 });
+// delete_issue: the version read, as transition_issue takes it.
+export const deleteIssueInput = z.strictObject({ key: issueKeyInput, version: versionSchema });
+export const deleteIssueOutput = z.object({ key: z.string(), deleted: z.literal(true) });
 export const transitionIssueInput = z.strictObject({
   key: issueKeyInput,
   version: versionSchema,

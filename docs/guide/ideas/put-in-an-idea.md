@@ -58,8 +58,9 @@ An assistant connected with **Read and change issues** can put ideas in for you.
 
 - "Put in an idea on the Ideas board: drivers see tomorrow's first stop before they leave, because the depot loads the van in route order."
 - "List the ideas on the Ideas board that are not placed yet."
+- "Set the horizon of IDEA-12 to Next, its impact to High and its effort to Low."
 
-The tools are `create_issue` in the Ideas project, with the type Idea, and `list_ideas`.
+The tools are `create_issue` in the Ideas project, with the type Idea, `update_issue` with `fields` for Horizon, Impact, Effort, Area and the board's other fields, and `list_ideas`.
 
 ## Related
 

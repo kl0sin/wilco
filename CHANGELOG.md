@@ -8,6 +8,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Added
 
+- Assistants set custom fields, such as an idea's Horizon, Impact, Effort and Area, when they create or change an issue (`create_issue` and `update_issue` take `fields` by the field's name), with the same checks as the issue page. `POST /api/v1/projects/<key>/issues` takes `customValues` too.
+- Assistants delete an issue with `delete_issue`, as the app's **Delete issue…** does: only the project's Admins can, and they restore it in Settings › Deleted issues. A connection with **Read and change issues** made by a project's Admin can now delete that project's issues.
 - wilco knows its own version and asks GitHub once a day whether a newer release is out. While one is out, Owners and Admins see a quiet line in the sidebar that takes them, from any page and on a phone too, to the steps in the organisation's Settings; an install pinned to a full version is told to change its tag first. `WILCO_UPDATE_CHECK=false` turns the check off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
 
 ### Fixed

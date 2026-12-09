@@ -117,6 +117,42 @@ describe('custom values on issues', () => {
     expect(new Set(rows.map((r) => r.request_id)).size).toBe(1);
   });
 
+  it('sets values when an issue is made, checked as a save checks them, as part of its created row', async () => {
+    const northwind = option(customer, 'Northwind');
+    const made = issueSchema.parse(
+      (
+        await as()
+          .post('/projects/FLT/issues', {
+            title: 'Route list loses its place',
+            typeId: f.type('Bug').id,
+            customValues: { [customer.id]: northwind, [due.id]: '2026-12-20', [estimate.id]: null },
+          })
+          .expect(201)
+      ).body,
+    );
+    expect([made.version, made.customValues]).toEqual([
+      1,
+      { [customer.id]: northwind, [due.id]: '2026-12-20' },
+    ]);
+    expect((await eventRows(made.id)).map((r) => r.kind)).toEqual(['created']);
+    // Against the type it is made with, with the built-in fields in one answer; nothing is made.
+    const before = (await eventRows()).length;
+    const refused = await as()
+      .post('/projects/FLT/issues', {
+        title: 'Never made',
+        typeId: f.type('Bug').id,
+        assigneeId: '019aa0c0-0000-7000-8000-0000000000ff',
+        customValues: { [releaseNote.id]: 'Tasks only', [due.id]: '2026-02-30' },
+      })
+      .expect(422);
+    expect(refused.body.fields).toEqual({
+      assigneeId: 'unknown',
+      [`customValues.${releaseNote.id}`]: 'unknown',
+      [`customValues.${due.id}`]: 'invalid_value',
+    });
+    expect((await eventRows()).length).toBe(before);
+  });
+
   it('words every type in history: trimmed text, numbers as sent, labels joined, nothing for checkbox and people', async () => {
     const issue = await createIssue(f, { title: 'Offline mode' });
     const after = await saved(issue, {

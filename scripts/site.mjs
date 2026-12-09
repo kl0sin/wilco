@@ -280,7 +280,7 @@ const hero = (file) => `<div class="hero">
 const TOOLS = {
   read: 'list_projects, get_project_schema, find_users, search_issues, get_board, get_issue, get_attachment, get_issue_history, get_for_you, list_comments, get_comment, list_ideas, list_releases, get_release, search_help, get_help_page',
   change:
-    'create_issue, update_issue, transition_issue, start_issue, move_issues_to_sprint, set_parent, link_issues, unlink_issues, add_comment, edit_comment, delete_comment, post_status_update, add_attachment, request_upload, delete_attachment, restore_attachment, create_release, update_release, set_release, ship_release, set_release_notes, answer_release_suggestion',
+    'create_issue, update_issue, delete_issue, transition_issue, start_issue, move_issues_to_sprint, set_parent, link_issues, unlink_issues, add_comment, edit_comment, delete_comment, post_status_update, add_attachment, request_upload, delete_attachment, restore_attachment, create_release, update_release, set_release, ship_release, set_release_notes, answer_release_suggestion',
 };
 const codes = (list) =>
   list

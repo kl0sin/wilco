@@ -26,7 +26,8 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 ## Projects, fields and deleted issues
 
 - The people screen loads everyone at once and finds by name in the browser, which stays quick to about 2,000 people.
-- Custom field values cannot be set over MCP, nor when an issue is created: they are set on the issue page (or with `PATCH /api/v1/issues/<key>`), and assistants read them with `get_issue`.
+- The **New issue** dialog has no custom fields: set them on the issue page once it is made. `POST /api/v1/projects/<key>/issues` and an assistant's `create_issue` set them as it is made.
+- An assistant deletes an issue with `delete_issue` (a project Admin's token only), but cannot restore one: that stays in Settings › Deleted issues.
 - A required field is enforced when a save clears it, not when an issue is created, so existing issues are never blocked.
 - A removed (retired) status or issue type cannot be restored; its name can be used again. Retired custom fields and options can be restored.
 - A deleted issue whose status or issue type was retired after the delete cannot be restored (409 `restore_retired`). Deleted issues cannot be searched or filtered in Settings › Deleted issues, and a deleted issue's page shows no links or activity until it is restored.
