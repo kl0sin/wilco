@@ -9,7 +9,7 @@ also: MCP, AI, Claude, Codex, token, API key, connector, add-on, mcpb, OAuth, si
 
 An assistant connected to wilco works on issues as you: it finds and reads issues, and if you allow it, creates, edits, moves and comments on them. It never does more than you can. Every change it makes shows in the issue's history with the assistant's name, such as "over MCP · Claude Code".
 
-Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone, open **Menu** first. Pick what you use, and the steps show under it. It takes about a minute.
+Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone, open **Menu** first. Pick what you use, and the steps show under it.
 
 ## Claude Desktop
 
@@ -19,7 +19,7 @@ Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone,
 2. Open the file. Claude Desktop asks to install it: click **Install**.
 3. The first time the add-on starts, your browser opens wilco. Check what Claude may do (below) and click **Allow**.
 
-wilco then says **Connected**: which assistant works as you, with what access, until when, and a few things to try asking.
+wilco then says **Connected**, with what the assistant may do and a few things to try asking.
 
 If your company's Claude plan keeps a list of allowed add-ons, only an Owner of your Claude organisation can install it. Send them this page.
 
@@ -78,7 +78,7 @@ When an assistant signs in, wilco asks you first, every time.
 
 The page names the assistant as the assistant names itself, and says where it returns. wilco cannot confirm that name: click **Allow** only if you started the sign-in yourself. **Deny** connects nothing.
 
-Signing in again from the same assistant replaces its earlier connection.
+When a sign-in replaces an earlier connection of the same assistant, the page says so, with when that one was last used.
 
 ## Stop an assistant
 
