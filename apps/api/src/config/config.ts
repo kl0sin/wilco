@@ -28,7 +28,7 @@ export type Config = {
   remoteImages: boolean;
   // The version this build is, from WILCO_VERSION, which the published image sets to its release (0.1.1) or to main; `dev` everywhere else (update notice design).
   version: string;
-  // wilco asks GitHub once a day for its newer releases (update notice design). WILCO_UPDATE_CHECK, or WILCO_PUBLIC when it is not set: an install on a company network often has no way out.
+  // wilco asks GitHub once a day for its newer releases (update notice design). WILCO_UPDATE_CHECK, on unless set to false: an install that pulls its image from GHCR can reach the internet, and one that cannot only logs one warning a day.
   updateCheck: boolean;
   // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
   clientDocumentNet?: ClientDocumentNet;
@@ -325,7 +325,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
     remoteImages: data.WILCO_REMOTE_IMAGES,
     version: data.WILCO_VERSION,
-    updateCheck: data.WILCO_UPDATE_CHECK ?? data.WILCO_PUBLIC,
+    updateCheck: data.WILCO_UPDATE_CHECK ?? true,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: {

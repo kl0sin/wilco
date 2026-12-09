@@ -53,8 +53,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
       WILCO_PUBLIC: ${WILCO_PUBLIC:-false}
-      # Empty follows WILCO_PUBLIC (docs/self-host/settings.md).
-      WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-}
+      WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}
       # Exactly one proxy, Caddy, stands in front: the app publishes no port, so every request comes through it. Caddy replaces any X-Forwarded-For a client sends with the client's own address.
       TRUSTED_PROXIES: '1'
     volumes:

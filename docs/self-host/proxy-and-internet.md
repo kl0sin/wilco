@@ -62,7 +62,7 @@ How an Admin connects GitHub is in the guide: [Connect GitHub and set environmen
 
 wilco tells Owners and Admins when a newer release is out. To know, the API asks GitHub once a day, shortly after it starts and then every 24 hours: one `GET https://api.github.com/repos/kl0sin/wilco/releases`, with no token and no cookie. It sends nothing about your install but its version, in the `User-Agent` header (`wilco/0.1.1`). It reads at most 1 MB within 5 s and keeps the answer in memory only. A failed check (no way out, GitHub's rate limit) writes one warning line, `update check failed`, keeps the last answer and tries again the next day; wilco works the same either way.
 
-It is on where `WILCO_UPDATE_CHECK` is `true`, by default where `WILCO_PUBLIC` is. Set `WILCO_UPDATE_CHECK=false` to turn it off, or `true` to have it on an install that is not public but can reach `api.github.com`. Only an image of a release asks: a build of your own, or the `main` image, never does.
+It is on unless `WILCO_UPDATE_CHECK` is `false`. An install that cannot reach `api.github.com` logs one `update check failed` line a day; set `WILCO_UPDATE_CHECK=false` there. Only an image of a release asks: a build of your own, or the `main` image, never does.
 
 ## Rate limits and request sizes
 

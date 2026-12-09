@@ -48,7 +48,7 @@ describe('loadConfig', () => {
       clientDocuments: false,
       remoteImages: false,
       version: 'dev',
-      updateCheck: false,
+      updateCheck: true,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: {
@@ -100,8 +100,8 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...valid, WILCO_VERSION: '0.1.1' }).version).toBe('0.1.1');
   });
   it('reads WILCO_UPDATE_CHECK, which follows WILCO_PUBLIC when it is not set', () => {
-    expect(loadConfig(valid).updateCheck).toBe(false);
-    expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).updateCheck).toBe(true);
+    expect(loadConfig(valid).updateCheck).toBe(true);
+    expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'false' }).updateCheck).toBe(false);
     expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'true' }).updateCheck).toBe(true);
     expect(
       loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_UPDATE_CHECK: 'false' }).updateCheck,

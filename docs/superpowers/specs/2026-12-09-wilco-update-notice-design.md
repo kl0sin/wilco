@@ -16,7 +16,7 @@ Before this, wilco did not know its own version at run time and never looked for
 
 ## The check
 
-- It runs only when the version is a plain `X.Y.Z` and `WILCO_UPDATE_CHECK` is on. The setting defaults to `WILCO_PUBLIC`, the way `WILCO_MCP_CIMD` does: an install on a closed company network often has no way out.
+- It runs only when the version is a plain `X.Y.Z` and `WILCO_UPDATE_CHECK` is on. The setting is on by default (owner's controller, 2026-12-09): an install that pulls its image from GHCR can reach the internet, and the first company install runs with `WILCO_PUBLIC=false` and an 0.1.0 compose file that does not pass the new setting, so a default that followed `WILCO_PUBLIC` would never tell it. An install with no way out logs one warning a day and sets `false`.
 - Ten seconds after start and then every 24 hours, the API sends one `GET https://api.github.com/repos/kl0sin/wilco/releases?per_page=30`, with no token, `Accept: application/vnd.github+json` and `User-Agent: wilco/<version>`, within 5 s, reading at most 1 MB. Always github.com: `GITHUB_API_URL` is where an organisation's own code is, not where wilco is released.
 - Drafts, pre-releases and tags that are not `vX.Y.Z` are passed over. Of the rest, the highest version above the running one, compared as numbers, is the newest. It is a `patch` when it is in the running `X.Y` line, a `minor` otherwise (a new major counts as `minor` too: it is a new line).
 - The answer is kept in memory only: no table, no migration. A restart asks again.
