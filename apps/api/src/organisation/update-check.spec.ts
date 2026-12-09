@@ -27,8 +27,14 @@ describe('newestRelease', () => {
       publishedAt: '2026-12-09T08:00:00Z',
       kind: 'patch',
     });
-    expect(newestRelease('0.1.1', [release('v0.1.2'), release('v0.2.0')])?.kind).toBe('minor');
+    expect(newestRelease('0.1.1', [release('v0.2.0')])?.kind).toBe('minor');
     expect(newestRelease('0.9.3', [release('v1.0.0')])?.kind).toBe('minor');
+  });
+
+  it('tells of a patch in the running line before a newer line', () => {
+    const both = [release('v0.2.0'), release('v0.1.2'), release('v0.3.1')];
+    expect(newestRelease('0.1.1', both)).toMatchObject({ version: '0.1.2', kind: 'patch' });
+    expect(newestRelease('0.1.2', both)).toMatchObject({ version: '0.3.1', kind: 'minor' });
   });
 
   it('is null when nothing newer is out', () => {
@@ -72,7 +78,7 @@ describe('UpdateCheck', () => {
 
   it('asks GitHub for the releases with the version in the User-Agent, and keeps the newest', async () => {
     const { check, calls } = checkWith(config(), () =>
-      answer([release('v0.2.0'), release('v0.1.2')]),
+      answer([release('v0.2.0'), release('v0.1.0')]),
     );
     expect(check.read()).toEqual({ current: '0.1.1', checkedAt: null, newest: null });
     await check.run();

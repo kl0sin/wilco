@@ -134,6 +134,14 @@ describe('OrgVersionSection', () => {
     }
   });
 
+  it('a pre-release names itself, with nothing to compare', async () => {
+    const { card } = await render({
+      status: 200,
+      body: version({ current: '0.2.0-rc.1', checkedAt: null }),
+    });
+    expect(words(card())).toBe('This is wilco 0.2.0-rc.1.');
+  });
+
   it('an Admin sees it as an Owner does', async () => {
     const { card, asked } = await render({ status: 200, body: patch }, { me: ADMIN });
     expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');

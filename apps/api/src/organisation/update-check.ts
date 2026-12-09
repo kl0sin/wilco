@@ -34,24 +34,28 @@ const parts = (version: string): number[] | undefined =>
 const compare = (a: number[], b: number[]): number =>
   a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
 
-// The highest published vX.Y.Z above `current`, or null. A patch is in the running X.Y line (pull and start again); a minor is a newer line (change the tag). Drafts, pre-releases and other tags are passed over.
+// The release to tell of, or null: the highest published vX.Y.Z in the running X.Y line above `current` (a patch: pull and start again), else the highest in a newer line (a minor: change the tag). A patch comes first, so an install on 0.1.1 hears of 0.1.2 even when 0.2.0 is out, and of 0.2.0 once it runs 0.1.2. Drafts, pre-releases and other tags are passed over.
 export function newestRelease(current: string, releases: readonly Release[]): Newest | null {
   const running = parts(current);
   if (!running) return null;
-  let best: { at: number[]; release: Release } | undefined;
+  let patch: { at: number[]; release: Release } | undefined;
+  let line: { at: number[]; release: Release } | undefined;
   for (const release of releases) {
     if (release.draft || release.prerelease || !release.published_at) continue;
     const at = release.tag_name.startsWith('v') ? parts(release.tag_name.slice(1)) : undefined;
-    if (!at) continue;
-    if (compare(at, running) > 0 && (!best || compare(at, best.at) > 0)) best = { at, release };
+    if (!at || compare(at, running) <= 0) continue;
+    const same = at[0] === running[0] && at[1] === running[1];
+    if (same && (!patch || compare(at, patch.at) > 0)) patch = { at, release };
+    if (!same && (!line || compare(at, line.at) > 0)) line = { at, release };
   }
+  const best = patch ?? line;
   if (!best) return null;
   const version = best.at.join('.');
   return {
     version,
     url: `https://github.com/kl0sin/wilco/releases/tag/v${version}`,
     publishedAt: best.release.published_at!,
-    kind: best.at[0] === running[0] && best.at[1] === running[1] ? 'patch' : 'minor',
+    kind: best === patch ? 'patch' : 'minor',
   };
 }
 

@@ -1,6 +1,6 @@
 # wilco: the update notice
 
-Status: the server side is built (branch `feat/update-notice`, 2026-12-09). The web waits for the owner's choice of look (below).
+Status: the server side is built (branch `feat/update-notice`, 2026-12-09). The web follows the owner's choice, option B (below).
 
 ## Why
 
@@ -18,7 +18,7 @@ Before this, wilco did not know its own version at run time and never looked for
 
 - It runs only when the version is a plain `X.Y.Z` and `WILCO_UPDATE_CHECK` is on. The setting is on by default (owner's controller, 2026-12-09): an install that pulls its image from GHCR can reach the internet, and the first company install runs with `WILCO_PUBLIC=false` and an 0.1.0 compose file that does not pass the new setting, so a default that followed `WILCO_PUBLIC` would never tell it. An install with no way out logs one warning a day and sets `false`.
 - Ten seconds after start and then every 24 hours, the API sends one `GET https://api.github.com/repos/kl0sin/wilco/releases?per_page=30`, with no token, `Accept: application/vnd.github+json` and `User-Agent: wilco/<version>`, within 5 s, reading at most 1 MB. Always github.com: `GITHUB_API_URL` is where an organisation's own code is, not where wilco is released.
-- Drafts, pre-releases and tags that are not `vX.Y.Z` are passed over. Of the rest, the highest version above the running one, compared as numbers, is the newest. It is a `patch` when it is in the running `X.Y` line, a `minor` otherwise (a new major counts as `minor` too: it is a new line).
+- Drafts, pre-releases and tags that are not `vX.Y.Z` are passed over. Of the rest, compared as numbers, the newest is the highest version in the running `X.Y` line above the running one (a `patch`), or, when there is none, the highest in a newer line (a `minor`; a new major counts as `minor` too: it is a new line). A patch comes first (owner's controller after review, 2026-12-09): an install on 0.1.1 hears of 0.1.2 even when 0.2.0 is out, since pulling is the cheap step, and of 0.2.0 once it runs 0.1.2.
 - The answer is kept in memory only: no table, no migration. A restart asks again.
 - A failure (offline, a 403 from GitHub's rate limit, an answer that is not a list of releases, over 1 MB) writes one warning line, `update check failed` with the reason and no stack, keeps the last good answer and tries again at the next interval. Never two requests at once, never at request time. Start-up and the endpoint never wait on GitHub.
 - `apps/api/src/organisation/update-check.ts`; the specs replace its fetch and clock, so they need no timer and no network.

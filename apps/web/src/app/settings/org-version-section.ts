@@ -62,7 +62,11 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
         } @else {
           <div class="wl-card card">
             @if (!release()) {
-              <p i18n>This is a development build of wilco.</p>
+              @if (version.current === 'dev' || version.current === 'main') {
+                <p i18n>This is a development build of wilco.</p>
+              } @else {
+                <p i18n>This is wilco {{ version.current }}.</p>
+              }
             } @else if (version.newest; as newest) {
               <div class="head">
                 <h3 class="wl-heading-small" i18n>wilco {{ newest.version }} is out.</h3>

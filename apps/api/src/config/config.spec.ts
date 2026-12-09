@@ -87,7 +87,7 @@ describe('loadConfig', () => {
     expect(loadConfig(valid).remoteImages).toBe(false);
     expect(loadConfig({ ...valid, WILCO_REMOTE_IMAGES: 'true' }).remoteImages).toBe(true);
   });
-  it('reads WILCO_MCP_CIMD, which follows WILCO_PUBLIC when it is not set', () => {
+  it('reads WILCO_MCP_CIMD, on unless set to false', () => {
     expect(loadConfig(valid).clientDocuments).toBe(false);
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).clientDocuments).toBe(true);
     expect(loadConfig({ ...valid, WILCO_MCP_CIMD: 'true' }).clientDocuments).toBe(true);
@@ -99,7 +99,7 @@ describe('loadConfig', () => {
     expect(loadConfig(valid).version).toBe('dev');
     expect(loadConfig({ ...valid, WILCO_VERSION: '0.1.1' }).version).toBe('0.1.1');
   });
-  it('reads WILCO_UPDATE_CHECK, which follows WILCO_PUBLIC when it is not set', () => {
+  it('reads WILCO_UPDATE_CHECK, on unless set to false', () => {
     expect(loadConfig(valid).updateCheck).toBe(true);
     expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'false' }).updateCheck).toBe(false);
     expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'true' }).updateCheck).toBe(true);
