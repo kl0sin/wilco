@@ -28,10 +28,15 @@ test('the site builds the product page, the changelog and every page of the guid
 test('every page names its picture for a link preview, at an address that exists', () => {
   for (const page of pages) {
     const image = /<meta property="og:image" content="([^"]+)">/.exec(read(page))?.[1];
-    assert.equal(image, `${SITE}assets/social-preview.png`, page);
+    assert.equal(image, `${SITE}assets/social-preview.jpg`, page);
     assert.match(read(page), /<meta name="twitter:card" content="summary_large_image">/, page);
+    assert.match(
+      read(page),
+      /<meta name="twitter:image" content="[^"]+social-preview\.jpg">/,
+      page,
+    );
   }
-  assert.ok(files.includes('assets/social-preview.png'));
+  assert.ok(files.includes('assets/social-preview.jpg'));
 });
 
 test('every link and picture inside the site exists, with its #id', () => {
