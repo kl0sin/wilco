@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { OrganisationRole, Person } from '@wilco/contracts';
+import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH, type Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -108,18 +109,28 @@ export class AuthGuard implements CanActivate {
     const http = context.switchToHttp();
     const request = http.getRequest<GuardedRequest>();
     const headers = fromNodeHeaders(request.headers);
-    const { response: session, headers: answer } = await this.auth.api.getSession({
-      headers,
-      returnHeaders: true,
-    });
-    if (!session || session.user.disabledAt) throw refuse.unauthenticated();
+    // A session that goes between Better Auth's read and its renewal (a sign-out, a disable, the cap) is refused as unauthenticated, not as a fault.
+    const { response: session, headers: answer } = await this.auth.api
+      .getSession({ headers, returnHeaders: true })
+      .catch((error: unknown) => {
+        if (isAPIError(error) && error.status === 'UNAUTHORIZED') throw refuse.unauthenticated();
+        throw error;
+      });
+    const cookies = answer?.getSetCookie() ?? [];
+    const send = (each: readonly string[]) => {
+      for (const cookie of each)
+        http.getResponse<ServerResponse>().appendHeader('Set-Cookie', cookie);
+    };
+    if (!session) {
+      // A dead cookie is cleared; nothing else is sent with a refusal.
+      send(cookies.filter((cookie) => /;\s*Max-Age=0(;|$)/i.test(cookie)));
+      throw refuse.unauthenticated();
+    }
+    if (session.user.disabledAt) throw refuse.unauthenticated();
     if (Date.now() - session.session.createdAt.getTime() > SESSION_MAX_AGE_MS) {
       await (await this.auth.$context).internalAdapter.deleteSession(session.session.token);
       throw refuse.unauthenticated();
     }
-    // A session renewed by this read comes with its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in.
-    for (const cookie of answer?.getSetCookie() ?? [])
-      http.getResponse<ServerResponse>().appendHeader('Set-Cookie', cookie);
     const bindings = await this.membership.bindingsOf(session.user.id);
     const organisationRole = highestRole(bindings);
     if (!organisationRole) throw refuse.noRole();
@@ -131,6 +142,8 @@ export class AuthGuard implements CanActivate {
       credential: { kind: 'session', id: session.session.id },
       ...originOf(headers),
     };
+    // A session renewed by this read comes with its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only with an answer that lets the request through.
+    send(cookies);
     const { id, name, email, image, avatar } = session.user;
     request[SIGNED_IN] = {
       caller,

@@ -43,10 +43,14 @@ class Browser {
   }
 
   async me(): Promise<number> {
-    const call = request(this.app.getHttpServer()).get('/api/v1/me');
+    return (await this.ask('get', '/api/v1/me')).status;
+  }
+
+  async ask(method: 'get' | 'post', path: string): Promise<request.Response> {
+    const call = request(this.app.getHttpServer())[method](path);
     const response = await (this.holdsCookie ? call.set('Cookie', this.cookie!.pair) : call);
     this.take(response);
-    return response.status;
+    return response;
   }
 }
 
@@ -86,7 +90,32 @@ describe('how long a session lives', () => {
     expect(await browser.me()).toBe(200);
     at(31 * DAY + HOUR);
     expect(await browser.me()).toBe(401);
+    expect(browser.lastSet).toBeUndefined();
     expect(await sessionsOf(userId)).toEqual([]);
+  });
+
+  it('sends no renewed cookie to a disabled person, nor with a refusal', async () => {
+    const disabled = new Browser(app);
+    const jan = await disabled.signIn('jan@example.com', 'Jan S.');
+    await rows(sql`update "user" set disabled_at = now() where id = ${jan}`);
+    const noRole = new Browser(app);
+    const tom = await noRole.signIn('tom@example.com', 'Tom R.');
+    await rows(sql`delete from role_binding where principal_id = ${tom}`);
+    const elsewhere = new Browser(app);
+    await elsewhere.signIn('piotr@example.com', 'Piotr');
+    // A day and an hour on, each request would renew its session.
+    at(DAY + HOUR);
+    expect(await disabled.me()).toBe(401);
+    expect(disabled.lastSet).toBeUndefined();
+    const refused = await noRole.ask('get', '/api/v1/me');
+    expect([refused.status, refused.body.code]).toEqual([403, 'no_organisation_role']);
+    expect(noRole.lastSet).toBeUndefined();
+    // A change sent with no Origin of wilco's own.
+    const foreign = await elsewhere.ask('post', '/api/v1/projects');
+    expect([foreign.status, foreign.body.code]).toEqual([403, 'origin_not_allowed']);
+    expect(elsewhere.lastSet).toBeUndefined();
+    // The refusal renewed the session's row, though not its cookie, which still holds.
+    expect(await elsewhere.me()).toBe(200);
   });
 
   it('ends a session nobody used for seven days', async () => {
@@ -113,7 +142,14 @@ describe('how long a session lives', () => {
     at(6 * DAY);
     await request(app.getHttpServer()).get('/api/v1/me').set('Cookie', pair!).expect(200);
     at(6 * DAY + 7 * DAY + HOUR);
-    await request(app.getHttpServer()).get('/api/v1/me').set('Cookie', pair!).expect(401);
+    const ended = await request(app.getHttpServer())
+      .get('/api/v1/me')
+      .set('Cookie', pair!)
+      .expect(401);
+    // The dead cookie is cleared.
+    expect(([] as string[]).concat(ended.headers['set-cookie'] ?? [])).toContainEqual(
+      expect.stringMatching(new RegExp(`^${COOKIE}=;.*Max-Age=0`)),
+    );
     expect(await sessionsOf(userId)).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { APIError } from 'better-auth/api';
 import type { Auth } from '../auth/auth.js';
 import type { Config } from '../config/config.js';
 import type { MembershipService } from '../people/membership.service.js';
@@ -39,5 +40,23 @@ describe('AuthGuard', () => {
       switchToHttp: () => ({ getRequest: () => ({ method: 'GET', headers: {} }) }),
     } as unknown as ExecutionContext;
     await expect(guard.canActivate(context)).rejects.toBe(failure);
+  });
+  it('answers 401 when the session went while Better Auth renewed it', async () => {
+    const gone = new APIError('UNAUTHORIZED', { message: 'Failed to get session' });
+    const guard = new AuthGuard(
+      new Reflector(),
+      { api: { getSession: () => Promise.reject(gone) } } as unknown as Auth,
+      { baseUrl: 'http://localhost:3000' } as Config,
+      {} as MembershipService,
+    );
+    const context = {
+      getHandler: () => () => undefined,
+      getClass: () => class {},
+      switchToHttp: () => ({ getRequest: () => ({ method: 'GET', headers: {} }) }),
+    } as unknown as ExecutionContext;
+    await expect(guard.canActivate(context)).rejects.toMatchObject({
+      status: 401,
+      response: { code: 'unauthenticated' },
+    });
   });
 });
