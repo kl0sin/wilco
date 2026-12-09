@@ -17,12 +17,16 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 - People who use wilco every day are no longer signed out a week after they signed in. A session is renewed while it is used; one not used for seven days ends, and none lasts more than 30 days after its sign-in.
 - Connect Claude Code says the step people missed: in a new Claude Code session, type `/mcp`, choose wilco, then Authenticate.
 - A new Ideas board starts with Area and Customer segments empty, instead of sample options from another company.
+- A Member who opens New project is told that only Owners and Admins create projects, instead of being sent back to Projects without a word.
+- A list field with no options says where they are added, to the people who may add them: Columns on the Ideas list for a board's own field, Organisation › Custom fields for the organisation's fields.
+- The line under an issue row's title, who did what and when, wraps in whole words beside the preview pane and in the backlog's Sprints pane, instead of ending in "…".
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
 
 ### Documentation
 
 - [Run behind a proxy and on the internet](docs/self-host/proxy-and-internet.md#behind-cloudflare) says how to run wilco behind Cloudflare.
+- The guide and these documents were checked against the product: what an assistant may do and its limits, who may do what, and every setting. An install made from 0.1.0's `deploy/` files turns the update check off by adding the setting to its `compose.yml` ([Updates](docs/self-host/proxy-and-internet.md#updates)).
 
 ## [0.1.0] - 2026-12-09
 
