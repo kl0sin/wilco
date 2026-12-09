@@ -72,7 +72,7 @@ When an assistant signs in, wilco asks you first, every time.
 
 ![Connect Claude Code to wilco, as Piotr: the name, Read issues or Read and change issues, All projects I can see or Only these, and Expires in 90 days. Deny and Allow.](../images/connect-consent.png)
 
-- **Access**: **Read issues** lets it search and read issues and their history. **Read and change issues** also lets it create, edit, move and comment.
+- **Access**: **Read issues** lets it search and read issues and their history. **Read and change issues** also lets it create, edit, move, comment, and delete issues where you are an Admin.
 - **Projects**: **All projects I can see**, now and later, or **Only these**.
 - **Expires**: in 7, 30, 90 or 365 days. When it expires, the assistant opens this page again.
 

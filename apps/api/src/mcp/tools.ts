@@ -1789,10 +1789,13 @@ async function customValuesOf(
     names.push(oneLine(field.name));
     const optionId = (label: string) => {
       if (label.trim() === '') return label;
-      const found = byName(
-        field.options.map((option) => ({ ...option, name: option.label })),
-        label,
-      );
+      // A live option first: one may share its label with a retired one.
+      const named = field.options.map((option) => ({ ...option, name: option.label }));
+      const found =
+        byName(
+          named.filter((option) => !option.retired),
+          label,
+        ) ?? byName(named, label);
       if (found) return found.id;
       throw apiError(
         422,

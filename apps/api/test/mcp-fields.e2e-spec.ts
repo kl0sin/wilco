@@ -232,6 +232,29 @@ describe('custom values and delete over MCP', () => {
       expect((await eventRows()).length).toBe(before2);
     });
 
+    it('takes the live option of a label a retired one shares', async () => {
+      const now = customFieldSchema.parse(
+        (await as().get('/fields').expect(200)).body.find((x: CustomField) => x.id === customer.id),
+      );
+      await as()
+        .patch(`/fields/${customer.id}`, {
+          version: now.version,
+          options: [
+            ...now.options.map(({ id, label, color, retired }) => ({ id, label, color, retired })),
+            { label: 'Old depot', color: 'st-done', retired: false },
+          ],
+        })
+        .expect(200);
+      const made = await callTool(anna, 'create_issue', {
+        project: 'FLT',
+        title: 'Old depot scanner',
+        type: 'Bug',
+        fields: { Customer: 'old depot' },
+      });
+      expect(made.isError).toBe(false);
+      expect(issueOf(made).customValues).toEqual({ Customer: 'Old depot' });
+    });
+
     it("sets an idea's Horizon, Impact, Effort and Area, and get_project_schema lists them with their options", async () => {
       await startBoard(f);
       const schema = await callTool(anna, 'get_project_schema', { project: 'IDEA' });
