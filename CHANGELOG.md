@@ -6,6 +6,16 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+### Fixed
+
+- A new Ideas board starts with Area and Customer segments empty, instead of sample options from another company.
+- The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
+- Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
+
+### Documentation
+
+- [Run behind a proxy and on the internet](docs/self-host/proxy-and-internet.md#behind-cloudflare) says how to run wilco behind Cloudflare.
+
 ## [0.1.0] - 2026-12-09
 
 The first release. wilco is new: read [Known limits](docs/self-host/known-limits.md) before you move a team onto it.

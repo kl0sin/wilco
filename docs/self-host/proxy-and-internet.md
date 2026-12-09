@@ -1,6 +1,6 @@
 # Run behind a proxy and on the internet
 
-<!-- also: reverse proxy, nginx, Caddy, Traefik, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
+<!-- also: reverse proxy, nginx, Caddy, Traefik, Cloudflare, CDN, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
 
 A public install sits behind a reverse proxy that ends TLS. [Install on a server](install-on-a-server.md) puts Caddy there for you; the development compose file publishes its ports on loopback only.
 
@@ -19,6 +19,15 @@ With an `https` `WILCO_BASE_URL`, wilco sends `Strict-Transport-Security: max-ag
 | Unset, behind a proxy                       | Every audit entry shows the proxy's address, and the rate limits count everyone as one address.          |
 | A hop count larger than the real proxies    | A client chooses its own address through `X-Forwarded-For`.                                             |
 | A hop count with no proxy in front          | wilco trusts a forged `X-Forwarded-For`.                                                                 |
+
+## Behind Cloudflare
+
+The simplest is to set the domain's record to **DNS only** (the grey cloud): people reach your server directly and the install works as [Install on a server](install-on-a-server.md) describes.
+
+With Cloudflare's proxy on (the orange cloud), Cloudflare is one more proxy in front:
+
+- Set SSL/TLS to **Full (strict)**. Flexible sends Cloudflare's traffic to your server over plain `http`, and the browser and wilco disagree about the address.
+- Every person shows as one of Cloudflare's addresses, in the audit log and in the rate limits, until Caddy trusts Cloudflare: list [Cloudflare's address ranges](https://www.cloudflare.com/ips/) in `trusted_proxies` in the Caddyfile's global options and raise `TRUSTED_PROXIES` in `compose.yml` to `2`.
 
 ## Let assistants sign in
 
