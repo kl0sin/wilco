@@ -10,7 +10,7 @@ We answer as soon as we can, keep you told while we fix it, and credit you in th
 
 ## Supported versions
 
-wilco has no releases yet. Until it has, fixes go into the main branch only. Once there are releases, the latest release is supported.
+The latest release is supported: a fix comes as a patch release of it (0.1.1 after 0.1.0) and in its image. Older releases get no fixes, so upgrade to the latest.
 
 ## In scope
 

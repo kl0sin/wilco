@@ -109,13 +109,13 @@ docker compose up
 The first run builds the image, a few minutes, and starts with a `pull access denied` line; that is expected. Then open http://localhost:3000, sign in as `anna@example.com`, the Owner, and open **Connect your assistant**.
 
 > [!NOTE]
-> This is the development setup: example passwords and a sign-in without proof, reachable only from your computer. [Install wilco](docs/self-host/install.md) says what a real install changes. claude.ai can reach wilco only when it is on the internet; on your computer, use Claude Desktop or Claude Code.
+> This is the development setup: example passwords and a sign-in without proof, reachable only from your computer. For a real install, see [Install on a server](docs/self-host/install-on-a-server.md). claude.ai can reach wilco only when it is on the internet; on your computer, use Claude Desktop or Claude Code.
 
 ## Run it for your team
 
 One container image and PostgreSQL 18. Sign-in with Google Workspace, no passwords. Your data stays in your database.
 
-[Install](docs/self-host/install.md) · [Settings](docs/self-host/settings.md) · [Sign-in](docs/self-host/sign-in.md) · [Proxy and internet](docs/self-host/proxy-and-internet.md) · [Backups and upgrades](docs/self-host/backups-and-upgrades.md) · [Known limits](docs/self-host/known-limits.md)
+[Install on a server](docs/self-host/install-on-a-server.md) · [Install](docs/self-host/install.md) · [Settings](docs/self-host/settings.md) · [Sign-in](docs/self-host/sign-in.md) · [Proxy and internet](docs/self-host/proxy-and-internet.md) · [Backups and upgrades](docs/self-host/backups-and-upgrades.md) · [Known limits](docs/self-host/known-limits.md)
 
 wilco is new. Read the known limits before you move a team onto it.
 

@@ -48,7 +48,7 @@ The compose file is a development setup:
 
 ## Make it a real install
 
-A real install changes all of these. Each setting is in [Settings](settings.md).
+[Install wilco on a server](install-on-a-server.md) makes all of these changes for you, with the published image and the files in `deploy/`. The list says what each change is, for an install of your own. Each setting is in [Settings](settings.md).
 
 1. Replace the example passwords: the PostgreSQL superuser's (`POSTGRES_PASSWORD` of the `db` service in the compose file) and the two database roles' (`docker/postgres/init.sql`).
 2. In `init.sql`, drop the lines for the databases `wilco_test` and `wilco_e2e`: they are for the tests, and a real install needs only `wilco`.

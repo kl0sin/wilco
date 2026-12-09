@@ -140,6 +140,10 @@ Write each paragraph of the body on one line; the reader's screen wraps it. Keep
 
 wilco is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (AGPL-3.0-only). By sending a contribution, you agree that it is licensed under the same licence.
 
+## Bugs and ideas
+
+Open an issue with one of the two forms, **Report a bug** or **Suggest an improvement**. Use invented data only, and say which version you run.
+
 ## Security
 
 Do not report a vulnerability in a public issue. [SECURITY.md](SECURITY.md) says how to report one privately.

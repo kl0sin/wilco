@@ -392,7 +392,7 @@ ${docs.cats
 cd wilco
 docker compose up</code></pre>
       <p class="note">The first run builds the image, a few minutes, and starts with a <code>pull access denied</code> line; that is expected. Then open http://localhost:3000, sign in as <code>anna@example.com</code>, the Owner, and open <b>Connect your assistant</b>.</p>
-      <p class="note">This is the development setup: example passwords and a sign-in without proof, reachable only from your computer. <a href="${to('docs/self-host/install.html')}">Install wilco</a> says what a real install changes. claude.ai can reach wilco only when it is on the internet; on your computer, use Claude Desktop or Claude Code.</p>
+      <p class="note">This is the development setup: example passwords and a sign-in without proof, reachable only from your computer. For a real install, see <a href="${to('docs/self-host/install-on-a-server.html')}">Install on a server</a>. claude.ai can reach wilco only when it is on the internet; on your computer, use Claude Desktop or Claude Code.</p>
     </div>
   </div>
 </section>

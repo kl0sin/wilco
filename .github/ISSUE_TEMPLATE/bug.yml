@@ -1,0 +1,48 @@
+name: Report a bug
+description: Something in wilco does not work as the guide says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Use invented data only. Leave out names, addresses and anything from your own projects. A vulnerability goes to the Security tab, never here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project's board
+        2. Drag a card to Done
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release or image tag you run, such as 0.1.0, or a commit of main.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happened
+      multiple: true
+      options:
+        - The web app
+        - An assistant over MCP
+        - The API
+        - Installing, upgrading or running the server
+        - The GitHub connection
+  - type: textarea
+    id: details
+    attributes:
+      label: Browser, assistant and logs
+      description: The browser, or the assistant and its version, and the lines the API logged around the time. Check the logs for secrets and personal data first.
+      render: text
