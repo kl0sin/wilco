@@ -332,7 +332,7 @@ ${shot(file, 'consent', 'Connect Claude Code to wilco, as Anna K.: the name, Rea
     <div class="can">
       <div><h3>It can</h3><ul>
         <li>Search and read issues, comments, history, boards, releases, ideas and files</li>
-        <li>Create, edit, move and comment, if you chose <b>Read and change issues</b></li>
+        <li>Create, edit, move and comment, set custom fields, and delete issues where you are an Admin, if you chose <b>Read and change issues</b></li>
         <li>Move issues into sprints, plan and ship releases, link issues, post status updates on ideas</li>
         <li>Read wilco's guide to answer how wilco works</li>
       </ul></div>

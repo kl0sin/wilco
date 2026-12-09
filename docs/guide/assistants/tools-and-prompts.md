@@ -2,7 +2,7 @@
 title: Tools and prompts
 summary: Every tool, prompt and resource wilco offers an assistant, what each one does, and the wilco plugin for Claude Code.
 for: Everyone who connects an assistant, and people who write scripts against wilco.
-also: MCP, tools, API, prompts, resources, brief, plugin, Claude Code, skill, token, read only, scope
+also: MCP, tools, API, prompts, resources, brief, plugin, Claude Code, skill, token, read only, scope, custom fields, delete issue, rate limit, file size
 ---
 
 # Tools and prompts
@@ -43,9 +43,9 @@ These come only with **Read and change issues**.
 
 | Tool                        | What it does                                                                                                   |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `create_issue`              | Creates an issue, with a type, an assignee, an epic, a sprint and custom fields.                               |
-| `update_issue`              | Changes an issue's fields, custom ones too. Nothing is saved if it changed since it was read.                  |
-| `delete_issue`              | Deletes an issue as **Delete issue…** does. For a project's Admins, who restore it in Settings.                |
+| `create_issue`              | Creates an issue, with a type, an assignee, an epic, a sprint and custom fields by their names.                               |
+| `update_issue`              | Changes an issue's fields, custom ones too, by name; a blank value clears one. Nothing is saved if it changed since it was read.                  |
+| `delete_issue`              | Deletes an issue as **Delete issue…** does. Only a project's Admins can; they restore it in the project's Settings › Deleted issues. No tool restores it.                |
 | `transition_issue`          | Moves an issue to another status, with a resolution where the status needs one.                               |
 | `start_issue`               | Takes an issue: assigns it to you, moves it to in progress and answers its brief.                              |
 | `move_issues_to_sprint`     | Puts issues in a sprint or the backlog, at the top, the bottom or next to another issue.                       |
@@ -105,6 +105,9 @@ Where sign-in with the browser is off (a plain `http://` address that is not on 
 
 - A change is refused when someone changed the issue after the assistant read it. The assistant reads it again and retries.
 - The download and upload links work for 10 minutes without signing in: anyone who has a link in that time can use it.
+- `add_attachment` takes a file of up to 256 KB. `request_upload` takes one as large as the app takes, 25 MB unless whoever runs your wilco changed it.
+- A connection makes at most 300 requests a minute. Past that, wilco answers "too many requests" until the minute is over.
+- An assistant deletes only your own comments and the files you added, even where you are an Admin.
 
 ## Related
 

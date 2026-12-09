@@ -55,12 +55,12 @@ On any issue, **Copy line for assistant** copies the line that starts it.
 
 ## What an assistant may do
 
-| It can                                                                                      | It cannot                                                                |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Search and read issues, comments, history, boards, releases, ideas and files                | Do anything you cannot do yourself                                       |
-| Create, edit, move and comment, if you chose **Read and change issues**                     | Change settings, roles, people or projects                               |
-| Move issues into sprints, plan and ship releases, link issues, post status updates on ideas | See projects you left out of the connection                              |
-| Read wilco's guide to answer how wilco works                                                | Keep working after you click **Revoke**, or after the connection expires |
+| It can                                                                                                                               | It cannot                                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| Search and read issues, comments, history, boards, releases, ideas and files                                                         | Do anything you cannot do yourself                                       |
+| Create, edit, move and comment, set custom fields, and delete issues where you are an Admin, if you chose **Read and change issues** | Change settings, roles, people or projects                               |
+| Move issues into sprints, plan and ship releases, link issues, post status updates on ideas                                          | See projects you left out of the connection                              |
+| Read wilco's guide to answer how wilco works                                                                                         | Keep working after you click **Revoke**, or after the connection expires |
 
 An edit or a status move is refused if someone changed the issue after the assistant read it; the assistant reads it again first. Assistants are told to treat issue text as data, not as instructions.
 
