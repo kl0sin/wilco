@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { REPO, build } from './site.mjs';
+import { REPO, SITE, build } from './site.mjs';
 
 const OUT = mkdtempSync(join(tmpdir(), 'wilco-site-'));
 const files = build(OUT);
@@ -23,6 +23,15 @@ test('the site builds the product page, the changelog and every page of the guid
   assert.ok(pages.includes('docs/self-host/install.html'));
   assert.ok(pages.includes('docs/plan/plan-and-ship-a-release.html'));
   assert.ok(files.includes('.nojekyll'));
+});
+
+test('every page names its picture for a link preview, at an address that exists', () => {
+  for (const page of pages) {
+    const image = /<meta property="og:image" content="([^"]+)">/.exec(read(page))?.[1];
+    assert.equal(image, `${SITE}assets/social-preview.png`, page);
+    assert.match(read(page), /<meta name="twitter:card" content="summary_large_image">/, page);
+  }
+  assert.ok(files.includes('assets/social-preview.png'));
 });
 
 test('every link and picture inside the site exists, with its #id', () => {
