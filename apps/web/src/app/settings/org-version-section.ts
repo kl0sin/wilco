@@ -187,7 +187,7 @@ export class OrgVersionSection {
   });
 
   constructor() {
-    const landed = this.store.load();
+    const landed = this.store.refresh();
     // The sidebar's line (`#version`), from another page or from this one: once the version is drawn, the heading takes focus and comes into sight (the router does not scroll to a fragment, and the app focuses the page's h1).
     const fragment = inject(ActivatedRoute).fragment.subscribe((name) => {
       if (name === 'version')

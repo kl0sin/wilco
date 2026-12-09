@@ -39,7 +39,7 @@ const minor = version({
 
 async function render(
   reply: Reply | readonly Reply[],
-  options: { me?: Me; fragment?: string | null } = {},
+  options: { me?: Me; fragment?: string | null; appAsked?: boolean } = {},
 ) {
   const server = fakeServer({ 'GET /organisation/version': reply });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -52,6 +52,11 @@ async function render(
     ],
   });
   await TestBed.inject(SessionStore).load();
+  // The app asks as it opens (the sidebar's line injects the store): its ask is out before the section is built.
+  if (options.appAsked) {
+    TestBed.inject(WilcoVersionStore);
+    TestBed.tick();
+  }
   const fixture = TestBed.createComponent(OrgVersionSection);
   document.body.append(fixture.nativeElement as HTMLElement);
   const el = fixture.nativeElement as HTMLElement;
@@ -179,6 +184,20 @@ describe('OrgVersionSection', () => {
     await again.whenStable();
     const heading = (again.nativeElement as HTMLElement).querySelector('h3');
     expect(words(heading)).toBe('wilco 0.1.2 is out.');
+  });
+
+  it('on a cold load asks once: the app’s ask, out or just answered, is the section’s; opened later, it asks again', async () => {
+    const { asked, settle, lines } = await render({ status: 200, body: patch }, { appAsked: true });
+    expect(asked()).toBe(1);
+    expect(lines()[0]).toBe('wilco 0.1.2 is out.');
+    TestBed.createComponent(OrgVersionSection);
+    await settle();
+    expect(asked()).toBe(1);
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    TestBed.createComponent(OrgVersionSection);
+    await settle();
+    expect(asked()).toBe(2);
   });
 
   it('from the sidebar’s line (#version) its heading takes focus once drawn', async () => {
