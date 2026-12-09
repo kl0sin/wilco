@@ -20,6 +20,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 - A Member who opens New project is told that only Owners and Admins create projects, instead of being sent back to Projects without a word.
 - A list field with no options says where they are added, to the people who may add them: Columns on the Ideas list for a board's own field, Organisation › Custom fields for the organisation's fields.
 - The line under an issue row's title, who did what and when, wraps in whole words beside the preview pane and in the backlog's Sprints pane, instead of ending in "…".
+- Starting the Ideas board when another project already uses the key IDEA says so and how to start it with another key, instead of only "Try again".
+- Small wording fixes: the board's and backlog's keyboard hint names the Move button as it is called, the ⌘K sign-out note says comment drafts are dropped too, and two sentences gained their full stop or the page's wording.
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
 
