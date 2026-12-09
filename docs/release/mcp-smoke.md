@@ -14,7 +14,56 @@ Spec section 10 says each release is smoke-tested against Claude Code and Codex,
 
 ## The script
 
-Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filter @wilco/api run smoke:mcp` from the checkout. It must exit 0 and print, for the legacy and the modern era, the protocol it negotiated (`2025-11-25` and `2026-07-28` expected), twenty-two tools (the ten that read, `list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_board`, `get_issue`, `get_issue_history`, `list_comments`, `list_ideas` and `get_comment`, and the twelve that change, `create_issue`, `update_issue`, `transition_issue`, `start_issue`, `move_issues_to_sprint`, `set_parent`, `add_comment`, `post_status_update`, `edit_comment`, `delete_comment`, `link_issues` and `unlink_issues`), `list_projects`, `get_project_schema FLT` with its statuses, `create_issue` and `transition_issue`. Record both revisions in the results table. Then run it once with `WILCO_TOKEN=$WILCO_READ_TOKEN` and `WILCO_SMOKE_PROJECT` unset: the ten tools that read, exit 0. With `WILCO_SMOKE_PROJECT=FLT` and the read token the create step fails and the script says so and exits 1. The script reads the address and the token from the environment only and prints neither.
+Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filter @wilco/api run smoke:mcp` from the checkout. It must exit 0 and print, for the legacy and the modern era, the protocol it negotiated (`2025-11-25` and `2026-07-28` expected), the tools it was given (every tool in "The tools" below, in any order), `list_projects`, `get_project_schema FLT` with its statuses, `create_issue` and `transition_issue`. Record both revisions in the results table. Then run it once with `WILCO_TOKEN=$WILCO_READ_TOKEN` and `WILCO_SMOKE_PROJECT` unset: only the tools that read, exit 0. With `WILCO_SMOKE_PROJECT=FLT` and the read token the create step fails and the script says so and exits 1. The script reads the address and the token from the environment only and prints neither.
+
+## The tools
+
+What `/mcp` offers, by token. `scripts/mcp-smoke.test.mjs` fails when this list and the tools in `apps/api/src/mcp/` differ, so a new tool is added here in the same change.
+
+### Read (every token)
+
+- `list_projects`: List projects.
+- `get_project_schema`: Get a project's schema.
+- `find_users`: Find people.
+- `search_issues`: Search issues.
+- `get_board`: Get a project's board.
+- `get_issue`: Get an issue.
+- `get_issue_history`: Get an issue's history.
+- `get_attachment`: Get a file.
+- `get_for_you`: What needs you.
+- `list_comments`: List an issue's comments.
+- `get_comment`: Get a comment.
+- `list_ideas`: List ideas.
+- `list_releases`: List a project's releases.
+- `get_release`: Get a release.
+- `search_help`: Search wilco's help.
+- `get_help_page`: Read a page of wilco's help.
+
+### Change (tokens with "Read and change issues")
+
+- `create_issue`: Create an issue (custom fields included).
+- `update_issue`: Update an issue (custom fields included).
+- `transition_issue`: Move an issue.
+- `start_issue`: Start work on an issue.
+- `move_issues_to_sprint`: Move issues to a sprint or in the backlog.
+- `set_parent`: Put issues in an epic.
+- `delete_issue`: Delete an issue (a project's Admins only; people restore it in Settings › Deleted issues).
+- `add_comment`: Comment on an issue.
+- `edit_comment`: Edit a comment.
+- `delete_comment`: Delete a comment.
+- `post_status_update`: Post a status update on an idea.
+- `link_issues`: Link two issues.
+- `unlink_issues`: Unlink two issues.
+- `request_upload`: Get a link to upload a file.
+- `add_attachment`: Add a file to an issue.
+- `delete_attachment`: Delete a file.
+- `restore_attachment`: Bring back a deleted file.
+- `create_release`: Plan a release.
+- `update_release`: Rename or re-target a release.
+- `set_release`: Put issues in a release.
+- `set_release_notes`: Write a release's notes.
+- `ship_release`: Ship or cut the next release.
+- `answer_release_suggestion`: Answer the code's suggestion.
 
 ## Claude Code
 
@@ -23,7 +72,7 @@ Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filt
 3. `claude mcp list` shows `wilco-smoke` connected.
 4. `claude -p "Using the wilco-smoke tools: list projects, get the FLT schema, create an issue in FLT titled 'Smoke from Claude Code', move it to In progress, then show its history." --allowedTools "mcp__wilco-smoke"`. The issue exists, and its activity on the issue page shows Anna K. "over MCP" with Claude Code's client name: record the name.
 5. Ask it to update FLT-1 with a version older than the current one: the answer is a readable conflict that says which version to apply the change to.
-6. Re-add the server with `$WILCO_READ_TOKEN`: only the ten tools that read are listed, a create is impossible or refused, and a search outside FLT returns nothing.
+6. Re-add the server with `$WILCO_READ_TOKEN`: only the tools that read are listed, a create is impossible or refused, and a search outside FLT returns nothing.
 7. Revoke "smoke read" on the connect page. The next call fails, and the client shows the 401 message that names the connect page: record how.
 8. `claude mcp remove wilco-smoke`.
 
