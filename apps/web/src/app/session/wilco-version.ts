@@ -46,6 +46,8 @@ export class WilcoVersionStore {
   load(): Promise<void> {
     if (!this.allowed()) return Promise.resolve();
     this.asked = this.session.person()?.id ?? null;
+    // A failure of an earlier ask is not this one's: with nothing to show yet, it reads as loading.
+    if (!this.answer()) this.status.set('loading');
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const answer = await this.api.get('/organisation/version', wilcoVersionSchema);

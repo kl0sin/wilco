@@ -13,7 +13,7 @@ import { ActivatedRoute } from '@angular/router';
 import { WilcoVersionStore } from '../session/wilco-version';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { LinkDirective } from '../ui/atoms/link';
-import { Retry } from '../ui/atoms/retry';
+import { Retry, focusHeading } from '../ui/atoms/retry';
 import { formatDate } from '../ui/format/date';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
@@ -141,8 +141,8 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
       align-items: baseline;
       gap: var(--space-4) var(--space-12);
     }
-    /* The quiet line sits close under its heading; the steps stand a little apart. */
-    .head + .wl-hint {
+    /* The quiet line sits close under the line above it; the steps stand a little apart. */
+    .wl-hint {
       margin-block-start: calc(var(--space-8) * -1);
     }
     .steps,
@@ -169,8 +169,10 @@ export class OrgVersionSection {
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   private readonly injector = inject(Injector);
-  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-  protected readonly retry = new Retry(() => this.heading()?.nativeElement ?? null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly headingRef = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly heading = () => this.headingRef()?.nativeElement ?? null;
+  protected readonly retry = new Retry(this.heading);
   protected readonly backups = BACKUPS;
   protected readonly commands = COMMANDS;
 
@@ -185,16 +187,13 @@ export class OrgVersionSection {
     // The sidebar's line (`#version`), from another page or from this one: once the version is drawn, the heading takes focus and comes into sight (the router does not scroll to a fragment, and the app focuses the page's h1).
     const fragment = inject(ActivatedRoute).fragment.subscribe((name) => {
       if (name === 'version')
-        void landed.then(() => afterNextRender(() => this.land(), { injector: this.injector }));
+        void landed.then(() =>
+          afterNextRender(() => this.heading() && focusHeading(this.host, this.heading), {
+            injector: this.injector,
+          }),
+        );
     });
     inject(DestroyRef).onDestroy(() => fragment.unsubscribe());
-  }
-
-  private land(): void {
-    const heading = this.heading()?.nativeElement;
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.focus();
   }
 
   /** "0.1" of "0.1.2": the image's tag line. */

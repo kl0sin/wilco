@@ -5,6 +5,7 @@ import type { Me, WilcoVersion } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { WilcoVersionStore } from '../session/wilco-version';
 import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
 import { OrgVersionSection, checkedWords } from './org-version-section';
@@ -155,6 +156,18 @@ describe('OrgVersionSection', () => {
     await settle();
     expect(asked()).toBe(2);
     expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+  });
+
+  it('an ask that failed earlier (when the app opened) is not shown again while the section reads', async () => {
+    const { el } = await render(['offline', { status: 200, body: patch }]);
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    const again = TestBed.createComponent(OrgVersionSection);
+    expect(TestBed.inject(WilcoVersionStore).state()).toBe('loading');
+    await again.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await again.whenStable();
+    const card = (again.nativeElement as HTMLElement).querySelector('.wl-card h3');
+    expect(words(card)).toBe('wilco 0.1.2 is out.');
   });
 
   it('from the sidebar’s line (#version) its heading takes focus once drawn', async () => {

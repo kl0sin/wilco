@@ -123,6 +123,7 @@ export class Sidebar {
   protected readonly shown = computed(() => this.person() !== null && !this.bare());
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
+  private readonly fragment = computed(() => this.url().split('#')[1] ?? '');
   protected readonly organisation = computed(() =>
     organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
   );
@@ -157,7 +158,8 @@ export class Sidebar {
   constructor() {
     // A page that opens closes the slide-over; focus then goes to the new page's heading (App). A part of the page shown (the update line's `#version` on Settings itself) closes it too.
     effect(() => {
-      this.url();
+      this.path();
+      this.fragment();
       this.open.set(false);
     });
     // Everything but the sidebar is inert while it slides over the page, so focus stays in it.
