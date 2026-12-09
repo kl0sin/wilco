@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { NavigationSkipped, Router, RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 import { ShellIcon, type ShellIconName } from '../ui/atoms/shell-icon';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -162,6 +162,10 @@ export class Sidebar {
       this.fragment();
       this.open.set(false);
     });
+    // A link to the page shown (or the part of it shown) changes no address, so the effect above sees nothing: the router skips it, and the slide-over closes as on Escape, focus back on the menu button. The version section then puts focus on its heading, as on arrival.
+    const skipped = inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationSkipped) this.hide(true);
+    });
     // Everything but the sidebar is inert while it slides over the page, so focus stays in it.
     effect(() => {
       const open = this.open();
@@ -174,7 +178,10 @@ export class Sidebar {
       if (event.matches) this.open.set(false);
     };
     wide?.addEventListener('change', grew);
-    inject(DestroyRef).onDestroy(() => wide?.removeEventListener('change', grew));
+    inject(DestroyRef).onDestroy(() => {
+      wide?.removeEventListener('change', grew);
+      skipped.unsubscribe();
+    });
   }
 
   protected show(): void {

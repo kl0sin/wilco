@@ -338,6 +338,23 @@ describe('Sidebar', () => {
     expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
   });
 
+  it('closes the slide-over when a link to the page shown is followed again, which changes no address, and focus goes back to the menu button', async () => {
+    const { el, settle } = await render(ANNA.user, '/people');
+    const opener = el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]');
+    opener?.click();
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+    const focus = vi.spyOn(opener as HTMLButtonElement, 'focus');
+    el.querySelector<HTMLAnchorElement>('aside a[href="/people"]')?.click();
+    await settle();
+    expect([
+      opener?.getAttribute('aria-expanded'),
+      el.querySelector('main')?.hasAttribute('inert'),
+      focus.mock.calls.length,
+      TestBed.inject(Router).url,
+    ]).toEqual(['false', false, 1, '/people']);
+  });
+
   it('closes the slide-over when the window grows past 900 px, and lifts the inert page', async () => {
     const listeners: ((event: MediaQueryListEvent) => void)[] = [];
     vi.stubGlobal(

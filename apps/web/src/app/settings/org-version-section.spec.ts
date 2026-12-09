@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import type { Me, WilcoVersion } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -204,6 +204,22 @@ describe('OrgVersionSection', () => {
 
   it('from the sidebar’s line (#version) its heading takes focus once drawn', async () => {
     const { el } = await render({ status: 200, body: patch }, { fragment: 'version' });
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+  });
+
+  it('the line again, already on #version, changes no address: its heading takes focus as on arrival', async () => {
+    const { el, settle } = await render({ status: 200, body: patch });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    await router.navigateByUrl('/');
+    await settle();
+    // Another link to the page shown leaves focus to the page.
+    expect(document.activeElement).toBe(document.body);
+    await router.navigateByUrl('/#version');
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+    await router.navigateByUrl('/#version');
+    await settle();
     expect(document.activeElement).toBe(el.querySelector('h2'));
   });
 });

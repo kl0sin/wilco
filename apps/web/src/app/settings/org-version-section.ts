@@ -9,7 +9,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, NavigationSkipped, Router } from '@angular/router';
 import { WilcoVersionStore } from '../session/wilco-version';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { LinkDirective } from '../ui/atoms/link';
@@ -193,15 +193,23 @@ export class OrgVersionSection {
   constructor() {
     const landed = this.store.refresh();
     // The sidebar's line (`#version`), from another page or from this one: once the version is drawn, the heading takes focus and comes into sight (the router does not scroll to a fragment, and the app focuses the page's h1).
+    const arrive = () =>
+      void landed.then(() =>
+        afterNextRender(() => this.heading() && focusHeading(this.host, this.heading), {
+          injector: this.injector,
+        }),
+      );
     const fragment = inject(ActivatedRoute).fragment.subscribe((name) => {
-      if (name === 'version')
-        void landed.then(() =>
-          afterNextRender(() => this.heading() && focusHeading(this.host, this.heading), {
-            injector: this.injector,
-          }),
-        );
+      if (name === 'version') arrive();
     });
-    inject(DestroyRef).onDestroy(() => fragment.unsubscribe());
+    // The line again, already on `#version`: no address changes, so the router skips it and the fragment says nothing new; the heading takes focus all the same.
+    const again = inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationSkipped && event.url.split('#')[1] === 'version') arrive();
+    });
+    inject(DestroyRef).onDestroy(() => {
+      fragment.unsubscribe();
+      again.unsubscribe();
+    });
   }
 
   /** "0.1" of "0.1.2": the image's tag line. */

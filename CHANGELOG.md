@@ -8,7 +8,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Added
 
-- wilco knows its own version and asks GitHub once a day whether a newer release is out, for Owners and Admins to be told; `WILCO_UPDATE_CHECK=false` turns it off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
+- wilco knows its own version and asks GitHub once a day whether a newer release is out. While one is out, Owners and Admins see a quiet line in the sidebar that takes them, from any page and on a phone too, to the steps in the organisation's Settings; an install pinned to a full version is told to change its tag first. `WILCO_UPDATE_CHECK=false` turns the check off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
 
 ### Fixed
 
