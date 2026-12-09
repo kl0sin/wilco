@@ -51,7 +51,7 @@ Hover the view in the sidebar and click the ⋯ beside its name. The menu says w
 
 ## If you are a Viewer
 
-You open views and use their filters as everyone does. Instead of **Save as a view**, the line under the filters offers **Copy the address**, and the view's menu has only **Copy its address**.
+You open views and use their filters as everyone does. Instead of **Save as a view**, the line under the filters offers **Copy the address**, and the view's menu has only **Copy its address**. When you change a filter of an open view, the line says "Bugs changed, for you only." with **Reset**.
 
 ## When something in a view is gone
 

@@ -52,9 +52,11 @@ An idea's page shows **Dispatch › Ideas** in its breadcrumbs. Ideas have keys 
 
 Project Admins change the stages, the idea type and the fields in the ideas' own settings: in the project's Settings › **General**, under **Ideas**, click **Stages and fields**. People and visibility follow the project: change them in the project's **Members** and Settings.
 
+When the organisation's Ideas board exists, a project's Ideas share its fields, such as **Horizon** and **Area**. The **Columns** panel says such a field is shared, and only an organisation Owner or Admin changes its options, in **Organisation** › **Custom fields**. See [Add custom fields](../admin/add-custom-fields.md).
+
 ## Stop them
 
-The Ideas of a project are archived with the project. To stop them earlier, use **Undo** right after starting them. A project's Ideas are not deleted.
+The Ideas of a project are archived with the project. To stop them earlier, use **Undo** right after starting them. A project's Ideas are not deleted: starting them again brings them back with their ideas.
 
 ## With an assistant
 

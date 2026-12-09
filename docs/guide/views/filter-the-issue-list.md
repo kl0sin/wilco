@@ -19,7 +19,7 @@ Type in **Filter by title or key**. The list keeps the issues whose title holds 
 
 ## Filter by a field
 
-1. Click a filter: **Status**, **Type**, **Assignee**, **Priority**, **Label**, **Epic** or **Sprint**.
+1. Click a filter: **Status**, **Type**, **Assignee**, **Priority**, **Label**, **Epic** or **Sprint**. **Epic** is there only in a project with an Epic type.
 2. Tick one or more values. A long menu has a search field at its top, such as **Find a label**.
 3. Click outside the menu, or press Escape, to close it.
 
@@ -44,7 +44,7 @@ Some values say more than a name:
 
 The line under the filters says what you see, such as "Showing issues assigned to you." or "Showing issues labelled mobile.". With nothing to show, it says "Nothing matches these filters."
 
-To start again, click **Clear filters**. To take away one filter, click the × on it, or **Clear the label filter** at the end of its menu.
+To start again, click **Clear filters**. To take away one filter, click the × beside it, or untick its values.
 
 ## Share a filtered list
 
@@ -65,7 +65,7 @@ To keep a filtered list in the sidebar for everyone in the project, save it as a
 
 ## With an assistant
 
-An assistant connected to wilco can search the same way: "Find the open bugs in Dispatch about the map." The tool is `search_issues`. See [What to ask your assistant](../assistants/what-to-ask.md).
+An assistant connected to wilco can search the same way: "Find the open bugs in Dispatch about the map." The tool is `search_issues`. Its words also look in descriptions and comments. See [What to ask your assistant](../assistants/what-to-ask.md).
 
 ## Related
 

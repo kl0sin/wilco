@@ -44,7 +44,7 @@ Every idea is at one stage. The stage changes on the idea's page, from the contr
 
 Moving an idea to **Not doing** asks "Why not? Everyone on the board reads this." and needs an answer. Moving it to **Shipped** asks "What changed for customers?", which you may leave empty. Shipped and Not doing ideas are in the last two groups of the list, folded.
 
-An idea cannot be taken back once put in: move it to **Not doing** with a reason instead.
+To decide against an idea, move it to **Not doing** with a reason. An idea put in by mistake or twice can be deleted by an Admin of the Ideas, as an issue is. See [Delete and restore an issue](../issues/delete-and-restore-an-issue.md).
 
 ## Write more about it
 
