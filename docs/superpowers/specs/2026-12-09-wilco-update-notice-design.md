@@ -60,4 +60,15 @@ One GET a day to api.github.com, which learns the install's address and its vers
 
 ## The web
 
-The look is the owner's choice between three prototyped options (.superpowers/prototypes/update-notice/); filled in after his choice.
+The owner chose option B of the prototype (`.superpowers/prototypes/update-notice/`, 2026-12-09): a section in the organisation's Settings and a quiet line in the sidebar. Only organisation Owners and Admins see either; a Member sees nothing and the web never asks for the version as a Member. The prototype's shots are the look to match.
+
+**The section.** On the organisation's Settings, General page, below General: the heading "wilco version" (the page's section heading) over one card, in three states:
+
+- A patch is out: "wilco 0.1.2 is out." with "What changed" (the release's `url`, a new tab); under it in quiet text "This is 0.1.1. Checked today at 09:12" (the time of `checkedAt` in the viewer's words); then "To update, run these in the install's folder." with "Back up first" (the public page `https://kl0sin.github.io/wilco/docs/self-host/backups-and-upgrades.html`, a new tab), and the code block with `docker compose pull` and `docker compose up -d --wait`.
+- A new minor is out: "wilco 0.2.0 is out." with "Read what to do first" (the release's `url`); the same quiet line; then "Change the image tag in .env from 0.1 to 0.2, then pull and start." (the lines from the running and the newest version).
+- Up to date, or no check has succeeded: "This is wilco 0.1.1, the newest." with "Checked today at 09:12", or, with no check yet, "This is wilco 0.1.1." alone. The check off says nothing more.
+- A `dev` or `main` version: "This is a development build of wilco." and nothing else.
+
+**The line.** While `newest` is set, the sidebar's foot shows one row above Help, drawn exactly as Help is (the same part, height, ink and hover): the arrow-up icon and "wilco 0.1.2 is out", linking to the section. Never orange, no badge, no dot, no motion. Folded to icons it is the icon with its name as the tooltip and the accessible name. On a phone it is in the sidebar's menu like Help.
+
+**When it asks.** The web asks once when an Owner or Admin opens the app, and again on the section; it does not poll. A failed request shows nothing in the sidebar and, on the section, the page's ordinary failed state.
