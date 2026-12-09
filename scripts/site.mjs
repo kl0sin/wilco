@@ -9,7 +9,7 @@ import { MARK, lockup } from './logo.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..') + '/';
 /** The repository's address on GitHub: not chosen yet. Every link to the repository comes from here. */
 export const REPO = 'https://github.com/kl0sin/wilco';
-// Where GitHub Pages serves the site: link previews (Slack, LinkedIn, iMessage) need whole addresses.
+// Where GitHub Pages serves the site: link previews (Slack, LinkedIn, iMessage) need whole addresses. Their picture is a JPEG: Slack showed an empty box for the palette PNG.
 export const SITE = 'https://kl0sin.github.io/wilco/';
 const blob = (path) => `${REPO}/blob/main/${path}`;
 const VERSION = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version;
@@ -192,11 +192,15 @@ function page({ file, title, current = '', body, docs = false, scripts = [] }) {
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="An issue tracker your AI assistant can work in, on your own server.">
 <meta property="og:url" content="${SITE}${file === 'index.html' ? '' : file}">
-<meta property="og:image" content="${SITE}assets/social-preview.png">
+<meta property="og:image" content="${SITE}assets/social-preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="wilco, will comply. An issue tracker your AI assistant can work in.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="An issue tracker your AI assistant can work in, on your own server.">
+<meta name="twitter:image" content="${SITE}assets/social-preview.jpg">
 <link rel="icon" href="${to('assets/mark.svg')}" type="image/svg+xml">
 <link rel="stylesheet" href="${to('assets/tokens.css')}">
 <link rel="stylesheet" href="${to('assets/site.css')}">
@@ -579,7 +583,7 @@ export function build(out = `${ROOT}site/dist`) {
     copy(`${ROOT}site/${name}`, `assets/${name}`);
   copy(`${ROOT}apps/web/src/styles/tokens.css`, 'assets/tokens.css');
   copy(`${ROOT}docs/readme/mark.svg`, 'assets/mark.svg');
-  copy(`${ROOT}docs/readme/social-preview.png`, 'assets/social-preview.png');
+  copy(`${ROOT}docs/readme/social-preview.jpg`, 'assets/social-preview.jpg');
   for (const font of [
     'instrument-sans/files/instrument-sans-latin-wdth-normal.woff2',
     'martian-mono/files/martian-mono-latin-wdth-normal.woff2',
