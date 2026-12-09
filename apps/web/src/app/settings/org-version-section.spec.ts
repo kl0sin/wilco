@@ -62,10 +62,11 @@ async function render(
   };
   await settle();
   const asked = () => server.calls.filter((call) => call.path === '/organisation/version').length;
-  const card = () => el.querySelector('.wl-card');
+  /** What the section says, heading by heading and paragraph by paragraph, under its own heading. */
+  const lines = () => [...el.querySelectorAll('h3, p')].map(words);
   const links = () =>
     [...el.querySelectorAll('a')].map((a) => [words(a), a.getAttribute('href'), a.target]);
-  return { fixture, el, settle, asked, card, links };
+  return { fixture, el, settle, asked, lines, links };
 }
 
 describe('OrgVersionSection', () => {
@@ -75,14 +76,14 @@ describe('OrgVersionSection', () => {
   });
 
   it('a patch: what is out with What changed, the running version and the check, then the two commands with Back up first', async () => {
-    const { el, card, links } = await render({ status: 200, body: patch });
+    const { el, lines, links } = await render({ status: 200, body: patch });
     expect(words(el.querySelector('h2'))).toBe('wilco version');
     expect(el.querySelector('section')?.id).toBe('version');
-    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
-    expect(words(card()?.querySelector('.wl-hint'))).toBe('This is 0.1.1. Checked today at 09:12');
-    expect(words(card()?.querySelector('.steps span'))).toBe(
-      'To update, run these in the install’s folder.',
-    );
+    expect(lines()).toEqual([
+      'wilco 0.1.2 is out.',
+      'This is 0.1.1. Checked today at 09:12',
+      'To update, run these in the install’s folder.Back up first (opens in a new tab)',
+    ]);
     expect(links()).toEqual([
       ['What changed (opens in a new tab)', `${RELEASES}/v0.1.2`, '_blank'],
       [
@@ -99,52 +100,49 @@ describe('OrgVersionSection', () => {
   });
 
   it('a new minor: Read what to do first, and the tag to change from the running line to the new one, no commands', async () => {
-    const { el, card, links } = await render({ status: 200, body: minor });
-    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.2.0 is out.');
+    const { el, lines, links } = await render({ status: 200, body: minor });
     expect(links()).toEqual([
       ['Read what to do first (opens in a new tab)', `${RELEASES}/v0.2.0`, '_blank'],
     ]);
-    expect(words(card()?.querySelector('.wl-hint'))).toBe('This is 0.1.1. Checked today at 09:12');
-    expect(words(card()?.querySelector('.next'))).toBe(
+    expect(lines()).toEqual([
+      'wilco 0.2.0 is out.',
+      'This is 0.1.1. Checked today at 09:12',
       'Change the image tag in .env from 0.1 to 0.2, then pull and start.',
-    );
+    ]);
     expect(el.querySelector('app-code-block')).toBeNull();
   });
 
   it('up to date: the newest, with when it was checked; with no check yet, the version alone', async () => {
-    const { card } = await render({ status: 200, body: version() });
-    expect([...(card()?.children ?? [])].map(words)).toEqual([
-      'This is wilco 0.1.1, the newest.',
-      'Checked today at 09:12',
-    ]);
+    const { lines } = await render({ status: 200, body: version() });
+    expect(lines()).toEqual(['This is wilco 0.1.1, the newest.', 'Checked today at 09:12']);
     TestBed.resetTestingModule();
     const never = await render({ status: 200, body: version({ checkedAt: null }) });
-    expect(words(never.card())).toBe('This is wilco 0.1.1.');
-    expect(never.card()?.querySelector('a, h3, .wl-hint')).toBeNull();
+    expect(never.lines()).toEqual(['This is wilco 0.1.1.']);
+    expect(never.links()).toEqual([]);
   });
 
   it('a development build (dev or main) says only that', async () => {
     for (const current of ['dev', 'main']) {
       TestBed.resetTestingModule();
-      const { card } = await render({
+      const { lines } = await render({
         status: 200,
         body: version({ current, checkedAt: null }),
       });
-      expect(words(card())).toBe('This is a development build of wilco.');
+      expect(lines()).toEqual(['This is a development build of wilco.']);
     }
   });
 
   it('a pre-release names itself, with nothing to compare', async () => {
-    const { card } = await render({
+    const { lines } = await render({
       status: 200,
       body: version({ current: '0.2.0-rc.1', checkedAt: null }),
     });
-    expect(words(card())).toBe('This is wilco 0.2.0-rc.1.');
+    expect(lines()).toEqual(['This is wilco 0.2.0-rc.1.']);
   });
 
   it('an Admin sees it as an Owner does', async () => {
-    const { card, asked } = await render({ status: 200, body: patch }, { me: ADMIN });
-    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+    const { el, asked } = await render({ status: 200, body: patch }, { me: ADMIN });
+    expect(words(el.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
     expect(asked()).toBe(1);
   });
 
@@ -156,14 +154,14 @@ describe('OrgVersionSection', () => {
   });
 
   it('a failed read is the page’s failed state; Try again reads again', async () => {
-    const { el, settle, card, asked } = await render(['offline', { status: 200, body: patch }]);
+    const { el, settle, asked } = await render(['offline', { status: 200, body: patch }]);
     expect(words(el.querySelector('[role="alert"]'))).toContain(
       'The version could not be loaded. Check your connection and try again.',
     );
     [...el.querySelectorAll('button')].find((b) => words(b) === 'Try again')?.click();
     await settle();
     expect(asked()).toBe(2);
-    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+    expect(words(el.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
   });
 
   it('an ask that failed earlier (when the app opened) is not shown again while the section reads', async () => {
@@ -174,8 +172,8 @@ describe('OrgVersionSection', () => {
     await again.whenStable();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await again.whenStable();
-    const card = (again.nativeElement as HTMLElement).querySelector('.wl-card h3');
-    expect(words(card)).toBe('wilco 0.1.2 is out.');
+    const heading = (again.nativeElement as HTMLElement).querySelector('h3');
+    expect(words(heading)).toBe('wilco 0.1.2 is out.');
   });
 
   it('from the sidebar’s line (#version) its heading takes focus once drawn', async () => {
