@@ -15,6 +15,7 @@ import {
   IDEAS,
   IDEA_CREATION,
   IDEA_MEMBERS,
+  IDEA_OPTIONS,
   ORGANISATION_NAME,
   PEOPLE,
   filesOf,
@@ -159,13 +160,15 @@ test('IDEA: the prototype’s twenty-one ideas fit the template and the API, mad
   assert.equal(new Set(titles).size, titles.length, 'titles are unique');
   const role = (name) => IDEA_FIELDS.find((field) => field.role === name);
   const statuses = ideas.statuses.map((status) => status.name);
+  // The template carries no company's words: the seed adds its own areas and segments.
+  for (const name of ['area', 'segments']) assert.equal(role(name).options, undefined, name);
   for (const idea of IDEAS) {
     assert.ok(idea.title.length <= 255 && idea.pitch.length <= 280, idea.title);
     assert.ok(idea.by in PEOPLE && (idea.owner === null || idea.owner in PEOPLE), idea.title);
     assert.ok(statuses.includes(idea.stage), `${idea.title}: ${idea.stage}`);
     if (idea.horizon)
       assert.ok(role('horizon').options.some((option) => option.label === idea.horizon));
-    if (idea.area) assert.ok(role('area').options.some((option) => option.label === idea.area));
+    if (idea.area) assert.ok(IDEA_OPTIONS.area.includes(idea.area), idea.title);
     for (const scale of ['impact', 'effort'])
       assert.ok(idea[scale] === undefined || (idea[scale] >= 1 && idea[scale] <= 5));
     for (const [who, health, body] of idea.updates ?? []) {

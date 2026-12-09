@@ -33,7 +33,7 @@ const plain = (labels: readonly string[]) =>
   labels.map((label) => ({ label, color: 'st-todo' as const }));
 const SCALE = plain(['Very low', 'Low', 'Medium', 'High', 'Very high']);
 
-// In the organisation's order, which is the rail's order too. The options of Area and Customer segments are a start the board changes.
+// In the organisation's order, which is the rail's order too. Area, Customer segments and Customers start with no options: a template carries no company's words, so each board adds its own.
 export const IDEA_FIELDS: readonly TemplateField[] = [
   {
     role: 'horizon',
@@ -59,18 +59,8 @@ export const IDEA_FIELDS: readonly TemplateField[] = [
     type: 'select',
     options: plain(['Low', 'Medium', 'High']),
   },
-  {
-    role: 'area',
-    name: 'Area',
-    type: 'select',
-    options: plain(['Driver app', 'Customer portal', 'Planning', 'Billing', 'Depot']),
-  },
-  {
-    role: 'segments',
-    name: 'Customer segments',
-    type: 'multi_select',
-    options: plain(['Parcel carriers', 'Grocery', 'Retail', 'Pharma']),
-  },
+  { role: 'area', name: 'Area', type: 'select' },
+  { role: 'segments', name: 'Customer segments', type: 'multi_select' },
   { role: 'customers', name: 'Customers', type: 'multi_select' },
   { role: 'goal', name: 'Goal', type: 'text' },
   { role: 'start', name: 'Start', type: 'date' },
