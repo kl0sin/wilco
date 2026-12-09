@@ -201,12 +201,20 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   await you.locator('h1').click();
   await press(you, 'n');
   await expect.poll(() => focusedKey(you)).toBe(listOrder[0]);
-  // The pane narrows the list: a row whose foot line still fits keeps its height, nothing under it moves (a longer line wraps in whole words).
-  const height = () =>
-    you
-      .locator(`a[data-peek="${listOrder[1]}"]`)
-      .evaluate((link) => link.closest('li')?.getBoundingClientRect().height ?? 0);
-  const before = await height();
+  // The pane narrows the list: every foot line stays whole, wrapping in whole words rather than ending in an ellipsis (the owner's whole words over a kept height), inside its row.
+  const whole = () =>
+    you.locator('ul[aria-label="Issues"] app-foot-line').evaluateAll((lines) =>
+      lines.map((line) => {
+        const words = line.querySelector('span')!;
+        const row = line.closest('li')!.getBoundingClientRect();
+        return {
+          cut:
+            getComputedStyle(words).textOverflow === 'ellipsis' ||
+            words.scrollWidth > words.clientWidth + 1,
+          inside: words.getBoundingClientRect().right <= row.right + 1,
+        };
+      }),
+    );
   await you.locator(`a[data-peek="${listOrder[0]}"]`).click();
   await expect(you.getByRole('region', { name: `Preview of ${listOrder[0]}` })).toBeVisible();
   // Its opening motion ended (loops such as a skeleton's shimmer are left alone).
@@ -218,7 +226,9 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
-  expect(await height()).toBe(before);
+  const lines = await whole();
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines).toEqual(lines.map(() => ({ cut: false, inside: true })));
   await you.locator(`a[data-peek="${listOrder[0]}"]`).focus();
   await press(you, 'n');
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
