@@ -41,5 +41,5 @@ A change of a role or a person, and a sign-out, must come from the origin of `WI
 - A session that is used stays signed in. Each day it is used, it is renewed for seven more days.
 - A session not used for seven days ends. Since it is renewed at most once a day, it can end up to a day sooner.
 - A session ends 30 days after its sign-in at the latest, however often it is used. The person then signs in again.
-- When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description being written is kept in the tab; other unsaved input is lost (see [Known limits](known-limits.md#sessions-and-unsaved-work)).
+- When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description or a comment being written is kept in the tab; other unsaved input is lost (see [Known limits](known-limits.md#sessions-and-unsaved-work)).
 - Google sign-in starts are limited to 20 per 10 seconds per client address, kept in memory per process. Behind a proxy, set `TRUSTED_PROXIES`, or everyone counts as one address. See [Run behind a proxy and on the internet](proxy-and-internet.md).
