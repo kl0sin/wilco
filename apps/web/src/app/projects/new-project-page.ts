@@ -72,8 +72,10 @@ export class NewProjectPage {
   private readonly toasts = inject(ToastService);
   private readonly tasks = inject(PendingTasks);
   private readonly session = inject(SessionStore);
-  /** The route's `signedIn` has loaded the session, so the answer is known when the page draws. */
-  protected readonly mayCreate = computed(() => this.session.can('create', 'Project'));
+  /** A signed-in person without the create rule (a Member). Only while the session is read: on the way out (sign-out, a lapsed session) it has no rules for a moment, and an Owner must not see the refusal flash. */
+  protected readonly refused = computed(
+    () => this.session.status() === 'ready' && !this.session.can('create', 'Project'),
+  );
   protected readonly template = signal<TemplateName>('software');
   protected readonly visibility = signal<Visibility>('organisation');
   protected readonly summary = computed(() => TEMPLATES[this.template()]);

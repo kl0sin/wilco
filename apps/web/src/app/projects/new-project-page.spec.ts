@@ -33,7 +33,10 @@ async function render(
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
+      {
+        provide: SessionClient,
+        useValue: { me: () => Promise.resolve(me), signOut: () => Promise.resolve(true) },
+      },
     ],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -58,7 +61,7 @@ async function render(
       .map((id) => el.querySelector(`#${id}`)?.textContent?.trim() ?? `missing ${id}`)
       .join(' ');
   const posts = () => server.calls.filter((call) => call.method === 'POST');
-  return { el, field, type, submit, said, posts, navigate };
+  return { fixture, el, field, type, submit, said, posts, navigate };
 }
 
 const KEY_HINT = '2 to 10 capital letters and digits, starting with a letter.';
@@ -73,6 +76,12 @@ describe('NewProjectPage', () => {
     );
     expect([...el.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/']);
     expect(el.querySelector('form')).toBeNull();
+  });
+  it('draws no refusal for an Owner whose session goes on the way out (sign-out, a lapsed session)', async () => {
+    const { fixture, el } = await render();
+    await TestBed.inject(SessionStore).signOut();
+    await fixture.whenStable();
+    expect(el.textContent).not.toContain('Only Owners and Admins create projects.');
   });
   it('heads the page as drawn, with the way back to the list and Cancel', async () => {
     const { el } = await render();

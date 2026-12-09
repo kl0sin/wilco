@@ -1,5 +1,5 @@
 <app-page width="reading">
-  @if (!mayCreate()) {
+  @if (refused()) {
     <!-- A person who may not create projects (a Member, by the organisation's rules) reads why, as on every page they cannot use, with the way back; nothing offers this page to them. -->
     <app-page-state
       kind="missing"
