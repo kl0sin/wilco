@@ -32,6 +32,9 @@ COPY THIRD_PARTY_NOTICES.md ./
 # Attachments' files (attachments design, "Volume and backups"): a volume is mounted here, and a new one starts as this directory, writable by the user the API runs as.
 ENV ATTACHMENTS_DIR=/data/attachments
 RUN mkdir -p /data/attachments && chown node:node /data/attachments
+# The release this image is (update notice design): the publish workflow passes it (0.1.1, or main by hand from main); every other build is dev, which never asks GitHub for releases. Late, so a new version reuses every layer above.
+ARG WILCO_VERSION=dev
+ENV WILCO_VERSION=${WILCO_VERSION}
 USER node
 EXPOSE 3000
 # Ready once the API answers /readyz (database reachable). The image has no curl, so Node asks. The migrate command runs from this image too and turns it off (docker-compose.yml).

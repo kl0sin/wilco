@@ -1,6 +1,6 @@
 # Run behind a proxy and on the internet
 
-<!-- also: reverse proxy, nginx, Caddy, Traefik, Cloudflare, CDN, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
+<!-- also: update check, new version, releases, reverse proxy, nginx, Caddy, Traefik, Cloudflare, CDN, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
 
 A public install sits behind a reverse proxy that ends TLS. [Install on a server](install-on-a-server.md) puts Caddy there for you; the development compose file publishes its ports on loopback only.
 
@@ -57,6 +57,12 @@ When a project connects GitHub, GitHub sends its events to `<WILCO_BASE_URL>/api
 - Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
 
 How an Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
+
+## Updates
+
+wilco tells Owners and Admins when a newer release is out. To know, the API asks GitHub once a day, shortly after it starts and then every 24 hours: one `GET https://api.github.com/repos/kl0sin/wilco/releases`, with no token and no cookie. It sends nothing about your install but its version, in the `User-Agent` header (`wilco/0.1.1`). It reads at most 1 MB within 5 s and keeps the answer in memory only. A failed check (no way out, GitHub's rate limit) writes one warning line, `update check failed`, keeps the last answer and tries again the next day; wilco works the same either way.
+
+It is on where `WILCO_UPDATE_CHECK` is `true`, by default where `WILCO_PUBLIC` is. Set `WILCO_UPDATE_CHECK=false` to turn it off, or `true` to have it on an install that is not public but can reach `api.github.com`. Only an image of a release asks: a build of your own, or the `main` image, never does.
 
 ## Rate limits and request sizes
 

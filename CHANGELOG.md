@@ -6,6 +6,10 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+### Added
+
+- wilco knows its own version and asks GitHub once a day whether a newer release is out, for Owners and Admins to be told; `WILCO_UPDATE_CHECK=false` turns it off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
+
 ### Fixed
 
 - Connect Claude Code says the step people missed: in a new Claude Code session, type `/mcp`, choose wilco, then Authenticate.

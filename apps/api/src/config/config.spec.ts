@@ -47,6 +47,8 @@ describe('loadConfig', () => {
       public: false,
       clientDocuments: false,
       remoteImages: false,
+      version: 'dev',
+      updateCheck: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: {
@@ -93,6 +95,18 @@ describe('loadConfig', () => {
       loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_MCP_CIMD: 'false' }).clientDocuments,
     ).toBe(false);
   });
+  it('reads WILCO_VERSION, dev when it is not set', () => {
+    expect(loadConfig(valid).version).toBe('dev');
+    expect(loadConfig({ ...valid, WILCO_VERSION: '0.1.1' }).version).toBe('0.1.1');
+  });
+  it('reads WILCO_UPDATE_CHECK, which follows WILCO_PUBLIC when it is not set', () => {
+    expect(loadConfig(valid).updateCheck).toBe(false);
+    expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).updateCheck).toBe(true);
+    expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'true' }).updateCheck).toBe(true);
+    expect(
+      loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_UPDATE_CHECK: 'false' }).updateCheck,
+    ).toBe(false);
+  });
   it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
     expect(
       loadConfig({
@@ -130,6 +144,7 @@ describe('loadConfig', () => {
     ['WILCO_PUBLIC', ['yes', '1']],
     ['WILCO_MCP_CIMD', ['yes', 'on']],
     ['WILCO_REMOTE_IMAGES', ['yes', '1']],
+    ['WILCO_UPDATE_CHECK', ['yes', 'off']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
     ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
     ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],

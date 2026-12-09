@@ -26,6 +26,10 @@ export type Config = {
   clientDocuments: boolean;
   // Pictures in descriptions and comments load from any https host (WILCO_REMOTE_IMAGES): each reader's browser then asks that host, which learns who read and when. Off by default, where such a picture shows as a link.
   remoteImages: boolean;
+  // The version this build is, from WILCO_VERSION, which the published image sets to its release (0.1.1) or to main; `dev` everywhere else (update notice design).
+  version: string;
+  // wilco asks GitHub once a day for its newer releases (update notice design). WILCO_UPDATE_CHECK, or WILCO_PUBLIC when it is not set: an install on a company network often has no way out.
+  updateCheck: boolean;
   // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
   clientDocumentNet?: ClientDocumentNet;
   trustedProxies: false | number | string[];
@@ -199,6 +203,11 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
     .transform((value) => value === 'true'),
+  WILCO_VERSION: z.string().default('dev'),
+  WILCO_UPDATE_CHECK: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .transform((value) => value === 'true')
+    .optional(),
   TRUSTED_PROXIES: z
     .string()
     .refine(
@@ -315,6 +324,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     public: data.WILCO_PUBLIC,
     clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
     remoteImages: data.WILCO_REMOTE_IMAGES,
+    version: data.WILCO_VERSION,
+    updateCheck: data.WILCO_UPDATE_CHECK ?? data.WILCO_PUBLIC,
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: {

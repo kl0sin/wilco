@@ -343,6 +343,7 @@ export {
   timeZoneSchema,
   updateOrganisationSchema,
   versionedSchema,
+  wilcoVersionSchema,
   workflowSchema,
   workflowTargetSchema,
   type AddStatus,
@@ -363,6 +364,7 @@ export {
   type Organisation,
   type UpdateOrganisation,
   type Versioned,
+  type WilcoVersion,
   type Workflow,
   type WorkflowTarget,
 } from './settings.js';

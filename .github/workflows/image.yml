@@ -71,6 +71,8 @@ jobs:
         with:
           platforms: linux/amd64
           push: true
+          # The release without its v (0.1.1), or main: the API reads it as WILCO_VERSION. The pull-request build passes nothing and stays dev.
+          build-args: WILCO_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
