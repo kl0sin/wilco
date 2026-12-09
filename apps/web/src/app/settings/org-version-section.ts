@@ -33,7 +33,7 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
   return $localize`Checked on ${lastChange(at, now, locale)}:day:`;
 }
 
-/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands, a new minor with the tag to change first. Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
+/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands (and, for an install pinned to a full version, the tag to change), a new minor with the tag to change first. Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
 @Component({
   selector: 'app-org-version-section',
   imports: [CodeBlock, LinkDirective, PageState],
@@ -97,6 +97,10 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
                     ><ng-container i18n>Back up first</ng-container
                     ><span class="tw:sr-only" i18n> (opens in a new tab)</span></a
                   >
+                </p>
+                <p class="wl-hint" i18n>
+                  If WILCO_IMAGE in .env names a full version such as {{ version.current }}, change
+                  it to {{ newest.version }} first.
                 </p>
                 <app-code-block
                   [code]="commands"

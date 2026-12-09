@@ -80,7 +80,7 @@ describe('OrgVersionSection', () => {
     document.body.querySelectorAll('app-org-version-section').forEach((node) => node.remove());
   });
 
-  it('a patch: what is out with What changed, the running version and the check, then the two commands with Back up first', async () => {
+  it('a patch: what is out with What changed, the running version and the check, then the two commands with Back up first and the pinned tag to change', async () => {
     const { el, lines, links } = await render({ status: 200, body: patch });
     expect(words(el.querySelector('h2'))).toBe('wilco version');
     expect(el.querySelector('section')?.id).toBe('version');
@@ -88,6 +88,8 @@ describe('OrgVersionSection', () => {
       'wilco 0.1.2 is out.',
       'This is 0.1.1. Checked today at 09:12',
       'To update, run these in the install’s folder.Back up first (opens in a new tab)',
+      // An install pinned to a full version gets nothing from a pull until the tag names the new one.
+      'If WILCO_IMAGE in .env names a full version such as 0.1.1, change it to 0.1.2 first.',
     ]);
     expect(links()).toEqual([
       ['What changed (opens in a new tab)', `${RELEASES}/v0.1.2`, '_blank'],
