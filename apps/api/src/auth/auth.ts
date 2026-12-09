@@ -169,6 +169,9 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       },
     },
     session: {
+      // Better Auth's own defaults, stated: a session lives seven days after its last renewal, and a request renews it once it is a day old. A session in use lives on to the 30-day cap of the guard (SESSION_MAX_AGE_MS); one not used for seven days ends.
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
       fields: {
         userId: 'user_id',
         expiresAt: 'expires_at',

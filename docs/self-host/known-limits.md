@@ -20,7 +20,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 ## Sessions and unsaved work
 
-- A sign-in should not be relied on beyond seven days: renewal while using the app is not built, and how long a session lasts was not measured.
+- A session ends after seven days without use, and 30 days after its sign-in however often it is used (see [Sign-in](sign-in.md#sessions)).
 - A description or a comment being written is kept in the browser tab until it is saved or cancelled, with the version it was written against, so a change somebody else saved meanwhile meets the conflict banner instead of being overwritten. Other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost when a session ends.
 
 ## Projects, fields and deleted issues

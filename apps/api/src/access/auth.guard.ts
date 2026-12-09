@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type CanActivate,
   createParamDecorator,
@@ -71,7 +71,7 @@ export const CurrentAccess = createParamDecorator(
   },
 );
 
-// A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days after the last use), never its start.
+// A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days on, at most once a day, see auth.ts), never its start.
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const refuse = {
@@ -105,14 +105,21 @@ export class AuthGuard implements CanActivate {
       this.reflector.getAllAndOverride<boolean>(PUBLIC, [context.getHandler(), context.getClass()])
     )
       return true;
-    const request = context.switchToHttp().getRequest<GuardedRequest>();
+    const http = context.switchToHttp();
+    const request = http.getRequest<GuardedRequest>();
     const headers = fromNodeHeaders(request.headers);
-    const session = await this.auth.api.getSession({ headers });
+    const { response: session, headers: answer } = await this.auth.api.getSession({
+      headers,
+      returnHeaders: true,
+    });
     if (!session || session.user.disabledAt) throw refuse.unauthenticated();
     if (Date.now() - session.session.createdAt.getTime() > SESSION_MAX_AGE_MS) {
       await (await this.auth.$context).internalAdapter.deleteSession(session.session.token);
       throw refuse.unauthenticated();
     }
+    // A session renewed by this read comes with its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in.
+    for (const cookie of answer?.getSetCookie() ?? [])
+      http.getResponse<ServerResponse>().appendHeader('Set-Cookie', cookie);
     const bindings = await this.membership.bindingsOf(session.user.id);
     const organisationRole = highestRole(bindings);
     if (!organisationRole) throw refuse.noRole();
