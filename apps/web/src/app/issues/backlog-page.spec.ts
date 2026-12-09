@@ -1016,7 +1016,7 @@ describe('BacklogPage', () => {
     const { el, text } = await render();
     const hidden = el.querySelector('.lead .keys');
     expect(text(hidden)).toBe(
-      'Move an issue with Alt and the arrow keys, or with its Move to button.',
+      'Move an issue with Alt and the arrow keys, or with its Move button.',
     );
   });
 

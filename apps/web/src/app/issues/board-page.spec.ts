@@ -437,7 +437,7 @@ describe('BoardPage', () => {
     );
     const hint = el.querySelector('#wl-board-keys');
     expect(words(hint)).toBe(
-      'Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move to button.',
+      'Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move button.',
     );
     expect(hint?.classList.contains('tw:sr-only')).toBe(true);
     const handle = el.querySelector('li[data-key="FLT-449"] app-board-handle button');
