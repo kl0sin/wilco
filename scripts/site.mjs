@@ -9,6 +9,8 @@ import { MARK, lockup } from './logo.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..') + '/';
 /** The repository's address on GitHub: not chosen yet. Every link to the repository comes from here. */
 export const REPO = 'https://github.com/kl0sin/wilco';
+// Where GitHub Pages serves the site: link previews (Slack, LinkedIn, iMessage) need whole addresses.
+export const SITE = 'https://kl0sin.github.io/wilco/';
 const blob = (path) => `${REPO}/blob/main/${path}`;
 const VERSION = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).version;
 const fromWeb = createRequire(`${ROOT}apps/web/package.json`);
@@ -185,6 +187,16 @@ function page({ file, title, current = '', body, docs = false, scripts = [] }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="An issue tracker your AI assistant can work in, on your own server.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wilco">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="An issue tracker your AI assistant can work in, on your own server.">
+<meta property="og:url" content="${SITE}${file === 'index.html' ? '' : file}">
+<meta property="og:image" content="${SITE}assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="wilco, will comply. An issue tracker your AI assistant can work in.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${to('assets/mark.svg')}" type="image/svg+xml">
 <link rel="stylesheet" href="${to('assets/tokens.css')}">
 <link rel="stylesheet" href="${to('assets/site.css')}">
@@ -567,6 +579,7 @@ export function build(out = `${ROOT}site/dist`) {
     copy(`${ROOT}site/${name}`, `assets/${name}`);
   copy(`${ROOT}apps/web/src/styles/tokens.css`, 'assets/tokens.css');
   copy(`${ROOT}docs/readme/mark.svg`, 'assets/mark.svg');
+  copy(`${ROOT}docs/readme/social-preview.png`, 'assets/social-preview.png');
   for (const font of [
     'instrument-sans/files/instrument-sans-latin-wdth-normal.woff2',
     'martian-mono/files/martian-mono-latin-wdth-normal.woff2',
