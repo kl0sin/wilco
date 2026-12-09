@@ -7,7 +7,7 @@ also: new project, space, board, template, key, private, workspace, team, scrum,
 
 # Create a project
 
-A project holds the issues of one team, such as Dispatch (DSP). Its template gives it its statuses and issue types, and its key starts every issue: DSP-1, DSP-2. Only organisation Owners and Admins create projects. Anyone else asks one of them.
+A project holds the issues of one team, such as Dispatch (DSP). Its template gives it its statuses and issue types, and its key starts every issue: DSP-1, DSP-2. Only organisation Owners and Admins create projects. Anyone else asks one of them: a Member does not see **New project**, and its address says "Only Owners and Admins create projects."
 
 1. Open **Projects** in the sidebar, under **Workspace**.
 2. Click **New project**.
@@ -32,7 +32,7 @@ You land on the project's issue list, which says **Start with the first issue**.
 | **Private**                                                    | Its members, and organisation Owners and Admins.               | Its Members and Admins.                                   |
 | **Everyone in the organisation reads it; its members change it** | Everyone who signs in.                                       | Its Members and Admins. Offered for Ideas, and later in Settings for any project. |
 
-When you create a private project, you become its first member, as its Admin. Add the others on its **Members** page: see [Give people a role in a project](give-people-a-role.md). You can change who sees it later in the project's **Settings**, under **General**.
+Whichever you choose, you become the project's first member, as its Admin. In a private project, add the others on its **Members** page: see [Give people a role in a project](give-people-a-role.md). You can change who sees it later in the project's **Settings**, under **General**.
 
 ## The key
 

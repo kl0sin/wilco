@@ -1,7 +1,7 @@
 ---
 title: Give people a role in a project
 summary: Add people to a project as Admin, Member or Viewer, change their role, and take them off it.
-for: Project Admins, and organisation Owners and Admins. Everyone else sees the list and changes nothing.
+for: Project Admins, and organisation Owners and Admins. On the Ideas board, anyone on it adds Members. Everyone else sees the list and changes nothing.
 also: members, permissions, access, role, viewer, read-only, add user, invite, remove user, project admin
 ---
 
@@ -52,6 +52,7 @@ In a private project they no longer see the project or its issues, and assistant
 - A disabled person keeps their row, marked **Disabled**, and cannot be given a new role. See [Manage people and organisation roles](manage-people.md).
 - In a project that everyone in the organisation sees, a Viewer role changes nothing, and the row says "Members of the organisation can already work in this project."
 - In an archived project, people can still be added and removed.
+- On the organisation's Ideas board, anyone on it adds people under **Add people**, always as Members, and takes Members off. Only Admins give or change other roles there. See [Start the Ideas board](start-the-ideas-board.md).
 
 ## Related
 
