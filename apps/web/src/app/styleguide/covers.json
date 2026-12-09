@@ -23,6 +23,7 @@
   "apps/web/src/app/help/help-pane.ts": [],
   "apps/web/src/app/ideas/": ["backlog", "ideas"],
   "apps/web/src/app/issues/": ["backlog", "board", "issue"],
+  "apps/web/src/app/issues/add-options.ts": ["backlog", "board", "issue", "ideas"],
   "apps/web/src/app/not-found/": [],
   "apps/web/src/app/people/": [],
   "apps/web/src/app/projects/": [],

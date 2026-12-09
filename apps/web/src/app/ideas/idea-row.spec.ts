@@ -1,9 +1,13 @@
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import type { IdeaRow as Row } from '@wilco/contracts';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { FOOT_LINES } from '../session/for-you.client';
 import { declared } from '../ui/atoms/testing';
+import { ADD_BOARD_OPTIONS } from '../issues/add-options';
+import { Select } from '../ui/molecules/select';
+import { IdeaActs } from './idea-acts';
 import { IdeaRow } from './idea-row';
 import {
   IDEA_FIELDS,
@@ -18,14 +22,17 @@ import {
 /** Friday 27 November 2026, 10:00 in the browser's zone (ideas plan, call 8). */
 const CLOCK = new Date(2026, 10, 27, 10, 0);
 
-async function render(idea: Row, { onBoard = true, columns = ROW_COLUMNS } = {}) {
+async function render(
+  idea: Row,
+  { onBoard = true, columns = ROW_COLUMNS, fields = ideasBoard().fields } = {},
+) {
   vi.useFakeTimers({ now: CLOCK, toFake: ['Date'] });
   const fixture = TestBed.createComponent(IdeaRow);
   const opened: string[] = [];
   fixture.componentInstance.opened.subscribe((key) => opened.push(key));
   fixture.componentRef.setInput('idea', idea);
   fixture.componentRef.setInput('columns', columns);
-  fixture.componentRef.setInput('fields', ideasBoard().fields);
+  fixture.componentRef.setInput('fields', fields);
   fixture.componentRef.setInput('statuses', ideasBoard().statuses);
   fixture.componentRef.setInput('onBoard', onBoard);
   fixture.componentRef.setInput('now', new Date());
@@ -303,6 +310,39 @@ describe('IdeaRow', () => {
     TestBed.resetTestingModule();
     const reader = await render(bare, { onBoard: false });
     expect(reader.el.querySelectorAll('.facts .empty').length).toBe(0);
+  });
+
+  it('says where options are added in the menu of a list field with none, for a person on the board', async () => {
+    // What people on the board do on the row: here only what the row reads to draw its controls.
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: IdeaActs,
+          useValue: {
+            isSaving: () => false,
+            lastSaved: signal(null),
+            fresh: signal(null),
+            people: signal(null),
+            refused: signal(null),
+            posting: signal(null),
+            composing: signal(null),
+          },
+        },
+      ],
+    });
+    const area = { ...IDEA_FIELDS.area, options: [] };
+    const fields = ideasBoard().fields.map((field) => (field.id === area.id ? area : field));
+    const columns = [...ROW_COLUMNS, `field:${area.id}` as const];
+    const { fixture } = await render(
+      { ...ideaNumbered(38), customValues: {} },
+      { columns, fields },
+    );
+    const select = fixture.debugElement
+      .queryAll(By.directive(Select))
+      .find((part) => (part.componentInstance as Select<string>).label() === area.name);
+    expect((select?.componentInstance as Select<string> | undefined)?.emptyLabel()).toBe(
+      ADD_BOARD_OPTIONS,
+    );
   });
 
   it('draws a field that is not a scale as its label and value, and the owner as a face and name', async () => {

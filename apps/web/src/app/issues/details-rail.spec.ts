@@ -16,6 +16,7 @@ import type { Me } from '@wilco/contracts';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA as ANNA_ME, PIOTR as PIOTR_ME } from '../session/testing';
+import { ADD_BOARD_OPTIONS, ADD_ORGANISATION_OPTIONS } from './add-options';
 import { CustomFieldProperty } from './custom-field-property';
 import {
   CUSTOMER,
@@ -436,9 +437,7 @@ describe('DetailsRail', () => {
         ...ANNA_ME,
         rules: [...ANNA_ME.rules, { action: 'defineFields', subject: 'Organisation' }],
       };
-      expect(new Set(await said(owner))).toEqual(
-        new Set(['Nothing to choose from. Add options in Organisation settings › Custom fields.']),
-      );
+      expect(new Set(await said(owner))).toEqual(new Set([ADD_ORGANISATION_OPTIONS]));
       expect(new Set(await said(PIOTR_ME))).toEqual(new Set([undefined]));
     });
 
@@ -799,20 +798,26 @@ describe('DetailsRail, on an idea', () => {
     expect(el.querySelector('.key')?.textContent?.trim()).toBe(issue.key);
   });
 
-  it('tells the people who edit an idea that options are added in Columns › Options, but not for a field shared with another project', async () => {
-    const { fixture } = await render(idea, { project });
-    fixture.componentRef.setInput('ideaGroups', [
-      [
-        { field: CUSTOMER.id, readOnly: false, shared: true },
-        { field: DUE.id, readOnly: false },
-      ],
-    ]);
-    await fixture.whenStable();
-    expect(
-      fixture.debugElement
+  it('tells the people who edit an idea that options are added under Columns; a field shared with another project sends Owners and Admins to the organisation’s fields', async () => {
+    const said = async (me: Me) => {
+      const { fixture } = await render(idea, { project, me });
+      fixture.componentRef.setInput('ideaGroups', [
+        [
+          { field: CUSTOMER.id, readOnly: false, shared: true },
+          { field: DUE.id, readOnly: false },
+        ],
+      ]);
+      await fixture.whenStable();
+      return fixture.debugElement
         .queryAll(By.directive(CustomFieldProperty))
-        .map((part) => (part.componentInstance as CustomFieldProperty).emptyOptions()),
-    ).toEqual([undefined, 'Nothing to choose from. Add options in Columns › Options.']);
+        .map((part) => (part.componentInstance as CustomFieldProperty).emptyOptions());
+    };
+    expect(await said(PIOTR_ME)).toEqual([undefined, ADD_BOARD_OPTIONS]);
+    const owner: Me = {
+      ...ANNA_ME,
+      rules: [...ANNA_ME.rules, { action: 'defineFields', subject: 'Organisation' }],
+    };
+    expect(await said(owner)).toEqual([ADD_ORGANISATION_OPTIONS, ADD_BOARD_OPTIONS]);
   });
 
   it('reads a read-only field without a control, and leaves an empty one quiet', async () => {

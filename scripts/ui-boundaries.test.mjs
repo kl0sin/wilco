@@ -144,6 +144,8 @@ const FEATURE_DOORS = [
   // Delivered by attaches with the links' picker and its search, in the card (ideas design, "The web: the idea's page").
   { from: 'ideas/delivered-by.ts', to: 'issues/link-picker.ts' },
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
+  // An empty board field's menu on the list says where options are added, in the words the issue page's Details uses (one place for both).
+  { from: 'ideas/idea-row.ts', to: 'issues/add-options.ts' },
   // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
   // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
