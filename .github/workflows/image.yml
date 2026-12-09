@@ -1,4 +1,4 @@
-# The container image (Dockerfile) on GitHub Container Registry as ghcr.io/kl0sin/wilco, which deploy/compose.yml runs: pushed when a release tag (v0.1.0, v0.2.0, …) is pushed, as 0.1.0, 0.1 and latest (latest not for a pre-release such as v0.2.0-rc.1); by hand from main (Run workflow), as main. A pull request only builds it, with no login and no push. linux/amd64 only. A first publish makes the package private: make it public in the package's settings, or nobody can pull it without signing in.
+# The container image (Dockerfile) on GitHub Container Registry as ghcr.io/kl0sin/wilco, which deploy/compose.yml runs: pushed when a release tag (v0.1.0, v0.2.0, …) is pushed, as 0.1.0, 0.1 and latest (latest not for a pre-release such as v0.2.0-rc.1); by hand from main (Run workflow), as main. A pull request only builds it, with no login and no push. linux/amd64 only. The package takes the repository's visibility, so it is public and pulls without signing in.
 name: Image
 
 on:
