@@ -53,6 +53,14 @@ describe('newestRelease', () => {
     ];
     expect(newestRelease('0.1.0', others)).toBeNull();
   });
+
+  it('passes over a tag with a leading zero, which names no release it could link to', () => {
+    expect(
+      newestRelease('0.1.1', [release('v0.01.5'), release('v0.1.02'), release('v00.2.0')]),
+    ).toBeNull();
+    expect(newestRelease('0.01.1', [release('v0.1.2')])).toBeNull();
+    expect(newestRelease('0.1.9', [release('v0.1.10')])?.version).toBe('0.1.10');
+  });
 });
 
 describe('UpdateCheck', () => {

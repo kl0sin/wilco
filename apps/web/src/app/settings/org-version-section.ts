@@ -20,7 +20,7 @@ import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
 
 /** A release wilco can be told about: the update check runs only for these (`update-check.ts`); anything else (`dev`, `main`) is a development build. */
-const RELEASE = /^(\d+)\.(\d+)\.\d+$/;
+const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const BACKUPS = 'https://kl0sin.github.io/wilco/docs/self-host/backups-and-upgrades.html';
 const COMMANDS = 'docker compose pull\ndocker compose up -d --wait';
 

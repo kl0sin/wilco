@@ -140,6 +140,11 @@ describe('OrgVersionSection', () => {
     expect(lines()).toEqual(['This is wilco 0.2.0-rc.1.']);
   });
 
+  it('a version with a leading zero is no release (the server never checks it): it names itself, never "the newest"', async () => {
+    const { lines } = await render({ status: 200, body: version({ current: '0.01.1' }) });
+    expect(lines()).toEqual(['This is wilco 0.01.1.']);
+  });
+
   it('an Admin sees it as an Owner does', async () => {
     const { el, asked } = await render({ status: 200, body: patch }, { me: ADMIN });
     expect(words(el.querySelector('h3'))).toBe('wilco 0.1.2 is out.');

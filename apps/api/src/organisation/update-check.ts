@@ -29,8 +29,9 @@ const releasesSchema = z.array(
 );
 type Release = z.infer<typeof releasesSchema>[number];
 
+// Each part is 0 or a number without a leading zero (semver's rule): `v0.01.5` would read as 0.1.5 and link to a tag that does not exist.
 const parts = (version: string): number[] | undefined =>
-  /^(\d+)\.(\d+)\.(\d+)$/.exec(version)?.slice(1).map(Number);
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version)?.slice(1).map(Number);
 const compare = (a: number[], b: number[]): number =>
   a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
 
