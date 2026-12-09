@@ -1,0 +1,174 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import type { Me, WilcoVersion } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA, PIOTR } from '../session/testing';
+import { NOW } from '../ui/format/now';
+import { OrgVersionSection, checkedWords } from './org-version-section';
+
+const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+const ADMIN: Me = { ...ANNA, organisationRole: 'Admin' };
+/** Thursday 10 December 2026, 15:00 on the viewer's clock; checked at 09:12 the same day. */
+const NOON = new Date(2026, 11, 10, 15, 0);
+const CHECKED = new Date(2026, 11, 10, 9, 12).toISOString();
+const RELEASES = 'https://github.com/kl0sin/wilco/releases/tag';
+
+function version(overrides: Partial<WilcoVersion> = {}): WilcoVersion {
+  return { current: '0.1.1', checkedAt: CHECKED, newest: null, ...overrides };
+}
+const patch = version({
+  newest: {
+    version: '0.1.2',
+    url: `${RELEASES}/v0.1.2`,
+    publishedAt: '2026-12-09T08:00:00Z',
+    kind: 'patch',
+  },
+});
+const minor = version({
+  newest: {
+    version: '0.2.0',
+    url: `${RELEASES}/v0.2.0`,
+    publishedAt: '2026-12-09T08:00:00Z',
+    kind: 'minor',
+  },
+});
+
+async function render(
+  reply: Reply | readonly Reply[],
+  options: { me?: Me; fragment?: string | null } = {},
+) {
+  const server = fakeServer({ 'GET /organisation/version': reply });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: NOW, useValue: () => NOON },
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(options.me ?? ANNA) } },
+      { provide: ActivatedRoute, useValue: { snapshot: { fragment: options.fragment ?? null } } },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const fixture = TestBed.createComponent(OrgVersionSection);
+  document.body.append(fixture.nativeElement as HTMLElement);
+  const el = fixture.nativeElement as HTMLElement;
+  const settle = async () => {
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+  };
+  await settle();
+  const asked = () => server.calls.filter((call) => call.path === '/organisation/version').length;
+  const card = () => el.querySelector('.wl-card');
+  const links = () =>
+    [...el.querySelectorAll('a')].map((a) => [words(a), a.getAttribute('href'), a.target]);
+  return { fixture, el, settle, asked, card, links };
+}
+
+describe('OrgVersionSection', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.querySelectorAll('app-org-version-section').forEach((node) => node.remove());
+  });
+
+  it('a patch: what is out with What changed, the running version and the check, then the two commands with Back up first', async () => {
+    const { el, card, links } = await render({ status: 200, body: patch });
+    expect(words(el.querySelector('h2'))).toBe('wilco version');
+    expect(el.querySelector('section')?.id).toBe('version');
+    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+    expect(words(card()?.querySelector('.wl-hint'))).toBe('This is 0.1.1. Checked today at 09:12');
+    expect(words(card()?.querySelector('.steps span'))).toBe(
+      'To update, run these in the install’s folder.',
+    );
+    expect(links()).toEqual([
+      ['What changed (opens in a new tab)', `${RELEASES}/v0.1.2`, '_blank'],
+      [
+        'Back up first (opens in a new tab)',
+        'https://kl0sin.github.io/wilco/docs/self-host/backups-and-upgrades.html',
+        '_blank',
+      ],
+    ]);
+    const block = el.querySelector('app-code-block [role="region"]');
+    expect(block?.getAttribute('aria-label')).toBe('Update commands');
+    expect(block?.querySelector('pre')?.textContent).toBe(
+      'docker compose pull\ndocker compose up -d --wait',
+    );
+  });
+
+  it('a new minor: Read what to do first, and the tag to change from the running line to the new one, no commands', async () => {
+    const { el, card, links } = await render({ status: 200, body: minor });
+    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.2.0 is out.');
+    expect(links()).toEqual([
+      ['Read what to do first (opens in a new tab)', `${RELEASES}/v0.2.0`, '_blank'],
+    ]);
+    expect(words(card()?.querySelector('.wl-hint'))).toBe('This is 0.1.1. Checked today at 09:12');
+    expect(words(card()?.querySelector('.next'))).toBe(
+      'Change the image tag in .env from 0.1 to 0.2, then pull and start.',
+    );
+    expect(el.querySelector('app-code-block')).toBeNull();
+  });
+
+  it('up to date: the newest, with when it was checked; with no check yet, the version alone', async () => {
+    const { card } = await render({ status: 200, body: version() });
+    expect([...(card()?.children ?? [])].map(words)).toEqual([
+      'This is wilco 0.1.1, the newest.',
+      'Checked today at 09:12',
+    ]);
+    TestBed.resetTestingModule();
+    const never = await render({ status: 200, body: version({ checkedAt: null }) });
+    expect(words(never.card())).toBe('This is wilco 0.1.1.');
+    expect(never.card()?.querySelector('a, h3, .wl-hint')).toBeNull();
+  });
+
+  it('a development build (dev or main) says only that', async () => {
+    for (const current of ['dev', 'main']) {
+      TestBed.resetTestingModule();
+      const { card } = await render({
+        status: 200,
+        body: version({ current, checkedAt: null }),
+      });
+      expect(words(card())).toBe('This is a development build of wilco.');
+    }
+  });
+
+  it('an Admin sees it as an Owner does', async () => {
+    const { card, asked } = await render({ status: 200, body: patch }, { me: ADMIN });
+    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+    expect(asked()).toBe(1);
+  });
+
+  it('a Member sees nothing and never asks', async () => {
+    const { el, asked } = await render({ status: 200, body: patch }, { me: PIOTR });
+    expect(el.querySelector('section')).toBeNull();
+    expect(words(el)).toBe('');
+    expect(asked()).toBe(0);
+  });
+
+  it('a failed read is the page’s failed state; Try again reads again', async () => {
+    const { el, settle, card, asked } = await render(['offline', { status: 200, body: patch }]);
+    expect(words(el.querySelector('[role="alert"]'))).toContain(
+      'The version could not be loaded. Check your connection and try again.',
+    );
+    [...el.querySelectorAll('button')].find((b) => words(b) === 'Try again')?.click();
+    await settle();
+    expect(asked()).toBe(2);
+    expect(words(card()?.querySelector('h3'))).toBe('wilco 0.1.2 is out.');
+  });
+
+  it('from the sidebar’s line (#version) its heading takes focus once drawn', async () => {
+    const { el } = await render({ status: 200, body: patch }, { fragment: 'version' });
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+  });
+});
+
+describe('checkedWords', () => {
+  const at = (day: number, hours: number, minutes: number) =>
+    new Date(2026, 11, day, hours, minutes);
+  it('says today and yesterday with the time, an older day as the app writes days', () => {
+    expect(checkedWords(at(10, 9, 12), NOON)).toBe('Checked today at 09:12');
+    expect(checkedWords(at(9, 18, 40), NOON)).toBe('Checked yesterday at 18:40');
+    expect(checkedWords(at(7, 6, 0), NOON)).toBe('Checked on Mon 7 Dec');
+    expect(checkedWords(at(10, 16, 0), NOON)).toBe('Checked today at 16:00');
+  });
+});

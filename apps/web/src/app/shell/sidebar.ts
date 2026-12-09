@@ -30,6 +30,7 @@ import { ForYouMark } from './for-you-mark';
 import { OrgViews } from './org-views';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
+import { UpdateLine } from './update-line';
 import { UserMenu } from './user-menu';
 
 const COLLAPSED_KEY = 'wilco.sidebar';
@@ -99,6 +100,7 @@ export function organisationLinks(
     ProjectNav,
     OrgViews,
     UserMenu,
+    UpdateLine,
     ForYouMark,
     ShellIcon,
     KeyCap,

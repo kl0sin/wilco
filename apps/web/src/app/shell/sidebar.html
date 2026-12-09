@@ -168,6 +168,10 @@
       }
     </nav>
     <span class="grow"></span>
+    <!-- The update notice (update notice design, option B): while a newer wilco is out, an Owner's or Admin's row above Help. -->
+    @defer (on immediate) {
+      <app-update-line />
+    }
     <!-- Help (help prototype, recommendation 1): in the foot above the account, with its key cap as Search shows ⌘K; folded, its glyph with the tooltip "Help ?". -->
     <a
       class="wl-nav-link wl-help-link"

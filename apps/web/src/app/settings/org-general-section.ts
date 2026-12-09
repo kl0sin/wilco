@@ -24,6 +24,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { PageState } from '../ui/molecules/page-state';
 import { SaveBar } from '../ui/molecules/save-bar';
 import { OrganisationStore } from './organisation.store';
+import { OrgVersionSection } from './org-version-section';
 import { CONFLICT, nameErrorText, refusalText } from './refusals';
 import {
   BROWSER_ZONE,
@@ -47,7 +48,16 @@ const TICK = 30_000;
 /** The organisation's name and time zone (org-settings prototype, variant B), edited as a draft with the save bar as the project's General is: the draft keeps the fields the person touched, every other one follows each answer and reload, and Save sends only touched fields that differ. The zone is chosen from every IANA zone the browser knows (a searchable select: a city, a region or an offset such as +5:30), the person's own zone first and one click away under the field, each with its offset and the time there now. Before a save the section says what the new zone does to the days. Owners only (`updateSettings`); for everyone else a definition list. */
 @Component({
   selector: 'app-org-general-section',
-  imports: [Enter, FormField, InputDirective, LinkDirective, PageState, SaveBar, ZoneSelect],
+  imports: [
+    Enter,
+    FormField,
+    InputDirective,
+    LinkDirective,
+    OrgVersionSection,
+    PageState,
+    SaveBar,
+    ZoneSelect,
+  ],
   providers: [OrganisationStore],
   templateUrl: './org-general-section.html',
   styleUrl: './org-general-section.css',

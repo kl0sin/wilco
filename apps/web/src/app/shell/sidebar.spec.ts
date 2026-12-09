@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { Me } from '@wilco/contracts';
+import type { Me, WilcoVersion } from '@wilco/contracts';
 import { ForYouProbe } from '../session/for-you-probe';
 import { SessionStore } from '../session/session.store';
+import { WilcoVersionStore } from '../session/wilco-version';
 import { ANNA } from '../session/testing';
 import { ON_MAC } from '../ui/atoms/shortcut';
 import { menuChunk } from './command-launcher';
@@ -21,11 +22,13 @@ async function render(
   definesFields = false,
   ideasBoard: Me['ideasBoard'] = null,
   isNew = signal(false),
+  version = signal<WilcoVersion | null>(null),
 ) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
       { provide: ForYouProbe, useValue: { isNew } },
+      { provide: WilcoVersionStore, useValue: { version } },
       {
         provide: SessionStore,
         useValue: {
@@ -127,6 +130,41 @@ describe('Sidebar', () => {
     expect(home.el.querySelector('aside a[href="/help"]')?.getAttribute('aria-current')).toBe(
       'page',
     );
+  });
+
+  // The update notice (update notice design, option B): while a newer wilco is out, a row right above Help, as Help is drawn; none otherwise.
+  it('has the update line right above Help only while a newer wilco is out', async () => {
+    const version = signal<WilcoVersion | null>({
+      current: '0.1.1',
+      checkedAt: '2026-12-10T08:12:00.000Z',
+      newest: null,
+    });
+    const { el, settle } = await render(ANNA.user, '/', false, null, signal(false), version);
+    const foot = () =>
+      [...(el.querySelector('aside')?.querySelectorAll('a.wl-nav-link') ?? [])]
+        .slice(-2)
+        .map((link) => [words(link), link.getAttribute('href')]);
+    expect(foot()).toEqual([
+      ['Connect your assistant', '/connect'],
+      ['Help?', '/help'],
+    ]);
+    version.update(
+      (v) =>
+        v && {
+          ...v,
+          newest: {
+            version: '0.1.2',
+            url: 'https://github.com/kl0sin/wilco/releases/tag/v0.1.2',
+            publishedAt: '2026-12-09T08:00:00Z',
+            kind: 'patch',
+          },
+        },
+    );
+    await settle();
+    expect(foot()).toEqual([
+      ['wilco 0.1.2 is out', '/settings#version'],
+      ['Help?', '/help'],
+    ]);
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {
