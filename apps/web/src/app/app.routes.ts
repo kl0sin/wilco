@@ -7,7 +7,7 @@ import {
   type Routes,
 } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
-import { mayCreateProject, signedIn, signedOut } from './session/session.guards';
+import { signedIn, signedOut } from './session/session.guards';
 import { SessionStore } from './session/session.store';
 
 /** The page's key in the title: `FLT – wilco`. */
@@ -68,7 +68,7 @@ export const routes: Routes = [
     path: 'projects/new',
     data: { help: 'admin/create-a-project' },
     loadComponent: () => import('./projects/new-project-page').then((m) => m.NewProjectPage),
-    canActivate: [signedIn, mayCreateProject],
+    canActivate: [signedIn],
     title: $localize`New project – wilco`,
   },
   {

@@ -5,7 +5,8 @@ import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
-import { ANNA } from '../session/testing';
+import { ANNA, PIOTR } from '../session/testing';
+import type { Me } from '@wilco/contracts';
 import { NewProjectPage } from './new-project-page';
 
 async function render(
@@ -21,6 +22,7 @@ async function render(
       archivedAt: null,
     },
   },
+  me: Me = ANNA,
 ) {
   const server = fakeServer({
     'POST /projects': reply,
@@ -31,7 +33,7 @@ async function render(
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
     ],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -63,6 +65,15 @@ const KEY_HINT = '2 to 10 capital letters and digits, starting with a letter.';
 
 describe('NewProjectPage', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('tells a Member that only Owners and Admins create projects, with the way back and no form', async () => {
+    const { el } = await render(undefined, PIOTR);
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('New project');
+    expect(el.querySelector('.wl-lead')?.textContent?.trim()).toBe(
+      'Only Owners and Admins create projects.',
+    );
+    expect([...el.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/']);
+    expect(el.querySelector('form')).toBeNull();
+  });
   it('heads the page as drawn, with the way back to the list and Cancel', async () => {
     const { el } = await render();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('New project');

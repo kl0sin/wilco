@@ -22,13 +22,3 @@ export const signedOut: CanActivateFn = async () => {
   await store.load();
   return store.status() === 'ready' ? router.createUrlTree(['/']) : true;
 };
-
-/** Waits for the first load; a person who may not create projects (a Member, by the organisation's rules) goes to Projects, where nothing offers New project, instead of a form the server would refuse. Anyone not signed in is `signedIn`'s, which runs first. */
-export const mayCreateProject: CanActivateFn = async () => {
-  const store = inject(SessionStore);
-  const router = inject(Router);
-  await store.load();
-  return store.status() !== 'ready' || store.can('create', 'Project')
-    ? true
-    : router.createUrlTree(['/']);
-};

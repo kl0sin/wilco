@@ -33,8 +33,7 @@ describe('appConfig', () => {
     ).toEqual([
       // The two pages a first visit lands on are lazy too, so the initial bundle keeps their parts out.
       ['', 'Projects – wilco', 1, true],
-      // Signed in, then allowed to create: a Member who pastes the address lands on Projects.
-      ['projects/new', 'New project – wilco', 2, true],
+      ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
       ['projects/:key/backlog', 'resolver', 1, true],
       ['projects/:key/board', 'resolver', 1, true],
