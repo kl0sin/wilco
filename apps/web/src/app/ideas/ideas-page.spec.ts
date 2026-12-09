@@ -298,6 +298,23 @@ describe('IdeasPage', () => {
     ]);
   });
 
+  it('says how to start the board when another project holds the key IDEA, which cannot change', async () => {
+    const { el, fixture } = await render(MISSING, {
+      me: () => ANNA,
+      more: {
+        'POST /projects': {
+          status: 409,
+          body: { statusCode: 409, code: 'project_key_taken', message: 'taken' },
+        },
+      },
+    });
+    el.querySelector<HTMLButtonElement>('app-empty-state button')?.click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-empty-state [role="alert"]')?.textContent?.trim()).toBe(
+      'Another project already uses the key IDEA. Start the board from New project with the Ideas template and another key.',
+    );
+  });
+
   it('with no board, tells a Member that an Admin of the organisation starts it, with no button', async () => {
     const { el } = await render(MISSING, { me: () => PIOTR });
     expect([

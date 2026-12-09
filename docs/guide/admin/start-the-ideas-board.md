@@ -36,7 +36,7 @@ To keep the board to its members only, click **Settings** at the top of the boar
 | wilco says                                                                                     | Do this                                                                                                |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | "There is an Ideas board already. Reload the page to open it."                                 | Someone started it meanwhile. Reload the page.                                                         |
-| "Another project already uses the key IDEA. Rename its key in its Settings, then start the board." | Start it from **New project** with the Ideas template and another key.                             |
+| "Another project already uses the key IDEA. Start the board from New project with the Ideas template and another key." | Start it from **New project** with the Ideas template and another key.                             |
 | "An Admin of the organisation starts it."                                                       | You are not an Owner or Admin. Ask one.                                                                |
 
 ## Limits

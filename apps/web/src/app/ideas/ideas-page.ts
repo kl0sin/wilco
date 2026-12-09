@@ -68,8 +68,8 @@ import { ViewMenus } from './view-menus';
 function startRefusal(code: string): string {
   if (code === 'ideas_board_exists')
     return $localize`There is an Ideas board already. Reload the page to open it.`;
-  if (code === 'key_taken' || code === 'conflict')
-    return $localize`Another project already uses the key IDEA. Rename its key in its Settings, then start the board.`;
+  if (code === 'project_key_taken')
+    return $localize`Another project already uses the key IDEA. Start the board from New project with the Ideas template and another key.`;
   return $localize`The board could not be started. Try again.`;
 }
 
