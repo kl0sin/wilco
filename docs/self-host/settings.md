@@ -38,6 +38,20 @@ At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google setti
 | `ATTACHMENTS_MIN_FREE_MB` | API | The free space, in whole MB, that an upload must leave on the disk of `ATTACHMENTS_DIR`, checked before the file is read. An upload that would leave less is refused with 507, so the disk the database or the logs share never fills. `0` turns the check off. Default 1024 |
 | `GITHUB_URL`                         | API             | Where GitHub is, an `http` or `https` address. Read when a GitHub connection is made, then kept on it. Default `https://github.com`                                                                                                                                                                                     |
 | `GITHUB_API_URL`                     | API             | GitHub's API address, likewise. Default `https://api.github.com`                                                                                                                                                                                                                                                        |
+| `JIRA_EMAIL` | import command | The Jira administrator's email for [the trial import from Jira](import-from-jira.md). Required by that command only |
+| `JIRA_API_TOKEN` | import command | A classic Jira API token of that person, without scopes. Required by that command only |
+
+## The server's `.env`
+
+[Install on a server](install-on-a-server.md) fills in one `.env` beside `deploy/compose.yml`. Besides the settings above that it passes on (`WILCO_BASE_URL`, `BETTER_AUTH_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, the Google pair, `WILCO_PUBLIC` and `WILCO_UPDATE_CHECK`), it holds:
+
+| Variable                  | Meaning                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `WILCO_DOMAIN`            | The domain people open, with no `https://`. Caddy gets its certificate; `WILCO_BASE_URL` defaults to `https://` and this name |
+| `POSTGRES_PASSWORD`       | PostgreSQL's superuser, used only to set the database up and for a restore. The database takes it only on its first start                     |
+| `WILCO_MIGRATOR_PASSWORD` | The migration role's password, in `MIGRATION_DATABASE_URL`. The database takes it only on its first start                                     |
+| `WILCO_APP_PASSWORD`      | The application role's password, in `DATABASE_URL`. The database takes it only on its first start                                             |
+| `WILCO_IMAGE`             | The image to run. Default `ghcr.io/kl0sin/wilco:0.1`, every 0.1 patch release                                                |
 
 ## What the API refuses to start with
 

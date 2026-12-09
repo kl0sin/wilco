@@ -62,7 +62,7 @@ How an Admin connects GitHub is in the guide: [Connect GitHub and set environmen
 
 wilco tells Owners and Admins when a newer release is out. To know, the API asks GitHub once a day, shortly after it starts and then every 24 hours: one `GET https://api.github.com/repos/kl0sin/wilco/releases`, with no token and no cookie. GitHub sees the server's address, and the request carries nothing about your install but its version, in the `User-Agent` header (`wilco/0.1.1`). Unlike the client documents above, it goes through a forward proxy where `NODE_USE_ENV_PROXY` and `HTTPS_PROXY` are set. It reads at most 1 MB within 5 s and keeps the answer in memory only. A failed check (no way out, GitHub's rate limit) writes one warning line, `update check failed`, keeps the last answer and tries again the next day; wilco works the same either way.
 
-It is on unless `WILCO_UPDATE_CHECK` is `false`. An install that cannot reach `api.github.com` logs one `update check failed` line a day; set `WILCO_UPDATE_CHECK=false` there. Only an image of a release asks: a build of your own, or the `main` image, never does.
+It is on unless `WILCO_UPDATE_CHECK` is `false`. An install that cannot reach `api.github.com` logs one `update check failed` line a day; set `WILCO_UPDATE_CHECK=false` there. The `compose.yml` of 0.1.0's `deploy/` folder does not pass that setting on: an install made from it adds `WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}` under the `app` service's `environment`, or takes the newer `compose.yml`. Only an image of a release asks: a build of your own, or the `main` image, never does.
 
 ## Rate limits and request sizes
 

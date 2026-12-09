@@ -8,7 +8,7 @@ To try wilco on your computer, start with [Install wilco](install.md), whose com
 - [Install wilco on a server](install-on-a-server.md): the published image, https with Caddy, one `.env` file, upgrades with `docker compose pull`.
 - [Settings](settings.md): every environment variable, and what the API refuses to start with.
 - [Set up sign-in](sign-in.md): Google, who gets in, who becomes Owner, the development sign-in.
-- [Run behind a proxy and on the internet](proxy-and-internet.md): `TRUSTED_PROXIES`, the `Host` header, Claude from the internet, GitHub webhooks, rate limits.
+- [Run behind a proxy and on the internet](proxy-and-internet.md): `TRUSTED_PROXIES`, the `Host` header, Claude from the internet, GitHub webhooks, the update check, rate limits.
 - [Back up, restore and upgrade](backups-and-upgrades.md): the database and the files volume, migrations.
 - [The audit log](audit-log.md): what is recorded, and who can change it.
 - [Known limits](known-limits.md): what wilco does not do yet.
