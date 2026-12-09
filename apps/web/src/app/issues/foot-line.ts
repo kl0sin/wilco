@@ -49,19 +49,11 @@ import { relativeTime } from '../ui/format/relative-time';
       line-height: var(--lh-small);
       color: var(--text2);
     }
-    /* One line on a wide row, cut with an ellipsis as the title is, so a row keeps its height when the pane narrows the list (the whole sentence is in the link's description); it wraps on a phone's two-line row. */
-    :host(.row) span {
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
+    /* It wraps in whole words, as the title does, beside a pane too: the owner chose whole words over rows that keep their height (2026-12-01, 2026-12-05). */
     @media (width < 640px) {
       :host(.row) {
         grid-area: 3 / type-start / 4 / face-end;
         margin-block: 0;
-      }
-      :host(.row) span {
-        white-space: normal;
       }
     }
   `,

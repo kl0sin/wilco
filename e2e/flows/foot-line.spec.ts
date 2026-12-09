@@ -201,7 +201,7 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   await you.locator('h1').click();
   await press(you, 'n');
   await expect.poll(() => focusedKey(you)).toBe(listOrder[0]);
-  // The pane narrows the list: a row with a foot line keeps its height, nothing under it moves.
+  // The pane narrows the list: a row whose foot line still fits keeps its height, nothing under it moves (a longer line wraps in whole words).
   const height = () =>
     you
       .locator(`a[data-peek="${listOrder[1]}"]`)
