@@ -45,7 +45,7 @@ function defaultRefusal(error: Refusal): string {
 function viewRefusal(error: Refusal): string {
   if (error.code === 'project_archived')
     return $localize`The Ideas board is archived: your view stays as it was.`;
-  return $localize`Your view was not kept. Try again`;
+  return $localize`Your view was not kept. Try again.`;
 }
 
 /** What a refused field command says, beside the form; `errors` go to the form's own fields. */

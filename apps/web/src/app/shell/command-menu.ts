@@ -918,7 +918,7 @@ export class CommandMenu {
       crumb: $localize`Sign out of wilco?`,
       placeholder: $localize`Confirm`,
       scope: $localize`Signed in as ${this.session.person()?.name ?? ''}:name:`,
-      note: $localize`Unsaved description drafts on this browser are dropped.`,
+      note: $localize`Unsaved description and comment drafts on this browser are dropped.`,
       groups: [
         {
           label: '',

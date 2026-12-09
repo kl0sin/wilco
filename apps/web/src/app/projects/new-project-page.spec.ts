@@ -282,7 +282,7 @@ describe('NewProjectPage', () => {
         status: 403,
         body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
       },
-      'Only Owners and Admins can create projects.',
+      'Only Owners and Admins create projects.',
     ],
     ['offline', 'The project could not be created. Try again.'],
   ] as const)('says in a toast what no field explains', async (reply, sentence) => {

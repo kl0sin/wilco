@@ -111,7 +111,7 @@ export class NewProjectPage {
             ...(fields['description'] ? { description: DESCRIPTION_RULE } : {}),
           });
         else if (result.status === 403)
-          this.toasts.show($localize`Only Owners and Admins can create projects.`);
+          this.toasts.show($localize`Only Owners and Admins create projects.`);
         else this.toasts.show($localize`The project could not be created. Try again.`);
       } finally {
         this.busy.set(false);

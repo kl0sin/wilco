@@ -1685,7 +1685,7 @@ describe('CommandMenu', () => {
         expect([crumbs(), selected(), message(), scope(), field()?.placeholder]).toEqual([
           ['Sign out of wilco?'],
           'Stay signed in',
-          'Unsaved description drafts on this browser are dropped.',
+          'Unsaved description and comment drafts on this browser are dropped.',
           'Signed in as Anna K.',
           'Confirm',
         ]);

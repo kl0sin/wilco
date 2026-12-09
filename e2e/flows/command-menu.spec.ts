@@ -343,7 +343,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(field(page)).toHaveValue('');
   await expect(selected(page)).toContainText('Stay signed in');
   await expect(
-    menu(page).getByText('Unsaved description drafts on this browser are dropped.'),
+    menu(page).getByText('Unsaved description and comment drafts on this browser are dropped.'),
   ).toBeVisible();
   await expect(menu(page).getByText('Signed in as Anna K.')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {

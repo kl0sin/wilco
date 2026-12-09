@@ -259,7 +259,7 @@ describe('the person’s view, kept on the server', () => {
     await pick(/^Group/, 'Stage', () => step(0));
     await step(400);
     await vi.waitFor(() =>
-      expect(show).toHaveBeenCalledWith('Your view was not kept. Try again', 'failure'),
+      expect(show).toHaveBeenCalledWith('Your view was not kept. Try again.', 'failure'),
     );
     expect(words(el.querySelector('app-idea-view-menus button'))).toBe('Group: Horizon');
     expect(heads()[0]).toBe('Now');
