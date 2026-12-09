@@ -172,8 +172,12 @@ export type Story = 'steps' | 'waiting' | 'connected';
                 <div class="body">
                   <p class="title">
                     <span class="tw:sr-only" i18n>Step 2:</span>&ngsp;<ng-container i18n
-                      >In Claude Code, type <code>/mcp</code> and choose wilco</ng-container
+                      >In a new Claude Code session, type <code>/mcp</code></ng-container
                     >
+                  </p>
+                  <p i18n>
+                    Choose wilco, then Authenticate. A session that was already open does not see
+                    wilco yet.
                   </p>
                 </div>
               </li>

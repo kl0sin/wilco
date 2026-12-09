@@ -8,6 +8,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Fixed
 
+- Connect Claude Code says the step people missed: in a new Claude Code session, type `/mcp`, choose wilco, then Authenticate.
 - A new Ideas board starts with Area and Customer segments empty, instead of sample options from another company.
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.

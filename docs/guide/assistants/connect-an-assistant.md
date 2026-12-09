@@ -35,7 +35,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
 
 ## Claude Code
 
-![Connect Claude Code: paste one line in the terminal, type /mcp in Claude Code, then click Allow in the browser.](../images/connect-claude-code.png)
+![Connect Claude Code: paste one line in the terminal, type /mcp in a new Claude Code session and choose Authenticate, then click Allow in the browser.](../images/connect-claude-code.png)
 
 1. Click **Copy** and paste the line in your terminal. It looks like this, with your wilco's address:
 
@@ -43,7 +43,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
    claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp/oauth
    ```
 
-2. In Claude Code, type `/mcp` and choose **wilco**.
+2. Start a new Claude Code session and type `/mcp`. Choose **wilco**, then **Authenticate**. A session that was already open does not see wilco yet: the line only adds it.
 3. Your browser opens wilco. Click **Allow**.
 
 If you added wilco with a token before, run `claude mcp remove wilco` first. Claude Code does not sign in while a token is set.
@@ -123,6 +123,7 @@ On an issue, **Copy line for assistant** copies a line that starts the issue: it
 | You see                                                    | Do this                                                                                                          |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | No browser opens                                           | In Claude Code run `/mcp` and choose wilco; in Codex run `codex mcp login wilco`.                                |
+| The Connect page keeps waiting for Claude Code              | Start a new Claude Code session, type `/mcp`, choose wilco, then Authenticate.                                 |
 | "This sign-in link is not valid"                           | In your assistant, clear wilco's sign-in and connect again. In Claude Code: `/mcp`, choose wilco, Clear authentication. |
 | The assistant says wilco answered 401                      | The connection was revoked or has expired. Connect again.                                                        |
 | claude.ai cannot reach wilco                               | Your wilco is not on the internet. Use Claude Desktop.                                                           |
