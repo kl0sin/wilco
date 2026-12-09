@@ -371,6 +371,8 @@ test.describe('the pane on the issue list', () => {
       await page.keyboard.press('Enter');
       expect((await save).ok()).toBe(true);
       await expect(row(page, key)).toContainText(title);
+      // The save ends after the history is read again, not at its PATCH: only then does the field close and focus come back to the title. A click before that lands in the old field, which then closes under the next fill.
+      await expect(paneTitle(page).getByRole('button')).toBeFocused();
     }
     expect(stamps).toEqual([`/api/v1/issues/${key}/seen`]);
     await context.close();
