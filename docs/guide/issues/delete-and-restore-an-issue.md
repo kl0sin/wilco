@@ -43,6 +43,8 @@ If you open a deleted issue's address as an Admin, its page shows read-only unde
 - Its history, which gains "deleted this issue" and "restored this issue".
 - Its comments, files and links, hidden while it is deleted.
 
+There is no time limit: a deleted issue stays in **Deleted issues** until someone restores it.
+
 ## You see → it means
 
 | You see                                    | It means                                                                         |
@@ -53,7 +55,7 @@ If you open a deleted issue's address as an Admin, its page shows read-only unde
 
 ## Limits
 
-- Only a project's Admins see **Deleted issues**, and only they see the **⋯** with **Delete issue…**.
+- Only a project's Admins see **Deleted issues**, and only they see the **⋯** with **Delete issue…**. The organisation's Owners and Admins are Admins of every project.
 - An archived project's issues cannot be deleted or restored.
 - An assistant connected with **Read and change issues** by a project's Admin can delete its issues with `delete_issue`, when you ask it to. It cannot restore them: that stays in the app.
 

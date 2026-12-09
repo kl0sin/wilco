@@ -34,14 +34,23 @@ The change is saved at once and shows in **Activity**.
 | **Type**     | Such as **Task**, **Bug** or **Epic**.                                                                            |
 | **Priority** | **Highest** to **Lowest**.                                                                                        |
 | **Size**     | How big the work is, such as **S**, **M** or **XL**.                                                              |
-| **Sprint**   | **Backlog**, or a sprint that is running or planned. See [Plan a sprint](../plan/plan-a-sprint.md).               |
+| **Sprint**   | **Backlog**, or a sprint that is running or planned. A finished issue in no sprint shows **None**. See [Plan a sprint](../plan/plan-a-sprint.md). |
 | **Release**  | The release it goes out with. See [Plan and ship a release](../plan/plan-and-ship-a-release.md).                   |
 | **Parent**   | The epic it belongs to. See [Group work into epics](../plan/group-work-into-epics.md).                            |
 | **Labels**   | Words to group issues by.                                                                                         |
-| Your fields  | Fields your project added, such as Customer or Due. A field marked **Required** needs a value.                     |
+| Your fields  | Fields your organisation defined and your project shows, such as Customer or Due. See below.                       |
 | **Created**  | The day the issue was created.                                                                                    |
 
 An epic has a **Colour** row instead of **Parent**. Which rows your project shows depends on its settings. See [Add custom fields](../admin/add-custom-fields.md).
+
+## Your project's own fields
+
+- A **Select**, **Multi-select** or **Person** field opens a menu. While the field has a value, **Clear** at the end of the menu takes it away.
+- A text, number or date field opens in place. Enter saves, Escape leaves it as it was. Empty it to clear it.
+- A **Checkbox** field is a switch.
+- A required field shows **Required** while it has no value, and cannot be cleared. wilco says, for example, "Choose a value for Customer; it is required."
+
+If a list field has no options yet, its menu says "Nothing to choose from." The organisation's Owners and Admins see where to add them: "Nothing to choose from. Add options in Organisation › Custom fields."
 
 ## Rename an issue
 
@@ -67,12 +76,13 @@ Press ⌘K (Ctrl+K on Windows and Linux) on an issue and type what you want: **A
 ## Limits
 
 - Up to 20 labels on an issue, each at most 50 characters. A title has at most 255 characters.
+- An issue takes at most 20 of a **Multi-select** field's options, and up to 2,000 characters in a text field.
 - If someone else changed the issue a moment before you, wilco says "This issue changed while you were editing. Your change was not saved." Look at the issue again and make your change.
 - In an archived project every issue is read-only.
 
 ## With an assistant
 
-An assistant connected with **Read and change issues** changes details with `update_issue`, puts issues in an epic with `set_parent` and in a sprint with `move_issues_to_sprint`. Ask, for example: "Set DSP-12 to high priority and assign it to Maja W."
+An assistant connected with **Read and change issues** changes details with `update_issue`, puts issues in an epic with `set_parent` and in a sprint with `move_issues_to_sprint`. `update_issue` also sets your project's own fields by their names; an empty value clears one. Ask, for example: "Set DSP-12 to high priority and assign it to Maja W."
 
 ## Related
 

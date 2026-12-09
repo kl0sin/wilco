@@ -2,7 +2,7 @@
 title: Sign in and find your way
 summary: Sign in, open a project, and learn the sidebar, the theme and the phone layout.
 for: Everyone who signs in to wilco.
-also: log in, login, account, sidebar, navigation, menu, dark mode, theme, mobile, phone, projects, home, sign out, log out
+also: log in, login, account, session, stay signed in, sidebar, navigation, menu, dark mode, theme, mobile, phone, projects, home, sign out, log out
 ---
 
 # Sign in and find your way
@@ -19,9 +19,17 @@ The first time you sign in, wilco makes your account. You see the projects you a
 | You see                                          | It means                                                                                             |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | "This account is not from an allowed domain."    | Your wilco takes only some email domains. Sign in with your work account.                            |
-| "This account has been disabled."                | An Admin of your organisation has turned your account off. Ask them to turn it on again.             |
-| "Your session ended. Sign in to continue."       | You were signed out, for example after a long time away. Sign in again. |
+| "This account has been disabled."                | An Owner or Admin of your organisation has turned your account off. Ask them to turn it on again.    |
+| "Your session ended. Sign in to continue."       | Your sign-in ended, as below. Sign in again: wilco takes you back to the page you were on.           |
+| "Sign-in failed. Try again."                     | The sign-in did not go through. Click **Continue with Google** again.                                |
+| "Something went wrong on our side. Try again in a moment." | wilco could not answer. Click **Try again** in a moment.                                    |
 | "This server has no way to sign in turned on yet." | Ask whoever runs your wilco to turn on a way to sign in.                                           |
+
+## Stay signed in
+
+You stay signed in while you use wilco: each day you use it, your sign-in is renewed. It ends after seven days without use, and 30 days after you signed in at the latest, however often you use it. Then wilco asks you to sign in again.
+
+A description or comment you were writing is kept in that browser tab, and comes back when you open it again. Other changes you had not saved are lost.
 
 ## Open a project
 
@@ -37,7 +45,7 @@ The sidebar is on the left of every page.
 2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
 3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board.
 4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
-5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**.
+5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**. While a newer wilco is out, Owners and Admins see a row such as **wilco 0.2.0 is out** above **Help**.
 6. **Help** opens this guide inside wilco: search it, or pick a page.
 7. Your name. It opens your account menu, with the theme and **Sign out**.
 8. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
@@ -58,7 +66,11 @@ To get more room, click **Fold the sidebar to icons** at the top of the sidebar,
 1. Click your name at the bottom of the sidebar.
 2. Under **Theme**, choose **Light**, **Dark** or **Auto**. **Auto** follows your system.
 
-The choice is kept on this browser. **Sign out** is in the same menu.
+The choice is kept on this browser.
+
+## Sign out
+
+Click your name at the bottom of the sidebar, then **Sign out**. Or type "sign out" in ⌘K, which asks first. Signing out drops your unsaved drafts and the recent issues and projects kept on this browser.
 
 ## On a phone
 

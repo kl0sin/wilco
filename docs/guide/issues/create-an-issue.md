@@ -19,7 +19,7 @@ An issue is one piece of work, such as a bug to fix or a task to do. Each issue 
 
 ![The New issue dialog of Dispatch: the title "Stop list loses its place on a slow tablet", a line of description, and the pills Bug, Parent, Medium, Assignee, Size, Labels and Sprint Backlog. Create another, Cancel and Create issue at the foot.](../images/create-new-issue.png)
 
-wilco says "Created DSP-42." with **Open**, which opens the new issue. On **Issues**, if your filters hide the new issue, it says "Created DSP-42. It is hidden by your filters."
+wilco says "Created DSP-42." with **Open**, which opens the new issue. On **Issues** and **Backlog**, if your filters hide the new issue, it says "Created DSP-42. It is hidden by your filters."
 
 You can also press ⌘K (Ctrl+K on Windows and Linux) on any project page and choose **New issue**. On **Issues**, **Backlog** and **Board**, a search in ⌘K that finds nothing offers **New issue** with your words as the title.
 

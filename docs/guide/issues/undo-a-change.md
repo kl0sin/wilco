@@ -33,7 +33,7 @@ After **Undo**, wilco says where the issue went back, such as "Moved DSP-6 back 
 
 - A move with the keyboard (Alt and the arrow keys) or with a **Move to** menu. Move the issue back the same way.
 - A move on the issue page (the status, or **Send to**). Move the issue back, if the workflow allows it.
-- A change to a value in **Details**, the title or the description. Change it back; the history keeps what it was. See [See who changed what](see-who-changed-what.md).
+- A change to another value in **Details**, the title or the description. Change it back; the history keeps what it was. See [See who changed what](see-who-changed-what.md).
 - A deleted comment.
 - A drop on the board into a status the workflow does not lead back from. The message says so instead of offering Undo: "Moved DSP-14 to Closed. The workflow does not lead back to In progress."
 
