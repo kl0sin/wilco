@@ -11,6 +11,12 @@ import {
 } from '../code/testing';
 import { NOW } from '../ui/format/now';
 import { DetailsRail } from './details-rail';
+import { By } from '@angular/platform-browser';
+import type { Me } from '@wilco/contracts';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA as ANNA_ME, PIOTR as PIOTR_ME } from '../session/testing';
+import { CustomFieldProperty } from './custom-field-property';
 import {
   CUSTOMER,
   DUE,
@@ -84,12 +90,17 @@ async function render(
     sprints = null as SprintList | null,
     project = FLEET,
     narrow = false,
+    me = null as Me | null,
   } = {},
 ) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
+    providers: [
+      { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+      ...(me ? [{ provide: SessionClient, useValue: { me: () => Promise.resolve(me) } }] : []),
+    ],
   });
+  if (me) await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(DetailsRail);
   fixture.componentRef.setInput('issue', shown);
   fixture.componentRef.setInput('project', project);
@@ -411,6 +422,24 @@ describe('DetailsRail', () => {
       fixture.componentRef.setInput('issue', { ...task, type: FLEET.types[1]! });
       await fixture.whenStable();
       expect(rows().map(([term]) => term)).toContain('Severity');
+    });
+
+    it('tells an Owner or Admin, and only them, where an empty list field’s options are added', async () => {
+      const said = async (me: Me) => {
+        const { fixture } = await render(valued, { project: withFields(), me });
+        return fixture.debugElement
+          .queryAll(By.directive(CustomFieldProperty))
+          .map((part) => (part.componentInstance as CustomFieldProperty).emptyOptions());
+      };
+      // Owners and Admins define the organisation's fields (decision 18).
+      const owner: Me = {
+        ...ANNA_ME,
+        rules: [...ANNA_ME.rules, { action: 'defineFields', subject: 'Organisation' }],
+      };
+      expect(new Set(await said(owner))).toEqual(
+        new Set(['Nothing to choose from. Add options in Organisation settings › Custom fields.']),
+      );
+      expect(new Set(await said(PIOTR_ME))).toEqual(new Set([undefined]));
     });
 
     it('draws nothing more when the project shows no fields', async () => {
@@ -768,6 +797,22 @@ describe('DetailsRail, on an idea', () => {
     // Integration 4, point (e): an idea's list is its own, so its long terms wrap ("Customer segments"); a delivery issue's rail has none (the frozen-page spec).
     expect([...el.querySelectorAll('aside dl')].map((list) => list.className)).toEqual(['idea']);
     expect(el.querySelector('.key')?.textContent?.trim()).toBe(issue.key);
+  });
+
+  it('tells the people who edit an idea that options are added in Columns › Options, but not for a field shared with another project', async () => {
+    const { fixture } = await render(idea, { project });
+    fixture.componentRef.setInput('ideaGroups', [
+      [
+        { field: CUSTOMER.id, readOnly: false, shared: true },
+        { field: DUE.id, readOnly: false },
+      ],
+    ]);
+    await fixture.whenStable();
+    expect(
+      fixture.debugElement
+        .queryAll(By.directive(CustomFieldProperty))
+        .map((part) => (part.componentInstance as CustomFieldProperty).emptyOptions()),
+    ).toEqual([undefined, 'Nothing to choose from. Add options in Columns › Options.']);
   });
 
   it('reads a read-only field without a control, and leaves an empty one quiet', async () => {

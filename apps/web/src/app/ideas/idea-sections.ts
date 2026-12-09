@@ -41,7 +41,7 @@ export type IdeaRailRow =
   | 'owner'
   | 'raised'
   | 'key'
-  | { field: string; readOnly: boolean; scale?: boolean };
+  | { field: string; readOnly: boolean; scale?: boolean; shared?: boolean };
 
 /** What the idea's part tells the issue page once it is read: the kicker after the stage, the description after its pitch ("Why it matters, and for whom"), Details' rows in their groups. Until `ready` the page keeps the body and the rail out of sight, so nothing moves when they come. */
 export interface IdeaParts {
@@ -600,9 +600,19 @@ export class IdeaHead {
     // A scale (Impact, Effort) is drawn as its ticks with the word, as the list's rows draw it.
     const scale = (id: string) =>
       board?.fields.some((field) => field.id === id && field.look === 'scale') === true;
+    // A field set up in another project too: its options are changed there, not in Columns › Options.
+    const shared = (id: string) =>
+      board?.fields.some((field) => field.id === id && field.shared) === true;
     const shown = (id: string, readOnly = false) =>
       (this.onBoard() && !readOnly) || !empty(issue.customValues[id])
-        ? [{ field: id, readOnly, ...(scale(id) ? { scale: true } : {}) }]
+        ? [
+            {
+              field: id,
+              readOnly,
+              ...(scale(id) ? { scale: true } : {}),
+              ...(shared(id) ? { shared: true } : {}),
+            },
+          ]
         : [];
     if (!board) return [['health', 'stage', 'owner', 'raised'], ['key']];
     const used = new Set<string>();

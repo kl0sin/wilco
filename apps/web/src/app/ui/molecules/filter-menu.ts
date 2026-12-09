@@ -261,6 +261,8 @@ export class FilterMenu {
   readonly single = input(false, { transform: booleanAttribute });
   /** Checked values no option names, listed as "(not found)". */
   readonly notFound = input<readonly string[]>([]);
+  /** What the menu says while it has no option at all, as the select's `emptyLabel` ("Nothing to choose from. Add options in …"); "Nothing to choose from." when not given. */
+  readonly emptyLabel = input<string>();
   readonly menu = viewChild.required<TemplateRef<unknown>>('menu');
 
   protected readonly menuId = `wl-filter-menu-${++menus}`;
@@ -281,12 +283,12 @@ export class FilterMenu {
 
   /** Whether the menu has an item to show: without one its `role="menu"` element is hidden (a menu with no item fails WCAG 1.3.1) and the line beside it says why. */
   protected readonly any = computed(() => this.shown().length > 0 || this.lost().length > 0);
-  /** "No match for “zz”." while a search leaves nothing; "Nothing to choose from." for a menu with no options at all. */
+  /** "No match for “zz”." while a search leaves nothing; `emptyLabel`, or "Nothing to choose from.", for a menu with no options at all. */
   protected readonly none = computed(() => {
     const query = this.query().trim();
     return query && this.options().length
       ? $localize`No match for “${query}:query:”.`
-      : $localize`Nothing to choose from.`;
+      : (this.emptyLabel() ?? $localize`Nothing to choose from.`);
   });
 
   constructor() {

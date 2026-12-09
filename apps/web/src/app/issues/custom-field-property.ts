@@ -71,6 +71,8 @@ export class CustomFieldProperty {
   readonly canEdit = input(false);
   /** The sentence of a refused save of this field, or null. */
   readonly error = input<string | null>(null);
+  /** What the open menu of a list field with no option says ("Nothing to choose from. Add options in …", where a person who may add options adds them); "Nothing to choose from." when not given. */
+  readonly emptyOptions = input<string>();
   /** An idea's Details (ideas design, "Details"): an empty value reads nothing at rest and "Set" on hover or focus, in place of "None". */
   readonly quietEmpty = input(false, { transform: (value: boolean | '') => value !== false });
   /** A select drawn as a scale (an idea's Impact and Effort, ideas design, "The idea's own fields"): its value as the scale's ticks with the word, as the Ideas list's rows draw it, in the trigger and read-only; the options stay words. */
