@@ -117,6 +117,9 @@ function priority(value: string | undefined): string | undefined {
 const assignee = (value: string | undefined) =>
   value === undefined ? undefined : value.trim().toLowerCase() === 'none' ? null : value.trim();
 
+// A full stop at the end, but not a second one after a name that has its own ("Tom R.").
+const sentence = (text: string) => text.replace(/\.?$/, '.');
+
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // The text of --body, of the file --body-file names (- for stdin), or of the editor when `edit` allows it and both ends are a terminal; undefined when none of them.
@@ -187,7 +190,7 @@ export const COMMANDS: Record<string, Command> = {
       const owner = ownerOf(wilco.instructions);
       return {
         lines: [
-          `Signed in to ${url}${owner ? ` as ${owner}` : ''}.`,
+          sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
           `The token is kept in ${path}, readable by you only.`,
         ],
       };
@@ -296,6 +299,8 @@ export const COMMANDS: Record<string, Command> = {
             .slice(0, limit)
         : await search(wilco, filter, limit);
       const mine = open && filter.assignee === 'me' && project === undefined;
+      // Only my own issues: the assignee column would say me on every row, and its room goes to the title.
+      const assigneeColumn = filter.assignee?.toLowerCase() === 'me' ? [] : ['ASSIGNEE'];
       return {
         data: { issues: rows },
         lines:
@@ -303,11 +308,11 @@ export const COMMANDS: Record<string, Command> = {
             ? [mine ? 'No open issues are assigned to you.' : 'No issues match.']
             : table(
                 [
-                  ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+                  ['KEY', 'STATUS', ...assigneeColumn, 'UPDATED', 'TITLE'],
                   ...rows.map((row) => [
                     row.key,
                     row.status.name,
-                    row.assignee?.name ?? '-',
+                    ...(assigneeColumn.length === 0 ? [] : [row.assignee?.name ?? '-']),
                     lastChange(new Date(row.updatedAt), ctx.now),
                     row.title,
                   ]),
@@ -331,10 +336,17 @@ export const COMMANDS: Record<string, Command> = {
         const { structured, text } = await wilco.call('get_issue_history', { key });
         return {
           data: structured,
-          lines: localTimes(text, ctx.now)
-            .split('\n')
-            .filter((line) => !line.startsWith('More: call again'))
-            .flatMap((line) => wrap(line, ctx.width, 2)),
+          // The tool's lines are "<when>  <who>: <what>": the when as a column of its own.
+          lines: table(
+            localTimes(text, ctx.now)
+              .split('\n')
+              .filter((line) => !line.startsWith('More: call again'))
+              .map((line) => {
+                const at = line.indexOf('  ');
+                return at < 0 ? ['', line] : [line.slice(0, at), line.slice(at + 2)];
+              }),
+            ctx.width,
+          ),
         };
       }
       const read = await wilco.call('get_issue', { key });
@@ -354,7 +366,11 @@ export const COMMANDS: Record<string, Command> = {
         ['Sprint', issue.sprint?.name ?? null],
         ['Size', issue.size],
         ['Labels', issue.labels.join(', ') || null],
-        ...Object.entries(issue.customValues),
+        // A date field's value is a day ("2026-12-12"): as the app writes one.
+        ...Object.entries(issue.customValues).map(([name, value]): [string, string] => [
+          name,
+          /^\d{4}-\d{2}-\d{2}$/.test(value) ? dayOf(value, ctx.now) : value,
+        ]),
         ['Reporter', issue.reporter.name],
         ['Updated', lastChange(new Date(issue.updatedAt), ctx.now)],
         ['Can move to', issue.transitions.map((t) => t.name).join(', ') || null],
@@ -528,7 +544,9 @@ export const COMMANDS: Record<string, Command> = {
       return {
         data: structured,
         lines: [
-          `Started ${key}: ${issue.status.name}, assigned to ${issue.assignee?.name ?? 'you'}.`,
+          sentence(
+            `Started ${key}: ${issue.status.name}, assigned to ${issue.assignee?.name ?? 'you'}`,
+          ),
         ],
       };
     },

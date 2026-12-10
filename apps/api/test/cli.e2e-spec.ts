@@ -95,9 +95,11 @@ describe('the wilco CLI', () => {
     const mine = await cli(['issues']);
     expect(mine.code).toBe(0);
     const lines = mine.stdout.trimEnd().split('\n');
-    expect(lines[0]).toMatch(/^KEY +STATUS +ASSIGNEE +UPDATED +TITLE$/);
-    expect(lines[1]).toMatch(
-      /^FLT-1 +To do +Piotr +Today, \d\d:\d\d +Crew switcher in the header$/,
+    // Only my own: no assignee column.
+    expect(lines[0]).toMatch(/^KEY +STATUS +UPDATED +TITLE$/);
+    expect(lines[1]).toMatch(/^FLT-1 +To do +Today, \d\d:\d\d +Crew switcher in the header$/);
+    expect((await cli(['issues', '--assignee', 'anyone'])).stdout).toMatch(
+      /\nFLT-1 +To do +Piotr +Today, \d\d:\d\d +Crew switcher in the header\n/,
     );
     // Columns line up: the title starts where its heading does.
     expect(lines[1]?.indexOf('Crew')).toBe(lines[0]?.indexOf('TITLE'));
@@ -159,7 +161,7 @@ describe('the wilco CLI', () => {
     expect(board.stdout).toMatch(/\nIn progress +FLT-1 +Piotr +Crew switcher in the top bar\n/);
     const history = await cli(['issue', 'FLT-1', '--history']);
     expect(history.code).toBe(0);
-    expect(history.stdout).toMatch(/^Today, \d\d:\d\d {2}Piotr, over MCP \(wilco-cli\/0\.1\.0\): /);
+    expect(history.stdout).toMatch(/^Today, \d\d:\d\d {2}Piotr, over MCP \(wilco-cli\): /);
     expect(history.stdout).not.toContain('UTC');
     const forYou = await cli(['for-you']);
     expect(forYou.code).toBe(0);
@@ -249,19 +251,17 @@ describe('the wilco CLI', () => {
                     })),
                   }
                 : undefined;
-          res
-            .writeHead(200, { 'Content-Type': 'application/json' })
-            .end(
-              JSON.stringify(
-                result === undefined
-                  ? {
-                      jsonrpc: '2.0',
-                      id: message.id,
-                      error: { code: -32602, message: 'Tool start_issue not found' },
-                    }
-                  : { jsonrpc: '2.0', id: message.id, result },
-              ),
-            );
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify(
+              result === undefined
+                ? {
+                    jsonrpc: '2.0',
+                    id: message.id,
+                    error: { code: -32602, message: 'Tool start_issue not found' },
+                  }
+                : { jsonrpc: '2.0', id: message.id, result },
+            ),
+          );
         });
       });
       await new Promise<void>((done) => older.listen(0, '127.0.0.1', done));

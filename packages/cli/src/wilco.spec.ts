@@ -48,6 +48,17 @@ describe('callTool', () => {
     });
   });
 
+  it('ends a message the service wrote without a full stop with one', async () => {
+    const client = fake(['get_issue'], async () => ({
+      isError: true,
+      content: [{ type: 'text', text: 'Issue not found. Check the key, or call search_issues.' }],
+      structuredContent: { error: { code: 'issue_not_found', message: 'Issue not found' } },
+    }));
+    await expect(callTool(client, 'get_issue', {}, none)).rejects.toMatchObject({
+      message: 'Issue not found.',
+    });
+  });
+
   it('says an older wilco does not have the tool yet', async () => {
     const client = fake(['create_issue', 'list_projects'], thrown);
     await expect(callTool(client, 'delete_issue', {}, none)).rejects.toMatchObject({

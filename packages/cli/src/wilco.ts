@@ -51,7 +51,9 @@ export async function callTool(
       const gone = await missing(client, tool);
       if (gone) throw gone;
     }
-    throw new CliError(coded?.message ?? (text || `wilco refused ${tool}.`), REFUSED, coded?.code);
+    // A service's message may end without a full stop ("Issue not found"): a sentence gets one.
+    const said = (coded?.message ?? (text || `wilco refused ${tool}`)).replace(/([^.!?])$/, '$1.');
+    throw new CliError(said, REFUSED, coded?.code);
   }
   return { structured, text };
 }
@@ -96,7 +98,8 @@ export async function connect({ url, token }: Login, version: string): Promise<W
   const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
     fetch: watched,
     requestInit: {
-      headers: { Authorization: `Bearer ${token}`, 'User-Agent': `wilco-cli/${version}` },
+      // The history names the client by its User-Agent: "over MCP (wilco-cli)".
+      headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'wilco-cli' },
     },
   });
   try {

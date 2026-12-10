@@ -82,3 +82,4 @@ Every change it makes shows in the issue's history as yours, with how it was mad
 - [Connect Claude or another assistant](connect-an-assistant.md)
 - [Tools and prompts](tools-and-prompts.md)
 - [See what needs you](../start/see-what-needs-you.md)
+- [Use wilco from the terminal](use-wilco-from-the-terminal.md): the same work without an assistant.

@@ -141,9 +141,9 @@ describe('issues', () => {
       },
     ]);
     expect(lines).toEqual([
-      'KEY    STATUS       ASSIGNEE  UPDATED    TITLE',
-      'DSP-7  In progress  Tom R.    Yesterday  DSP-7 title',
-      'DSP-3  To do        Tom R.    Tue 8 Dec  DSP-3 title',
+      'KEY    STATUS       UPDATED    TITLE',
+      'DSP-7  In progress  Yesterday  DSP-7 title',
+      'DSP-3  To do        Tue 8 Dec  DSP-3 title',
     ]);
   });
 

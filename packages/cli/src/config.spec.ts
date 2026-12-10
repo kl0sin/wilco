@@ -78,6 +78,9 @@ describe('config', () => {
 describe('baseUrl', () => {
   it('reads the address as people paste it', () => {
     expect(baseUrl('wilco.example.com')).toBe('https://wilco.example.com');
+    expect(baseUrl('localhost:3000/mcp')).toBe('http://localhost:3000');
+    expect(baseUrl('127.0.0.1:3000')).toBe('http://127.0.0.1:3000');
+    expect(baseUrl('localhost.example.com')).toBe('https://localhost.example.com');
     expect(baseUrl(' https://wilco.example.com/ ')).toBe('https://wilco.example.com');
     expect(baseUrl('https://wilco.example.com/mcp')).toBe('https://wilco.example.com');
     expect(baseUrl('https://wilco.example.com/mcp/oauth')).toBe('https://wilco.example.com');

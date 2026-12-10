@@ -62,6 +62,7 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Connect Claude or another assistant](assistants/connect-an-assistant.md)
 - [What to ask your assistant](assistants/what-to-ask.md)
 - [Tools and prompts](assistants/tools-and-prompts.md): every tool an assistant can use, and the Claude Code plugin.
+- [Use wilco from the terminal](assistants/use-wilco-from-the-terminal.md): the `wilco` command for your issues.
 
 ### Run a project or the organisation
 

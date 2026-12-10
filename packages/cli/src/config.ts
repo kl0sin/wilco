@@ -11,12 +11,15 @@ export function configPath(env: Env = process.env): string {
   return join(env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'wilco', 'config.json');
 }
 
-// wilco's address as the person gives it: https:// when no scheme is given, without a trailing slash, and without /mcp or /mcp/oauth when the assistant's address was pasted.
+// wilco's address as the person gives it: https:// when no scheme is given (http:// for this computer, where wilco runs without TLS), without a trailing slash, and without /mcp or /mcp/oauth when the assistant's address was pasted.
 export function baseUrl(input: string): string {
   const typed = input.trim();
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(typed);
   let url: URL;
   try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`);
+    url = new URL(
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `${local ? 'http' : 'https'}://${typed}`,
+    );
   } catch {
     throw usage(`"${typed}" is not an address. Give it as https://wilco.example.com.`);
   }
