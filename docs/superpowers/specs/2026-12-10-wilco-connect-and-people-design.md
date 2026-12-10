@@ -1,0 +1,58 @@
+# Connect until connected, and People for Owners and Admins
+
+Date: 2026-12-10. For 0.1.1. The owner's ask (2026-12-09): "Connect your assistant" set apart until the person has connected; on People, Owners and Admins see when each person was last here and whether they have an assistant, and anything else useful to them. Prototype: `.superpowers/prototypes/assistant-and-members/index.html` (three rounds; shots in `shots/`, round 2 `v2-*`, round 3 `v3-*`).
+
+## The three rounds and his picks
+
+- **Round 1** (shots `connect-*`, `people-*`). Connect: A, the row's words in ink and its beacon's waves dimming in turn; B, a dot at the row's end; C, "Not connected yet" as a second line. People: A, Last seen and Assistant as two columns; B, one quiet line under the email. His answer: the row wants colour, no caption; People's columns read as "info forced in", the Owner's row spreads out.
+- **Round 2** (`v2-*`). Connect: A orange with waves, B a blue glyph with ink words, C orange and still. People: A a meta line under the name with selects, B a details pane, C the meta line with the role as quiet words. His answer: "they still do not invite ... a coloured accent on the icon does not catch the eye; People rather average".
+- **Round 3** (`v3-*`). Connect: A a filled button above Help, B a filled button under Search, C an orange button in the headers of For you and Projects. People: A a real table with sorting and filter chips, B the list with a "Needs a nudge" rail, C a board of people. His pick: "Ok, zgodnie z rekomendacjami. Ma to sens." (as recommended: Connect B, People A).
+
+## 1. Connect: the ink button under Search (round 3, B)
+
+**Who.** Everyone, until one of their own assistants has connected: an assistant finished signing in through OAuth (the assistant itself trades the code for the token, so a sign-in token exists only once it connected), or a token of theirs was used (`last_used_at`). Revoked and expired tokens count: the person has connected once, and that stays true. `GET /api/v1/me` carries `assistantConnected`; unknown (an older answer) counts as connected, so it never shows by mistake.
+
+**What.** The product's ink button across the sidebar's width, right under "Search or jump to", the beacon in the box where the rows' icons sit and the words "Connect your assistant". Folded to icons, a filled square in the icons' column, named by its words and the rows' tooltip. In the phone menu, at its top, above the search (the sidebar draws it there below 900 px). While it shows, the plain "Connect your assistant" row under Workspace is gone, so there is one link at a time; once connected the button goes and the row is back. The classes are written out (`wl-btn wl-btn--ink wl-connect`), so the button directive stays out of the initial bundle.
+
+**The motion, an exception to principle 4.** The owner asked for a subtly animated button, so the beacon sends: the inner pair of waves grows out of the centre and shows, the outer pair 300 ms later, both hold and fade as they grow a little, one calm cycle of 2.8 s (`--dur-send`, `--dur-send-step`, `--curve-move`). Transform and opacity only, on the glyph's own wave paths (split into the centre, the inner and the outer pair in `shell-icon.ts`). At rest while `/connect` is the page shown, and under reduced motion. Recorded as the second exception in `docs/design/design-system.md` principle 4 and in its 4.2 shell row.
+
+**Going plain without a reload.** The connect page reads the session again, once per visit, when its list holds a sign-in or a used token while the session still says no (the moment it says "Connected as …"). And the sidebar reads the session again when the window gets focus while the button shows, so a person who connects from a terminal sees it go when they come back. That read (`SessionStore.recheck`) keeps only an answer that is the same person's session and only while no other read has started; a failed read changes nothing, so the page never goes to an error or to signing in on a focus.
+
+**Contrast.** Light: the ink fill 15.6:1 on the sidebar, its words 17:1. Dark: the fill 2:1, its ring (`--ring-ink`) 3.3:1 and its words 9.1:1, as every ink button.
+
+## 2. People for Owners and Admins: a real table (round 3, A)
+
+**Who.** An organisation Owner or Admin, exactly as the email is today. A Member sees the page as before, a list of names and roles, and the API never sends them the facts: `GET /api/v1/users` and the answers of a role change, disable and enable carry `lastSeenAt`, `assistant`, `projects` and `joinedAt` only for Owners and Admins; for a Member the keys are absent.
+
+**The columns.**
+
+- **Person**: the face, the name, "You", a quiet "Disabled 12 Nov" chip, the email.
+- **Role**: quiet words with a chevron that open the role menu (the select's property look, `snug`, in the body's type). The roles the viewer may give are offered. Where none may be (the last active Owner's own row, an Owner seen by an Admin) every role is shown, the others quiet, and the reason is said only inside the menu, after the roles ("You are the only active Owner. Make someone else an Owner before you change your role.", "Only an Owner can change an Owner."). A disabled person's role is plain words; More has Enable.
+- **Last seen**: "Today" with a small green dot (`--chip-ok`; never without the word), "Yesterday", "3 days ago", "2 weeks ago" (within four weeks), then the day ("11 Nov", with the year when not this one); "Never signed in". Counted on the viewer's calendar.
+- **Assistant**: a generic mark for its kind (a desktop for Claude Desktop, a terminal for the rest) and its name as the connect page names it ("Claude Code", "Codex", what an unknown client calls itself); "No assistant yet".
+- **Projects**: up to three keys, A to Z, in mono; no "+N" (a count that grows with data); "No projects".
+- **Joined**: the day they first signed in.
+
+**Sorting.** A header is a button; pressing it sorts by its column in the column's natural order (A to Z, Owner first, seen most recently first, assistant A to Z, projects A to Z, newest first), pressing it again turns it round; `aria-sort` on the header. An empty cell sorts last either way. Default: Last seen, most recent first.
+
+**Filters.** Chips on the header's filter line, beside the search: Everyone, No assistant yet (and not disabled), Not seen for 2 weeks (no visit in the last 14 days or never, and not disabled), Disabled. A chip that keeps nobody says so in a sentence ("Everyone has connected an assistant.", "Everyone was here in the last two weeks.", "Nobody is disabled.") with Show everyone. They are not in the address (default taken: the search is, the chips are a passing view).
+
+**Narrow.** Under 640 px of sheet (`@container sheet`, so a sheet narrowed by the sidebar stacks too) each person becomes a block: the person on top, More at its corner, then label and value lines (the headers become the labels), whole words, nothing scrolling sideways.
+
+## Data
+
+- `user.last_seen_at` (migration 0033). Everyone who signed in before it gets the latest of their sign-up and their sessions' last renewal; a placeholder from a Jira import stays null.
+- **"Seen" is a visit in a browser.** The auth guard stamps it on a request with a session it lets through, at most once an hour per person: Better Auth reads the column with the session (an additional field), so the guard writes only when the hour has passed, and the update's own condition makes two tabs write once. It never throws. An assistant's use is not a visit: it shows as the assistant.
+- **The assistant** is the person's token with the latest use (a sign-in not used yet: when it signed in), among those that connected. Its name: what its MCP client called itself (`last_client`), else the client it registered as without " (wilco)", else the token's own name.
+- **Projects** are the projects the person has a binding in (added on the project's Members page, or the creator's), archived ones left out, by key A to Z; organisation-wide access without a binding is not listed. **Joined** is `user.created_at`, the first sign-in.
+
+## Defaults taken
+
+- An Admin looking at an Owner gets the role menu with the reason inside it, as the last Owner does, rather than plain words.
+- "Not seen for 2 weeks" counts "Never signed in"; it leaves disabled people out, as "No assistant yet" does.
+- Sorting and the chips live in the page, not the address.
+
+## Not done
+
+- No totals or counts anywhere, by rule.
+- Copy connect link for a person (round 3, B and C) was not built: it is not part of A.

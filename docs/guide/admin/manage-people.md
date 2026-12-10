@@ -2,7 +2,7 @@
 title: Manage people and organisation roles
 summary: Let people in, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
 for: Organisation Owners and Admins. Members see the list of people, without email addresses.
-also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link
+also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected, projects
 ---
 
 # Manage people and organisation roles
@@ -17,7 +17,22 @@ Everyone in wilco has an organisation role:
 
 Open **People** in the sidebar, under **Workspace**.
 
-![People: the sign-in address with Copy link, Find by name or email, and everyone with their role. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
+![People: the sign-in address with Copy link, Find by name or email, the chips, and the table of everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
+
+## See who is here and who has an assistant
+
+Owners and Admins see everyone in a table:
+
+- **Last seen**: when they last used wilco in a browser, such as **Today**, **3 days ago**, **11 Nov**, or **Never signed in**. A green dot marks today.
+- **Assistant**: the one they used most recently, such as **Claude Code**, or **No assistant yet**. Revoked connections count too.
+- **Projects**: up to three of the projects they were added to.
+- **Joined**: the day they first signed in.
+
+An assistant working on its own does not count as a visit: it shows as their assistant.
+
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks** and **Disabled**. **Everyone** shows all again. On a phone, each person is a block of lines.
+
+Members see only the names and roles.
 
 ## Let someone in
 
@@ -53,8 +68,8 @@ To let him back in, open the same menu and choose **Enable Piotr**. His old assi
 
 ## Limits
 
-- Only an Owner can make someone an Owner, or change or disable an Owner. An Admin's list says "Only an Owner can change an Owner."
-- The organisation always keeps one active Owner. The last one cannot change their own role: make someone else an Owner first.
+- Only an Owner can make someone an Owner, or change or disable an Owner. An Owner's role menu tells an Admin "Only an Owner can change an Owner."
+- The organisation always keeps one active Owner. The last one cannot change their own role, and their role menu says so: make someone else an Owner first.
 - Nobody can disable themselves.
 - People are never deleted, only disabled, so their history keeps their name.
 - Project roles are set on each project's **Members** page. See [Give people a role in a project](give-people-a-role.md).
