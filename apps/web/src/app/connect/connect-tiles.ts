@@ -20,7 +20,7 @@ export function assistantIcon(name: string): IconName {
 
 let groups = 0;
 
-/** "What do you use?" (connect-simple prototype): six tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 6". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Below 620 px of room the tiles are rows. */
+/** "What do you use?" (connect-simple prototype): six tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 6". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Below 745 px of room the tiles are rows (six tiles there would be under the 114 px five had at 620). */
 @Component({
   selector: 'app-connect-tiles',
   imports: [Icon],
@@ -161,7 +161,7 @@ let groups = 0;
       color: var(--chip-ok);
     }
     /* Narrow: a list of rows, the icon at the start. */
-    @container tiles (width < 620px) {
+    @container tiles (width < 745px) {
       .opts {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--space-8);

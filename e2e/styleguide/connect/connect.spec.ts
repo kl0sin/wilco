@@ -5,7 +5,7 @@ import { moving } from '../../motion.js';
 // The styleguide's connect page (/styleguide/connect): the checks every page takes, then its own.
 categoryChecks('connect');
 
-// What jsdom cannot measure (connect-simple prototype): the six tiles stand in one row on a wide sheet and become rows below 620 px of room; the waiting dot moves by opacity and transform only.
+// What jsdom cannot measure (connect-simple prototype): the six tiles stand in one row on a wide sheet and become rows below 745 px of room; the waiting dot moves by opacity and transform only.
 for (const width of [1280, 390] as const)
   test(`the tiles stand in one row when there is room, and in rows at ${width} px`, async ({
     page,

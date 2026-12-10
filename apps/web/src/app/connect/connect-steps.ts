@@ -438,7 +438,7 @@ export type Story = 'steps' | 'waiting' | 'connected';
         @if (use() === 'cli') {
           <p class="note" i18n>
             For a script or a server, create a token below and pipe it to
-            <code>wilco login --with-token</code>.
+            <code>{{ cliLine() }} --with-token</code>.
           </p>
           <p class="note" i18n>
             All its commands:

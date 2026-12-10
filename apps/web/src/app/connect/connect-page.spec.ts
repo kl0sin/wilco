@@ -765,7 +765,7 @@ describe('ConnectPage', () => {
       const link = page.el.querySelector<HTMLAnchorElement>('app-connect-steps .note a');
       expect(link?.getAttribute('href')).toBe('/help/assistants/use-wilco-from-the-terminal');
       expect([...page.el.querySelectorAll('app-connect-steps .note')].map(words)).toEqual([
-        'For a script or a server, create a token below and pipe it to wilco login --with-token.',
+        'For a script or a server, create a token below and pipe it to wilco login --url http://localhost:3230 --with-token.',
         'All its commands: Use wilco from the terminal.',
       ]);
       const status = () => words(page.el.querySelector('app-connect-steps [role="status"]'));
