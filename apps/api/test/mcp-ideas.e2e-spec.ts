@@ -294,6 +294,14 @@ describe('the Ideas board over MCP', () => {
       expect(groups.flatMap((g) => g.ideas.map((i) => i.key))).not.toContain('IDEA-3');
     });
 
+    it('takes "me" as the owner in any case', async () => {
+      const mcp = await connect(jan, 'issues:read');
+      const mine = await callTool(mcp, 'list_ideas', { owner: ['me'] });
+      expect(mine.isError).toBe(false);
+      for (const owner of ['Me', 'ME'])
+        expect(await callTool(mcp, 'list_ideas', { owner: [owner] })).toEqual(mine);
+    });
+
     it('refuses a field, group or sort it does not know, naming the argument', async () => {
       const mcp = await connect(jan, 'issues:read');
       for (const [args, field] of [

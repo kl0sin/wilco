@@ -59,13 +59,18 @@ const projectInput = z.string().check(z.trim(), z.toUpperCase(), z.regex(PROJECT
 const nameInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 const cursorInput = z.string().check(z.minLength(1), z.maxLength(200));
 const personInput = z.union([z.literal('me'), z.uuid().check(z.toLowerCase())]);
+// A person as an assistant names one: as personInput, with "me" in any case ("Me", "ME") handed on as "me".
+const mcpPersonInput = z.union([
+  z.string().check(z.trim(), z.regex(/^[mM][eE]$/), z.toLowerCase()),
+  personInput,
+]);
 const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable());
 const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 // A sprint as people and assistants name it: "current", "next", "backlog" or its name, in any case (decision 26).
 const sprintWord = sprintNameSchema;
 // An assignee as an assistant names one: "me", an id from find_users, or a person's whole name or email address when it matches exactly one person (MCP connect, delivery A1).
 const assigneeInput = z.union([
-  personInput,
+  mcpPersonInput,
   z.string().check(z.trim(), z.minLength(1), z.maxLength(254), storable()),
 ]);
 
@@ -575,7 +580,7 @@ export const listIdeasInput = z.strictObject({
     z.array(z.union([ideaHealthSchema, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   owner: z.optional(
-    z.array(z.union([personInput, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
+    z.array(z.union([mcpPersonInput, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   stage: z.optional(z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP))),
   fields: z.optional(z.record(nameInput, z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP)))),

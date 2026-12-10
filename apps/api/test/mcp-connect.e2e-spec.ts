@@ -204,6 +204,8 @@ describe('connecting an assistant over MCP', () => {
       };
       const mine = await keys('me');
       expect(mine.length).toBeGreaterThan(0);
+      expect(await keys('Me')).toEqual(mine);
+      expect(await keys('ME')).toEqual(mine);
       expect(await keys('anna k.')).toEqual(mine);
       expect(await keys('ANNA@example.com')).toEqual(mine);
       expect(await keys(f.anna.userId)).toEqual(mine);
