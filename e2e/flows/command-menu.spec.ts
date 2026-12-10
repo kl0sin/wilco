@@ -28,6 +28,8 @@ const selected = (page: Page) => menu(page).locator('[role="option"][aria-select
 async function openBoard(page: Page, key: string): Promise<void> {
   await page.goto(`/projects/${key}/board`);
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+  // The loading state has the same heading, and the board waits for its For you lines too (a second or more under load): until it is drawn the menu offers none of the board's own rows, and a scan reads the cards fading in.
+  await expect(page.getByText('Loading the board…')).toHaveCount(0);
 }
 
 test('the command menu: opened by Mod+K, the sidebar field and the narrow button, jumps to pages and projects, New issue from every project page, Escape and focus, at 1440 and 390, in light and dark', async ({
