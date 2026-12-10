@@ -25,6 +25,9 @@ const FEATURES = [
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
 const STYLEGUIDE_SHOWS = [
+  // People's table for Owners and Admins and the rule for its controls (connect and people design, round 3).
+  'people/people-table.ts',
+  'people/row-actions.ts',
   // Help's presentational parts (help prototype).
   'help/guide-blocks.ts',
   'help/help-article.ts',

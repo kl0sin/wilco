@@ -278,21 +278,27 @@ test('the sidebar: every item one 36 px box on one axis, open and folded, the wo
     });
   const opened = await geometry('open');
   const folded = await geometry('folded');
-  expect(opened).toHaveLength(7);
+  expect(opened).toHaveLength(8);
   for (const box of [...opened, ...folded]) {
     expect(box).toMatchObject({ x: 14, size: [36, 36], centre: 32 });
     expect([16, 24]).toContain(box.glyph);
   }
   expect(folded.map((box) => box.y)).toEqual(opened.map((box) => box.y));
   expect(opened.flatMap((box) => (box.words === null ? [] : [box.words]))).toEqual(
-    Array(7).fill(50),
+    Array(8).fill(50),
   );
-  // Folded, from the search down: rows 2 apart, and one 28 px slot (2 + 28 + 2) between groups.
+  // Folded, from the search down: rows 2 apart, the Connect button 8 below the search and 10 above For you, and one 28 px slot (2 + 28 + 2) between groups.
   const gaps = folded
     .slice(2)
     .map((box, i) => box.y - folded[i + 1]!.y - 36)
     .filter((gap) => gap !== 2);
-  expect(gaps).toEqual([32, 32]);
+  expect(gaps).toEqual([8, 10, 32, 32]);
+  // Folded, the Connect button is a square in the icons' column.
+  expect(
+    await page
+      .locator('.shell-sample[data-rail="folded"] .wl-connect')
+      .evaluate((link) => [link.clientWidth, link.clientHeight]),
+  ).toEqual([36, 36]);
   const shut = page.locator('.shell-sample[data-rail="folded"] .wl-fold-shut');
   const beacon = page.locator('.shell-sample[data-rail="folded"] .wl-beacon');
   await expect(shut.locator('app-icon')).toHaveCSS('opacity', '0');
