@@ -1,0 +1,263 @@
+/* People's table for Owners and Admins (connect and people design, round 3, option A): one card across the sheet's width, the room shared by its columns; a header sorts. Below 640 px of sheet each person is a block of label and value lines (the headers become the labels), with no sideways scroll and whole words. */
+:host {
+  --people-face: 32px;
+  --people-label: 5.5rem;
+  display: block;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.w-who {
+  inline-size: 26%;
+}
+.w-role {
+  inline-size: 11%;
+}
+.w-seen {
+  inline-size: 14%;
+}
+.w-ai {
+  inline-size: 18%;
+}
+.w-keys {
+  inline-size: 15%;
+}
+.w-joined {
+  inline-size: 9%;
+}
+.w-more {
+  --people-more-col: 56px;
+  inline-size: var(--people-more-col);
+}
+th {
+  block-size: var(--control-xl);
+  padding: 0 var(--space-12);
+  box-shadow: var(--divider-below);
+  text-align: start;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+  white-space: nowrap;
+}
+th:first-child,
+td:first-child {
+  padding-inline-start: var(--space-24);
+}
+th:last-child,
+td:last-child {
+  padding-inline-end: var(--space-16);
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--control-sm);
+  margin-inline-start: calc(var(--space-6) * -1);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+@media (hover: hover) {
+  .sort:hover {
+    background: var(--hover-veil);
+    color: var(--text);
+  }
+}
+th[aria-sort] .sort {
+  color: var(--text);
+}
+.arrow {
+  display: inline-flex;
+  inline-size: var(--space-12);
+}
+td {
+  padding: var(--space-12);
+  vertical-align: middle;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+tbody tr + tr td {
+  box-shadow: var(--divider);
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  min-inline-size: 0;
+}
+.names {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+.name {
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.sub {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+/* The role as quiet words with the chevron beside them, in the body's type, the words lined up with the column's header. */
+.role app-select {
+  --prop-row: var(--control-md);
+  --prop-size: var(--fs-body);
+  --prop-leading: var(--lh-body);
+  margin-inline-start: calc(var(--space-8) * -1);
+}
+.plain,
+.none {
+  color: var(--text3);
+}
+.seen {
+  white-space: nowrap;
+}
+/* Seen today: a small green dot before the word, never without it. */
+.here {
+  --people-here: 8px;
+  display: inline-block;
+  inline-size: var(--people-here);
+  block-size: var(--people-here);
+  margin-inline-end: var(--space-6);
+  border-radius: var(--radius-round);
+  background: var(--chip-ok);
+}
+.client {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.client app-icon {
+  flex: none;
+  color: var(--text3);
+}
+.keys {
+  word-spacing: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-sm);
+  color: var(--text2);
+}
+/* A disabled person: the face fades, the name and the other cells go quiet; the chip says it in words. */
+.off app-face {
+  opacity: 0.5;
+}
+.off .name {
+  color: var(--text2);
+  font-weight: var(--fw-semibold);
+}
+.off td:not(.who),
+.off .client app-icon {
+  color: var(--text3);
+}
+.more {
+  text-align: end;
+}
+/* The small round "More" button, as on the people row (row.css). */
+.more button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--control-md);
+  block-size: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: none;
+  color: var(--text2);
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+@media (hover: hover) {
+  .more button:not([aria-disabled='true']):hover {
+    background: var(--hover-veil);
+    color: var(--text);
+  }
+}
+.more button[aria-expanded='true'] {
+  background: var(--canvas);
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+}
+.more button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.row-menu {
+  --menu-min-width: 200px;
+}
+@container sheet (width < 640px) {
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+  thead {
+    --people-hidden: 1px;
+    position: absolute;
+    inline-size: var(--people-hidden);
+    block-size: var(--people-hidden);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  tr {
+    position: relative;
+    padding: var(--space-16);
+  }
+  tbody tr + tr {
+    box-shadow: var(--divider);
+  }
+  tbody tr + tr td {
+    box-shadow: none;
+  }
+  td,
+  td:first-child,
+  td:last-child {
+    padding: 0;
+  }
+  td.who {
+    padding-inline-end: var(--space-40);
+    margin-block-end: var(--space-10);
+  }
+  td[data-label] {
+    display: grid;
+    grid-template-columns: var(--people-label) minmax(0, 1fr);
+    gap: var(--space-12);
+    align-items: center;
+    min-block-size: var(--control-md);
+    padding-inline-start: calc(var(--people-face) + var(--space-14));
+  }
+  td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    color: var(--text3);
+  }
+  td.more {
+    position: absolute;
+    inset-block-start: var(--space-16);
+    inset-inline-end: var(--space-12);
+  }
+}

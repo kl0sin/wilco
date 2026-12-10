@@ -6,6 +6,7 @@ import {
   computed,
   inject,
   linkedSignal,
+  signal,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,11 +27,16 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { PeopleStore, type PersonOutcome } from './people.store';
 import { PersonRow } from './person-row';
+import { PeopleTable, away } from './people-table';
+import { NOW } from '../ui/format/now';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { rowActions } from './row-actions';
 import { Enter } from '../ui/atoms/enter-leave';
 
 /** "Piotr is now an Admin.": one whole sentence per role, for translation. */
+/** The filter chips over People's table: who may need an Owner or Admin. */
+type PeopleFilter = 'all' | 'no-assistant' | 'away' | 'disabled';
+
 const NOW_A: Record<OrganisationRole, (name: string) => string> = {
   Owner: (name) => $localize`${name}:name: is now an Owner.`,
   Admin: (name) => $localize`${name}:name: is now an Admin.`,
@@ -48,6 +54,7 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
     Page,
     PageHeader,
     PageState,
+    PeopleTable,
     PersonRow,
     ResultSummary,
     SearchField,
@@ -76,6 +83,11 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
     }
     .find {
       display: contents;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-8);
     }
     /* Nobody matches: a quiet frame with three faded faces, the sentence and Clear search (people mockup frame 08). */
     .nobody {
@@ -152,15 +164,42 @@ export class PeoplePage {
         .filter((person) => person.organisationRole === 'Owner' && person.disabledAt === null)
         .length,
   );
+  private readonly now = inject(NOW);
+  protected readonly chips: readonly { key: PeopleFilter; label: string }[] = [
+    { key: 'all', label: $localize`Everyone` },
+    { key: 'no-assistant', label: $localize`No assistant yet` },
+    { key: 'away', label: $localize`Not seen for 2 weeks` },
+    { key: 'disabled', label: $localize`Disabled` },
+  ];
+  protected readonly filter = signal<PeopleFilter>('all');
+  private readonly kept = computed(() => {
+    const now = this.now();
+    const tests: Record<PeopleFilter, (person: UserListItem) => boolean> = {
+      all: () => true,
+      'no-assistant': (person) => !person.assistant && person.disabledAt === null,
+      away: (person) => away(person, now) && person.disabledAt === null,
+      disabled: (person) => person.disabledAt !== null,
+    };
+    return this.manages() ? tests[this.filter()] : tests.all;
+  });
   protected readonly shown = computed(() => {
     const query = this.query().trim().toLocaleLowerCase();
-    if (!query) return this.store.people();
-    return this.store
-      .people()
-      .filter((person) =>
-        [person.name, person.email ?? ''].some((text) => text.toLocaleLowerCase().includes(query)),
-      );
+    const kept = this.store.people().filter(this.kept());
+    if (!query) return kept;
+    return kept.filter((person) =>
+      [person.name, person.email ?? ''].some((text) => text.toLocaleLowerCase().includes(query)),
+    );
   });
+  /** A chip that keeps nobody says so in a whole sentence. */
+  protected readonly nobodyIn = computed(
+    () =>
+      ({
+        all: $localize`Nobody is here yet.`,
+        'no-assistant': $localize`Everyone has connected an assistant.`,
+        away: $localize`Everyone was here in the last two weeks.`,
+        disabled: $localize`Nobody is disabled.`,
+      })[this.filter()],
+  );
   /** For screen readers only (people mockup frame 08): what the list shows now, never how many. */
   protected readonly summary = computed(() => {
     const query = this.query().trim();
@@ -174,11 +213,11 @@ export class PeoplePage {
     void this.store.load();
   }
 
-  protected actionsFor(person: UserListItem) {
+  protected readonly actionsFor = (person: UserListItem) => {
     const me = this.me();
     const role = this.session.role();
     return rowActions({ id: me?.id ?? '', role: role ?? 'Member' }, person, this.activeOwners());
-  }
+  };
 
   protected search(query: string): void {
     this.query.set(query);

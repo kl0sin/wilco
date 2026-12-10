@@ -25,6 +25,20 @@
             [value]="query()"
             (valueChange)="search($event)"
           />
+          <!-- Owners and Admins narrow the table to the people who may need them (connect and people design, round 3). -->
+          <div class="chips" role="group" aria-label="Show" i18n-aria-label>
+            @for (chip of chips; track chip.key) {
+              <button
+                type="button"
+                appButton
+                size="md"
+                [attr.aria-pressed]="filter() === chip.key"
+                (click)="filter.set(chip.key)"
+              >
+                {{ chip.label }}
+              </button>
+            }
+          </div>
         } @else {
           <app-search-field
             label="Find by name"
@@ -58,7 +72,17 @@
     @default {
       <span class="tw:sr-only"><app-result-summary [text]="summary()" /></span>
       <h2 class="tw:sr-only" id="people-list" i18n>Everyone in the organisation</h2>
-      @if (shown().length) {
+      @if (shown().length && manages()) {
+        <app-people-table
+          [people]="shown()"
+          [actionsFor]="actionsFor"
+          [me]="me()?.id"
+          [busy]="store.busy()"
+          (role)="changeRole($event.person, $event.role)"
+          (disable)="disable($event)"
+          (enable)="enable($event)"
+        />
+      } @else if (shown().length) {
         <ul class="wl-list" aria-labelledby="people-list">
           @for (person of shown(); track person.id) {
             <li class="wl-row">
@@ -81,10 +105,17 @@
               <app-face [person]="person" [size]="40" decorative />
             }
           </div>
-          <p i18n>Nobody matches “{{ query().trim() }}”.</p>
-          <button type="button" appButton size="md" (click)="clearSearch()" i18n>
-            Clear search
-          </button>
+          @if (query().trim()) {
+            <p i18n>Nobody matches “{{ query().trim() }}”.</p>
+            <button type="button" appButton size="md" (click)="clearSearch()" i18n>
+              Clear search
+            </button>
+          } @else {
+            <p>{{ nobodyIn() }}</p>
+            <button type="button" appButton size="md" (click)="filter.set('all')" i18n>
+              Show everyone
+            </button>
+          }
         </div>
       }
     }
