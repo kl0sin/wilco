@@ -116,7 +116,7 @@ for (const width of [1440, 390]) {
       // Restore from a row by keyboard: the row leaves, the rows under it slide (transform only), focus on the next Restore, the toast with Undo.
       const restoreRoute = page.getByRole('button', { name: `Restore ${route}` });
       await restoreRoute.focus();
-      // Every frame until the slide ends, in the page: each running animation of a live element, with the properties it changes. Three are no row and may turn, scale or fade in place, so only their transform and opacity are left out: the busy Restore's beacon and its spinner (wl-spin, once a slow answer makes the wait last), and the toast entering in app-toasts. Any other property of theirs still counts.
+      // Every frame until the slide ends, in the page: each running animation of a live element, with the properties it changes. Four are no row and may turn, scale or fade in place, so only their transform and opacity are left out: the busy Restore's beacon and its spinner (wl-spin, once a slow answer makes the wait last), the toast entering in app-toasts, and the waves of the sidebar's Connect button (wl-send), which loop until the person connects an assistant. Any other property of theirs still counts.
       await page.evaluate(() => {
         const seen = new Set<string>();
         Object.assign(window, { seen, recording: true });
@@ -127,7 +127,7 @@ for (const width of [1440, 390]) {
             const target = effect?.target;
             const inPlace =
               target?.classList.contains('wl-beacon') ||
-              (animation as CSSAnimation).animationName === 'wl-spin' ||
+              ['wl-spin', 'wl-send'].includes((animation as CSSAnimation).animationName) ||
               !!target?.closest('app-toasts');
             const props = (effect?.getKeyframes() ?? []).flatMap((frame) =>
               Object.keys(frame).filter(

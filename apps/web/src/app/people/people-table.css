@@ -171,13 +171,9 @@ tbody tr + tr td {
   td {
     display: block;
   }
+  /* Each value carries its header as a label, so the header row goes, sort buttons and all: nothing to tab to that cannot be seen. */
   thead {
-    --people-hidden: 1px;
-    position: absolute;
-    inline-size: var(--people-hidden);
-    block-size: var(--people-hidden);
-    overflow: hidden;
-    clip-path: inset(50%);
+    display: none;
   }
   /* The label and value pairs take the stack's width: two or three to a line where the sheet is wide, one at 390. */
   tr {
