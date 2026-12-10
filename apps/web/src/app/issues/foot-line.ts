@@ -13,7 +13,12 @@ import { relativeTime } from '../ui/format/relative-time';
   template: `
     @let size = faceSize();
     @if (size && face(); as face) {
-      <app-face [person]="face" [size]="size" decorative />
+      <app-face
+        [person]="face"
+        [size]="size"
+        [style.margin-block-start]="faceNudge(size)"
+        decorative
+      />
     }
     <span>
       @for (part of words(); track $index) {
@@ -62,6 +67,10 @@ export class FootLine {
   readonly item = input.required<ForYouItem>();
   /** The face's size, 0 for none (the issue rows: their face is the assignee's, at the row's end). */
   readonly faceSize = input<16 | 22 | 0>(16);
+  /** The face beside the first line, centred on it however the line wraps: half the gap between the line's height and the face's (a 22 px face on a 16 px line moves up 3 px). */
+  protected faceNudge(size: number): string {
+    return `calc((1lh - ${size}px) / 2)`;
+  }
   private readonly me = inject(SessionStore);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);

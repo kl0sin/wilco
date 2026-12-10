@@ -87,9 +87,9 @@ app-label-chips {
   box-shadow: var(--divider);
 }
 
+/* The face stands beside the first line when the line wraps (the owner's choice B, 2026-12-10); foot-line.ts centres it on that line. */
 .last {
   display: flex;
-  align-items: center;
   gap: var(--space-8);
   margin: 0;
   font-size: var(--fs-caption);
