@@ -442,8 +442,8 @@ export type Story = 'steps' | 'waiting' | 'connected';
           </p>
           <p class="note" i18n>
             All its commands:
-            <a class="wl-link" routerLink="/help/assistants/use-wilco-from-the-terminal"
-              >Use wilco from the terminal</a
+            <a class="wl-link" routerLink="/help/assistants/terminal-everyday-commands"
+              >Everyday commands in the terminal</a
             >.
           </p>
         }

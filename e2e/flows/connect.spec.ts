@@ -477,10 +477,9 @@ test('a person picks the wilco CLI, has its three lines for this wilco, and its 
       `wilco login --url ${baseURL}`,
       'wilco issues',
     ]);
-    await expect(steps.getByRole('link', { name: 'Use wilco from the terminal' })).toHaveAttribute(
-      'href',
-      '/help/assistants/use-wilco-from-the-terminal',
-    );
+    await expect(
+      steps.getByRole('link', { name: 'Everyday commands in the terminal' }),
+    ).toHaveAttribute('href', '/help/assistants/terminal-everyday-commands');
     await checkAccessibility(page, 'the wilco CLI’s steps');
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await steps.getByRole('button', { name: 'Copy the line' }).nth(1).click();

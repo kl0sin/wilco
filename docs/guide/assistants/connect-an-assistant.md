@@ -68,7 +68,7 @@ Most assistants have a place to add an "MCP server" or "connector". Give it the 
 
 ## The wilco CLI
 
-The `wilco` command works on issues from your terminal. Pick **wilco CLI** for its three lines: install it, sign in through your browser, and try `wilco issues`. See [Use wilco from the terminal](use-wilco-from-the-terminal.md).
+The `wilco` command works on issues from your terminal. Pick **wilco CLI** for its three lines: install it, sign in through your browser, and try `wilco issues`. See [Install wilco in the terminal and sign in](use-wilco-from-the-terminal.md).
 
 ## Choose what the assistant may do
 
