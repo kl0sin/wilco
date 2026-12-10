@@ -58,7 +58,7 @@ Outside the image the API keeps the files in `ATTACHMENTS_DIR` (by default `.dat
 
 The migrations run as the migration role before the new API starts.
 
-With the published image ([Install wilco on a server](install-on-a-server.md#upgrade)), back up, then in the install's folder:
+With the published image ([Install wilco on a server](install-on-a-server.md#upgrade)), back up, then in the install's folder (when `WILCO_IMAGE` names a full version such as `0.1.1`, change it to the new one first):
 
 ```sh
 docker compose pull

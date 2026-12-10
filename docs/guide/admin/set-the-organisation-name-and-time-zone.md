@@ -35,8 +35,8 @@ Under **General**, Owners and Admins see **wilco version**. It says which wilco 
 
 wilco asks GitHub once a day whether a newer release is out. When one is, Owners and Admins see a quiet line in the sidebar, above **Help**, such as **wilco 0.1.2 is out**. It leads to **wilco version**, which says what to do:
 
-- **A patch**, such as 0.1.2 on 0.1.1: the two commands to run in the install's folder, with **What changed** and **Back up first**. An install pinned to a full version, such as 0.1.1, is told to change it to 0.1.2 first.
-- **A new line**, such as 0.2.0 on 0.1.1: change the image tag from 0.1 to 0.2, then pull and start. **Read what to do first** opens the release's notes.
+- **A patch**, such as 0.1.2 on 0.1.1: the two commands to run in the install's folder, with **What changed** and **Back up first**. An install pinned to a full version, such as 0.1.1, is told instead to change the image tag from 0.1.1 to 0.1.2, then pull and start; when wilco cannot tell (an install made from 0.1.0's files), it shows the commands and says to change a full version first.
+- **A new line**, such as 0.2.0 on 0.1.1: change the image tag from 0.1 to 0.2 (from 0.1.1 to 0.2.0 on a pinned install), then pull and start. **Read what to do first** opens the release's notes.
 
 A patch comes first: on 0.1.1 you hear of 0.1.2 even when 0.2.0 is out.
 
