@@ -39,6 +39,14 @@ describe('completion', () => {
     execFileSync('bash', ['-n'], { input: script('bash') });
     execFileSync('/bin/zsh', ['-n'], { input: script('zsh') });
     expect(script('zsh')).toMatch(/^#compdef wilco\n/);
+    // Loaded for real, in a zsh that has not run compinit itself.
+    expect(
+      execFileSync('/bin/zsh', ['-fc', 'eval "$(cat)"; print -r -- "${_comps[wilco]}"'], {
+        input: script('zsh'),
+        env: { PATH: process.env['PATH'], HOME: mkdtempSync(join(tmpdir(), 'wilco-zsh-')) },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      }).toString(),
+    ).toBe('_bash_complete -F _wilco\n');
     if (existsSync('/opt/homebrew/bin/fish'))
       execFileSync('/opt/homebrew/bin/fish', ['--no-execute'], { input: script('fish') });
   });

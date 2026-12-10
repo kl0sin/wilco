@@ -93,7 +93,7 @@ const fish = (table: Table) => {
 export function completion(shell: string, table: Table): string | null {
   if (shell === 'bash') return bash(table);
   if (shell === 'zsh')
-    return `#compdef wilco\n# wilco completion for zsh. Load it in ~/.zshrc: eval "$(wilco completion zsh)"\nautoload -U +X bashcompinit && bashcompinit\n${bash(table).split('\n').slice(1).join('\n')}`;
+    return `#compdef wilco\n# wilco completion for zsh. Load it in ~/.zshrc: eval "$(wilco completion zsh)"\n(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }\nautoload -U +X bashcompinit && bashcompinit\n${bash(table).split('\n').slice(1).join('\n')}`;
   if (shell === 'fish') return fish(table);
   return null;
 }
