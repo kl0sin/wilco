@@ -8,7 +8,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.
 
-When you upgrade, `migrate` adds when each person was last seen (`user.last_seen_at`) and builds a new index on the issue history (`issue_event`); while the index is built, changes to issues wait, a few seconds for each million history rows. A large instance can build it first with `create index concurrently`, under the name `issue_event_actor`.
+When you upgrade, `migrate` adds when each person was last seen (`user.last_seen_at`) and builds a new index on the issue history (`issue_event`); while the index is built, changes to issues wait, a few seconds for each million history rows. A large instance can build it first, with the app running, as the migration role: `create index concurrently if not exists issue_event_actor on issue_event (actor_id, project_id, occurred_at desc) where actor_id is not null;`.
 
 ### Added
 
