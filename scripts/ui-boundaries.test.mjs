@@ -181,6 +181,9 @@ const FEATURE_DOORS = [
   { from: 'issues/comment-entry.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/comment-files.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
+  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/drop-veil.ts' },
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },

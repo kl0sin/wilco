@@ -1,5 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { AttachmentsStore, atMost, pastedFiles } from './attachments.store';
 
 /** Where a dragged file would land: the issue, or the open editor under the pointer. */
@@ -13,17 +22,20 @@ const box = (rect: DOMRect) => ({
   height: rect.height,
 });
 
+/** The veils on screen, oldest first: only the newest acts, so a dialog's own (New issue, opened over an issue's preview) takes what is dropped or pasted while it is open, never the issue under it. */
+const veils: object[] = [];
+
 /** A field takes its own paste: the issue's paste is anywhere else on the page. */
 const inField = (target: EventTarget | null) =>
   target instanceof Element &&
   !!target.closest('input, textarea, select, [contenteditable="true"], .ProseMirror');
 
 /**
- * A file dragged over the issue (attachments design, "A drop on the issue"): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred on it, say "Drop into the description" or "Drop into the comment"; the editor takes the drop in its text at the pointer (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when the strip is out of sight the toast says "Added **bay-7-photo.jpg**".
+ * A file dragged over the issue (attachments design, "A drop on the issue"), or over the New issue dialog (`dialog`: the dialog dims instead of the sheet, its description field rises and the words say "Drop into the description"; a file dropped or pasted anywhere in the dialog but on the text is handed to `dropped`, for the text to take at its end): once a dragged file (only a file) enters the window, the issue's sheet dims to its canvas colour and says in its middle, beside the orange signal mark, "Drop to attach to DSP-221" and "25 MB at most". No dashed box, no ring. Enter and leave are counted, so it never flickers over the page's children. Over an open editor (the description's, the comment being written) that card rises above the dim and the words, centred on it, say "Drop into the description" or "Drop into the comment"; the editor takes the drop in its text at the pointer (`description-editor.ts`). A drop anywhere else attaches the file to the issue. A file pasted outside every field is attached to the issue too; when the strip is out of sight the toast says "Added **bay-7-photo.jpg**".
  */
 @Component({
   selector: 'app-drop-veil',
-  host: { '[class.still]': 'still()' },
+  host: { '[class.still]': 'still()', '[class.in-dialog]': 'dialog()' },
   template: `
     @if (still() ? { left: 0, top: 0, width: 0, height: 0 } : sheet(); as at) {
       <div
@@ -78,6 +90,11 @@ const inField = (target: EventTarget | null) =>
       inset: 0;
       animation: none;
     }
+    /* Over the dialog it sits in, placed in the dialog's own box (an animated dialog would make a fixed one its own anyway). */
+    :host(.in-dialog) .veil {
+      position: absolute;
+      border-radius: var(--radius-modal);
+    }
     .veil {
       position: fixed;
       z-index: var(--veil-z);
@@ -129,9 +146,14 @@ const inField = (target: EventTarget | null) =>
   `,
 })
 export class DropVeil {
-  readonly issueKey = input.required<string>();
+  readonly issueKey = input('');
   /** Drawn at rest over its own box, for the styleguide. */
   readonly still = input(false);
+  /** Over the New issue dialog (its parent element) rather than the issue's sheet. */
+  readonly dialog = input(false);
+  /** In a dialog: the files dropped or pasted off its text. */
+  readonly dropped = output<File[]>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly files = inject(AttachmentsStore);
   private readonly document = inject(DOCUMENT);
   protected readonly gap = 24;
@@ -165,34 +187,39 @@ export class DropVeil {
 
   constructor() {
     const doc = this.document;
+    veils.push(this);
+    const mine = () => veils.at(-1) === this;
     const enter = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || !mine()) return;
       event.preventDefault();
       if (this.depth++ === 0) this.place();
       this.aim(event);
     };
     const over = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || !mine()) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
       this.aim(event);
     };
     const leave = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || !mine()) return;
       if (--this.depth <= 0) this.end();
     };
     // After the editor's own drop (it prevents the default when it took the file into its text).
     const drop = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || !mine()) return;
       this.end();
       if (event.defaultPrevented) return;
       event.preventDefault();
-      this.files.attach([...(event.dataTransfer?.files ?? [])], 'issue');
+      const dropped = [...(event.dataTransfer?.files ?? [])];
+      if (this.dialog()) this.dropped.emit(dropped);
+      else this.files.attach(dropped, 'issue');
     };
     const paste = (event: ClipboardEvent) => {
       const pasted = pastedFiles(event);
-      if (!pasted.length || inField(event.target) || event.defaultPrevented) return;
+      if (!pasted.length || inField(event.target) || event.defaultPrevented || !mine()) return;
       event.preventDefault();
+      if (this.dialog()) return this.dropped.emit(pasted);
       const started = this.files.attach(pasted, 'issue');
       const strip = doc.querySelector('app-file-strip')?.getBoundingClientRect();
       const seen = !!strip && strip.bottom > 0 && strip.top < innerHeight;
@@ -206,6 +233,7 @@ export class DropVeil {
     doc.addEventListener('paste', paste);
     addEventListener('scroll', scroll, { passive: true });
     inject(DestroyRef).onDestroy(() => {
+      veils.splice(veils.indexOf(this), 1);
       doc.removeEventListener('dragenter', enter);
       doc.removeEventListener('dragover', over);
       doc.removeEventListener('dragleave', leave);
@@ -216,8 +244,13 @@ export class DropVeil {
     });
   }
 
-  /** The sheet: the page's main surface, within the window. */
+  /** The sheet: the page's main surface, within the window; in a dialog, the dialog's box, in its own terms. */
   private place(): void {
+    const dialog = this.dialog() ? this.host.parentElement : null;
+    if (dialog) {
+      const { scrollTop: top, clientWidth: width, clientHeight: height } = dialog;
+      return this.sheet.set({ left: 0, top, width, height });
+    }
     const main = this.document.querySelector('main') ?? this.document.body;
     const rect = main.getBoundingClientRect();
     const top = Math.max(0, rect.top);
@@ -225,14 +258,18 @@ export class DropVeil {
     this.sheet.set({ left: rect.left, top, width: rect.width, height: Math.max(0, bottom - top) });
   }
 
-  /** The open editor under the pointer rises above the dim; the words follow it. */
+  /** The open editor under the pointer rises above the dim; the words follow it. In a dialog its description field rises wherever the pointer is. */
   private aim(event: DragEvent): void {
+    const dialog = this.dialog() ? this.host.parentElement : null;
     const target = event.target instanceof Element ? event.target : null;
-    const card =
-      target?.closest<HTMLElement>('app-comment-composer.open, app-description-card') ?? null;
+    const card = dialog
+      ? dialog.querySelector<HTMLElement>('app-description-field')
+      : (target?.closest<HTMLElement>('app-comment-composer.open, app-description-card') ?? null);
     const open =
       card &&
-      (card.matches('app-comment-composer') || !!card.querySelector('app-description-field'));
+      (!!dialog ||
+        card.matches('app-comment-composer') ||
+        !!card.querySelector('app-description-field'));
     const el = open ? card : null;
     if (el !== this.risen) {
       this.lower();
@@ -242,7 +279,14 @@ export class DropVeil {
       }
     }
     this.to.set(!el ? 'issue' : el.matches('app-comment-composer') ? 'comment' : 'description');
-    this.lit.set(el ? box(el.getBoundingClientRect()) : null);
+    if (!el || !dialog) return this.lit.set(el ? box(el.getBoundingClientRect()) : null);
+    const [at, from] = [el.getBoundingClientRect(), dialog.getBoundingClientRect()];
+    this.lit.set({
+      left: at.left - from.left,
+      top: at.top - from.top + dialog.scrollTop,
+      width: at.width,
+      height: at.height,
+    });
   }
 
   private lower(): void {

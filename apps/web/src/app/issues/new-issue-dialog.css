@@ -10,6 +10,7 @@
   display: block;
 }
 .dialog {
+  position: relative; /* the drop veil's box */
   box-sizing: border-box;
   inline-size: var(--dialog-width);
   max-inline-size: 100%;

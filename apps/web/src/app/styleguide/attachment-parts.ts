@@ -30,6 +30,7 @@ const upload = (
   target: 'issue',
   preview: null,
   progress: signal(part),
+  kept: signal(false),
   done: new Promise<null>(() => undefined),
 });
 

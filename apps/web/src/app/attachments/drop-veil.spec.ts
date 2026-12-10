@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AttachmentsStore } from './attachments.store';
@@ -23,6 +24,23 @@ async function render() {
   const el = fixture.nativeElement as HTMLElement;
   const words = () => [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim());
   return { el, fixture, attach, words };
+}
+
+@Component({ selector: 'app-description-field', template: `<p i18n>Steps</p>` })
+class FieldStub {}
+
+/** The New issue dialog as the veil sees it: its box, the description field in it, and its own veil. */
+@Component({
+  imports: [DropVeil, FieldStub],
+  template: `<form class="dialog">
+    <textarea class="title"></textarea><app-description-field /><button type="button" i18n>
+      Size
+    </button>
+    <app-drop-veil [dialog]="true" (dropped)="got.push($event)" />
+  </form>`,
+})
+class DialogHost {
+  readonly got: File[][] = [];
 }
 
 describe('DropVeil', () => {
@@ -62,6 +80,46 @@ describe('DropVeil', () => {
       [[[photo], 'issue']],
       null,
     ]);
+  });
+
+  it('in the New issue dialog over an issue: raises the description, says so, and hands a drop or paste off the text to it, never to the issue under it', async () => {
+    const { attach } = await render();
+    const fixture = TestBed.createComponent(DialogHost);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    const shot = new File(['x'], 'screenshot.png');
+    const pill = el.querySelector('button')!;
+    drag('dragenter', pill, [shot]);
+    await fixture.whenStable();
+    const field = el.querySelector('app-description-field')!;
+    expect([
+      [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim()),
+      field.classList.contains('wl-droplit'),
+    ]).toEqual([['Drop into the description', '25 MB at most'], true]);
+    const dropped = drag('drop', pill, [shot]);
+    const paste = (target: Element) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [shot], getData: () => '' },
+      });
+      target.dispatchEvent(event);
+    };
+    paste(el.querySelector('textarea')!);
+    paste(pill);
+    await fixture.whenStable();
+    expect([
+      dropped.defaultPrevented,
+      fixture.componentInstance.got,
+      attach.mock.calls,
+      field.classList.contains('wl-droplit'),
+    ]).toEqual([true, [[shot], [shot]], [], false]);
+    fixture.destroy();
+    el.remove();
+    // Closed, the issue's veil takes drops again.
+    drag('dragenter', document.body, [shot]);
+    drag('drop', document.body, [shot]);
+    expect(attach.mock.calls).toEqual([[[shot], 'issue']]);
   });
 
   it('attaches a file pasted outside every field to the issue, and leaves a field’s paste to it', async () => {

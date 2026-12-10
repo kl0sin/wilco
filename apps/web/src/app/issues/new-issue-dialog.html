@@ -45,6 +45,8 @@
     <app-description-field
       #descriptionRef
       look="dialog"
+      [files]="'description'"
+      [locked]="busy()"
       [(value)]="description"
       (commit)="create()"
     />
@@ -213,7 +215,7 @@
       />
       <span id="wl-new-issue-another" class="words" i18n>Create another</span>
     </label>
-    <p class="said" role="status">{{ said() }}</p>
+    <p class="said" role="status">{{ status() }}</p>
     @if (problem(); as problem) {
       <p class="wl-error problem" role="alert">
         <app-icon name="warning" [size]="12" />{{ problem }}
@@ -234,4 +236,5 @@
       </button>
     </span>
   </footer>
+  <app-drop-veil [dialog]="true" (dropped)="takeFiles($event)" />
 </form>

@@ -512,4 +512,38 @@ describe('attachments over /api/v1', () => {
       .expect(200);
     expect((await list(key)).items.map((item) => item.inDescription)).toEqual([false, false]);
   });
+
+  it('takes a held file at once when the description already links it: the pictures of a new issue, sent after its create', async () => {
+    const [shot, sheet, loose] = [await uuidv7(), await uuidv7(), await uuidv7()];
+    const made = await createIssue(f, {
+      title: 'Made with a picture',
+      description: `Before ![bay-7-photo.jpg](/api/v1/attachments/${shot}) and [handover.pdf](/api/v1/attachments/${sheet})`,
+    });
+    // Nobody reads a file before it is sent: the text's links draw nothing till then.
+    expect((await list(made.key, f.piotr)).items).toEqual([]);
+    await added(made.key, 'bay-7-photo.jpg', files.jpeg, { id: shot, held: true });
+    await added(made.key, 'handover.pdf', files.pdf, { id: sheet, held: true });
+    await added(made.key, 'pad-sizes.csv', files.csv, { id: loose, held: true });
+    expect(
+      (await list(made.key)).items.map((item) => [item.name, item.inDescription, item.held]),
+    ).toEqual([
+      ['pad-sizes.csv', false, true],
+      ['handover.pdf', true, false],
+      ['bay-7-photo.jpg', true, false],
+    ]);
+    // Everyone reading the issue sees the two the text took; the one it does not link stays the uploader's, held till the sweep.
+    expect((await list(made.key, f.piotr)).items.map((item) => item.name)).toEqual([
+      'handover.pdf',
+      'bay-7-photo.jpg',
+    ]);
+    expect(await history(made.key)).toEqual([
+      'attachment_added handover.pdf',
+      'attachment_added bay-7-photo.jpg',
+    ]);
+    // The issue keeps its first version: no save was needed to take them.
+    const issue = (await as(f.anna).get(`/issues/${made.key}`).expect(200)).body as {
+      version: number;
+    };
+    expect(issue.version).toBe(made.version);
+  });
 });

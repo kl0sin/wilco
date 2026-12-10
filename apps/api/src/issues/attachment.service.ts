@@ -192,10 +192,18 @@ export class AttachmentService {
         : null;
       const size = (await stat(tmp)).size;
       const sha256 = await sha256Of(tmp);
-      const held = query.held === 'true';
       return await this.db.transaction().execute(async (trx) => {
         const now = await this.lockIssue(trx, access, parsed);
         if (!abilities(access, now).update) throw forbidden();
+        // A file the stored description already links is taken at once, as its save would have taken it (the New issue dialog sends its pictures after the create). Read under the issue's lock, so a save running beside it either sees the row or is seen.
+        const { description } = await trx
+          .selectFrom('issue')
+          .select('description')
+          .where('id', '=', now.issueId)
+          .forShare()
+          .executeTakeFirstOrThrow();
+        const linked = query.id !== undefined && attachmentIdsIn(description).includes(query.id);
+        const held = query.held === 'true' && !linked;
         const inserted = await trx
           .insertInto('attachment')
           .values({
@@ -233,6 +241,12 @@ export class AttachmentService {
               new_value: json(inserted.id),
               new_display: query.name,
             })
+            .execute();
+        if (linked)
+          await trx
+            .updateTable('attachment')
+            .set({ in_description: true })
+            .where('id', '=', inserted.id)
             .execute();
         // Moved to its id before the commit: a failed commit removes them below; a committed row always has its bytes.
         await place(tmp, this.path(inserted.id), image);

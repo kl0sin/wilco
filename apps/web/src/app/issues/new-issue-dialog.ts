@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  attachmentIdsIn,
   issueSchema,
   placedIssuesSchema,
   projectPeopleSchema,
@@ -26,6 +27,8 @@ import {
   type SprintList,
 } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
+import { AttachmentsStore } from '../attachments/attachments.store';
+import { DropVeil } from '../attachments/drop-veil';
 import { announcePolitely } from '../ui/atoms/announce';
 import { newId } from '../api/new-id';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -109,13 +112,14 @@ export class LabelsField implements FieldContext {
   );
 }
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed; Escape in the link popover closes only the popover. */
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed; Escape in the link popover closes only the popover. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
     Enter,
     ButtonDirective,
     DescriptionField,
+    DropVeil,
     EpicTag,
     FormField,
     Icon,
@@ -132,6 +136,7 @@ export class LabelsField implements FieldContext {
     TypeLabel,
   ],
   host: { '(keydown)': 'keydown($event)' },
+  providers: [AttachmentsStore],
   templateUrl: './new-issue-dialog.html',
   // The Labels pill shares the select's pill look.
   styleUrls: ['./new-issue-dialog.css', '../ui/atoms/property-pill.css'],
@@ -141,6 +146,8 @@ export class NewIssueDialog {
   private readonly ref = inject<DialogRef<void>>(DialogRef);
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmDialog);
+  /** The files put in Description: there is no issue yet, so they are kept unsent till it is created. */
+  private readonly files = inject(AttachmentsStore);
   private readonly titleField = viewChild.required<ElementRef<HTMLTextAreaElement>>('titleInput');
   private readonly descriptionField = viewChild.required<DescriptionField>('descriptionRef');
   private readonly titleRef = viewChild.required<FormField>('titleRef');
@@ -200,6 +207,8 @@ export class NewIssueDialog {
   protected readonly labelsError = signal<string | null>(null);
   protected readonly problem = signal<string | null>(null);
   protected readonly said = signal('');
+  /** A refused file's line, as an open editor's foot says it on the issue page; else what was said last. */
+  protected readonly status = computed(() => this.files.footLine()?.text ?? this.said());
   private readonly people = signal<readonly PersonRef[]>([]);
   private readonly sprints = signal<SprintList | null>(null);
   /** One id per draft: a failed try sends the same id again, so a lost answer never makes two issues (spec section 6). */
@@ -228,6 +237,7 @@ export class NewIssueDialog {
   );
 
   constructor() {
+    this.files.keepUnsent = true;
     void this.read();
     // An epic has no parent: choosing an epic-level type drops the one chosen.
     effect(() => {
@@ -242,7 +252,16 @@ export class NewIssueDialog {
       event.preventDefault();
       void this.cancel();
     });
-    destroyRef.onDestroy(() => keys.unsubscribe());
+    destroyRef.onDestroy(() => {
+      keys.unsubscribe();
+      // Closed without creating (Cancel, Escape, a lost right): the kept files go with it, unsent.
+      this.files.dropKept();
+    });
+  }
+
+  /** A file dropped or pasted in the dialog but off the text goes into the description at its end. */
+  protected takeFiles(files: File[]): void {
+    this.descriptionField().takeFiles(files);
   }
 
   /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
@@ -325,6 +344,9 @@ export class NewIssueDialog {
       if (!result.ok)
         return this.refusedWith(result.status, result.error.code, result.error.fields);
       this.id = newId();
+      this.files.footLine.set(null);
+      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent.
+      await this.files.sendKept(result.data.key, attachmentIdsIn(description));
       const sprint = this.sprint();
       const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
       const another = this.another();

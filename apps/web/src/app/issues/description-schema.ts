@@ -408,9 +408,11 @@ function authorsHardBreak() {
   });
 }
 
-/** How the editor draws a file of the issue in its text (attachments design, "The link in stored text"): `upload` while it is on its way (its local preview and how far it got), `live` once stored, `none` when the file is not in the issue's list (deleted, another issue's, never there), which draws nothing. Only drawing asks this: parsing and writing never do, so the Markdown keeps every link. `watch` calls back whenever an answer may have changed. */
+/** How the editor draws a file of the issue in its text (attachments design, "The link in stored text"): `upload` while it is on its way (its local preview and how far it got; `kept` while it waits unsent for its issue to be created, drawn at full strength without a bar), `live` once stored, `none` when the file is not in the issue's list (deleted, another issue's, never there), which draws nothing. Only drawing asks this: parsing and writing never do, so the Markdown keeps every link. `watch` calls back whenever an answer may have changed. */
 export interface FileDrawing {
-  state(id: string): { upload: { preview: string | null; progress: number } } | 'live' | 'none';
+  state(
+    id: string,
+  ): { upload: { preview: string | null; progress: number; kept?: boolean } } | 'live' | 'none';
   watch(redraw: () => void): () => void;
 }
 
@@ -466,6 +468,11 @@ function fileImageView(files?: FileDrawing) {
       }
       if (state.upload.preview && img.getAttribute('src') !== state.upload.preview)
         img.setAttribute('src', state.upload.preview);
+      if (state.upload.kept) {
+        dom.classList.remove('up');
+        bar.remove();
+        return;
+      }
       dom.classList.add('up');
       bar.style.setProperty('--p', String(state.upload.progress));
       if (bar.parentNode !== dom) dom.append(bar);
