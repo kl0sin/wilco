@@ -1,16 +1,16 @@
 # wilco: the wilco command for the terminal
 
-Status: first version, built 2026-12-10. The owner agreed to it on 2026-12-10 after Tom, a developer, asked for a way to work on wilco from the terminal, like `gh`. Small enough that the build follows this page directly; there is no plan file.
+Status: first version built 2026-12-10; the complete CLI (browser sign-in, several addresses, the keychain, a command for every tool, completion, ready for npm) built the same night on `feat/cli-complete`. The owner agreed to the first version on 2026-12-10 after Tom, a developer, asked for a way to work on wilco from the terminal, like `gh`, and then asked for the complete one ("kompletnego CLI, tak aby każdego zadowolić"). The server is unchanged.
 
 ## Why
 
-People who live in a terminal leave it to open wilco in a browser for every small step: see what is theirs, read an issue, move it, say something on it. An assistant already does all of that through `/mcp`; a person at a shell prompt has nothing. The first version is for that everyday work. Scripting and CI come later, but `--json` and the exit codes are their seed.
+People who live in a terminal leave it to open wilco in a browser for every small step: see what is theirs, read an issue, move it, say something on it. An assistant already does all of that through `/mcp`; a person at a shell prompt has nothing. The first version was for that everyday work; the complete one reaches every tool an assistant has, and scripts and CI (`--json` fields, `WILCO_TOKEN`, the exit codes).
 
 ## Decisions
 
 1. **A thin client of `/mcp`, no new server API.** `/mcp` already takes personal tokens and offers every tool the work needs; the REST API takes sessions only. The CLI calls the tools over the streamable HTTP transport with `@modelcontextprotocol/client` 2.4.0 (already in the repo), so it can do exactly what an assistant with the same token can, under the same checks, history and limits. Nothing in `apps/api` changes.
 2. **A package of its own.** `packages/cli`, `@wilco/cli`, bin `wilco`, TypeScript built to plain Node 24 ESM with `tsc`. One runtime dependency, the MCP client. Arguments are read with `node:util` `parseArgs`; no colour library.
-3. **Signing in.** `wilco login [--url]` asks for the address and the token (the token is typed without echo on a terminal, or read from stdin when piped), checks it with `list_projects`, and keeps `{ url, token }` in `$XDG_CONFIG_HOME/wilco/config.json` (default `~/.config/wilco/config.json`), mode 0600 in a 0700 folder; it is written as a new 0600 file renamed over the old one, so an old file open to others is never written into and a link at its place is replaced, not followed. `WILCO_TOKEN` is used over the file, with `WILCO_URL` or the saved address. `WILCO_URL` alone takes the saved token only when it is the saved address; any other address needs `WILCO_TOKEN`, so an `.envrc` in a cloned repository cannot send the saved token elsewhere. An `http://` address of another computer is refused, since the token would cross the network in clear, unless `wilco login --insecure` took it (kept in the file) or `WILCO_ALLOW_HTTP=1` is set. An address with a name and password in it is refused. `wilco logout` removes the file and says the token works until it is revoked on the Connect page. An address without a scheme is `https://`, except `localhost`, `127.0.0.1` and `[::1]`, which are `http://`; a pasted `/mcp` or `/mcp/oauth` is dropped.
+3. **Signing in, the file and the environment.** `wilco login` signs in through the browser (decision 13), or with `--with-token`, which reads a personal token from stdin or asks for it without echo (a piped token with no flag is still taken, as the first version did). Either is checked with `list_projects`. The config is `$XDG_CONFIG_HOME/wilco/config.json` (default `~/.config/wilco/config.json`), mode 0600 in a 0700 folder, written as a new 0600 file renamed over the old one, so an old file open to others is never written into and a link at its place is replaced, not followed; it is removed when no address is left in it. `WILCO_TOKEN` is used over the file, with `WILCO_URL` or the active address; when both are set the file is not read at all. `WILCO_URL` alone takes a kept token only for that address; any other address needs `WILCO_TOKEN`, so an `.envrc` in a cloned repository cannot send a kept token elsewhere. An `http://` address of another computer is refused, since the token would cross the network in clear, unless `wilco login --insecure` took it (kept with the address) or `WILCO_ALLOW_HTTP=1` is set. An address with a name and password in it is refused. An address without a scheme is `https://`, except `localhost`, `127.0.0.1` and `[::1]`, which are `http://`; a pasted `/mcp` or `/mcp/oauth` is dropped.
 4. **The token is never shown.** No `--token` option exists, so it never lands in argv or shell history. It travels only in the `Authorization` header. Every line the command prints, errors included, is scrubbed of every token the run has seen (`src/output.ts`). A token with a character that is not visible ASCII is "not valid" before anything is sent.
 5. **Who you are.** No tool answers "who am I". `whoami` and `login` read it from what `/mcp` tells every client first (its instructions: "You work as Tom R., who owns this token", whether the token only reads, which projects it reaches). If an older or other server words it differently, they fall back to saying "Signed in" without the name.
 6. **What it prints.** Plain text sized to the terminal: aligned columns two spaces apart, the last column wrapped in whole words under itself, no box drawing. In a pipe or a file nothing wraps. Bold and dim only on a terminal, never with `NO_COLOR` or `TERM=dumb`. Dates as the app writes them (`lastChange`: "Today, 14:35", "Yesterday", "Mon 7 Dec", "16 Nov"; a day as "12 Dec"), in the computer's zone. Descriptions and comments are Markdown shown as plain text (headings, lists, links, mentions as @name, pictures as [picture: name]). No totals or counts. Everything wilco answers is text people wrote, so every control character is removed from what is printed (C0 but line break and tab, DEL, C1; escape sequences lose their introducer and print as plain characters), on stdout and stderr alike; on a terminal only the CLI's own bold and dim stay. `--json` escapes DEL and C1 as well as what JSON escapes.
@@ -19,50 +19,96 @@ People who live in a terminal leave it to open wilco in a browser for every smal
 9. **An older wilco.** When a call fails without wilco's own error, the CLI lists the tools: a missing one is "This wilco does not have X yet. Ask whoever runs it to upgrade it."; when no tool that writes is listed, the token only reads, and it says so and how to get one that writes.
 10. **Open issues.** `search_issues` takes one status category, so "open" is two searches (to do, in progress), merged newest change first, each paged up to `--limit`.
 11. **History names the client** by its User-Agent, `wilco-cli`: "Tom R., over MCP (wilco-cli)".
-12. **Distribution in this version:** from the source, `pnpm --filter @wilco/cli run build` and `node packages/cli/dist/main.js`. `package.json` is ready for npm (`bin`, `files`, `engines`, `repository`, `publishConfig.access`) but keeps `"private": true` as a guard until the owner chooses the name and the channel. The name was not checked against npm.
+12. **Distribution: ready for npm, not published.** `package.json` names the package in one place, `@wilco/cli`, with a `//` note that the owner confirms the name before the first publish (the guide and the README say it is not final). It keeps `"private": true` as the guard. `engines.node` is `>=24` (nothing needs a later 24.x API), `files` hold `dist`, the README and the licence (a copy of the repository's AGPL-3.0 text, since npm takes it only from the package's folder), with `bin`, `repository`, `homepage` and `publishConfig.access`. The runtime imports only `@modelcontextprotocol/client` and Node; `@wilco/contracts` is not imported at run time. `.github/workflows/cli-publish.yml` runs on a release tag (`v*`, as the image and the site): its first step reads the `NPM_TOKEN` secret and `private`, and every later step runs only when the secret exists and `private` is gone (a secret cannot be read in a job's `if`). It then type-checks, tests, builds, and runs `npm publish --provenance --access public` unless that version is on npm already. The name was not checked against npm (no outside call from this build).
+13. **Sign-in through the browser, as `gh auth login`.** wilco's own OAuth server (design 2026-12-03): the CLI reads `/.well-known/oauth-authorization-server/mcp/oauth`, requires the issuer to be `<address>/mcp/oauth`, every endpoint on the same origin and `S256` among the challenge methods, so a server cannot send the code or the token anywhere else. It registers once by dynamic registration (`client_name` "wilco CLI", `redirect_uris` `http://127.0.0.1/callback`, public client) and keeps the `client_id` with the address, so signing in again from this install replaces its earlier token (the OAuth design's decision 8) and **Connect your assistant** lists it once. CIMD is not used: it needs a public https document, and a loopback client is what DCR is for. The authorize address carries PKCE S256, a random `state`, the scope `issues:read issues:write` and `resource` = the issuer; the person chooses the scope and the lifetime on the consent page. The redirect is a listener on `127.0.0.1` on a port the system picks (the server ignores a loopback redirect's port); it answers only `GET /callback`, checks `state` and `iss`, shows a page of fixed words (signed in, denied, a mismatch, failed), and closes the moment it has answered, or after 5 minutes ("No answer came from the browser in 5 minutes. Nothing was saved. Run wilco login again."). The browser opens with `open`, `xdg-open` or `rundll32 url.dll,FileProtocolHandler`, never through a shell, and the address is always printed to copy; `--no-browser` only prints it, and `--web` asks for the browser when stdin is not a terminal. An address over `http://` to another computer has no OAuth (404), and the CLI says to use `--with-token`.
+14. **The token's lifetime.** OAuth here gives no refresh token, and `expires_in` is the lifetime chosen on the consent page (7 to 365 days). The CLI keeps the day it ends: after it, every command says "Your sign-in to <address> ended on <day>. Run wilco login again." before calling anything, and a 401 on a browser sign-in says "wilco no longer takes your sign-in to <address>: it ended or was revoked. Run wilco login again." A pasted token has no known end and keeps the first version's "This token is not valid" wording.
+15. **Several addresses, as gh keeps hosts.** The file is `{ active, hosts: { <address>: { auth, user, scope, clientId, expiresAt, insecure, token | keychain } } }`. The first version's `{ url, token }` is moved into it on the first read and written back. `--url` on any command picks one of the kept addresses for that run; `auth status` lists them all (how each was signed in, what it may do, until when, where the token is); `auth switch ADDRESS` makes another active; `logout [--url]` forgets one, and the next one left becomes active.
+16. **The keychain, the file as fallback.** macOS: `/usr/bin/security`, service `wilco-cli`, account = the address. The secret never goes into a child process's argv: the command line `add-generic-password -U -a … -s wilco-cli -w …` is written to `security -i` on stdin, and since `security -i` exits 0 even when a command fails, the CLI reads the item back and compares (exit 44 is "not found"). Linux: `secret-tool store` reads the secret on stdin; it is used when `secret-tool` is on the PATH. Windows has no keychain here: its credential store needs a native module or a PowerShell bridge, and this version has neither, so the token stays in the 0600 file there and the guide says so. When the keychain refuses (no keyring running, a locked one), the token goes to the file and `login` says why. `--insecure-storage` keeps it in the file anywhere, as in gh. Every spawn has no shell, a 15-second limit and its input on stdin.
+17. **A command for every tool, grouped as gh groups them.** Two words, group then action (`issue list`, `release ship`); the first version's commands stay as short forms (`issues`, `issue KEY`, `create`, `edit`, `move`, `start`, `comment KEY`, `projects`), and `auth login`/`auth logout` are `login`/`logout`. `src/tools.ts` maps each tool to its command, and the e2e spec checks the map against the server's `tools/list`, so a new tool without a command fails a test. Custom fields are typed from `get_project_schema` (`--field Hours=3`, `--field Areas="North, South"`, `--field Customer=` empties). A file is sent inline in base64 up to 256 KB, and larger through `request_upload` and a `PUT` the CLI sends itself; a download goes to the file's own name and never over a file without `--clobber`. Every link wilco answers for a file must be on the signed-in address, or nothing is sent. `issue delete`, `comment delete` and `release ship` ask on a terminal (type the key or name back) and need `--yes` in a script.
+18. **`--json` fields without jq.** `--json=key,title`, or `--json key,title` when the next word is not an argument the command still needs, keeps those fields: of each item when the answer holds a list (`issues` of `issue list`), of the record (`issue` of `issue view`) otherwise; a dot reaches inside (`status.name`). A field the answer does not have is a usage error that names the fields it has.
+19. **Completion is static.** `wilco completion bash|zsh|fish` prints a script built from the same table as help: the first words, each group's second words and every command's options. zsh loads the bash function through `bashcompinit`; fish gets `complete` lines with what each command does. Project keys and statuses are not completed (they would need a call to wilco at every Tab).
 
 ## Commands
 
-| Command | Tools |
-| --- | --- |
-| `login [--url]`, `whoami`, `logout` | `list_projects`; the server's instructions |
-| `issues [--project --status --assignee me\|name\|none\|anyone --all --limit]` | `search_issues` |
-| `issue KEY [--history]` | `get_issue`, `list_comments`; `get_issue_history` |
-| `create --project --title [--type --assignee --priority --parent --body --body-file]` | `create_issue` |
-| `edit KEY [--title --type --assignee --priority --body --body-file]` | `get_issue`, `update_issue` |
-| `move KEY STATUS [--resolution --note]` | `get_issue`, `transition_issue` |
-| `start KEY` | `start_issue` |
-| `comment KEY [TEXT] [--body-file]` | `add_comment` |
-| `open KEY` | none: prints `<url>/issues/KEY` (or `/projects/KEY`) and opens it on a terminal |
-| `projects`, `board PROJECT [--all]`, `for-you` | `list_projects`, `get_board`, `get_for_you` |
+Each tool and the command that calls it (`src/tools.ts`):
 
-`--json` on every command prints the structured answer (for `issues`, `{ issues }` merged; for `board`, every part joined). The description of `create` comes from `--body`, `--body-file FILE` (`-` for stdin), or `$VISUAL`/`$EDITOR` when both ends are a terminal; a comment's text from its argument, `--body-file`, piped stdin or the editor. Nothing reads stdin unless asked, so a script never hangs.
+| Tool | Command |
+| --- | --- |
+| `list_projects` | `project list` (`projects`); also `login` and `whoami` check the token with it |
+| `get_project_schema` | `project view KEY`; also `issue create`/`edit` for `--field` |
+| `find_users` | `user find QUERY [--limit]` |
+| `search_issues` | `issue list` (`issues`) `[--project --status --assignee --search --type --priority --label --epic --sprint --release --updated-since --resolved-since --resolved-before --all --limit]` |
+| `get_board` | `board PROJECT [--all]` |
+| `get_issue` | `issue view KEY` (`issue KEY`); also reads the version before `edit`, `move`, `delete` |
+| `list_comments` | `issue view KEY [--comments]` |
+| `get_issue_history` | `issue history KEY`, `issue view KEY --history` |
+| `get_for_you` | `for-you` |
+| `get_comment` | `comment view ID` |
+| `create_issue` | `issue create` (`create`) `--project --title [--type --assignee --priority --parent --label... --size --sprint --field... --body --body-file]` |
+| `update_issue` | `issue edit` (`edit`) `KEY [--title --type --assignee --priority --add-label... --remove-label... --size --field... --body --body-file]` |
+| `transition_issue` | `issue move` (`move`) `KEY STATUS [--resolution --note]` |
+| `start_issue` | `issue start` (`start`) `KEY` |
+| `delete_issue` | `issue delete KEY [--yes]` |
+| `add_comment` | `issue comment` (`comment KEY`) `[TEXT] [--body-file]` |
+| `edit_comment`, `delete_comment` | `comment edit ID [TEXT]`, `comment delete ID [--yes]` |
+| `link_issues`, `unlink_issues` | `issue link KEY RELATION OTHER`, `issue unlink KEY OTHER` |
+| `set_parent` | `issue parent EPIC\|none KEY...` |
+| `move_issues_to_sprint` | `sprint move SPRINT KEY... [--top --bottom --before --after]` |
+| `add_attachment`, `request_upload` | `attachment add KEY FILE [--name --to issue\|comment\|description --comment]` |
+| `get_attachment` | `attachment get ID [--output --clobber]`; `get_issue` for `attachment list KEY` |
+| `delete_attachment`, `restore_attachment` | `attachment delete ID`, `attachment restore ID REMOVAL` |
+| `list_releases`, `get_release` | `release list PROJECT`, `release view PROJECT NAME\|next`, `release suggestions PROJECT [NAME]` |
+| `create_release`, `update_release` | `release create PROJECT [--name --target]`, `release edit PROJECT NAME [--name --target]` |
+| `set_release` | `release set RELEASE\|none KEY...` |
+| `set_release_notes` | `release notes PROJECT NAME [--body --body-file]` (reads them without either) |
+| `ship_release` | `release ship PROJECT NAME --unfinished move\|out [--yes]` |
+| `answer_release_suggestion` | `release answer KEY move\|keep` |
+| `list_ideas` | `idea list [--project --search --health... --owner... --stage... --group --sort]` |
+| `post_status_update` | `idea update KEY HEALTH [TEXT]` |
+| `search_help`, `get_help_page` | `docs search QUERY [--category]`, `docs view PATH` |
+
+Without a tool: `login`, `logout`, `whoami`, `auth status`, `auth switch`, `open KEY` (prints `<url>/issues/KEY` or `/projects/KEY` and opens it on a terminal), `completion`. Not offered: restoring a deleted issue, which has no tool (an Admin restores it in the app's Settings › Deleted issues); adding it would be a server change.
+
+`--json` on every command prints the structured answer (for `issue list`, `{ issues }` merged; for `board`, every part joined), and `--json=FIELDS` those fields (decision 18). The description of `create` comes from `--body`, `--body-file FILE` (`-` for stdin), or `$VISUAL`/`$EDITOR` when both ends are a terminal; a comment's text from its argument, `--body-file`, piped stdin or the editor. Nothing reads stdin unless asked, so a script never hangs.
 
 ## A session
 
-A real session against a local wilco with the demo seed (Dispatch, invented people), run as Tom R. in an 80-column terminal; the address and the config path are shown as they would be on a real install.
+Real sessions against the API on a test database filled by `scripts/demo-seed.mjs` (Dispatch, invented people), run as Tom R. in an 80-column terminal (`script`, `NO_COLOR=1`), with `--insecure-storage` so no keychain on the build machine was touched. The local address (`http://localhost:<port>`) and the config path are shown as they would be on a real install. The first, the sign-in through the browser, had its consent given by a script as Tom (the e2e spec's way); output is as printed, but that run's stdin was not a terminal, hence `--web`:
 
 ```text
-$ wilco login --url https://wilco.example.com < token.txt
+$ wilco login --web --no-browser --insecure-storage --url https://wilco.example.com
+Go to this address and allow wilco CLI:
+  https://wilco.example.com/connect/authorize?response_type=code&client_id=5Hd6nJyP0OZybyWSIJiMkAQr33qUTdVT&redirect_uri=http%3A%2F%2F127.0.0.1%3A50568%2Fcallback&code_challenge=gIAEjs-s_4aezjRr2YedSLye4rTBoVsv4b2vUAg28YA&code_challenge_method=S256&state=BDXWKR1-3Ftcy1RkRSnh3Q&scope=issues%3Aread+issues%3Awrite&resource=https%3A%2F%2Fwilco.example.com%2Fmcp%2Foauth
+Waiting for the browser (Ctrl-C to stop)…
+Signed in to https://wilco.example.com as Tom R.
+The sign-in lasts until 10 Mar 2027.
+The token is kept in /home/tom/.config/wilco/config.json, readable by you only.
+```
+
+The rest ran on a second, freshly seeded database, signed in with a personal token:
+
+```text
+$ wilco login --with-token --insecure-storage --url https://wilco.example.com < token.txt
 Signed in to https://wilco.example.com as Tom R.
 The token is kept in /home/tom/.config/wilco/config.json, readable by you only.
 
-$ wilco whoami
-Tom R. on https://wilco.example.com
-This token reads and changes issues.
-It reaches every project Tom R. can see, now and later.
+$ wilco auth status
+https://wilco.example.com (active)
+  Signed in as Tom R. with a pasted token.
+  The token reads and changes issues.
+  It is kept in /home/tom/.config/wilco/config.json.
 
-$ wilco issues --project DSP
+$ wilco issue list --project DSP --limit 4
 KEY     STATUS       UPDATED       TITLE
-DSP-14  In progress  Today, 19:18  Filter the map by vehicle type
-DSP-12  Reopened     Today, 19:18  Signature photo uploads fail on slow
+DSP-14  In progress  Today, 23:04  Filter the map by vehicle type
+DSP-12  Reopened     Today, 23:04  Signature photo uploads fail on slow
                                    connections
-DSP-29  To do        Today, 19:18  Driver app works offline in tunnels and car
+DSP-29  To do        Today, 23:04  Driver app works offline in tunnels and car
                                    parks
-DSP-27  To do        Today, 19:18  Timeline scrolls back to 06:00 after every
+DSP-27  To do        Today, 23:04  Timeline scrolls back to 06:00 after every
                                    save
 
-$ wilco issue DSP-12
+$ wilco issue view DSP-12
 DSP-12  Signature photo uploads fail on slow connections
 
 Type         Bug
@@ -76,7 +122,7 @@ Labels       mobile
 Customer     Oakline Haulage
 Due          12 Dec
 Reporter     Tom R.
-Updated      Today, 19:18
+Updated      Today, 23:04
 Can move to  To do, In progress, Code review, Ready for QA, In QA, Done, Closed
 
 Drivers at Oakline's rural drops cannot finish a delivery: the signature photo
@@ -85,139 +131,75 @@ upload times out and the stop stays open.
 - Retry in the background
 - Let the driver close the stop while the photo is queued
 
-$ wilco comment DSP-12 "Reproduced on a throttled 3G profile: the upload gives up after 30 s."
+$ wilco issue comment DSP-12 "Retry with backoff is on staging."
 Commented on DSP-12.
 
-$ wilco move DSP-12 "In progress"
-Moved DSP-12 from Reopened to In progress.
+$ wilco issue move DSP-12 "Code review"
+Moved DSP-12 from Reopened to Code review.
 
-$ wilco move DSP-12 Shipped
-DSP-12 cannot move to "Shipped". It can move to: To do, Reopened, Code review, Ready for QA, In QA, Done, Closed.
-(exit 1)
+$ wilco issue edit DSP-12 --add-label offline --priority highest
+Updated DSP-12: priority, labels.
 
-$ wilco edit DSP-12 --priority highest --assignee Piotr
-Updated DSP-12: assignee, priority.
+$ wilco attachment add DSP-12 trace.csv --to comment --comment "Trace from a slow line."
+Added trace.csv to DSP-12 (id 01a261fe-2619-70d1-ac99-e69190b2cc18).
 
-$ wilco create --project DSP --title "Retry signature uploads in the background" --type Task --priority high --parent DSP-29 --body "Queue the photo and let the driver close the stop."
-Created DSP-42: Retry signature uploads in the background
-https://wilco.example.com/issues/DSP-42
-
-$ wilco start DSP-42
-Started DSP-42: In progress, assigned to Tom R.
-
-$ wilco board DSP
-Sprint 2, 10 Dec to 23 Dec
-
-STATUS        KEY     ASSIGNEE  TITLE
-To do         DSP-15  Anna K.   Audit trail for manual ETA overrides
-              DSP-16  Anna K.   Morning summary of late deliveries for depot
-                                managers
-Reopened
-In progress   DSP-5   Jan S.    Recalculate ETAs when a stop is skipped
-              DSP-7   Jan S.    Live driver positions refresh every 15 seconds
-              DSP-12  Piotr     Signature photo uploads fail on slow connections
-              DSP-13  Olek B.   Offline queue for proof of delivery in the
-                                driver app
-              DSP-14  Tom R.    Filter the map by vehicle type
-Code review   DSP-10  Piotr     Webhook for route changes
-Ready for QA  DSP-8   Maja W.   Reassign a route from the driver’s card
-In QA
-
-Done          DSP-6   Tom R.    Push notification arrives twice when a route is
-                                reassigned
-              DSP-9   Olek B.   Stop list jumps to the top after marking a
-                                delivery
-              DSP-11  Maja W.   Highlight late stops in amber on the timeline
-Closed        DSP-17  Jan S.    Route distance counts the return leg twice
-
-$ wilco issue DSP-12
-DSP-12  Signature photo uploads fail on slow connections
-
-Type         Bug
-Status       In progress
-Assignee     Piotr
-Priority     Highest
-Epic         DSP-29 Driver app works offline in tunnels and car parks
-Sprint       Sprint 2
-Size         M
-Labels       mobile
-Customer     Oakline Haulage
-Due          12 Dec
-Reporter     Tom R.
-Updated      Today, 19:18
-Can move to  To do, Reopened, Code review, Ready for QA, In QA, Done, Closed
-
-Drivers at Oakline's rural drops cannot finish a delivery: the signature photo
-upload times out and the stop stays open.
-
-- Retry in the background
-- Let the driver close the stop while the photo is queued
-
-Latest comments
-
-Tom R., Today, 19:18
-  Reproduced on a throttled 3G profile: the upload gives up after 30 s.
-
-$ wilco issue DSP-12 --history
-Today, 19:18  Tom R., over MCP (wilco-cli): reassigned this from Tom R. to Piotr
-Today, 19:18  Tom R., over MCP (wilco-cli): changed the priority from high to
-              highest
-Today, 19:18  Tom R., over MCP (wilco-cli): moved this from Reopened to In
-              progress
-Today, 19:18  Piotr, web: moved this to 1.1
-Today, 19:18  Tom R., web: added signature-trace.zip
-Today, 19:18  Maja W., web: added rotation-riverside.mp4
-Today, 19:18  Maja W., web: moved this from Done to Reopened, note "Still fails
-              on a weak signal at the depot gate."
-Today, 19:18  Piotr, web: moved this from Code review to Done
-Today, 19:18  Tom R., web: moved this from In progress to Code review
-Today, 19:18  Tom R., web: moved this from To do to In progress
-Today, 19:18  Piotr, web: moved this to Sprint 2
-Today, 19:18  Piotr, web: moved this in the order, after DSP-11
-Today, 19:18  Piotr, web: set the epic to DSP-29
-Today, 19:18  Tom R., web: changed a field
-Today, 19:18  Tom R., web: changed a field
-Today, 19:18  Tom R., web: created this issue
-
-$ wilco projects
-KEY   NAME
-DSP   Dispatch
-DSPI  Dispatch's ideas
-IDEA  Ideas
-DPF   Depot floor
-
-$ wilco open DSP-42
-https://wilco.example.com/issues/DSP-42
-
-$ wilco issue DSP-42 --json | head -8
+$ wilco issue view DSP-12 --json=key,status.name,labels
 {
-  "issue": {
-    "key": "DSP-42",
-    "projectKey": "DSP",
-    "projectKind": "delivery",
-    "title": "Retry signature uploads in the background",
-    "description": "Queue the photo and let the driver close the stop.",
-    "type": {
+  "key": "DSP-12",
+  "status": {
+    "name": "Code review"
+  },
+  "labels": [
+    "mobile",
+    "offline"
+  ]
+}
 
-$ WILCO_TOKEN=wl_not_a_real_token wilco issues
-This token is not valid. Create a new one in wilco under "Connect your assistant": https://wilco.example.com/connect.
-(exit 3)
+$ wilco release set 1.1 DSP-27
+DSP-27 is planned for 1.1.
+
+$ wilco release view DSP next
+1.1, planned, target 16 Dec, 22% done, 55% in progress
+
+KEY     STATUS       TITLE
+DSP-5   In progress  Recalculate ETAs when a stop is skipped
+DSP-6   Done         Push notification arrives twice when a route is reassigned
+DSP-7   In progress  Live driver positions refresh every 15 seconds
+DSP-9   Done         Stop list jumps to the top after marking a delivery
+DSP-12  Code review  Signature photo uploads fail on slow connections
+DSP-13  In progress  Offline queue for proof of delivery in the driver app
+DSP-14  In progress  Filter the map by vehicle type
+DSP-15  To do        Audit trail for manual ETA overrides
+DSP-27  To do        Timeline scrolls back to 06:00 after every save
+
+Notes
+
+Drivers keep working without a signal, and the planner follows skipped stops.
+
+$ wilco docs search "ship a release"
+Plan and ship a release  plan/plan-and-ship-a-release
+  Name the next release, give it a target date, put issues in it, watch how far
+  it has got, and ship it.
+
+Read one: wilco docs view PATH
 
 $ wilco logout
-Signed out: /home/tom/.config/wilco/config.json is removed.
+Signed out of https://wilco.example.com.
 The token itself works until you revoke it under "Connect your assistant" in wilco.
 ```
 
 ## Checks
 
-- Unit tests (`pnpm --filter @wilco/cli run test`): arguments and usage errors, table widths and whole-word wrapping, `NO_COLOR` and a pipe, dates, Markdown as text, the config file (modes, the environment over the file, a missing or broken file), and the tool calls (wilco's own words, an older wilco, a token that only reads, a failed connection).
-- `apps/api/test/cli.e2e-spec.ts` builds the CLI and runs it as a child process against the API on the test database: login with the token from stdin, whoami, create, issues, issue, comment (argument and stdin), move and a refused move, edit, start, board, history, for-you, `--json`, a read token over the environment, a bad token (exit 3, no token in any output), an address nothing answers, an older wilco (a stand-in server without `start_issue`), logout. `scripts/affected.mjs` runs it for any change under `packages/cli`.
+- Unit tests (`pnpm --filter @wilco/cli run test`): arguments, groups, short forms and usage errors; `--json` fields; table widths and whole-word wrapping, `NO_COLOR` and a pipe, dates, Markdown as text; the config file (several addresses, the move from the first version's file, modes, the environment over the file, expiry); the keychain through stand-in `security` and `secret-tool` scripts that log their argv (no secret in it); the browser sign-in against a stand-in OAuth server (discovery, a foreign issuer or endpoint, PKCE, the listener's state, `iss`, denial and timeout); every tool's command and the arguments it sends; the large-file upload and the download; completion run through bash itself, and bash and zsh reading the scripts.
+- `apps/api/test/cli.e2e-spec.ts` builds the CLI and runs it as a child process against the API on a test database, behind a port of its own that is also the app's base URL (so every address wilco answers points back to it): the browser sign-in driven without a browser (consent through the API as the page sends it), a second sign-in replacing the first, a denied one; a second address (auth status, `--url`, `WILCO_URL`, auth switch, logout `--url`); `--with-token`; every group of commands; `--json` fields; that every tool in `tools/list` has a command; and the first version's checks (no token in any output, an older wilco, a bad token, an address nothing answers).
 - Root `pnpm run typecheck|lint|test` and the CI cover the package; `scripts/land.sh` checks it in its quick and units steps.
 
 ## Later
 
-- Sign in through the browser (OAuth device sign-in on `/mcp/oauth`) instead of a pasted token.
-- Scripting and CI: `--jq`-style fields, a quiet mode, paging with a cursor, `--text` search, more filters.
-- Publishing on npm under the chosen name, and a Connect page tile for the CLI (web work, not in this version).
-- Shell completion for commands, project keys and statuses.
+- Publishing on npm, once the owner confirms the name: remove `"private": true` and add the `NPM_TOKEN` secret.
+- The Windows credential store (needs a native module or a PowerShell bridge).
+- Restoring a deleted issue from the terminal (needs a `restore_issue` tool on the server).
+- Completion of project keys, statuses and issue keys (a call to wilco at Tab).
+- Paging with a cursor beyond `--limit`, and a quiet mode.
+- A Connect page tile for the CLI (web work).
 - Editing a description in `$EDITOR` with its current text.

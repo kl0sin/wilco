@@ -1,12 +1,18 @@
 # wilco CLI
 
-`wilco` works on wilco issues from a terminal: list your issues, read one, create, edit, move, start and comment on them. It is a thin client of wilco's MCP server at `/mcp`, signed in with a personal token, so it can do exactly what an assistant with that token can, and nothing the server does not already offer.
+`wilco` does your wilco work from a terminal, as `gh` does for GitHub: issues, comments, files, links and epics, sprints, releases, ideas, projects and people. It is a thin client of wilco's MCP server at `/mcp`, so it can do exactly what an assistant signed in as you can, and nothing the server does not already offer.
 
-How to use it is in the guide: [Use wilco from the terminal](../../docs/guide/assistants/use-wilco-from-the-terminal.md). Why it is built this way is in its design: [docs/superpowers/specs/2026-12-10-wilco-cli-design.md](../../docs/superpowers/specs/2026-12-10-wilco-cli-design.md).
+How to use it is in the guide: [Install wilco in the terminal and sign in](../../docs/guide/assistants/use-wilco-from-the-terminal.md), [Everyday commands](../../docs/guide/assistants/terminal-everyday-commands.md) and [Scripts and CI](../../docs/guide/assistants/terminal-scripts-and-ci.md). Why it is built this way is in its design: [docs/superpowers/specs/2026-12-10-wilco-cli-design.md](../../docs/superpowers/specs/2026-12-10-wilco-cli-design.md).
 
-## Run it from the source
+## Install
 
-Node 24 and the workspace's pnpm:
+Node 24 or later.
+
+```sh
+npm install --global @wilco/cli
+```
+
+The name is not final: `package.json` is the one place it is set, and it is not published yet. From the source, with the workspace's pnpm:
 
 ```sh
 pnpm install
@@ -15,40 +21,45 @@ node packages/cli/dist/main.js help
 ```
 
 ```text
-$ wilco login --url https://wilco.example.com < token.txt
+$ wilco login --url https://wilco.example.com
+Opening wilco in your browser. If it does not open, go to this address and allow wilco CLI:
+  https://wilco.example.com/connect/authorize?response_type=code&client_id=…
+Waiting for the browser (Ctrl-C to stop)…
 Signed in to https://wilco.example.com as Tom R.
-$ wilco issues
+The sign-in lasts until 10 Mar 2027.
+The token is kept in the macOS keychain.
+$ wilco issue list --project DSP
 KEY     STATUS       UPDATED       TITLE
-DSP-14  In progress  Today, 19:15  Filter the map by vehicle type
-DSP-12  Reopened     Today, 19:15  Signature photo uploads fail on slow connections
-$ wilco move DSP-12 "In progress"
-Moved DSP-12 from Reopened to In progress.
+DSP-14  In progress  Today, 23:04  Filter the map by vehicle type
+DSP-12  Reopened     Today, 23:04  Signature photo uploads fail on slow
+                                   connections
+$ wilco issue move DSP-12 "Code review"
+Moved DSP-12 from Reopened to Code review.
 ```
 
 ## Commands
 
-| Command                                                                    | What it does                                                                            |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `wilco login [--url ADDRESS]`                                              | Asks for the address and the token (or reads the token from stdin), checks it, keeps it |
-| `wilco logout`                                                             | Forgets the token on this computer                                                      |
-| `wilco whoami`                                                             | Who the token works as, and what it may do                                              |
-| `wilco issues [--project --status --assignee --all --limit]`               | Open issues assigned to you, or as the options say                                      |
-| `wilco issue KEY [--history]`                                              | One issue, its description and latest comments; or its history                          |
-| `wilco create --project KEY --title TEXT [...]`                            | Creates an issue                                                                        |
-| `wilco edit KEY [--title --type --assignee --priority --body --body-file]` | Changes an issue                                                                        |
-| `wilco move KEY STATUS [--resolution --note]`                              | Moves an issue by status name                                                           |
-| `wilco start KEY`                                                          | Assigns the issue to you and starts it                                                  |
-| `wilco comment KEY [TEXT]`                                                 | Comments, from TEXT, `--body-file`, stdin or `$EDITOR`                                  |
-| `wilco open KEY`                                                           | Prints the address of an issue or project, and opens it                                 |
-| `wilco projects`                                                           | The projects you can see                                                                |
-| `wilco board PROJECT [--all]`                                              | The board of the running sprint, or every open issue                                    |
-| `wilco for-you`                                                            | What needs you                                                                          |
+`wilco help` lists them; `wilco GROUP --help` and `wilco GROUP COMMAND --help` say what each takes.
 
-Every command takes `--json` (wilco's structured answer) and `--help`.
+| Group                             | Commands                                                                                                             |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Sign in                           | `login [--with-token --no-browser --insecure-storage]`, `logout [--url]`, `whoami`, `auth status`, `auth switch URL` |
+| `issue`                           | `list`, `view`, `create`, `edit`, `move`, `start`, `comment`, `history`, `link`, `unlink`, `parent`, `delete`        |
+| `comment`, `attachment`           | `view`, `edit`, `delete`; `list`, `add`, `get`, `delete`, `restore`                                                  |
+| `sprint`, `release`               | `move`; `list`, `view`, `create`, `edit`, `set`, `notes`, `ship`, `suggestions`, `answer`                            |
+| `idea`, `project`, `user`, `docs` | `list`, `update`; `list`, `view`; `find`; `search`, `view`                                                           |
+| Alone                             | `board`, `for-you`, `open`, `completion bash\|zsh\|fish`                                                             |
 
-## The token
+The first version's commands stay as short forms: `wilco issues`, `wilco issue KEY`, `create`, `edit`, `move`, `start`, `comment KEY`, `projects`. Every command takes `--json` (wilco's structured answer; `--json=key,status.name` keeps those fields), `--url` (one of the addresses you are signed in to) and `--help`.
 
-`wilco login` keeps `{ url, token }` in `$XDG_CONFIG_HOME/wilco/config.json` (`~/.config/wilco/config.json` without it): the file is 0600 in a 0700 folder. `WILCO_TOKEN` is used over the file; `WILCO_URL` alone takes the saved token only for the saved address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`. The token is sent only as the `Authorization` header, is never taken as an argument, and is removed from anything the command prints. Control characters in wilco's answers are removed before they reach the terminal, and escaped under `--json`.
+## Signing in and the token
+
+- `wilco login` signs in through the browser: wilco's OAuth server (discovery, dynamic registration as "wilco CLI", PKCE S256) answers on a one-time listener at `http://127.0.0.1:<port>/callback`. There is no refresh token; when the sign-in ends, the command says "Run wilco login again."
+- `wilco login --with-token` reads a personal token from stdin, or asks for it without echo.
+- The config (`$XDG_CONFIG_HOME/wilco/config.json`, 0600 in a 0700 folder) keeps one entry per address and the active one; the first version's single entry is moved over on first read.
+- The token goes to the macOS keychain (`/usr/bin/security`, service `wilco-cli`, account = the address) or the Linux Secret Service (`secret-tool`), and is never in a child process's arguments. Windows has no keychain here: the token stays in the file. `--insecure-storage` keeps it in the file anywhere.
+- `WILCO_URL` and `WILCO_TOKEN` are used over the file. `WILCO_URL` alone takes the kept token only for that address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`.
+- The token is sent only as the `Authorization` header, never taken as an argument, and removed from anything the command prints. Control characters in wilco's answers are removed before they reach the terminal, and escaped under `--json`.
 
 ## Exit codes
 
@@ -56,9 +67,9 @@ Every command takes `--json` (wilco's structured answer) and `--help`.
 
 ## Checks
 
-- `pnpm --filter @wilco/cli run test`: the unit tests (arguments, output, config, the tool calls).
-- `apps/api/test/cli.e2e-spec.ts`: builds the CLI and runs it as a child process against the API on a test database.
+- `pnpm --filter @wilco/cli run test`: the unit tests (arguments, output, config and keychain, the browser sign-in against a fake OAuth server, every tool's command, completion).
+- `apps/api/test/cli.e2e-spec.ts`: builds the CLI and runs it as a child process against the API on a test database, the browser sign-in included; it also checks that every tool the server lists has a command (`src/tools.ts`).
 
 ## Publishing
 
-Not published yet. `package.json` is ready for npm (`bin`, `files`, `engines`, `publishConfig`) but keeps `"private": true` until the owner decides the name and the channel.
+Not published. `package.json` is ready (`bin`, `files`, `engines`, `repository`, the licence) and keeps `"private": true` until the owner confirms the name. `.github/workflows/cli-publish.yml` publishes with npm provenance on a release tag once the `NPM_TOKEN` secret exists and `private` is gone.
