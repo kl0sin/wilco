@@ -6,6 +6,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
 An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.
 
 When you upgrade, `migrate` adds when each person was last seen (`user.last_seen_at`) and builds a new index on the issue history (`issue_event`); while the index is built, changes to issues wait, a few seconds for each million history rows. A large instance can build it first, with the app running, as the migration role: `create index concurrently if not exists issue_event_actor on issue_event (actor_id, project_id, occurred_at desc) where actor_id is not null;`.
@@ -34,7 +36,7 @@ When you upgrade, `migrate` adds when each person was last seen (`user.last_seen
 - Small wording fixes: the board's and backlog's keyboard hint names the Move button as it is called, the ⌘K sign-out note says comment drafts are dropped too, and two sentences gained their full stop or the page's wording.
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
 - An issue's title closes as soon as its save answers, instead of staying open until the history is read again, so a second Enter in that moment is no longer lost.
-- A board card's last change ("Piotr moved this to Ready for QA, 2 hours ago") wraps in whole words instead of ending in "…".
+- A board card's last change ("Piotr moved this to Ready for QA, 2 hours ago") wraps in whole words instead of ending in "…", with the person's face beside its first line.
 - Assistants may write `me` in any case ("Me", "ME") for themselves, as an assignee, a person field or an idea's owner, instead of hearing "No one named Me"; `none` is taken in any case too when they search by assignee or owner.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
 

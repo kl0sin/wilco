@@ -7,7 +7,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 ## Before you start
 
 - A Linux server with Docker Engine and its Compose plugin, version 2 (`docker compose version`), installed as [Docker's own guide](https://docs.docker.com/engine/install/) says. The `docker.io` package of Ubuntu's own repository has no `docker compose`.
-- An Intel or AMD processor: the image is for `linux/amd64`. On an ARM server `docker compose pull` stops with `no matching manifest`. There, build the image from the release instead (`git clone --branch v0.1.0 https://github.com/kl0sin/wilco.git`, then `docker build -t wilco:0.1.0 .` in it), set `WILCO_IMAGE=wilco:0.1.0` in `.env`, and leave out `docker compose pull`: an upgrade builds the new release the same way.
+- An Intel or AMD processor: the image is for `linux/amd64`. On an ARM server `docker compose pull` stops with `no matching manifest`. There, build the image from the release instead (`git clone --branch v0.1.1 https://github.com/kl0sin/wilco.git`, then `docker build --build-arg WILCO_VERSION=0.1.1 -t wilco:0.1.1 .` in it), set `WILCO_IMAGE=wilco:0.1.1` in `.env`, and leave out `docker compose pull`: an upgrade builds the new release the same way.
 - A domain, such as `wilco.example.com`, pointing at the server, with ports 80 and 443 open to it. Caddy gets the certificate for it.
 - A Google Workspace and a Google OAuth client. Google Workspace sign-in is the only way into a real install. See [Set up sign-in](sign-in.md#google): the client's redirect URI is `https://<your domain>/api/auth/callback/google`.
 
@@ -18,11 +18,11 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
    ```sh
    mkdir wilco && cd wilco
    for f in compose.yml Caddyfile init-db.sql .env.example; do
-     curl -fsSLO "https://raw.githubusercontent.com/kl0sin/wilco/v0.1.0/deploy/$f"
+     curl -fsSLO "https://raw.githubusercontent.com/kl0sin/wilco/v0.1.1/deploy/$f"
    done
    ```
 
-   Or clone the release, `git clone --branch v0.1.0 https://github.com/kl0sin/wilco.git`, and work in its `deploy` folder.
+   Or clone the release, `git clone --branch v0.1.1 https://github.com/kl0sin/wilco.git`, and work in its `deploy` folder.
 
 2. Copy the settings file:
 

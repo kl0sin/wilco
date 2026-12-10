@@ -1,7 +1,7 @@
 {
   "//": "The npm name (the owner's choice, 2026-12-11) is also in README.md, docs/guide and apps/web's CLI_PACKAGE. It publishes on a release tag once the NPM_TOKEN secret exists (.github/workflows/cli-publish.yml).",
   "name": "@kl0sin/wilco",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "wilco from the terminal: every issue, release, idea and file, with sign-in through the browser.",
   "keywords": [
     "wilco",
