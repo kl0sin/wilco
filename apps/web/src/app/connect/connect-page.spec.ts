@@ -10,6 +10,7 @@ import { Toasts } from '../toasts/toasts';
 import { NOW } from '../ui/format/now';
 import { ConnectPage, USE_KEY, WATCH_EVERY_MS, WATCH_FOR_MS } from './connect-page';
 import { FLT, MCP_URL, NOW_ISO, SECRET, list, signInList, token } from './testing';
+import { CLI_PACKAGE } from './snippets';
 import { TokenForm } from './token-form';
 
 const FAILED: Reply = {
@@ -758,7 +759,7 @@ describe('ConnectPage', () => {
         'Step 3: Try it',
       ]);
       expect([...page.el.querySelectorAll('app-connect-steps pre')].map(words)).toEqual([
-        '$ npm install -g @wilco/cli',
+        `$ npm install -g ${CLI_PACKAGE}`,
         '$ wilco login --url http://localhost:3230',
         '$ wilco issues',
       ]);

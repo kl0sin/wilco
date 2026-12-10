@@ -5,11 +5,13 @@ import { moving } from '../../motion.js';
 // The styleguide's connect page (/styleguide/connect): the checks every page takes, then its own.
 categoryChecks('connect');
 
-// What jsdom cannot measure (connect-simple prototype): the six tiles stand in one row on a wide sheet and become rows below 745 px of room; the waiting dot moves by opacity and transform only.
-for (const width of [1280, 390] as const)
-  test(`the tiles stand in one row when there is room, and in rows at ${width} px`, async ({
-    page,
-  }) => {
+// What jsdom cannot measure (connect-simple prototype): the six tiles stand in one row from 770 px of room, three to a row below it (about 700 px of room at a 748 px window), and become rows below 460 px; no tile's words run out of it on the way; the waiting dot moves by opacity and transform only.
+for (const [width, rows] of [
+  [1280, 1],
+  [748, 2],
+  [390, 6],
+] as const)
+  test(`the tiles stand in ${rows} row(s) at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/styleguide/connect');
     const labels = page.locator('app-connect-tiles.first label');
@@ -18,8 +20,25 @@ for (const width of [1280, 390] as const)
       labels.map((label) => Math.round(label.getBoundingClientRect().top)),
     );
     expect(tops).toHaveLength(6);
-    expect(new Set(tops).size).toBe(width === 1280 ? 1 : 6);
+    expect(new Set(tops).size).toBe(rows);
   });
+
+test('no tile’s words run out of the tile at any width', async ({ page }) => {
+  await page.goto('/styleguide/connect');
+  for (let width = 440; width <= 1100; width += 10) {
+    await page.setViewportSize({ width, height: 900 });
+    const over = await page
+      .locator('app-connect-tiles')
+      .evaluateAll((hosts) =>
+        hosts.flatMap((host) =>
+          [...host.querySelectorAll<HTMLElement>('.words')]
+            .filter((words) => words.scrollWidth > words.clientWidth)
+            .map((words) => words.textContent?.replace(/\s+/g, ' ').trim()),
+        ),
+      );
+    expect(over, `at ${width} px`).toEqual([]);
+  }
+});
 
 test('a tile keeps its height when it says it connected', async ({ page }) => {
   await page.goto('/styleguide/connect');

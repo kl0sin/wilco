@@ -5,8 +5,10 @@ import {
   claudeCodeSignIn,
   codexSignIn,
   claudeDesktopConfig,
+  CLI_PACKAGE,
   cliInstall,
   cliSignIn,
+  cliTokenSignIn,
   codexConfig,
   tokenExport,
 } from './snippets';
@@ -77,9 +79,15 @@ describe('snippets', () => {
   });
 
   it('installs the wilco CLI from its package and signs it in to this wilco by its address', () => {
-    expect(cliInstall).toBe('npm install -g @wilco/cli');
+    expect(cliInstall).toBe(`npm install -g ${CLI_PACKAGE}`);
     expect(cliSignIn('https://wilco.example.com')).toBe(
       'wilco login --url https://wilco.example.com',
+    );
+    expect(cliTokenSignIn('https://wilco.example.com', SECRET)).toBe(
+      `echo "${SECRET}" | wilco login --url https://wilco.example.com --with-token`,
+    );
+    expect(cliTokenSignIn('https://wilco.example.com', null)).toBe(
+      'echo "<your token>" | wilco login --url https://wilco.example.com --with-token',
     );
   });
 });

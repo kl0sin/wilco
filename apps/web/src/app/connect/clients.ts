@@ -1,12 +1,13 @@
 import { registeredName, type Token } from '@wilco/contracts';
 
 /** The assistants the connect page has a step for (MCP connect, delivery A2). */
-export type Client = 'claude' | 'codex' | 'desktop' | 'other';
+export type Client = 'claude' | 'codex' | 'desktop' | 'cli' | 'other';
 
 export const CLIENTS: readonly { value: Client; label: string }[] = [
   { value: 'claude', label: 'Claude Code' },
   { value: 'codex', label: 'Codex' },
   { value: 'desktop', label: 'Claude Desktop' },
+  { value: 'cli', label: 'wilco CLI' },
   { value: 'other', label: $localize`Other` },
 ];
 

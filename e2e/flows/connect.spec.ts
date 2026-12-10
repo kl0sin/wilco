@@ -473,7 +473,7 @@ test('a person picks the wilco CLI, has its three lines for this wilco, and its 
     ).toBeVisible();
     // Install, sign in to this stack's own address, and a first command.
     await expect(steps.locator('pre')).toContainText([
-      'npm install -g @wilco/cli',
+      /npm install -g \S+/,
       `wilco login --url ${baseURL}`,
       'wilco issues',
     ]);

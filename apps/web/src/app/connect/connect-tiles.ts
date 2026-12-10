@@ -20,7 +20,7 @@ export function assistantIcon(name: string): IconName {
 
 let groups = 0;
 
-/** "What do you use?" (connect-simple prototype): six tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 6". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Below 745 px of room the tiles are rows (six tiles there would be under the 114 px five had at 620). */
+/** "What do you use?" (connect-simple prototype): six tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 6". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Six stand in one row from 770 px of room, three to a row below it (six there would be narrower than a tile's longest word), and below 460 px the tiles are rows. */
 @Component({
   selector: 'app-connect-tiles',
   imports: [Icon],
@@ -160,8 +160,14 @@ let groups = 0;
       margin-block-start: var(--space-2);
       color: var(--chip-ok);
     }
+    /* Middle: two rows of three, the same tiles. */
+    @container tiles (width < 770px) {
+      .opts {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
     /* Narrow: a list of rows, the icon at the start. */
-    @container tiles (width < 745px) {
+    @container tiles (width < 460px) {
       .opts {
         grid-template-columns: minmax(0, 1fr);
         gap: var(--space-8);

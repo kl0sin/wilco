@@ -43,3 +43,7 @@ export const cliFirst = 'wilco issues';
 export function cliSignIn(base: string): string {
   return `wilco login --url ${base}`;
 }
+/** The token way for the CLI: the token on its standard input, as the other ready steps carry it inline. */
+export function cliTokenSignIn(base: string, secret: string | null): string {
+  return `echo "${secret ?? TOKEN_PLACEHOLDER}" | ${cliSignIn(base)} --with-token`;
+}
