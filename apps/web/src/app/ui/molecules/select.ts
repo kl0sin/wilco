@@ -556,9 +556,11 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       .sort((a, b) => a.fit - b.fit)
       .map(({ option }) => option);
   });
-  /** The option Enter in the search field would choose, marked while the field has the focus and something is typed (the project switcher's active row). */
+  /** The option Enter in the search field would choose (never one it cannot choose), marked while the field has the focus and something is typed (the project switcher's active row). */
   protected readonly next = computed(() =>
-    this.searching() && this.query().trim() ? this.shown()[0] : undefined,
+    this.searching() && this.query().trim()
+      ? this.shown().find((option) => !option.disabled)
+      : undefined,
   );
   /** The listbox's value: the chosen option while it is shown (CDK refuses a value none of its options has). */
   protected readonly selected = computed(() =>
@@ -650,7 +652,9 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       );
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      const [first] = this.query().trim() ? this.shown() : [];
+      const first = this.query().trim()
+        ? this.shown().find((option) => !option.disabled)
+        : undefined;
       if (first) this.choose([first.value]);
     } else if (event.key === 'Escape' && this.query()) {
       // Kept from the overlay, which would close on it.

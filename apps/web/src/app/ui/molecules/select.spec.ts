@@ -286,6 +286,21 @@ class Noted {
   ];
 }
 
+/** The same, searchable: Enter in the search never chooses an option it cannot choose. */
+@Component({
+  imports: [Select],
+  template: `<app-select [options]="roles" [(value)]="role" searchable [label]="text.role" />`,
+})
+class NotedSearch {
+  protected readonly text = { role: 'Role of Anna K.' };
+  readonly role = signal('Owner');
+  protected readonly roles: readonly SelectOption<string>[] = [
+    { value: 'Owner', label: 'Owner' },
+    { value: 'Admin', label: 'Admin', disabled: true },
+    { value: 'Member', label: 'Member' },
+  ];
+}
+
 /** The parent sets the value: the select only tells a choice. */
 @Component({
   imports: [Select],
@@ -1092,6 +1107,24 @@ describe('Select', () => {
       (options[1] as HTMLElement).click();
       await settle();
       expect(fixture.componentInstance.role()).toBe('Owner');
+    });
+
+    it('never chooses an option it cannot choose with Enter in its search, and takes the first it can', async () => {
+      const { fixture, el, settle } = await render(NotedSearch);
+      el.querySelector('app-select button')?.dispatchEvent(new MouseEvent('click'));
+      await settle();
+      const enter = () =>
+        field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      type(field(), 'adm');
+      await settle();
+      enter();
+      await settle();
+      expect(fixture.componentInstance.role()).toBe('Owner');
+      type(field(), 'm');
+      await settle();
+      enter();
+      await settle();
+      expect(fixture.componentInstance.role()).toBe('Member');
     });
 
     it('says the no-match sentence it is given', async () => {

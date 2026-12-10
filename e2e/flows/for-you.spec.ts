@@ -357,9 +357,9 @@ for (const [width, colorScheme] of [
     const titles = await links.allTextContents();
     const [first = '', second = ''] = keys;
     const [firstTitle = '', secondTitle = ''] = titles.map((title) => title.trim());
-    /** Nothing moves but the logo's own beacon, which rings at full motion on every page. */
+    /** Nothing moves but the logo's own beacon, which rings at full motion on every page, and at full motion the Connect button's waves, which loop until the person connects an assistant; under reduced motion they stand still and count. */
     const still = async () =>
-      (await moving(you)).filter((name) => name !== 'wl-beacon' && name !== 'wl-send');
+      (await moving(you)).filter((name) => name !== 'wl-beacon' && (reduced || name !== 'wl-send'));
 
     // With the pane open the list is narrower and each row takes the form its room gives it, words whole (the owner's choice, 2026-12-01); only the pane's own key hint shows, the page's fading out.
     const closed = await boxes(you);
@@ -650,9 +650,7 @@ test('For you, a mention that waits: through an open and the next look, answered
     pane(you).locator('li[appCommentEntry]').getByRole('button', { name: 'Nothing to answer' }),
   ).toHaveCount(0);
   // Reduced motion: nothing moves.
-  expect((await moving(you)).filter((name) => name !== 'wl-beacon' && name !== 'wl-send')).toEqual(
-    [],
-  );
+  expect((await moving(you)).filter((name) => name !== 'wl-beacon')).toEqual([]);
   looked = you.waitForResponse((response) => response.url().endsWith('/me/for-you/look'));
   await you.reload();
   await looked;

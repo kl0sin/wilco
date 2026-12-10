@@ -67,12 +67,25 @@ export class SessionStore {
     );
   }
 
-  /** Reads the session again in the background (the window's focus, while no assistant has connected): only an answer that is the same person's session is kept, and only while no other read has started, so a failed read never takes the page to an error or to signing in. */
-  async recheck(): Promise<void> {
+  /** Reads the session again in the background (the window's focus, while no assistant has connected), one request at a time. Its answer is kept only when it is the same person's session, no other read has started, and an assistant has now connected: anything else leaves the session as it was, so a focus neither restarts what reads it nor takes the page to an error or to signing in. */
+  recheck(): Promise<void> {
+    this.rechecking ??= this.reread().finally(() => (this.rechecking = undefined));
+    return this.rechecking;
+  }
+
+  private rechecking: Promise<void> | undefined;
+
+  private async reread(): Promise<void> {
     const n = this.seq;
     const answer = await this.client.me();
     // Another person's session (signed in on another tab) is left to the next full read.
-    if (n === this.seq && answer && answer !== 'error' && answer.user.id === this.person()?.id)
+    if (
+      n === this.seq &&
+      answer &&
+      answer !== 'error' &&
+      answer.assistantConnected &&
+      answer.user.id === this.person()?.id
+    )
       this.answer.set(answer);
   }
 
