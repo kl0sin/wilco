@@ -138,6 +138,14 @@ describe('ProjectSwitcher', () => {
     await settle();
     expect(lastView(OPS, ME)).toBe('releases');
   });
+  it("remembers nothing for a project on its own Ideas' key's addresses", async () => {
+    const FLT = '019aa0c0-0000-7000-8000-000000000100';
+    const place = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
+    const { trigger } = await at('/projects/FLTI/board', LIST, { ...ANNA, ideasBoards: [place] });
+    // The switcher names Fleet there, yet the address is the Ideas' own.
+    expect(words(trigger)).toBe('Fleet FLT');
+    expect(lastView(FLT, ME)).toBeNull();
+  });
   it('filters as the person types, moves with the arrows and opens the chosen one with Enter', async () => {
     const { trigger, settle } = await at('/projects/FLT');
     trigger?.click();

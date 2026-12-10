@@ -58,7 +58,7 @@ export class ProjectListPage {
   protected readonly lead = computed(() => {
     const projects = this.active();
     if (this.store.failed() || !projects?.length) return undefined;
-    return $localize`Pick a project to open its issues.`;
+    return $localize`Pick a project to open it.`;
   });
   /** Every project is archived: the block's lead, for those who may start a new one and for those who ask. */
   protected readonly archivedLead = {
