@@ -13,7 +13,7 @@ An issue is one piece of work, such as a bug to fix or a task to do. Each issue 
 
 1. In a project, open **Issues**, **Backlog** or **Board**, and click **New issue** (or press C).
 2. Type the title where it says **What needs doing?**.
-3. Under it, write a description if it helps. See [Write a description](write-a-description.md).
+3. Under it, write a description if it helps. Paste or drop a screenshot into it, or pick a file with **Attach a file**: see [Attach files](attach-files.md#put-a-file-in-a-text) and [Write a description](write-a-description.md).
 4. Set what you know with the pills under the text: the type (**Task** at first), **Parent** (an epic), the priority (**Medium** at first), **Assignee**, **Size**, **Labels** and **Sprint** (**Backlog** at first).
 5. Click **Create issue**, or press ⌘Enter (Ctrl+Enter on Windows and Linux).
 

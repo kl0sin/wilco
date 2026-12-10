@@ -25,6 +25,8 @@ While you write a description or a comment, paste or drop a picture into the tex
 
 A picture shows in the text. Any other file becomes a link in a description, and a line under the text in a comment. A file put in a text is also in the issue's files.
 
+The **New issue** dialog's description takes files the same way. A file dropped anywhere on the dialog goes into the description. The files are sent when you click **Create issue**, which waits for them; nobody sees them before the issue exists. **Cancel** drops them. If a file cannot be added, wilco says so and the issue is created with the rest.
+
 ## Where files show
 
 ![The Description card of DSP-12: its text, a video tile with a play mark, and a row for signature-trace.zip with its size and who added it.](../images/files-description-card.png)

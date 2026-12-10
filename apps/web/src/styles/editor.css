@@ -111,6 +111,14 @@
     box-shadow: var(--card-shadow);
   }
 
+  /* In the New issue dialog the field itself rises: its surface reaches past its text and toolbar, as the card's padding does on the issue page, with the card's hairline edge, and nothing in it moves. */
+  app-new-issue-dialog .wl-droplit {
+    --droplit-edge: 1px;
+    box-shadow:
+      0 0 0 var(--space-12) var(--card),
+      0 0 0 calc(var(--space-12) + var(--droplit-edge)) var(--hairline);
+  }
+
   img.ProseMirror-separator {
     display: inline !important;
     border: none !important;
