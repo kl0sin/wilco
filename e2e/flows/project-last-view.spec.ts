@@ -63,10 +63,16 @@ test('a project opens on the view its person used last; an explicit view address
   await page.goForward();
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
 
-  // The address typed in: Board too.
+  // The address typed in: Board too, without the issue list; Back goes to the page before, not through the project's address back to Board.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await page.goto(`/projects/${KEY}`);
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+  expect(listAsked).toEqual([]);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 
   // An address of before with the list's filters: Issues with them.
   await page.goto(`/projects/${KEY}?type=Bug`);
