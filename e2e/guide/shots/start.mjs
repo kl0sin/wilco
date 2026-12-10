@@ -12,6 +12,8 @@ export default async function ({ open, area, mark, settle }) {
   const side = page.getByRole('complementary', { name: 'Sidebar' });
   await mark(page, [
     side.getByRole('button', { name: 'Search or jump to' }),
+    // Piotr has no assistant yet, so Connect is the dark button under the search, not a Workspace row.
+    side.getByRole('link', { name: 'Connect your assistant' }),
     side.getByRole('link', { name: /^For you/ }),
     side.getByRole('button', { name: /Dispatch/ }),
     side.getByRole('navigation', { name: 'Project' }),

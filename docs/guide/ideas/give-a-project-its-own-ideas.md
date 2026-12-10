@@ -26,7 +26,7 @@ A Member or Viewer sees the same page without the button, and reads in Settings 
 
 A project's Ideas get a row **Ideas** among the project's pages, before **Members**. Under **Workspace**, **All ideas** leads to the organisation's Ideas and every other place for ideas. So a project with its own Ideas shows two rows for ideas in the sidebar:
 
-![The sidebar of Dispatch: the project's pages Issues, Backlog, Board, Releases, Ideas, Members and Settings, its saved views, then Workspace with All ideas, Projects, People, Organisation and Connect your assistant.](../images/project-ideas-sidebar.png)
+![The sidebar of Dispatch: the project's pages Issues, Backlog, Board, Releases, Ideas, Members and Settings, its saved views, then Workspace with All ideas, Projects, People and Organisation.](../images/project-ideas-sidebar.png)
 
 1. **Ideas** of the project: Dispatch's own ideas.
 2. **All ideas** under **Workspace**: every place for ideas you can read.

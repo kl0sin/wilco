@@ -41,17 +41,18 @@ Members, Settings and an issue's page do not count: the project keeps the page y
 
 The sidebar is on the left of every page.
 
-![wilco with Dispatch's Issues open: the sidebar with Search or jump to, For you, the project Dispatch and its pages, Workspace, then Help and Piotr's name at the bottom; the issue list on the right with New issue and the help button.](../images/start-shell.png)
+![wilco with Dispatch's Issues open: the sidebar with Search or jump to, Connect your assistant, For you, the project Dispatch and its pages, Workspace, then Help and Piotr's name at the bottom; the issue list on the right with New issue and the help button.](../images/start-shell.png)
 
 1. **Search or jump to** opens the command menu, where you find any issue, project or page by typing. ⌘K (Ctrl+K on Windows and Linux) opens it from anywhere. See [Find anything with ⌘K](find-anything.md).
-2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
-3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. From **Issues**, **Backlog**, **Board**, **Members** or **Settings** you land on the same page of the other project, such as its Board. From an issue, **Releases**, **Ideas** or another page, you land on the page you used last in that project.
-4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
-5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People** and the **Organisation** settings. **Connect your assistant** is a dark button under **Search or jump to** until one of your assistants is connected; after that it is a row here. While a newer wilco is out, Owners and Admins see a row such as **wilco 0.2.0 is out** above **Help**.
-6. **Help** opens this guide inside wilco: search it, or pick a page.
-7. Your name. It opens your account menu, with the theme and **Sign out**.
-8. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
-9. The help button at the end of a page's header, or ? outside a text field, opens the guide's page about the page you are on: beside it where there is room, else on its own page. See [Keyboard shortcuts](keyboard-shortcuts.md).
+2. **Connect your assistant** connects an assistant, such as Claude. Once one is connected, this button becomes a row under **Workspace**.
+3. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
+4. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. From **Issues**, **Backlog**, **Board**, **Members** or **Settings** you land on the same page of the other project, such as its Board. From an issue, **Releases**, **Ideas** or another page, you land on the page you used last in that project.
+5. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
+6. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People** and the **Organisation** settings. While a newer wilco is out, Owners and Admins see a row such as **wilco 0.2.0 is out** above **Help**.
+7. **Help** opens this guide inside wilco: search it, or pick a page.
+8. Your name. It opens your account menu, with the theme and **Sign out**.
+9. **New issue** (or press C) creates an issue in this project. See [Create an issue](../issues/create-an-issue.md).
+10. The help button at the end of a page's header, or ? outside a text field, opens the guide's page about the page you are on: beside it where there is room, else on its own page. See [Keyboard shortcuts](keyboard-shortcuts.md).
 
 ### Why Dispatch has two rows for ideas
 
@@ -84,7 +85,7 @@ On a narrow screen, the sidebar folds away behind a slim line at the top.
 - The two buttons on the right open **For you** and the command menu.
 - A tap on an issue opens its page. Back returns to the list where you were.
 
-![The sidebar opened over the page on a phone, with the same parts as on a wide screen.](../images/start-phone-menu.png)
+![The sidebar opened over the page on a phone: Connect your assistant at the top, then the same parts as on a wide screen.](../images/start-phone-menu.png)
 
 ## What you can do depends on your role
 

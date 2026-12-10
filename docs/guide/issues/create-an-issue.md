@@ -17,7 +17,7 @@ An issue is one piece of work, such as a bug to fix or a task to do. Each issue 
 4. Set what you know with the pills under the text: the type (**Task** at first), **Parent** (an epic), the priority (**Medium** at first), **Assignee**, **Size**, **Labels** and **Sprint** (**Backlog** at first).
 5. Click **Create issue**, or press ⌘Enter (Ctrl+Enter on Windows and Linux).
 
-![The New issue dialog of Dispatch: the title "Stop list loses its place on a slow tablet", a line of description, and the pills Bug, Parent, Medium, Assignee, Size, Labels and Sprint Backlog. Create another, Cancel and Create issue at the foot.](../images/create-new-issue.png)
+![The New issue dialog of Dispatch: the title "Stop list loses its place on a slow tablet", the toolbar with Attach a file, a line of description, and the pills Bug, Parent, Medium, Assignee, Size, Labels and Sprint Backlog. Create another, Cancel and Create issue at the foot.](../images/create-new-issue.png)
 
 wilco says "Created DSP-42." with **Open**, which opens the new issue. On **Issues** and **Backlog**, if your filters hide the new issue, it says "Created DSP-42. It is hidden by your filters."
 
