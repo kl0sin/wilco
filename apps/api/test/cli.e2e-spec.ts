@@ -22,21 +22,29 @@ const SECRET = /wilco_[0-9a-f]{64}/;
 type Run = { code: number | null; stdout: string; stderr: string };
 
 // The API behind a port of its own that is also its base URL, so every address wilco answers (its sign-in endpoints, a file's download and upload links) points back to it and never to port 3000. A TCP forwarder holds the port; the app listens where startApp puts it.
+// A port that forwards to `target()`: the address the CLI dials.
+async function forwarder(
+  target: () => number,
+): Promise<[ReturnType<typeof createTcpServer>, number]> {
+  const forward = createTcpServer((socket) => {
+    const to = dial(target(), '127.0.0.1');
+    socket.pipe(to).pipe(socket);
+    to.on('error', () => socket.destroy());
+    socket.on('error', () => to.destroy());
+  });
+  await new Promise<void>((done) => forward.listen(0, '127.0.0.1', done));
+  return [forward, (forward.address() as AddressInfo).port];
+}
+
 async function startWilco(): Promise<{
   app: INestApplication;
   url: string;
   forward: ReturnType<typeof createTcpServer>;
 }> {
   let target = 0;
-  const forward = createTcpServer((socket) => {
-    const to = dial(target, '127.0.0.1');
-    socket.pipe(to).pipe(socket);
-    to.on('error', () => socket.destroy());
-    socket.on('error', () => to.destroy());
-  });
-  await new Promise<void>((done) => forward.listen(0, '127.0.0.1', done));
+  const [forward, port] = await forwarder(() => target);
   // localhost, as the base URL names it: the Host guard refuses any other name.
-  const url = `http://localhost:${(forward.address() as AddressInfo).port}`;
+  const url = `http://localhost:${port}`;
   await freshDatabase();
   const app = await startApp({ WILCO_BASE_URL: url });
   target = (app.getHttpServer().address() as AddressInfo).port;
@@ -196,6 +204,51 @@ describe('the wilco CLI', () => {
       url,
       name: 'Piotr',
     });
+  });
+
+  it('keeps a second address beside the first, and --url, WILCO_URL and auth switch pick one', async () => {
+    // The same API on another port is another address to the CLI: Anna signs in there with a pasted token.
+    const [other, port] = await forwarder(
+      () => (app.getHttpServer().address() as AddressInfo).port,
+    );
+    const second = `http://localhost:${port}`;
+    try {
+      const annas = await tokenFor(anna, { scope: 'issues:read' });
+      const login = await cli(['login', '--with-token', '--url', second], { stdin: annas });
+      expect(login.stdout).toContain(`Signed in to ${second} as Anna K.`);
+      const status = await cli(['auth', 'status']);
+      expect(status.code).toBe(0);
+      expect(status.stdout).toBe(
+        [
+          url,
+          '  Signed in as Piotr with a pasted token.',
+          '  The token reads and changes issues.',
+          `  It is kept in ${join(config, 'wilco/config.json')}.`,
+          '',
+          `${second} (active)`,
+          '  Signed in as Anna K. with a pasted token.',
+          '  The token only reads issues.',
+          `  It is kept in ${join(config, 'wilco/config.json')}.`,
+          '',
+        ].join('\n'),
+      );
+      expect((await cli(['whoami'])).stdout).toMatch(new RegExp(`^Anna K\\. on ${second}\n`));
+      expect((await cli(['whoami', '--url', url])).stdout).toMatch(/^Piotr on /);
+      expect((await cli(['whoami'], { env: { WILCO_URL: url } })).stdout).toMatch(/^Piotr on /);
+      expect(await cli(['auth', 'switch', url])).toMatchObject({
+        code: 0,
+        stdout: `Commands now go to ${url}, as Piotr.\n`,
+      });
+      expect((await cli(['whoami'])).stdout).toMatch(/^Piotr on /);
+      expect(await cli(['logout', '--url', second])).toMatchObject({ code: 0 });
+      expect((await cli(['auth', 'status'])).stdout).not.toContain(second);
+      expect(await cli(['whoami', '--url', second])).toMatchObject({
+        code: 3,
+        stderr: `You are not signed in to ${second}. Run wilco login --url ${second}.\n`,
+      });
+    } finally {
+      other.close();
+    }
   });
 
   it('signs in through the browser as wilco CLI, and a second sign-in replaces the first connection', async () => {

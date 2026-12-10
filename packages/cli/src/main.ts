@@ -117,7 +117,10 @@ async function main(argv: string[]): Promise<void> {
   let saved: Login | undefined;
   let connection: Wilco | undefined;
   const login = async () => {
-    saved ??= await readLogin(env);
+    saved ??= await readLogin(
+      env,
+      typeof parsed.values['url'] === 'string' ? parsed.values['url'] : undefined,
+    );
     secrets.add(saved.token);
     return saved;
   };

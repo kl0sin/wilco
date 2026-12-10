@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { baseUrl, configPath, readLogin, removeLogin, saveLogin } from './config.js';
+import { baseUrl, configPath, readConfig, readLogin, removeHost, saveLogin } from './config.js';
 import { AUTH, USAGE } from './errors.js';
 
 const home = () => ({ XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) });
@@ -35,6 +35,7 @@ describe('config', () => {
     expect(await readLogin(env)).toEqual({
       url: 'https://wilco.example.com',
       token: 'wl_secret',
+      auth: 'token',
     });
   });
 
@@ -48,13 +49,14 @@ describe('config', () => {
     expect(await readLogin({ ...env, WILCO_URL: 'https://wilco.example.com/mcp' })).toEqual({
       url: 'https://wilco.example.com',
       token: 'saved',
+      auth: 'token',
     });
     // An .envrc in a cloned repository must not send the saved token to its own address.
     await expect(
       readLogin({ ...env, WILCO_URL: 'https://wilco.attacker.example.com' }),
     ).rejects.toMatchObject({
       message:
-        'WILCO_URL is https://wilco.attacker.example.com, but the token wilco login keeps is for https://wilco.example.com. Set WILCO_TOKEN as well, or run wilco login --url https://wilco.attacker.example.com.',
+        'WILCO_URL is https://wilco.attacker.example.com, but wilco login keeps no token for it. Set WILCO_TOKEN as well, or run wilco login --url https://wilco.attacker.example.com.',
       exitCode: AUTH,
     });
     expect(
@@ -74,6 +76,7 @@ describe('config', () => {
     expect(await readLogin(env)).toEqual({
       url: 'http://wilco.lan',
       token: 'saved',
+      auth: 'token',
       insecure: true,
     });
   });
@@ -129,22 +132,86 @@ describe('config', () => {
       expiresAt: '2026-12-20T10:00:00.000Z',
     };
     await saveLogin(login, env);
-    expect(await readLogin(env, new Date('2026-12-10T10:00:00Z'))).toEqual(login);
-    await expect(readLogin(env, new Date('2026-12-21T10:00:00Z'))).rejects.toMatchObject({
-      message: 'Your sign-in to https://wilco.example.com ended on 20 Dec. Run wilco login again.',
-      exitCode: AUTH,
-    });
+    expect(await readLogin(env, undefined, new Date('2026-12-10T10:00:00Z'))).toEqual(login);
+    await expect(readLogin(env, undefined, new Date('2026-12-21T10:00:00Z'))).rejects.toMatchObject(
+      {
+        message:
+          'Your sign-in to https://wilco.example.com ended on 20 Dec. Run wilco login again.',
+        exitCode: AUTH,
+      },
+    );
     // A token from the environment is not the one that ended.
     expect(
-      await readLogin({ ...env, WILCO_TOKEN: 'other' }, new Date('2026-12-21T10:00:00Z')),
+      await readLogin(
+        { ...env, WILCO_TOKEN: 'other' },
+        undefined,
+        new Date('2026-12-21T10:00:00Z'),
+      ),
     ).toEqual({ url: 'https://wilco.example.com', token: 'other' });
   });
 
-  it('is removed by logout, and logout without it says so', async () => {
+  it('keeps several addresses, each with its own token, and --url picks one', async () => {
     const env = home();
-    await saveLogin({ url: 'https://wilco.example.com', token: 't' }, env);
-    expect(await removeLogin(env)).toBe(true);
-    expect(await removeLogin(env)).toBe(false);
+    await saveLogin({ url: 'https://wilco.example.com', token: 'a' }, env);
+    await saveLogin({ url: 'http://localhost:3320', token: 'b', auth: 'browser' }, env);
+    expect(await readConfig(env)).toEqual({
+      active: 'http://localhost:3320',
+      hosts: {
+        'https://wilco.example.com': { token: 'a', auth: 'token' },
+        'http://localhost:3320': { token: 'b', auth: 'browser' },
+      },
+    });
+    expect((await readLogin(env)).token).toBe('b');
+    expect((await readLogin(env, 'wilco.example.com')).token).toBe('a');
+    expect((await readLogin({ ...env, WILCO_URL: 'https://wilco.example.com' })).token).toBe('a');
+    await expect(readLogin(env, 'https://elsewhere.example.com')).rejects.toMatchObject({
+      message:
+        'You are not signed in to https://elsewhere.example.com. Run wilco login --url https://elsewhere.example.com.',
+      exitCode: AUTH,
+    });
+    // Signing in again to an address replaces what it kept.
+    await saveLogin({ url: 'https://wilco.example.com', token: 'a2' }, env);
+    expect((await readLogin(env)).token).toBe('a2');
+  });
+
+  it('reads the first version’s file as one address, and writes it back in the new shape', async () => {
+    const env = home();
+    mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'));
+    writeFileSync(
+      configPath(env),
+      JSON.stringify({ url: 'http://wilco.lan', token: 'old', insecure: true }),
+      { mode: 0o600 },
+    );
+    expect(await readLogin(env)).toEqual({
+      url: 'http://wilco.lan',
+      token: 'old',
+      auth: 'token',
+      insecure: true,
+    });
+    expect(JSON.parse(readFileSync(configPath(env), 'utf8'))).toEqual({
+      active: 'http://wilco.lan',
+      hosts: { 'http://wilco.lan': { token: 'old', auth: 'token', insecure: true } },
+    });
+    expect(mode(configPath(env))).toBe(0o600);
+  });
+
+  it('forgets one address, the active one by default; the file goes with the last', async () => {
+    const env = home();
+    await saveLogin({ url: 'https://wilco.example.com', token: 'a' }, env);
+    await saveLogin({ url: 'https://other.example.com', token: 'b' }, env);
+    expect(await removeHost(undefined, env)).toEqual({
+      removed: 'https://other.example.com',
+      active: 'https://wilco.example.com',
+    });
+    expect(await removeHost('other.example.com', env)).toEqual({
+      removed: null,
+      active: 'https://wilco.example.com',
+    });
+    expect(await removeHost('wilco.example.com', env)).toEqual({
+      removed: 'https://wilco.example.com',
+      active: null,
+    });
+    expect(readdirSync(join(env.XDG_CONFIG_HOME, 'wilco'))).toEqual([]);
   });
 });
 

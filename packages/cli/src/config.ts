@@ -5,15 +5,23 @@ import { dirname, join } from 'node:path';
 import { AUTH, CliError, usage } from './errors.js';
 import { dayOf } from './format.js';
 
-// insecure: wilco login --insecure took an http:// address of another computer. auth: "browser" for a sign-in through the browser, which also keeps its client id (so the next sign-in replaces that connection), its scope and when the token ends; a pasted token has none of them.
-export type Login = {
+// What one wilco address keeps, as gh keeps hosts. `token`: the secret, kept in this file. `auth`: "browser" for a sign-in through the browser, which also keeps its client id (so the next sign-in replaces that connection) and when the token ends; "token" for a pasted one. `user` and `scope`: whom the token works as and what it may do, as wilco said at sign-in. `insecure`: wilco login --insecure took an http:// address of another computer.
+export type Host = {
+  token?: string;
+  auth: 'browser' | 'token';
+  user?: string;
+  scope?: string;
+  clientId?: string;
+  expiresAt?: string;
+  insecure?: true;
+};
+// The addresses, and the one commands go to unless --url or WILCO_URL says another.
+export type Config = { active: string | null; hosts: Record<string, Host> };
+// What a command signs in with.
+export type Login = Omit<Host, 'token' | 'auth'> & {
   url: string;
   token: string;
-  insecure?: true;
-  auth?: 'browser';
-  clientId?: string;
-  scope?: string;
-  expiresAt?: string;
+  auth?: Host['auth'];
 };
 type Env = Record<string, string | undefined>;
 
@@ -50,74 +58,70 @@ export function baseUrl(input: string, insecure = false): string {
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-// What wilco login kept, or null when it kept nothing. A file that cannot be read is an AUTH error.
-export async function readSaved(env: Env = process.env): Promise<Login | null> {
+const notSignedIn = () => new CliError('You are not signed in. Run wilco login.', AUTH);
+const word = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined);
+
+// One host as the file has it, with only the keys it knows; null for what is no host.
+function hostOf(value: unknown): Host | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const read = value as Record<string, unknown>;
+  const host: Host = { auth: read['auth'] === 'browser' ? 'browser' : 'token' };
+  for (const key of ['token', 'user', 'scope', 'clientId', 'expiresAt'] as const) {
+    const each = word(read[key]);
+    if (each !== undefined) host[key] = each;
+  }
+  if (read['insecure'] === true) host.insecure = true;
+  return host;
+}
+
+// The file, or no addresses when there is none. The first version's file (`{ url, token }`, one address) is read as one host and written back in the new shape, once. A file that cannot be read is an AUTH error.
+export async function readConfig(env: Env = process.env): Promise<Config> {
   const path = configPath(env);
+  const broken = () => new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
   let text: string;
   try {
     text = await readFile(path, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { active: null, hosts: {} };
+    throw broken();
   }
-  let parsed: unknown;
+  let parsed: Record<string, unknown>;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(text) as Record<string, unknown>;
   } catch {
-    parsed = null;
+    throw broken();
   }
-  const { url, token, insecure, auth, clientId, scope, expiresAt } = (parsed ?? {}) as Record<
-    string,
-    unknown
-  >;
-  if (typeof url !== 'string' || typeof token !== 'string')
-    throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
-  const word = (value: unknown) => (typeof value === 'string' ? value : undefined);
-  return Object.fromEntries(
-    Object.entries({
-      url,
-      token,
-      insecure: insecure === true ? true : undefined,
-      auth: auth === 'browser' ? auth : undefined,
-      clientId: word(clientId),
-      scope: word(scope),
-      expiresAt: word(expiresAt),
-    }).filter(([, value]) => value !== undefined),
-  ) as Login;
+  if (typeof parsed !== 'object' || parsed === null) throw broken();
+  if (typeof parsed['url'] === 'string') {
+    const host = hostOf(parsed);
+    if (host?.token === undefined) throw broken();
+    const url = baseUrl(parsed['url'], true);
+    const config = { active: url, hosts: { [url]: host } };
+    await writeConfig(config, env);
+    return config;
+  }
+  const hosts: Record<string, Host> = {};
+  for (const [url, value] of Object.entries((parsed['hosts'] ?? {}) as object)) {
+    const host = hostOf(value);
+    if (host === null) throw broken();
+    hosts[url] = host;
+  }
+  const active = word(parsed['active']);
+  return { active: active !== undefined && active in hosts ? active : null, hosts };
 }
 
-// The address and the token. WILCO_TOKEN overrides the file (with WILCO_URL, or the saved address); WILCO_URL alone takes the saved token only when it is the saved address, so an address set by a cloned repository's .envrc never receives it. Not signed in, a sign-in that has ended, or a file that cannot be read is an AUTH error.
-export async function readLogin(env: Env = process.env, now = new Date()): Promise<Login> {
-  const saved = env['WILCO_URL'] && env['WILCO_TOKEN'] ? null : await readSaved(env);
-  const typed = env['WILCO_URL'] || saved?.url;
-  if (!typed) throw new CliError('You are not signed in. Run wilco login.', AUTH);
-  const url = baseUrl(typed, true);
-  const same = saved !== null && url === baseUrl(saved.url, true);
-  const insecure = env['WILCO_ALLOW_HTTP'] === '1' || (same && saved?.insecure === true);
-  baseUrl(url, insecure);
-  if (env['WILCO_TOKEN']) return { url, token: env['WILCO_TOKEN'] };
-  if (saved === null) throw new CliError('You are not signed in. Run wilco login.', AUTH);
-  if (!same)
-    throw new CliError(
-      `WILCO_URL is ${url}, but the token wilco login keeps is for ${saved.url}. Set WILCO_TOKEN as well, or run wilco login --url ${url}.`,
-      AUTH,
-    );
-  if (saved.expiresAt !== undefined && Date.parse(saved.expiresAt) <= now.getTime())
-    throw new CliError(
-      `Your sign-in to ${url} ended on ${dayOf(saved.expiresAt.slice(0, 10), now)}. Run wilco login again.`,
-      AUTH,
-    );
-  return { ...saved, url };
-}
-
-// Writes the file readable by its owner only (0600) in a folder only they can open (0700): a new file, renamed over the old one, so an old file open to all is never written into, and a link at its place is replaced, not followed.
-export async function saveLogin(login: Login, env: Env = process.env): Promise<string> {
+// Writes the file readable by its owner only (0600) in a folder only they can open (0700): a new file, renamed over the old one, so an old file open to all is never written into, and a link at its place is replaced, not followed. With no address left, the file goes.
+export async function writeConfig(config: Config, env: Env = process.env): Promise<string> {
   const path = configPath(env);
+  if (Object.keys(config.hosts).length === 0) {
+    await rm(path, { force: true });
+    return path;
+  }
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   await chmod(dirname(path), 0o700);
   const fresh = `${path}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    await writeFile(fresh, `${JSON.stringify(login, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    await writeFile(fresh, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
     await rename(fresh, path);
   } catch (error) {
     await rm(fresh, { force: true });
@@ -126,14 +130,84 @@ export async function saveLogin(login: Login, env: Env = process.env): Promise<s
   return path;
 }
 
-// Removes the file; false when there was none.
-export async function removeLogin(env: Env = process.env): Promise<boolean> {
-  const path = configPath(env);
-  try {
-    await rm(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
+// The address and the token a command uses. The address is --url (`picked`), else WILCO_URL, else the active one. WILCO_TOKEN is sent to that address instead of what the file keeps; without it, a saved token goes only to the address it was saved for, so an .envrc in a cloned repository that sets WILCO_URL never receives one. Not signed in, a sign-in that has ended, or a file that cannot be read is an AUTH error.
+export async function readLogin(
+  env: Env = process.env,
+  picked?: string,
+  now = new Date(),
+): Promise<Login> {
+  const typed = picked ?? (env['WILCO_URL'] || undefined);
+  const fromEnv = env['WILCO_TOKEN'] || undefined;
+  // Both from the environment: the file is not read at all, so a broken one does not matter.
+  if (typed !== undefined && fromEnv !== undefined) {
+    const url = baseUrl(typed, true);
+    baseUrl(url, env['WILCO_ALLOW_HTTP'] === '1');
+    return { url, token: fromEnv };
   }
+  const config = await readConfig(env);
+  const address = typed ?? config.active;
+  if (address === null) throw notSignedIn();
+  const url = baseUrl(address, true);
+  const host = config.hosts[url];
+  baseUrl(url, env['WILCO_ALLOW_HTTP'] === '1' || host?.insecure === true);
+  if (fromEnv !== undefined) return { url, token: fromEnv };
+  if (host === undefined)
+    throw new CliError(
+      picked !== undefined
+        ? `You are not signed in to ${url}. Run wilco login --url ${url}.`
+        : `WILCO_URL is ${url}, but wilco login keeps no token for it. Set WILCO_TOKEN as well, or run wilco login --url ${url}.`,
+      AUTH,
+    );
+  if (host.expiresAt !== undefined && Date.parse(host.expiresAt) <= now.getTime())
+    throw new CliError(
+      `Your sign-in to ${url} ended on ${dayOf(host.expiresAt.slice(0, 10), now)}. Run wilco login again.`,
+      AUTH,
+    );
+  const { token, ...rest } = host;
+  if (token === undefined) throw notSignedIn();
+  return { ...rest, url, token };
+}
+
+// Adds the address, or replaces what it kept, and makes it the active one. Answers the file's path.
+export async function saveLogin(login: Login, env: Env = process.env): Promise<string> {
+  const config = await readConfig(env).catch(() => ({ active: null, hosts: {} }) as Config);
+  const { url, ...host } = login;
+  config.hosts[url] = { ...host, auth: login.auth ?? 'token' };
+  config.active = url;
+  return writeConfig(config, env);
+}
+
+// Forgets an address (the active one when none is given): the active one is then the first left, or none. Answers the address forgotten, or null when it was not kept, and the active one after.
+export async function removeHost(
+  picked: string | undefined,
+  env: Env = process.env,
+): Promise<{ removed: string | null; active: string | null }> {
+  const config = await readConfig(env);
+  const url = picked === undefined ? config.active : baseUrl(picked, true);
+  if (url === null || !(url in config.hosts)) return { removed: null, active: config.active };
+  delete config.hosts[url];
+  if (config.active === url) config.active = Object.keys(config.hosts)[0] ?? null;
+  await writeConfig(config, env);
+  return { removed: url, active: config.active };
+}
+
+// Makes a kept address the active one; answers what it keeps.
+export async function switchHost(picked: string, env: Env = process.env): Promise<[string, Host]> {
+  const config = await readConfig(env);
+  const url = baseUrl(picked, true);
+  const host = config.hosts[url];
+  if (host === undefined)
+    throw new CliError(`You are not signed in to ${url}. Run wilco login --url ${url}.`, AUTH);
+  config.active = url;
+  await writeConfig(config, env);
+  return [url, host];
+}
+
+// Drops the client id kept for an address, so its next sign-in registers anew.
+export async function forgetClient(url: string, env: Env = process.env): Promise<void> {
+  const config = await readConfig(env);
+  const host = config.hosts[url];
+  if (host?.clientId === undefined) return;
+  delete host.clientId;
+  await writeConfig(config, env);
 }

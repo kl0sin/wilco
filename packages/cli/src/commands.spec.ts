@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
-import { readLogin } from './config.js';
+import { configPath, readLogin, saveLogin } from './config.js';
 import { AUTH, CliError, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
 import type { Wilco } from './wilco.js';
@@ -202,10 +202,95 @@ describe('login', () => {
     expect(await readLogin(env)).toEqual({
       url: 'http://wilco.lan',
       token: 'wl_t',
+      auth: 'token',
+      scope: 'issues:write',
       insecure: true,
     });
     await login('https://wilco.example.com', true);
-    expect(await readLogin(env)).toEqual({ url: 'https://wilco.example.com', token: 'wl_t' });
+    expect(await readLogin(env)).toEqual({
+      url: 'https://wilco.example.com',
+      token: 'wl_t',
+      auth: 'token',
+      scope: 'issues:write',
+    });
+  });
+});
+
+describe('auth', () => {
+  const at = (url: string, user: string, more: object = {}) => ({
+    url,
+    token: `t-${user}`,
+    user,
+    ...more,
+  });
+
+  it('lists every address, how it signed in and what its token may do, never the token', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin(at('https://wilco.example.com', 'Tom R.', { scope: 'issues:read' }), env);
+    await saveLogin(
+      at('http://localhost:3320', 'Piotr', {
+        auth: 'browser',
+        scope: 'issues:write',
+        expiresAt: '2027-01-09T10:00:00.000Z',
+      }),
+      env,
+    );
+    const { lines, data } = await COMMANDS['auth status']!.run(context({}, { env }));
+    expect(lines).toEqual([
+      'https://wilco.example.com',
+      '  Signed in as Tom R. with a pasted token.',
+      '  The token only reads issues.',
+      `  It is kept in ${configPath(env)}.`,
+      '',
+      'http://localhost:3320 (active)',
+      '  Signed in as Piotr through the browser.',
+      '  The token reads and changes issues, until 9 Jan 2027.',
+      `  It is kept in ${configPath(env)}.`,
+    ]);
+    expect(JSON.stringify(data)).not.toContain('t-');
+    expect(
+      (
+        await COMMANDS['auth status']!.run(context({}, { env: { ...env, WILCO_TOKEN: 'x' } }))
+      ).lines.at(-1),
+    ).toBe('WILCO_TOKEN is set: commands send it to http://localhost:3320 instead.');
+  });
+
+  it('switches the active address, and refuses one it is not signed in to', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin(at('https://wilco.example.com', 'Tom R.'), env);
+    await saveLogin(at('https://other.example.com', 'Tom R.'), env);
+    expect(
+      (await COMMANDS['auth switch']!.run(context({}, { env, args: ['wilco.example.com'] }))).lines,
+    ).toEqual(['Commands now go to https://wilco.example.com, as Tom R.']);
+    expect((await readLogin(env)).url).toBe('https://wilco.example.com');
+    expect((await readLogin(env, 'other.example.com')).token).toBe('t-Tom R.');
+    await expect(
+      COMMANDS['auth switch']!.run(context({}, { env, args: ['nope.example.com'] })),
+    ).rejects.toMatchObject({
+      exitCode: AUTH,
+      message:
+        'You are not signed in to https://nope.example.com. Run wilco login --url https://nope.example.com.',
+    });
+  });
+
+  it('signs out of one address, and the next becomes the active one', async () => {
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    await saveLogin(at('https://wilco.example.com', 'Tom R.'), env);
+    await saveLogin(at('https://other.example.com', 'Tom R.'), env);
+    const out = await COMMANDS['logout']!.run(context({}, { env }));
+    expect(out.lines).toEqual([
+      'Signed out of https://other.example.com.',
+      'The token itself works until you revoke it under "Connect your assistant" in wilco.',
+      'Commands now go to https://wilco.example.com.',
+    ]);
+    expect(
+      (await COMMANDS['logout']!.run(context({}, { env, values: { url: 'other.example.com' } })))
+        .lines,
+    ).toEqual(['You were not signed in to https://other.example.com.']);
+    await COMMANDS['logout']!.run(context({}, { env }));
+    expect((await COMMANDS['logout']!.run(context({}, { env }))).lines).toEqual([
+      'You were not signed in on this computer.',
+    ]);
   });
 });
 

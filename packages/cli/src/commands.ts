@@ -1,6 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { type Login, baseUrl, configPath, readSaved, removeLogin, saveLogin } from './config.js';
+import {
+  type Login,
+  baseUrl,
+  configPath,
+  forgetClient,
+  readConfig,
+  removeHost,
+  saveLogin,
+  switchHost,
+} from './config.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
 import {
@@ -205,7 +214,6 @@ export const COMMANDS: Record<string, Command> = {
         ctx.values['with-token'] === true || (!ctx.stdinIsTTY && ctx.values['web'] !== true);
       const insecure = ctx.values['insecure'] === true || ctx.env['WILCO_ALLOW_HTTP'] === '1';
       const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")), insecure);
-      const saved = await readSaved(ctx.env).catch(() => null);
       let login: Login;
       if (withToken) {
         const token = (
@@ -218,7 +226,7 @@ export const COMMANDS: Record<string, Command> = {
         login = { url, token, ...(insecure && url.startsWith('http:') ? { insecure: true } : {}) };
       } else {
         // The client id of the last sign-in to this address, so wilco replaces that connection instead of adding one.
-        const kept = saved?.url === url ? saved.clientId : undefined;
+        const kept = (await readConfig(ctx.env).catch(() => null))?.hosts[url]?.clientId;
         const granted = await browserSignIn({
           url,
           ...(kept ? { clientId: kept } : {}),
@@ -226,10 +234,8 @@ export const COMMANDS: Record<string, Command> = {
           say: ctx.say,
         }).catch(async (error: unknown) => {
           // No answer at all may mean wilco no longer knows the kept client (its page then says the link is not valid): the next sign-in registers anew.
-          if (kept && saved && error instanceof CliError && error.code === 'timeout') {
-            const { clientId: _, ...rest } = saved;
-            await saveLogin(rest, ctx.env);
-          }
+          if (kept && error instanceof CliError && error.code === 'timeout')
+            await forgetClient(url, ctx.env);
           throw error;
         });
         login = {
@@ -243,8 +249,17 @@ export const COMMANDS: Record<string, Command> = {
       }
       const wilco = await ctx.wilco(login);
       await wilco.call('list_projects');
-      const path = await saveLogin(login, ctx.env);
       const owner = ownerOf(wilco.instructions);
+      const path = await saveLogin(
+        {
+          ...login,
+          ...(owner ? { user: owner } : {}),
+          scope:
+            login.scope ??
+            (/This token only reads/.test(wilco.instructions) ? 'issues:read' : 'issues:write'),
+        },
+        ctx.env,
+      );
       return {
         data: { url, name: owner, config: path, expiresAt: login.expiresAt ?? null },
         lines: [
@@ -259,18 +274,80 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   logout: {
-    usage: 'wilco logout',
-    about: 'Forget the token on this computer',
+    usage: 'wilco logout [--url ADDRESS]',
+    about: 'Forget the token of the active address, or of --url',
     async run(ctx) {
-      const removed = await removeLogin(ctx.env);
+      const { removed, active } = await removeHost(str(ctx, 'url'), ctx.env);
       return {
-        data: { removed },
-        lines: removed
-          ? [
-              `Signed out: ${configPath(ctx.env)} is removed.`,
-              'The token itself works until you revoke it under "Connect your assistant" in wilco.',
-            ]
-          : ['You were not signed in on this computer.'],
+        data: { removed, active },
+        lines:
+          removed === null
+            ? [
+                str(ctx, 'url') === undefined
+                  ? 'You were not signed in on this computer.'
+                  : `You were not signed in to ${baseUrl(str(ctx, 'url') ?? '', true)}.`,
+              ]
+            : [
+                `Signed out of ${removed}.`,
+                'The token itself works until you revoke it under "Connect your assistant" in wilco.',
+                ...(active ? [`Commands now go to ${active}.`] : []),
+              ],
+      };
+    },
+  },
+
+  'auth status': {
+    usage: 'wilco auth status',
+    about: 'The addresses you are signed in to, and how',
+    async run(ctx) {
+      const { active, hosts } = await readConfig(ctx.env);
+      const path = configPath(ctx.env);
+      const list = Object.entries(hosts).map(([url, host]) => ({
+        url,
+        active: url === active,
+        user: host.user ?? null,
+        auth: host.auth,
+        scope: host.scope ?? null,
+        expiresAt: host.expiresAt ?? null,
+        storage: 'file',
+      }));
+      const lines = list.flatMap((host) => [
+        ctx.style.bold(`${host.url}${host.active ? ' (active)' : ''}`),
+        `  ${host.user ? `Signed in as ${host.user}` : 'Signed in'} ${host.auth === 'browser' ? 'through the browser' : 'with a pasted token'}.`,
+        `  The token ${host.scope === 'issues:read' ? 'only reads issues' : 'reads and changes issues'}${
+          host.expiresAt
+            ? Date.parse(host.expiresAt) <= ctx.now.getTime()
+              ? `; it ended on ${dayOf(host.expiresAt.slice(0, 10), ctx.now)}: run wilco login --url ${host.url} again`
+              : `, until ${dayOf(host.expiresAt.slice(0, 10), ctx.now)}`
+            : ''
+        }.`,
+        `  It is kept in ${path}.`,
+        '',
+      ]);
+      const env = ctx.env['WILCO_TOKEN']
+        ? [
+            `WILCO_TOKEN is set: commands send it to ${ctx.env['WILCO_URL'] ? baseUrl(ctx.env['WILCO_URL'], true) : (active ?? 'the address WILCO_URL names')} instead.`,
+          ]
+        : [];
+      return {
+        data: { hosts: list },
+        lines:
+          list.length === 0
+            ? ['You are not signed in. Run wilco login.', ...env]
+            : [...lines.slice(0, -1), ...(env.length ? ['', ...env] : [])],
+      };
+    },
+  },
+
+  'auth switch': {
+    usage: 'wilco auth switch ADDRESS',
+    about: 'Send commands to another address you are signed in to',
+    args: ['ADDRESS'],
+    async run(ctx) {
+      const [url, host] = await switchHost(ctx.args[0] ?? '', ctx.env);
+      return {
+        data: { active: url },
+        lines: [sentence(`Commands now go to ${url}${host.user ? `, as ${host.user}` : ''}`)],
       };
     },
   },
@@ -733,7 +810,7 @@ export const COMMANDS: Record<string, Command> = {
 };
 
 const GROUPS: [string, string[]][] = [
-  ['Sign in', ['login', 'logout', 'whoami']],
+  ['Sign in', ['login', 'logout', 'whoami', 'auth status', 'auth switch']],
   ['Issues', ['issues', 'issue', 'create', 'edit', 'move', 'start', 'comment', 'open']],
   ['Projects', ['projects', 'board', 'for-you']],
 ];
@@ -749,15 +826,18 @@ export function helpText(name?: string): string {
       ...GROUPS.flatMap(([group, names]) => [
         '',
         group,
-        ...names.map((each) => `  ${each.padEnd(10)}${COMMANDS[each]?.about ?? ''}`),
+        ...table(
+          names.map((each) => [`  ${each}`, COMMANDS[each]?.about ?? '']),
+          Number.POSITIVE_INFINITY,
+        ),
       ]),
       '',
-      'Every command takes --json for the raw answer of wilco, and --help for its options.',
+      'Every command takes --json for the raw answer of wilco, --url to pick one of the addresses you are signed in to, and --help for its options.',
       'WILCO_TOKEN, with WILCO_URL, is used instead of what wilco login keeps.',
     ].join('\n');
   const options = Object.entries({
+    ...GLOBAL,
     ...command.options,
-    json: { type: 'boolean', help: 'The raw answer of wilco, as JSON' } as Option,
   });
   return [
     `${command.about}.`,
@@ -775,6 +855,12 @@ export function helpText(name?: string): string {
   ].join('\n');
 }
 
+// What every command takes.
+const GLOBAL: Record<string, Option> = {
+  url: { type: 'string', help: 'One of the addresses you are signed in to', value: 'ADDRESS' },
+  json: { type: 'boolean', help: 'The raw answer of wilco, as JSON' },
+};
+
 export type Parsed =
   | { help: true; command?: string }
   | { help: false; version: true }
@@ -788,13 +874,27 @@ export type Parsed =
 
 // The command line, read: help, the version, or a command with its options and arguments. A command used wrongly is a usage error that shows how to use it.
 export function parse(argv: string[]): Parsed {
-  const [name, ...rest] = argv;
-  if (name === undefined || name === 'help' || name === '--help' || name === '-h')
-    return { help: true, ...(rest[0] === undefined ? {} : { command: rest[0] }) };
-  if (name === '--version' || name === '-v') return { help: false, version: true };
+  const [first, ...after] = argv;
+  if (first === undefined || first === 'help' || first === '--help' || first === '-h') {
+    const asked = after.join(' ');
+    return { help: true, ...(asked === '' ? {} : { command: asked }) };
+  }
+  if (first === '--version' || first === '-v') return { help: false, version: true };
+  // A command of two words ("auth status") before one of one.
+  const two = after[0] === undefined ? undefined : `${first} ${after[0]}`;
+  const name = two !== undefined && COMMANDS[two] ? two : first;
+  const rest = name === two ? after.slice(1) : after;
   const command = COMMANDS[name];
-  if (command === undefined)
-    throw usage(`wilco has no command "${name}". Run wilco help to see them.`);
+  if (command === undefined) {
+    const subs = Object.keys(COMMANDS)
+      .filter((each) => each.startsWith(`${first} `))
+      .map((each) => each.slice(first.length + 1));
+    throw usage(
+      subs.length > 0
+        ? `wilco ${first} takes one of: ${subs.join(', ')}. Run wilco help ${first} ${subs[0]} for one.`
+        : `wilco has no command "${first}". Run wilco help to see them.`,
+    );
+  }
   let parsed;
   try {
     parsed = parseArgs({
@@ -803,9 +903,11 @@ export function parse(argv: string[]): Parsed {
       strict: true,
       options: {
         ...Object.fromEntries(
-          Object.entries(command.options ?? {}).map(([option, { type }]) => [option, { type }]),
+          Object.entries({ ...GLOBAL, ...command.options }).map(([option, { type }]) => [
+            option,
+            { type },
+          ]),
         ),
-        json: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
