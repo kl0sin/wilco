@@ -65,7 +65,8 @@ export const COMMANDS: Record<string, Command> = {
   },
 
   login: {
-    usage: 'wilco login [--url ADDRESS] [--with-token] [--web] [--no-browser] [--insecure]',
+    usage:
+      'wilco login [--url ADDRESS] [--with-token] [--web] [--no-browser] [--insecure-storage] [--insecure]',
     about: 'Sign in through the browser, or with a token',
     options: {
       url: { type: 'string', help: "Your wilco's address", value: 'ADDRESS' },
