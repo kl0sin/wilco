@@ -2,7 +2,7 @@
 title: Create an issue
 summary: Write down a piece of work as an issue, with its type, priority, assignee, size, labels, epic and sprint.
 for: Project Members and Admins. Viewers cannot create issues.
-also: new issue, add issue, ticket, story, task, bug, report a bug, create ticket
+also: new issue, add issue, ticket, story, task, bug, report a bug, create ticket, screenshot, paste, attach, file, picture
 ---
 
 # Create an issue

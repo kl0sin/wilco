@@ -31,7 +31,7 @@ wilco says "Saved" and the line under **Time zone** says what today is in the or
 
 ## See when a newer wilco is out
 
-Under **General**, Owners and Admins see **wilco version**. It says which wilco this is, such as "This is wilco 0.1.1, the newest.", and when it last checked, such as "Checked today at 09:12".
+Under **General**, Owners and Admins see **wilco version**. It says which wilco this is, such as "This is wilco 0.1.1, the newest.", and when it last checked, such as "Checked today at 09:12". Until a check has answered, or when the check is off, it says only "This is wilco 0.1.1." and no time. A build of your own, made without a version, says "This is a development build of wilco." and never checks.
 
 wilco asks GitHub once a day whether a newer release is out. When one is, Owners and Admins see a quiet line in the sidebar, above **Help**, such as **wilco 0.1.2 is out**. It leads to **wilco version**, which says what to do:
 

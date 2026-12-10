@@ -9,7 +9,7 @@ also: MCP, AI, Claude, Codex, token, API key, connector, add-on, mcpb, OAuth, si
 
 An assistant connected to wilco works on issues as you: it finds and reads issues, and if you allow it, creates, edits, moves and comments on them. It never does more than you can. Every change it makes shows in the issue's history with the assistant's name, such as "over MCP · Claude Code".
 
-Open **Connect your assistant** in the sidebar. While no assistant is connected, it is the dark button under the search. On a phone, open **Menu** first. Pick what you use, and the steps show under it.
+Open **Connect your assistant** in the sidebar: the dark button under the search while none of yours is connected, else a row under **Workspace**. On a phone, open **Menu** first. Pick what you use to see its steps.
 
 ## Claude Desktop
 

@@ -27,6 +27,10 @@ A picture shows in the text. Any other file becomes a link in a description, and
 
 The **New issue** dialog's description takes files the same way. A file dropped anywhere on the dialog, or a picture pasted while you type the title, goes into the description. The files are sent when you click **Create issue**, which waits for them; nobody sees them before the issue exists. **Cancel** drops them. If a file cannot be added, wilco says so and the issue is created with the rest.
 
+The dialog checks a file's size only when it is sent, so a file that is too large is said after **Create issue**: wilco names it and says "Too large: 25 MB at most." While the Markdown source is shown, or while the issue is being created, the description takes no file, and the dialog says "The description cannot take a file now."
+
+While the issue is being created with files, closing or reloading the tab makes your browser ask first: leaving then would leave links to files that never arrived. Closing the dialog then does not stop the files; they still go to the new issue.
+
 ## Where files show
 
 ![The Description card of DSP-12: its text, a video tile with a play mark, and a row for signature-trace.zip with its size and who added it.](../images/files-description-card.png)
@@ -66,6 +70,7 @@ A file can be deleted by the person who added it, the project's Admins and the o
 | "Too large: 25 MB at most."              | The file is bigger than your wilco takes. 25 MB is the usual size; whoever runs your wilco can change it. |
 | "This kind is not allowed."              | wilco does not take this kind of file, such as a program.                      |
 | "Not added:" and a name                  | The file was refused when it was sent. The reason follows.                     |
+| "The description cannot take a file now." | In **New issue**: the Markdown source is shown, or the issue is being created. Switch back to the editor, or wait. |
 
 wilco takes pictures (PNG, JPEG, GIF, WebP), PDFs, videos (MP4, WebM, QuickTime), text, CSV, JSON, ZIP and office documents. SVG and HTML files are kept as downloads only.
 

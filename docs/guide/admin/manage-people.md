@@ -24,13 +24,13 @@ Open **People** in the sidebar, under **Workspace**.
 Owners and Admins see everyone in a table:
 
 - **Last seen**: when they last used wilco in a browser, such as **Today**, **3 days ago**, **11 Nov**, or **Never signed in**. A green dot marks today.
-- **Assistant**: the one they used most recently, such as **Claude Code**, or **No assistant yet**. Revoked connections count too.
-- **Projects**: up to three of the projects they were added to, where they worked last first, and "and more" when there are others. Select them to see every project with their role there; past eight, **Find a project** narrows the list. An Owner or Admin reads **Every project**: the organisation role makes them Admin in each.
+- **Assistant**: the one they used most recently, such as **Claude Code**, or **No assistant yet**. Only a live connection counts: someone whose connections were all revoked or have expired shows **No assistant yet** again. An assistant whose name wilco does not know shows as **An assistant**.
+- **Projects**: up to three of the projects they were added to, where they worked last first, and "and more" when there are others. Archived projects and Ideas boards are left out. Select them to see every project with their role there; past eight, **Find a project** narrows the list. An Owner or Admin reads **Every project**: the organisation role makes them Admin in each.
 - **Joined**: the day they first signed in.
 
 An assistant working on its own does not count as a visit: it shows as their assistant.
 
-Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks** and **Disabled**. **Everyone** shows all again. On a phone, each person is a block of lines.
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks** and **Disabled**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
 
 Members see only the names and roles.
 

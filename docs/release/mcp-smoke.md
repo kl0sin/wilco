@@ -8,7 +8,7 @@ Spec section 10 says each release is smoke-tested against Claude Code and Codex,
 
 1. From a clean checkout, `docker compose up` and wait until the app answers on `http://localhost:3000`.
 2. Sign in as Anna K. (`anna@example.com`) with the development sign-in. Create the project Fleet (FLT) from the Software team template, and in it the issue FLT-1 "Smoke target".
-3. Open the user menu, choose "Connect your assistant" and create two tokens: "smoke write" (Read and change issues, All projects I can see, In 7 days) and "smoke read" (Read issues, Only these: Fleet, In 7 days). Copy each secret from its panel before pressing Done; it is not shown again.
+3. Open **Connect your assistant** in the sidebar (the dark button under the search on a fresh stack) and, under **Connect with a token instead**, create two tokens: "smoke write" (Read and change issues, All projects I can see, In 7 days) and "smoke read" (Read issues, Only these: Fleet, In 7 days). Copy each secret from its panel before pressing Done; it is not shown again.
 4. Put both in the shell that runs the checks: `export WILCO_TOKEN=…` (the write token) and `export WILCO_READ_TOKEN=…` (the read token). Never paste a secret into a file that is committed.
 5. Work in a throwaway directory outside any repository, so a client's project scope or `.mcp.json` touches nothing real. Name the servers `wilco-smoke` and remove them at the end.
 

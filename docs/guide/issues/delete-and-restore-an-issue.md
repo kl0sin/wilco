@@ -57,7 +57,7 @@ There is no time limit: a deleted issue stays in **Deleted issues** until someon
 
 - Only a project's Admins see **Deleted issues**, and only they see the **⋯** with **Delete issue…**. The organisation's Owners and Admins are Admins of every project.
 - An archived project's issues cannot be deleted or restored.
-- An assistant connected with **Read and change issues** by a project's Admin can delete its issues with `delete_issue`, when you ask it to. It cannot restore them: that stays in the app.
+- An assistant connected with **Read and change issues** can delete a project's issues with `delete_issue`, when you ask it to, while you are an Admin of that project. It cannot restore them: that stays in the app.
 
 ## Related
 

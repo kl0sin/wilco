@@ -23,7 +23,7 @@ Right after you connect, wilco's **Connected** page offers three things to try. 
 
 The assistant takes the issue: it is assigned to you, moves from a to-do status to the first in-progress status the workflow allows, and the assistant gets the issue's brief to work from. Asking again changes nothing. A Done issue must be reopened first.
 
-The copy changes nothing in wilco by itself. On the board, the same line is under a card's **Move to** menu.
+The copy changes nothing in wilco by itself. On the board, the same line is in a card's **Move** menu.
 
 ## Questions that work well
 

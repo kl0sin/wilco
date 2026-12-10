@@ -31,7 +31,7 @@ The menu shows what you are most likely to want, in this order. The picture show
 
 - A key, such as `DSP-14`: the issue itself, **Open DSP-14**. If it does not exist or you cannot see it, the menu says "No DSP-14" and "It does not exist, or you cannot see it."
 - Words, at least 2 characters: issues whose title or key holds them, from every project you can see, the project you are in first. The menu says this at its foot: "Issues in every project, Dispatch first".
-- A page or a project: "board", "backlog", "people", or a project's name or key. A project opens on the same page you are on, so from Dispatch's Board you land on Depot floor's Board. From an issue, it opens on the page you used last in it.
+- A page or a project: "board", "backlog", "people", or a project's name or key. From Issues, Backlog, Board, Members or Settings a project opens on the same page, so from Dispatch's Board you land on Depot floor's Board. From anywhere else, it opens on the page you used last in it.
 - A saved view by its name, such as Map work, shown with "Board view in Dispatch".
 - An act by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out".
 - Words also find the pages of this guide, under **Help**. **Search help for “…”** opens the help with your words.

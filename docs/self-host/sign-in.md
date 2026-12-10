@@ -28,7 +28,7 @@ Google sign-in has been tested only against a stubbed token endpoint, never agai
 
 Owners and Admins change organisation roles, and disable and enable people, on **People** in the sidebar. What each role may do is in the guide: [Manage people and organisation roles](../guide/admin/manage-people.md) and [Who sees what](../guide/admin/who-sees-what.md).
 
-A change of a role or a person, and a sign-out, must come from the origin of `WILCO_BASE_URL`. The people API is `GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`.
+A change of a role or a person, and a sign-out, must come from the origin of `WILCO_BASE_URL`. The people API is `GET /api/v1/users`, `GET /api/v1/users/:id/projects`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`. For Owners and Admins, `GET /api/v1/users` also gives when each person was last seen, their most recent assistant, their projects and the day they joined, and `GET /api/v1/users/:id/projects` lists a person's projects with their role in each (archived projects and Ideas boards left out). Members get neither.
 
 ## The development sign-in
 
