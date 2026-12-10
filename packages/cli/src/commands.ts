@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { type Login, baseUrl, configPath, removeLogin, saveLogin } from './config.js';
+import { type Login, baseUrl, configPath, readSaved, removeLogin, saveLogin } from './config.js';
+import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
 import {
   type Style,
@@ -33,6 +34,7 @@ export type Context = {
   ask(question: string, hidden?: boolean): Promise<string>;
   editor(): Promise<string>;
   openBrowser(url: string): void;
+  say(text: string): void; // a line on stderr, for what is not the answer (where to sign in, what it waits for)
 };
 
 // What a command prints: its lines, and for --json the tool's structured answer.
@@ -173,10 +175,22 @@ const fieldsHelp = {
 
 export const COMMANDS: Record<string, Command> = {
   login: {
-    usage: 'wilco login [--url ADDRESS] [--insecure]',
-    about: 'Sign in with a personal token',
+    usage: 'wilco login [--url ADDRESS] [--with-token] [--web] [--no-browser] [--insecure]',
+    about: 'Sign in through the browser, or with a token',
     options: {
       url: { type: 'string', help: "Your wilco's address", value: 'ADDRESS' },
+      'with-token': {
+        type: 'boolean',
+        help: 'Read a personal token from stdin (or ask for it) instead of the browser',
+      },
+      web: {
+        type: 'boolean',
+        help: 'Sign in through the browser even when stdin is not a terminal',
+      },
+      'no-browser': {
+        type: 'boolean',
+        help: 'Print the address to open instead of opening the browser',
+      },
       insecure: {
         type: 'boolean',
         help: 'Take an http:// address of another computer (the token crosses the network unencrypted)',
@@ -185,25 +199,59 @@ export const COMMANDS: Record<string, Command> = {
     async run(ctx) {
       const typed = str(ctx, 'url') ?? ctx.env['WILCO_URL'];
       if (typed === undefined && !ctx.stdinIsTTY)
-        throw usage('Give the address with --url when the token comes from stdin.');
+        throw usage('Give the address with --url when wilco login cannot ask for it.');
+      // A token piped in with no flag is yesterday's way (wilco login --url X < token.txt), and still works.
+      const withToken =
+        ctx.values['with-token'] === true || (!ctx.stdinIsTTY && ctx.values['web'] !== true);
       const insecure = ctx.values['insecure'] === true || ctx.env['WILCO_ALLOW_HTTP'] === '1';
       const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")), insecure);
-      const token = (
-        ctx.stdinIsTTY
-          ? await ctx.ask(`Token (create one under "Connect your assistant" in wilco): `, true)
-          : await ctx.readStdin()
-      ).trim();
-      if (token === '') throw usage('No token was given.');
-      const wilco = await ctx.wilco({ url, token });
+      const saved = await readSaved(ctx.env).catch(() => null);
+      let login: Login;
+      if (withToken) {
+        const token = (
+          ctx.stdinIsTTY
+            ? await ctx.ask(`Token (create one under "Connect your assistant" in wilco): `, true)
+            : await ctx.readStdin()
+        ).trim();
+        if (token === '') throw usage('No token was given.');
+        // Kept with an http:// address only: later runs take it without --insecure.
+        login = { url, token, ...(insecure && url.startsWith('http:') ? { insecure: true } : {}) };
+      } else {
+        // The client id of the last sign-in to this address, so wilco replaces that connection instead of adding one.
+        const kept = saved?.url === url ? saved.clientId : undefined;
+        const granted = await browserSignIn({
+          url,
+          ...(kept ? { clientId: kept } : {}),
+          ...(ctx.values['no-browser'] === true ? {} : { open: ctx.openBrowser }),
+          say: ctx.say,
+        }).catch(async (error: unknown) => {
+          // No answer at all may mean wilco no longer knows the kept client (its page then says the link is not valid): the next sign-in registers anew.
+          if (kept && saved && error instanceof CliError && error.code === 'timeout') {
+            const { clientId: _, ...rest } = saved;
+            await saveLogin(rest, ctx.env);
+          }
+          throw error;
+        });
+        login = {
+          url,
+          token: granted.token,
+          auth: 'browser',
+          clientId: granted.clientId,
+          scope: granted.scope,
+          ...(granted.expiresAt ? { expiresAt: granted.expiresAt } : {}),
+        };
+      }
+      const wilco = await ctx.wilco(login);
       await wilco.call('list_projects');
-      // Kept with an http:// address only: later runs take it without --insecure.
-      const kept = insecure && url.startsWith('http:') ? { insecure: true as const } : {};
-      const path = await saveLogin({ url, token, ...kept }, ctx.env);
+      const path = await saveLogin(login, ctx.env);
       const owner = ownerOf(wilco.instructions);
       return {
-        data: { url, name: owner, config: path },
+        data: { url, name: owner, config: path, expiresAt: login.expiresAt ?? null },
         lines: [
           sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
+          ...(login.expiresAt
+            ? [`The sign-in lasts until ${dayOf(login.expiresAt.slice(0, 10), ctx.now)}.`]
+            : []),
           `The token is kept in ${path}, readable by you only.`,
         ],
       };
@@ -605,7 +653,7 @@ export const COMMANDS: Record<string, Command> = {
       const typed = (ctx.args[0] ?? '').trim().toUpperCase();
       const key = PROJECT_KEY.test(typed) ? typed : issueKey(typed);
       const url = pageOf((await ctx.login()).url, key);
-      ctx.openBrowser(url);
+      if (ctx.interactive) ctx.openBrowser(url);
       return { data: { url }, lines: [url] };
     },
   },

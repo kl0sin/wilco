@@ -89,13 +89,13 @@ async function editor(): Promise<string> {
   }
 }
 
+// The platform's opener, without a shell: cmd's start would cut an address at its first &.
 function openBrowser(url: string): void {
-  if (!process.stdout.isTTY) return;
   const [command, args] =
     process.platform === 'darwin'
       ? ['open', [url]]
       : process.platform === 'win32'
-        ? ['cmd', ['/c', 'start', '""', url]]
+        ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
         : ['xdg-open', [url]];
   spawn(command, args, { stdio: 'ignore', detached: true })
     .on('error', () => undefined)
@@ -141,6 +141,8 @@ async function main(argv: string[]): Promise<void> {
     ask,
     editor,
     openBrowser,
+    say: (text) =>
+      process.stderr.write(`${render({ lines: [text] }, { json: false, styled: false, secrets })}`),
   };
   try {
     const result = await parsed.command.run(ctx);

@@ -118,6 +118,28 @@ describe('config', () => {
     }
   });
 
+  it('keeps a browser sign-in, and says plainly when it has ended', async () => {
+    const env = home();
+    const login = {
+      url: 'https://wilco.example.com',
+      token: 't',
+      auth: 'browser' as const,
+      clientId: 'client-1',
+      scope: 'issues:write',
+      expiresAt: '2026-12-20T10:00:00.000Z',
+    };
+    await saveLogin(login, env);
+    expect(await readLogin(env, new Date('2026-12-10T10:00:00Z'))).toEqual(login);
+    await expect(readLogin(env, new Date('2026-12-21T10:00:00Z'))).rejects.toMatchObject({
+      message: 'Your sign-in to https://wilco.example.com ended on 20 Dec. Run wilco login again.',
+      exitCode: AUTH,
+    });
+    // A token from the environment is not the one that ended.
+    expect(
+      await readLogin({ ...env, WILCO_TOKEN: 'other' }, new Date('2026-12-21T10:00:00Z')),
+    ).toEqual({ url: 'https://wilco.example.com', token: 'other' });
+  });
+
   it('is removed by logout, and logout without it says so', async () => {
     const env = home();
     await saveLogin({ url: 'https://wilco.example.com', token: 't' }, env);

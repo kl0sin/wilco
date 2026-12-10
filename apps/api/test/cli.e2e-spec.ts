@@ -1,30 +1,95 @@
-import { execFile, spawn } from 'node:child_process';
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { mkdtempSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect as dial, createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { type Fleet, startFleet } from './support/fleet.js';
-import { tokenFor } from './support/mcp.js';
+import type { INestApplication } from '@nestjs/common';
+import { createdTokenSchema, type CreateToken, tokenListSchema } from '@wilco/contracts';
+import request from 'supertest';
+import { signInAs } from './support/auth.js';
+import { freshDatabase } from './support/db.js';
+import { startApp } from './support/env.js';
+import type { Person } from './support/http.js';
 
-// The wilco CLI (packages/cli, CLI design 2026-12-10), built from its sources and run as a child process against the API on a port of its own, signed in as Piotr with a token from POST /tokens. Every run is checked to print no secret.
+// The wilco CLI (packages/cli, CLI design 2026-12-10), built from its sources and run as a child process against the API, signed in as Piotr. Every run is checked to print no secret.
 const ROOT = resolve(import.meta.dirname, '../../..');
 const CLI = join(ROOT, 'packages/cli');
+// A wilco token as the API mints it: none may ever show in what the CLI prints.
+const SECRET = /wilco_[0-9a-f]{64}/;
 
 type Run = { code: number | null; stdout: string; stderr: string };
 
+// The API behind a port of its own that is also its base URL, so every address wilco answers (its sign-in endpoints, a file's download and upload links) points back to it and never to port 3000. A TCP forwarder holds the port; the app listens where startApp puts it.
+async function startWilco(): Promise<{
+  app: INestApplication;
+  url: string;
+  forward: ReturnType<typeof createTcpServer>;
+}> {
+  let target = 0;
+  const forward = createTcpServer((socket) => {
+    const to = dial(target, '127.0.0.1');
+    socket.pipe(to).pipe(socket);
+    to.on('error', () => socket.destroy());
+    socket.on('error', () => to.destroy());
+  });
+  await new Promise<void>((done) => forward.listen(0, '127.0.0.1', done));
+  // localhost, as the base URL names it: the Host guard refuses any other name.
+  const url = `http://localhost:${(forward.address() as AddressInfo).port}`;
+  await freshDatabase();
+  const app = await startApp({ WILCO_BASE_URL: url });
+  target = (app.getHttpServer().address() as AddressInfo).port;
+  return { app, url, forward };
+}
+
 describe('the wilco CLI', () => {
-  let f: Fleet;
+  let app: INestApplication;
+  let forward: ReturnType<typeof createTcpServer>;
   let url: string;
+  let anna: Person;
+  let piotr: Person;
   let write: string;
   let read: string;
   // The config folder of the CLI for this file, never the person's own.
   const config = mkdtempSync(join(tmpdir(), 'wilco-cli-e2e-'));
-  const secrets = () => [write, read].filter(Boolean);
 
-  // Spawned, never spawnSync: the API this process serves must keep answering while the CLI waits on it.
-  const cli = (args: string[], { stdin, env = {} }: { stdin?: string; env?: object } = {}) =>
+  // A session's request from wilco's own origin, as the web sends it.
+  const as = (who: Person) => ({
+    get: (path: string) =>
+      request(app.getHttpServer())
+        .get(`/api/v1${path}`)
+        .set('Cookie', who.cookie)
+        .set('Origin', url),
+    post: (path: string, body: object) =>
+      request(app.getHttpServer())
+        .post(`/api/v1${path}`)
+        .set('Cookie', who.cookie)
+        .set('Origin', url)
+        .send(body),
+  });
+  const tokenFor = async (who: Person, fields: Partial<CreateToken>) =>
+    createdTokenSchema.parse(
+      (
+        await as(who)
+          .post('/tokens', { name: 'Terminal', scope: 'issues:read', expiresInDays: 30, ...fields })
+          .expect(201)
+      ).body,
+    ).secret;
+
+  // Spawned, never spawnSync: the API this process serves must keep answering while the CLI waits on it. `onStderr` sees what the CLI says while it runs (the address of a browser sign-in).
+  const cli = (
+    args: string[],
+    {
+      stdin,
+      env = {},
+      onStderr,
+    }: {
+      stdin?: string;
+      env?: object;
+      onStderr?: (said: string, child: ChildProcess) => void;
+    } = {},
+  ) =>
     new Promise<Run>((done, fail) => {
       const child = spawn(process.execPath, [join(CLI, 'dist/main.js'), ...args], {
         env: {
@@ -38,15 +103,63 @@ describe('the wilco CLI', () => {
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+        onStderr?.(stderr, child);
+      });
       // No stdin is an empty one, as from a script.
       child.stdin.end(stdin ?? '');
       child.on('error', fail);
       child.on('close', (code) => {
-        for (const secret of secrets()) expect(`${stdout}${stderr}`).not.toContain(secret);
+        for (const secret of [write, read].filter(Boolean))
+          expect(`${stdout}${stderr}`).not.toContain(secret);
+        expect(`${stdout}${stderr}`).not.toMatch(SECRET);
         done({ code, stdout, stderr });
       });
     });
+
+  // The person in the browser: the consent page reads the request, then Allow (or Deny) sends the browser to the CLI's loopback redirect with the answer.
+  async function consent(
+    address: string,
+    who: Person,
+    decision: 'allow' | 'deny' = 'allow',
+  ): Promise<{ client: { name: string }; earlier: unknown }> {
+    expect(address.startsWith(`${url}/connect/authorize?`)).toBe(true);
+    const params = Object.fromEntries(new URL(address).searchParams);
+    const preview = await as(who)
+      .get(`/oauth/authorize?${new URLSearchParams(params).toString()}`)
+      .expect(200);
+    const answer = await as(who)
+      .post('/oauth/authorize', {
+        params,
+        decision,
+        ...(decision === 'allow'
+          ? { token: { name: 'wilco CLI', scope: 'issues:write', expiresInDays: 30 } }
+          : {}),
+      })
+      .expect(200);
+    const back = await fetch(answer.body.redirect as string);
+    expect(back.headers.get('content-type')).toContain('text/html');
+    return preview.body as { client: { name: string }; earlier: unknown };
+  }
+
+  // A sign-in through the browser, with the consent given as `who` the moment the CLI prints the address.
+  async function browserLogin(
+    args: string[],
+    who: Person,
+    decision: 'allow' | 'deny' = 'allow',
+    env: object = {},
+  ) {
+    let preview: Promise<{ client: { name: string }; earlier: unknown }> | undefined;
+    const run = await cli(['login', '--web', '--no-browser', '--url', url, ...args], {
+      env,
+      onStderr: (said) => {
+        const address = /^ {2}(http\S+)$/m.exec(said)?.[1];
+        if (address && !preview) preview = consent(address, who, decision);
+      },
+    });
+    return { run, preview: await preview };
+  }
 
   beforeAll(async () => {
     await promisify(execFile)(process.execPath, [
@@ -54,13 +167,19 @@ describe('the wilco CLI', () => {
       '-p',
       join(CLI, 'tsconfig.build.json'),
     ]);
-    f = await startFleet();
-    // localhost, as the base URL names it: the Host guard refuses any other name.
-    url = `http://localhost:${(f.app.getHttpServer().address() as AddressInfo).port}`;
-    write = (await tokenFor(f.app, f.piotr, { scope: 'issues:write' })).secret;
-    read = (await tokenFor(f.app, f.piotr, { scope: 'issues:read' })).secret;
+    ({ app, url, forward } = await startWilco());
+    anna = await signInAs(app, 'anna@example.com', 'Anna K.');
+    piotr = await signInAs(app, 'piotr@example.com', 'Piotr');
+    await as(anna)
+      .post('/projects', { key: 'FLT', name: 'Fleet', template: 'software' })
+      .expect(201);
+    write = await tokenFor(piotr, { scope: 'issues:write' });
+    read = await tokenFor(piotr, { scope: 'issues:read' });
   }, 120_000);
-  afterAll(() => f?.app.close());
+  afterAll(async () => {
+    await app?.close();
+    forward?.close();
+  });
 
   it('signs in with the token from stdin, keeps it 0600, and says who it works as', async () => {
     const login = await cli(['login', '--url', `${url}/mcp`], { stdin: `${write}\n` });
@@ -79,6 +198,40 @@ describe('the wilco CLI', () => {
     });
   });
 
+  it('signs in through the browser as wilco CLI, and a second sign-in replaces the first connection', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'wilco-cli-browser-'));
+    const env = { XDG_CONFIG_HOME: home };
+    const first = await browserLogin([], piotr, 'allow', env);
+    expect(first.run).toMatchObject({ code: 0 });
+    expect(first.preview).toMatchObject({ client: { name: 'wilco CLI' }, earlier: null });
+    expect(first.run.stdout).toMatch(
+      new RegExp(
+        `^Signed in to ${url} as Piotr\\.\nThe sign-in lasts until \\d+ \\w+( \\d{4})?\\.\n`,
+      ),
+    );
+    expect(first.run.stderr).toContain('Waiting for the browser');
+    expect((await cli(['whoami'], { env })).stdout).toMatch(/^Piotr on /);
+    // The same client signs in again: wilco shows and replaces its earlier connection.
+    const second = await browserLogin([], piotr, 'allow', env);
+    expect(second.run.code).toBe(0);
+    expect(second.preview?.earlier).not.toBeNull();
+    const live = tokenListSchema
+      .parse((await as(piotr).get('/tokens').expect(200)).body)
+      .items.filter((token) => token.name === 'wilco CLI' && token.revokedAt === null);
+    expect(live).toHaveLength(1);
+    expect((await cli(['projects'], { env })).code).toBe(0);
+  });
+
+  it('says plainly when the browser sign-in is not allowed, and keeps nothing', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'wilco-cli-deny-'));
+    const { run } = await browserLogin([], piotr, 'deny', { XDG_CONFIG_HOME: home });
+    expect(run.code).toBe(3);
+    expect(run.stderr).toMatch(
+      /You did not allow wilco CLI in the browser\. Nothing was saved\.\n$/,
+    );
+    expect(await cli(['issues'], { env: { XDG_CONFIG_HOME: home } })).toMatchObject({ code: 3 });
+  });
+
   it('creates an issue, lists it among my open ones, and reads it', async () => {
     const made = await cli([
       'create',
@@ -91,7 +244,7 @@ describe('the wilco CLI', () => {
       '--priority',
       'High',
       '--body',
-      'Show the **crew** of the day, as [@Anna K.](mention:user/' + f.anna.userId + ') asked.',
+      'Show the **crew** of the day, as [@Anna K.](mention:user/' + anna.userId + ') asked.',
     ]);
     expect(made).toMatchObject({ code: 0, stderr: '' });
     expect(made.stdout).toBe(`Created FLT-1: Crew switcher in the header\n${url}/issues/FLT-1\n`);

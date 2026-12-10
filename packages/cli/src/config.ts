@@ -3,9 +3,18 @@ import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AUTH, CliError, usage } from './errors.js';
+import { dayOf } from './format.js';
 
-// insecure: wilco login --insecure took an http:// address of another computer.
-export type Login = { url: string; token: string; insecure?: true };
+// insecure: wilco login --insecure took an http:// address of another computer. auth: "browser" for a sign-in through the browser, which also keeps its client id (so the next sign-in replaces that connection), its scope and when the token ends; a pasted token has none of them.
+export type Login = {
+  url: string;
+  token: string;
+  insecure?: true;
+  auth?: 'browser';
+  clientId?: string;
+  scope?: string;
+  expiresAt?: string;
+};
 type Env = Record<string, string | undefined>;
 
 // $XDG_CONFIG_HOME/wilco/config.json, ~/.config/wilco/config.json without it.
@@ -41,31 +50,45 @@ export function baseUrl(input: string, insecure = false): string {
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-// The address and the token. WILCO_TOKEN overrides the file (with WILCO_URL, or the saved address); WILCO_URL alone takes the saved token only when it is the saved address, so an address set by a cloned repository's .envrc never receives it. Not signed in, or a file that cannot be read, is an AUTH error.
-export async function readLogin(env: Env = process.env): Promise<Login> {
+// What wilco login kept, or null when it kept nothing. A file that cannot be read is an AUTH error.
+export async function readSaved(env: Env = process.env): Promise<Login | null> {
   const path = configPath(env);
-  let saved: Login | null = null;
-  if (!(env['WILCO_URL'] && env['WILCO_TOKEN'])) {
-    let text: string | null = null;
-    try {
-      text = await readFile(path, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
-    }
-    if (text !== null) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
-      }
-      const { url, token, insecure } = (parsed ?? {}) as Record<string, unknown>;
-      if (typeof url !== 'string' || typeof token !== 'string')
-        throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
-      saved = { url, token, ...(insecure === true ? { insecure } : {}) };
-    }
+  let text: string;
+  try {
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  const { url, token, insecure, auth, clientId, scope, expiresAt } = (parsed ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof url !== 'string' || typeof token !== 'string')
+    throw new CliError(`${path} cannot be read. Run wilco login again.`, AUTH);
+  const word = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  return Object.fromEntries(
+    Object.entries({
+      url,
+      token,
+      insecure: insecure === true ? true : undefined,
+      auth: auth === 'browser' ? auth : undefined,
+      clientId: word(clientId),
+      scope: word(scope),
+      expiresAt: word(expiresAt),
+    }).filter(([, value]) => value !== undefined),
+  ) as Login;
+}
+
+// The address and the token. WILCO_TOKEN overrides the file (with WILCO_URL, or the saved address); WILCO_URL alone takes the saved token only when it is the saved address, so an address set by a cloned repository's .envrc never receives it. Not signed in, a sign-in that has ended, or a file that cannot be read is an AUTH error.
+export async function readLogin(env: Env = process.env, now = new Date()): Promise<Login> {
+  const saved = env['WILCO_URL'] && env['WILCO_TOKEN'] ? null : await readSaved(env);
   const typed = env['WILCO_URL'] || saved?.url;
   if (!typed) throw new CliError('You are not signed in. Run wilco login.', AUTH);
   const url = baseUrl(typed, true);
@@ -77,6 +100,11 @@ export async function readLogin(env: Env = process.env): Promise<Login> {
   if (!same)
     throw new CliError(
       `WILCO_URL is ${url}, but the token wilco login keeps is for ${saved.url}. Set WILCO_TOKEN as well, or run wilco login --url ${url}.`,
+      AUTH,
+    );
+  if (saved.expiresAt !== undefined && Date.parse(saved.expiresAt) <= now.getTime())
+    throw new CliError(
+      `Your sign-in to ${url} ended on ${dayOf(saved.expiresAt.slice(0, 10), now)}. Run wilco login again.`,
       AUTH,
     );
   return { ...saved, url };

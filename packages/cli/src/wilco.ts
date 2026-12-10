@@ -66,7 +66,7 @@ function said(body: unknown): string | null {
 }
 
 // Connects to `<url>/mcp` with the token as a bearer. Every request goes through a fetch that keeps the first refusal (a 401 for a bad token, a 403, a 429) with wilco's own words, or the network failure, so the error says that instead of the SDK's. The token is only ever sent as the header.
-export async function connect({ url, token }: Login, version: string): Promise<Wilco> {
+export async function connect({ url, token, auth }: Login, version: string): Promise<Wilco> {
   // A token is visible ASCII; anything else (a pasted line break, a control character) would fail as a header and read as a network error.
   if (!/^[\x21-\x7e]+$/.test(token))
     throw new CliError(
@@ -93,7 +93,10 @@ export async function connect({ url, token }: Login, version: string): Promise<W
         .json()
         .catch(() => null);
       failure ??= new CliError(
-        said(body) ??
+        (response.status === 401 && auth === 'browser'
+          ? `wilco no longer takes your sign-in to ${url}: it ended or was revoked. Run wilco login again.`
+          : null) ??
+          said(body) ??
           `wilco at ${url} answered ${response.status}${response.statusText ? ` ${response.statusText}` : ''}. Check the address.`,
         AUTH,
       );

@@ -104,6 +104,7 @@ function context(
     ask: async () => '',
     editor: async () => '',
     openBrowser: () => undefined,
+    say: () => undefined,
     ...over,
   };
 }
