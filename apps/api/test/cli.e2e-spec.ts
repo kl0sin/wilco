@@ -426,7 +426,7 @@ describe('the wilco CLI', () => {
       expect(run, args.join(' ')).toMatchObject({ code: 0, stderr: '' });
       return run.stdout;
     };
-    const keyOf = (out: string) => /Created (FLT-\d+)/.exec(out)?.[1] ?? '';
+    const keyOf = (out: string) => /Created ([A-Z][A-Z0-9]*-\d+)/.exec(out)?.[1] ?? '';
     const epic = keyOf(
       await ok(['issue', 'create', '--project', 'FLT', '--type', 'Epic', '--title', 'Night shift']),
     );
@@ -479,15 +479,15 @@ describe('the wilco CLI', () => {
     expect(wrong.code).toBe(2);
     expect(wrong.stderr).toMatch(/^--json has no field nope here\. Its fields: key, title, /);
 
-    await ok(['release', 'create', 'FLT', '--name', '1.0', '--target', '2027-01-15']);
-    expect(await ok(['release', 'set', '1.0', blocked])).toBe(`${blocked} is planned for 1.0.\n`);
-    await ok(['release', 'notes', 'FLT', '1.0', '--body', '## New\n- Rota export']);
-    expect(await ok(['release', 'notes', 'FLT', '1.0'])).toBe('New\n- Rota export\n');
-    expect(await ok(['release', 'view', 'FLT', '1.0'])).toMatch(
+    await ok(['release', 'create', 'FLT', '--name', '2.0', '--target', '2027-01-15']);
+    expect(await ok(['release', 'set', '2.0', blocked])).toBe(`${blocked} is planned for 2.0.\n`);
+    await ok(['release', 'notes', 'FLT', '2.0', '--body', '## New\n- Rota export']);
+    expect(await ok(['release', 'notes', 'FLT', '2.0'])).toBe('New\n- Rota export\n');
+    expect(await ok(['release', 'view', 'FLT', '2.0'])).toMatch(
       new RegExp(`\\n${blocked} +To do +Rota export\\n`),
     );
     expect(await ok(['release', 'list', 'FLT'])).toMatch(/^NAME +STATE +TARGET +PROGRESS\n1\.0/);
-    expect(await ok(['release', 'suggestions', 'FLT', '1.0'])).toBe(
+    expect(await ok(['release', 'suggestions', 'FLT', '2.0'])).toBe(
       'No suggestions wait for an answer.\n',
     );
 
@@ -525,13 +525,28 @@ describe('the wilco CLI', () => {
       /^FLT {2}Fleet\n[\s\S]*\nStatuses\n {2}To do +to do\n/,
     );
     expect(await ok(['user', 'find', 'anna'])).toMatch(/^NAME +ID\nAnna K\. +[0-9a-f-]{36}\n$/);
-    expect((await cli(['idea', 'list'])).code).toBe(0);
+    // The organisation's Ideas board, Anna's: she posts an update on an idea of it, with a token of hers from the environment.
+    await as(anna).post('/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' }).expect(201);
+    const env = { WILCO_URL: url, WILCO_TOKEN: await tokenFor(anna, { scope: 'issues:write' }) };
+    const annas = async (args: string[]) => {
+      const run = await cli(args, { env });
+      expect(run, args.join(' ')).toMatchObject({ code: 0, stderr: '' });
+      return run.stdout;
+    };
+    const idea = keyOf(
+      await annas(['issue', 'create', '--project', 'IDEA', '--title', 'Night routes']),
+    );
+    expect(await annas(['idea', 'update', idea, 'at risk', 'Waiting on the depot'])).toBe(
+      `Posted on ${idea}: at risk.\n`,
+    );
+    expect(await annas(['idea', 'list'])).toMatch(new RegExp(`\\n {2}${idea} +\\S.* +at risk +`));
     const found = await ok(['docs', 'search', 'release']);
     const path = /^\S.*? {2}(\S+)$/m.exec(found)?.[1] ?? '';
     expect(await ok(['docs', 'view', path])).toContain(`${url}/help/${path}`);
 
     expect(await cli(['issue', 'delete', blocked])).toMatchObject({ code: 2 });
-    expect(await ok(['issue', 'delete', blocked, '--yes'])).toMatch(
+    // Only a project's Admins delete: Anna, who owns Fleet.
+    expect(await annas(['issue', 'delete', blocked, '--yes'])).toMatch(
       new RegExp(`^Deleted ${blocked}: Rota export\\n`),
     );
   });
