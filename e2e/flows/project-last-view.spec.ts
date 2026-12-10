@@ -40,20 +40,25 @@ test('a project opens on the view its person used last; an explicit view address
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues$`));
   await expectIssueList(page, NAME);
 
-  // Board, then Projects, then the project again: Board, without the issue list asked for on the way.
+  // Board, then Projects in a fresh tab (only Projects has read the list), then the project again: Board, without the issue list asked for on the way.
   await openView(page, 'Board');
-  await page
-    .getByRole('navigation', { name: 'Workspace' })
-    .getByRole('link', { name: 'Projects' })
-    .click();
+  await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('link', { name: NAME }).first()).toBeVisible();
   const listAsked: string[] = [];
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === `/api/v1/projects/${KEY}/issues`)
       listAsked.push(request.url());
   });
+  // A slow project list never holds the click back: Projects already read it.
+  const slowList = (url: URL) => url.pathname === '/api/v1/projects';
+  await page.route(slowList, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.continue().catch(() => undefined);
+  });
   await page.getByRole('link', { name: NAME }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`), { timeout: 1500 });
+  await page.unroute(slowList);
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
   expect(listAsked).toEqual([]);
   // Back goes to Projects, not through the project's own address back to Board.

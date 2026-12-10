@@ -71,6 +71,9 @@ export function rememberLastView(
   }
 }
 
+/** How long the bare address waits for the project list before it opens Issues. */
+const LIST_WAIT_MS = 1500;
+
 /** Where the bare `/projects/:key` goes (design 2026-12-10-wilco-project-last-view): the view this person used last in the project, when the project still has it; else Issues. An address with a query or a fragment is an Issues address of before (filters, a preview) and keeps them. Decided before any page draws, so Issues never shows for a moment. */
 export async function projectHome(
   injector: Injector,
@@ -92,9 +95,15 @@ export async function projectHome(
   // Nothing but Issues kept: no need to wait for the project list.
   if (!person || readLastViews(person).every(([, view]) => view === 'issues')) return issues;
   const store = injector.get(ProjectsStore);
-  await store.ensure();
-  // ensure() answers at once while an earlier ask is still on its way.
-  if (store.projects() === null && !store.failed()) await store.load();
+  // The list in memory (Projects read it), else the one on its way, for at most LIST_WAIT_MS: a slow list never holds the project back long.
+  if (store.projects() === null) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      store.ensure(),
+      new Promise<void>((resolve) => (timer = setTimeout(resolve, LIST_WAIT_MS))),
+    ]);
+    clearTimeout(timer);
+  }
   const project = store.projects()?.find((one) => one.key === key);
   const view = project ? lastView(project.id, person) : null;
   const open =

@@ -17,7 +17,8 @@ Until now `/projects/:key` was the issue list, and every link to a project lande
 - It is the router's `redirectTo` function, so the whole thing is one navigation. The redirect is decided before any page loads, so Issues never flashes. No history entry is added, so Back after it goes where it went before.
 - An explicit view address (`/projects/DSP/board`, `/projects/DSP/issues`) always opens that view.
 - The function is in the switcher's lazy chunk (`shell/recent-projects.ts`, `projectHome`), so the project list's code stays out of the initial bundle.
-- It reads the project list only when the person has a view other than Issues stored. A person who never left Issues waits for nothing.
+- It needs the project list only when the person has a view other than Issues stored. A person who never left Issues waits for nothing.
+- It takes the list already in memory, such as the one Projects read. Otherwise it waits for the request already on its way (`ProjectsStore.ensure` joins a load in flight) for at most 1.5 s, then opens Issues. A click from Projects never waits for a second request, and a hanging request never holds a cold tab for the API client's 10 s.
 
 ## What is remembered
 

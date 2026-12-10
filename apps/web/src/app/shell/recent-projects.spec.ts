@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { Me } from '@wilco/contracts';
 import { fakeServer } from '../api/testing';
 import { routes } from '../app.routes';
+import { ProjectsStore } from '../projects/projects.store';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -156,9 +157,13 @@ describe('the view a project opens on', () => {
   @Component({ template: '' })
   class Page {}
 
-  function setUp(me: Me = ANNA, projects = [DISPATCH, DEPOT]) {
+  /** `held`: the project list's answer waits until it resolves. */
+  function setUp(me: Me = ANNA, projects = [DISPATCH, DEPOT], held?: Promise<void>) {
     const server = fakeServer({ 'GET /projects': { status: 200, body: projects } });
-    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (held && String(input).endsWith('/projects')) await held;
+      return server.fetch(input, init);
+    });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -182,6 +187,45 @@ describe('the view a project opens on', () => {
     rememberLastView(ID, 'issues', ME);
     expect(await home('DSP')).toBe('/projects/DSP/issues');
     expect(server.calls.filter((call) => call.path === '/projects')).toEqual([]);
+  });
+  const listCalls = (server: ReturnType<typeof setUp>) =>
+    server.calls.filter((call) => call.path === '/projects').length;
+
+  it('takes the project list already in memory, as Projects read it, without asking again', async () => {
+    const server = setUp();
+    rememberLastView(ID, 'board', ME);
+    await TestBed.inject(SessionStore).load();
+    await TestBed.inject(ProjectsStore).load();
+    expect(await home('DSP')).toBe('/projects/DSP/board');
+    expect(listCalls(server)).toBe(1);
+  });
+  it('waits for the project list already on its way rather than asking a second time', async () => {
+    let release: () => void = () => undefined;
+    const server = setUp(ANNA, [DISPATCH, DEPOT], new Promise<void>((done) => (release = done)));
+    rememberLastView(ID, 'board', ME);
+    await TestBed.inject(SessionStore).load();
+    const listing = TestBed.inject(ProjectsStore).load();
+    const opened = home('DSP');
+    release();
+    await listing;
+    expect(await opened).toBe('/projects/DSP/board');
+    expect(listCalls(server)).toBe(1);
+  });
+  it('opens on Issues when the project list is still not there after 1.5 s', async () => {
+    setUp(ANNA, [DISPATCH, DEPOT], new Promise<void>(() => undefined));
+    rememberLastView(ID, 'board', ME);
+    await TestBed.inject(SessionStore).load();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let answer: string | null = null;
+      void home('DSP').then((url) => (answer = url));
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(answer).toBeNull();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(answer).toBe('/projects/DSP/issues');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('opens a project on the view the person used last in it, by its id, so a renamed key keeps it', async () => {
     setUp(ANNA, [projectItem({ key: 'DSX' }), DEPOT]);

@@ -24,6 +24,31 @@ const FLT = {
 
 describe('ProjectsStore', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('joins the load on its way when asked to ensure the list: one request', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((done) => (release = done));
+    const server = fakeServer({ 'GET /projects': { status: 200, body: [FLT] } });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      await held;
+      return server.fetch(input, init);
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const store = TestBed.inject(ProjectsStore);
+    const loading = store.load();
+    const ensured = store.ensure();
+    release();
+    await ensured;
+    expect(store.projects()).toEqual([FLT]);
+    await loading;
+    await store.ensure();
+    expect(server.calls.length).toBe(1);
+  });
   it('shows nobody the projects of the person who signed out', async () => {
     let me: Me | null = ANNA;
     vi.spyOn(globalThis, 'fetch').mockImplementation(
