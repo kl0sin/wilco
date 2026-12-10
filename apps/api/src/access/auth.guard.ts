@@ -148,7 +148,7 @@ export class AuthGuard implements CanActivate {
       ...originOf(headers),
     };
     // A session a day old is renewed now, as Better Auth's own read would have (its end moved seven days on), and its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only for a request that is let through.
-    const { expiresIn = 0, updateAge = 0 } = this.auth.options?.session ?? {};
+    const { expiresIn, updateAge } = this.auth.options.session;
     if (session.session.expiresAt.getTime() - (expiresIn - updateAge) * 1000 <= Date.now())
       send((await read(true)).headers?.getSetCookie() ?? []);
     // People shows Owners and Admins when each person was last here (connect and people design): a request with a session is a visit; an assistant's token never is.
