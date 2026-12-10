@@ -516,6 +516,13 @@ describe('PeoplePage', () => {
     button('Joined')?.click();
     await settle();
     expect(sorted()).toEqual(['Joined', 'descending', ['Piotr', 'Tom R.', 'Anna K.', 'Jan S.']]);
+    // "Every project" (an Owner or Admin) before any tiles, "No projects" last either way.
+    button('Projects')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Projects', 'ascending', ['Anna K.', 'Jan S.', 'Tom R.', 'Piotr']]);
+    button('Projects')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Projects', 'descending', ['Tom R.', 'Anna K.', 'Jan S.', 'Piotr']]);
   });
 
   it('narrows the table with the chips, and a chip that keeps nobody says so with Show everyone', async () => {
