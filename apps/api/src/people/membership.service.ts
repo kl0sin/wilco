@@ -4,6 +4,8 @@ import {
   organisationRoleSchema,
   type OrganisationRole,
   type PersonAssistant,
+  type PersonProject,
+  projectRoleSchema,
   type UserListItem,
 } from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
@@ -24,6 +26,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
+import { forbidden } from '../http/api-error.js';
 import { assistantsOf } from './assistants.js';
 import { httpsImage } from './https-image.js';
 
@@ -54,18 +57,18 @@ type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstO
 // What People's table tells an Owner or Admin of each person besides the email (connect and people design): their latest assistant and the keys of their projects.
 interface Facts {
   readonly assistants: ReadonlyMap<string, PersonAssistant>;
-  readonly projects: ReadonlyMap<string, string[]>;
+  readonly projects: ReadonlyMap<string, PersonProject[]>;
 }
 
-// The keys of the projects each of these people has a binding in, archived ones left out, A to Z; a person in none is missing.
-async function projectKeysOf(
+// The projects each of these people has a binding in (archived ones and Ideas boards left out), where they were active last first: their latest event in the project (made in a browser or through one of their tokens alike), else the day the binding was made; then by key. A person in none is missing. One order for People's three keys and for the whole list (GET /users/:id/projects), so the first three always agree. The lookup per binding is one probe of the index issue_event_actor (0034).
+async function projectsOf(
   db: Kysely<DB>,
   userIds?: readonly string[],
-): Promise<Map<string, string[]>> {
+): Promise<Map<string, PersonProject[]>> {
   const rows = await db
     .selectFrom('role_binding')
     .innerJoin('project', 'project.id', 'role_binding.scope_id')
-    .select(['role_binding.principal_id', 'project.key'])
+    .select(['role_binding.principal_id', 'project.key', 'project.name', 'role_binding.role'])
     .where('role_binding.principal_type', '=', 'user')
     .where('role_binding.scope_type', '=', 'project')
     .where('project.archived_at', 'is', null)
@@ -74,17 +77,25 @@ async function projectKeysOf(
     .$if(userIds !== undefined, (q) =>
       q.where('role_binding.principal_id', 'in', [...(userIds ?? [])]),
     )
+    .orderBy('role_binding.principal_id')
+    .orderBy(
+      sql`coalesce((select max(e.occurred_at) from issue_event e where e.actor_id = role_binding.principal_id and e.project_id = project.id), role_binding.created_at)`,
+      'desc',
+    )
     .orderBy('project.key')
     .execute();
-  const keys = new Map<string, string[]>();
+  const projects = new Map<string, PersonProject[]>();
   for (const row of rows)
-    keys.set(row.principal_id, [...(keys.get(row.principal_id) ?? []), row.key]);
-  return keys;
+    projects.set(row.principal_id, [
+      ...(projects.get(row.principal_id) ?? []),
+      { key: row.key, name: row.name, role: projectRoleSchema.parse(row.role) },
+    ]);
+  return projects;
 }
 
 const factsOf = async (db: Kysely<DB>, userIds?: readonly string[]): Promise<Facts> => ({
   assistants: await assistantsOf(db, userIds),
-  projects: await projectKeysOf(db, userIds),
+  projects: await projectsOf(db, userIds),
 });
 
 // `facts` only for an organisation Owner or Admin, who alone are told the email (decision 35), when the person was last seen, their assistant, their projects and when they joined (connect and people design); null for anyone else, whose answer has none of these keys.
@@ -96,7 +107,8 @@ const toItem = (row: PersonRow, facts: Facts | null): UserListItem => ({
         email: row.email,
         lastSeenAt: row.last_seen_at?.toISOString() ?? null,
         assistant: facts.assistants.get(row.id) ?? null,
-        projects: facts.projects.get(row.id) ?? [],
+        projects: (facts.projects.get(row.id) ?? []).slice(0, 3).map((project) => project.key),
+        moreProjects: (facts.projects.get(row.id)?.length ?? 0) > 3,
         joinedAt: row.created_at.toISOString(),
       }
     : {}),
@@ -226,6 +238,14 @@ export class MembershipService {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
     const facts = administersAll(access.bindings) ? await factsOf(this.db) : null;
     return rows.map((row) => toItem(row, facts));
+  }
+
+  // Every project of the person (connect and people design, "Projects"), with the role there, where they were active last first: for an Owner or Admin alone. Anyone else is refused before the person is looked up, so the answer says nothing of who exists.
+  async projectsOfPerson(access: Access, userId: string): Promise<PersonProject[]> {
+    if (!administersAll(access.bindings)) throw forbidden();
+    const person = await people(this.db).where('user.id', '=', userId).executeTakeFirst();
+    if (!person) throw refuse.notFound();
+    return (await projectsOf(this.db, [userId])).get(userId) ?? [];
   }
 
   // Stamps a visit in a browser at most once an hour, so a busy page does not turn every read into a write; the guard asks only when the hour has passed, and the condition here makes two tabs write once. Never throws, as `TokenService.touch`: a failure is logged with its error code only.

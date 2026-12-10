@@ -21,7 +21,7 @@ describe('people', () => {
   };
   const call = (
     who: Person,
-    method: 'get' | 'post' | 'patch',
+    method: 'get' | 'post' | 'patch' | 'put',
     path: string,
     body?: object,
     origin: string | null = TEST_ORIGIN,
@@ -112,6 +112,7 @@ describe('people', () => {
         'image',
         'joinedAt',
         'lastSeenAt',
+        'moreProjects',
         'name',
         'organisationRole',
         'projects',
@@ -201,6 +202,7 @@ describe('people', () => {
         lastSeenAt: '2026-12-09T15:00:00.000Z',
         joinedAt: '2026-09-08T09:00:00.000Z',
         projects: ['DPF', 'DSP'],
+        moreProjects: false,
       });
       // The name the client gave itself as people know it, else the name it registered under without " (wilco)", else none.
       expect(by['Tom R.']?.assistant).toEqual({ name: 'Claude Code' });
@@ -223,8 +225,67 @@ describe('people', () => {
       expect(person).not.toHaveProperty('lastSeenAt');
       expect(person).not.toHaveProperty('assistant');
       expect(person).not.toHaveProperty('projects');
+      expect(person).not.toHaveProperty('moreProjects');
       expect(person).not.toHaveProperty('joinedAt');
     }
+  });
+  // Projects on People (connect and people design, round 4, option A): up to three, where the person was active last first, and whether there are more; every one with the role there from GET /users/:id/projects, to an Owner or Admin alone.
+  it('orders a person’s projects by where they were active last, and lists them all to an Owner or Admin alone', async () => {
+    for (const [key, name] of [
+      ['YRD', 'Yard'],
+      ['NOD', 'North depot'],
+      ['HAY', 'Harbour yard'],
+      ['BRD', 'Bridge depot'],
+      ['OLD', 'Old depot'],
+    ])
+      await call(anna, 'post', '/projects', {
+        key,
+        name,
+        template: 'software',
+        visibility: 'private',
+      }).expect(201);
+    for (const [key, role] of [
+      ['YRD', 'Member'],
+      ['NOD', 'Viewer'],
+      ['HAY', 'Member'],
+      ['BRD', 'Viewer'],
+      ['OLD', 'Member'],
+    ])
+      await call(anna, 'put', `/projects/${key}/members/${tom.userId}`, { role }).expect(200);
+    // Added on four days, the latest last; Tom then works in the oldest of them, Yard, which goes first. An archived project is never told.
+    await rows(
+      sql`update role_binding rb set created_at = now() - (interval '1 day' * case p.key when 'YRD' then 4 when 'NOD' then 3 when 'HAY' then 2 else 1 end) from project p where p.id = rb.scope_id and rb.principal_id = ${tom.userId}`,
+    );
+    await call(tom, 'post', '/projects/YRD/issues', { title: 'Gate 3 sticks' }).expect(201);
+    await rows(sql`update project set archived_at = now() where key = 'OLD'`);
+
+    const list = userListSchema.parse((await call(anna, 'get', '/users').expect(200)).body);
+    const by = Object.fromEntries(list.map((person) => [person.name, person]));
+    expect(by['Tom R.']).toMatchObject({ projects: ['YRD', 'BRD', 'HAY'], moreProjects: true });
+    expect(by['Jan S.']).toMatchObject({ projects: [], moreProjects: false });
+
+    const all = [
+      { key: 'YRD', name: 'Yard', role: 'Member' },
+      { key: 'BRD', name: 'Bridge depot', role: 'Viewer' },
+      { key: 'HAY', name: 'Harbour yard', role: 'Member' },
+      { key: 'NOD', name: 'North depot', role: 'Viewer' },
+    ];
+    expect((await call(anna, 'get', `/users/${tom.userId}/projects`).expect(200)).body).toEqual(
+      all,
+    );
+    await setRole(jan, 'Admin');
+    expect((await call(jan, 'get', `/users/${tom.userId}/projects`).expect(200)).body).toEqual(all);
+    expect((await call(anna, 'get', `/users/${piotr.userId}/projects`).expect(200)).body).toEqual(
+      [],
+    );
+    // A Member is refused the same way whether the person exists or not, and is told no project.
+    for (const id of [tom.userId, '019aa0c0-0000-7000-8000-000000000999']) {
+      const refused = await call(piotr, 'get', `/users/${id}/projects`).expect(403);
+      expect(refused.body.code).toBe('forbidden');
+      expect(JSON.stringify(refused.body)).not.toMatch(/YRD|Yard/);
+    }
+    await call(anna, 'get', '/users/019aa0c0-0000-7000-8000-000000000999/projects').expect(404);
+    await call(anna, 'get', '/users/nope/projects').expect(400);
   });
   it('gives an organisation Admin the emails too (decision 35)', async () => {
     await setRole(jan, 'Admin');

@@ -1,5 +1,10 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
-import { type ChangeRole, changeRoleSchema, type UserListItem } from '@wilco/contracts';
+import {
+  type ChangeRole,
+  changeRoleSchema,
+  type PersonProject,
+  type UserListItem,
+} from '@wilco/contracts';
 import type { Access } from '../access/access.js';
 import { CurrentAccess, CurrentCaller } from '../access/auth.guard.js';
 import type { Caller } from '../access/caller.js';
@@ -13,6 +18,14 @@ export class UsersController {
   @Get()
   list(@CurrentAccess() access: Access): Promise<UserListItem[]> {
     return this.membership.list(access);
+  }
+
+  @Get(':id/projects')
+  projects(
+    @CurrentAccess() access: Access,
+    @Param('id', uuidParam) id: string,
+  ): Promise<PersonProject[]> {
+    return this.membership.projectsOfPerson(access, id);
   }
 
   @Patch(':id/role')

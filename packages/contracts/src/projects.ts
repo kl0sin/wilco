@@ -13,6 +13,14 @@ export type TemplateName = z.infer<typeof templateNameSchema>;
 
 export const projectRoleSchema = z.enum(['Viewer', 'Member', 'Admin']);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
+// One of a person's projects on People (connect and people design, "Projects"), for an Owner or Admin: where they were active last first.
+export const personProjectSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  role: projectRoleSchema,
+});
+export type PersonProject = z.infer<typeof personProjectSchema>;
+export const personProjectsSchema = z.array(personProjectSchema);
 // `organisation_read`: everyone in the organisation reads it; only the people bound to it change it (the Ideas board's, offered for any project).
 export const visibilitySchema = z.enum(['organisation', 'organisation_read', 'private']);
 export type Visibility = z.infer<typeof visibilitySchema>;

@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with when people were last seen (0033)', () => {
-    expect(migrationNames().at(-1)).toBe('0033_user_last_seen');
+  it('ends with the index of a person’s latest event in each project (0034)', () => {
+    expect(migrationNames().at(-1)).toBe('0034_issue_event_actor');
   });
 
   it('applies nothing the second time', async () => {
@@ -133,6 +133,7 @@ describe('the next release of projects made before 0029', () => {
       '0031_text_search',
       '0032_code_account_type',
       '0033_user_last_seen',
+      '0034_issue_event_actor',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -194,7 +195,10 @@ describe('last seen of people made before 0033', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0033_user_last_seen']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0033_user_last_seen',
+      '0034_issue_event_actor',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ name: string; last_seen_at: Date | null }>`

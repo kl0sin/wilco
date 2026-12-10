@@ -91,8 +91,9 @@ export const userListItemSchema = z.extend(z.omit(personSchema, { email: true })
   // When the person last used wilco in a browser, to the hour; null when never.
   lastSeenAt: z.optional(z.nullable(z.iso.datetime())),
   assistant: z.optional(z.nullable(personAssistantSchema)),
-  // The keys of the projects the person was added to, archived ones left out, A to Z.
-  projects: z.optional(z.array(z.string())),
+  // Up to three keys of the projects the person was added to (archived ones and Ideas boards left out), where they were active last first; `moreProjects` says whether there are others, never how many. Every one, with the role there, from GET /users/:id/projects.
+  projects: z.optional(z.array(z.string()).check(z.maxLength(3))),
+  moreProjects: z.optional(z.boolean()),
   // When the person first signed in.
   joinedAt: z.optional(z.iso.datetime()),
 });
