@@ -82,6 +82,8 @@ describe('failure', () => {
     expect(echoed).toEqual({ text: 'Refused header Authorization: Bearer [token].\n', code: AUTH });
     const quoted = failure(new CliError('No issue "wl_live_7f3a9c".', REFUSED), secrets);
     expect(quoted.text).toBe('No issue "[token]".\n');
+    // Echoed with a control character inside: whole again once cleaned, and hidden then.
+    expect(failure(new CliError('Got wl_live_\u001b7f3a9c.'), secrets).text).toBe('Got [token].\n');
     const printed = render(
       { lines: ['title wl_live_7f3a9c'], data: { title: 'wl_live_7f3a9c' } },
       { json: true, styled: false, secrets },

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
+import { readLogin } from './config.js';
 import { AUTH, CliError, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
 import type { Wilco } from './wilco.js';
@@ -173,6 +177,34 @@ describe('issues', () => {
     expect((await COMMANDS['issues']!.run(ctx)).lines).toEqual([
       'No open issues are assigned to you.',
     ]);
+  });
+});
+
+describe('login', () => {
+  it('takes http:// of another computer only with --insecure, and keeps that for http:// only', async () => {
+    expect(parse(['login', '--insecure'])).toMatchObject({ values: { insecure: true } });
+    const env = { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) };
+    const login = (url: string, insecure: boolean) =>
+      COMMANDS['login']!.run(
+        context(
+          { list_projects: () => ({ projects: [] }) },
+          {
+            env,
+            values: { url, ...(insecure ? { insecure } : {}) },
+            readStdin: async () => 'wl_t',
+          },
+        ),
+      );
+    await expect(login('http://wilco.lan', false)).rejects.toMatchObject({ exitCode: USAGE });
+    await expect(readLogin(env)).rejects.toMatchObject({ exitCode: AUTH });
+    await login('http://wilco.lan', true);
+    expect(await readLogin(env)).toEqual({
+      url: 'http://wilco.lan',
+      token: 'wl_t',
+      insecure: true,
+    });
+    await login('https://wilco.example.com', true);
+    expect(await readLogin(env)).toEqual({ url: 'https://wilco.example.com', token: 'wl_t' });
   });
 });
 

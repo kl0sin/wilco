@@ -41,7 +41,7 @@ export function render(
   }: { json: boolean; styled: boolean; secrets: ReadonlySet<string> },
 ): string {
   const text = asJson && result.data !== undefined ? json(result.data) : result.lines.join('\n');
-  return `${clean(scrub(text, secrets), styled)}\n`;
+  return `${scrub(clean(scrub(text, secrets), styled), secrets)}\n`;
 }
 
 // What a failed run prints on stderr, and its exit code: a CliError's own, 1 for anything else.
@@ -51,7 +51,7 @@ export function failure(
 ): { text: string; code: number } {
   const message = error instanceof Error ? error.message : String(error);
   return {
-    text: `${clean(scrub(message, secrets), false)}\n`,
+    text: `${scrub(clean(scrub(message, secrets), false), secrets)}\n`,
     code: error instanceof CliError ? error.exitCode : REFUSED,
   };
 }
