@@ -60,6 +60,8 @@ const nameInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), s
 const cursorInput = z.string().check(z.minLength(1), z.maxLength(200));
 const personInput = z.union([z.literal('me'), z.uuid().check(z.toLowerCase())]);
 // A person as an assistant names one: as personInput, with "me" in any case ("Me", "ME") handed on as "me".
+// "none" as an assistant writes it, in any case, handed on as "none".
+const mcpNoneInput = z.string().check(z.trim(), z.regex(/^[nN][oO][nN][eE]$/), z.toLowerCase());
 const mcpPersonInput = z.union([
   z.string().check(z.trim(), z.regex(/^[mM][eE]$/), z.toLowerCase()),
   personInput,
@@ -241,7 +243,7 @@ export const searchIssuesInput = z.strictObject({
   status: z.optional(nameInput),
   category: z.optional(statusCategorySchema),
   // "me", "none", an id, or a person's whole name or email address, as create_issue takes it (MCP gaps 2, item 7).
-  assignee: z.optional(z.union([z.literal('none'), assigneeInput])),
+  assignee: z.optional(z.union([mcpNoneInput, assigneeInput])),
   type: z.optional(nameInput),
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
@@ -580,7 +582,7 @@ export const listIdeasInput = z.strictObject({
     z.array(z.union([ideaHealthSchema, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   owner: z.optional(
-    z.array(z.union([mcpPersonInput, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
+    z.array(z.union([mcpPersonInput, mcpNoneInput])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   stage: z.optional(z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP))),
   fields: z.optional(z.record(nameInput, z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP)))),
