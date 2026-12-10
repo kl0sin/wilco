@@ -1,7 +1,14 @@
 {
+  "//": "The npm name below is the only place it is set; the owner confirms it before the first publish (README.md and docs/guide name it for npm install). Remove \"private\" and add the NPM_TOKEN secret to publish (.github/workflows/cli-publish.yml).",
   "name": "@wilco/cli",
   "version": "0.1.0",
-  "description": "wilco from the terminal: list, read, create, move and comment on issues.",
+  "description": "wilco from the terminal: every issue, release, idea and file, with sign-in through the browser.",
+  "keywords": [
+    "wilco",
+    "issue-tracker",
+    "cli",
+    "mcp"
+  ],
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
@@ -9,15 +16,21 @@
     "wilco": "./dist/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=24"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kl0sin/wilco.git",
     "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/kl0sin/wilco/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/kl0sin/wilco/issues"
   },
   "publishConfig": {
     "access": "public"
