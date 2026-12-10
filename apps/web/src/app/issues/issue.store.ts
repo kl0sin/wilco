@@ -716,12 +716,17 @@ export class IssueStore {
     });
   }
 
-  /** Shows the change at once and saves it after the changes before it, and answers what happened to it. `basedOn`: the version the change was written against when that is older than the issue shown (a description draft kept across a reload), so a change made meanwhile answers as a conflict instead of being overwritten. */
-  update(change: Omit<UpdateIssue, 'version'>, basedOn?: number): Promise<SaveOutcome> {
+  /** Shows the change at once and saves it after the changes before it, and answers what happened to it. `basedOn`: the version the change was written against when that is older than the issue shown (a description draft kept across a reload), so a change made meanwhile answers as a conflict instead of being overwritten. `early`: a saved change answers when the save does, while the history is still read again (the title closes at once, so a second Enter is not lost). */
+  update(
+    change: Omit<UpdateIssue, 'version'>,
+    basedOn?: number,
+    early = false,
+  ): Promise<SaveOutcome> {
     this.issue.update((issue) => issue && this.applied(issue, change));
     const path = `/issues/${encodeURIComponent(this.key)}`;
-    return this.enqueue((version) =>
-      this.api.patch(path, { version: basedOn ?? version, ...change }, issueSchema),
+    return this.enqueue(
+      (version) => this.api.patch(path, { version: basedOn ?? version, ...change }, issueSchema),
+      early,
     );
   }
 
@@ -892,9 +897,14 @@ export class IssueStore {
     return next;
   }
 
-  private enqueue(send: (version: number) => Promise<ApiResult<Issue>>): Promise<SaveOutcome> {
+  private enqueue(
+    send: (version: number) => Promise<ApiResult<Issue>>,
+    early = false,
+  ): Promise<SaveOutcome> {
     const { generation, run } = this;
     this.waiting++;
+    let answerSaved = (): void => undefined;
+    const answered = new Promise<SaveOutcome>((resolve) => (answerSaved = () => resolve(SAVED)));
     const step = this.queue.then(async (): Promise<SaveOutcome> => {
       try {
         if (generation !== this.generation || this.confirmed === null) return DROPPED;
@@ -907,6 +917,7 @@ export class IssueStore {
           const answer = result.data;
           if (this.waiting === 1) this.issue.set(answer);
           else this.issue.update((issue) => issue && { ...issue, version: answer.version });
+          answerSaved();
           await this.reloadActivity(run);
           return SAVED;
         }
@@ -943,7 +954,9 @@ export class IssueStore {
       }
     });
     this.queue = step;
-    return this.track(trackPending(this.tasks, () => step));
+    const done = this.track(trackPending(this.tasks, () => step));
+    // `early`: whichever comes first, the saved answer or the whole step (a refusal, a drop).
+    return early ? Promise.race([answered, done]) : done;
   }
 
   /** Adds a comment with the draft's id, so a second send of a lost answer makes no second comment (the server answers that repeat 200 with the stored one). Patches the list from the answer, never re-reads it: the comment replaces an entry with its id, else goes first where the list's filter shows comments (under Changes the page reads Everything, plan decision 12). Never rejects. */

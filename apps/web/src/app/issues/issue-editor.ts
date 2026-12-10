@@ -191,7 +191,7 @@ export class IssueEditor {
     this.editingTitle.set(true);
   }
 
-  /** Enter and leaving the field both land here; only the first saves (null for the second). The field stays open with what was typed until the save worked. */
+  /** Enter and leaving the field both land here; only the first saves (null for the second). The field stays open with what was typed until the save worked, and closes as soon as it did, not after the history is read again (a second Enter then is not lost). */
   async saveTitle(typed: string): Promise<EditResult | null> {
     if (!this.editingTitle() || this.savingTitle) return null;
     const title = clean(typed).trim();
@@ -202,7 +202,7 @@ export class IssueEditor {
     const visit = this.visit;
     this.savingTitle = true;
     try {
-      const outcome = await this.settle(this.store.update({ title }), visit);
+      const outcome = await this.settle(this.store.update({ title }, undefined, true), visit);
       if (outcome.ok) this.closeTitle();
       return outcome;
     } finally {

@@ -385,14 +385,15 @@ describe('IssueEditor', () => {
     expect([editor.editingTitle(), editor.titleDraft()]).toEqual([true, 'Typed on the next visit']);
   });
 
-  it('drops a save that worked when the next visit began while its history was read again', async () => {
-    const { editor, server } = await setup({
-      'PATCH /issues/FLT-449': ok(fleetIssue({ version: 4, title: 'New' })),
+  it('closes the title when its save answers, before the history is read again, so a second Enter saves', async () => {
+    const { editor, server, writes } = await setup({
+      'PATCH /issues/FLT-449': [
+        ok(fleetIssue({ version: 4, title: 'New' })),
+        ok(fleetIssue({ version: 5, title: 'Newer' })),
+      ],
     });
     let release = () => undefined as void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    const history = () => server.calls.filter((call) => call.path.endsWith('/activity')).length;
-    const before = history();
     let holding = true;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -405,12 +406,38 @@ describe('IssueEditor', () => {
       return server.fetch(input, init);
     });
     editor.editTitle('Sign-in loop with single sign-on');
-    const saving = editor.saveTitle('New');
-    await vi.waitFor(() => expect(history()).toBe(before + 1)); // the PATCH answered, the history re-read is held
+    expect(await editor.saveTitle('New')).toEqual({ ok: true }); // the history re-read is still held
+    expect(editor.editingTitle()).toBe(false);
+    editor.editTitle('New');
+    const again = editor.saveTitle('Newer');
+    release();
+    expect(await again).toEqual({ ok: true });
+    expect([writes().length, editor.editingTitle()]).toEqual([2, false]);
+  });
+
+  it("keeps the next visit's title draft when the last visit's history answers late", async () => {
+    const { editor, server } = await setup({
+      'PATCH /issues/FLT-449': ok(fleetIssue({ version: 4, title: 'New' })),
+    });
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let holding = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (holding && url.endsWith('/activity')) {
+        holding = false;
+        const answer = server.fetch(input, init);
+        await held;
+        return answer;
+      }
+      return server.fetch(input, init);
+    });
+    editor.editTitle('Sign-in loop with single sign-on');
+    expect(await editor.saveTitle('New')).toEqual({ ok: true });
     await editor.open('FLT-449', always);
     editor.editTitle('Typed on the next visit');
     release();
-    expect(await saving).toEqual({ ok: false, reason: 'dropped' });
+    await TestBed.inject(IssueStore).drain();
     expect([editor.editingTitle(), editor.titleDraft()]).toEqual([true, 'Typed on the next visit']);
   });
 

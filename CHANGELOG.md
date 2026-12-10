@@ -30,6 +30,7 @@ When you upgrade, `migrate` builds a new index on the issue history (`issue_even
 - Starting the Ideas board when another project already uses the key IDEA says so and how to start it with another key, instead of only "Try again".
 - Small wording fixes: the board's and backlog's keyboard hint names the Move button as it is called, the ⌘K sign-out note says comment drafts are dropped too, and two sentences gained their full stop or the page's wording.
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
+- An issue's title closes as soon as its save answers, instead of staying open until the history is read again, so a second Enter in that moment is no longer lost.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
 
 ### Documentation
