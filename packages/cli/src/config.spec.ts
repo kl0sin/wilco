@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { baseUrl, configPath, readConfig, readLogin, removeHost, saveLogin } from './config.js';
 import { AUTH, USAGE } from './errors.js';
+import type { Keychain } from './keychain.js';
 
 const home = () => ({ XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')) });
 const mode = (path: string) => statSync(path).mode & 0o777;
@@ -29,7 +30,7 @@ describe('config', () => {
     mkdirSync(join(env.XDG_CONFIG_HOME, 'wilco'), { mode: 0o755 });
     writeFileSync(configPath(env), '{}', { mode: 0o644 });
     chmodSync(configPath(env), 0o644);
-    const path = await saveLogin({ url: 'https://wilco.example.com', token: 'wl_secret' }, env);
+    const { path } = await saveLogin({ url: 'https://wilco.example.com', token: 'wl_secret' }, env);
     expect(mode(path)).toBe(0o600);
     expect(mode(join(env.XDG_CONFIG_HOME, 'wilco'))).toBe(0o700);
     expect(await readLogin(env)).toEqual({
@@ -212,6 +213,78 @@ describe('config', () => {
       active: null,
     });
     expect(readdirSync(join(env.XDG_CONFIG_HOME, 'wilco'))).toEqual([]);
+  });
+});
+
+// A keychain in memory; `refuse` makes it refuse to keep anything.
+function memory(refuse = false): Keychain & { items: Map<string, string> } {
+  const items = new Map<string, string>();
+  return {
+    items,
+    name: 'the macOS keychain',
+    get: async (account) => items.get(account) ?? null,
+    set: async (account, secret) => {
+      if (refuse) throw new Error('User interaction is not allowed.');
+      items.set(account, secret);
+    },
+    remove: async (account) => void items.delete(account),
+  };
+}
+
+describe('the token in the system keychain', () => {
+  it('keeps no secret in the file when the keychain takes it', async () => {
+    const env = home();
+    const keychain = memory();
+    expect(
+      await saveLogin({ url: 'https://wilco.example.com', token: 'wl_secret' }, env, keychain),
+    ).toEqual({ path: configPath(env), keychain: 'the macOS keychain' });
+    expect(readFileSync(configPath(env), 'utf8')).not.toContain('wl_secret');
+    expect((await readConfig(env)).hosts['https://wilco.example.com']).toEqual({
+      auth: 'token',
+      keychain: true,
+    });
+    expect((await readLogin(env, undefined, new Date(), keychain)).token).toBe('wl_secret');
+  });
+
+  it('falls back to the 0600 file, saying why, when the keychain refuses', async () => {
+    const env = home();
+    expect(
+      await saveLogin({ url: 'https://wilco.example.com', token: 'wl_secret' }, env, memory(true)),
+    ).toEqual({
+      path: configPath(env),
+      keychain: null,
+      refused: 'User interaction is not allowed.',
+    });
+    expect(mode(configPath(env))).toBe(0o600);
+    expect((await readLogin(env)).token).toBe('wl_secret');
+  });
+
+  it('removes the keychain item on logout, and when the file takes the next token', async () => {
+    const env = home();
+    const keychain = memory();
+    await saveLogin({ url: 'https://wilco.example.com', token: 'a' }, env, keychain);
+    await saveLogin({ url: 'https://wilco.example.com', token: 'b' }, env, keychain, false);
+    expect(keychain.items.size).toBe(0);
+    await saveLogin({ url: 'https://wilco.example.com', token: 'c' }, env, keychain);
+    await removeHost(undefined, env, keychain);
+    expect(keychain.items.size).toBe(0);
+  });
+
+  it('says to sign in again when the keychain no longer holds the token', async () => {
+    const env = home();
+    const keychain = memory();
+    await saveLogin({ url: 'https://wilco.example.com', token: 'a' }, env, keychain);
+    keychain.items.clear();
+    await expect(readLogin(env, undefined, new Date(), keychain)).rejects.toMatchObject({
+      exitCode: AUTH,
+      message:
+        'The token for https://wilco.example.com is not in the macOS keychain any more. Run wilco login --url https://wilco.example.com.',
+    });
+    await expect(readLogin(env)).rejects.toMatchObject({
+      exitCode: AUTH,
+      message:
+        'The token for https://wilco.example.com is in a keychain this computer cannot open. Run wilco login --url https://wilco.example.com.',
+    });
   });
 });
 

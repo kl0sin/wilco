@@ -159,13 +159,16 @@ describe('the wilco CLI', () => {
     env: object = {},
   ) {
     let preview: Promise<{ client: { name: string }; earlier: unknown }> | undefined;
-    const run = await cli(['login', '--web', '--no-browser', '--url', url, ...args], {
-      env,
-      onStderr: (said) => {
-        const address = /^ {2}(http\S+)$/m.exec(said)?.[1];
-        if (address && !preview) preview = consent(address, who, decision);
+    const run = await cli(
+      ['login', '--insecure-storage', '--web', '--no-browser', '--url', url, ...args],
+      {
+        env,
+        onStderr: (said) => {
+          const address = /^ {2}(http\S+)$/m.exec(said)?.[1];
+          if (address && !preview) preview = consent(address, who, decision);
+        },
       },
-    });
+    );
     return { run, preview: await preview };
   }
 
@@ -190,7 +193,9 @@ describe('the wilco CLI', () => {
   });
 
   it('signs in with the token from stdin, keeps it 0600, and says who it works as', async () => {
-    const login = await cli(['login', '--url', `${url}/mcp`], { stdin: `${write}\n` });
+    const login = await cli(['login', '--insecure-storage', '--url', `${url}/mcp`], {
+      stdin: `${write}\n`,
+    });
     expect(login).toMatchObject({ code: 0, stderr: '' });
     expect(login.stdout).toContain(`Signed in to ${url} as Piotr.`);
     expect(statSync(join(config, 'wilco/config.json')).mode & 0o777).toBe(0o600);
@@ -214,7 +219,9 @@ describe('the wilco CLI', () => {
     const second = `http://localhost:${port}`;
     try {
       const annas = await tokenFor(anna, { scope: 'issues:read' });
-      const login = await cli(['login', '--with-token', '--url', second], { stdin: annas });
+      const login = await cli(['login', '--insecure-storage', '--with-token', '--url', second], {
+        stdin: annas,
+      });
       expect(login.stdout).toContain(`Signed in to ${second} as Anna K.`);
       const status = await cli(['auth', 'status']);
       expect(status.code).toBe(0);
@@ -445,7 +452,7 @@ describe('the wilco CLI', () => {
     expect(refused.code).toBe(3);
     expect(refused.stderr).toMatch(/^This token is not valid\. Create a new one in wilco under/);
     expect(`${refused.stdout}${refused.stderr}`).not.toContain(bad);
-    const login = await cli(['login', '--url', url], {
+    const login = await cli(['login', '--insecure-storage', '--url', url], {
       stdin: bad,
       env: { XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-bad-')) },
     });

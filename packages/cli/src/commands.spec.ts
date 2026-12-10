@@ -105,6 +105,7 @@ function context(
     editor: async () => '',
     openBrowser: () => undefined,
     say: () => undefined,
+    keychain: null,
     ...over,
   };
 }

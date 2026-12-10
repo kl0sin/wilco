@@ -10,6 +10,7 @@ import {
   saveLogin,
   switchHost,
 } from './config.js';
+import type { Keychain } from './keychain.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
 import {
@@ -43,6 +44,7 @@ export type Context = {
   ask(question: string, hidden?: boolean): Promise<string>;
   editor(): Promise<string>;
   openBrowser(url: string): void;
+  keychain: Keychain | null; // the system's, where there is one
   say(text: string): void; // a line on stderr, for what is not the answer (where to sign in, what it waits for)
 };
 
@@ -200,6 +202,10 @@ export const COMMANDS: Record<string, Command> = {
         type: 'boolean',
         help: 'Print the address to open instead of opening the browser',
       },
+      'insecure-storage': {
+        type: 'boolean',
+        help: 'Keep the token in the config file (0600) even where a system keychain is',
+      },
       insecure: {
         type: 'boolean',
         help: 'Take an http:// address of another computer (the token crosses the network unencrypted)',
@@ -250,7 +256,7 @@ export const COMMANDS: Record<string, Command> = {
       const wilco = await ctx.wilco(login);
       await wilco.call('list_projects');
       const owner = ownerOf(wilco.instructions);
-      const path = await saveLogin(
+      const kept = await saveLogin(
         {
           ...login,
           ...(owner ? { user: owner } : {}),
@@ -259,15 +265,25 @@ export const COMMANDS: Record<string, Command> = {
             (/This token only reads/.test(wilco.instructions) ? 'issues:read' : 'issues:write'),
         },
         ctx.env,
+        ctx.keychain,
+        ctx.values['insecure-storage'] !== true,
       );
       return {
-        data: { url, name: owner, config: path, expiresAt: login.expiresAt ?? null },
+        data: {
+          url,
+          name: owner,
+          config: kept.path,
+          storage: kept.keychain === null ? 'file' : 'keychain',
+          expiresAt: login.expiresAt ?? null,
+        },
         lines: [
           sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
           ...(login.expiresAt
             ? [`The sign-in lasts until ${dayOf(login.expiresAt.slice(0, 10), ctx.now)}.`]
             : []),
-          `The token is kept in ${path}, readable by you only.`,
+          kept.keychain !== null
+            ? `The token is kept in ${kept.keychain}.`
+            : `${kept.refused === undefined ? 'The token' : `${capital(ctx.keychain?.name ?? '')} did not take the token (${kept.refused}), so it`} is kept in ${kept.path}, readable by you only.`,
         ],
       };
     },
@@ -277,7 +293,7 @@ export const COMMANDS: Record<string, Command> = {
     usage: 'wilco logout [--url ADDRESS]',
     about: 'Forget the token of the active address, or of --url',
     async run(ctx) {
-      const { removed, active } = await removeHost(str(ctx, 'url'), ctx.env);
+      const { removed, active } = await removeHost(str(ctx, 'url'), ctx.env, ctx.keychain);
       return {
         data: { removed, active },
         lines:
@@ -309,7 +325,7 @@ export const COMMANDS: Record<string, Command> = {
         auth: host.auth,
         scope: host.scope ?? null,
         expiresAt: host.expiresAt ?? null,
-        storage: 'file',
+        storage: host.keychain ? 'keychain' : 'file',
       }));
       const lines = list.flatMap((host) => [
         ctx.style.bold(`${host.url}${host.active ? ' (active)' : ''}`),
@@ -321,7 +337,7 @@ export const COMMANDS: Record<string, Command> = {
               : `, until ${dayOf(host.expiresAt.slice(0, 10), ctx.now)}`
             : ''
         }.`,
-        `  It is kept in ${path}.`,
+        `  It is kept in ${host.storage === 'keychain' ? (ctx.keychain?.name ?? 'a system keychain') : path}.`,
         '',
       ]);
       const env = ctx.env['WILCO_TOKEN']

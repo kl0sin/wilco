@@ -4,10 +4,12 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AUTH, CliError, usage } from './errors.js';
 import { dayOf } from './format.js';
+import type { Keychain } from './keychain.js';
 
-// What one wilco address keeps, as gh keeps hosts. `token`: the secret, kept in this file. `auth`: "browser" for a sign-in through the browser, which also keeps its client id (so the next sign-in replaces that connection) and when the token ends; "token" for a pasted one. `user` and `scope`: whom the token works as and what it may do, as wilco said at sign-in. `insecure`: wilco login --insecure took an http:// address of another computer.
+// What one wilco address keeps, as gh keeps hosts. `token`: the secret, when it is kept in this file; `keychain`: it is in the system keychain instead. `auth`: "browser" for a sign-in through the browser, which also keeps its client id (so the next sign-in replaces that connection) and when the token ends; "token" for a pasted one. `user` and `scope`: whom the token works as and what it may do, as wilco said at sign-in. `insecure`: wilco login --insecure took an http:// address of another computer.
 export type Host = {
   token?: string;
+  keychain?: true;
   auth: 'browser' | 'token';
   user?: string;
   scope?: string;
@@ -18,7 +20,7 @@ export type Host = {
 // The addresses, and the one commands go to unless --url or WILCO_URL says another.
 export type Config = { active: string | null; hosts: Record<string, Host> };
 // What a command signs in with.
-export type Login = Omit<Host, 'token' | 'auth'> & {
+export type Login = Omit<Host, 'token' | 'keychain' | 'auth'> & {
   url: string;
   token: string;
   auth?: Host['auth'];
@@ -71,6 +73,7 @@ function hostOf(value: unknown): Host | null {
     if (each !== undefined) host[key] = each;
   }
   if (read['insecure'] === true) host.insecure = true;
+  if (read['keychain'] === true) host.keychain = true;
   return host;
 }
 
@@ -94,7 +97,7 @@ export async function readConfig(env: Env = process.env): Promise<Config> {
   if (typeof parsed !== 'object' || parsed === null) throw broken();
   if (typeof parsed['url'] === 'string') {
     const host = hostOf(parsed);
-    if (host?.token === undefined) throw broken();
+    if (host === null || host.token === undefined) throw broken();
     const url = baseUrl(parsed['url'], true);
     const config = { active: url, hosts: { [url]: host } };
     await writeConfig(config, env);
@@ -135,6 +138,7 @@ export async function readLogin(
   env: Env = process.env,
   picked?: string,
   now = new Date(),
+  keychain: Keychain | null = null,
 ): Promise<Login> {
   const typed = picked ?? (env['WILCO_URL'] || undefined);
   const fromEnv = env['WILCO_TOKEN'] || undefined;
@@ -163,28 +167,82 @@ export async function readLogin(
       `Your sign-in to ${url} ended on ${dayOf(host.expiresAt.slice(0, 10), now)}. Run wilco login again.`,
       AUTH,
     );
-  const { token, ...rest } = host;
-  if (token === undefined) throw notSignedIn();
-  return { ...rest, url, token };
+  const { token, keychain: inKeychain, ...rest } = host;
+  if (token === undefined && !inKeychain) throw notSignedIn();
+  return { ...rest, url, token: token ?? (await fromKeychain(url, keychain)) };
 }
 
-// Adds the address, or replaces what it kept, and makes it the active one. Answers the file's path.
-export async function saveLogin(login: Login, env: Env = process.env): Promise<string> {
+// The token of an address from the system keychain: an AUTH error that says how to sign in again when it cannot be had.
+async function fromKeychain(url: string, keychain: Keychain | null): Promise<string> {
+  const again = `Run wilco login --url ${url}`;
+  if (keychain === null)
+    throw new CliError(
+      `The token for ${url} is in a keychain this computer cannot open. ${again}.`,
+      AUTH,
+    );
+  let token: string | null;
+  try {
+    token = await keychain.get(url);
+  } catch (error) {
+    throw new CliError(
+      `${capital(keychain.name)} did not give the token for ${url} (${error instanceof Error ? error.message : String(error)}). ${again}, or add --insecure-storage to keep it in a file.`,
+      AUTH,
+    );
+  }
+  if (token === null)
+    throw new CliError(`The token for ${url} is not in ${keychain.name} any more. ${again}.`, AUTH);
+  return token;
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Where saveLogin kept the token: the keychain's name, or the file; `refused` says why the keychain did not take it.
+export type Kept = { path: string; keychain: string | null; refused?: string };
+
+// Adds the address, or replaces what it kept, and makes it the active one. The token goes to `keychain` when there is one, `inKeychain` is not false (--insecure-storage) and it takes it, else into the file (0600); a token the keychain kept for the address before is removed when the file takes the new one.
+export async function saveLogin(
+  login: Login,
+  env: Env = process.env,
+  keychain: Keychain | null = null,
+  useKeychain = true,
+): Promise<Kept> {
   const config = await readConfig(env).catch(() => ({ active: null, hosts: {} }) as Config);
-  const { url, ...host } = login;
-  config.hosts[url] = { ...host, auth: login.auth ?? 'token' };
+  const { url, token, ...rest } = login;
+  const before = config.hosts[url];
+  let refused: string | undefined;
+  let inKeychain = false;
+  if (keychain !== null && useKeychain)
+    try {
+      await keychain.set(url, token);
+      inKeychain = true;
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error);
+    }
+  if (!inKeychain && before?.keychain) await keychain?.remove(url).catch(() => undefined);
+  config.hosts[url] = {
+    ...rest,
+    auth: login.auth ?? 'token',
+    ...(inKeychain ? { keychain: true } : { token }),
+  };
   config.active = url;
-  return writeConfig(config, env);
+  const path = await writeConfig(config, env);
+  return {
+    path,
+    keychain: inKeychain ? (keychain?.name ?? null) : null,
+    ...(refused === undefined ? {} : { refused }),
+  };
 }
 
 // Forgets an address (the active one when none is given): the active one is then the first left, or none. Answers the address forgotten, or null when it was not kept, and the active one after.
 export async function removeHost(
   picked: string | undefined,
   env: Env = process.env,
+  keychain: Keychain | null = null,
 ): Promise<{ removed: string | null; active: string | null }> {
   const config = await readConfig(env);
   const url = picked === undefined ? config.active : baseUrl(picked, true);
   if (url === null || !(url in config.hosts)) return { removed: null, active: config.active };
+  if (config.hosts[url]?.keychain) await keychain?.remove(url).catch(() => undefined);
   delete config.hosts[url];
   if (config.active === url) config.active = Object.keys(config.hosts)[0] ?? null;
   await writeConfig(config, env);

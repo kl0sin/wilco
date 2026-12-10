@@ -10,6 +10,7 @@ import { type Context, helpText, parse } from './commands.js';
 import { type Login, readLogin } from './config.js';
 import { CliError, USAGE } from './errors.js';
 import { ANSI, PLAIN, colours } from './format.js';
+import { systemKeychain } from './keychain.js';
 import { failure, render } from './output.js';
 import { type Wilco, connect } from './wilco.js';
 
@@ -114,12 +115,15 @@ async function main(argv: string[]): Promise<void> {
   }
   const env = process.env;
   if (env['WILCO_TOKEN']) secrets.add(env['WILCO_TOKEN']);
+  const keychain = systemKeychain();
   let saved: Login | undefined;
   let connection: Wilco | undefined;
   const login = async () => {
     saved ??= await readLogin(
       env,
       typeof parsed.values['url'] === 'string' ? parsed.values['url'] : undefined,
+      new Date(),
+      keychain,
     );
     secrets.add(saved.token);
     return saved;
@@ -144,6 +148,7 @@ async function main(argv: string[]): Promise<void> {
     ask,
     editor,
     openBrowser,
+    keychain,
     say: (text) =>
       process.stderr.write(`${render({ lines: [text] }, { json: false, styled: false, secrets })}`),
   };
