@@ -179,7 +179,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
                 <span class="none" i18n>No assistant yet</span>
               }
             </td>
-            <td [attr.data-label]="labels.projects">
+            <td class="projects" [attr.data-label]="labels.projects">
               <app-person-projects [person]="person" [load]="projectsOf()" />
             </td>
             <td [attr.data-label]="labels.joined">

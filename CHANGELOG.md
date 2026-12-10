@@ -6,6 +6,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+When you upgrade, `migrate` builds a new index on the issue history (`issue_event`); while it runs, changes to issues wait, a few seconds for each million history rows.
+
 ### Added
 
 - Assistants set custom fields, such as an idea's Horizon, Impact, Effort and Area, when they create or change an issue (`create_issue` and `update_issue` take `fields` by the field's name), with the same checks as the issue page. `POST /api/v1/projects/<key>/issues` takes `customValues` too.

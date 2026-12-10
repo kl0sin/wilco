@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   CdkConnectedOverlay,
   CdkOverlayOrigin,
@@ -22,7 +23,7 @@ import { ProjectTile } from '../ui/atoms/project-tile';
 import { SearchField } from '../ui/atoms/search-field';
 import { ROLE_NAMES } from './role-names';
 
-/** Under the button, or above it when there is no room below (a phone); from its start, or from its end near the sheet's edge; pushed onto the screen when neither fits (390). */
+/** Under the button, or above it when there is no room below (a phone); from its start, or from its end near the sheet's edge; pushed sideways onto the screen when neither fits (390). The panel is never taller than the larger side's room (`room`), so one side always fits and the push never moves it over its button. */
 const POSITIONS: ConnectedPosition[] = [
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
   { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
@@ -30,16 +31,21 @@ const POSITIONS: ConnectedPosition[] = [
   { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
 ];
 
+/** The space kept between the panel and the button, and between the panel and the screen's edge. */
+const GAP = 4;
+const MARGIN = 16;
+
 /** Past this many projects the list has Find a project. */
 const FIND_FROM = 8;
 
 /** Loads every project of a person, with their role there; null when it could not. */
 export type ProjectsLoader = (id: string) => Promise<readonly PersonProject[] | null>;
 
-/** A person's projects in People's table (connect and people design, "Projects", round 4 option A): up to three tiles, where they were active last first, and "and more" past three, never a number; or "Every project" for an Owner or Admin of the organisation, who is Admin in every project by that role; or "No projects". Tiles and words are one quiet button that opens "Projects of Olek B.": every project with its tile, name, key and the person's role there, most recent first, asked for when it opens, with Find a project when the list is long. Escape or a click outside closes it and focus goes back to the button. */
+/** A person's projects in People's table (connect and people design, "Projects", round 4 option A): up to three tiles, where they were active last first, and "and more" past three, never a number; or "Every project" for an Owner or Admin of the organisation, who is Admin in every project by that role; or "No projects". Tiles and words are one quiet button that opens "Projects of Olek B.": every project with its tile, name, key and the person's role there, most recent first, asked for when it opens, with Find a project when the list is long. Escape or a click outside closes it and focus goes back to the button; Tab goes round inside a list. */
 @Component({
   selector: 'app-person-projects',
   imports: [
+    CdkTrapFocus,
     CdkConnectedOverlay,
     CdkOverlayOrigin,
     RouterLink,
@@ -88,11 +94,11 @@ export type ProjectsLoader = (id: string) => Promise<readonly PersonProject[] | 
         [cdkConnectedOverlayOpen]="open()"
         [cdkConnectedOverlayPositions]="positions"
         [cdkConnectedOverlayPush]="true"
-        [cdkConnectedOverlayViewportMargin]="16"
+        [cdkConnectedOverlayViewportMargin]="margin"
         (attach)="settle()"
         (detach)="close(false)"
         (overlayOutsideClick)="close(false)"
-        (overlayKeydown)="$event.key === 'Escape' && close(true)"
+        (overlayKeydown)="key($event)"
       >
         <div
           #panel
@@ -100,6 +106,8 @@ export type ProjectsLoader = (id: string) => Promise<readonly PersonProject[] | 
           role="dialog"
           [attr.aria-label]="title()"
           tabindex="-1"
+          [cdkTrapFocus]="!every"
+          [style.max-block-size.px]="room()"
         >
           <p class="title">{{ title() }}</p>
           @if (every) {
@@ -154,6 +162,9 @@ export class PersonProjects {
   readonly load = input.required<ProjectsLoader>();
 
   protected readonly positions = POSITIONS;
+  protected readonly margin = MARGIN;
+  /** The larger of the room below and above the button, measured when it opens. */
+  protected readonly room = signal<number | null>(null);
   protected readonly findFrom = FIND_FROM;
   protected readonly roleNames = ROLE_NAMES;
   protected readonly andMore = $localize`and more`;
@@ -198,6 +209,12 @@ export class PersonProjects {
   });
 
   protected show(): void {
+    const button = this.trigger()?.nativeElement.getBoundingClientRect();
+    const screen = document.documentElement.clientHeight;
+    // CDK's fit test ends the room below at the screen's height less the margin twice (it compares with the narrowed height, not the narrowed bottom). ponytail: measured once at opening; a scroll while open keeps the first measure.
+    const below = screen - 2 * MARGIN - (button?.bottom ?? 0);
+    const above = (button?.top ?? 0) - MARGIN;
+    this.room.set(button ? Math.floor(Math.max(below, above) - GAP) : null);
     this.query.set('');
     this.open.set(true);
     if (!this.everyProject()) void this.fetch();
@@ -224,6 +241,13 @@ export class PersonProjects {
       },
       { injector: this.injector },
     );
+  }
+
+  /** Escape closes; Tab stays in a list (the trap), and closes a panel with nothing to go to (the note, or while it loads) so the browser goes on from the button. */
+  protected key(event: KeyboardEvent): void {
+    if (event.key === 'Escape') this.close(true);
+    else if (event.key === 'Tab' && !this.panel()?.nativeElement.querySelector('a, button, input'))
+      this.close(true);
   }
 
   protected close(refocus: boolean): void {

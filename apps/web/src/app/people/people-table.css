@@ -212,6 +212,16 @@ tbody tr + tr td {
     line-height: var(--lh-small);
     color: var(--text3);
   }
+  /* Pairs keep to the top of their line, so a Projects of two lines (tiles, then "and more") leaves its neighbours where they were; its label stands by the tiles. */
+  tr {
+    align-items: start;
+  }
+  td.projects {
+    align-items: start;
+  }
+  td.projects::before {
+    line-height: var(--control-md);
+  }
   td.more {
     position: absolute;
     inset-block-start: var(--space-16);

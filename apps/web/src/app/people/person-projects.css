@@ -46,8 +46,12 @@
 .words {
   white-space: nowrap;
 }
+/* A column whose list gives way when the room is short (the panel's max-block-size is the room measured at opening). */
 .pop {
   --person-projects-pop: 340px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   inline-size: var(--person-projects-pop);
   max-inline-size: calc(100vw - 2 * var(--gutter-narrow));
   outline: 0;
@@ -76,8 +80,15 @@
 .again {
   margin: var(--space-4) var(--space-8) var(--space-8);
 }
+.pop > * {
+  flex: none;
+}
+.pop > ul {
+  flex: 0 1 auto;
+}
 ul {
   --person-projects-list: 336px;
+  min-block-size: 0;
   max-block-size: min(50dvh, var(--person-projects-list));
   margin: 0;
   padding: 0;

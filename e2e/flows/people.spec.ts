@@ -53,6 +53,11 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await page.keyboard.press('Escape');
     await expect(pop).toBeHidden();
     await expect(every).toBeFocused();
+    // The note has nothing to tab to: Tab closes it and goes on from the button.
+    await every.click();
+    await expect(pop).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(pop).toBeHidden();
 
     // Anna's own role menu opens; when she is the last active Owner the other roles are quiet and the menu says why.
     const own = page.getByRole('button', { name: /^Role of Anna K\./ });
@@ -89,6 +94,77 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
       'aria-pressed',
       'true',
     );
+
+    // Jan is added to nine projects: his cell shows three tiles and "and more", and his list has every one with his role, and Find a project.
+    const users = (await (
+      await page.request.get('/api/v1/users', { headers: { origin } })
+    ).json()) as {
+      id: string;
+      email?: string;
+    }[];
+    const janId = users.find((user) => user.email === JAN.email)?.id;
+    const keys = Array.from(
+      { length: 9 },
+      (_, i) => `J${'ABCDEFGHI'[i]}${run.slice(-3).toUpperCase()}`,
+    );
+    for (const [i, key] of keys.entries()) {
+      const made = await page.request.post('/api/v1/projects', {
+        headers: { origin },
+        data: { key, name: `Depot ${i + 1} ${run}`, template: 'simple', visibility: 'private' },
+      });
+      expect(made.status()).toBe(201);
+      const added = await page.request.put(`/api/v1/projects/${key}/members/${janId}`, {
+        headers: { origin },
+        data: { role: i === 0 ? 'Member' : 'Viewer' },
+      });
+      expect(added.status()).toBe(200);
+    }
+    await page.reload();
+    const janProjects = page.getByRole('button', {
+      name: `Projects of ${JAN.name}: ${keys[8]}, ${keys[7]}, ${keys[6]} and more`,
+    });
+    const janList = page.getByRole('dialog', { name: `Projects of ${JAN.name}` });
+    await janProjects.click();
+    await expect(janList.getByRole('link')).toHaveCount(9);
+    await expect(janList.getByRole('link').first()).toContainText(`Depot 9 ${run}`);
+    await expect(janList.getByRole('link').last()).toContainText(`Depot 1 ${run}`);
+    await expect(janList.getByRole('link').last()).toContainText('Member');
+    const find = janList.getByLabel('Find a project');
+    await expect(find).toBeFocused();
+    // Tab stays in the list (Find, then the projects), Shift+Tab from Find goes round to the last project.
+    await page.keyboard.press('Tab');
+    await expect(janList.getByRole('link').first()).toBeFocused();
+    await find.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(janList.getByRole('link').last()).toBeFocused();
+    await find.fill(keys[3]!);
+    await expect(janList.getByRole('link')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(janList).toBeHidden();
+    await expect(janProjects).toBeFocused();
+    // With little room on either side the list shrinks to the larger one and never covers its button: wide, and on a phone.
+    const size = page.viewportSize();
+    for (const [width, height] of [
+      [1440, 600],
+      [390, 640],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await janProjects.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await janProjects.click();
+      await expect(janList.getByRole('link')).toHaveCount(9);
+      const [button, list] = await Promise.all([janProjects.boundingBox(), janList.boundingBox()]);
+      const apart = list!.y >= button!.y + button!.height || list!.y + list!.height <= button!.y;
+      expect(
+        apart,
+        `the list clear of its button at ${width}: ${JSON.stringify({ button, list, style: await janList.getAttribute('style') })}`,
+      ).toBe(true);
+      expect(list!.y).toBeGreaterThanOrEqual(0);
+      expect(list!.y + list!.height).toBeLessThanOrEqual(height);
+      expect(list!.x).toBeGreaterThanOrEqual(0);
+      expect(list!.x + list!.width).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+    }
+    if (size) await page.setViewportSize(size);
 
     // Jan becomes an Admin: no question for an Admin change of someone else.
     await page.getByRole('button', { name: new RegExp(`^Role of ${JAN.name}`) }).click();
