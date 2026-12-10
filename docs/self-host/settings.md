@@ -51,7 +51,7 @@ At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google setti
 | `POSTGRES_PASSWORD`       | PostgreSQL's superuser, used only to set the database up and for a restore. The database takes it only on its first start                     |
 | `WILCO_MIGRATOR_PASSWORD` | The migration role's password, in `MIGRATION_DATABASE_URL`. The database takes it only on its first start                                     |
 | `WILCO_APP_PASSWORD`      | The application role's password, in `DATABASE_URL`. The database takes it only on its first start                                             |
-| `WILCO_IMAGE`             | The image to run. Default `ghcr.io/kl0sin/wilco:0.1`, every 0.1 patch release                                                |
+| `WILCO_IMAGE`             | The image to run. Default `ghcr.io/kl0sin/wilco:0.1`, every 0.1 patch release. A full version (`0.1.1`) stays on it: wilco then says which tag to change it to when a newer release is out                                                |
 
 ## What the API refuses to start with
 
