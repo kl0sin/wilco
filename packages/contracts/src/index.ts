@@ -4,6 +4,7 @@ export {
   changeRoleSchema,
   meSchema,
   organisationRoleSchema,
+  personAssistantSchema,
   personRefSchema,
   personSchema,
   userListItemSchema,
@@ -15,6 +16,7 @@ export {
   type IdeasPlace,
   type OrganisationRole,
   type Person,
+  type PersonAssistant,
   type PersonRef,
   type UserListItem,
 } from './access.js';

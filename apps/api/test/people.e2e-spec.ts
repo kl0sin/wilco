@@ -104,11 +104,13 @@ describe('people', () => {
     // The schema strips unknown keys, so check the raw body: nothing beyond the contract leaves the server.
     for (const person of response.body as object[])
       expect(Object.keys(person).sort()).toEqual([
+        'assistant',
         'avatar',
         'disabledAt',
         'email',
         'id',
         'image',
+        'lastSeenAt',
         'name',
         'organisationRole',
       ]);
@@ -125,6 +127,81 @@ describe('people', () => {
         'organisationRole',
       ]);
     expect(userListSchema.parse(response.body)).toHaveLength(4);
+  });
+  // Connect and people design: Owners and Admins see when each person was last here in a browser and the assistant they connected most recently; a Member's answer has neither key (checked above).
+  it('tells an Owner or Admin when each person was last seen and their latest assistant', async () => {
+    const token = async (who: Person, name: string) =>
+      createdTokenSchema.parse(
+        (
+          await call(who, 'post', '/tokens', {
+            name,
+            scope: 'issues:read',
+            expiresInDays: 7,
+          }).expect(201)
+        ).body,
+      ).token.id;
+    // Tom: a token used on 1 Dec by Claude Code, a newer one used before it, and one never used, which is no connection.
+    const used = await token(tom, 'Claude Code on 1 Dec');
+    const older = await token(tom, 'Old laptop');
+    await token(tom, 'Never used');
+    await rows(
+      sql`update api_token set last_used_at = '2026-12-01T10:00:00Z', last_client = 'claude-code' where id = ${used}`,
+    );
+    await rows(sql`update api_token set last_used_at = '2026-11-20T10:00:00Z' where id = ${older}`);
+    // Jan: a sign-in, revoked since, that was never called: it connected when it signed in.
+    const signIn = await token(jan, 'Claude Desktop');
+    await rows(
+      sql`insert into oauth_client (id, name, redirect_uris) values ('client-1', 'Claude Desktop (wilco)', '{http://127.0.0.1/cb}')`,
+    );
+    await rows(
+      sql`update api_token set oauth_client_id = 'client-1', created_at = '2026-12-02T08:00:00Z', revoked_at = now() where id = ${signIn}`,
+    );
+    // Piotr never signed in in a browser since the column came.
+    await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
+    await rows(
+      sql`update "user" set last_seen_at = '2026-12-09T15:00:00Z' where id = ${tom.userId}`,
+    );
+
+    await setRole(jan, 'Admin');
+    for (const viewer of [anna, jan]) {
+      const list = userListSchema.parse((await call(viewer, 'get', '/users').expect(200)).body);
+      const by = Object.fromEntries(list.map((person) => [person.name, person]));
+      // Each viewer has just been seen by this very request.
+      expect(
+        Date.now() - Date.parse(by[viewer === anna ? 'Anna K.' : 'Jan S.']!.lastSeenAt!),
+      ).toBeLessThan(60_000);
+      expect(by['Piotr']).toMatchObject({ lastSeenAt: null, assistant: null });
+      expect(by['Tom R.']).toMatchObject({
+        lastSeenAt: '2026-12-09T15:00:00.000Z',
+        assistant: {
+          name: 'Claude Code on 1 Dec',
+          clientName: null,
+          lastClient: 'claude-code',
+          usedAt: '2026-12-01T10:00:00.000Z',
+        },
+      });
+      expect(by['Jan S.']?.assistant).toEqual({
+        name: 'Claude Desktop',
+        clientName: 'Claude Desktop (wilco)',
+        lastClient: null,
+        usedAt: '2026-12-02T08:00:00.000Z',
+      });
+      expect(by['Anna K.']?.assistant).toBeNull();
+    }
+    // A change answers the person with the same facts, so the row keeps them.
+    const changed = userListItemSchema.parse(
+      (await changeRole(anna, tom, 'Admin').expect(200)).body,
+    );
+    expect(changed).toMatchObject({
+      lastSeenAt: '2026-12-09T15:00:00.000Z',
+      assistant: { lastClient: 'claude-code' },
+    });
+    // A Member still gets neither, with every fact in place.
+    const member = (await call(piotr, 'get', '/users').expect(200)).body as object[];
+    for (const person of member) {
+      expect(person).not.toHaveProperty('lastSeenAt');
+      expect(person).not.toHaveProperty('assistant');
+    }
   });
   it('gives an organisation Admin the emails too (decision 35)', async () => {
     await setRole(jan, 'Admin');

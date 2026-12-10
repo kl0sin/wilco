@@ -139,6 +139,8 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         kind: { type: 'string', required: false, input: false, defaultValue: 'internal' },
         disabledAt: { type: 'date', required: false, input: false, fieldName: 'disabled_at' },
         avatar: { type: 'string', required: false, input: false },
+        // Read with the session, so the guard stamps a visit only once the hour has passed (connect and people design).
+        lastSeenAt: { type: 'date', required: false, input: false, fieldName: 'last_seen_at' },
       },
       // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
       validateUserInfo: async ({ user, source }, context) => {

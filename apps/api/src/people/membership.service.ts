@@ -1,6 +1,11 @@
 import { subject } from '@casl/ability';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  organisationRoleSchema,
+  type OrganisationRole,
+  type PersonAssistant,
+  type UserListItem,
+} from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import {
   administersAll,
@@ -19,6 +24,7 @@ import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
+import { assistantsOf } from './assistants.js';
 import { httpsImage } from './https-image.js';
 
 // Internal people with their organisation role, and only the columns the contract lists.
@@ -38,16 +44,26 @@ const people = (db: Kysely<DB>) =>
       'user.image',
       'user.avatar',
       'user.disabled_at',
+      'user.last_seen_at',
       'role_binding.role',
     ])
     .where('user.kind', '=', 'internal');
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
-// `withEmail` only for an organisation Owner or Admin (decision 35).
-const toItem = (row: PersonRow, withEmail: boolean): UserListItem => ({
+// `assistants` only for an organisation Owner or Admin, who alone are told the email (decision 35), when the person was last seen and their assistant (connect and people design); null for anyone else, whose answer has none of the three keys.
+const toItem = (
+  row: PersonRow,
+  assistants: ReadonlyMap<string, PersonAssistant> | null,
+): UserListItem => ({
   id: row.id,
   name: row.name,
-  ...(withEmail ? { email: row.email } : {}),
+  ...(assistants
+    ? {
+        email: row.email,
+        lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+        assistant: assistants.get(row.id) ?? null,
+      }
+    : {}),
   image: httpsImage(row.image),
   avatar: row.avatar,
   organisationRole: organisationRoleSchema.parse(row.role),
@@ -81,6 +97,8 @@ const lockOrganisation = (trx: Transaction<DB>) =>
 
 @Injectable()
 export class MembershipService {
+  private readonly logger = new Logger('MembershipService');
+
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
@@ -167,11 +185,34 @@ export class MembershipService {
     });
   }
 
-  // Internal people, ordered by name; emails only to an organisation Owner or Admin (decision 35). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
+  // Internal people, ordered by name; emails, last seen and assistants only to an organisation Owner or Admin (decision 35; connect and people design). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
   async list(access: Access): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
-    const withEmail = administersAll(access.bindings);
-    return rows.map((row) => toItem(row, withEmail));
+    const assistants = administersAll(access.bindings) ? await assistantsOf(this.db) : null;
+    return rows.map((row) => toItem(row, assistants));
+  }
+
+  // Stamps a visit in a browser at most once an hour, so a busy page does not turn every read into a write; the guard asks only when the hour has passed, and the condition here makes two tabs write once. Never throws, as `TokenService.touch`: a failure is logged with its error code only.
+  async seen(userId: string): Promise<void> {
+    try {
+      await this.db
+        .updateTable('user')
+        .set({ last_seen_at: sql<Date>`now()` })
+        .where('id', '=', userId)
+        .where((eb) =>
+          eb.or([
+            eb('last_seen_at', 'is', null),
+            eb('last_seen_at', '<', sql<Date>`now() - interval '1 hour'`),
+          ]),
+        )
+        .execute();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      this.logger.warn({
+        msg: 'last seen stamp failed',
+        code: typeof code === 'string' ? code : null,
+      });
+    }
   }
 
   // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). `exact` (the assignee rule of MCP connect, delivery A1) matches an `@` query by email only, so a name that looks like someone's address never stands in for it, and any other query by the whole trimmed name, so it is not lost behind similar names. A read: nothing is written.
@@ -340,7 +381,7 @@ export class MembershipService {
         await work(trx, orgId, person, defineAbilityFor(caller, bindings));
         return toItem(
           await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
-          true, // `work` refused everyone but an Owner or Admin
+          await assistantsOf(trx, [userId]), // `work` refused everyone but an Owner or Admin
         );
       }),
     );

@@ -119,6 +119,71 @@ describe('who am I', () => {
     expect((await me(maja.cookie).expect(401)).body.code).toBe('unauthenticated');
     expect(await rows(sql`select 1 from session where user_id = ${maja.userId}`)).toEqual([]);
   });
+  // Connect and people design: the sidebar's Connect row stands out until one of the person's own assistants has connected, by a sign-in or a token that was used, whether it still works or not.
+  it('says whether one of my assistants has connected', async () => {
+    const olek = await signInAs(app, 'olek@example.com', 'Olek B.');
+    const ewa = await signInAs(app, 'ewa@example.com', 'Ewa N.');
+    const connected = async (who: { cookie: string }) =>
+      meSchema.parse((await me(who.cookie).expect(200)).body).assistantConnected;
+    const token = async (who: { userId: string }, name: string) =>
+      (
+        await one(
+          sql<{
+            id: string;
+          }>`insert into api_token (org_id, user_id, name, secret_hash, prefix, scope, expires_at) select id, ${who.userId}, ${name}, sha256(convert_to(${name}, 'UTF8')), 'wilco_' || left(md5(${name}), 8), 'issues:read', now() + interval '7 days' from organisation returning id`,
+        )
+      ).id;
+    expect(await connected(olek)).toBe(false);
+    // A token made but never used is no connection; someone else's use is not mine.
+    const made = await token(olek, 'olek');
+    const other = await token(ewa, 'ewa1');
+    await rows(sql`update api_token set last_used_at = now() where id = ${other}`);
+    expect(await connected(olek)).toBe(false);
+    expect(await connected(ewa)).toBe(true);
+    await rows(
+      sql`update api_token set last_used_at = now(), revoked_at = now() where id = ${made}`,
+    );
+    expect(await connected(olek)).toBe(true);
+    // A sign-in counts once it exists: the assistant itself traded its code for it.
+    const jan = await signInAs(app, 'jan.s@example.com', 'Jan S.');
+    await rows(
+      sql`insert into oauth_client (id, name, redirect_uris) values ('me-client', 'Claude Code (wilco)', '{http://127.0.0.1/cb}')`,
+    );
+    const signIn = await token(jan, 'jan1');
+    expect(await connected(jan)).toBe(false);
+    await rows(sql`update api_token set oauth_client_id = 'me-client' where id = ${signIn}`);
+    expect(await connected(jan)).toBe(true);
+  });
+  it('stamps when I was last seen in a browser, at most once an hour', async () => {
+    const ewa = await signInAs(app, 'ewa.n@example.com', 'Ewa N.');
+    const seen = async () =>
+      (
+        await one(
+          sql<{ at: Date | null }>`select last_seen_at as at from "user" where id = ${ewa.userId}`,
+        )
+      ).at;
+    await me(ewa.cookie).expect(200);
+    expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
+    // Within the hour nothing is written.
+    await rows(
+      sql`update "user" set last_seen_at = now() - interval '59 minutes' where id = ${ewa.userId}`,
+    );
+    const within = await seen();
+    await me(ewa.cookie).expect(200);
+    expect(await seen()).toEqual(within);
+    // Past it, the visit is stamped again.
+    await rows(
+      sql`update "user" set last_seen_at = now() - interval '61 minutes' where id = ${ewa.userId}`,
+    );
+    await me(ewa.cookie).expect(200);
+    expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
+    // A refused request is no visit.
+    await rows(
+      sql`update "user" set last_seen_at = null, disabled_at = now() where id = ${ewa.userId}`,
+    );
+    await me(ewa.cookie).expect(401);
+    expect(await seen()).toBeNull();
+  });
   it('stops a person with no organisation role', async () => {
     const tom = await signInAs(app, 'tom@example.com', 'Tom R.');
     await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);

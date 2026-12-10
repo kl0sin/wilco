@@ -52,15 +52,29 @@ export const meSchema = z.object({
   ),
   // Whether pictures from any https host may load (the install's WILCO_REMOTE_IMAGES); absent is no, and the web draws such a picture as a link.
   remoteImages: z.optional(z.boolean()),
+  // Whether one of the caller's own assistants has ever connected: a sign-in finished through OAuth, or a token of theirs was used, revoked or expired since or not (connect and people design). Until then the sidebar's Connect row stands out; absent is yes, so it never stands out by mistake.
+  assistantConnected: z.optional(z.boolean()),
 });
 export type IdeasPlace = Me['ideasBoards'][number];
 export type Me = z.infer<typeof meSchema>;
 
-// `email` only for an organisation Owner or Admin (decision 35); `personSchema` keeps it required for /me.
+// The assistant a person connected most recently (connect and people design), in the parts "Your connections" names a connection by: the token's own name, the name a sign-in's client registered under (null for a token made on the page), the name its MCP client last gave itself (null before its first call), and when it was last used (a sign-in not used yet: when it signed in).
+export const personAssistantSchema = z.object({
+  name: z.string(),
+  clientName: z.nullable(z.string()),
+  lastClient: z.nullable(z.string()),
+  usedAt: z.iso.datetime(),
+});
+export type PersonAssistant = z.infer<typeof personAssistantSchema>;
+
+// `email`, `lastSeenAt` and `assistant` only for an organisation Owner or Admin (decision 35; connect and people design): absent for a Member, null when there is none. `personSchema` keeps `email` required for /me.
 export const userListItemSchema = z.extend(z.omit(personSchema, { email: true }), {
   email: z.optional(z.email()),
   organisationRole: organisationRoleSchema,
   disabledAt: z.nullable(z.iso.datetime()),
+  // When the person last used wilco in a browser, to the hour; null when never.
+  lastSeenAt: z.optional(z.nullable(z.iso.datetime())),
+  assistant: z.optional(z.nullable(personAssistantSchema)),
 });
 export type UserListItem = z.infer<typeof userListItemSchema>;
 export const userListSchema = z.array(userListItemSchema);

@@ -72,6 +72,9 @@ export const CurrentAccess = createParamDecorator(
   },
 );
 
+// A visit in a browser is stamped at most this often per person (`MembershipService.seen`).
+const SEEN_EVERY_MS = 60 * 60 * 1000;
+
 // A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days on, at most once a day, see auth.ts), never its start.
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -144,6 +147,10 @@ export class AuthGuard implements CanActivate {
     };
     // A session renewed by this read comes with its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only with an answer that lets the request through.
     send(cookies);
+    // People shows Owners and Admins when each person was last here (connect and people design): a request with a session is a visit; an assistant's token never is.
+    const seen = session.user.lastSeenAt;
+    if (!seen || Date.now() - new Date(seen).getTime() >= SEEN_EVERY_MS)
+      await this.membership.seen(session.user.id);
     const { id, name, email, image, avatar } = session.user;
     request[SIGNED_IN] = {
       caller,
