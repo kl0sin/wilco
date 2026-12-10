@@ -42,7 +42,7 @@ jobs:
       - if: steps.ready.outputs.go == 'true'
         run: pnpm install --frozen-lockfile
       - if: steps.ready.outputs.go == 'true'
-        run: pnpm --filter @wilco/cli run typecheck && pnpm --filter @wilco/cli run test && pnpm --filter @wilco/cli run build
+        run: pnpm --filter ./packages/cli run typecheck && pnpm --filter ./packages/cli run test && pnpm --filter ./packages/cli run build
       - if: steps.ready.outputs.go == 'true'
         working-directory: packages/cli
         env:

@@ -49,8 +49,8 @@ step() { # step <label> <command...>: runs through the queue as a heavy run, sto
 }
 pnpm install --prefer-offline --frozen-lockfile >/dev/null 2>&1 || { echo "STOPPED install"; exit 1; }
 pnpm --filter @wilco/contracts run build >/dev/null 2>&1 || { echo "STOPPED contracts build"; exit 1; }
-step quick sh -c 'pnpm run format:check && node --test scripts/*.test.mjs && pnpm --filter @wilco/api run typecheck && pnpm --filter @wilco/api run lint && pnpm --filter @wilco/web run typecheck && pnpm --filter @wilco/web run lint && pnpm --filter @wilco/e2e run typecheck && pnpm --filter @wilco/cli run typecheck && pnpm --filter @wilco/cli run lint'
-step units sh -c 'pnpm --filter @wilco/contracts run test && pnpm --filter @wilco/cli run test && pnpm --filter @wilco/api run test && cd apps/web && pnpm exec ng test --watch=false'
+step quick sh -c 'pnpm run format:check && node --test scripts/*.test.mjs && pnpm --filter @wilco/api run typecheck && pnpm --filter @wilco/api run lint && pnpm --filter @wilco/web run typecheck && pnpm --filter @wilco/web run lint && pnpm --filter @wilco/e2e run typecheck && pnpm --filter ./packages/cli run typecheck && pnpm --filter ./packages/cli run lint'
+step units sh -c 'pnpm --filter @wilco/contracts run test && pnpm --filter ./packages/cli run test && pnpm --filter @wilco/api run test && cd apps/web && pnpm exec ng test --watch=false'
 if [ $apiAll = 1 ] || [ ${#api[@]} -gt 0 ]; then
   printf '%s\n' "DROP DATABASE IF EXISTS wilco_test_ctl WITH (FORCE);" "CREATE DATABASE wilco_test_ctl OWNER wilco_migrator;" "REVOKE TEMPORARY ON DATABASE wilco_test_ctl FROM PUBLIC;" '\connect wilco_test_ctl' "REVOKE CREATE ON SCHEMA public FROM PUBLIC;" "GRANT USAGE ON SCHEMA public TO wilco_app;" | docker compose -p wilco exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
   step api sh -c "cd apps/api && pnpm run build >/dev/null && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test_ctl TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test_ctl pnpm exec vitest run --config ./vitest.config.e2e.ts ${api[*]}"
