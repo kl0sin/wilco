@@ -256,19 +256,37 @@ describe('people', () => {
     await rows(
       sql`update role_binding rb set created_at = now() - (interval '1 day' * case p.key when 'YRD' then 4 when 'NOD' then 3 when 'HAY' then 2 else 1 end) from project p where p.id = rb.scope_id and rb.principal_id = ${tom.userId}`,
     );
+    // Tom works in Yard today and ten days ago, and in Harbour yard five days ago: his latest event counts, so Yard goes first and Harbour yard after the bindings of Bridge depot (1 day) and North depot (3 days).
     await call(tom, 'post', '/projects/YRD/issues', { title: 'Gate 3 sticks' }).expect(201);
+    await call(anna, 'post', '/projects/HAY/issues', { title: 'Crane check' }).expect(201);
+    // An imported change of Tom's, days back (issue_event is append-only, so it is written dated).
+    const before = (title: string, days: number) =>
+      rows(sql`
+        insert into issue_event (issue_id, project_id, occurred_at, actor_id, actor_kind, via, request_id, kind, field_key, old_value, new_value, old_display, new_display, source, external_id)
+        select i.id, i.project_id, now() - make_interval(days => ${days}), ${tom.userId}::uuid, 'user', 'import', uuidv7(), 'field_changed', 'priority',
+          to_jsonb('medium'::text), to_jsonb('high'::text), 'Medium', 'High', 'people-spec', ${title}
+        from issue i where i.title = ${title}`);
+    await before('Gate 3 sticks', 10);
+    await before('Crane check', 5);
     await rows(sql`update project set archived_at = now() where key = 'OLD'`);
+    // Jan is in exactly three: all of them, and no more.
+    for (const key of ['YRD', 'NOD', 'HAY'])
+      await call(anna, 'put', `/projects/${key}/members/${jan.userId}`, { role: 'Viewer' }).expect(
+        200,
+      );
 
     const list = userListSchema.parse((await call(anna, 'get', '/users').expect(200)).body);
     const by = Object.fromEntries(list.map((person) => [person.name, person]));
-    expect(by['Tom R.']).toMatchObject({ projects: ['YRD', 'BRD', 'HAY'], moreProjects: true });
-    expect(by['Jan S.']).toMatchObject({ projects: [], moreProjects: false });
+    expect(by['Tom R.']).toMatchObject({ projects: ['YRD', 'BRD', 'NOD'], moreProjects: true });
+    expect(by['Jan S.']).toMatchObject({ moreProjects: false });
+    expect(by['Jan S.']?.projects).toHaveLength(3);
+    expect(by['Piotr']).toMatchObject({ projects: [], moreProjects: false });
 
     const all = [
       { key: 'YRD', name: 'Yard', role: 'Member' },
       { key: 'BRD', name: 'Bridge depot', role: 'Viewer' },
-      { key: 'HAY', name: 'Harbour yard', role: 'Member' },
       { key: 'NOD', name: 'North depot', role: 'Viewer' },
+      { key: 'HAY', name: 'Harbour yard', role: 'Member' },
     ];
     expect((await call(anna, 'get', `/users/${tom.userId}/projects`).expect(200)).body).toEqual(
       all,
