@@ -48,7 +48,7 @@ Every command takes `--json` (wilco's structured answer) and `--help`.
 
 ## The token
 
-`wilco login` keeps `{ url, token }` in `$XDG_CONFIG_HOME/wilco/config.json` (`~/.config/wilco/config.json` without it): the file is 0600 in a 0700 folder. `WILCO_URL` and `WILCO_TOKEN` are used over the file. The token is sent only as the `Authorization` header, is never taken as an argument, and is removed from anything the command prints.
+`wilco login` keeps `{ url, token }` in `$XDG_CONFIG_HOME/wilco/config.json` (`~/.config/wilco/config.json` without it): the file is 0600 in a 0700 folder. `WILCO_TOKEN` is used over the file; `WILCO_URL` alone takes the saved token only for the saved address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`. The token is sent only as the `Authorization` header, is never taken as an argument, and is removed from anything the command prints. Control characters in wilco's answers are removed before they reach the terminal, and escaped under `--json`.
 
 ## Exit codes
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH, CliError, REFUSED } from './errors.js';
-import { callTool, type ToolClient } from './wilco.js';
+import { callTool, connect, type ToolClient } from './wilco.js';
 
 // A stand-in for the SDK client: the tools it lists, and what a call does.
 function fake(
@@ -98,5 +98,16 @@ describe('callTool', () => {
       message: 'Request timed out',
       exitCode: REFUSED,
     });
+  });
+});
+
+describe('connect', () => {
+  it('says a token with a control character is not valid, before it sends anything', async () => {
+    for (const token of ['wl_ab\ncd', 'wl_ab\u0007cd', 'wl ab'])
+      await expect(connect({ url: 'http://127.0.0.1:9', token }, '0.0.0')).rejects.toMatchObject({
+        message:
+          'This token is not valid. Create a new one under "Connect your assistant" in wilco, then run wilco login again.',
+        exitCode: AUTH,
+      });
   });
 });

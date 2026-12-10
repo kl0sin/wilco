@@ -159,6 +159,10 @@ describe('the wilco CLI', () => {
       code: 0,
       stdout: 'Started FLT-1: In progress, assigned to Piotr.\n',
     });
+    expect(await cli(['move', 'FLT-1', 'In Progress'])).toMatchObject({
+      code: 0,
+      stdout: 'FLT-1 is already in In progress.\n',
+    });
     const board = await cli(['board', 'FLT', '--all']);
     expect(board.code).toBe(0);
     expect(board.stdout).toMatch(/^Every open issue\n\nSTATUS +KEY +ASSIGNEE +TITLE\n/);
@@ -187,6 +191,37 @@ describe('the wilco CLI', () => {
       projects: [{ key: 'FLT', name: 'Fleet', description: null }],
     });
     expect((await cli(['projects'])).stdout).toMatch(/^KEY +NAME\nFLT +Fleet\n$/);
+  });
+
+  it('never lets text from wilco drive the terminal, on stdout, stderr or with --json', async () => {
+    // A clipboard write (OSC 52), a screen clear (CSI), a link showing other words than it opens (OSC 8) and a CSI in its one-character C1 form.
+    const hostile =
+      '\u001b]52;c;ZXZpbA==\u0007\u001b[2J\u001b]8;;https://evil.example.com\u001b\\docs\u001b]8;;\u001b\\\u009b2J';
+    const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+    const made = await cli(['create', '--project', 'FLT', '--title', `Night shift ${hostile}rota`]);
+    expect(made.code).toBe(0);
+    expect(made.stdout).not.toMatch(controls);
+    const key = /Created (FLT-\d+)/.exec(made.stdout)?.[1] ?? '';
+    for (const args of [
+      ['issue', key],
+      ['issues', '--assignee', 'anyone'],
+      ['board', 'FLT', '--all'],
+    ]) {
+      const run = await cli(args);
+      expect(run.code).toBe(0);
+      expect(run.stdout).toContain('Night shift');
+      expect(run.stdout).not.toMatch(controls);
+    }
+    const json = await cli(['issue', key, '--json']);
+    expect(json.stdout).not.toMatch(controls);
+    expect(json.stdout).toContain('\\u009b');
+    expect((JSON.parse(json.stdout) as { issue: { title: string } }).issue.title).toBe(
+      `Night shift ${hostile}rota`,
+    );
+    const refused = await cli(['move', key, `Done ${hostile}`]);
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toMatch(/^FLT-\d+ cannot move to "Done /);
+    expect(refused.stderr).not.toMatch(controls);
   });
 
   it('says a token that only reads cannot write, with the environment over the file', async () => {

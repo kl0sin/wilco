@@ -67,6 +67,12 @@ function said(body: unknown): string | null {
 
 // Connects to `<url>/mcp` with the token as a bearer. Every request goes through a fetch that keeps the first refusal (a 401 for a bad token, a 403, a 429) with wilco's own words, or the network failure, so the error says that instead of the SDK's. The token is only ever sent as the header.
 export async function connect({ url, token }: Login, version: string): Promise<Wilco> {
+  // A token is visible ASCII; anything else (a pasted line break, a control character) would fail as a header and read as a network error.
+  if (!/^[\x21-\x7e]+$/.test(token))
+    throw new CliError(
+      'This token is not valid. Create a new one under "Connect your assistant" in wilco, then run wilco login again.',
+      AUTH,
+    );
   let failure: CliError | null = null;
   const watched: typeof fetch = async (input, init) => {
     let response: Response;

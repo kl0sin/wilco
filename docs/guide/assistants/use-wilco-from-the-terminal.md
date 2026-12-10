@@ -36,7 +36,9 @@ Signed in to https://wilco.example.com as Tom R.
 
 `wilco whoami` says who you work as and what the token may do. `wilco logout` forgets the token on this computer. The token itself works until you revoke it on the **Connect your assistant** page, where it is listed with your other connections.
 
-The token is kept in `~/.config/wilco/config.json`, a file only you can read. In a script or CI, set `WILCO_URL` and `WILCO_TOKEN` instead: they are used over the file.
+The token is kept in `~/.config/wilco/config.json`, a file only you can read. In a script or CI, set `WILCO_URL` and `WILCO_TOKEN` instead: they are used over the file. The saved token goes only to the address you signed in to.
+
+An `http://` address works for wilco on your own computer only, since the token would cross the network unencrypted. On a network you trust, sign in with `wilco login --insecure`.
 
 ## Your issues
 

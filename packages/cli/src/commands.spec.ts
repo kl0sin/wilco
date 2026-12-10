@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COMMANDS, type Context, helpText, parse } from './commands.js';
-import { CliError, USAGE } from './errors.js';
+import { AUTH, CliError, USAGE } from './errors.js';
 import { PLAIN } from './format.js';
 import type { Wilco } from './wilco.js';
 
@@ -176,7 +176,67 @@ describe('issues', () => {
   });
 });
 
+describe('issues --assignee', () => {
+  it('reads me and none in any case', async () => {
+    const empty = () => ({ issues: [], nextCursor: null });
+    const mine = context({ search_issues: empty }, { values: { assignee: ' ME ' } });
+    expect((await COMMANDS['issues']!.run(mine)).lines).toEqual([
+      'No open issues are assigned to you.',
+    ]);
+    expect(mine.calls[0]![1]).toMatchObject({ assignee: 'me' });
+    const nobody = context({ search_issues: empty }, { values: { assignee: 'None' } });
+    await COMMANDS['issues']!.run(nobody);
+    expect(nobody.calls[0]![1]).toMatchObject({ assignee: 'none' });
+  });
+});
+
+describe('create', () => {
+  it('checks what was typed and connects before it opens the editor', async () => {
+    const opened: string[] = [];
+    const editor = async () => {
+      opened.push('editor');
+      return 'Steps';
+    };
+    for (const values of [
+      { project: 'dsp!', title: 'T' },
+      { project: 'DSP', title: 'T', priority: 'urgent' },
+      { project: 'DSP', title: 'T', parent: 'nope' },
+    ]) {
+      const ctx = context({}, { values, interactive: true, editor });
+      await expect(COMMANDS['create']!.run(ctx)).rejects.toMatchObject({ exitCode: USAGE });
+    }
+    const offline = context(
+      {},
+      {
+        values: { project: 'DSP', title: 'T' },
+        interactive: true,
+        editor,
+        wilco: async () => {
+          throw new CliError('Cannot reach wilco.', AUTH);
+        },
+      },
+    );
+    await expect(COMMANDS['create']!.run(offline)).rejects.toMatchObject({ exitCode: AUTH });
+    expect(opened).toEqual([]);
+  });
+});
+
 describe('move', () => {
+  it('to the status the issue is in is no failure', async () => {
+    const ctx = context(
+      {
+        get_issue: () => ({
+          issue: { version: 4, status: { name: 'In progress' }, transitions: [] },
+        }),
+        transition_issue: () => {
+          throw new CliError('The issue is already in this status.', 1, 'same_status');
+        },
+      },
+      { args: ['DSP-12', 'in progress'] },
+    );
+    expect((await COMMANDS['move']!.run(ctx)).lines).toEqual(['DSP-12 is already in In progress.']);
+  });
+
   it('names where the issue can go when the workflow refuses', async () => {
     const ctx = context(
       {

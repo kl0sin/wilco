@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
+import { ANSI } from './format.js';
+import { clean, failure, render } from './output.js';
+
+// What a person's text in wilco may hold to take over a terminal: a clipboard write (OSC 52), a screen clear (CSI), a link that shows other words than it opens (OSC 8), a CSI in its one-character C1 form, a carriage return that overwrites the line, DEL and BEL.
+const HOSTILE = [
+  '\u001b]52;c;ZXZpbA==\u0007',
+  '\u001b[2J\u001b[H',
+  '\u001b]8;;https://evil.example.com\u001b\\docs\u001b]8;;\u001b\\',
+  '\u009b2J',
+  '\r',
+  '\u007f',
+  '\u0007',
+].join('');
+const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
+
+describe('clean', () => {
+  it('removes every control character but line breaks and tabs', () => {
+    const shown = clean(`Fix ${HOSTILE}the map\tnow\n`, false);
+    expect(shown).not.toMatch(CONTROLS);
+    expect(shown).toContain('Fix ');
+    expect(shown).toContain('the map\tnow\n');
+  });
+
+  it("keeps the CLI's own bold and dim on a terminal, and only those", () => {
+    const line = `${ANSI.bold('DSP-12')} ${HOSTILE}${ANSI.dim('Today')}`;
+    // What is left of the hostile sequences is plain, harmless text.
+    expect(clean(line, true)).toBe(
+      '\u001b[1mDSP-12\u001b[22m ]52;c;ZXZpbA==[2J[H]8;;https://evil.example.com\\docs]8;;\\2J\u001b[2mToday\u001b[22m',
+    );
+    expect(clean(line, false)).not.toMatch(CONTROLS);
+  });
+});
+
+describe('render', () => {
+  const secrets = new Set<string>();
+
+  it('prints the lines cleaned', () => {
+    const text = render(
+      { lines: [`DSP-12  ${HOSTILE}Sign-in loop`] },
+      { json: false, styled: false, secrets },
+    );
+    expect(text).not.toMatch(CONTROLS);
+    expect(text).toMatch(/^DSP-12 {2}.*Sign-in loop\n$/);
+  });
+
+  it('escapes every control character in --json, C1 and DEL included, and stays JSON', () => {
+    const data = { issue: { title: `Sign-in ${HOSTILE}loop` } };
+    const text = render({ lines: [], data }, { json: true, styled: true, secrets });
+    expect(text).not.toMatch(CONTROLS);
+    expect(text).toContain('\\u009b');
+    expect(text).toContain('\\u007f');
+    expect(JSON.parse(text)).toEqual(data);
+  });
+
+  it('prints the lines for --json when a command has no data', () => {
+    expect(render({ lines: ['Done.'] }, { json: true, styled: false, secrets })).toBe('Done.\n');
+  });
+});
+
+describe('failure', () => {
+  it('is one cleaned line on stderr with the exit code of the error', () => {
+    expect(failure(new CliError(`Issue ${HOSTILE}not found.`, REFUSED), new Set())).toEqual({
+      text: expect.not.stringMatching(CONTROLS),
+      code: REFUSED,
+    });
+    expect(failure(new CliError('wilco move takes KEY and STATUS.', USAGE), new Set()).code).toBe(
+      USAGE,
+    );
+    expect(failure(new Error('boom'), new Set())).toEqual({ text: 'boom\n', code: REFUSED });
+    expect(failure('odd', new Set())).toEqual({ text: 'odd\n', code: REFUSED });
+  });
+
+  it('never shows a token, also when the server echoes it back', () => {
+    const secrets = new Set(['wl_live_7f3a9c']);
+    // A 401 body that echoes the header, and a tool refusal that quotes it.
+    const echoed = failure(
+      new CliError('Refused header Authorization: Bearer wl_live_7f3a9c.', AUTH),
+      secrets,
+    );
+    expect(echoed).toEqual({ text: 'Refused header Authorization: Bearer [token].\n', code: AUTH });
+    const quoted = failure(new CliError('No issue "wl_live_7f3a9c".', REFUSED), secrets);
+    expect(quoted.text).toBe('No issue "[token]".\n');
+    const printed = render(
+      { lines: ['title wl_live_7f3a9c'], data: { title: 'wl_live_7f3a9c' } },
+      { json: true, styled: false, secrets },
+    );
+    expect(printed).not.toContain('wl_live_7f3a9c');
+  });
+
+  it('hides a token holding a control character, as sent and as cleaned', () => {
+    const secrets = new Set(['wl_ab\ncd']);
+    expect(failure(new CliError('Saw wl_ab\ncd and wl_abcd.'), secrets).text).toBe(
+      'Saw [token] and [token].\n',
+    );
+    expect(
+      render({ lines: [], data: { said: 'wl_ab\ncd' } }, { json: true, styled: false, secrets }),
+    ).not.toContain('cd');
+  });
+});

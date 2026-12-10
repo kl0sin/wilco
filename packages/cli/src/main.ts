@@ -4,12 +4,13 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { type Context, helpText, parse } from './commands.js';
 import { type Login, readLogin } from './config.js';
-import { CliError, REFUSED, USAGE } from './errors.js';
+import { CliError, USAGE } from './errors.js';
 import { ANSI, PLAIN, colours } from './format.js';
+import { failure, render } from './output.js';
 import { type Wilco, connect } from './wilco.js';
 
 const { version } = JSON.parse(
@@ -18,8 +19,8 @@ const { version } = JSON.parse(
 
 // Every token this run has seen, so no message ever prints one.
 const secrets = new Set<string>();
-const scrub = (text: string) =>
-  [...secrets].reduce((said, secret) => said.replaceAll(secret, '[token]'), text);
+// The folder of what was typed in the editor, until the command that sends it has succeeded.
+let draft: string | undefined;
 
 async function readStdin(): Promise<string> {
   let text = '';
@@ -64,22 +65,27 @@ async function ask(question: string, hidden = false): Promise<string> {
   });
 }
 
-// $VISUAL or $EDITOR (vi without either) on an empty file; what it holds when the editor closes.
+// $VISUAL or $EDITOR (vi without either) on an empty file; what it holds when the editor closes. The command is the shell's to read (it may carry flags, "code --wait"), the file is passed as an argument, never inside it. Ctrl-C belongs to the editor while it runs. The file stays until the command has sent it (`draft`).
 async function editor(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'wilco-'));
   const file = join(dir, 'text.md');
   const command = process.env['VISUAL'] || process.env['EDITOR'] || 'vi';
+  const ignore = () => undefined;
+  process.on('SIGINT', ignore);
   try {
     await writeFile(file, '');
     const code = await new Promise<number | null>((resolve, reject) =>
-      spawn(`${command} "${file}"`, { stdio: 'inherit', shell: true })
+      spawn('/bin/sh', ['-c', `${command} "$1"`, 'sh', file], { stdio: 'inherit' })
         .on('exit', resolve)
         .on('error', reject),
     );
     if (code !== 0) throw new CliError(`${command} ended with an error: nothing was sent.`);
-    return (await readFile(file, 'utf8')).trim();
+    const text = (await readFile(file, 'utf8')).trim();
+    if (text !== '') draft = file;
+    return text;
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    process.off('SIGINT', ignore);
+    if (draft !== file) await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -138,19 +144,23 @@ async function main(argv: string[]): Promise<void> {
   };
   try {
     const result = await parsed.command.run(ctx);
-    const text =
-      parsed.values['json'] === true && result.data !== undefined
-        ? JSON.stringify(result.data, null, 2)
-        : result.lines.join('\n');
-    process.stdout.write(`${scrub(text)}\n`);
+    if (draft !== undefined) await rm(dirname(draft), { recursive: true, force: true });
+    draft = undefined;
+    process.stdout.write(
+      render(result, {
+        json: parsed.values['json'] === true,
+        styled: ctx.style === ANSI,
+        secrets,
+      }),
+    );
   } finally {
     await connection?.close();
   }
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
-  const known = error instanceof CliError;
-  const message = known ? error.message : error instanceof Error ? error.message : String(error);
-  process.stderr.write(`${scrub(message)}\n`);
-  process.exitCode = known ? error.exitCode : REFUSED;
+  const { text, code } = failure(error, secrets);
+  process.stderr.write(text);
+  if (draft !== undefined) process.stderr.write(`What you wrote is kept in ${draft}.\n`);
+  process.exitCode = code;
 });

@@ -114,8 +114,11 @@ function priority(value: string | undefined): string | undefined {
 }
 
 // "none" for nobody; any other value as the tools take it ("me", a whole name, an email).
+// me and none in any case; anyone else as typed.
+const who = (value: string) =>
+  ['me', 'none'].includes(value.trim().toLowerCase()) ? value.trim().toLowerCase() : value.trim();
 const assignee = (value: string | undefined) =>
-  value === undefined ? undefined : value.trim().toLowerCase() === 'none' ? null : value.trim();
+  value === undefined ? undefined : who(value) === 'none' ? null : who(value);
 
 // A full stop at the end, but not a second one after a name that has its own ("Tom R.").
 const sentence = (text: string) => text.replace(/\.?$/, '.');
@@ -170,14 +173,21 @@ const fieldsHelp = {
 
 export const COMMANDS: Record<string, Command> = {
   login: {
-    usage: 'wilco login [--url ADDRESS]',
+    usage: 'wilco login [--url ADDRESS] [--insecure]',
     about: 'Sign in with a personal token',
-    options: { url: { type: 'string', help: "Your wilco's address", value: 'ADDRESS' } },
+    options: {
+      url: { type: 'string', help: "Your wilco's address", value: 'ADDRESS' },
+      insecure: {
+        type: 'boolean',
+        help: 'Take an http:// address of another computer (the token crosses the network unencrypted)',
+      },
+    },
     async run(ctx) {
       const typed = str(ctx, 'url') ?? ctx.env['WILCO_URL'];
       if (typed === undefined && !ctx.stdinIsTTY)
         throw usage('Give the address with --url when the token comes from stdin.');
-      const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")));
+      const insecure = ctx.values['insecure'] === true || ctx.env['WILCO_ALLOW_HTTP'] === '1';
+      const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")), insecure);
       const token = (
         ctx.stdinIsTTY
           ? await ctx.ask(`Token (create one under "Connect your assistant" in wilco): `, true)
@@ -186,7 +196,9 @@ export const COMMANDS: Record<string, Command> = {
       if (token === '') throw usage('No token was given.');
       const wilco = await ctx.wilco({ url, token });
       await wilco.call('list_projects');
-      const path = await saveLogin({ url, token }, ctx.env);
+      // Kept with an http:// address only: later runs take it without --insecure.
+      const kept = insecure && url.startsWith('http:') ? { insecure: true as const } : {};
+      const path = await saveLogin({ url, token, ...kept }, ctx.env);
       const owner = ownerOf(wilco.instructions);
       return {
         data: { url, name: owner, config: path },
@@ -277,13 +289,13 @@ export const COMMANDS: Record<string, Command> = {
       const limit = Number(str(ctx, 'limit') ?? '25');
       if (!Number.isInteger(limit) || limit < 1) throw usage('--limit takes a whole number.');
       const all = ctx.values['all'] === true;
-      const who = str(ctx, 'assignee') ?? (all ? 'anyone' : 'me');
+      const person = who(str(ctx, 'assignee') ?? (all ? 'anyone' : 'me'));
       const project = str(ctx, 'project');
       const status = str(ctx, 'status');
       const filter = {
         project: project === undefined ? undefined : projectKey(project),
         status,
-        assignee: who.trim().toLowerCase() === 'anyone' ? undefined : who.trim(),
+        assignee: person.toLowerCase() === 'anyone' ? undefined : person,
       };
       const wilco = await ctx.wilco();
       // Open is to do or in progress: search_issues takes one category, so two searches, newest change first.
@@ -303,7 +315,7 @@ export const COMMANDS: Record<string, Command> = {
         : await search(wilco, filter, limit);
       const mine = open && filter.assignee === 'me' && project === undefined;
       // Only my own issues: the assignee column would say me on every row, and its room goes to the title.
-      const assigneeColumn = filter.assignee?.toLowerCase() === 'me' ? [] : ['ASSIGNEE'];
+      const assigneeColumn = filter.assignee === 'me' ? [] : ['ASSIGNEE'];
       return {
         data: { issues: rows },
         lines:
@@ -430,17 +442,20 @@ export const COMMANDS: Record<string, Command> = {
       if (project === undefined || title === undefined)
         throw usage('wilco create needs --project and --title.');
       const parent = str(ctx, 'parent');
-      const description = await bodyOf(ctx, true);
-      const { structured } = await (
-        await ctx.wilco()
-      ).call('create_issue', {
+      // Everything that can be refused before the editor opens is: no text is written for nothing.
+      const fields = {
         project: projectKey(project),
         title,
-        description: description === '' ? undefined : description,
         type: str(ctx, 'type'),
         assignee: assignee(str(ctx, 'assignee')),
         priority: priority(str(ctx, 'priority')),
         parent: parent === undefined ? undefined : issueKey(parent),
+      };
+      const wilco = await ctx.wilco();
+      const description = await bodyOf(ctx, true);
+      const { structured } = await wilco.call('create_issue', {
+        ...fields,
+        description: description === '' ? undefined : description,
       });
       const issue = structured['issue'] as Issue;
       return {
@@ -515,6 +530,9 @@ export const COMMANDS: Record<string, Command> = {
           note: str(ctx, 'note'),
         })
         .catch((error: unknown) => {
+          // Already there: what was asked for is so.
+          if (error instanceof CliError && error.code === 'same_status')
+            return { structured: { issue: before }, text: '' };
           // The workflow's own refusal names no other status; say where it can go.
           if (error instanceof CliError && error.code === 'transition_not_allowed')
             throw new CliError(
@@ -529,7 +547,7 @@ export const COMMANDS: Record<string, Command> = {
         data: moved.structured,
         lines: [
           after.version === before.version
-            ? `${key} is already ${after.status.name}.`
+            ? `${key} is already in ${after.status.name}.`
             : `Moved ${key} from ${before.status.name} to ${after.status.name}.`,
         ],
       };
@@ -687,7 +705,7 @@ export function helpText(name?: string): string {
       ]),
       '',
       'Every command takes --json for the raw answer of wilco, and --help for its options.',
-      'WILCO_URL and WILCO_TOKEN, when set, are used instead of what wilco login keeps.',
+      'WILCO_TOKEN, with WILCO_URL, is used instead of what wilco login keeps.',
     ].join('\n');
   const options = Object.entries({
     ...command.options,

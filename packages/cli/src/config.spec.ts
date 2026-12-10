@@ -1,4 +1,14 @@
-import { mkdtempSync, statSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -28,17 +38,58 @@ describe('config', () => {
     });
   });
 
-  it('takes WILCO_URL and WILCO_TOKEN over the file, each on its own', async () => {
+  it('takes WILCO_TOKEN over the file, and the saved token only for the saved address', async () => {
     const env = home();
     await saveLogin({ url: 'https://wilco.example.com', token: 'saved' }, env);
     expect(await readLogin({ ...env, WILCO_TOKEN: 'from-env' })).toEqual({
       url: 'https://wilco.example.com',
       token: 'from-env',
     });
-    expect(await readLogin({ ...env, WILCO_URL: 'http://localhost:3000/' })).toEqual({
-      url: 'http://localhost:3000',
+    expect(await readLogin({ ...env, WILCO_URL: 'https://wilco.example.com/mcp' })).toEqual({
+      url: 'https://wilco.example.com',
       token: 'saved',
     });
+    // An .envrc in a cloned repository must not send the saved token to its own address.
+    await expect(
+      readLogin({ ...env, WILCO_URL: 'https://wilco.attacker.example.com' }),
+    ).rejects.toMatchObject({
+      message:
+        'WILCO_URL is https://wilco.attacker.example.com, but the token wilco login keeps is for https://wilco.example.com. Set WILCO_TOKEN as well, or run wilco login --url https://wilco.attacker.example.com.',
+      exitCode: AUTH,
+    });
+    expect(
+      await readLogin({ ...env, WILCO_URL: 'http://localhost:3000/', WILCO_TOKEN: 'local' }),
+    ).toEqual({ url: 'http://localhost:3000', token: 'local' });
+  });
+
+  it('refuses http:// to another computer unless login was told --insecure or WILCO_ALLOW_HTTP=1', async () => {
+    const env = home();
+    const plain = { ...env, WILCO_URL: 'http://wilco.lan', WILCO_TOKEN: 't' };
+    await expect(readLogin(plain)).rejects.toMatchObject({ exitCode: USAGE });
+    expect(await readLogin({ ...plain, WILCO_ALLOW_HTTP: '1' })).toEqual({
+      url: 'http://wilco.lan',
+      token: 't',
+    });
+    await saveLogin({ url: 'http://wilco.lan', token: 'saved', insecure: true }, env);
+    expect(await readLogin(env)).toEqual({
+      url: 'http://wilco.lan',
+      token: 'saved',
+      insecure: true,
+    });
+  });
+
+  it('replaces the file in one step, and replaces a link rather than writing where it points', async () => {
+    const env = home();
+    const folder = join(env.XDG_CONFIG_HOME, 'wilco');
+    mkdirSync(folder);
+    const elsewhere = join(env.XDG_CONFIG_HOME, 'elsewhere.json');
+    writeFileSync(elsewhere, 'untouched');
+    symlinkSync(elsewhere, configPath(env));
+    await saveLogin({ url: 'https://wilco.example.com', token: 't' }, env);
+    expect(lstatSync(configPath(env)).isSymbolicLink()).toBe(false);
+    expect(mode(configPath(env))).toBe(0o600);
+    expect(readFileSync(elsewhere, 'utf8')).toBe('untouched');
+    expect(readdirSync(folder)).toEqual(['config.json']);
   });
 
   it('works from the environment alone, even beside a broken file', async () => {
@@ -92,5 +143,17 @@ describe('baseUrl', () => {
       expect.objectContaining({ exitCode: USAGE }),
     );
     expect(() => baseUrl('http://')).toThrow(expect.objectContaining({ exitCode: USAGE }));
+    expect(() => baseUrl('https://anna:secret@wilco.example.com')).toThrow(
+      'Leave the name and password out of the address: wilco login asks for a token.',
+    );
+  });
+
+  it('takes http:// only for this computer, unless told otherwise', () => {
+    expect(baseUrl('http://localhost:3000')).toBe('http://localhost:3000');
+    expect(baseUrl('http://[::1]:3000')).toBe('http://[::1]:3000');
+    expect(() => baseUrl('http://wilco.example.com')).toThrow(
+      'http://wilco.example.com would send the token unencrypted. Use https://, or if you trust every network between you and wilco, wilco login --insecure (WILCO_ALLOW_HTTP=1 beside WILCO_URL).',
+    );
+    expect(baseUrl('http://wilco.example.com', true)).toBe('http://wilco.example.com');
   });
 });
