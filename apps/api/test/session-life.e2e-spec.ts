@@ -114,8 +114,9 @@ describe('how long a session lives', () => {
     const foreign = await elsewhere.ask('post', '/api/v1/projects');
     expect([foreign.status, foreign.body.code]).toEqual([403, 'origin_not_allowed']);
     expect(elsewhere.lastSet).toBeUndefined();
-    // The refusal renewed the session's row, though not its cookie, which still holds.
+    // A refusal does not move the session's end either: the next request that is let in renews it and sends the cookie, so the browser's cookie and the session's row end together.
     expect(await elsewhere.me()).toBe(200);
+    expect(elsewhere.lastSet).toMatch(/Max-Age=604800/);
   });
 
   it('ends a session nobody used for seven days', async () => {

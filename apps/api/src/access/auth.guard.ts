@@ -112,13 +112,15 @@ export class AuthGuard implements CanActivate {
     const http = context.switchToHttp();
     const request = http.getRequest<GuardedRequest>();
     const headers = fromNodeHeaders(request.headers);
-    // A session that goes between Better Auth's read and its renewal (a sign-out, a disable, the cap) is refused as unauthenticated, not as a fault.
-    const { response: session, headers: answer } = await this.auth.api
-      .getSession({ headers, returnHeaders: true })
-      .catch((error: unknown) => {
-        if (isAPIError(error) && error.status === 'UNAUTHORIZED') throw refuse.unauthenticated();
-        throw error;
-      });
+    // Read without renewing: a refused request moves neither the session's end nor its cookie (renewed below, once the request is let in). A session that goes between Better Auth's read and its renewal (a sign-out, a disable, the cap) is refused as unauthenticated, not as a fault.
+    const read = (renew: boolean) =>
+      this.auth.api
+        .getSession({ headers, returnHeaders: true, query: { disableRefresh: !renew } })
+        .catch((error: unknown) => {
+          if (isAPIError(error) && error.status === 'UNAUTHORIZED') throw refuse.unauthenticated();
+          throw error;
+        });
+    const { response: session, headers: answer } = await read(false);
     const cookies = answer?.getSetCookie() ?? [];
     const send = (each: readonly string[]) => {
       for (const cookie of each)
@@ -145,8 +147,10 @@ export class AuthGuard implements CanActivate {
       credential: { kind: 'session', id: session.session.id },
       ...originOf(headers),
     };
-    // A session renewed by this read comes with its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only with an answer that lets the request through.
-    send(cookies);
+    // A session a day old is renewed now, as Better Auth's own read would have (its end moved seven days on), and its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only for a request that is let through.
+    const { expiresIn = 0, updateAge = 0 } = this.auth.options?.session ?? {};
+    if (session.session.expiresAt.getTime() - (expiresIn - updateAge) * 1000 <= Date.now())
+      send((await read(true)).headers?.getSetCookie() ?? []);
     // People shows Owners and Admins when each person was last here (connect and people design): a request with a session is a visit; an assistant's token never is.
     const seen = session.user.lastSeenAt;
     if (!seen || Date.now() - new Date(seen).getTime() >= SEEN_EVERY_MS)

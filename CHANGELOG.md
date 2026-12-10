@@ -32,6 +32,7 @@ When you upgrade, `migrate` builds a new index on the issue history (`issue_even
 - The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
 - An issue's title closes as soon as its save answers, instead of staying open until the history is read again, so a second Enter in that moment is no longer lost.
 - A board card's last change ("Piotr moved this to Ready for QA, 2 hours ago") wraps in whole words instead of ending in "…".
+- A refused request no longer moves a session's end without sending its cookie, so the session is renewed on the day it is due, not a day late.
 - Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
 
 ### Documentation
