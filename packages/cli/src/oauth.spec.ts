@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import { networkInterfaces } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -12,6 +13,7 @@ import {
   exchange,
   listen,
   pkce,
+  register,
 } from './oauth.js';
 import { AUTH } from './errors.js';
 
@@ -26,6 +28,8 @@ async function wilco(
   over: {
     meta?: (url: string) => object | null;
     token?: (form: URLSearchParams) => [number, object];
+    // Paths answered with a 307 to themselves plus ?followed: a client that follows it gets the real answer.
+    redirect?: string[];
   } = {},
 ): Promise<{ url: string; seen: Seen }> {
   const seen: Seen = {};
@@ -33,6 +37,9 @@ async function wilco(
     let body = '';
     req.on('data', (chunk: Buffer) => (body += chunk.toString()));
     req.on('end', () => {
+      if (over.redirect?.includes(req.url ?? ''))
+        return res.writeHead(307, { Location: `${req.url}?followed` }).end();
+      req.url = req.url?.replace(/\?followed$/, '');
       const send = (status: number, value: object) =>
         res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
       if (req.url === '/.well-known/oauth-authorization-server/mcp/oauth') {
@@ -152,8 +159,8 @@ describe('listen', () => {
     await expect(fetch(listener.redirectUri)).rejects.toThrow();
   });
 
-  it('refuses an answer for another sign-in, and nothing reaches the page from the request', async () => {
-    const listener = await listen({ state: 's1', issuer });
+  it('takes no code from an answer for another sign-in, and nothing reaches the page from the request', async () => {
+    const listener = await listen({ state: 's1', issuer, waitMs: 300 });
     const page = await fetch(
       `${listener.redirectUri}?code=c1&state=forged&error_description=%3Cscript%3E`,
     );
@@ -161,10 +168,7 @@ describe('listen', () => {
     const html = await page.text();
     expect(html).toContain(PAGES.mismatch[1]);
     expect(html).not.toContain('script>');
-    await expect(listener.code).rejects.toEqual(
-      refused("The browser's answer was not for this sign-in. Nothing was saved."),
-    );
-    await expect(fetch(listener.redirectUri)).rejects.toThrow();
+    await expect(listener.code).rejects.toEqual(refused('No answer came from the browser'));
   });
 
   it('refuses an answer from another issuer', async () => {
@@ -330,5 +334,55 @@ describe('authorizeUrl', () => {
     );
     expect(url.searchParams.get('scope')).toBe('issues:read issues:write');
     expect(url.searchParams.get('response_type')).toBe('code');
+  });
+});
+
+describe('redirects', () => {
+  const said = refused(
+    /answered with a redirect, which the sign-in does not follow\. Nothing was sent\./,
+  );
+
+  it('follows none: not on discovery, registration or the token', async () => {
+    const meta = await wilco({ redirect: ['/.well-known/oauth-authorization-server/mcp/oauth'] });
+    await expect(discover(meta.url)).rejects.toEqual(said);
+    server?.close();
+    const reg = await wilco({ redirect: ['/api/v1/oauth/register'] });
+    await expect(register(await discover(reg.url))).rejects.toEqual(said);
+    expect(reg.seen.register).toBeUndefined();
+    server?.close();
+    const tok = await wilco({ redirect: ['/api/v1/oauth/token'] });
+    await expect(
+      exchange(await discover(tok.url), {
+        code: 'c1',
+        verifier: 'v',
+        redirectUri: REDIRECT,
+        clientId: 'client-1',
+      }),
+    ).rejects.toEqual(said);
+    expect(tok.seen.token).toBeUndefined();
+  });
+});
+
+describe('the listener', () => {
+  const issuer = 'http://127.0.0.1:1/mcp/oauth';
+
+  it('answers a request for another sign-in with the mismatch page, and keeps waiting for its own', async () => {
+    const listener = await listen({ state: 's1', issuer });
+    const stray = await fetch(`${listener.redirectUri}?code=c0&state=forged`);
+    expect(stray.status).toBe(400);
+    expect(await stray.text()).toContain(PAGES.mismatch[1]);
+    await fetch(`${listener.redirectUri}?code=c1&state=s1`);
+    expect(await listener.code).toBe('c1');
+  });
+
+  // An address of this computer on the network, if it has one: the listener must not answer there.
+  const external = Object.values(networkInterfaces())
+    .flat()
+    .find((each) => each?.family === 'IPv4' && !each.internal)?.address;
+  it.skipIf(external === undefined)('listens on 127.0.0.1 only', async () => {
+    const listener = await listen({ state: 's1', issuer });
+    const port = new URL(listener.redirectUri).port;
+    await expect(fetch(`http://${external}:${port}/callback`)).rejects.toThrow();
+    listener.close();
   });
 });

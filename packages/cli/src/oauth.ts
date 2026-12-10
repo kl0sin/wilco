@@ -24,6 +24,11 @@ async function request(url: string, what: string, call: () => Promise<Response>)
   try {
     return await call();
   } catch (error) {
+    // redirect: 'error' on every call: a sign-in request goes where discovery said, never on.
+    if ((error as { cause?: { message?: string } }).cause?.message === 'unexpected redirect')
+      throw refused(
+        `wilco at ${url} answered with a redirect, which the sign-in does not follow. Nothing was sent.`,
+      );
     const cause = (error as { cause?: { code?: string } }).cause?.code;
     throw refused(
       `Cannot reach wilco at ${url}${cause ? ` (${cause})` : ''} to ${what}. Check the address and your connection.`,
@@ -36,7 +41,7 @@ export async function discover(url: string, fetcher: Fetch = fetch): Promise<End
   const issuer = `${url}/mcp/oauth`;
   const at = new URL(`/.well-known/oauth-authorization-server${new URL(issuer).pathname}`, url);
   const response = await request(url, 'start the sign-in', () =>
-    fetcher(at, { headers: { Accept: 'application/json' } }),
+    fetcher(at, { headers: { Accept: 'application/json' }, redirect: 'error' }),
   );
   if (response.status === 404) throw noBrowserSignIn(url);
   const meta = (await response.json().catch(() => null)) as Record<string, unknown> | null;
@@ -74,6 +79,7 @@ export async function register(endpoints: Endpoints, fetcher: Fetch = fetch): Pr
   const response = await request(endpoints.register, 'register wilco CLI', () =>
     fetcher(endpoints.register, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
         client_name: CLIENT_NAME,
@@ -142,7 +148,7 @@ const page = ([title, words]: readonly [string, string]) =>
 
 export type Listener = { redirectUri: string; code: Promise<string>; close(): void };
 
-// One answer on http://127.0.0.1:<free port>/callback: the code when `state` (and `iss`, when sent) match, else a refusal. The server closes after the first answer to /callback, or when `waitMs` passes; any other path is a 404 and it keeps waiting.
+// One answer on http://127.0.0.1:<free port>/callback: the code when `state` (and `iss`, when sent) match, else a refusal. The server closes after the first answer for this sign-in, or when `waitMs` passes; another path is a 404 and an answer with another state gets the mismatch page, and it keeps waiting.
 export async function listen({
   state,
   issuer,
@@ -163,8 +169,15 @@ export async function listen({
       return;
     }
     const got = url.searchParams;
+    // An answer for another sign-in (a stale tab, a forged link) gets the mismatch page; this one keeps waiting for its own.
+    if (got.get('state') !== state) {
+      res
+        .writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' })
+        .end(page(PAGES.mismatch));
+      return;
+    }
     const [answer, outcome] =
-      got.get('state') !== state || (got.has('iss') && got.get('iss') !== issuer)
+      got.has('iss') && got.get('iss') !== issuer
         ? [
             PAGES.mismatch,
             refused(
@@ -226,6 +239,7 @@ export async function exchange(
   const response = await request(endpoints.token, 'finish the sign-in', () =>
     fetcher(endpoints.token, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
       body: new URLSearchParams({
         grant_type: 'authorization_code',
