@@ -28,7 +28,7 @@ const PROJECT_ROLES: readonly ProjectRole[] = ['Admin', 'Member', 'Viewer'];
     Select,
   ],
   host: { '[class.off]': 'member().disabledAt !== null' },
-  styleUrl: './row.css',
+  styleUrls: ['./row.css', './more-button.css'],
   template: `
     @let member = this.member();
     @let person = member.person;
