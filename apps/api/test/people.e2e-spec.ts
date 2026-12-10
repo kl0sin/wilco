@@ -158,29 +158,39 @@ describe('people', () => {
     await rows(
       sql`update api_token set oauth_client_id = 'client-1', created_at = now() - interval '8 days', revoked_at = now() where id = ${signIn}`,
     );
-    const signInAt = (
-      await one(sql<{ at: Date }>`select created_at as at from api_token where id = ${signIn}`)
-    ).at.toISOString();
+    // Anna: a token she named herself, used by a client that never said its name: shown as no name, never as hers.
+    const plain = await token(anna, 'Anna private laptop');
+    await rows(sql`update api_token set last_used_at = '2026-12-02T10:00:00Z' where id = ${plain}`);
     // Piotr never signed in in a browser since the column came.
     await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
     await rows(
       sql`update "user" set last_seen_at = '2026-12-09T15:00:00Z', created_at = '2026-09-08T09:00:00Z' where id = ${tom.userId}`,
     );
-    // Tom is in Dispatch and Depot floor, and was in an archived project, which is not told.
-    const project = (key: string, archived: boolean) =>
+    // Tom is in Dispatch and Depot floor, and was in an archived project, which is not told; the Ideas board is no project of his work, so it is not told either.
+    const project = (key: string, archived: boolean, kind = 'delivery') =>
       rows(
-        sql`insert into project (org_id, created_by, key, name, archived_at) select id, ${anna.userId}, ${key}, ${key}, ${archived ? sql`now()` : null} from organisation`,
+        sql`insert into project (org_id, created_by, key, name, archived_at, kind) select id, ${anna.userId}, ${key}, ${key}, ${archived ? sql`now()` : null}, ${kind} from organisation`,
       );
     await project('DSP', false);
     await project('DPF', false);
     await project('OLD', true);
+    await project('IDEA', false, 'ideas');
     await rows(
       sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select p.org_id, 'user', ${tom.userId}, 'project', p.id, 'Member' from project p`,
     );
 
     await setRole(jan, 'Admin');
     for (const viewer of [anna, jan]) {
-      const list = userListSchema.parse((await call(viewer, 'get', '/users').expect(200)).body);
+      const body = (await call(viewer, 'get', '/users').expect(200)).body;
+      // A token's name is free text its owner wrote, and is never sent to anyone else (as in the audit log).
+      for (const name of [
+        'Claude Code on 1 Dec',
+        'Old laptop',
+        'Never used',
+        'Anna private laptop',
+      ])
+        expect(JSON.stringify(body)).not.toContain(name);
+      const list = userListSchema.parse(body);
       const by = Object.fromEntries(list.map((person) => [person.name, person]));
       // Each viewer has just been seen by this very request.
       expect(
@@ -191,20 +201,11 @@ describe('people', () => {
         lastSeenAt: '2026-12-09T15:00:00.000Z',
         joinedAt: '2026-09-08T09:00:00.000Z',
         projects: ['DPF', 'DSP'],
-        assistant: {
-          name: 'Claude Code on 1 Dec',
-          clientName: null,
-          lastClient: 'claude-code',
-          usedAt: '2026-12-01T10:00:00.000Z',
-        },
       });
-      expect(by['Jan S.']?.assistant).toEqual({
-        name: 'Claude Desktop',
-        clientName: 'Claude Desktop (wilco)',
-        lastClient: null,
-        usedAt: signInAt,
-      });
-      expect(by['Anna K.']?.assistant).toBeNull();
+      // The name the client gave itself as people know it, else the name it registered under without " (wilco)", else none.
+      expect(by['Tom R.']?.assistant).toEqual({ name: 'Claude Code' });
+      expect(by['Jan S.']?.assistant).toEqual({ name: 'Claude Desktop' });
+      expect(by['Anna K.']?.assistant).toEqual({ name: null });
     }
     // A change answers the person with the same facts, so the row keeps them.
     const changed = userListItemSchema.parse(
@@ -212,7 +213,7 @@ describe('people', () => {
     );
     expect(changed).toMatchObject({
       lastSeenAt: '2026-12-09T15:00:00.000Z',
-      assistant: { lastClient: 'claude-code' },
+      assistant: { name: 'Claude Code' },
       projects: ['DPF', 'DSP'],
       joinedAt: '2026-09-08T09:00:00.000Z',
     });

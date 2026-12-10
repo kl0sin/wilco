@@ -139,7 +139,6 @@ function importsOf(path, source) {
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
 const FEATURE_DOORS = [
   // People's table names each person's assistant as the connect page names a connection (connect and people design, round 3).
-  { from: 'people/people-table.ts', to: 'connect/clients.ts' },
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },

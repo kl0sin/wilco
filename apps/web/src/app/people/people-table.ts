@@ -1,7 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, LOCALE_ID, computed, inject, input, output, signal } from '@angular/core';
 import type { OrganisationRole, PersonAssistant, UserListItem } from '@wilco/contracts';
-import { clientDisplayName, connectionName } from '../connect/clients';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
@@ -26,15 +25,9 @@ export function seenWords(iso: string | null | undefined, now: Date, locale = 'e
   return lastChange(at, now, locale);
 }
 
-/** The assistant's name as people know it: what its client called itself, else the name it registered under, else the token's own name. */
-export function assistantName(assistant: PersonAssistant): string {
-  if (assistant.lastClient) return clientDisplayName(assistant.lastClient);
-  return connectionName({
-    kind: assistant.clientName ? 'sign-in' : 'token',
-    clientName: assistant.clientName,
-    name: assistant.name,
-  });
-}
+/** The assistant's name as the server worked it out (the name its client gave itself, else the one it registered under), or "An assistant" when it gave none. */
+export const assistantName = (assistant: PersonAssistant): string =>
+  assistant.name ?? $localize`An assistant`;
 
 const DAY = 86_400_000;
 /** "Not seen for 2 weeks": no visit in the last 14 days, or never one. */
@@ -120,7 +113,15 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
                     }
                   </span>
                   @if (person.email; as email) {
-                    <span class="sub">{{ email }}</span>
+                    <!-- An email breaks only before "@" or ".", never inside a word. -->
+                    <span class="sub email">
+                      @for (part of emailParts(email); track $index) {
+                        @if (!$first) {
+                          <wbr />
+                        }
+                        <span>{{ part }}</span>
+                      }
+                    </span>
                   }
                 </div>
               </div>
@@ -323,6 +324,10 @@ export class PeopleTable {
     const at = new Date(iso);
     const thisYear = at.getFullYear() === this.now().getFullYear();
     return formatDate(at, thisYear ? 'd MMM' : 'd MMM y', this.locale);
+  }
+
+  protected emailParts(email: string): string[] {
+    return email.split(/(?=[@.])/);
   }
 
   protected roleLabel(person: UserListItem): string {

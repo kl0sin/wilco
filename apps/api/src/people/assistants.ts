@@ -1,4 +1,4 @@
-import type { PersonAssistant } from '@wilco/contracts';
+import { clientDisplayName, type PersonAssistant, registeredName } from '@wilco/contracts';
 import { type ExpressionBuilder, type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 
@@ -22,7 +22,7 @@ export async function hasConnected(db: Kysely<DB>, userId: string): Promise<bool
   return found !== undefined;
 }
 
-// The assistant each of these people connected most recently, by person; a person with none is missing. For People, Owners and Admins only.
+// The assistant each of these people connected most recently, by person; a person with none is missing. For People, Owners and Admins only, by its shown name alone: the token's own name is free text its owner wrote, never sent to anyone else (as `token_created` in the audit log).
 export async function assistantsOf(
   db: Kysely<DB>,
   userIds?: readonly string[],
@@ -31,13 +31,7 @@ export async function assistantsOf(
     .selectFrom('api_token')
     .leftJoin('oauth_client', 'oauth_client.id', 'api_token.oauth_client_id')
     .distinctOn('api_token.user_id')
-    .select([
-      'api_token.user_id',
-      'api_token.name',
-      'api_token.last_client',
-      'oauth_client.name as client_name',
-    ])
-    .select(usedAt.as('used_at'))
+    .select(['api_token.user_id', 'api_token.last_client', 'oauth_client.name as client_name'])
     .where(connected)
     .$if(userIds !== undefined, (q) => q.where('api_token.user_id', 'in', [...(userIds ?? [])]))
     .orderBy('api_token.user_id')
@@ -47,10 +41,9 @@ export async function assistantsOf(
     rows.map((row) => [
       row.user_id,
       {
-        name: row.name,
-        clientName: row.client_name,
-        lastClient: row.last_client,
-        usedAt: row.used_at.toISOString(),
+        name: row.last_client
+          ? clientDisplayName(row.last_client)
+          : registeredName(row.client_name),
       },
     ]),
   );

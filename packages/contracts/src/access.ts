@@ -58,13 +58,29 @@ export const meSchema = z.object({
 export type IdeasPlace = Me['ideasBoards'][number];
 export type Me = z.infer<typeof meSchema>;
 
-// The assistant a person connected most recently (connect and people design), in the parts "Your connections" names a connection by: the token's own name, the name a sign-in's client registered under (null for a token made on the page), the name its MCP client last gave itself (null before its first call), and when it was last used (a sign-in not used yet: when it signed in).
+// The assistant a person connected most recently (connect and people design), by the name the server works out: the name its MCP client last gave itself as people know it (`clientDisplayName`), else the name a sign-in's client registered under without the " (wilco)" Claude Code adds, else null ("An assistant"). Never the token's own name: its owner may write anything into it, and it is never sent to anyone else.
 export const personAssistantSchema = z.object({
-  name: z.string(),
-  clientName: z.nullable(z.string()),
-  lastClient: z.nullable(z.string()),
-  usedAt: z.iso.datetime(),
+  name: z.nullable(z.string()),
 });
+
+// The names MCP clients give themselves (clientInfo.name), as people know them. Codex has sent both.
+const KNOWN: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  'codex-mcp-client': 'Codex',
+};
+
+/** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. Claude Desktop's add-on passes its sessions through mcp-remote, which adds " (via mcp-remote 0.16.7)": Desktop's chat calls itself "claude-ai" there, and its agent "local-agent-mode-<server>" with or without it. */
+export function clientDisplayName(sent: string): string {
+  const bridged = /^(.+) \(via mcp-remote [^)]*\)$/.exec(sent)?.[1];
+  const name = bridged ?? sent;
+  if (name.startsWith('local-agent-mode-') || bridged === 'claude-ai') return 'Claude Desktop';
+  return Object.hasOwn(KNOWN, name) ? (KNOWN[name] ?? sent) : sent;
+}
+
+/** The name a sign-in's client registered under, without the " (wilco)" Claude Code adds to it; null when it leaves nothing. */
+export const registeredName = (registered: string | null): string | null =>
+  registered?.replace(/\s*\(wilco\)$/i, '') || null;
 export type PersonAssistant = z.infer<typeof personAssistantSchema>;
 
 // `email`, `lastSeenAt`, `assistant`, `projects` and `joinedAt` only for an organisation Owner or Admin (decision 35; connect and people design): absent for a Member, null when there is none. `personSchema` keeps `email` required for /me.

@@ -8,6 +8,7 @@ import { countQueries, freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { LIST_TOOLS, mcpPost, tokenFor } from './support/mcp.js';
 import { startBoard, startDelivery, startIdeasOf } from './support/ideas.js';
 
 // Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
@@ -180,6 +181,18 @@ describe('who am I', () => {
     const stamped = await countQueries(() => me(ewa.cookie).expect(200));
     expect(stamped.queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toHaveLength(1);
     expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
+    // Two quick visits write once: the second finds the stamp the first left.
+    await rows(sql`update "user" set last_seen_at = null where id = ${ewa.userId}`);
+    const twice = await countQueries(async () => {
+      await me(ewa.cookie).expect(200);
+      await me(ewa.cookie).expect(200);
+    });
+    expect(twice.queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toHaveLength(1);
+    // An assistant's call with a token is no visit.
+    const { secret } = await tokenFor(app, ewa);
+    await rows(sql`update "user" set last_seen_at = null where id = ${ewa.userId}`);
+    await mcpPost(app).set('Authorization', `Bearer ${secret}`).send(LIST_TOOLS).expect(200);
+    expect(await seen()).toBeNull();
     // A refused request is no visit.
     await rows(
       sql`update "user" set last_seen_at = null, disabled_at = now() where id = ${ewa.userId}`,

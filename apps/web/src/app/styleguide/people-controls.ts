@@ -38,12 +38,7 @@ const row = (
   projects: [],
   ...facts,
 });
-const used = (lastClient: string | null, clientName: string | null = null) => ({
-  name: 'Assistant',
-  clientName,
-  lastClient,
-  usedAt: ago(1),
-});
+const used = (name: string | null) => ({ name });
 
 const person = (id: string, name: string): PersonRef => ({
   id: `019aa0c0-0000-7000-8000-00000000000${id}`,
@@ -384,13 +379,13 @@ export class PeopleControls {
   protected readonly table: readonly UserListItem[] = [
     row('1', 'Anna K.', 'Owner', {
       lastSeenAt: ago(0),
-      assistant: used('claude-code'),
+      assistant: used('Claude Code'),
       projects: ['DPF', 'DSP', 'IDEA'],
       joinedAt: new Date(2026, 8, 2).toISOString(),
     }),
     row('2', 'Ewa N.', 'Admin', {
       lastSeenAt: ago(1),
-      assistant: used(null, 'Claude Desktop (wilco)'),
+      assistant: used('Claude Desktop'),
       projects: ['DSP', 'IDEA'],
       joinedAt: new Date(2026, 8, 4).toISOString(),
     }),
@@ -407,7 +402,7 @@ export class PeopleControls {
     }),
     row('5', 'Tom R.', 'Member', {
       lastSeenAt: ago(29),
-      assistant: used('codex'),
+      assistant: used('Codex'),
       projects: ['DSP'],
       joinedAt: new Date(2026, 8, 8).toISOString(),
       disabledAt: new Date(2026, 10, 12).toISOString(),

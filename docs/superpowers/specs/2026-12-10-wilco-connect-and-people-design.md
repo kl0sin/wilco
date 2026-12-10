@@ -37,14 +37,16 @@ Date: 2026-12-10. For 0.1.1. The owner's ask (2026-12-09): "Connect your assista
 
 **Filters.** Chips on the header's filter line, beside the search: Everyone, No assistant yet (and not disabled), Not seen for 2 weeks (no visit in the last 14 days or never, and not disabled), Disabled. A chip that keeps nobody says so in a sentence ("Everyone has connected an assistant.", "Everyone was here in the last two weeks.", "Nobody is disabled.") with Show everyone. They are not in the address (default taken: the search is, the chips are a passing view).
 
+**Emails** break only before "@" or "." (a `<wbr>` there, `overflow-wrap: normal` on the line), never inside a word; Person takes 30% of the table, from Assistant and Projects, as Role and Joined are at their least at the 960 px edge.
+
 **Narrow.** Under 960 px of sheet (`@container sheet`, the breakpoint the split layouts and the releases use, so a sheet narrowed by the sidebar stacks too: at 1024 with the sidebar open the seven columns broke emails mid-word) each person becomes a block: the person on top, More at its corner, then label and value pairs (the headers become the labels) in an auto-fill grid, two or three to a line on a wide stack and one at 390, whole words, nothing scrolling sideways. The header row goes with its sort buttons, so a stacked table keeps the default order (Last seen, most recent first) and no hidden button is a Tab stop.
 
 ## Data
 
 - `user.last_seen_at` (migration 0033). Everyone who signed in before it gets the latest of their sign-up and their sessions' last renewal; a placeholder from a Jira import stays null.
 - **"Seen" is a visit in a browser.** The auth guard stamps it on a request with a session it lets through, at most once an hour per person: Better Auth reads the column with the session (an additional field), so the guard writes only when the hour has passed, and the update's own condition makes two tabs write once. It never throws. An assistant's use is not a visit: it shows as the assistant.
-- **The assistant** is the person's token with the latest use (a sign-in not used yet: when it signed in), among those that connected. Its name: what its MCP client called itself (`last_client`), else the client it registered as without " (wilco)", else the token's own name.
-- **Projects** are the projects the person has a binding in (added on the project's Members page, or the creator's), archived ones left out, by key A to Z; organisation-wide access without a binding is not listed. **Joined** is `user.created_at`, the first sign-in.
+- **The assistant** is the person's token with the latest use (a sign-in not used yet: when it signed in), among those that connected. The server works out its name and sends only that: what its MCP client called itself (`last_client`, as people know it: `clientDisplayName` in the contracts), else the client it registered as without " (wilco)", else none, and the table says "An assistant". Never the token's own name: its owner may write anything into it ("Olek private laptop"), and as in the audit log it is never shown to anyone else.
+- **Projects** are the projects the person has a binding in (added on the project's Members page, or the creator's), archived ones and Ideas boards left out, by key A to Z; organisation-wide access without a binding is not listed. **Joined** is `user.created_at`, the first sign-in.
 
 ## Defaults taken
 

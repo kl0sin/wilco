@@ -1,4 +1,4 @@
-import type { Token } from '@wilco/contracts';
+import { registeredName, type Token } from '@wilco/contracts';
 
 /** The assistants the connect page has a step for (MCP connect, delivery A2). */
 export type Client = 'claude' | 'codex' | 'desktop' | 'other';
@@ -22,26 +22,11 @@ export function defaultTokenName(client: Client, day: string): string {
   return $localize`${who}:client: on ${day}:day:`;
 }
 
-// The names MCP clients give themselves (clientInfo.name), as people know them. Codex has sent both.
-const KNOWN: Record<string, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  'codex-mcp-client': 'Codex',
-};
-
-/** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. Claude Desktop's add-on passes its sessions through mcp-remote, which adds " (via mcp-remote 0.16.7)": Desktop's chat calls itself "claude-ai" there, and its agent "local-agent-mode-<server>" with or without it. */
-export function clientDisplayName(sent: string): string {
-  const bridged = /^(.+) \(via mcp-remote [^)]*\)$/.exec(sent)?.[1];
-  const name = bridged ?? sent;
-  if (name.startsWith('local-agent-mode-') || bridged === 'claude-ai') return 'Claude Desktop';
-  return Object.hasOwn(KNOWN, name) ? (KNOWN[name] ?? sent) : sent;
-}
+export { clientDisplayName } from '@wilco/contracts';
 
 /** The name a connection goes by in "Your connections" and "Connected as …": a sign-in by the name its client registered under, without the " (wilco)" Claude Code adds to it; a token by its own name. */
 export function connectionName(token: Pick<Token, 'kind' | 'clientName' | 'name'>): string {
-  const registered =
-    token.kind === 'sign-in' ? token.clientName?.replace(/\s*\(wilco\)$/i, '') : '';
-  return registered || token.name;
+  return (token.kind === 'sign-in' && registeredName(token.clientName ?? null)) || token.name;
 }
 
 // The assistants the Connected page names, each with whom the person goes back to (connect-done prototype): a registered name is chosen by whoever registered, so any other is "Your assistant".

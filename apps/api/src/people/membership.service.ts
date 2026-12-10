@@ -69,6 +69,8 @@ async function projectKeysOf(
     .where('role_binding.principal_type', '=', 'user')
     .where('role_binding.scope_type', '=', 'project')
     .where('project.archived_at', 'is', null)
+    // An Ideas board is where ideas wait, not a project of the person's work.
+    .where('project.kind', '=', 'delivery')
     .$if(userIds !== undefined, (q) =>
       q.where('role_binding.principal_id', 'in', [...(userIds ?? [])]),
     )

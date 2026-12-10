@@ -12,7 +12,7 @@
   "apps/web/src/app/connect/connect-tiles.ts": ["connect"],
   "apps/web/src/app/connect/connection-list.ts": ["connect"],
   "apps/web/src/app/connect/connected-card.ts": ["connect"],
-  "apps/web/src/app/connect/clients.ts": ["connect", "controls"],
+  "apps/web/src/app/connect/clients.ts": ["connect"],
   "apps/web/src/app/connect/snippets.ts": ["connect"],
   "apps/web/src/app/connect/testing.ts": ["connect"],
   "apps/web/src/app/for-you/": ["for-you"],

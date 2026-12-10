@@ -13,7 +13,7 @@ table {
   table-layout: fixed;
 }
 .w-who {
-  inline-size: 26%;
+  inline-size: 30%;
 }
 .w-role {
   inline-size: 11%;
@@ -22,10 +22,10 @@ table {
   inline-size: 14%;
 }
 .w-ai {
-  inline-size: 18%;
+  inline-size: 16%;
 }
 .w-keys {
-  inline-size: 15%;
+  inline-size: 14%;
 }
 .w-joined {
   inline-size: 9%;
@@ -109,6 +109,10 @@ tbody tr + tr td {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--text3);
+}
+/* An email breaks only where the template allows it, before "@" or ".". */
+.email {
+  overflow-wrap: normal;
 }
 /* The role as quiet words with the chevron beside them, in the body's type, the words lined up with the column's header. */
 .role app-select {

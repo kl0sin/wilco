@@ -29,29 +29,26 @@ const WITH_FACTS: readonly UserListItem[] = [
   {
     ...ANNA_ROW,
     lastSeenAt: daysAgo(0),
-    assistant: {
-      name: 'Claude Code on 1 Dec',
-      clientName: null,
-      lastClient: 'claude-code',
-      usedAt: daysAgo(1),
-    },
+    assistant: { name: 'Claude Code' },
     projects: ['DPF', 'DSP', 'IDEA', 'OPS'],
     joinedAt: new Date(2026, 8, 2).toISOString(),
   },
   {
     ...JAN_ROW,
     lastSeenAt: daysAgo(3),
-    assistant: {
-      name: 'Claude Desktop',
-      clientName: 'Claude Desktop (wilco)',
-      lastClient: null,
-      usedAt: daysAgo(3),
-    },
+    assistant: { name: 'Claude Desktop' },
     projects: ['DSP'],
     joinedAt: new Date(2025, 9, 14).toISOString(),
   },
   { ...PIOTR_ROW, lastSeenAt: daysAgo(15), assistant: null, projects: [], joinedAt: daysAgo(20) },
-  { ...TOM_ROW, lastSeenAt: null, assistant: null, projects: ['DSP'], joinedAt: daysAgo(40) },
+  // Tom's client never said its name: "An assistant".
+  {
+    ...TOM_ROW,
+    lastSeenAt: null,
+    assistant: { name: null },
+    projects: ['DSP'],
+    joinedAt: daysAgo(40),
+  },
 ];
 
 const JAN_ME: Me = {
@@ -477,7 +474,7 @@ describe('PeoplePage', () => {
       ['Today', 'Claude Code', 'DPF DSP IDEA', '2 Sep'],
       ['3 days ago', 'Claude Desktop', 'DSP', '14 Oct 2025'],
       ['2 weeks ago', 'No assistant yet', 'No projects', '20 Nov'],
-      ['Never signed in', 'No assistant yet', 'DSP', '31 Oct'],
+      ['Never signed in', 'An assistant', 'DSP', '31 Oct'],
     ]);
     expect(cells(rows()[3])[0]).toBe('Tom R.Disabled 12 Novtom@example.com');
     // The green dot stands beside "Today" only; the assistant's mark says its kind.
@@ -520,7 +517,7 @@ describe('PeoplePage', () => {
   });
 
   it('narrows the table with the chips, and a chip that keeps nobody says so with Show everyone', async () => {
-    const { names, button, settle } = await render({ 'GET /users': ok(WITH_FACTS) });
+    const { el, names, button, settle, type } = await render({ 'GET /users': ok(WITH_FACTS) });
     const press = async (chip: string) => {
       button(chip)?.click();
       await settle();
@@ -533,6 +530,13 @@ describe('PeoplePage', () => {
     expect(names()).toEqual(['Piotr']);
     await press('Disabled');
     expect(names()).toEqual(['Tom R.']);
+    // A chip that keeps someone, and a search none of them matches: the search's sentence, not the chip's.
+    await press('No assistant yet');
+    await type('xyz');
+    expect(el.querySelector('.nobody p')?.textContent?.trim()).toBe('Nobody matches “xyz”.');
+    button('Clear search')?.click();
+    await settle();
+    expect(names()).toEqual(['Piotr']);
     TestBed.resetTestingModule();
     const again = await render({
       'GET /users': ok(WITH_FACTS.map((person) => ({ ...person, disabledAt: null }))),
