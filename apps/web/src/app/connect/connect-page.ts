@@ -19,6 +19,7 @@ import {
   type CreateToken,
   type Token,
 } from '@wilco/contracts';
+import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -147,6 +148,16 @@ export class ConnectPage {
 
   constructor() {
     void this.store.load();
+    // The first connection makes the sidebar's Connect row plain again without a reload (connect and people design): once the list holds a sign-in, or a token that was used, while the session still says none, the session is read again, once per visit.
+    const session = inject(SessionStore);
+    let asked = false;
+    effect(() => {
+      if (asked || session.assistantConnected()) return;
+      const tokens = [...this.store.active(), ...this.store.ended()];
+      if (!tokens.some((token) => token.kind === 'sign-in' || token.lastUsedAt)) return;
+      asked = true;
+      void session.refresh();
+    });
     inject(DestroyRef).onDestroy(() => this.forget());
     effect(() => storeClient(this.client()));
     // The secret panel waits for its token's first call and name.

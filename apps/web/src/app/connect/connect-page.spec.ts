@@ -225,6 +225,51 @@ describe('ConnectPage', () => {
     expect(page.server.calls.filter((call) => call.method === 'POST')).toEqual([]);
   });
 
+  // Connect and people design: the sidebar's row sends until the first connection, and learns of it from the page without a reload.
+  describe('the session after a first connection', () => {
+    async function visit(...items: ReturnType<typeof token>[]) {
+      const me = vi
+        .fn()
+        .mockResolvedValueOnce({ ...ANNA, assistantConnected: false })
+        .mockResolvedValue({ ...ANNA, assistantConnected: true });
+      const server = fakeServer({
+        'GET /tokens': list(...items),
+        'GET /projects': { status: 200, body: [FLT] },
+      });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => new Date(NOW_ISO) },
+          { provide: SessionClient, useValue: { me } },
+        ],
+      });
+      const session = TestBed.inject(SessionStore);
+      await session.load();
+      const fixture = TestBed.createComponent(ConnectPage);
+      await fixture.whenStable();
+      await fixture.whenStable();
+      return { me, session };
+    }
+
+    it('reads the session again once, when a sign-in or a used token is in the list', async () => {
+      const signIn = await visit(
+        token('a1', { kind: 'sign-in', clientName: 'Claude Code (wilco)' }),
+      );
+      expect(signIn.me).toHaveBeenCalledTimes(2);
+      expect(signIn.session.assistantConnected()).toBe(true);
+      TestBed.resetTestingModule();
+      const used = await visit(token('b1', { lastUsedAt: NOW_ISO, revokedAt: NOW_ISO }));
+      expect(used.me).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the session alone while no assistant has connected', async () => {
+      const { me, session } = await visit(token('c1'));
+      expect(me).toHaveBeenCalledTimes(1);
+      expect(session.assistantConnected()).toBe(false);
+    });
+  });
+
   it('has exactly one h1 in every state', async () => {
     for (const reply of [FAILED, list(), list(token('d1'))]) {
       TestBed.resetTestingModule();

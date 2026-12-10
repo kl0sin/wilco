@@ -127,6 +127,9 @@ export class Sidebar {
   protected readonly organisation = computed(() =>
     organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
   );
+  /** Connect's row sends until one of the person's assistants has connected (shell.css `.wl-sends`). */
+  protected readonly sends = computed(() => !this.session.assistantConnected());
+  protected readonly notConnected = $localize`not connected yet`;
   protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
   protected readonly forYouLabel = $localize`For you`;
   protected readonly helpLabel = $localize`Help`;

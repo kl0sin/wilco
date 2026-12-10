@@ -44,6 +44,59 @@
     }
   }
 
+  /* Connect stands out until one of the person's own assistants has connected (connect and people design, option A "the beacon sends"): the words in ink, one step above their neighbours, and the glyph's two pairs of waves dim and come back from the centre outward once a cycle. Opacity only, never orange, no tint or edge; at rest while Connect is the page shown, and under reduced motion, where the ink words stay. The same open, folded and in the phone menu. */
+  .wl-nav-link.wl-sends,
+  .wl-nav-link.wl-sends .wl-box {
+    color: var(--text);
+  }
+
+  .wl-sends .wl-box path:nth-of-type(2),
+  .wl-sends .wl-box path:nth-of-type(3) {
+    animation: wl-send-in var(--dur-send) var(--curve-move) infinite;
+  }
+
+  .wl-sends .wl-box path:nth-of-type(3) {
+    animation-name: wl-send-out;
+  }
+
+  .wl-sends[aria-current] .wl-box path {
+    animation: none;
+  }
+
+  @keyframes wl-send-in {
+    0%,
+    62% {
+      opacity: 1;
+    }
+    68% {
+      opacity: 0.15;
+    }
+    80%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes wl-send-out {
+    0%,
+    62% {
+      opacity: 1;
+    }
+    70% {
+      opacity: 0.15;
+    }
+    88%,
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-sends .wl-box path {
+      animation: none;
+    }
+  }
+
   .wl-icon-button {
     display: grid;
     place-items: center;

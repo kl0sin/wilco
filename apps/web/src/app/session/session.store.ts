@@ -47,6 +47,8 @@ export class SessionStore {
   readonly rules = computed(() => this.me()?.rules ?? []);
   /** The organisation's Ideas board the person reads, by its key alone (ideas design, "Where Ideas sits"): the shell marks Ideas on its addresses and leaves it out of the project views. */
   readonly ideasBoard = computed(() => this.me()?.ideasBoard ?? null);
+  /** One of the person's own assistants has connected (connect and people design): until then the sidebar's Connect row stands out. Unknown is yes, so it never stands out by mistake. */
+  readonly assistantConnected = computed(() => this.me()?.assistantConnected !== false);
 
   /** Asks once, and resolves once the latest refresh has answered. */
   async load(): Promise<void> {
