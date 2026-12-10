@@ -32,9 +32,20 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
     await expect(page.getByText(JAN.email)).toBeVisible();
-    await checkAccessibility(page, 'the people list');
+    await checkAccessibility(page, 'the people table');
 
-    // Anna's own select is disabled exactly when she is the last active Owner, and then it says why.
+    // Connect and people design, round 3: an Owner sees a table, by Last seen, most recent first. Jan signed in a moment ago and has no assistant and no project.
+    await expect(page.getByRole('columnheader', { name: 'Last seen' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    );
+    const janRow = page.getByRole('row').filter({ hasText: JAN.email });
+    const cell = (n: number) => janRow.getByRole('cell').nth(n);
+    await expect(cell(2)).toHaveText('Today');
+    await expect(cell(3)).toHaveText('No assistant yet');
+    await expect(cell(4)).toHaveText('No projects');
+
+    // Anna's own role menu opens; when she is the last active Owner the other roles are quiet and the menu says why.
     const own = page.getByRole('button', { name: /^Role of Anna K\./ });
     const everyone = (await (
       await page.request.get('/api/v1/users', { headers: { origin } })
@@ -45,15 +56,30 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
         user.organisationRole === 'Owner' &&
         user.disabledAt === null,
     );
+    await own.click();
+    const admin = page.getByRole('option', { name: 'Admin', exact: true });
     if (anotherOwner) {
-      await expect(own).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(admin).toHaveAttribute('aria-disabled', 'false');
     } else {
-      await expect(own).toHaveAttribute('aria-disabled', 'true');
-      await expect(own).toHaveAttribute('aria-describedby', /.+/);
+      await expect(admin).toHaveAttribute('aria-disabled', 'true');
+      await expect(page.getByRole('listbox')).toHaveAccessibleDescription(
+        'You are the only active Owner. Make someone else an Owner before you change your role.',
+      );
     }
+    await page.keyboard.press('Escape');
 
     await page.getByRole('searchbox', { name: 'Find by name or email' }).fill(run);
     await expect(page).toHaveURL(new RegExp(`q=${run}`));
+    // The chips narrow the table: both new people have no assistant, and nobody of this run is disabled yet.
+    await page.getByRole('button', { name: 'No assistant yet' }).click();
+    await expect(page.getByRole('row').filter({ hasText: run })).toHaveCount(2);
+    await page.getByRole('button', { name: 'Disabled', exact: true }).click();
+    await expect(page.getByText('Nobody is disabled.')).toBeVisible();
+    await page.getByRole('button', { name: 'Show everyone' }).click();
+    await expect(page.getByRole('button', { name: 'Everyone', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
     // Jan becomes an Admin: no question for an Admin change of someone else.
     await page.getByRole('button', { name: new RegExp(`^Role of ${JAN.name}`) }).click();
@@ -68,9 +94,7 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await checkAccessibility(page, 'the disable dialog');
     await dialog.getByRole('button', { name: `Disable ${PIOTR.name}` }).click();
     await expect(page.getByText(`${PIOTR.name} can no longer sign in.`)).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: PIOTR.name })).toContainText(
-      'Disabled',
-    );
+    await expect(page.getByRole('row').filter({ hasText: PIOTR.name })).toContainText('Disabled');
     await page.getByRole('button', { name: `More for ${PIOTR.name}` }).click();
     await page.getByRole('menuitem', { name: `Enable ${PIOTR.name}` }).click();
     await expect(
@@ -84,6 +108,8 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await expect(piotr.getByText(JAN.name)).toBeVisible();
     await expect(piotr.getByText('anna@example.com')).toHaveCount(0);
     await expect(piotr.getByRole('button', { name: /^Role of / })).toHaveCount(0);
+    await expect(piotr.getByRole('table')).toHaveCount(0);
+    await expect(piotr.getByRole('button', { name: 'No assistant yet' })).toHaveCount(0);
     await checkAccessibility(piotr, 'the people list for a Member');
   } finally {
     // Leave no Admin and no disabled person behind, whatever failed above.
