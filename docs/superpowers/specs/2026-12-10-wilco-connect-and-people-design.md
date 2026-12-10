@@ -37,7 +37,7 @@ Date: 2026-12-10. For 0.1.1. The owner's ask (2026-12-09): "Connect your assista
 
 **Filters.** Chips on the header's filter line, beside the search: Everyone, No assistant yet (and not disabled), Not seen for 2 weeks (no visit in the last 14 days or never, and not disabled), Disabled. A chip that keeps nobody says so in a sentence ("Everyone has connected an assistant.", "Everyone was here in the last two weeks.", "Nobody is disabled.") with Show everyone. They are not in the address (default taken: the search is, the chips are a passing view).
 
-**Narrow.** Under 640 px of sheet (`@container sheet`, so a sheet narrowed by the sidebar stacks too) each person becomes a block: the person on top, More at its corner, then label and value lines (the headers become the labels), whole words, nothing scrolling sideways.
+**Narrow.** Under 960 px of sheet (`@container sheet`, the breakpoint the split layouts and the releases use, so a sheet narrowed by the sidebar stacks too: at 1024 with the sidebar open the seven columns broke emails mid-word) each person becomes a block: the person on top, More at its corner, then label and value lines (the headers become the labels), whole words, nothing scrolling sideways.
 
 ## Data
 
