@@ -49,7 +49,6 @@ describe('loadConfig', () => {
       remoteImages: false,
       version: 'dev',
       updateCheck: true,
-      imagePinned: false,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: {
@@ -100,11 +99,21 @@ describe('loadConfig', () => {
     expect(loadConfig(valid).version).toBe('dev');
     expect(loadConfig({ ...valid, WILCO_VERSION: '0.1.1' }).version).toBe('0.1.1');
   });
-  it('reads from WILCO_IMAGE whether the image is pinned to a full version', () => {
-    for (const image of ['ghcr.io/kl0sin/wilco:0.1.1', 'registry.example.com:5000/wilco:0.2.10'])
-      expect(loadConfig({ ...valid, WILCO_IMAGE: image }).imagePinned).toBe(true);
-    for (const image of [undefined, '', 'ghcr.io/kl0sin/wilco:0.1', 'wilco:dev', 'wilco:latest'])
-      expect(loadConfig({ ...valid, WILCO_IMAGE: image }).imagePinned).toBe(false);
+  it('reads from WILCO_IMAGE whether the image is pinned to a full version, unknown without it', () => {
+    const pinned = (image: string | undefined) =>
+      loadConfig({ ...valid, WILCO_IMAGE: image }).imagePinned;
+    for (const image of [
+      'ghcr.io/kl0sin/wilco:0.1.1',
+      'registry.example.com:5000/wilco:0.2.10',
+      // A digest after the tag pins to that tag's version too.
+      `ghcr.io/kl0sin/wilco:0.1.2@sha256:${'a'.repeat(64)}`,
+    ])
+      expect(pinned(image)).toBe(true);
+    for (const image of ['ghcr.io/kl0sin/wilco:0.1', 'wilco:dev', 'wilco:latest', 'wilco'])
+      expect(pinned(image)).toBe(false);
+    // Not set (0.1.0's compose.yml), or a bare digest that names no version: unknown.
+    for (const image of [undefined, '', `ghcr.io/kl0sin/wilco@sha256:${'a'.repeat(64)}`])
+      expect(pinned(image)).toBeUndefined();
   });
   it('reads WILCO_UPDATE_CHECK, on unless set to false', () => {
     expect(loadConfig(valid).updateCheck).toBe(true);

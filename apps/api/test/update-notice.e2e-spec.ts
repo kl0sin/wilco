@@ -54,7 +54,6 @@ describe('the running version and the newest release', () => {
       current: '0.1.0',
       checkedAt: null,
       newest: null,
-      pinned: false,
     });
     expect(asked).toEqual([]);
     await check.run();
@@ -74,7 +73,6 @@ describe('the running version and the newest release', () => {
           publishedAt: '2026-12-20T09:00:00Z',
           kind: 'minor',
         },
-        pinned: false,
       });
     }
     expect(asked).toHaveLength(1);

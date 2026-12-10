@@ -109,13 +109,12 @@ describe('UpdateCheck', () => {
     });
   });
 
-  it('says whether the image is pinned to a full version', () => {
-    expect(checkWith(config({ imagePinned: true }), () => answer([])).check.read().pinned).toBe(
-      true,
-    );
-    expect(checkWith(config({ imagePinned: false }), () => answer([])).check.read().pinned).toBe(
-      false,
-    );
+  it('says whether the image is pinned to a full version, and nothing when that is unknown', () => {
+    const read = (imagePinned: boolean | undefined) =>
+      checkWith(config({ imagePinned }), () => answer([])).check.read();
+    expect(read(true).pinned).toBe(true);
+    expect(read(false).pinned).toBe(false);
+    expect(read(undefined)).not.toHaveProperty('pinned');
   });
 
   it('reads a full page of 30 releases with their notes', async () => {

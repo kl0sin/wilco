@@ -97,7 +97,7 @@ export class UpdateCheck implements OnApplicationBootstrap, OnApplicationShutdow
       current: this.config.version,
       checkedAt: this.checkedAt?.toISOString() ?? null,
       newest: this.newest,
-      pinned: this.config.imagePinned,
+      ...(this.config.imagePinned === undefined ? {} : { pinned: this.config.imagePinned }),
     };
   }
 

@@ -33,7 +33,7 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
   return $localize`Checked on ${lastChange(at, now, locale)}:day:`;
 }
 
-/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands (and, for an install that may be pinned to a full version, the tag to change), a new minor with the tag to change first, as is any release for an install the API knows is pinned (`pinned`). Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
+/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands (and, for an install that may be pinned to a full version, the tag to change), a new minor with the tag to change first; for an install the API knows is pinned (`pinned`), the tag to change in whole versions, and for one it knows is not, no word about it. Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
 @Component({
   selector: 'app-org-version-section',
   imports: [CodeBlock, LinkDirective, PageState],
@@ -85,13 +85,19 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
                   {{ checked }}
                 }
               </p>
-              @if (newest.kind === 'minor' || version.pinned) {
-                <!-- Pinned to a full version, a pull gets nothing: the tag names the new version whole (a patch too). -->
+              @if (newest.kind === 'minor') {
                 <p class="next" i18n>
                   Change the image tag in .env from {{ tag(version.current) }} to
                   {{ tag(newest.version) }}, then pull and start.
                 </p>
               } @else {
+                @if (version.pinned) {
+                  <!-- Pinned to a full version, a pull gets nothing until the tag names the new one. -->
+                  <p class="next" i18n>
+                    Change the image tag in .env from {{ version.current }} to
+                    {{ newest.version }} first.
+                  </p>
+                }
                 <p class="steps">
                   <span i18n>To update, run these in the install’s folder.</span>
                   <a appLink [href]="backups" target="_blank" [attr.rel]="'noopener noreferrer'"
@@ -99,10 +105,13 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
                     ><span class="tw:sr-only" i18n> (opens in a new tab)</span></a
                   >
                 </p>
-                <p class="wl-hint" i18n>
-                  If WILCO_IMAGE in .env names a full version such as {{ version.current }}, change
-                  it to {{ newest.version }} first.
-                </p>
+                @if (version.pinned === undefined) {
+                  <!-- Not known (0.1.0's compose.yml does not hand WILCO_IMAGE on): the step for a pinned install, in case. -->
+                  <p class="wl-hint" i18n>
+                    If WILCO_IMAGE in .env names a full version such as {{ version.current }},
+                    change it to {{ newest.version }} first.
+                  </p>
+                }
                 <app-code-block
                   [code]="commands"
                   label="Update commands"
