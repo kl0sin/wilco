@@ -97,6 +97,23 @@ async function textOf(ctx: Context, given: string | undefined): Promise<string> 
 }
 
 // A link wilco answered for a file: it must be on the address signed in to, so nothing is sent elsewhere.
+// A file's name as a name in this folder: its last part, no leading dots, so nothing wilco answers is a path.
+const fileName = (name: string) => basename(name).replace(/^\.+/, '');
+
+// A file link of wilco's, fetched without following a redirect: what is sent or saved stays on the signed-in address.
+async function fileFetch(link: URL, init: RequestInit = {}): Promise<Response | 'redirect' | null> {
+  return fetch(link, { ...init, redirect: 'error' }).catch(
+    (error: { cause?: { message?: string } }) =>
+      error.cause?.message === 'unexpected redirect' ? 'redirect' : null,
+  );
+}
+const answered = (sent: Response | 'redirect' | null) =>
+  sent === 'redirect'
+    ? ' (it answered with a redirect)'
+    : sent
+      ? ` (it answered ${sent.status})`
+      : '';
+
 async function sameOrigin(ctx: Context, link: string): Promise<URL> {
   const { url } = await ctx.login();
   const at = new URL(link, url);
@@ -335,27 +352,31 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       // Larger: a link that takes the file, sent here; then the comment or the description takes it.
       const { structured } = await wilco.call('request_upload', { key, name, size, to });
       const link = await sameOrigin(ctx, structured['url'] as string);
-      const sent = await fetch(link, {
+      const sent = await fileFetch(link, {
         method: 'PUT',
         body: await readFile(path),
         headers: { 'Content-Type': 'application/octet-stream' },
-      }).catch(() => null);
-      if (sent === null || !sent.ok)
-        throw new CliError(
-          `wilco did not take ${name}${sent ? ` (it answered ${sent.status})` : ''}. Nothing was added.`,
-        );
+      });
+      if (sent === null || sent === 'redirect' || !sent.ok)
+        throw new CliError(`wilco did not take ${name}${answered(sent)}. Nothing was added.`);
       const markdown = structured['markdown'] as string;
       if (to === 'comment')
         await wilco.call('add_comment', { key, body: `${comment ?? ''}\n\n${markdown}` });
       if (to === 'description') {
-        const issue = (await wilco.call('get_issue', { key })).structured['issue'] as Issue;
+        // The whole description, every part get_issue answers, so nothing past the first part is lost.
+        const read = await wilco.call('get_issue', { key });
+        const issue = read.structured['issue'] as Issue;
+        let description = issue.description;
+        for (let next = read.structured['descriptionNextCursor']; typeof next === 'string';) {
+          const part = await wilco.call('get_issue', { key, descriptionCursor: next });
+          description += (part.structured['issue'] as Issue).description;
+          next = part.structured['descriptionNextCursor'];
+        }
         await wilco.call('update_issue', {
           key,
           version: issue.version,
           description:
-            issue.description.trim() === ''
-              ? markdown
-              : `${issue.description.trimEnd()}\n\n${markdown}`,
+            description.trim() === '' ? markdown : `${description.trimEnd()}\n\n${markdown}`,
         });
       }
       return {
@@ -383,13 +404,12 @@ export const GROUP_COMMANDS: Record<string, Command> = {
       if (file.download === undefined)
         throw new CliError(`wilco gives no download of ${file.name} to this token.`);
       const link = await sameOrigin(ctx, file.download.url);
-      // Its own name, never a path: a name from wilco cannot write outside this folder.
-      const path = str(ctx, 'output') ?? (basename(file.name).replace(/^\.+/, '') || file.id);
-      const answer = await fetch(link).catch(() => null);
-      if (answer === null || !answer.ok)
-        throw new CliError(
-          `wilco did not send ${file.name}${answer ? ` (it answered ${answer.status})` : ''}.`,
-        );
+      // Its own name, never a path: nothing from wilco (nor the id typed) writes outside this folder.
+      const path =
+        str(ctx, 'output') ?? (fileName(file.name) || fileName(ctx.args[0] ?? '') || 'download');
+      const answer = await fileFetch(link);
+      if (answer === null || answer === 'redirect' || !answer.ok)
+        throw new CliError(`wilco did not send ${file.name}${answered(answer)}.`);
       await writeFile(path, Buffer.from(await answer.arrayBuffer()), {
         flag: ctx.values['clobber'] === true ? 'w' : 'wx',
       }).catch((error: NodeJS.ErrnoException) => {

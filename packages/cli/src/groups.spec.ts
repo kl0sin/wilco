@@ -1,4 +1,6 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -505,5 +507,134 @@ describe('what the commands print', () => {
       'Exploring',
       '  IDEA-3  Exploring  at risk  Tom R.  Night routes',
     ]);
+  });
+});
+
+// A tool's answer changed for one test, then put back.
+async function answering<T>(
+  tool: string,
+  answer: (args: Record<string, unknown>) => object,
+  test: () => Promise<T>,
+): Promise<T> {
+  const before = ANSWERS[tool];
+  ANSWERS[tool] = answer;
+  try {
+    return await test();
+  } finally {
+    if (before) ANSWERS[tool] = before;
+  }
+}
+
+describe('attachment get, with a name or id that is a path', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['..', '../../x', 'x'],
+    ['.', '/tmp/abs', 'abs'],
+    ['', '', 'download'],
+    ['/', '../..', 'download'],
+    ['../../etc/passwd', 'f1', 'passwd'],
+  ])('a file named %j with the id %j lands here as %s', async (name, id, saved) => {
+    vi.stubGlobal('fetch', async () => new Response('hello'));
+    const here = mkdtempSync(join(tmpdir(), 'wilco-cli-get-'));
+    const was = process.cwd();
+    process.chdir(here);
+    try {
+      const { result } = await answering(
+        'get_attachment',
+        () => ({ attachment: { ...file, name, id } }),
+        () => run(['attachment', 'get', id]),
+      );
+      expect((result.data as { path: string }).path).toBe(saved);
+      expect(readdirSync(here)).toEqual([saved]);
+    } finally {
+      process.chdir(was);
+    }
+  });
+});
+
+describe('attachment add to a long description', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads every part of the description before it adds the link', async () => {
+    const first = `${'a'.repeat(9_998)}\n\n`;
+    const rest = 'b'.repeat(500);
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 201 }));
+    const big = join(dir, 'big3.bin');
+    writeFileSync(big, Buffer.alloc(300 * 1024, 1));
+    const { calls } = await answering(
+      'get_issue',
+      (args) =>
+        args['descriptionCursor'] === undefined
+          ? {
+              issue: { ...issue, description: first },
+              descriptionNextCursor: 'c2',
+              attachments: [],
+            }
+          : {
+              issue: { ...issue, description: rest },
+              descriptionNextCursor: null,
+              attachments: [],
+            },
+      () => run(['attachment', 'add', 'DSP-12', big, '--to', 'description']),
+    );
+    expect(calls.find(([tool]) => tool === 'update_issue')?.[1]).toEqual({
+      key: 'DSP-12',
+      version: 7,
+      description: `${first}${rest}\n\n[big.bin](attachment:f2)`,
+    });
+  });
+});
+
+describe('file links that redirect', () => {
+  // wilco's own address, answering every request with a 307 to another path of it.
+  async function redirecting() {
+    const hits: string[] = [];
+    const server = createServer((req, res) => {
+      hits.push(`${req.method} ${req.url}`);
+      if (req.url?.startsWith('/moved')) return res.end('moved');
+      res.writeHead(307, { Location: '/moved' }).end();
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    return { url, hits, server, login: async () => ({ url, token: 't' }) };
+  }
+
+  it('sends no file on: a 307 to the upload is not followed', async () => {
+    const at = await redirecting();
+    const big = join(dir, 'big4.bin');
+    writeFileSync(big, Buffer.alloc(300 * 1024, 1));
+    try {
+      await answering(
+        'request_upload',
+        () => ({ id: 'f2', url: '/api/v1/uploads/f2', markdown: '[big4.bin](attachment:f2)' }),
+        () =>
+          expect(run(['attachment', 'add', 'DSP-12', big], { login: at.login })).rejects.toThrow(
+            'wilco did not take big4.bin (it answered with a redirect). Nothing was added.',
+          ),
+      );
+      expect(at.hits).toEqual(['PUT /api/v1/uploads/f2']);
+    } finally {
+      at.server.close();
+    }
+  });
+
+  it('saves nothing from a download that redirects', async () => {
+    const at = await redirecting();
+    const out = join(mkdtempSync(join(tmpdir(), 'wilco-cli-moved-')), 'x.txt');
+    try {
+      await answering(
+        'get_attachment',
+        () => ({ attachment: { ...file, download: { url: '/files/f1' } } }),
+        () =>
+          expect(
+            run(['attachment', 'get', 'f1', '--output', out], { login: at.login }),
+          ).rejects.toThrow('wilco did not send trace.txt (it answered with a redirect).'),
+      );
+      expect(existsSync(out)).toBe(false);
+      expect(at.hits).toEqual(['GET /files/f1']);
+    } finally {
+      at.server.close();
+    }
   });
 });

@@ -521,6 +521,29 @@ describe('the wilco CLI', () => {
     const removal = /restore \S+ (\S+)$/m.exec(removed)?.[1] ?? '';
     expect(await ok(['attachment', 'restore', id, removal])).toBe('Put back rota.csv.\n');
 
+    // A file over 256 KB into a description longer than one part of get_issue: every character stays.
+    const long = Array.from(
+      { length: 240 },
+      (_, at) => `Line ${at} of the night rota notes, kept whole.`,
+    ).join('\n\n');
+    expect(long.length).toBeGreaterThan(10_000);
+    const notes = keyOf(
+      await ok(
+        ['issue', 'create', '--project', 'FLT', '--title', 'Long notes', '--body-file', '-'],
+        long,
+      ),
+    );
+    writeFileSync(join(folder, 'yard.csv'), 'bay,van,driver\nC,7,Jan S.\n'.repeat(12_000));
+    await ok(['attachment', 'add', notes, join(folder, 'yard.csv'), '--to', 'description']);
+    const stored = (await as(piotr).get(`/issues/${notes}`).expect(200)).body as {
+      description: string;
+    };
+    expect(stored.description).toMatch(/^Line 0 of the night rota notes, kept whole\.\n\n/);
+    expect(stored.description.slice(0, long.length)).toBe(long);
+    expect(stored.description.slice(long.length)).toMatch(
+      /^\n\n\[yard\.csv\]\(\/api\/v1\/attachments\//,
+    );
+
     expect(await ok(['project', 'view', 'FLT'])).toMatch(
       /^FLT {2}Fleet\n[\s\S]*\nStatuses\n {2}To do +to do\n/,
     );
