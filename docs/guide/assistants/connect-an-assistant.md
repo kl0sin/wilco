@@ -11,8 +11,6 @@ An assistant connected to wilco works on issues as you: it finds and reads issue
 
 Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone, open **Menu** first. Pick what you use, and the steps show under it.
 
-Until an assistant connects, the row's beacon icon gently moves.
-
 ## Claude Desktop
 
 ![Connect Claude Desktop: download the add-on, open the file, and click Allow when the browser opens wilco.](../images/connect-claude-desktop.png)
@@ -27,7 +25,7 @@ If your company's Claude plan keeps a list of allowed add-ons, only an Owner of 
 
 ### If your wilco is on the internet
 
-When your wilco is on the internet, the Claude Desktop tile shows **Add to Claude** instead. It opens Claude with wilco filled in: click **Add**, then **Allow** in wilco. The connection then works in Claude Desktop, on claude.ai and in the Claude app on your phone.
+When whoever runs your wilco has made it reachable from the internet, the Claude Desktop tile shows **Add to Claude** instead. It opens Claude with wilco filled in: click **Add**, then **Allow** in wilco. The connection then works in Claude Desktop, on claude.ai and in the Claude app on your phone.
 
 ## claude.ai
 
@@ -66,7 +64,7 @@ If no browser opens, run `codex mcp login wilco`.
 
 ## Another assistant
 
-Most assistants have a place to add an "MCP server" or "connector". Give it the address the page shows, which ends in `/mcp/oauth`, and click **Allow** when your browser opens wilco. If the assistant asks for a token instead, see [Use a token](#use-a-token).
+Most assistants that use tools from a server have a place to add one, often called "MCP server" or "connector". Give it the address the page shows, which ends in `/mcp/oauth`, and click **Allow** when your browser opens wilco. If the assistant asks for a token instead, see [Use a token](#use-a-token).
 
 ## Choose what the assistant may do
 

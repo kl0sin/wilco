@@ -4,7 +4,7 @@ import { meSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { freshDatabase, one, rows } from './support/db.js';
+import { countQueries, freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
@@ -169,13 +169,16 @@ describe('who am I', () => {
       sql`update "user" set last_seen_at = now() - interval '59 minutes' where id = ${ewa.userId}`,
     );
     const within = await seen();
-    await me(ewa.cookie).expect(200);
+    // The session already carries the stamp, so the guard does not even send the update.
+    const { queries } = await countQueries(() => me(ewa.cookie).expect(200));
+    expect(queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toEqual([]);
     expect(await seen()).toEqual(within);
     // Past it, the visit is stamped again.
     await rows(
       sql`update "user" set last_seen_at = now() - interval '61 minutes' where id = ${ewa.userId}`,
     );
-    await me(ewa.cookie).expect(200);
+    const stamped = await countQueries(() => me(ewa.cookie).expect(200));
+    expect(stamped.queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toHaveLength(1);
     expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
     // A refused request is no visit.
     await rows(

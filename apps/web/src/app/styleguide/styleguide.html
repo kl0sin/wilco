@@ -595,9 +595,7 @@
         Sidebar: every item one 36 px box on one axis, open and folded. Hover lightens a row and
         nudges its icon, the current one is a card with the orange tick; folded, the words fade
         (they stay the names, a tooltip shows them), the groups become short hairlines, and the
-        beacon's box is the Unfold control on hover or keyboard focus. Connect your assistant, until
-        the person's first assistant connects: the words in ink and the beacon's waves sending, at
-        rest under reduced motion
+        beacon's box is the Unfold control on hover or keyboard focus
       </h3>
       <div class="shell-samples">
         @for (rail of rails; track rail.name) {
@@ -665,16 +663,6 @@
                 <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-layout'"
                   ><span class="wl-box"><app-icon name="projects" [size]="16" /></span
                   ><span class="wl-nav-label" i18n>Projects</span></a
-                >
-                <!-- Connect until the person's first assistant connects: the words in ink, the beacon sending (connect and people design, option A). -->
-                <a
-                  class="wl-nav-link wl-sends"
-                  routerLink="/styleguide"
-                  [fragment]="'styleguide-shell'"
-                  aria-label="Connect your assistant, not connected yet"
-                  i18n-aria-label
-                  ><span class="wl-box"><app-icon name="beacon" [size]="16" /></span
-                  ><span class="wl-nav-label" i18n>Connect your assistant</span></a
                 >
               </div>
             </div>

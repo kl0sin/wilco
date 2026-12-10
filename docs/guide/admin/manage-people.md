@@ -2,7 +2,7 @@
 title: Manage people and organisation roles
 summary: Let people in, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
 for: Organisation Owners and Admins. Members see the list of people, without email addresses.
-also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected
+also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link
 ---
 
 # Manage people and organisation roles
@@ -18,17 +18,6 @@ Everyone in wilco has an organisation role:
 Open **People** in the sidebar, under **Workspace**.
 
 ![People: the sign-in address with Copy link, Find by name or email, and everyone with their role. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
-
-## See who is here and who has an assistant
-
-Next to each person, Owners and Admins see:
-
-- When they last used wilco in a browser: **Seen today**, **Seen 3 days ago**, **Seen 11 Nov**, or **Never signed in**.
-- The assistant they used most recently, such as **Claude Code, used today**, or **No assistant yet**. Revoked connections count too.
-
-An assistant working on its own does not count as a visit: it shows as their assistant. On a narrow window or a phone, both show under the email.
-
-Members do not see this.
 
 ## Let someone in
 

@@ -154,8 +154,11 @@ describe('people', () => {
       sql`insert into oauth_client (id, name, redirect_uris) values ('client-1', 'Claude Desktop (wilco)', '{http://127.0.0.1/cb}')`,
     );
     await rows(
-      sql`update api_token set oauth_client_id = 'client-1', created_at = '2026-12-02T08:00:00Z', revoked_at = now() where id = ${signIn}`,
+      sql`update api_token set oauth_client_id = 'client-1', created_at = now() - interval '8 days', revoked_at = now() where id = ${signIn}`,
     );
+    const signInAt = (
+      await one(sql<{ at: Date }>`select created_at as at from api_token where id = ${signIn}`)
+    ).at.toISOString();
     // Piotr never signed in in a browser since the column came.
     await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
     await rows(
@@ -184,7 +187,7 @@ describe('people', () => {
         name: 'Claude Desktop',
         clientName: 'Claude Desktop (wilco)',
         lastClient: null,
-        usedAt: '2026-12-02T08:00:00.000Z',
+        usedAt: signInAt,
       });
       expect(by['Anna K.']?.assistant).toBeNull();
     }

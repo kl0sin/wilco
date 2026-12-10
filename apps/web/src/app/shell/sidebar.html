@@ -151,14 +151,10 @@
     <p class="wl-nav-group"><span i18n>Workspace</span></p>
     <nav class="wl-nav" aria-label="Workspace" i18n-aria-label>
       @for (link of organisation(); track link.path) {
-        @let sending = link.path === '/connect' && sends();
-        <!-- Connect sends until the person's first assistant connects (connect and people design, option A); a screen reader hears why in its name, which starts with the words shown. -->
         <a
           class="wl-nav-link"
-          [class.wl-sends]="sending"
           [routerLink]="link.path"
           [attr.aria-current]="link.current"
-          [attr.aria-label]="sending ? notConnected : null"
           [attr.data-tip]="link.label"
           ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span
           ><span class="wl-nav-label">{{ link.label }}</span></a

@@ -82,11 +82,11 @@ export const SHELL_DRAWINGS: Record<ShellIconName, readonly Shape[]> = {
     c(6, 5.2, 2.3),
     p('M1.9 13.4c.5-2.4 2-3.7 4.1-3.7 1 0 1.9.3 2.6.9M14.3 11h-4.1M11.9 9.3 10.2 11l1.7 1.7'),
   ],
-  // The centre, then the inner and the outer pair of waves, each its own path, so the sidebar's Connect row can send them one after the other (shell.css `.wl-sends`).
   beacon: [
     p('M8 8h.01', 2.8),
-    p('M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8'),
-    p('M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8'),
+    p(
+      'M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8',
+    ),
   ],
   menu: [p('M2.5 4.5h11M2.5 8h11M2.5 11.5h11')],
   collapse: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10.5 6.5 9 8l1.5 1.5')],

@@ -1,7 +1,7 @@
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NOW } from './now';
-import { RelativeTimePipe, daysAgo, relativeTime, sentenceTime } from './relative-time';
+import { RelativeTimePipe, relativeTime, sentenceTime } from './relative-time';
 
 const NOW_ISO = '2026-11-20T14:35:00Z';
 
@@ -64,25 +64,5 @@ describe('sentenceTime', () => {
   ])('words %s as %s, after "on" %s', (at, words, on) => {
     expect(sentenceTime(at, now)).toEqual({ words, on });
     expect(relativeTime(at, now)).toBe(words);
-  });
-});
-
-// Connect and people design: People's "Seen …" and "…, used …" count calendar days, then weeks, then name the day.
-describe('daysAgo', () => {
-  const now = new Date(2026, 11, 10, 9, 0);
-  it.each([
-    [new Date(2026, 11, 10, 0, 5), 'today'],
-    [new Date(2026, 11, 10, 18, 0), 'today'],
-    [new Date(2026, 11, 9, 23, 50), 'yesterday'],
-    [new Date(2026, 11, 7, 12, 0), '3 days ago'],
-    [new Date(2026, 11, 4, 12, 0), '6 days ago'],
-    [new Date(2026, 11, 3, 12, 0), '1 week ago'],
-    [new Date(2026, 10, 26, 12, 0), '2 weeks ago'],
-    [new Date(2026, 10, 13, 12, 0), '3 weeks ago'],
-    [new Date(2026, 10, 12, 12, 0), '12 Nov'],
-    [new Date(2025, 10, 11, 12, 0), '11 Nov 2025'],
-    [new Date(Number.NaN), ''],
-  ])('says %s as "%s"', (at, words) => {
-    expect(daysAgo(at, now)).toBe(words);
   });
 });

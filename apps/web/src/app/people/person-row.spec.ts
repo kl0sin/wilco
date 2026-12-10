@@ -1,7 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { OrganisationRole, UserListItem } from '@wilco/contracts';
-import { NOW } from '../ui/format/now';
 import { PersonRow } from './person-row';
 import { rowActions, type RowActions } from './row-actions';
 import { ANNA_ROW, PIOTR_ROW, TOM_ROW } from './testing';
@@ -52,74 +51,6 @@ async function render(setup?: (host: Host) => void) {
 describe('PersonRow', () => {
   afterEach(() => {
     document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
-  });
-
-  // Connect and people design, option A: Owners and Admins see when each person was last here and their latest assistant, as columns and, on a narrow sheet, as a line under the email; a Member's list carries neither.
-  describe('last seen and assistant', () => {
-    beforeEach(() =>
-      TestBed.configureTestingModule({
-        providers: [{ provide: NOW, useValue: () => new Date(2026, 11, 10, 9, 0) }],
-      }),
-    );
-    const facts = async (person: Partial<UserListItem>) => {
-      const { el } = await render((host) => host.person.set({ ...PIOTR_ROW, ...person }));
-      const row = el.querySelector('app-person-row');
-      const say = (selector: string) =>
-        [...(row?.querySelectorAll(selector) ?? [])].map((node) =>
-          node.textContent?.replace(/\s+/g, ' ').trim(),
-        );
-      return {
-        cols: row?.classList.contains('cols'),
-        columns: [...say('.seen'), ...say('.ai')],
-        line: say('.facts > span'),
-        glyph: row?.querySelector('.ai app-icon') !== null,
-      };
-    };
-
-    it('says when the person was seen and names their assistant as people know it', async () => {
-      expect(
-        await facts({
-          lastSeenAt: new Date(2026, 11, 7, 12).toISOString(),
-          assistant: {
-            name: 'Claude Code on 1 Dec',
-            clientName: null,
-            lastClient: 'claude-code',
-            usedAt: new Date(2026, 11, 10, 8).toISOString(),
-          },
-        }),
-      ).toEqual({
-        cols: true,
-        columns: ['Seen 3 days ago', 'Claude Code, used today'],
-        line: ['Seen 3 days ago', 'Claude Code, used today'],
-        glyph: true,
-      });
-      // A sign-in not called yet goes by its client's registered name, without " (wilco)".
-      expect(
-        (
-          await facts({
-            lastSeenAt: new Date(2026, 10, 11, 12).toISOString(),
-            assistant: {
-              name: 'Claude Desktop',
-              clientName: 'Claude Desktop (wilco)',
-              lastClient: null,
-              usedAt: new Date(2026, 10, 26, 12).toISOString(),
-            },
-          })
-        ).columns,
-      ).toEqual(['Seen 11 Nov', 'Claude Desktop, used 2 weeks ago']);
-    });
-
-    it('says "Never signed in" and "No assistant yet", without the glyph', async () => {
-      expect(await facts({ lastSeenAt: null, assistant: null })).toMatchObject({
-        cols: true,
-        columns: ['Never signed in', 'No assistant yet'],
-        glyph: false,
-      });
-    });
-
-    it('shows nothing of it where the server sent neither, as to a Member', async () => {
-      expect(await facts({})).toEqual({ cols: false, columns: [], line: [], glyph: false });
-    });
   });
 
   it('names the select "Role of Piotr" and says the role with it', async () => {

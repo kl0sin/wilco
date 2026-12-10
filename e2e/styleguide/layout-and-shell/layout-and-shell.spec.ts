@@ -278,14 +278,14 @@ test('the sidebar: every item one 36 px box on one axis, open and folded, the wo
     });
   const opened = await geometry('open');
   const folded = await geometry('folded');
-  expect(opened).toHaveLength(8);
+  expect(opened).toHaveLength(7);
   for (const box of [...opened, ...folded]) {
     expect(box).toMatchObject({ x: 14, size: [36, 36], centre: 32 });
     expect([16, 24]).toContain(box.glyph);
   }
   expect(folded.map((box) => box.y)).toEqual(opened.map((box) => box.y));
   expect(opened.flatMap((box) => (box.words === null ? [] : [box.words]))).toEqual(
-    Array(8).fill(50),
+    Array(7).fill(50),
   );
   // Folded, from the search down: rows 2 apart, and one 28 px slot (2 + 28 + 2) between groups.
   const gaps = folded
@@ -308,33 +308,6 @@ test('the sidebar: every item one 36 px box on one axis, open and folded, the wo
   await expect(shut).toBeFocused();
   await expect(shut.locator('app-icon')).toHaveCSS('opacity', '1');
   await expect(beacon).toHaveCSS('opacity', '0');
-});
-
-// Connect and people design, option A: until the person's first assistant connects, Connect's words are in ink and its beacon's inner, then outer, waves dim and come back; opacity only, at rest under reduced motion.
-test('Connect sends until an assistant connects, opacity only, and rests under reduced motion', async ({
-  page,
-}) => {
-  await open(page, '/styleguide/layout-and-shell');
-  const row = page.locator('.shell-sample[data-rail="open"] .wl-sends');
-  await expect(row).toHaveAccessibleName('Connect your assistant, not connected yet');
-  const waves = () =>
-    row.locator('.wl-box path').evaluateAll((paths) =>
-      paths.map((path) => {
-        const style = getComputedStyle(path);
-        return [style.animationName, style.animationDuration];
-      }),
-    );
-  expect(await waves()).toEqual([
-    ['none', '0s'],
-    ['wl-send-in', '5s'],
-    ['wl-send-out', '5s'],
-  ]);
-  const plain = page.locator('.shell-sample[data-rail="open"] .wl-nav-link').nth(3);
-  const ink = await row.evaluate((node) => getComputedStyle(node).color);
-  expect(await plain.evaluate((node) => getComputedStyle(node).color)).not.toBe(ink);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect((await waves()).map(([name]) => name)).toEqual(['none', 'none', 'none']);
-  expect(await row.evaluate((node) => getComputedStyle(node).color)).toBe(ink);
 });
 
 test.describe('keys', () => {

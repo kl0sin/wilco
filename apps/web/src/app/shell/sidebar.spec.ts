@@ -23,7 +23,6 @@ async function render(
   ideasBoard: Me['ideasBoard'] = null,
   isNew = signal(false),
   version = signal<WilcoVersion | null>(null),
-  assistantConnected = signal(true),
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -35,7 +34,6 @@ async function render(
         useValue: {
           person: signal(person),
           ideasBoard: signal(ideasBoard),
-          assistantConnected,
           me: signal(null),
           signOut: () => Promise.resolve(true),
           can: (action: string) => definesFields && action === 'defineFields',
@@ -167,35 +165,6 @@ describe('Sidebar', () => {
       ['wilco 0.1.2 is out', '/settings#version'],
       ['Help?', '/help'],
     ]);
-  });
-
-  // Connect and people design, option A: the row's words in ink and its beacon sending, until one of the person's assistants has connected; at rest on its own page; plain once connected, without a reload.
-  it('makes Connect stand out until an assistant has connected, and says why in its name', async () => {
-    const connected = signal(false);
-    const { el, settle } = await render(
-      ANNA.user,
-      '/people',
-      false,
-      null,
-      signal(false),
-      signal(null),
-      connected,
-    );
-    const row = () => el.querySelector<HTMLElement>('a[href="/connect"]');
-    expect(row()?.classList.contains('wl-sends')).toBe(true);
-    // The motion says nothing to a screen reader: the name does, starting with the words shown.
-    expect(row()?.getAttribute('aria-label')).toBe('Connect your assistant, not connected yet');
-    expect(words(row())).toBe('Connect your assistant');
-    // Only Connect: no other row sends.
-    expect(el.querySelectorAll('.wl-sends')).toHaveLength(1);
-    // On its own page it is the current row; shell.css rests its motion there.
-    await TestBed.inject(Router).navigateByUrl('/connect');
-    await settle();
-    expect(row()?.getAttribute('aria-current')).toBe('page');
-    connected.set(true);
-    await settle();
-    expect(row()?.classList.contains('wl-sends')).toBe(false);
-    expect(row()?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {

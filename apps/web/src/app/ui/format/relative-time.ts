@@ -22,18 +22,6 @@ export function relativeTime(at: Date, now: Date, locale = 'en-US'): string {
   return say.format(Math.ceil(span / DAY), 'day');
 }
 
-/** How many days ago, for People's "Seen …" and "Claude Code, used …" (connect and people design), by the viewer's calendar: "today", "yesterday", "3 days ago" within a week, "2 weeks ago" within four, then the day as `lastChange` says it ("11 Nov", "11 Nov 2025"). Lower case, as the words sit inside a sentence; a time later than now (a clock ahead) is today. A time that cannot be read is ''. */
-export function daysAgo(at: Date, now: Date, locale = 'en-US'): string {
-  if (Number.isNaN(at.getTime())) return '';
-  const days = Math.max(0, calendarDays(at, now));
-  if (days === 0) return $localize`today`;
-  if (days === 1) return $localize`yesterday`;
-  const say = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
-  if (days < 7) return say.format(-days, 'day');
-  if (days < 28) return say.format(-Math.floor(days / 7), 'week');
-  return lastChange(at, now, locale);
-}
-
 /** A past time inside a sentence (deleted issues design, "When, in a sentence"): `relativeTime`'s words, and whether they are a day that takes "on" ("deleted on 3 Nov."), which is exactly when `relativeTime` hands the time to `lastChange` (two or more calendar days back), never a count of hours, so a cell and a sentence never disagree about the day. */
 export function sentenceTime(
   at: Date,
