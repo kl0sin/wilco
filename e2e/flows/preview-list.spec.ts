@@ -70,7 +70,7 @@ const answered = (page: Page, method: string, path: string) =>
   );
 
 async function openList(page: Page): Promise<void> {
-  await page.goto(`/projects/${DSP}`);
+  await page.goto(`/projects/${DSP}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await expect(row(page, keys[TITLES[0]]!)).toBeVisible();
 }
@@ -430,14 +430,14 @@ test.describe('the pane on the issue list', () => {
     await expect(pane(page).getByRole('textbox', { name: 'Title' })).toHaveCount(0);
     expect(peekOf(page)).toBe(order.at(-1));
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect.poll(() => focused(page)).toBe(order.at(-1));
 
     // Back closes; Forward opens it again.
     await row(page, first).click();
     await expect(page).toHaveURL(new RegExp(`peek=${first}$`));
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect(pane(page)).toBeHidden();
 
     // A filter changed while open, then Escape: the filter stays, peek goes.
@@ -447,10 +447,10 @@ test.describe('the pane on the issue list', () => {
     expect(peekOf(page)).toBe(first);
     await pane(page).focus();
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}\\?text=tablet$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues\\?text=tablet$`));
 
     // A reload reopens the pane on its issue, focus on its row.
-    await page.goto(`/projects/${DSP}?peek=${first}`);
+    await page.goto(`/projects/${DSP}/issues?peek=${first}`);
     await expect(paneTitle(page)).toBeVisible();
     await page.reload();
     await expect(paneTitle(page)).toBeVisible();
@@ -476,7 +476,7 @@ test.describe('the pane on the issue list', () => {
     await row(page, key).dblclick();
     await expect(page).toHaveURL(new RegExp(`/issues/${key}$`));
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     const opened = context.waitForEvent('page');
     await row(page, key).click({ modifiers: ['ControlOrMeta'] });
     const tab = await opened;
@@ -489,7 +489,7 @@ test.describe('the pane on the issue list', () => {
       .click();
     await expect(page.getByRole('heading', { level: 1, name: TITLES[0] })).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await context.close();
   });
 
@@ -516,7 +516,7 @@ test.describe('the pane on the issue list', () => {
     await expect(paneTitle(page)).toHaveText(TITLES[1]);
     await pane(page).focus();
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect.poll(() => focused(page)).toBe(from);
     await context.close();
   });
@@ -540,7 +540,7 @@ test.describe('the pane on the issue list', () => {
       )
       .toMatchObject({ width: 400, reserve: false });
     await page.setViewportSize({ width: 880, height: 900 });
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect.poll(() => focused(page)).toBe(key);
     await context.close();
   });
@@ -549,7 +549,7 @@ test.describe('the pane on the issue list', () => {
     browser,
   }) => {
     const { context, page } = await as(browser, PIOTR);
-    await page.goto(`/projects/${DSP}?peek=${hiddenKey}`);
+    await page.goto(`/projects/${DSP}/issues?peek=${hiddenKey}`);
     // No row for it: focus on the pane's heading, then on the list's h1 after Close, never the body.
     await expect(
       pane(page).getByRole('heading', { level: 2, name: 'Issue not found' }),
@@ -559,7 +559,7 @@ test.describe('the pane on the issue list', () => {
     );
     await expect(pane(page).getByRole('button', { name: /^Open / })).toHaveCount(0);
     await pane(page).getByRole('button', { name: 'Close the preview' }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await context.close();
   });
@@ -617,7 +617,7 @@ test.describe('the pane on the issue list', () => {
     await page.getByRole('menuitem', { name: 'Delete issue…' }).click();
     const confirm = page.getByRole('dialog', { name: `Delete ${key}?` });
     await confirm.getByRole('button', { name: 'Delete issue' }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect(page.getByRole('status').filter({ hasText: `${key} deleted.` })).toBeVisible();
     await expect(row(page, key)).toHaveCount(0);
     await expect.poll(() => focused(page)).not.toBe('body');
@@ -638,11 +638,11 @@ test.describe('the pane on the issue list', () => {
     await openList(page);
     await row(page, key).tap();
     await expect(page).toHaveURL(new RegExp(`/issues/${key}$`));
-    await page.goto(`/projects/${DSP}?peek=${key}`);
+    await page.goto(`/projects/${DSP}/issues?peek=${key}`);
     await expect(page).toHaveURL(new RegExp(`/issues/${key}$`));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
     expect(
       await page.evaluate(
@@ -719,7 +719,7 @@ test.describe('the pane on the issue list', () => {
     await expect(reduced.page).toHaveURL(new RegExp(`peek=${next}$`));
     expect(await moving(reduced.page)).toEqual([]);
     await reduced.page.keyboard.press('Escape');
-    await expect(reduced.page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(reduced.page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     expect(await moving(reduced.page)).toEqual([]);
     await reduced.context.close();
 
@@ -762,7 +762,7 @@ test.describe('the pane on the issue list', () => {
     await expect(paneTitle(page)).toBeVisible();
     await pane(page).focus();
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await expect(page.locator('.wl-issue-preview > section.out')).toBeAttached();
     for (const share of [0.25, 0.6])
       expect(midway(await still(share)), `closing at ${share}`).toBe(true);
@@ -847,7 +847,7 @@ test.describe('the pane on the issue list', () => {
     );
     await menu.getByRole('menuitemradio', { name: 'Opens the page' }).click();
     await pane(page).getByRole('button', { name: 'Close the preview' }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await row(page, second).click();
     await expect(page).toHaveURL(new RegExp(`/issues/${second}$`));
     await page.goBack();
@@ -856,13 +856,13 @@ test.describe('the pane on the issue list', () => {
     await expect(page).toHaveURL(new RegExp(`peek=${second}$`));
     await expect(pane(page)).toHaveAttribute('aria-label', `Preview of ${second}`);
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     // The close's own step back has landed in the app, not only in the address bar: the router takes a Back a timer later, and a key (which the browser runs before timers) pressed in between still finds the frame open, walks it, and is undone by that Back. The row is no longer the open one, and focus is on it (where the Alt-click left it).
     await expect(row(page, second)).not.toHaveAttribute('aria-current', 'true');
     await expect(row(page, second)).toBeFocused();
     await peek(page, first, TITLES[3]);
     await page.keyboard.press('Escape');
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     // Back through the command menu, by typing only.
     await page.keyboard.press('ControlOrMeta+k');
     const field = page.getByRole('dialog', { name: 'Search or jump to' }).getByRole('combobox');
@@ -959,7 +959,7 @@ test.describe('the pane on the issue list', () => {
     await expect(page.getByRole('heading', { level: 1, name: TITLES[0] })).toBeVisible();
     await expect(page.locator('app-activity-section ol.wl-entries > li')).not.toHaveCount(3);
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+    await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
     await context.close();
   });
 });

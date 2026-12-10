@@ -20,7 +20,7 @@ export function projectViews(key: string, ideas = false, releases = false): read
       id: 'issues',
       label: $localize`Issues`,
       icon: 'issues',
-      link: ['/projects', key],
+      link: ['/projects', key, 'issues'],
       paths: 'exact',
     },
     {

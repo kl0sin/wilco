@@ -70,7 +70,7 @@ test('An epic given through the API: every page still loads the answers that car
   // A row, as backlog.spec.ts and filters.spec.ts find one: a link named by its key and title.
   const row = page.getByRole('link', { name: new RegExp(`^${key} Route screen forgets`) });
   await expect(row).toBeVisible();
-  await page.goto(`/projects/${DSP}`);
+  await page.goto(`/projects/${DSP}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await expect(row).toBeVisible();
 

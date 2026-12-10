@@ -155,7 +155,7 @@ test('a saved view on the board and the issue list: made, taken back, renamed, m
     ).toBeVisible();
 
     // The same on the issue list: a second view, then moved above the first with Alt+ArrowUp.
-    await page.goto(`/projects/${KEY}?label=tablet`);
+    await page.goto(`/projects/${KEY}/issues?label=tablet`);
     await page.getByRole('button', { name: 'Save as a view' }).click();
     await page.getByRole('textbox', { name: 'A name for this view' }).fill(TABLET);
     await page.getByRole('textbox', { name: 'A name for this view' }).press('Enter');

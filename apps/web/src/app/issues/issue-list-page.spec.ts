@@ -1350,7 +1350,9 @@ describe('IssueListPage, a saved view open', () => {
     );
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Tablet work');
     expect(heading(el)).toMatch(/^Issues›Tablet work/);
-    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe('/projects/FLT');
+    expect(el.querySelector('[appTitleCrumb] a')?.getAttribute('href')).toBe(
+      '/projects/FLT/issues',
+    );
     expect(el.querySelector('app-page-header .crumb')?.children.length).toBe(0);
   });
 

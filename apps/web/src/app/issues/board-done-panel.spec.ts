@@ -94,7 +94,7 @@ describe('BoardDonePanel', () => {
     TestBed.resetTestingModule();
     const { el } = await render((host) => host.more.set(true));
     const link = [...el.querySelectorAll('a')].find((a) => words(a) === 'All done issues');
-    expect(link?.getAttribute('href')).toBe('/projects/FLT?status=Done&status=Closed');
+    expect(link?.getAttribute('href')).toBe('/projects/FLT/issues?status=Done&status=Closed');
     // A project of the simple template has one done status.
     TestBed.resetTestingModule();
     const simple: ProjectDetail = {
@@ -109,7 +109,7 @@ describe('BoardDonePanel', () => {
       [...one.el.querySelectorAll('a')]
         .find((a) => words(a) === 'All done issues')
         ?.getAttribute('href'),
-    ).toBe('/projects/FLT?status=Done');
+    ).toBe('/projects/FLT/issues?status=Done');
   });
 
   it('says "No cards." in a section without cards', async () => {

@@ -118,7 +118,7 @@ for (const [viewport, colorScheme] of [
       await finish(page, key, done);
 
       // 1. Releases from the sidebar (the page at 390): the next release 1.0 as one card with Ship 1.0 in the accent and the share bar; nothing planned after it.
-      await page.goto(`/projects/${key}`);
+      await page.goto(`/projects/${key}/issues`);
       if (viewport.width < 640) await page.goto(`/projects/${key}/releases`);
       else await page.getByRole('link', { name: 'Releases', exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: 'Releases' })).toBeVisible();

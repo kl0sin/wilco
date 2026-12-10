@@ -110,7 +110,7 @@ test("A deleted issue through the API: its project's Admin lists and reads it, a
   await expect(
     page.getByRole('heading', { level: 1, name: 'Depot floor scanner times out' }),
   ).toBeVisible();
-  await page.goto(`/projects/${DSP}`);
+  await page.goto(`/projects/${DSP}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(`^${live} `) })).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(`^${key} `) })).toHaveCount(0);

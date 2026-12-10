@@ -159,8 +159,8 @@ describe('IdeaGroups', () => {
     await fold('Not doing');
     const links = [...el.querySelectorAll<HTMLAnchorElement>('.older a')];
     expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
-      ['Older ideas are in the plain list', '/projects/IDEA?status=Shipped'],
-      ['Older ideas are in the plain list', '/projects/IDEA?status=Not%20doing'],
+      ['Older ideas are in the plain list', '/projects/IDEA/issues?status=Shipped'],
+      ['Older ideas are in the plain list', '/projects/IDEA/issues?status=Not%20doing'],
     ]);
   });
 

@@ -227,7 +227,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
     );
 
     // 1. The board from the project nav: the API chooses the running sprint (the Scrum scope), its four issues in To do, the fifth (in the backlog) not on it, no counts.
-    await page.goto(`/projects/${KEY}`);
+    await page.goto(`/projects/${KEY}/issues`);
     const read = boardRead(page, KEY);
     await page
       .getByRole('navigation', { name: 'Project' })

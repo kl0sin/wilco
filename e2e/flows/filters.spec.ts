@@ -76,7 +76,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   };
 
   // A pasted address: Bugs assigned to the viewer.
-  await page.goto(`/projects/${KEY}?type=Bug&assignee=me`);
+  await page.goto(`/projects/${KEY}/issues?type=Bug&assignee=me`);
   await expectIssueList(page, `Filters ${run}`);
   await shown(['Bug one']);
   await expect(page.getByText('Showing issues matching your filters.')).toBeVisible();
@@ -86,7 +86,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   await page.getByRole('button', { name: 'Status', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'To do', exact: true }).click();
   await expect(page).toHaveURL(
-    new RegExp(`/projects/${KEY}\\?status=To%20do&type=Bug&assignee=me$`),
+    new RegExp(`/projects/${KEY}/issues\\?status=To%20do&type=Bug&assignee=me$`),
   );
   await expect(page.getByRole('menu', { name: 'Status' })).toBeVisible();
   await checkAccessibility(page, 'the issue list with the status menu open');
@@ -106,7 +106,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
 
   // Clear filters: everything, done issues too, and no query.
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues$`));
   await shown(issues.map(([title]) => title));
   await expect(page.getByText('Showing all issues.')).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Filter by title or key' })).toBeFocused();
@@ -162,7 +162,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   // The backlog, as the API reads it: open issues only, so the done Task six is not among them.
   await shown(['Bug one', 'Bug two', 'Task five']);
   // A sprint that is not open reads "(not found)", as any missing value does.
-  await page.goto(`/projects/${KEY}?sprint=999999`);
+  await page.goto(`/projects/${KEY}/issues?sprint=999999`);
   await expect(
     page.getByRole('button', { name: 'Sprint: Sprint 999999 (not found)' }),
   ).toBeVisible();

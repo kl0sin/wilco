@@ -28,7 +28,7 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
     headers: { origin: new URL(page.url()).origin },
   });
   expect(created.ok()).toBe(true);
-  await page.goto(`/projects/${KEY}`);
+  await page.goto(`/projects/${KEY}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await createIssue(page, 'Crew switcher in the header');
   const row = page.getByRole('link', { name: new RegExp(`${KEY}-1 Crew switcher`) });

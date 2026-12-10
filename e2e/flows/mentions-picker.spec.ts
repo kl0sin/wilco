@@ -211,7 +211,7 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   expect(issue.description).toBe(`Steps. Ask [@${ewa.name}](mention:user/${ewa.id})`);
 
   // The issue list's pane: the same picker in its composer, Escape closing the picker only, the pane staying open.
-  await me.goto(`/projects/${KEY}`);
+  await me.goto(`/projects/${KEY}/issues`);
   await me.locator(`a[data-peek="${ISSUE}"]`).click();
   const pane = me.getByRole('region', { name: /^Preview of / });
   await expect(pane.locator('h2.title')).toHaveText(TITLE);

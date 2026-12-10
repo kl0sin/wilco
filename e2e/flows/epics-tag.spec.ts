@@ -187,12 +187,12 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(page).not.toHaveURL(/[?&]epic=/);
 
   // 3. The issue list: the Epic column, and its filter after Label.
-  await page.goto(`/projects/${DSP}`);
+  await page.goto(`/projects/${DSP}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   const listRow = (key: string) => page.getByRole('link', { name: new RegExp(`^${key} `) });
   await expect(listRow(keys.queue)).toHaveAccessibleDescription(new RegExp(`^Epic: ${DRIVER}\\.`));
   await expect(listRow(keys.queue).locator('app-epic-tag')).toHaveCount(1);
-  await page.goto(`/projects/${DSP}?epic=${keys.handover}`);
+  await page.goto(`/projects/${DSP}/issues?epic=${keys.handover}`);
   await expect(listRow(keys.shift)).toBeVisible();
   await expect(listRow(keys.queue)).toHaveCount(0);
   // The Showing line in the summary's type, as on the board.
@@ -279,7 +279,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await expect(page.getByText(`${keys.sheet} is now in ${HANDOVER}.`)).toBeVisible();
 
   // 8. New issue with a parent; Parent goes away when the type is Epic.
-  await page.goto(`/projects/${DSP}`);
+  await page.goto(`/projects/${DSP}/issues`);
   await page.getByRole('button', { name: /^New issue/ }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Retry the queue after a tunnel');

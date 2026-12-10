@@ -123,7 +123,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
     await checkAccessibility(page, 'the project’s fields');
 
     // A Bug: Customer and Due in its rail.
-    await page.goto(`/projects/${KEY}`);
+    await page.goto(`/projects/${KEY}/issues`);
     await createIssue(page, 'Crane permit missing for berth 4');
     // Enter on the row's link goes to the issue's page (a plain click only previews it beside the list).
     await page.getByRole('link', { name: new RegExp(`${KEY}-1 `) }).focus();

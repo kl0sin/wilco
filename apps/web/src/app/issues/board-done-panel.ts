@@ -135,7 +135,11 @@ let panels = 0;
       }
       @if (more()) {
         <p class="foot">
-          <a appLink [routerLink]="['/projects', projectKey()]" [queryParams]="allDone()" i18n
+          <a
+            appLink
+            [routerLink]="['/projects', projectKey(), 'issues']"
+            [queryParams]="allDone()"
+            i18n
             >All done issues</a
           >
         </p>

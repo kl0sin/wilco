@@ -111,7 +111,7 @@ test('Following: the line in every holder, F with Undo, F on a For you row, and 
   await expect(toggle(you)).toBeFocused();
 
   // The same line and F in the issue list's pane.
-  await you.goto(`/projects/${KEY}?peek=${key}`);
+  await you.goto(`/projects/${KEY}/issues?peek=${key}`);
   const pane = you.getByRole('region', { name: /^Preview of / });
   await expect(pane.locator('app-details-rail')).toBeVisible();
   await expect(followLine(pane).locator('.words')).toHaveText('You follow it: you reported it.');

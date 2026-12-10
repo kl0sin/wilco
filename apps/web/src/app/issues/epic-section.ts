@@ -156,7 +156,7 @@ let sections = 0;
               Showing the first 500 open issues.
               <a
                 appLink
-                [routerLink]="['/projects', epic().projectKey]"
+                [routerLink]="['/projects', epic().projectKey, 'issues']"
                 [queryParams]="{ epic: epic().key }"
                 >The issue list has them all.</a
               >

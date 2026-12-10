@@ -113,7 +113,9 @@ const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
                 ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
               >
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-              <a appLink tone="crumb" [routerLink]="['/projects', project.key]" i18n>Issues</a>
+              <a appLink tone="crumb" [routerLink]="['/projects', project.key, 'issues']" i18n
+                >Issues</a
+              >
               <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
               @if (issue.parent; as parent) {
                 <!-- Its epic (epics design, "The web: the epic page"): a plain crumb, its name cut at the crumb's width. -->
@@ -335,7 +337,7 @@ export class IssuePage {
   protected async leave(key: string): Promise<void> {
     forgetIssue(this.session.person()?.id, key);
     const project = this.shownIssue?.projectKey ?? key.slice(0, key.lastIndexOf('-'));
-    const left = await this.router.navigate(['/projects', project]);
+    const left = await this.router.navigate(['/projects', project, 'issues']);
     if (!left) return;
     const shownOn = this.router.url;
     const undo = this.deletedIssues;

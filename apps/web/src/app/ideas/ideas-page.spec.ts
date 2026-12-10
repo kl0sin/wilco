@@ -510,7 +510,7 @@ describe('IdeasPage', () => {
       line?.querySelector('a')?.getAttribute('href'),
     ]).toEqual([
       'This list holds the first open ideas in our order. Every idea is in the plain list.',
-      '/projects/IDEA',
+      '/projects/IDEA/issues',
     ]);
   });
 });

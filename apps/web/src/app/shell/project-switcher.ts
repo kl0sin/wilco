@@ -20,7 +20,14 @@ import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { currentUrl, projectKeyOf } from './current-url';
 import { boardFree, projectShown } from './project-nav';
-import { readRecent, rememberRecent, switchTarget, switcherRows } from './recent-projects';
+import {
+  lastViewIn,
+  readRecent,
+  rememberLastView,
+  rememberRecent,
+  switchTarget,
+  switcherRows,
+} from './recent-projects';
 
 /** Under the trigger, its width or wider; above it when there is no room below. */
 const POSITIONS: ConnectedPosition[] = [
@@ -79,6 +86,13 @@ export class ProjectSwitcher {
         if (key !== null && this.inProject()) rememberRecent(key, person);
         this.recent.set(readRecent(person));
       });
+    });
+    // The view this project opens on next time (design 2026-12-10-wilco-project-last-view): its id is known once the list is, so a renamed key keeps it; a project's own Ideas' key (its settings) is not the project's view.
+    effect(() => {
+      const url = this.url();
+      const view = projectKeyOf(url) === this.key() ? lastViewIn(url) : null;
+      const id = view && this.current()?.id;
+      if (view && id) rememberLastView(id, view, this.person());
     });
     // The matches change: the first one is the keyboard's.
     effect(() => {

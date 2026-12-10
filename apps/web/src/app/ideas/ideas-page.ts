@@ -768,7 +768,7 @@ export class IdeasPage {
     const key = this.boardKey();
     return key === null || parentOf(ideasPlaces(this.session), key) !== null
       ? null
-      : `/projects/${key}`;
+      : `/projects/${key}/issues`;
   });
   /** The board as far as it is known: the answer, else what the session says of it. */
   private readonly known = computed(() => {

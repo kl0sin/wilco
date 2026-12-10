@@ -33,7 +33,7 @@ A description or comment you were writing is kept in that browser tab, and comes
 
 ## Open a project
 
-After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", and when the project last changed. Click a project to open its issues.
+After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", and when the project last changed. Click a project to open it. The first time, it opens on **Issues**. After that, it opens on the page you used last in it, such as its **Board** or **Backlog**. Your browser remembers this for you until you sign out, and a link to a page, such as a project's **Board**, always opens that page.
 
 ## The sidebar
 
@@ -43,7 +43,7 @@ The sidebar is on the left of every page.
 
 1. **Search or jump to** opens the command menu, where you find any issue, project or page by typing. ⌘K (Ctrl+K on Windows and Linux) opens it from anywhere. See [Find anything with ⌘K](find-anything.md).
 2. **For you** lists what needs you and what moved on what you follow. An orange mark at its end says something new arrived. See [See what needs you](see-what-needs-you.md).
-3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board.
+3. The project you are in. Click it to switch to another project: type a few letters of its name or key in **Find a project**, or pick one under **Recent**. You land on the same page of the other project, such as its Board. From an issue or a page the other project does not have, you land on the page you used last in that project.
 4. The project's pages: **Issues**, **Backlog**, **Board**, **Releases**, **Ideas** (when the project has its own), **Members** and **Settings**. Saved views of the project are listed under them, under **Views**. See [Save a view](../views/save-a-view.md).
 5. **Workspace**: **All ideas** (the organisation's Ideas board, and any project's own), all **Projects**, **People**, the **Organisation** settings and **Connect your assistant**. While a newer wilco is out, Owners and Admins see a row such as **wilco 0.2.0 is out** above **Help**.
 6. **Help** opens this guide inside wilco: search it, or pick a page.

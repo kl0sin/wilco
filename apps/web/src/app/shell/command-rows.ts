@@ -572,7 +572,8 @@ export function assignedStep(
   people: readonly PersonRef[],
   me: string | null,
 ): CommandStep {
-  const list = (value: string) => `/projects/${project.key}?assignee=${encodeURIComponent(value)}`;
+  const list = (value: string) =>
+    `/projects/${project.key}/issues?assignee=${encodeURIComponent(value)}`;
   const you = people.find((person) => person.id === me);
   const options: CommandOption[] = [
     ...(you

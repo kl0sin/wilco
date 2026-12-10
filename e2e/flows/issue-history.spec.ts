@@ -33,7 +33,7 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await checkAccessibility(page, 'the new-project page');
   await page.getByRole('button', { name: 'Create project' }).click();
 
-  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues$`));
   await expectIssueList(page, 'Fleet');
   await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
   await checkAccessibility(page, 'the issue list');
@@ -42,7 +42,7 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await page.getByRole('link', { name: new RegExp(`${KEY}-1`) }).click();
   const pane = page.getByRole('region', { name: `Preview of ${KEY}-1` });
   await expect(pane).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}\\?peek=${KEY}-1$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/issues\\?peek=${KEY}-1$`));
   await pane.getByRole('button', { name: `Open ${KEY}-1` }).click();
 
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));

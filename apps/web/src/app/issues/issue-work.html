@@ -26,7 +26,7 @@
       <!-- A frame's way out is its Close (issue preview design, "States"). -->
       @if (holder() !== 'page') {
       } @else if (store.project(); as project) {
-        <a action appLink [routerLink]="['/projects', project.key]" i18n
+        <a action appLink [routerLink]="['/projects', project.key, 'issues']" i18n
           >Issues in {{ project.name }}</a
         >
       } @else {

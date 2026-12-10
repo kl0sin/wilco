@@ -186,7 +186,7 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
 
   // The issue list: the same line; N focuses the rows in the list's order, then opens the next in the pane once the pane is open.
   const listLines = linesRead(you, KEY);
-  await you.goto(`/projects/${KEY}`);
+  await you.goto(`/projects/${KEY}/issues`);
   await listLines;
   await expect(row(A).locator('app-foot-line')).toHaveText(
     new RegExp(`^\\s*Mentioned you\\s+·\\s+${piotr.name}\\s+·\\s+`),
@@ -362,7 +362,7 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
   await checkAccessibility(you, 'The board with a foot line at 390');
 
   const listLines = linesRead(you, KEY);
-  await you.goto(`/projects/${KEY}`);
+  await you.goto(`/projects/${KEY}/issues`);
   await listLines;
   const line = you
     .locator('li')

@@ -7,8 +7,8 @@ import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
 
-/** The recent issues' and projects' keys (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles and names stay on a browser only until someone signs out. */
-const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.'];
+/** The recent issues' and projects' keys and the projects' last views (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles, names and habits stay on a browser only until someone signs out. */
+const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.', 'wilco.project-views.'];
 
 function forgetRecents(): void {
   try {

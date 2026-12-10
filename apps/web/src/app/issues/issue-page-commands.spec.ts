@@ -84,7 +84,7 @@ async function render(
   });
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'projects/:key', children: [] }]),
+      provideRouter([{ path: 'projects/:key/issues', children: [] }]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
       ...(copied === undefined ? [] : [{ provide: Clipboard, useValue: { copy: () => copied } }]),
     ],
@@ -922,7 +922,7 @@ describe('IssuePage, its commands for the command menu', () => {
       dialogButton('Cancel')!.click();
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
       expect(server.calls.some((call) => call.method === 'DELETE')).toBe(false);
-      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT/issues');
     });
 
     it('deletes, goes to the issue list, says so in a toast and leaves Recent', async () => {
@@ -936,7 +936,7 @@ describe('IssuePage, its commands for the command menu', () => {
       });
       await ask(verb);
       dialogButton('Delete issue')!.click();
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT/issues'));
       await fixture.whenStable();
       expect(
         server.calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
@@ -959,7 +959,7 @@ describe('IssuePage, its commands for the command menu', () => {
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
       await fixture.whenStable();
       expect(toast()).toEqual(['FLT-449 is no longer there.', 'failure']);
-      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT/issues');
     });
 
     it('stays when refused for the role, says so, and reads the project again so the verb goes', async () => {
@@ -977,7 +977,7 @@ describe('IssuePage, its commands for the command menu', () => {
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
       await fixture.whenStable();
       expect(toast()).toEqual(['You can no longer change issues in this project.', 'failure']);
-      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT/issues');
       expect(verb('delete')).toBeUndefined();
     });
 
@@ -1225,10 +1225,10 @@ describe('IssuePage, its commands for the command menu', () => {
         .spyOn(TestBed.inject(DeletedIssues), 'undoDelete')
         .mockResolvedValue(undefined);
       await deleteIt(el, fixture);
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT/issues'));
       expect(toast()).toEqual(['FLT-449 deleted.', 'done', 'Undo']);
       TestBed.inject(ToastService).current()?.action?.run();
-      expect(undo.mock.calls).toEqual([['FLT-449', '/projects/FLT']]);
+      expect(undo.mock.calls).toEqual([['FLT-449', '/projects/FLT/issues']]);
     });
   });
 });

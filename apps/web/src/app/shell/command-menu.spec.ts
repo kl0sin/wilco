@@ -593,7 +593,7 @@ describe('CommandMenu', () => {
       dialog(),
       document.activeElement === opener,
       TestBed.inject(CommandRegistry).newIssueRequest(),
-    ]).toEqual(['/projects/DSP', null, false, { projectKey: 'DSP', title: null }]);
+    ]).toEqual(['/projects/DSP/issues', null, false, { projectKey: 'DSP', title: null }]);
   });
 
   it('offers no New issue of its own to a Viewer, nor while the project list could not be read', async () => {
@@ -897,7 +897,7 @@ describe('CommandMenu', () => {
 
     it('names the group after the current project while all its issues are the project’s, and ends it with All matches when the answer is full', async () => {
       const many = Array.from({ length: 20 }, (_, n) => hit(`DSP-${n + 1}`, `Dock ${n + 1}`));
-      const { type, searched, settle, press, router, opener } = await at('/projects/DSP', {
+      const { type, searched, settle, press, router, opener } = await at('/projects/DSP/issues', {
         issues: () => found(...many),
       });
       await type('dock');
@@ -913,7 +913,7 @@ describe('CommandMenu', () => {
       // From Issues of the same project only the query changes: a plain close.
       await settle();
       expect([router.url, dialog(), document.activeElement]).toEqual([
-        '/projects/DSP?text=dock',
+        '/projects/DSP/issues?text=dock',
         null,
         opener,
       ]);
@@ -979,7 +979,7 @@ describe('CommandMenu', () => {
       await press('ArrowDown');
       await press('Enter');
       expect([router.url, TestBed.inject(CommandRegistry).newIssueRequest()]).toEqual([
-        '/projects/DSP',
+        '/projects/DSP/issues',
         { projectKey: 'DSP', title: 'zzqx' },
       ]);
       for (const where of [
@@ -1631,21 +1631,21 @@ describe('CommandMenu', () => {
         await press('Enter');
         await searched();
         expect([router.url, dialog(), document.activeElement === opener]).toEqual([
-          `/projects/DSP?assignee=${PIOTR.user.id}`,
+          `/projects/DSP/issues?assignee=${PIOTR.user.id}`,
           null,
           false,
         ]);
       });
 
       it('opens the list for you and for nobody by the filter’s own words', async () => {
-        const first = await at('/projects/DSP', { people: PEOPLE });
+        const first = await at('/projects/DSP/issues', { people: PEOPLE });
         await first.type('assigned');
         await first.searched();
         await first.press('Enter');
         await first.searched();
         await first.press('Enter');
         await first.searched();
-        expect(first.router.url).toBe('/projects/DSP?assignee=me');
+        expect(first.router.url).toBe('/projects/DSP/issues?assignee=me');
         await first.reopen();
         await first.type('assigned');
         await first.searched();
@@ -1654,7 +1654,7 @@ describe('CommandMenu', () => {
         await first.press('ArrowDown');
         await first.press('Enter');
         await first.searched();
-        expect(first.router.url).toBe('/projects/DSP?assignee=none');
+        expect(first.router.url).toBe('/projects/DSP/issues?assignee=none');
       });
 
       it('says in a toast when the people could not be read, and stays at the root', async () => {
@@ -1832,7 +1832,7 @@ describe('CommandMenu', () => {
       expect(groupLabels()[0]).toBe('Dispatch');
       expect(selected()).toBe('Issues');
       await press('Enter');
-      expect(router.url).toBe('/projects/DSP');
+      expect(router.url).toBe('/projects/DSP/issues');
     });
   });
 });

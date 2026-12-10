@@ -79,7 +79,7 @@ describe('rootRows, saved views', () => {
     expect(project).toContain('Board');
     expect(find(rows, 'Tablet work')?.run).toEqual({
       kind: 'navigate',
-      url: `/projects/DSP?type=Bug&view=${TABLET.id}`,
+      url: `/projects/DSP/issues?type=Bug&view=${TABLET.id}`,
     });
   });
 
@@ -162,7 +162,7 @@ describe('rootRows', () => {
   it.each([
     ['/projects/DSP/board', 'Board', false],
     ['/projects/DSP/backlog', 'Backlog', false],
-    ['/projects/DSP', 'Issues', false],
+    ['/projects/DSP/issues', 'Issues', false],
     ['/projects/DSP/members', 'Members', true],
     ['/projects/DSP/settings', 'Settings', true],
     ['/projects/DSP/settings/workflow', 'Settings', true],
@@ -241,7 +241,7 @@ describe('rootRows', () => {
       },
     );
 
-    it.each(['/projects/DSP', '/projects/DSP/backlog', '/projects/DSP/board'])(
+    it.each(['/projects/DSP/issues', '/projects/DSP/backlog', '/projects/DSP/board'])(
       'is never offered on %s, where the page registers its own New issue, also while it loads',
       (url) => {
         expect(own(rootRows(sources(url)))).toBeUndefined();
@@ -329,12 +329,12 @@ describe('rootRows', () => {
   it('runs a page by its address, and the page shown by closing the menu', () => {
     const rows = rootRows(sources('/projects/DSP/board'));
     expect(find(rows, 'Backlog')?.run).toEqual({ kind: 'navigate', url: '/projects/DSP/backlog' });
-    expect(find(rows, 'Issues')?.run).toEqual({ kind: 'navigate', url: '/projects/DSP' });
+    expect(find(rows, 'Issues')?.run).toEqual({ kind: 'navigate', url: '/projects/DSP/issues' });
     expect(find(rows, 'Board')?.run).toEqual({ kind: 'close' });
     // On an issue page Issues is not the page shown: Enter opens the list.
     expect(find(rootRows(sources('/issues/DSP-14')), 'Issues')?.run).toEqual({
       kind: 'navigate',
-      url: '/projects/DSP',
+      url: '/projects/DSP/issues',
     });
   });
 
@@ -557,14 +557,14 @@ describe('rootRows', () => {
     ]);
     // A Viewer reads every section too; no project, no sections; never the organisation’s Custom fields’ id.
     const viewer = rootRows(
-      sources('/projects/DSP', { projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT] }),
+      sources('/projects/DSP/issues', { projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT] }),
     );
     expect(viewer.filter((row) => row.id.startsWith('page-project-settings-'))).toHaveLength(5);
     expect(
       rootRows(sources('/people')).some((row) => row.id.startsWith('page-project-settings-')),
     ).toBe(false);
     const ids = rootRows(
-      sources('/projects/DSP', { can: { defineFields: true, createProject: true } }),
+      sources('/projects/DSP/issues', { can: { defineFields: true, createProject: true } }),
     ).map((row) => row.id);
     expect(new Set(ids).size).toBe(ids.length);
     // Typed: “workflow” finds the section first.
@@ -583,7 +583,7 @@ describe('rootRows', () => {
     });
     const shown = (role: 'Member' | 'Viewer' | 'Admin', projects = true) =>
       rootRows(
-        sources('/projects/DSP', {
+        sources('/projects/DSP/issues', {
           projects: projects ? [{ ...DISPATCH, role }] : null,
         }),
       ).some((row) => row.id === 'page-project-settings-deleted');
@@ -595,7 +595,7 @@ describe('rootRows', () => {
     ]);
     // Typed: “deleted” finds it first for an Admin.
     const typed = rootRows(
-      sources('/projects/DSP', { projects: [{ ...DISPATCH, role: 'Admin' }] }),
+      sources('/projects/DSP/issues', { projects: [{ ...DISPATCH, role: 'Admin' }] }),
     );
     expect(rank('deleted', typed)[0]?.rows[0]?.row.id).toBe('page-project-settings-deleted');
   });
@@ -644,7 +644,7 @@ describe('rootRows, the click setting (issue preview plan, task 2b.2)', () => {
     rank(query, rows).flatMap((group) => group.rows.map(({ row }) => row.id));
 
   it('offers the one value not in force, by typing only, found by its words and synonyms', () => {
-    const preview = rootRows(sources('/projects/DSP'));
+    const preview = rootRows(sources('/projects/DSP/issues'));
     const row = find(preview, 'A click on an issue opens its page');
     expect([
       row?.typedOnly,
@@ -654,7 +654,7 @@ describe('rootRows, the click setting (issue preview plan, task 2b.2)', () => {
       ids('click', preview)[0],
       ids('preview', preview).includes('click-setting'),
     ]).toEqual([true, { kind: 'click', to: 'page' }, undefined, false, 'click-setting', true]);
-    const page = rootRows(sources('/projects/DSP', { click: 'page' }));
+    const page = rootRows(sources('/projects/DSP/issues', { click: 'page' }));
     expect([
       find(page, 'A click on an issue shows a preview')?.run,
       find(page, 'A click on an issue opens its page'),

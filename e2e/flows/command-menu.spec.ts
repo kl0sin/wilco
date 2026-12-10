@@ -179,7 +179,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(field(page)).toBeFocused();
   await expect(selected(page)).toContainText('New issue');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
   await expect(title).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(newIssue).toBeVisible();
@@ -265,7 +265,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(page).toHaveURL(new RegExp(`/issues/${DSP}-1$`));
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
   await expect(title).toBeFocused();
   await expect(title).toHaveValue('zzqy');
   // The words came from the menu, but they are typed words all the same: Escape asks before they are lost.
@@ -906,7 +906,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(selected(page)).toContainText('Anna K. (you)');
   await checkAccessibility(page, "the command menu's Issues assigned to step");
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}\\?assignee=me$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues\\?assignee=me$`));
   await expect(menu(page)).toBeHidden();
 
   // Tidy up: archive both projects, so they leave the project list's active rows.

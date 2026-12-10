@@ -42,7 +42,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     ).toBeVisible();
 
     // Piotr, an organisation Member without a role in it, cannot tell it from a missing project.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expect(piotr.getByRole('heading', { level: 1, name: 'Project not found' })).toBeVisible();
 
     // Anna adds him as a Viewer on its members screen.
@@ -58,7 +58,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await checkAccessibility(page, 'the members screen');
 
     // Piotr reads it, and changes nothing: no New issue, no edit controls.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expectIssueList(piotr, SECRET);
     await expect(piotr.getByRole('button', { name: 'New issue' })).toHaveCount(0);
     // C opens nothing for a reader.
@@ -90,7 +90,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await expect(members.getByText(PIOTR, { exact: true })).toHaveCount(0);
 
     // And he no longer finds it.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expect(piotr.getByRole('heading', { level: 1, name: 'Project not found' })).toBeVisible();
   } finally {
     await second.close();

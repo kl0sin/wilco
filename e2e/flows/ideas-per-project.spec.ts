@@ -254,7 +254,7 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     ).toHaveCount(0);
 
     // Kuba, its Member, at 1440 in dark: from the sidebar to the list, Briefing, the preview and the idea's page.
-    await jan.page.goto(`/projects/${KEY}`);
+    await jan.page.goto(`/projects/${KEY}/issues`);
     const read = answerTo(jan.page, 'GET', new RegExp(`^/api/v1/projects/${KEY}I/ideas$`));
     await jan.page
       .getByRole('navigation', { name: 'Project' })
