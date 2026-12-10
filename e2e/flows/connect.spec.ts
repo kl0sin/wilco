@@ -184,6 +184,79 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
   }
 });
 
+// Connect and people design, option A: until a person's first assistant connects, the sidebar's Connect row sends (words in ink, the beacon's waves dimming in turn) and says why to a screen reader; it goes plain as soon as the page sees the connection, without a reload.
+test('Connect stands out for a person who never connected, and goes plain when their first assistant calls', async ({
+  page,
+  request,
+}) => {
+  const run = stampNow().toString(36);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill(`ewa.${run}@example.com`);
+  await page.getByLabel('Name', { exact: true }).fill(`Ewa N. ${run}`);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  const row = page.getByRole('navigation', { name: 'Workspace' }).locator('a[href="/connect"]');
+  await expect(row).toHaveClass(/\bwl-sends\b/);
+  await expect(row).toHaveAccessibleName('Connect your assistant, not connected yet');
+  const waves = row.locator('.wl-box path');
+  await expect(waves.nth(1)).toHaveCSS('animation-name', 'wl-send-in');
+  await expect(waves.nth(2)).toHaveCSS('animation-name', 'wl-send-out');
+  await checkAccessibility(page, 'the sidebar with Connect sending');
+
+  let tokenId: string | null = null;
+  try {
+    await row.click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Connect your assistant' }),
+    ).toBeFocused();
+    // Its own page: the row is current and rests.
+    await expect(row).toHaveAttribute('aria-current', 'page');
+    await expect(waves.nth(1)).toHaveCSS('animation-name', 'none');
+    await expect(page.getByText('Loading your connections…')).toHaveCount(0);
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().endsWith('/api/v1/tokens'),
+    );
+    await page.getByRole('button', { name: 'Create token' }).click();
+    await page
+      .getByRole('form', { name: 'Create a token' })
+      .getByRole('button', { name: 'Create token' })
+      .click();
+    tokenId = ((await (await created).json()) as { token: { id: string } }).token.id;
+    const secret = await page.getByRole('textbox', { name: 'Token' }).inputValue();
+    // Made but not used: still not connected.
+    await expect(row).toHaveClass(/\bwl-sends\b/);
+    const hello = await request.post('/mcp', {
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        Accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2025-11-25',
+      },
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-11-25',
+          capabilities: {},
+          clientInfo: { name: 'claude-code', version: '2.1.335' },
+        },
+      },
+    });
+    expect(hello.status()).toBe(200);
+    await expect(page.getByText('Connected as Claude Code, just now.')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(row).not.toHaveClass(/\bwl-sends\b/);
+    await expect(row).toHaveAccessibleName('Connect your assistant');
+  } finally {
+    if (tokenId)
+      await page.request.post(`/api/v1/tokens/${tokenId}/revoke`, {
+        headers: { Origin: new URL(page.url()).origin },
+      });
+  }
+});
+
 test('a person picks Claude Desktop, downloads the add-on made for this wilco, and the page notices the sign-in', async ({
   page,
   context,

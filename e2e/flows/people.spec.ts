@@ -54,6 +54,11 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
 
     await page.getByRole('searchbox', { name: 'Find by name or email' }).fill(run);
     await expect(page).toHaveURL(new RegExp(`q=${run}`));
+    // Connect and people design, option A: an Owner sees when each person was last here and their assistant, as columns at this width. Jan signed in a moment ago and has none.
+    const janRow = page.locator('app-person-row').filter({ hasText: JAN.email });
+    await expect(janRow.locator('.seen')).toHaveText('Seen today');
+    await expect(janRow.locator('.ai')).toHaveText('No assistant yet');
+    await expect(janRow.locator('.facts')).toBeHidden();
 
     // Jan becomes an Admin: no question for an Admin change of someone else.
     await page.getByRole('button', { name: new RegExp(`^Role of ${JAN.name}`) }).click();
@@ -84,6 +89,7 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await expect(piotr.getByText(JAN.name)).toBeVisible();
     await expect(piotr.getByText('anna@example.com')).toHaveCount(0);
     await expect(piotr.getByRole('button', { name: /^Role of / })).toHaveCount(0);
+    await expect(piotr.getByText(/^(Seen |Never signed in|No assistant yet)/)).toHaveCount(0);
     await checkAccessibility(piotr, 'the people list for a Member');
   } finally {
     // Leave no Admin and no disabled person behind, whatever failed above.
