@@ -1,5 +1,5 @@
 // Admin: projects, roles, settings, people and the organisation. Saved changes are made only in a project of the guide's own, Yard checks (YRD, private, made by Anna K. with Ewa N. as a Member and Olek B. as a Viewer, each only if missing); Dispatch, Depot floor and the Ideas board are only read, and dialogs are shot and closed unsaved.
-export default async function ({ as, open, area, mark, unmark, settle }) {
+export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   const anna = await as('anna');
   const projects = await anna('GET', '/api/v1/projects');
   const list = Array.isArray(projects) ? projects : (projects.items ?? projects.projects ?? []);
@@ -91,7 +91,40 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
     { bottom: 0 },
   );
 
-  // People: the list, and the menu of one person.
+  // People: the table, and the menu of one person. Anna and Jan have an assistant, connected as an assistant does it (a token, then the MCP handshake that names the client), each only if they have none yet.
+  for (const [who, name, client] of [
+    ['anna', 'Anna K.', 'claude-code'],
+    ['jan', 'Jan S.', 'codex'],
+  ]) {
+    if (users.find((each) => each.name === name)?.assistant) continue;
+    const { secret } = await (
+      await as(who)
+    )('POST', '/api/v1/tokens', {
+      name: 'Laptop',
+      scope: 'issues:read',
+      expiresInDays: 90,
+    });
+    const hello = await fetch(`${BASE}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${secret}`,
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+        'mcp-protocol-version': '2025-11-25',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-11-25',
+          capabilities: {},
+          clientInfo: { name: client, version: '1.0.0' },
+        },
+      }),
+    });
+    if (!hello.ok) throw new Error(`The MCP handshake of ${who}: ${hello.status}`);
+  }
   await page.goto('/people');
   await settle(page);
   await page.getByRole('button', { name: 'More for Piotr' }).click();
@@ -99,7 +132,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await menu.waitFor();
   await area(page, 'people-list', [
     page.getByRole('heading', { level: 1 }),
-    page.getByRole('list', { name: 'Everyone in the organisation' }),
+    page.getByRole('table', { name: 'Everyone in the organisation' }),
     menu,
   ]);
   await page.keyboard.press('Escape');
