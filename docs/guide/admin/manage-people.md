@@ -25,7 +25,7 @@ Owners and Admins see everyone in a table:
 
 - **Last seen**: when they last used wilco in a browser, such as **Today**, **3 days ago**, **11 Nov**, or **Never signed in**. A green dot marks today.
 - **Assistant**: the one they used most recently, such as **Claude Code**, or **No assistant yet**. Revoked connections count too.
-- **Projects**: up to three of the projects they were added to.
+- **Projects**: up to three of the projects they were added to, where they worked last first, and "and more" when there are others. Select them to see every project with their role there; past eight, **Find a project** narrows the list. An Owner or Admin reads **Every project**: the organisation role makes them Admin in each.
 - **Joined**: the day they first signed in.
 
 An assistant working on its own does not count as a visit: it shows as their assistant.

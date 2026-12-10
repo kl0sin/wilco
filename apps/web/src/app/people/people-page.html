@@ -78,6 +78,7 @@
           [actionsFor]="actionsFor"
           [me]="me()?.id"
           [busy]="store.busy()"
+          [projectsOf]="store.projectsOf"
           (role)="changeRole($event.person, $event.role)"
           (disable)="disable($event)"
           (enable)="enable($event)"

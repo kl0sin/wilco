@@ -9,6 +9,7 @@ import { formatDate } from '../ui/format/date';
 import { calendarDays, lastChange } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
 import { Select, type SelectOption } from '../ui/molecules/select';
+import { PersonProjects, type ProjectsLoader } from './person-projects';
 import { ROLE_NAMES } from './role-names';
 import type { RowActions } from './row-actions';
 
@@ -46,11 +47,17 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
   role: (person) => ROLE_ORDER[person.organisationRole],
   seen: (person) => newest(person.lastSeenAt),
   assistant: (person) => (person.assistant ? assistantName(person.assistant) : null),
-  projects: (person) => (person.projects?.length ? person.projects.join(' ') : null),
+  // "Every project" (an Owner or Admin) before any key, "No projects" last.
+  projects: (person) =>
+    ['Owner', 'Admin'].includes(person.organisationRole)
+      ? ''
+      : person.projects?.length
+        ? person.projects.join(' ')
+        : null,
   joined: (person) => newest(person.joinedAt),
 };
 
-/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three project keys and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 960 px of sheet each person becomes label and value lines. Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
+/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three of their projects as tiles (`PersonProjects`) and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 960 px of sheet each person becomes label and value lines. Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
 @Component({
   selector: 'app-people-table',
   imports: [
@@ -63,6 +70,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
     MenuHeld,
     MenuPanel,
     MenuItem,
+    PersonProjects,
     Select,
   ],
   styleUrls: ['./people-table.css', './more-button.css'],
@@ -172,11 +180,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
               }
             </td>
             <td [attr.data-label]="labels.projects">
-              @if (person.projects?.length) {
-                <span class="keys">{{ person.projects?.slice(0, 3)?.join(' ') }}</span>
-              } @else {
-                <span class="none" i18n>No projects</span>
-              }
+              <app-person-projects [person]="person" [load]="projectsOf()" />
             </td>
             <td [attr.data-label]="labels.joined">
               @if (person.joinedAt; as at) {
@@ -237,6 +241,8 @@ export class PeopleTable {
   readonly actionsFor = input.required<(person: UserListItem) => RowActions>();
   /** The signed-in person's id. */
   readonly me = input<string>();
+  /** Every project of a person, asked when their Projects list opens. */
+  readonly projectsOf = input.required<ProjectsLoader>();
   /** The people a change is on its way for. */
   readonly busy = input<ReadonlySet<string>>(new Set());
   readonly role = output<{ person: UserListItem; role: OrganisationRole }>();

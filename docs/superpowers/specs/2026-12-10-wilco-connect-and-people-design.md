@@ -30,23 +30,36 @@ Date: 2026-12-10. For 0.1.1. The owner's ask (2026-12-09): "Connect your assista
 - **Role**: quiet words with a chevron that open the role menu (the select's property look, `snug`, in the body's type). The roles the viewer may give are offered. Where none may be (the last active Owner's own row, an Owner seen by an Admin) every role is shown, the others quiet, and the reason is said only inside the menu, after the roles ("You are the only active Owner. Make someone else an Owner before you change your role.", "Only an Owner can change an Owner."). A disabled person's role is plain words; More has Enable.
 - **Last seen**: "Today" with a small green dot (`--chip-ok`; never without the word), "Yesterday", "3 days ago", "2 weeks ago" (within four weeks), then the day ("11 Nov", with the year when not this one); "Never signed in". Counted on the viewer's calendar.
 - **Assistant**: a generic mark for its kind (a desktop for Claude Desktop, a terminal for the rest) and its name as the connect page names it ("Claude Code", "Codex", what an unknown client calls itself); "No assistant yet".
-- **Projects**: up to three keys, A to Z, in mono; no "+N" (a count that grows with data); "No projects".
+- **Projects**: up to three project tiles, where the person was active last first, and "and more"; "Every project" for an Owner or Admin; "No projects". See section 3.
 - **Joined**: the day they first signed in.
 
-**Sorting.** A header is a button; pressing it sorts by its column in the column's natural order (A to Z, Owner first, seen most recently first, assistant A to Z, projects A to Z, newest first), pressing it again turns it round; `aria-sort` on the header. An empty cell sorts last either way. Default: Last seen, most recent first.
+**Sorting.** A header is a button; pressing it sorts by its column in the column's natural order (A to Z, Owner first, seen most recently first, assistant A to Z, projects: "Every project" first, then by the keys shown, newest first), pressing it again turns it round; `aria-sort` on the header. An empty cell sorts last either way. Default: Last seen, most recent first.
 
 **Filters.** Chips on the header's filter line, beside the search: Everyone, No assistant yet (and not disabled), Not seen for 2 weeks (no visit in the last 14 days or never, and not disabled), Disabled. A chip that keeps nobody says so in a sentence ("Everyone has connected an assistant.", "Everyone was here in the last two weeks.", "Nobody is disabled.") with Show everyone. They are not in the address (default taken: the search is, the chips are a passing view).
 
-**Emails** break only before "@" or "." (a `<wbr>` there, `overflow-wrap: normal` on the line), never inside a word; Person takes 30% of the table, from Assistant and Projects, as Role and Joined are at their least at the 960 px edge.
+**Emails** break only before "@" or "." (a `<wbr>` there, `overflow-wrap: normal` on the line), never inside a word; Person takes 27% of the table and Projects 19% (round 4: three tiles and "and more" on one line at 1440; nearer the 960 px edge "and more" goes under the tiles), as Role and Joined are at their least at the 960 px edge.
 
 **Narrow.** Under 960 px of sheet (`@container sheet`, the breakpoint the split layouts and the releases use, so a sheet narrowed by the sidebar stacks too: at 1024 with the sidebar open the seven columns broke emails mid-word) each person becomes a block: the person on top, More at its corner, then label and value pairs (the headers become the labels) in an auto-fill grid, two or three to a line on a wide stack and one at 390, whole words, nothing scrolling sideways. The header row goes with its sort buttons, so a stacked table keeps the default order (Last seen, most recent first) and no hidden button is a Tab stop.
+
+## 3. Projects on People (round 4, A)
+
+Round 4 (`v4-*`, section "3 · Projects on People" of the prototype) asked how a person's projects should read once there are many of them. His pick: "opcja A jest jak najbardziej spoko".
+
+- **The cell.** Up to three of the app's project tiles (24 px), the project where the person was active last first. Past three, the words "and more", never a number (a count that grows with data). Tiles and words are one quiet button with a small chevron; its name is "Projects of Olek B.: YRD, DSP, DPF and more" (the keys the tiles draw, as the list sends no names).
+- **The popover**, "Projects of Olek B.": every project with its tile, name, key and the person's role there (Viewer, Member, Admin), most recent first, each a link to the project. Past eight projects it has "Find a project" at the top (by name or key, "No project matches"), which takes the focus; else the panel does. Escape or a click outside closes it and the focus goes back to the button. It opens below the button, or above when there is no room below (a phone), and is at most the screen's width less its margins. Its rows are asked for when it opens ("Loading the projects…", "The projects could not be loaded." with Try again).
+- **An Owner or Admin of the organisation** is Admin in every project by that role, so the cell reads "Every project"; its popover says why ("An Owner of the organisation is Admin in every project.") with no rows. The prototype's `pop-anna` shot shows rows; the brief settled on the note.
+- **Someone in none** reads "No projects", which is not a button.
+- **Order.** The person's latest event in the project (`issue_event.actor_id`, so what they did through one of their tokens counts as theirs), else the day the binding was made; then by key. One order for the cell and the popover, so the first three agree. Index `issue_event_actor` (migration 0034) makes it one probe per binding.
+- **The answer stays small.** `GET /users` carries up to three keys and `moreProjects`, a yes or no. `GET /users/:id/projects` gives every one (`key`, `name`, `role`) to an Owner or Admin alone; anyone else is refused 403 before the person is looked up, so it says nothing of who exists; an unknown person is 404 to an Owner or Admin.
+- **Sorting** by Projects puts "Every project" first, then by the keys shown, "No projects" last.
+- **Stacked and at 390** the same button stands in the Projects line.
 
 ## Data
 
 - `user.last_seen_at` (migration 0033). Everyone who signed in before it gets the latest of their sign-up and their sessions' last renewal; a placeholder from a Jira import stays null.
 - **"Seen" is a visit in a browser.** The auth guard stamps it on a request with a session it lets through, at most once an hour per person: Better Auth reads the column with the session (an additional field), so the guard writes only when the hour has passed, and the update's own condition makes two tabs write once. It never throws. An assistant's use is not a visit: it shows as the assistant.
 - **The assistant** is the person's token with the latest use (a sign-in not used yet: when it signed in), among those that connected. The server works out its name and sends only that: what its MCP client called itself (`last_client`, as people know it: `clientDisplayName` in the contracts), else the client it registered as without " (wilco)", else none, and the table says "An assistant". Never the token's own name: its owner may write anything into it ("Olek private laptop"), and as in the audit log it is never shown to anyone else.
-- **Projects** are the projects the person has a binding in (added on the project's Members page, or the creator's), archived ones and Ideas boards left out, by key A to Z; organisation-wide access without a binding is not listed. **Joined** is `user.created_at`, the first sign-in.
+- **Projects** are the projects the person has a binding in (added on the project's Members page, or the creator's), archived ones and Ideas boards left out, where they were active last first (section 3); organisation-wide access without a binding is not listed. **Joined** is `user.created_at`, the first sign-in.
 
 ## Defaults taken
 

@@ -44,6 +44,15 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await expect(cell(2)).toHaveText('Today');
     await expect(cell(3)).toHaveText('No assistant yet');
     await expect(cell(4)).toHaveText('No projects');
+    // Round 4, option A: an Owner is Admin in every project by that role, which her Projects popover says; Escape closes it and the focus goes back.
+    const every = page.getByRole('button', { name: 'Projects of Anna K.: Every project' });
+    await every.click();
+    const pop = page.getByRole('dialog', { name: 'Projects of Anna K.' });
+    await expect(pop).toContainText('An Owner of the organisation is Admin in every project.');
+    await checkAccessibility(page, 'a person’s projects, open');
+    await page.keyboard.press('Escape');
+    await expect(pop).toBeHidden();
+    await expect(every).toBeFocused();
 
     // Anna's own role menu opens; when she is the last active Owner the other roles are quiet and the menu says why.
     const own = page.getByRole('button', { name: /^Role of Anna K\./ });

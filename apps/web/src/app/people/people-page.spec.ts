@@ -30,7 +30,8 @@ const WITH_FACTS: readonly UserListItem[] = [
     ...ANNA_ROW,
     lastSeenAt: daysAgo(0),
     assistant: { name: 'Claude Code' },
-    projects: ['DPF', 'DSP', 'IDEA', 'OPS'],
+    projects: ['DPF', 'DSP', 'OPS'],
+    moreProjects: true,
     joinedAt: new Date(2026, 8, 2).toISOString(),
   },
   {
@@ -46,7 +47,8 @@ const WITH_FACTS: readonly UserListItem[] = [
     ...TOM_ROW,
     lastSeenAt: null,
     assistant: { name: null },
-    projects: ['DSP'],
+    projects: ['DSP', 'DPF', 'YRD'],
+    moreProjects: true,
     joinedAt: daysAgo(40),
   },
 ];
@@ -455,7 +457,7 @@ describe('PeoplePage', () => {
     );
   });
 
-  it('shows Owners and Admins a table: last seen, the assistant, three projects and the day joined, by last seen', async () => {
+  it('shows Owners and Admins a table: last seen, the assistant, their projects and the day joined, by last seen', async () => {
     const { rows, el } = await render({ 'GET /users': ok(WITH_FACTS) });
     const cells = (row: HTMLElement | undefined) =>
       [...(row?.querySelectorAll('td') ?? [])].map((cell) =>
@@ -471,10 +473,10 @@ describe('PeoplePage', () => {
       'Actions',
     ]);
     expect(rows().map((row) => cells(row).slice(2, 6))).toEqual([
-      ['Today', 'Claude Code', 'DPF DSP IDEA', '2 Sep'],
-      ['3 days ago', 'Claude Desktop', 'DSP', '14 Oct 2025'],
+      ['Today', 'Claude Code', 'Every project', '2 Sep'],
+      ['3 days ago', 'Claude Desktop', 'Every project', '14 Oct 2025'],
       ['2 weeks ago', 'No assistant yet', 'No projects', '20 Nov'],
-      ['Never signed in', 'An assistant', 'DSP', '31 Oct'],
+      ['Never signed in', 'An assistant', 'DSP DPF YRD and more', '31 Oct'],
     ]);
     expect(cells(rows()[3])[0]).toBe('Tom R.Disabled 12 Novtom@example.com');
     // The green dot stands beside "Today" only; the assistant's mark says its kind.

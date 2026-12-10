@@ -1,0 +1,123 @@
+/* A person's projects in People's table (connect and people design, "Projects"): a quiet button of tiles and words, and its popover, as the project switcher's. */
+.none {
+  color: var(--text3);
+}
+.open {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  min-block-size: var(--control-md);
+  margin-inline-start: calc(var(--space-6) * -1);
+  padding: var(--space-2) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-nav);
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+@media (hover: hover) {
+  .open:hover {
+    background: var(--hover-veil);
+  }
+}
+.open[aria-expanded='true'] {
+  background: var(--hover-veil);
+}
+.open app-icon {
+  color: var(--text3);
+}
+.tiles,
+.tail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+/* "and more" goes under the tiles when the column is narrow; stacked, always (the prototype at 390), so the button stays as narrow as its tiles. */
+@container sheet (width < 960px) {
+  .open.more {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.words {
+  white-space: nowrap;
+}
+.pop {
+  --person-projects-pop: 340px;
+  inline-size: var(--person-projects-pop);
+  max-inline-size: calc(100vw - 2 * var(--gutter-narrow));
+  outline: 0;
+}
+.title {
+  margin: var(--space-4) var(--space-8) 0;
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.note {
+  margin: var(--space-2) var(--space-8) var(--space-4);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.find {
+  margin-block-start: var(--space-10);
+}
+.group {
+  margin: 0;
+  padding: var(--space-10) var(--space-8) var(--space-4);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text3);
+}
+.again {
+  margin: var(--space-4) var(--space-8) var(--space-8);
+}
+ul {
+  --person-projects-list: 336px;
+  max-block-size: min(50dvh, var(--person-projects-list));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-nav);
+  color: var(--text);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  li a:hover {
+    background: var(--hover);
+    box-shadow: var(--ring-hairline);
+  }
+}
+.words:has(.name) {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  white-space: normal;
+}
+.name {
+  font-weight: var(--fw-strong);
+}
+.key {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-xs);
+  line-height: var(--lh-mono-xs);
+  color: var(--text3);
+}
+.role {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}

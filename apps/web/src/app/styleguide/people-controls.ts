@@ -13,7 +13,7 @@ import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SearchField } from '../ui/atoms/search-field';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Select, type SelectOption } from '../ui/molecules/select';
-import type { UserListItem } from '@wilco/contracts';
+import type { PersonProject, UserListItem } from '@wilco/contracts';
 import { PeopleTable } from '../people/people-table';
 import { rowActions } from '../people/row-actions';
 import { NOW } from '../ui/format/now';
@@ -175,6 +175,7 @@ const person = (id: string, name: string): PersonRef => ({
       <app-people-table
         [people]="table"
         [actionsFor]="tableActions"
+        [projectsOf]="projectsOf"
         [me]="table[0]?.id"
         (role)="answer.set($event.person.name + ': ' + $event.role)"
       />
@@ -380,35 +381,66 @@ export class PeopleControls {
     row('1', 'Anna K.', 'Owner', {
       lastSeenAt: ago(0),
       assistant: used('Claude Code'),
-      projects: ['DPF', 'DSP', 'IDEA'],
+      projects: ['DPF', 'DSP', 'YRD'],
+      moreProjects: true,
       joinedAt: new Date(2026, 8, 2).toISOString(),
     }),
     row('2', 'Ewa N.', 'Admin', {
       lastSeenAt: ago(1),
       assistant: used('Claude Desktop'),
-      projects: ['DSP', 'IDEA'],
+      projects: ['DSP', 'YRD'],
+      moreProjects: false,
       joinedAt: new Date(2026, 8, 4).toISOString(),
     }),
     row('3', 'Maja W.', 'Member', {
       lastSeenAt: ago(3),
-      projects: ['DPF'],
+      projects: ['YRD', 'DSP', 'DPF'],
+      moreProjects: true,
       joinedAt: new Date(2026, 9, 20).toISOString(),
     }),
     row('4', 'Olek B.', 'Member', {
       lastSeenAt: ago(15),
       assistant: used('cursor-agent'),
-      projects: ['IDEA'],
+      projects: ['DPF', 'DSP'],
+      moreProjects: false,
       joinedAt: new Date(2026, 10, 1).toISOString(),
     }),
     row('5', 'Tom R.', 'Member', {
       lastSeenAt: ago(29),
       assistant: used('Codex'),
       projects: ['DSP'],
+      moreProjects: false,
       joinedAt: new Date(2026, 8, 8).toISOString(),
       disabledAt: new Date(2026, 10, 12).toISOString(),
     }),
     row('6', 'Jan S.', 'Member', { lastSeenAt: null, joinedAt: ago(2) }),
   ];
+  /** Every project of a person, as GET /users/:id/projects answers: Maja W. is in thirty, so her list has Find a project. */
+  protected readonly projectsOf = (id: string): Promise<readonly PersonProject[]> => {
+    const first: PersonProject[] = [
+      { key: 'YRD', name: 'Yard checks', role: 'Member' },
+      { key: 'DSP', name: 'Dispatch', role: 'Viewer' },
+      { key: 'DPF', name: 'Depot floor', role: 'Viewer' },
+    ];
+    const places = ['North', 'Harbour', 'Bridge', 'River', 'Hill', 'Mill'];
+    const works = ['depot', 'yard', 'returns', 'cold store', 'fleet'];
+    const rest = places.flatMap((place) =>
+      works.map((work): PersonProject => ({
+        key: `${place.slice(0, 2)}${work.slice(0, 1)}`.toUpperCase(),
+        name: `${place} ${work}`,
+        role: 'Viewer',
+      })),
+    );
+    const by: Record<string, readonly PersonProject[]> = {
+      [this.table[2]?.id ?? '']: [...first, ...rest],
+      [this.table[3]?.id ?? '']: [first[2]!, first[1]!].map((project) => ({
+        ...project,
+        role: 'Member',
+      })),
+      [this.table[4]?.id ?? '']: [first[1]!],
+    };
+    return Promise.resolve(by[id] ?? []);
+  };
   protected readonly tableActions = (person: UserListItem) =>
     rowActions({ id: this.table[0]?.id ?? '', role: 'Owner' }, person, 1);
   protected readonly member = signal('Member');

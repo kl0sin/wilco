@@ -13,19 +13,19 @@ table {
   table-layout: fixed;
 }
 .w-who {
-  inline-size: 30%;
+  inline-size: 27%;
 }
 .w-role {
   inline-size: 11%;
 }
 .w-seen {
-  inline-size: 14%;
+  inline-size: 13%;
 }
 .w-ai {
-  inline-size: 16%;
+  inline-size: 15%;
 }
 .w-keys {
-  inline-size: 14%;
+  inline-size: 19%;
 }
 .w-joined {
   inline-size: 9%;
@@ -146,12 +146,6 @@ tbody tr + tr td {
 .client app-icon {
   flex: none;
   color: var(--text3);
-}
-.keys {
-  word-spacing: var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono-sm);
-  color: var(--text2);
 }
 /* A disabled person: the face fades, the name and the other cells go quiet; the chip says it in words. */
 .off app-face {

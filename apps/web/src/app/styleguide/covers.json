@@ -28,6 +28,8 @@
   "apps/web/src/app/people/": [],
   "apps/web/src/app/people/role-names.ts": ["controls"],
   "apps/web/src/app/people/people-table.ts": ["controls"],
+  "apps/web/src/app/people/person-projects.ts": ["controls"],
+  "apps/web/src/app/people/person-projects.css": ["controls"],
   "apps/web/src/app/people/people-table.css": ["controls"],
   "apps/web/src/app/people/more-button.css": ["controls"],
   "apps/web/src/app/people/row-actions.ts": ["controls"],
