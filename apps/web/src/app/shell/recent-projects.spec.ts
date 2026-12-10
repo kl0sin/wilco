@@ -245,6 +245,11 @@ describe('the view a project opens on', () => {
     await session.signOut();
     expect([lastView(ID, ME), lastView(ID, PIOTR.user.id)]).toEqual([null, null]);
   });
+  it('sends someone not signed in to sign in, and back to the project as a whole after', async () => {
+    setUp();
+    TestBed.overrideProvider(SessionClient, { useValue: { me: () => Promise.resolve(null) } });
+    expect(await home('DSP')).toBe('/sign-in?next=%2Fprojects%2FDSP');
+  });
   it('takes an Issues address of before, with filters or a preview, to Issues with them', async () => {
     setUp();
     rememberLastView(ID, 'board', ME);

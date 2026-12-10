@@ -12,6 +12,7 @@ Until now `/projects/:key` was the issue list, and every link to a project lande
 - The bare `/projects/:key` is a redirect only. It never draws a page. It goes to:
   - `/projects/:key/issues` with the query and fragment kept, when the address has a query or a fragment. That covers saved links and bookmarks of before, such as `/projects/DSP?type=Bug` or `?peek=DSP-4`.
   - Otherwise, the view this person used last in the project, when the project still has it. That is Backlog or Board, Releases for a delivery project only, and Ideas only while the project has its own live Ideas.
+  - The sign-in page with `next=/projects/:key`, when nobody is signed in (a bookmark after the session ended), so signing in comes back to the project as a whole and its view. The redirect runs before the `signedIn` guard, so it asks the guard's own `signInFor`.
   - Otherwise `/projects/:key/issues`: on a first visit, with nothing stored, with blocked storage, for a project not in the person's list, or when the list cannot be read.
 - It is the router's `redirectTo` function, so the whole thing is one navigation. The redirect is decided before any page loads, so Issues never flashes. No history entry is added, so Back after it goes where it went before.
 - An explicit view address (`/projects/DSP/board`, `/projects/DSP/issues`) always opens that view.

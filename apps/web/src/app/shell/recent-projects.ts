@@ -2,6 +2,7 @@ import type { Injector } from '@angular/core';
 import { Router, type Params, type UrlTree } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
 import { ideasOfProject, ideasPlaces } from '../session/ideas-places';
+import { signInFor } from '../session/session.guards';
 import { SessionStore } from '../session/session.store';
 
 const RECENT_KEY = 'wilco.recent-projects';
@@ -85,6 +86,8 @@ export async function projectHome(
   if (Object.keys(queryParams).length > 0 || fragment) return issues;
   const session = injector.get(SessionStore);
   await session.load();
+  // Not signed in (a bookmark after the session ended): signing in comes back to the project as a whole, so it still opens on its view.
+  if (session.status() !== 'ready') return signInFor(router, session, `/projects/${key}`);
   const person = session.person()?.id;
   // Nothing but Issues kept: no need to wait for the project list.
   if (!person || readLastViews(person).every(([, view]) => view === 'issues')) return issues;
