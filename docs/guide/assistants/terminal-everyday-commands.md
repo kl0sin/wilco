@@ -51,7 +51,7 @@ The short forms `wilco create`, `edit`, `move`, `start` and `comment` do the sam
 
 `issue start` assigns the issue to you and moves it to the first in-progress status. When a move is not allowed, `wilco` says where the issue can go.
 
-`issue delete` asks you to type the key back. A deleted issue can be restored in the app for a while.
+`issue delete` asks you to type the key back. Only a project's Admins can delete its issues, and they restore one under **Settings › Deleted issues**, as in [Delete and restore an issue](../issues/delete-and-restore-an-issue.md).
 
 ## Comments and files
 
