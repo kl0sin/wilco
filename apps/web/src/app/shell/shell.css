@@ -59,7 +59,8 @@
     animation-name: wl-send-out;
   }
 
-  .wl-sends[aria-current] .wl-box path {
+  /* `:nth-of-type(n)` matches every path with the waves' own weight, so the rest wins. */
+  .wl-sends[aria-current] .wl-box path:nth-of-type(n) {
     animation: none;
   }
 
@@ -92,7 +93,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .wl-sends .wl-box path {
+    .wl-sends .wl-box path:nth-of-type(n) {
       animation: none;
     }
   }

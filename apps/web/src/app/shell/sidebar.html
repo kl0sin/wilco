@@ -152,19 +152,17 @@
     <nav class="wl-nav" aria-label="Workspace" i18n-aria-label>
       @for (link of organisation(); track link.path) {
         @let sending = link.path === '/connect' && sends();
-        <!-- Connect sends until the person's first assistant connects (connect and people design, option A); a screen reader hears why in the name, as the motion says nothing to it. -->
+        <!-- Connect sends until the person's first assistant connects (connect and people design, option A); a screen reader hears why in its name, which starts with the words shown. -->
         <a
           class="wl-nav-link"
           [class.wl-sends]="sending"
           [routerLink]="link.path"
           [attr.aria-current]="link.current"
+          [attr.aria-label]="sending ? notConnected : null"
           [attr.data-tip]="link.label"
           ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span
-          ><span class="wl-nav-label">{{ link.label }}</span>
-          @if (sending) {
-            <span class="tw:sr-only">, {{ notConnected }}</span>
-          }
-        </a>
+          ><span class="wl-nav-label">{{ link.label }}</span></a
+        >
         @if (link.path === '/ideas') {
           <!-- The organisation's Ideas' saved views, one icon step in under its row (views design, delivery B): deferred, so they stay out of the initial bundle. -->
           @defer (on immediate) {

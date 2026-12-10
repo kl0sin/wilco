@@ -183,9 +183,9 @@ describe('Sidebar', () => {
     );
     const row = () => el.querySelector<HTMLElement>('a[href="/connect"]');
     expect(row()?.classList.contains('wl-sends')).toBe(true);
-    // The motion says nothing to a screen reader: the name does.
-    expect(words(row())).toBe('Connect your assistant, not connected yet');
-    expect(words(row()?.querySelector('.tw\\:sr-only'))).toBe(', not connected yet');
+    // The motion says nothing to a screen reader: the name does, starting with the words shown.
+    expect(row()?.getAttribute('aria-label')).toBe('Connect your assistant, not connected yet');
+    expect(words(row())).toBe('Connect your assistant');
     // Only Connect: no other row sends.
     expect(el.querySelectorAll('.wl-sends')).toHaveLength(1);
     // On its own page it is the current row; shell.css rests its motion there.
@@ -195,7 +195,7 @@ describe('Sidebar', () => {
     connected.set(true);
     await settle();
     expect(row()?.classList.contains('wl-sends')).toBe(false);
-    expect(words(row())).toBe('Connect your assistant');
+    expect(row()?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {
