@@ -82,7 +82,7 @@ describe('DropVeil', () => {
     ]);
   });
 
-  it('in the New issue dialog over an issue: raises the description, says so, and hands a drop or paste off the text to it, never to the issue under it', async () => {
+  it('in the New issue dialog over an issue: raises the description, says so, and hands a drop or a paste off the text (in Title too) to it, never to the issue under it', async () => {
     const { attach } = await render();
     const fixture = TestBed.createComponent(DialogHost);
     const el = fixture.nativeElement as HTMLElement;
@@ -113,7 +113,7 @@ describe('DropVeil', () => {
       fixture.componentInstance.got,
       attach.mock.calls,
       field.classList.contains('wl-droplit'),
-    ]).toEqual([true, [[shot], [shot]], [], false]);
+    ]).toEqual([true, [[shot], [shot], [shot]], [], false]);
     fixture.destroy();
     el.remove();
     // Closed, the issue's veil takes drops again.

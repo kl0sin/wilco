@@ -881,6 +881,19 @@ describe('NewIssueButton and its dialog', () => {
       ]).toEqual([['FLT-1'], 'Not added: handover.pdf']);
     });
 
+    it('says a refused file in its foot line, as an open editor does, and sends nothing', async () => {
+      const { open, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'run.bat'));
+      await fixture.whenStable();
+      expect([dialog.querySelector('.said')?.textContent?.trim(), opened()]).toEqual([
+        'run.bat: This kind is not allowed.',
+        [],
+      ]);
+    });
+
     it('drops what was put in the text when it is discarded, sending nothing', async () => {
       const { open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
