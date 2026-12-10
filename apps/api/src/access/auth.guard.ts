@@ -126,11 +126,12 @@ export class AuthGuard implements CanActivate {
       for (const cookie of each)
         http.getResponse<ServerResponse>().appendHeader('Set-Cookie', cookie);
     };
-    if (!session) {
-      // A dead cookie is cleared; nothing else is sent with a refusal.
-      send(cookies.filter((cookie) => /;\s*Max-Age=0(;|$)/i.test(cookie)));
-      throw refuse.unauthenticated();
-    }
+    // A dead cookie is cleared; nothing else is sent with a refusal.
+    const gone = (each: readonly string[]) => {
+      send(each.filter((cookie) => /;\s*Max-Age=0(;|$)/i.test(cookie)));
+      return refuse.unauthenticated();
+    };
+    if (!session) throw gone(cookies);
     if (session.user.disabledAt) throw refuse.unauthenticated();
     if (Date.now() - session.session.createdAt.getTime() > SESSION_MAX_AGE_MS) {
       await (await this.auth.$context).internalAdapter.deleteSession(session.session.token);
@@ -149,8 +150,13 @@ export class AuthGuard implements CanActivate {
     };
     // A session a day old is renewed now, as Better Auth's own read would have (its end moved seven days on), and its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only for a request that is let through.
     const { expiresIn, updateAge } = this.auth.options.session;
-    if (session.session.expiresAt.getTime() - (expiresIn - updateAge) * 1000 <= Date.now())
-      send((await read(true)).headers?.getSetCookie() ?? []);
+    if (session.session.expiresAt.getTime() - (expiresIn - updateAge) * 1000 <= Date.now()) {
+      const renewed = await read(true);
+      const set = renewed.headers?.getSetCookie() ?? [];
+      // Gone between the two reads (a sign-out, a disable elsewhere): refused as the first read would have.
+      if (!renewed.response) throw gone(set);
+      send(set);
+    }
     // People shows Owners and Admins when each person was last here (connect and people design): a request with a session is a visit; an assistant's token never is.
     const seen = session.user.lastSeenAt;
     if (!seen || Date.now() - new Date(seen).getTime() >= SEEN_EVERY_MS)
