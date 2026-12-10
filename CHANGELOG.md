@@ -10,6 +10,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 - Assistants set custom fields, such as an idea's Horizon, Impact, Effort and Area, when they create or change an issue (`create_issue` and `update_issue` take `fields` by the field's name), with the same checks as the issue page. `POST /api/v1/projects/<key>/issues` takes `customValues` too.
 - Assistants delete an issue with `delete_issue`, as the app's **Delete issue…** does: only the project's Admins can, and they restore it in Settings › Deleted issues. A connection with **Read and change issues** made by a project's Admin can now delete that project's issues.
+- **Connect your assistant** in the sidebar stands out until one of your assistants has connected: its words in ink and its beacon gently sending, with no motion under reduced motion. It turns plain as soon as the connect page sees the connection.
+- Owners and Admins see on **People** when each person last used wilco in a browser ("Seen 3 days ago", "Never signed in") and the assistant they used most recently ("Claude Code, used today", "No assistant yet"). Members do not, and the API does not send it to them ([Manage people](docs/guide/admin/manage-people.md#see-who-is-here-and-who-has-an-assistant)).
 - wilco knows its own version and asks GitHub once a day whether a newer release is out. While one is out, Owners and Admins see a quiet line in the sidebar that takes them, from any page and on a phone too, to the steps in the organisation's Settings; an install pinned to a full version is told to change its tag first. `WILCO_UPDATE_CHECK=false` turns the check off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
 
 ### Fixed

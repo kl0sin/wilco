@@ -24,6 +24,7 @@ Where several roles reach a project, the highest one counts.
 | Define custom fields                                       | Yes   | Yes   |        |
 | Connect GitHub                                             | Yes   | Yes   |        |
 | See people's email addresses on **People**                 | Yes   | Yes   |        |
+| See when people were last here, and their assistant, on **People** | Yes | Yes |  |
 | Change the roles of Members and Admins, disable and enable them | Yes | Yes |      |
 | Name Owners, and change or disable an Owner                | Yes   |       |        |
 | Change the organisation's name and time zone               | Yes   |       |        |
