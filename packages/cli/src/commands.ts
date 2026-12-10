@@ -38,6 +38,7 @@ import {
   saveLogin,
   switchHost,
 } from './config.js';
+import { completion } from './completion.js';
 import { GROUP_COMMANDS } from './groups.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
@@ -47,6 +48,22 @@ export type { Context, Result } from './command.js';
 
 export const COMMANDS: Record<string, Command> = {
   ...GROUP_COMMANDS,
+
+  completion: {
+    usage: 'wilco completion bash|zsh|fish',
+    about: 'Print the shell completion script',
+    args: ['SHELL'],
+    async run(ctx) {
+      const script = completion(ctx.args[0] ?? '', {
+        commands: COMMANDS,
+        aliases: ALIASES,
+        global: Object.keys(GLOBAL),
+      });
+      if (script === null) throw usage('wilco completion takes bash, zsh or fish.');
+      return { lines: [script.trimEnd()] };
+    },
+  },
+
   login: {
     usage: 'wilco login [--url ADDRESS] [--with-token] [--web] [--no-browser] [--insecure]',
     about: 'Sign in through the browser, or with a token',
@@ -843,7 +860,7 @@ export const GROUPS: [string, string[]][] = [
   ],
   ['Ideas', ['idea list', 'idea update']],
   ['Projects and people', ['project list', 'project view', 'user find', 'for-you']],
-  ['Help', ['docs search', 'docs view']],
+  ['Help', ['docs search', 'docs view', 'completion']],
 ];
 
 // The first version's short commands, kept so what was written about them stays true; `auth login` and `auth logout` as gh has them.

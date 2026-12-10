@@ -1,0 +1,63 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ALIASES, COMMANDS, GLOBAL } from './commands.js';
+import { completion } from './completion.js';
+
+const table = { commands: COMMANDS, aliases: ALIASES, global: Object.keys(GLOBAL) };
+const script = (shell: string) => completion(shell, table) ?? '';
+
+// What bash completes for a command line, the word under the cursor last, through the script itself.
+function complete(line: string[]): string[] {
+  const file = join(mkdtempSync(join(tmpdir(), 'wilco-completion-')), 'wilco.bash');
+  writeFileSync(file, script('bash'));
+  const words = ['wilco', ...line].map((word) => `'${word}'`).join(' ');
+  const out = execFileSync('bash', [
+    '-c',
+    `source '${file}'; COMP_WORDS=(${words}); COMP_CWORD=${line.length}; _wilco; printf '%s\\n' "\${COMPREPLY[@]}"`,
+  ]).toString();
+  return out.split('\n').filter(Boolean);
+}
+
+describe('completion', () => {
+  it('completes the commands, their second words and their options in bash', () => {
+    expect(complete(['is'])).toEqual(['issue', 'issues']);
+    expect(complete(['issue', 'li'])).toEqual(['link', 'list']);
+    expect(complete(['release', ''])).toEqual(
+      expect.arrayContaining(['list', 'view', 'ship', 'suggestions', 'answer']),
+    );
+    expect(complete(['issue', 'list', '--as'])).toEqual(['--assignee']);
+    expect(complete(['issues', '--pro'])).toEqual(['--project']);
+    expect(complete(['login', '--with'])).toEqual(['--with-token']);
+    expect(complete(['board', '--j'])).toEqual(['--json']);
+    expect(complete(['completion', 'f'])).toEqual(['fish']);
+  });
+
+  it('prints scripts each shell reads without an error', () => {
+    execFileSync('bash', ['-n'], { input: script('bash') });
+    execFileSync('/bin/zsh', ['-n'], { input: script('zsh') });
+    expect(script('zsh')).toMatch(/^#compdef wilco\n/);
+    if (existsSync('/opt/homebrew/bin/fish'))
+      execFileSync('/opt/homebrew/bin/fish', ['--no-execute'], { input: script('fish') });
+  });
+
+  it('gives fish every command, each with what it does, and the options of each', () => {
+    const fish = script('fish');
+    expect(fish).toContain(
+      "complete -c wilco -n '__fish_use_subcommand' -a 'issue' -d 'issue commands'",
+    );
+    expect(fish).toMatch(/-a 'ship' -d 'Ship a release: /);
+    expect(fish).toContain(
+      "complete -c wilco -n '__fish_seen_subcommand_from issue; and __fish_seen_subcommand_from list' -l assignee",
+    );
+    expect(fish).toContain(
+      "complete -c wilco -n '__fish_seen_subcommand_from login' -l with-token",
+    );
+  });
+
+  it('knows no other shell', () => {
+    expect(completion('powershell', table)).toBeNull();
+  });
+});
