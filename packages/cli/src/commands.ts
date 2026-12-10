@@ -1,5 +1,33 @@
-import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import {
+  type Board,
+  type Column,
+  type Command,
+  type Comment,
+  all,
+  customFields,
+  since,
+  size,
+  type Context,
+  FOR_YOU_HEADINGS,
+  type Issue,
+  type IssueRow,
+  type Option,
+  PROJECT_KEY,
+  assignee,
+  bodyOf,
+  capital,
+  fieldsHelp,
+  issueKey,
+  ownerOf,
+  pageOf,
+  priority,
+  projectKey,
+  search,
+  sentence,
+  str,
+  who,
+} from './command.js';
 import {
   type Login,
   baseUrl,
@@ -10,181 +38,15 @@ import {
   saveLogin,
   switchHost,
 } from './config.js';
-import type { Keychain } from './keychain.js';
+import { GROUP_COMMANDS } from './groups.js';
 import { browserSignIn } from './oauth.js';
 import { CliError, REFUSED, usage } from './errors.js';
-import {
-  type Style,
-  dayOf,
-  lastChange,
-  localTimes,
-  paragraphs,
-  plainText,
-  table,
-  wrap,
-} from './format.js';
-import type { Wilco } from './wilco.js';
+import { dayOf, lastChange, localTimes, paragraphs, plainText, table, wrap } from './format.js';
 
-type Env = Record<string, string | undefined>;
-
-// What a command is given: its options and arguments, the terminal, and the ways to reach wilco and the person.
-export type Context = {
-  values: Record<string, string | boolean | undefined>;
-  args: string[];
-  width: number; // the terminal's columns, Infinity in a pipe
-  style: Style;
-  env: Env;
-  now: Date;
-  version: string;
-  interactive: boolean; // both ends are a terminal: an editor or a prompt may open
-  stdinIsTTY: boolean;
-  login(): Promise<Login>;
-  wilco(login?: Login): Promise<Wilco>;
-  readStdin(): Promise<string>;
-  ask(question: string, hidden?: boolean): Promise<string>;
-  editor(): Promise<string>;
-  openBrowser(url: string): void;
-  keychain: Keychain | null; // the system's, where there is one
-  say(text: string): void; // a line on stderr, for what is not the answer (where to sign in, what it waits for)
-};
-
-// What a command prints: its lines, and for --json the tool's structured answer.
-export type Result = { lines: string[]; data?: unknown };
-
-type Option = { type: 'string' | 'boolean'; help: string; value?: string };
-type Command = {
-  usage: string;
-  about: string;
-  options?: Record<string, Option>;
-  args?: string[]; // the positionals it takes, in order; "?" marks one that may be left out
-  run(ctx: Context): Promise<Result>;
-};
-
-// The shapes the commands read from the tools' structured answers (packages/contracts/src/mcp.ts), as far as they read them.
-type Person = { id: string; name: string };
-type IssueRow = {
-  key: string;
-  title: string;
-  status: { name: string; category: string };
-  assignee: Person | null;
-  updatedAt: string;
-};
-type Issue = IssueRow & {
-  type: { name: string };
-  resolution: string | null;
-  reporter: Person;
-  priority: string;
-  labels: string[];
-  size: string | null;
-  parent: { key: string; title: string } | null;
-  sprint?: { name: string } | null;
-  version: number;
-  description: string;
-  transitions: { name: string }[];
-  customValues: Record<string, string>;
-};
-type Comment = { author: Person; occurredAt: string; body: string; bodyCut: boolean };
-type Card = { key: string; title: string; assignee: string | null };
-type Column = { status: string; cards: Card[] };
-type Board = {
-  scope: 'sprint' | 'open';
-  sprint: { name: string; startDate: string; endDate: string } | null;
-  columns: Column[];
-  done: Column[];
-  doneMore: boolean;
-  nextCursor: string | null;
-  archived: boolean;
-};
-
-// The headings of get_for_you's text.
-const FOR_YOU_HEADINGS = new Set(['Needs you:', 'On what you follow:']);
-const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
-const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
-const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest'];
-
-const str = (ctx: Context, name: string) => {
-  const value = ctx.values[name];
-  return typeof value === 'string' ? value : undefined;
-};
-
-function issueKey(value: string | undefined): string {
-  const key = (value ?? '').trim().toUpperCase();
-  if (!ISSUE_KEY.test(key)) throw usage(`"${value ?? ''}" is not an issue key, such as DSP-12.`);
-  return key;
-}
-
-function projectKey(value: string | undefined): string {
-  const key = (value ?? '').trim().toUpperCase();
-  if (!PROJECT_KEY.test(key)) throw usage(`"${value ?? ''}" is not a project key, such as DSP.`);
-  return key;
-}
-
-function priority(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined;
-  const word = value.trim().toLowerCase();
-  if (!PRIORITIES.includes(word)) throw usage(`The priority is one of ${PRIORITIES.join(', ')}.`);
-  return word;
-}
-
-// "none" for nobody; any other value as the tools take it ("me", a whole name, an email).
-// me and none in any case; anyone else as typed.
-const who = (value: string) =>
-  ['me', 'none'].includes(value.trim().toLowerCase()) ? value.trim().toLowerCase() : value.trim();
-const assignee = (value: string | undefined) =>
-  value === undefined ? undefined : who(value) === 'none' ? null : who(value);
-
-// A full stop at the end, but not a second one after a name that has its own ("Tom R.").
-const sentence = (text: string) => text.replace(/\.?$/, '.');
-
-const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
-
-// The text of --body, of the file --body-file names (- for stdin), or of the editor when `edit` allows it and both ends are a terminal; undefined when none of them.
-async function bodyOf(ctx: Context, edit: boolean): Promise<string | undefined> {
-  const body = str(ctx, 'body');
-  if (body !== undefined) return body;
-  const file = str(ctx, 'body-file');
-  if (file === '-') return ctx.readStdin();
-  if (file !== undefined)
-    return readFile(file, 'utf8').catch(() => {
-      throw usage(`Cannot read ${file}.`);
-    });
-  return edit && ctx.interactive ? ctx.editor() : undefined;
-}
-
-// The issue's page, or a project's.
-const pageOf = (url: string, key: string) =>
-  `${url}/${ISSUE_KEY.test(key) ? 'issues' : 'projects'}/${key}`;
-
-// Pages of search_issues until `limit` rows or the last page.
-async function search(
-  wilco: Wilco,
-  filter: Record<string, unknown>,
-  limit: number,
-): Promise<IssueRow[]> {
-  const rows: IssueRow[] = [];
-  let cursor: string | undefined;
-  do {
-    const { structured } = await wilco.call('search_issues', { ...filter, cursor });
-    rows.push(...(structured['issues'] as IssueRow[]));
-    cursor = (structured['nextCursor'] as string | null) ?? undefined;
-  } while (cursor !== undefined && rows.length < limit);
-  return rows.slice(0, limit);
-}
-
-// The words for the first sentence of what /mcp tells a client: "You work as Anna K., who owns this token".
-const ownerOf = (instructions: string) =>
-  /You work as (.+?), who owns this token/.exec(instructions)?.[1] ?? null;
-
-const fieldsHelp = {
-  title: { type: 'string', help: 'The title', value: 'TEXT' },
-  type: { type: 'string', help: 'A type of the project, such as Bug', value: 'NAME' },
-  assignee: { type: 'string', help: 'me, a whole name, an email, or none', value: 'WHO' },
-  priority: { type: 'string', help: PRIORITIES.join(', '), value: 'WORD' },
-  body: { type: 'string', help: 'The description', value: 'TEXT' },
-  'body-file': { type: 'string', help: 'The description from a file, - for stdin', value: 'FILE' },
-} as const satisfies Record<string, Option>;
+export type { Context, Result } from './command.js';
 
 export const COMMANDS: Record<string, Command> = {
+  ...GROUP_COMMANDS,
   login: {
     usage: 'wilco login [--url ADDRESS] [--with-token] [--web] [--no-browser] [--insecure]',
     about: 'Sign in through the browser, or with a token',
@@ -393,9 +255,9 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  projects: {
-    usage: 'wilco projects',
-    about: 'List your projects',
+  'project list': {
+    usage: 'wilco project list',
+    about: 'The projects you can see',
     async run(ctx) {
       const { structured } = await (await ctx.wilco()).call('list_projects');
       const projects = structured['projects'] as { key: string; name: string }[];
@@ -412,8 +274,9 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  issues: {
-    usage: 'wilco issues [--project KEY] [--status NAME] [--assignee WHO] [--all] [--limit N]',
+  'issue list': {
+    usage:
+      'wilco issue list [--project KEY] [--status NAME] [--assignee WHO] [--search TEXT] [--type NAME] [--priority WORD] [--label NAME] [--epic KEY] [--sprint NAME] [--release NAME] [--updated-since DAY] [--resolved-since DAY] [--resolved-before DAY] [--all] [--limit N]',
     about: 'List issues: by default the open ones assigned to you',
     options: {
       project: { type: 'string', help: 'Only this project', value: 'KEY' },
@@ -423,6 +286,24 @@ export const COMMANDS: Record<string, Command> = {
         help: 'me (the default), a whole name, an email, none, or anyone',
         value: 'WHO',
       },
+      search: { type: 'string', help: 'Part of the title, or the start of a key', value: 'TEXT' },
+      type: { type: 'string', help: 'Only this type, such as Bug', value: 'NAME' },
+      priority: { type: 'string', help: 'Only this priority', value: 'WORD' },
+      label: { type: 'string', help: 'Only issues with this label', value: 'NAME' },
+      epic: { type: 'string', help: 'Only the issues of this epic, or none', value: 'KEY' },
+      sprint: {
+        type: 'string',
+        help: 'current, next, backlog or a sprint’s name (needs --project)',
+        value: 'NAME',
+      },
+      release: {
+        type: 'string',
+        help: 'A release’s name, next or none (needs --project)',
+        value: 'NAME',
+      },
+      'updated-since': { type: 'string', help: 'Changed on or after this day', value: 'DAY' },
+      'resolved-since': { type: 'string', help: 'Done on or after this day', value: 'DAY' },
+      'resolved-before': { type: 'string', help: 'Done before this day', value: 'DAY' },
       all: { type: 'boolean', help: 'Done issues too, and anyone’s' },
       limit: { type: 'string', help: 'At most this many (25)', value: 'N' },
     },
@@ -433,15 +314,30 @@ export const COMMANDS: Record<string, Command> = {
       const person = who(str(ctx, 'assignee') ?? (all ? 'anyone' : 'me'));
       const project = str(ctx, 'project');
       const status = str(ctx, 'status');
+      const epic = str(ctx, 'epic');
+      const resolved = str(ctx, 'resolved-since') ?? str(ctx, 'resolved-before');
       const filter = {
         project: project === undefined ? undefined : projectKey(project),
         status,
         assignee: person.toLowerCase() === 'anyone' ? undefined : person,
+        text: str(ctx, 'search'),
+        type: str(ctx, 'type'),
+        priority: priority(str(ctx, 'priority')),
+        label: str(ctx, 'label'),
+        parent:
+          epic === undefined || epic.toLowerCase() === 'none'
+            ? epic?.toLowerCase()
+            : issueKey(epic),
+        sprint: str(ctx, 'sprint'),
+        release: str(ctx, 'release'),
+        updatedSince: since(str(ctx, 'updated-since'), 'updated-since'),
+        resolvedSince: since(str(ctx, 'resolved-since'), 'resolved-since'),
+        resolvedBefore: since(str(ctx, 'resolved-before'), 'resolved-before'),
       };
       const wilco = await ctx.wilco();
       // Open is to do or in progress: search_issues takes one category, so two searches, newest change first.
       // ponytail: two searches of up to `limit` each, merged; a search with several categories if the tool ever takes them.
-      const open = !all && status === undefined;
+      const open = !all && status === undefined && resolved === undefined;
       const rows = open
         ? (
             await Promise.all(
@@ -480,11 +376,14 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  issue: {
-    usage: 'wilco issue KEY [--history]',
+  'issue view': {
+    usage: 'wilco issue view KEY [--comments] [--history]',
     about: 'Read an issue and its latest comments',
     args: ['KEY'],
-    options: { history: { type: 'boolean', help: 'What changed on it, newest first' } },
+    options: {
+      comments: { type: 'boolean', help: 'Every comment, not only the latest three' },
+      history: { type: 'boolean', help: 'What changed on it, newest first' },
+    },
     async run(ctx) {
       const key = issueKey(ctx.args[0]);
       const wilco = await ctx.wilco();
@@ -507,8 +406,15 @@ export const COMMANDS: Record<string, Command> = {
       }
       const read = await wilco.call('get_issue', { key });
       const issue = read.structured['issue'] as Issue;
+      // Newest first; with --comments every page, else the first.
+      const every = ctx.values['comments'] === true;
       const page = (await wilco.call('list_comments', { key })).structured;
       const comments = page['comments'] as Comment[];
+      for (let cursor = page['nextCursor'] as string | null; every && cursor !== null;) {
+        const next = (await wilco.call('list_comments', { key, cursor })).structured;
+        comments.push(...(next['comments'] as Comment[]));
+        cursor = next['nextCursor'] as string | null;
+      }
       const url = (await ctx.login()).url;
       const rows: [string, string | null][] = [
         ['Type', issue.type.name],
@@ -532,9 +438,9 @@ export const COMMANDS: Record<string, Command> = {
         ['Can move to', issue.transitions.map((t) => t.name).join(', ') || null],
       ];
       const description = plainText(issue.description);
-      const latest = comments.slice(0, 3).reverse();
+      const latest = (every ? comments : comments.slice(0, 3)).reverse();
       return {
-        data: read.structured,
+        data: every ? { ...read.structured, comments } : read.structured,
         lines: [
           ...wrap(`${issue.key}  ${issue.title}`, ctx.width, issue.key.length + 2).map(
             ctx.style.bold,
@@ -552,9 +458,9 @@ export const COMMANDS: Record<string, Command> = {
             ? []
             : [
                 '',
-                ctx.style.bold('Latest comments'),
-                ...(comments.length > 3 || page['nextCursor']
-                  ? [ctx.style.dim(`Older ones are in the app: ${pageOf(url, key)}`)]
+                ctx.style.bold(every ? 'Comments' : 'Latest comments'),
+                ...(!every && (comments.length > 3 || page['nextCursor'])
+                  ? [ctx.style.dim(`Older ones: wilco issue view ${key} --comments`)]
                   : []),
                 ...latest.flatMap((comment) => [
                   '',
@@ -568,20 +474,46 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  create: {
+  'issue history': {
+    usage: 'wilco issue history KEY',
+    about: 'What changed on an issue, newest first',
+    args: ['KEY'],
+    // The same answer as wilco issue view KEY --history.
+    run: (ctx) =>
+      (COMMANDS['issue view'] as Command).run({
+        ...ctx,
+        values: { ...ctx.values, history: true },
+      }),
+  },
+
+  'issue create': {
     usage:
-      'wilco create --project KEY --title TEXT [--type NAME] [--assignee WHO] [--priority WORD] [--parent KEY] [--body TEXT | --body-file FILE]',
+      'wilco issue create --project KEY --title TEXT [--type NAME] [--assignee WHO] [--priority WORD] [--parent KEY] [--label NAME]... [--size SIZE] [--sprint NAME] [--field NAME=VALUE]... [--body TEXT | --body-file FILE]',
     about: 'Create an issue',
     options: {
       project: { type: 'string', help: 'The project', value: 'KEY' },
       ...fieldsHelp,
       parent: { type: 'string', help: 'The epic it belongs to', value: 'KEY' },
+      label: {
+        type: 'string',
+        help: 'A label; give it again for more',
+        value: 'NAME',
+        multiple: true,
+      },
+      size: { type: 'string', help: 'XS, S, M, L or XL', value: 'SIZE' },
+      sprint: { type: 'string', help: 'current, next, backlog or a sprint’s name', value: 'NAME' },
+      field: {
+        type: 'string',
+        help: 'A custom field, such as "Customer=Oakline"; give it again for more',
+        value: 'NAME=VALUE',
+        multiple: true,
+      },
     },
     async run(ctx) {
       const project = str(ctx, 'project');
       const title = str(ctx, 'title');
       if (project === undefined || title === undefined)
-        throw usage('wilco create needs --project and --title.');
+        throw usage('wilco issue create needs --project and --title.');
       const parent = str(ctx, 'parent');
       // Everything that can be refused before the editor opens is: no text is written for nothing.
       const fields = {
@@ -591,11 +523,16 @@ export const COMMANDS: Record<string, Command> = {
         assignee: assignee(str(ctx, 'assignee')),
         priority: priority(str(ctx, 'priority')),
         parent: parent === undefined ? undefined : issueKey(parent),
+        labels: all(ctx, 'label').length === 0 ? undefined : all(ctx, 'label'),
+        size: size(str(ctx, 'size')),
+        sprint: str(ctx, 'sprint'),
       };
       const wilco = await ctx.wilco();
+      const custom = await customFields(wilco, fields.project, all(ctx, 'field'));
       const description = await bodyOf(ctx, true);
       const { structured } = await wilco.call('create_issue', {
         ...fields,
+        fields: custom,
         description: description === '' ? undefined : description,
       });
       const issue = structured['issue'] as Issue;
@@ -606,28 +543,57 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  edit: {
+  'issue edit': {
     usage:
-      'wilco edit KEY [--title TEXT] [--type NAME] [--assignee WHO] [--priority WORD] [--body TEXT | --body-file FILE]',
+      'wilco issue edit KEY [--title TEXT] [--type NAME] [--assignee WHO] [--priority WORD] [--add-label NAME]... [--remove-label NAME]... [--size SIZE] [--field NAME=VALUE]... [--body TEXT | --body-file FILE]',
     about: 'Change an issue',
     args: ['KEY'],
-    options: fieldsHelp,
+    options: {
+      ...fieldsHelp,
+      'add-label': { type: 'string', help: 'Add a label', value: 'NAME', multiple: true },
+      'remove-label': { type: 'string', help: 'Remove a label', value: 'NAME', multiple: true },
+      size: { type: 'string', help: 'XS, S, M, L, XL or none', value: 'SIZE' },
+      field: {
+        type: 'string',
+        help: 'A custom field, such as "Customer=Oakline"; NAME= clears it',
+        value: 'NAME=VALUE',
+        multiple: true,
+      },
+    },
     async run(ctx) {
       const key = issueKey(ctx.args[0]);
+      const adding = all(ctx, 'add-label');
+      const removing = all(ctx, 'remove-label').map((each) => each.trim().toLowerCase());
+      const given = all(ctx, 'field');
       const changes: Record<string, unknown> = {
         title: str(ctx, 'title'),
         type: str(ctx, 'type'),
         assignee: assignee(str(ctx, 'assignee')),
         priority: priority(str(ctx, 'priority')),
+        size: size(str(ctx, 'size')),
         description: await bodyOf(ctx, false),
       };
-      const sent = Object.keys(changes).filter((field) => changes[field] !== undefined);
+      const said = Object.keys(changes).filter((field) => changes[field] !== undefined);
+      const sent = [
+        ...said,
+        ...(adding.length + removing.length > 0 ? ['labels'] : []),
+        ...(given.length > 0 ? ['fields'] : []),
+      ];
       if (sent.length === 0)
         throw usage(
-          'Say what to change: --title, --type, --assignee, --priority, --body or --body-file.',
+          'Say what to change: --title, --type, --assignee, --priority, --size, --add-label, --remove-label, --field, --body or --body-file.',
         );
       const wilco = await ctx.wilco();
       const before = (await wilco.call('get_issue', { key })).structured['issue'] as Issue;
+      // Labels are sent whole: the issue's own, with those added and without those removed.
+      if (adding.length + removing.length > 0)
+        changes['labels'] = [
+          ...new Set([
+            ...before.labels.filter((label) => !removing.includes(label.toLowerCase())),
+            ...adding.map((each) => each.trim()),
+          ]),
+        ];
+      changes['fields'] = await customFields(wilco, key.split('-')[0] ?? '', given);
       const { structured } = await wilco.call('update_issue', {
         key,
         version: before.version,
@@ -645,8 +611,8 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  move: {
-    usage: 'wilco move KEY STATUS [--resolution NAME] [--note TEXT]',
+  'issue move': {
+    usage: 'wilco issue move KEY STATUS [--resolution NAME] [--note TEXT]',
     about: 'Move an issue to another status',
     args: ['KEY', 'STATUS'],
     options: {
@@ -695,8 +661,8 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  start: {
-    usage: 'wilco start KEY',
+  'issue start': {
+    usage: 'wilco issue start KEY',
     about: 'Take an issue: assign it to you and start it',
     args: ['KEY'],
     async run(ctx) {
@@ -714,8 +680,8 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
 
-  comment: {
-    usage: 'wilco comment KEY [TEXT] [--body-file FILE]',
+  'issue comment': {
+    usage: 'wilco issue comment KEY [TEXT] [--body-file FILE]',
     about: 'Comment on an issue (TEXT, a file, stdin or your editor)',
     args: ['KEY', 'TEXT?'],
     options: { 'body-file': fieldsHelp['body-file'] },
@@ -825,18 +791,94 @@ export const COMMANDS: Record<string, Command> = {
   },
 };
 
-const GROUPS: [string, string[]][] = [
+// The commands of help, in the order it lists them; completion and the docs' command map read it too.
+export const GROUPS: [string, string[]][] = [
   ['Sign in', ['login', 'logout', 'whoami', 'auth status', 'auth switch']],
-  ['Issues', ['issues', 'issue', 'create', 'edit', 'move', 'start', 'comment', 'open']],
-  ['Projects', ['projects', 'board', 'for-you']],
+  [
+    'Issues',
+    [
+      'issue list',
+      'issue view',
+      'issue create',
+      'issue edit',
+      'issue move',
+      'issue start',
+      'issue comment',
+      'issue history',
+      'issue link',
+      'issue unlink',
+      'issue parent',
+      'issue delete',
+      'open',
+    ],
+  ],
+  [
+    'Comments and files',
+    [
+      'comment view',
+      'comment edit',
+      'comment delete',
+      'attachment list',
+      'attachment add',
+      'attachment get',
+      'attachment delete',
+      'attachment restore',
+    ],
+  ],
+  [
+    'Plan',
+    [
+      'board',
+      'sprint move',
+      'release list',
+      'release view',
+      'release create',
+      'release edit',
+      'release set',
+      'release notes',
+      'release ship',
+      'release suggestions',
+      'release answer',
+    ],
+  ],
+  ['Ideas', ['idea list', 'idea update']],
+  ['Projects and people', ['project list', 'project view', 'user find', 'for-you']],
+  ['Help', ['docs search', 'docs view']],
 ];
 
-// `wilco help`, or a command's own help.
+// The first version's short commands, kept so what was written about them stays true; `auth login` and `auth logout` as gh has them.
+export const ALIASES: Record<string, string> = {
+  issues: 'issue list',
+  create: 'issue create',
+  edit: 'issue edit',
+  move: 'issue move',
+  start: 'issue start',
+  projects: 'project list',
+  'auth login': 'login',
+  'auth logout': 'logout',
+};
+// A group word followed by something that is not one of its commands: `wilco issue DSP-12` is issue view, `wilco comment DSP-12 TEXT` is issue comment.
+const DEFAULTS: Record<string, string> = { issue: 'issue view', comment: 'issue comment' };
+
+// `wilco help`, a group's commands, or a command's own help.
 export function helpText(name?: string): string {
-  const command = name === undefined ? undefined : COMMANDS[name];
+  const command = name === undefined ? undefined : COMMANDS[ALIASES[name] ?? name];
+  const subs =
+    name === undefined
+      ? []
+      : GROUPS.flatMap(([, names]) => names).filter((each) => each.startsWith(`${name} `));
+  if (command === undefined && subs.length > 0)
+    return [
+      `Usage: wilco ${name ?? ''} COMMAND [options]`,
+      '',
+      ...table(
+        subs.map((each) => [`  ${each}`, COMMANDS[each]?.about ?? '']),
+        Number.POSITIVE_INFINITY,
+      ),
+    ].join('\n');
   if (command === undefined)
     return [
-      'wilco: work on wilco issues from the terminal.',
+      'wilco: work on wilco from the terminal.',
       '',
       'Usage: wilco COMMAND [options]',
       ...GROUPS.flatMap(([group, names]) => [
@@ -848,13 +890,11 @@ export function helpText(name?: string): string {
         ),
       ]),
       '',
-      'Every command takes --json for the raw answer of wilco, --url to pick one of the addresses you are signed in to, and --help for its options.',
+      'Short forms: wilco issues, wilco issue KEY, wilco create, wilco edit, wilco move, wilco start, wilco comment KEY, wilco projects.',
+      'Every command takes --json for wilco’s answer (--json=key,title for some fields), --url to pick one of the addresses you are signed in to, and --help for its options.',
       'WILCO_TOKEN, with WILCO_URL, is used instead of what wilco login keeps.',
     ].join('\n');
-  const options = Object.entries({
-    ...GLOBAL,
-    ...command.options,
-  });
+  const options = Object.entries({ ...GLOBAL, ...command.options });
   return [
     `${command.about}.`,
     '',
@@ -872,9 +912,13 @@ export function helpText(name?: string): string {
 }
 
 // What every command takes.
-const GLOBAL: Record<string, Option> = {
+export const GLOBAL: Record<string, Option> = {
   url: { type: 'string', help: 'One of the addresses you are signed in to', value: 'ADDRESS' },
-  json: { type: 'boolean', help: 'The raw answer of wilco, as JSON' },
+  json: {
+    type: 'boolean',
+    help: 'wilco’s answer as JSON; --json=key,title keeps those fields',
+    value: '[FIELDS]',
+  },
 };
 
 export type Parsed =
@@ -883,10 +927,15 @@ export type Parsed =
   | {
       help: false;
       version?: false;
+      name: string;
       command: Command;
       values: Context['values'];
       args: string[];
+      fields?: string[];
     };
+
+// Field names for --json: words, with dots for a field inside another (status.name), separated by commas.
+const FIELDS = /^[A-Za-z_]\w*(\.\w+)*(,[A-Za-z_]\w*(\.\w+)*)*$/;
 
 // The command line, read: help, the version, or a command with its options and arguments. A command used wrongly is a usage error that shows how to use it.
 export function parse(argv: string[]): Parsed {
@@ -896,34 +945,65 @@ export function parse(argv: string[]): Parsed {
     return { help: true, ...(asked === '' ? {} : { command: asked }) };
   }
   if (first === '--version' || first === '-v') return { help: false, version: true };
-  // A command of two words ("auth status") before one of one.
+  // A command of two words ("auth status") before one of one; then the short forms.
   const two = after[0] === undefined ? undefined : `${first} ${after[0]}`;
-  const name = two !== undefined && COMMANDS[two] ? two : first;
-  const rest = name === two ? after.slice(1) : after;
+  let typed = first;
+  let rest = after;
+  if (two !== undefined && (COMMANDS[two] || ALIASES[two])) {
+    typed = two;
+    rest = after.slice(1);
+  }
+  let name = ALIASES[typed] ?? typed;
+  const fallback = DEFAULTS[first];
+  if (
+    !COMMANDS[name] &&
+    typed === first &&
+    fallback &&
+    after[0] !== undefined &&
+    !after[0].startsWith('-')
+  )
+    name = fallback;
   const command = COMMANDS[name];
   if (command === undefined) {
-    const subs = Object.keys(COMMANDS)
+    const subs = GROUPS.flatMap(([, names]) => names)
       .filter((each) => each.startsWith(`${first} `))
       .map((each) => each.slice(first.length + 1));
+    if (subs.length > 0 && (after.includes('--help') || after.includes('-h')))
+      return { help: true, command: first };
     throw usage(
       subs.length > 0
-        ? `wilco ${first} takes one of: ${subs.join(', ')}. Run wilco help ${first} ${subs[0]} for one.`
+        ? `wilco ${first} takes one of: ${subs.join(', ')}. Run wilco help ${first} for what each does.`
         : `wilco has no command "${first}". Run wilco help to see them.`,
     );
   }
+  // --json=FIELDS: the fields kept, and --json as it is.
+  let fields: string[] | undefined;
+  const pick = (list: string) => {
+    if (!FIELDS.test(list)) throw usage('--json takes field names, such as --json=key,title.');
+    fields = list.split(',');
+  };
+  const args = rest.map((token) => {
+    const value = /^--json=(.*)$/.exec(token)?.[1];
+    if (value === undefined) return token;
+    pick(value);
+    return '--json';
+  });
+  const options = { ...GLOBAL, ...command.options };
   let parsed;
   try {
     parsed = parseArgs({
-      args: rest,
+      args,
       allowPositionals: true,
       strict: true,
+      tokens: true,
       options: {
         ...Object.fromEntries(
-          Object.entries({ ...GLOBAL, ...command.options }).map(([option, { type }]) => [
+          Object.entries(options).map(([option, { type, multiple }]) => [
             option,
-            { type },
+            { type, ...(multiple ? { multiple } : {}) },
           ]),
         ),
+        yes: { type: 'boolean', short: 'y' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -935,22 +1015,46 @@ export function parse(argv: string[]): Parsed {
         code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' && option
           ? `${option} needs a value.`
           : option
-            ? `wilco ${name} has no option ${option}.`
-            : `wilco ${name} was not used right.`
+            ? `wilco ${typed} has no option ${option}.`
+            : `wilco ${typed} was not used right.`
       }\nUsage: ${command.usage}`,
     );
   }
   if (parsed.values.help === true) return { help: true, command: name };
+  // -y/--yes only where the command asks before it acts.
+  if (parsed.values.yes !== undefined && !('yes' in (command.options ?? {})))
+    throw usage(`wilco ${typed} has no option --yes.\nUsage: ${command.usage}`);
   const wanted = command.args ?? [];
+  const variadic = wanted.at(-1)?.endsWith('...') === true;
+  const most = variadic ? Number.POSITIVE_INFINITY : wanted.length;
+  let positionals = parsed.positionals;
+  // --json FIELDS, as gh writes it: the word after --json is its fields when it reads as field names and the command has every argument it takes without it.
+  const at = parsed.tokens.findIndex(
+    (token) => token.kind === 'option' && (token.name as string) === 'json',
+  );
+  const next = parsed.tokens[at + 1];
+  if (
+    fields === undefined &&
+    at >= 0 &&
+    next?.kind === 'positional' &&
+    FIELDS.test(next.value) &&
+    positionals.length - 1 >= wanted.length &&
+    !variadic
+  ) {
+    pick(next.value);
+    positionals = positionals.filter((_, index) => index !== positionals.indexOf(next.value));
+  }
   const needed = wanted.filter((arg) => !arg.endsWith('?')).length;
-  if (parsed.positionals.length < needed || parsed.positionals.length > wanted.length)
+  if (positionals.length < needed || positionals.length > most)
     throw usage(
-      `wilco ${name} takes ${wanted.length === 0 ? 'no arguments' : wanted.map((arg) => arg.replace('?', ' (optional)')).join(' and ')}.\nUsage: ${command.usage}`,
+      `wilco ${typed} takes ${wanted.length === 0 ? 'no arguments' : wanted.map((arg) => arg.replace('?', ' (optional)')).join(' and ')}.\nUsage: ${command.usage}`,
     );
   return {
     help: false,
+    name,
     command,
     values: parsed.values as Context['values'],
-    args: parsed.positionals,
+    args: positionals,
+    ...(fields === undefined ? {} : { fields }),
   };
 }

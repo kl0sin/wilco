@@ -1,5 +1,5 @@
 // What reaches the terminal: every string from wilco is text people wrote (titles, comments, names, error messages), so nothing in it may drive the terminal, and no token is ever shown.
-import { CliError, REFUSED } from './errors.js';
+import { CliError, REFUSED, usage } from './errors.js';
 import type { Result } from './commands.js';
 
 // The CLI's own bold, dim and their end (format.ts ANSI), or one control character: C0 but line break and tab, DEL, C1.
@@ -36,11 +36,13 @@ export function render(
   result: Result,
   {
     json: asJson,
+    fields,
     styled,
     secrets,
-  }: { json: boolean; styled: boolean; secrets: ReadonlySet<string> },
+  }: { json: boolean; fields?: string[]; styled: boolean; secrets: ReadonlySet<string> },
 ): string {
-  const text = asJson && result.data !== undefined ? json(result.data) : result.lines.join('\n');
+  const data = fields === undefined ? result.data : pick(result.data, fields);
+  const text = asJson && data !== undefined ? json(data) : result.lines.join('\n');
   return `${scrub(clean(scrub(text, secrets), styled), secrets)}\n`;
 }
 
@@ -54,4 +56,45 @@ export function failure(
     text: `${scrub(clean(scrub(message, secrets), false), secrets)}\n`,
     code: error instanceof CliError ? error.exitCode : REFUSED,
   };
+}
+
+type Json = Record<string, unknown>;
+const isRecord = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const valueAt = (record: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), record);
+
+// --json=key,title: those fields of the answer, as gh keeps the fields of each item. The record is the answer itself when it has the first field, else the first list or record in it that does (`issues` of a list, `issue` of a view); a list stays a list. A field it does not have is a usage error that names those it has.
+export function pick(data: unknown, fields: string[]): unknown {
+  const top = (fields[0] ?? '').split('.')[0] ?? '';
+  const values = isRecord(data) ? Object.values(data) : [];
+  const lists = values.filter(Array.isArray);
+  const subject = [data, ...values].find((candidate) =>
+    Array.isArray(candidate)
+      ? candidate.length === 0
+        ? lists.length === 1 && !values.some(isRecord)
+        : isRecord(candidate[0]) && top in candidate[0]
+      : isRecord(candidate) && top in candidate,
+  );
+  const sample = Array.isArray(subject) ? subject[0] : subject;
+  const missing = fields.find((field) => isRecord(sample) && valueAt(sample, field) === undefined);
+  if (subject === undefined || missing !== undefined) {
+    const shown = isRecord(sample)
+      ? sample
+      : [...values.filter(isRecord), lists[0]?.[0], data].find(isRecord);
+    throw usage(
+      `--json has no field ${missing ?? top} here. Its fields: ${Object.keys(shown ?? {}).join(', ')}.`,
+    );
+  }
+  const keep = (record: unknown): Json => {
+    const out: Json = {};
+    for (const field of fields) {
+      const path = field.split('.');
+      let at = out;
+      for (const key of path.slice(0, -1)) at = (at[key] ??= {}) as Json;
+      at[path.at(-1) ?? field] = valueAt(record, field) ?? null;
+    }
+    return out;
+  };
+  return Array.isArray(subject) ? subject.map(keep) : keep(subject);
 }

@@ -1,5 +1,5 @@
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { type AddressInfo, connect as dial, createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { signInAs } from './support/auth.js';
 import { freshDatabase } from './support/db.js';
 import { startApp } from './support/env.js';
 import type { Person } from './support/http.js';
+import { mcpClient } from './support/mcp.js';
 
 // The wilco CLI (packages/cli, CLI design 2026-12-10), built from its sources and run as a child process against the API, signed in as Piotr. Every run is checked to print no secret.
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -404,6 +405,135 @@ describe('the wilco CLI', () => {
       projects: [{ key: 'FLT', name: 'Fleet', description: null }],
     });
     expect((await cli(['projects'])).stdout).toMatch(/^KEY +NAME\nFLT +Fleet\n$/);
+  });
+
+  it('has a command for every tool the server lists', async () => {
+    const { TOOL_COMMANDS } = (await import(join(CLI, 'dist/tools.js'))) as {
+      TOOL_COMMANDS: Record<string, string>;
+    };
+    const mcp = await mcpClient(app, write, 'modern');
+    try {
+      const listed = (await mcp.listTools()).tools.map((tool) => tool.name).sort();
+      expect(listed).toEqual(Object.keys(TOOL_COMMANDS).sort());
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  it('reaches every group: links, epics, sprints, releases, comments, files, ideas, people and the guide', async () => {
+    const ok = async (args: string[], stdin?: string) => {
+      const run = await cli(args, stdin === undefined ? {} : { stdin });
+      expect(run, args.join(' ')).toMatchObject({ code: 0, stderr: '' });
+      return run.stdout;
+    };
+    const keyOf = (out: string) => /Created (FLT-\d+)/.exec(out)?.[1] ?? '';
+    const epic = keyOf(
+      await ok(['issue', 'create', '--project', 'FLT', '--type', 'Epic', '--title', 'Night shift']),
+    );
+    const blocked = keyOf(
+      await ok([
+        'issue',
+        'create',
+        '--project',
+        'FLT',
+        '--title',
+        'Rota export',
+        '--label',
+        'ops',
+        '--size',
+        'S',
+      ]),
+    );
+    expect(await ok(['issue', 'link', 'FLT-1', 'blocks', blocked])).toBe(
+      `Linked: FLT-1 blocks ${blocked}.\n`,
+    );
+    expect(await ok(['issue', 'unlink', 'FLT-1', blocked])).toBe(
+      `Unlinked FLT-1 and ${blocked}.\n`,
+    );
+    expect(await ok(['issue', 'parent', epic, blocked])).toBe(
+      `${blocked} is in the epic ${epic} now.\n`,
+    );
+    expect(
+      await ok(['issue', 'edit', blocked, '--add-label', 'night', '--remove-label', 'ops']),
+    ).toBe(`Updated ${blocked}: labels.\n`);
+    expect(
+      JSON.parse(await ok(['issue', 'view', blocked, '--json=labels,parent.key,size'])),
+    ).toEqual({
+      labels: ['night'],
+      parent: { key: epic },
+      size: 'S',
+    });
+    expect(await ok(['sprint', 'move', 'backlog', blocked])).toBe(
+      `Moved ${blocked} to the backlog.\n`,
+    );
+
+    // --json with fields, as gh writes it: a list keeps the fields of each item.
+    const rows = JSON.parse(
+      await ok(['issue', 'list', '--assignee', 'anyone', '--all', '--json', 'key,status.name']),
+    ) as {
+      key: string;
+    }[];
+    expect(rows.map((row) => row.key)).toContain(blocked);
+    expect(Object.keys(rows[0] ?? {})).toEqual(['key', 'status']);
+    const wrong = await cli(['issue', 'list', '--json=nope']);
+    expect(wrong.code).toBe(2);
+    expect(wrong.stderr).toMatch(/^--json has no field nope here\. Its fields: key, title, /);
+
+    await ok(['release', 'create', 'FLT', '--name', '1.0', '--target', '2027-01-15']);
+    expect(await ok(['release', 'set', '1.0', blocked])).toBe(`${blocked} is planned for 1.0.\n`);
+    await ok(['release', 'notes', 'FLT', '1.0', '--body', '## New\n- Rota export']);
+    expect(await ok(['release', 'notes', 'FLT', '1.0'])).toBe('New\n- Rota export\n');
+    expect(await ok(['release', 'view', 'FLT', '1.0'])).toMatch(
+      new RegExp(`\\n${blocked} +To do +Rota export\\n`),
+    );
+    expect(await ok(['release', 'list', 'FLT'])).toMatch(/^NAME +STATE +TARGET +PROGRESS\n1\.0/);
+    expect(await ok(['release', 'suggestions', 'FLT', '1.0'])).toBe(
+      'No suggestions wait for an answer.\n',
+    );
+
+    await ok(['comment', blocked, 'First words']);
+    const [comment] = JSON.parse(
+      await ok(['issue', 'view', blocked, '--comments', '--json=id,body']),
+    ) as {
+      id: string;
+    }[];
+    expect(await ok(['comment', 'edit', comment?.id ?? '', 'Better words'])).toBe(
+      `Changed your comment on ${blocked}.\n`,
+    );
+    expect(await ok(['comment', 'view', comment?.id ?? ''])).toMatch(
+      /^Piotr on FLT-\d+, Today, \d\d:\d\d\n\nBetter words\n$/,
+    );
+    expect(await ok(['comment', 'delete', comment?.id ?? '', '--yes'])).toBe(
+      'Deleted the comment.\n',
+    );
+
+    const folder = mkdtempSync(join(tmpdir(), 'wilco-cli-files-'));
+    writeFileSync(join(folder, 'rota.csv'), 'day,driver\nMon,Jan S.\n');
+    expect(await ok(['attachment', 'add', blocked, join(folder, 'rota.csv')])).toMatch(
+      new RegExp(`^Added rota\\.csv to ${blocked} \\(id [0-9a-f-]{36}\\)\\.\\n$`),
+    );
+    // The first column of the list's first row.
+    const id = (await ok(['attachment', 'list', blocked])).split('\n')[1]?.split(' ')[0] ?? '';
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    await ok(['attachment', 'get', id, '--output', join(folder, 'back.csv')]);
+    expect(readFileSync(join(folder, 'back.csv'), 'utf8')).toBe('day,driver\nMon,Jan S.\n');
+    const removed = await ok(['attachment', 'delete', id]);
+    const removal = /restore \S+ (\S+)$/m.exec(removed)?.[1] ?? '';
+    expect(await ok(['attachment', 'restore', id, removal])).toBe('Put back rota.csv.\n');
+
+    expect(await ok(['project', 'view', 'FLT'])).toMatch(
+      /^FLT {2}Fleet\n[\s\S]*\nStatuses\n {2}To do +to do\n/,
+    );
+    expect(await ok(['user', 'find', 'anna'])).toMatch(/^NAME +ID\nAnna K\. +[0-9a-f-]{36}\n$/);
+    expect((await cli(['idea', 'list'])).code).toBe(0);
+    const found = await ok(['docs', 'search', 'release']);
+    const path = /^\S.*? {2}(\S+)$/m.exec(found)?.[1] ?? '';
+    expect(await ok(['docs', 'view', path])).toContain(`${url}/help/${path}`);
+
+    expect(await cli(['issue', 'delete', blocked])).toMatchObject({ code: 2 });
+    expect(await ok(['issue', 'delete', blocked, '--yes'])).toMatch(
+      new RegExp(`^Deleted ${blocked}: Rota export\\n`),
+    );
   });
 
   it('never lets text from wilco drive the terminal, on stdout, stderr or with --json', async () => {

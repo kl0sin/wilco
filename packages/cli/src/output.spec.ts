@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH, CliError, REFUSED, USAGE } from './errors.js';
 import { ANSI } from './format.js';
-import { clean, failure, render } from './output.js';
+import { clean, failure, pick, render } from './output.js';
 
 // What a person's text in wilco may hold to take over a terminal: a clipboard write (OSC 52), a screen clear (CSI), a link that shows other words than it opens (OSC 8), a CSI in its one-character C1 form, a carriage return that overwrites the line, DEL and BEL.
 const HOSTILE = [
@@ -99,5 +99,49 @@ describe('failure', () => {
     expect(
       render({ lines: [], data: { said: 'wl_ab\ncd' } }, { json: true, styled: false, secrets }),
     ).not.toContain('cd');
+  });
+});
+
+describe('pick', () => {
+  const list = {
+    issues: [
+      { key: 'DSP-1', title: 'One', status: { name: 'To do', category: 'todo' } },
+      { key: 'DSP-2', title: 'Two', status: { name: 'Done', category: 'done' } },
+    ],
+    nextCursor: null,
+  };
+
+  it('keeps the fields of each item of a list, a field inside another with a dot', () => {
+    expect(pick(list, ['key', 'status.name'])).toEqual([
+      { key: 'DSP-1', status: { name: 'To do' } },
+      { key: 'DSP-2', status: { name: 'Done' } },
+    ]);
+    expect(pick({ issues: [], nextCursor: null }, ['key'])).toEqual([]);
+  });
+
+  it('keeps the fields of the record a view answers, or of the answer itself', () => {
+    const view = { issue: { key: 'DSP-1', title: 'One', labels: [] }, links: [] };
+    expect(pick(view, ['key', 'labels'])).toEqual({ key: 'DSP-1', labels: [] });
+    expect(pick({ url: 'https://w.example.com', name: 'Tom R.' }, ['name'])).toEqual({
+      name: 'Tom R.',
+    });
+  });
+
+  it('names the fields there are when one is not', () => {
+    expect(() => pick(list, ['key', 'nope'])).toThrow(
+      '--json has no field nope here. Its fields: key, title, status.',
+    );
+    expect(() => pick({ issue: { key: 'DSP-1' }, links: [] }, ['owner'])).toThrow(
+      '--json has no field owner here. Its fields: key.',
+    );
+  });
+
+  it('prints only the picked fields with --json', () => {
+    expect(
+      render(
+        { lines: ['ignored'], data: list },
+        { json: true, fields: ['key'], styled: false, secrets: new Set() },
+      ),
+    ).toBe('[\n  {\n    "key": "DSP-1"\n  },\n  {\n    "key": "DSP-2"\n  }\n]\n');
   });
 });

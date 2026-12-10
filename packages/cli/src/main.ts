@@ -159,6 +159,7 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(
       render(result, {
         json: parsed.values['json'] === true,
+        ...(parsed.fields ? { fields: parsed.fields } : {}),
         styled: ctx.style === ANSI,
         secrets,
       }),

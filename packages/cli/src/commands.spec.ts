@@ -27,29 +27,81 @@ describe('parse', () => {
       args: ['dsp-12', 'In progress'],
       values: { note: 'Picked up', json: true },
     });
-    expect(parsed.help === false && !parsed.version && parsed.command).toBe(COMMANDS['move']);
+    expect(parsed.help === false && !parsed.version && parsed.command).toBe(COMMANDS['issue move']);
   });
 
-  it('answers help for nothing, help, --help and a command with --help', () => {
+  it('answers help for nothing, help, --help, a group and a command with --help', () => {
     expect(parse([])).toEqual({ help: true });
     expect(parse(['help'])).toEqual({ help: true });
     expect(parse(['help', 'issues'])).toEqual({ help: true, command: 'issues' });
-    expect(parse(['issues', '--help'])).toEqual({ help: true, command: 'issues' });
+    expect(parse(['issues', '--help'])).toEqual({ help: true, command: 'issue list' });
+    expect(parse(['issue', 'view', '-h'])).toEqual({ help: true, command: 'issue view' });
     expect(parse(['issue', '-h'])).toEqual({ help: true, command: 'issue' });
     expect(parse(['--version'])).toEqual({ help: false, version: true });
   });
 
+  it('reads two-word commands, the first version’s short forms and auth login', () => {
+    const named = (argv: string[]) => {
+      const parsed = parse(argv);
+      return parsed.help === false && !parsed.version ? [parsed.name, parsed.args] : null;
+    };
+    expect(named(['issue', 'list'])).toEqual(['issue list', []]);
+    expect(named(['issues'])).toEqual(['issue list', []]);
+    expect(named(['issue', 'DSP-12'])).toEqual(['issue view', ['DSP-12']]);
+    expect(named(['issue', 'view', 'DSP-12'])).toEqual(['issue view', ['DSP-12']]);
+    expect(named(['create', '--project', 'DSP', '--title', 'x'])).toEqual(['issue create', []]);
+    expect(named(['move', 'DSP-1', 'Done'])).toEqual(['issue move', ['DSP-1', 'Done']]);
+    expect(named(['comment', 'DSP-1', 'Hi'])).toEqual(['issue comment', ['DSP-1', 'Hi']]);
+    expect(named(['comment', 'edit', 'c1', 'Hi'])).toEqual(['comment edit', ['c1', 'Hi']]);
+    expect(named(['projects'])).toEqual(['project list', []]);
+    expect(named(['auth', 'login', '--url', 'x'])).toEqual(['login', []]);
+    expect(named(['release', 'set', 'none', 'DSP-1', 'DSP-2'])).toEqual([
+      'release set',
+      ['none', 'DSP-1', 'DSP-2'],
+    ]);
+  });
+
+  it('keeps fields for --json=a,b, and for --json a,b where no argument is left wanting', () => {
+    expect(parse(['issues', '--json=key,status.name'])).toMatchObject({
+      values: { json: true },
+      fields: ['key', 'status.name'],
+    });
+    expect(parse(['issue', 'view', 'DSP-1', '--json', 'key,title'])).toMatchObject({
+      args: ['DSP-1'],
+      fields: ['key', 'title'],
+    });
+    // The status is an argument the command still needs: never fields.
+    const move = parse(['move', 'DSP-1', '--json', 'done']);
+    expect(move).toMatchObject({ args: ['DSP-1', 'done'], values: { json: true } });
+    expect(move).not.toHaveProperty('fields');
+    expect(usageError(['issues', '--json=key;rm'])).toBe(
+      '--json takes field names, such as --json=key,title.',
+    );
+  });
+
+  it('takes an option given more than once, and --yes only where a command asks first', () => {
+    expect(
+      parse(['create', '--project', 'DSP', '--title', 't', '--label', 'a', '--label', 'b']),
+    ).toMatchObject({ values: { label: ['a', 'b'] } });
+    expect(parse(['issue', 'delete', 'DSP-1', '-y'])).toMatchObject({ values: { yes: true } });
+    expect(usageError(['issues', '--yes'])).toMatch(/^wilco issues has no option --yes\./);
+  });
+
   it('refuses what a command does not take, and shows how to use it', () => {
     expect(usageError(['frob'])).toBe('wilco has no command "frob". Run wilco help to see them.');
-    expect(usageError(['issues', '--token', 'x'])).toBe(
-      'wilco issues has no option --token.\nUsage: wilco issues [--project KEY] [--status NAME] [--assignee WHO] [--all] [--limit N]',
+    expect(usageError(['issues', '--token', 'x'])).toMatch(
+      /^wilco issues has no option --token\.\nUsage: wilco issue list \[--project KEY\]/,
     );
     expect(usageError(['issues', '--project'])).toMatch(/^--project needs a value\./);
     expect(usageError(['move', 'DSP-12'])).toMatch(/^wilco move takes KEY and STATUS\./);
-    expect(usageError(['issue'])).toMatch(/^wilco issue takes KEY\./);
+    expect(usageError(['issue'])).toMatch(/^wilco issue takes one of: list, view, /);
+    expect(usageError(['issue', 'view'])).toMatch(/^wilco issue view takes KEY\./);
     expect(usageError(['projects', 'DSP'])).toMatch(/^wilco projects takes no arguments\./);
     expect(usageError(['comment', 'DSP-1', 'a', 'b'])).toMatch(
       /^wilco comment takes KEY and TEXT \(optional\)\./,
+    );
+    expect(usageError(['issue', 'parent', 'DSP-1'])).toMatch(
+      /^wilco issue parent takes EPIC and KEY\.\.\./,
     );
   });
 
@@ -62,15 +114,17 @@ describe('parse', () => {
 });
 
 describe('helpText', () => {
-  it('lists every command, and a command’s options with --json', () => {
+  it('lists every command, a group’s, and a command’s options with --json and --url', () => {
     const all = helpText();
     for (const name of Object.keys(COMMANDS)) expect(all).toContain(`  ${name} `);
-    expect(helpText('issue')).toContain('  --history');
-    expect(helpText('issue')).toContain('  --json');
+    expect(helpText('issue view')).toContain('  --history');
+    expect(helpText('issue')).toContain('  issue view ');
+    expect(helpText('issues')).toContain('  --assignee WHO');
+    expect(helpText('issue view')).toContain('  --json [FIELDS]');
+    expect(helpText('issue view')).toContain('  --url ADDRESS');
     expect(helpText('nope')).toBe(all);
   });
 });
-
 // A context with a stand-in for wilco: each tool answers what `answers` says, and every call is kept.
 function context(
   answers: Record<string, (args: Record<string, unknown>) => unknown>,
@@ -129,7 +183,7 @@ describe('issues', () => {
         nextCursor: null,
       }),
     });
-    const { lines } = await COMMANDS['issues']!.run(ctx);
+    const { lines } = await COMMANDS['issue list']!.run(ctx);
     expect(ctx.calls.map(([, args]) => args)).toEqual([
       {
         assignee: 'me',
@@ -163,7 +217,7 @@ describe('issues', () => {
       },
       { values: { all: true, limit: '2', project: 'dsp' } },
     );
-    const { data } = await COMMANDS['issues']!.run(ctx);
+    const { data } = await COMMANDS['issue list']!.run(ctx);
     expect(ctx.calls.map(([, args]) => args)).toEqual([
       { project: 'DSP', status: undefined, assignee: undefined, cursor: undefined },
       { project: 'DSP', status: undefined, assignee: undefined, cursor: 'next' },
@@ -176,7 +230,7 @@ describe('issues', () => {
 
   it('says plainly when nothing is assigned to me', async () => {
     const ctx = context({ search_issues: () => ({ issues: [], nextCursor: null }) });
-    expect((await COMMANDS['issues']!.run(ctx)).lines).toEqual([
+    expect((await COMMANDS['issue list']!.run(ctx)).lines).toEqual([
       'No open issues are assigned to you.',
     ]);
   });
@@ -299,12 +353,12 @@ describe('issues --assignee', () => {
   it('reads me and none in any case', async () => {
     const empty = () => ({ issues: [], nextCursor: null });
     const mine = context({ search_issues: empty }, { values: { assignee: ' ME ' } });
-    expect((await COMMANDS['issues']!.run(mine)).lines).toEqual([
+    expect((await COMMANDS['issue list']!.run(mine)).lines).toEqual([
       'No open issues are assigned to you.',
     ]);
     expect(mine.calls[0]![1]).toMatchObject({ assignee: 'me' });
     const nobody = context({ search_issues: empty }, { values: { assignee: 'None' } });
-    await COMMANDS['issues']!.run(nobody);
+    await COMMANDS['issue list']!.run(nobody);
     expect(nobody.calls[0]![1]).toMatchObject({ assignee: 'none' });
   });
 });
@@ -322,7 +376,7 @@ describe('create', () => {
       { project: 'DSP', title: 'T', parent: 'nope' },
     ]) {
       const ctx = context({}, { values, interactive: true, editor });
-      await expect(COMMANDS['create']!.run(ctx)).rejects.toMatchObject({ exitCode: USAGE });
+      await expect(COMMANDS['issue create']!.run(ctx)).rejects.toMatchObject({ exitCode: USAGE });
     }
     const offline = context(
       {},
@@ -335,7 +389,7 @@ describe('create', () => {
         },
       },
     );
-    await expect(COMMANDS['create']!.run(offline)).rejects.toMatchObject({ exitCode: AUTH });
+    await expect(COMMANDS['issue create']!.run(offline)).rejects.toMatchObject({ exitCode: AUTH });
     expect(opened).toEqual([]);
   });
 });
@@ -353,7 +407,9 @@ describe('move', () => {
       },
       { args: ['DSP-12', 'in progress'] },
     );
-    expect((await COMMANDS['move']!.run(ctx)).lines).toEqual(['DSP-12 is already in In progress.']);
+    expect((await COMMANDS['issue move']!.run(ctx)).lines).toEqual([
+      'DSP-12 is already in In progress.',
+    ]);
   });
 
   it('names where the issue can go when the workflow refuses', async () => {
@@ -372,7 +428,7 @@ describe('move', () => {
       },
       { args: ['DSP-12', 'Done'] },
     );
-    await expect(COMMANDS['move']!.run(ctx)).rejects.toMatchObject({
+    await expect(COMMANDS['issue move']!.run(ctx)).rejects.toMatchObject({
       message: 'This move is not allowed by the workflow. It can move to: In progress.',
     });
     expect(ctx.calls[1]).toEqual([
@@ -385,7 +441,7 @@ describe('move', () => {
 describe('edit', () => {
   it('asks what to change before it reads anything', async () => {
     const ctx = context({}, { args: ['DSP-12'] });
-    await expect(COMMANDS['edit']!.run(ctx)).rejects.toMatchObject({ exitCode: USAGE });
+    await expect(COMMANDS['issue edit']!.run(ctx)).rejects.toMatchObject({ exitCode: USAGE });
     expect(ctx.calls).toEqual([]);
   });
 });
@@ -396,9 +452,9 @@ describe('comment', () => {
       { add_comment: () => ({ comment: {} }) },
       { args: ['DSP-12'], readStdin: async () => 'Fixed on staging.\n' },
     );
-    expect((await COMMANDS['comment']!.run(piped)).lines).toEqual(['Commented on DSP-12.']);
+    expect((await COMMANDS['issue comment']!.run(piped)).lines).toEqual(['Commented on DSP-12.']);
     expect(piped.calls).toEqual([['add_comment', { key: 'DSP-12', body: 'Fixed on staging.' }]]);
     const empty = context({}, { args: ['DSP-12'], readStdin: async () => '  \n' });
-    await expect(COMMANDS['comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
+    await expect(COMMANDS['issue comment']!.run(empty)).rejects.toMatchObject({ exitCode: USAGE });
   });
 });
