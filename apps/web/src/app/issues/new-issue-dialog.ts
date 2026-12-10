@@ -68,6 +68,7 @@ const NOT_CREATED = $localize`The issue was not created. Try again.`;
 const DESCRIPTION_LONG = $localize`A description has at most 50,000 characters. Shorten it to create the issue.`;
 const FORBIDDEN = $localize`Only people with access can add issues here.`;
 const ARCHIVED = $localize`This project is archived.`;
+const NOT_NOW = $localize`The description cannot take a file now.`;
 
 type ParentChoice = SelectOption<string | null> & { epic?: EpicRef };
 
@@ -148,6 +149,8 @@ export class NewIssueDialog {
   private readonly confirm = inject(ConfirmDialog);
   /** The files put in Description: there is no issue yet, so they are kept unsent till it is created. */
   private readonly files = inject(AttachmentsStore);
+  /** The dialog has closed; a create on its way still finishes. */
+  private gone = false;
   private readonly titleField = viewChild.required<ElementRef<HTMLTextAreaElement>>('titleInput');
   private readonly descriptionField = viewChild.required<DescriptionField>('descriptionRef');
   private readonly titleRef = viewChild.required<FormField>('titleRef');
@@ -254,14 +257,16 @@ export class NewIssueDialog {
     });
     destroyRef.onDestroy(() => {
       keys.unsubscribe();
-      // Closed without creating (Cancel, Escape, a lost right): the kept files go with it, unsent.
-      this.files.dropKept();
+      this.gone = true;
+      // Closed without creating (Cancel, Escape, a lost right): the kept files go with it, unsent. Closed while a create is on its way (Back closes the dialog), the create still sends them, then lets go of the rest.
+      if (!this.busy()) this.files.dropKept();
     });
   }
 
-  /** A file dropped or pasted in the dialog but off the text goes into the description at its end. */
+  /** A file dropped or pasted in the dialog but off the text goes into the description at its end; when the text cannot take it now (its editor still loading, the Markdown source shown, a create on its way), the foot line says so. */
   protected takeFiles(files: File[]): void {
-    this.descriptionField().takeFiles(files);
+    if (!this.descriptionField().takeFiles(files))
+      this.files.footLine.set({ target: 'description', text: NOT_NOW });
   }
 
   /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
@@ -367,6 +372,7 @@ export class NewIssueDialog {
       this.titleField().nativeElement.focus();
     } finally {
       this.busy.set(false);
+      if (this.gone) this.files.dropKept();
     }
   }
 

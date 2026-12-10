@@ -166,7 +166,7 @@ test('a new issue takes a pasted picture and an attached PDF into its descriptio
     .locator('app-description-editor input[type=file]')
     .setInputFiles(new URL('handover-sheet-riverside.pdf', FIXTURES).pathname);
   await expect(text.getByText('handover-sheet-riverside.pdf')).toBeVisible();
-  // A file dragged over the dialog: it dims, its description rises and the words say where the file goes.
+  // A file dragged over the dialog: it dims and the words say where the file goes.
   await drop(
     page,
     'app-new-issue-dialog .pills',
@@ -174,7 +174,12 @@ test('a new issue takes a pasted picture and an attached PDF into its descriptio
     false,
   );
   await expect(dialog.getByText('Drop into the description')).toBeVisible();
-  await expect(dialog.locator('app-description-field')).toHaveClass(/wl-droplit/);
+  // Its description rises when the words still fit under it inside the dialog; with a tall one the words stand in the middle. Either way they are inside the dialog.
+  const [words, box] = await Promise.all([
+    dialog.locator('app-drop-veil .words').boundingBox(),
+    dialog.locator('form.dialog').boundingBox(),
+  ]);
+  expect(words!.y + words!.height).toBeLessThanOrEqual(box!.y + box!.height);
   // Released there, it goes into the description at its end, as a link.
   await drop(page, 'app-new-issue-dialog .pills', [
     { name: 'pad-sizes.csv', type: 'text/csv', data: bytes('pad-sizes.csv') },

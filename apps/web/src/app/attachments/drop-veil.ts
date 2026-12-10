@@ -8,6 +8,7 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { AttachmentsStore, atMost, pastedFiles } from './attachments.store';
 
@@ -21,6 +22,9 @@ const box = (rect: DOMRect) => ({
   width: rect.width,
   height: rect.height,
 });
+
+/** The words' height in a dialog before they were first drawn (the mark and the line, 67 px at 1440): measured from then on. */
+const WORDS_ROOM = 72;
 
 /** The veils on screen, oldest first: only the newest acts, so a dialog's own (New issue, opened over an issue's preview) takes what is dropped or pasted while it is open, never the issue under it. */
 const veils: object[] = [];
@@ -48,6 +52,7 @@ const inField = (target: EventTarget | null) =>
       >
         @let lit = this.lit();
         <div
+          #wordsBox
           class="words"
           [style.top.px]="lit ? lit.top + lit.height + gap - at.top : null"
           [style.left.px]="lit ? lit.left - at.left : null"
@@ -66,7 +71,10 @@ const inField = (target: EventTarget | null) =>
             ></path>
           </svg>
           <p class="lead">{{ words() }}</p>
-          <p class="limit">{{ limit() }}</p>
+          <!-- The New issue dialog has no issue to read the limit from: the server says it. -->
+          @if (!dialog()) {
+            <p class="limit">{{ limit() }}</p>
+          }
         </div>
       </div>
     }
@@ -154,6 +162,7 @@ export class DropVeil {
   /** In a dialog: the files dropped or pasted off its text. */
   readonly dropped = output<File[]>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly wordsBox = viewChild<ElementRef<HTMLElement>>('wordsBox');
   private readonly files = inject(AttachmentsStore);
   private readonly document = inject(DOCUMENT);
   protected readonly gap = 24;
@@ -260,35 +269,50 @@ export class DropVeil {
     this.sheet.set({ left: rect.left, top, width: rect.width, height: Math.max(0, bottom - top) });
   }
 
-  /** The open editor under the pointer rises above the dim; the words follow it. In a dialog its description field rises wherever the pointer is. */
+  /** The open editor under the pointer rises above the dim; the words follow it. */
   private aim(event: DragEvent): void {
     const dialog = this.dialog() ? this.host.parentElement : null;
+    if (dialog) return this.aimInDialog(dialog);
     const target = event.target instanceof Element ? event.target : null;
-    const card = dialog
-      ? dialog.querySelector<HTMLElement>('app-description-field')
-      : (target?.closest<HTMLElement>('app-comment-composer.open, app-description-card') ?? null);
+    const card =
+      target?.closest<HTMLElement>('app-comment-composer.open, app-description-card') ?? null;
     const open =
       card &&
-      (!!dialog ||
-        card.matches('app-comment-composer') ||
-        !!card.querySelector('app-description-field'));
+      (card.matches('app-comment-composer') || !!card.querySelector('app-description-field'));
     const el = open ? card : null;
-    if (el !== this.risen) {
-      this.lower();
-      if (el) {
-        el.classList.add('wl-droplit');
-        this.risen = el;
-      }
-    }
+    this.raise(el);
     this.to.set(!el ? 'issue' : el.matches('app-comment-composer') ? 'comment' : 'description');
-    if (!el || !dialog) return this.lit.set(el ? box(el.getBoundingClientRect()) : null);
-    const [at, from] = [el.getBoundingClientRect(), dialog.getBoundingClientRect()];
-    this.lit.set({
-      left: at.left - from.left,
-      top: at.top - from.top + dialog.scrollTop,
-      width: at.width,
-      height: at.height,
-    });
+    this.lit.set(el ? box(el.getBoundingClientRect()) : null);
+  }
+
+  /** In a dialog the description field rises wherever the pointer is, the words under it, in the dialog's own terms. A field that leaves the words no room inside the dialog's box (a long description) stays down, and the words stand in the middle. */
+  private aimInDialog(dialog: HTMLElement): void {
+    this.to.set('description');
+    const field = dialog.querySelector<HTMLElement>('app-description-field');
+    const from = dialog.getBoundingClientRect();
+    const at = field?.getBoundingClientRect();
+    const room = this.wordsBox()?.nativeElement.offsetHeight || WORDS_ROOM;
+    const fits =
+      !!at && at.top >= from.top && at.bottom - from.top + this.gap + room <= dialog.clientHeight;
+    this.raise(fits ? field : null);
+    this.lit.set(
+      fits && at
+        ? {
+            left: at.left - from.left,
+            top: at.top - from.top + dialog.scrollTop,
+            width: at.width,
+            height: at.height,
+          }
+        : null,
+    );
+  }
+
+  private raise(el: HTMLElement | null): void {
+    if (el === this.risen) return;
+    this.lower();
+    if (!el) return;
+    el.classList.add('wl-droplit');
+    this.risen = el;
   }
 
   private lower(): void {

@@ -196,6 +196,10 @@ describe('AttachmentsStore', () => {
       [named('bay-7-photo.jpg'), named('handover.pdf'), named('pad-sizes.csv')],
       'description',
     );
+    // The real limit is the server's, read only with an issue: a large file is kept and the server says.
+    const large = named('rotation-riverside.mp4');
+    Object.defineProperty(large, 'size', { value: 30 * MB });
+    const [video] = files.attach([large], 'description');
     files.attach([named('run.bat')], 'description');
     const opened = () => FakeXhr.made.filter((xhr) => xhr.url);
     expect([
@@ -204,7 +208,7 @@ describe('AttachmentsStore', () => {
       files.live().has(shot!.id),
       files.footLine()?.text,
     ]).toEqual([0, true, true, 'run.bat: This kind is not allowed.']);
-    const sent = files.sendKept('DSP-230', [shot!.id, sheet!.id]);
+    const sent = files.sendKept('DSP-230', [shot!.id, sheet!.id, video!.id]);
     expect([
       opened().map((xhr) => [xhr.url.split('?')[0], xhr.query()['id'], xhr.query()['held']]),
       shot!.kept(),
@@ -213,18 +217,28 @@ describe('AttachmentsStore', () => {
       [
         ['/api/v1/issues/DSP-230/attachments', shot!.id, 'true'],
         ['/api/v1/issues/DSP-230/attachments', sheet!.id, 'true'],
+        ['/api/v1/issues/DSP-230/attachments', video!.id, 'true'],
       ],
       false,
       null,
     ]);
     opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
     // The text that took it is gone by now: a refusal is a toast.
-    opened()[1]!.answer(413, { statusCode: 413, code: 'too_large', message: 'x' });
+    opened()[1]!.answer(201, stored(opened()[1]!, { held: false, inDescription: true }));
+    // The server's own limit, as it said it.
+    opened()[2]!.answer(413, {
+      statusCode: 413,
+      code: 'too_large',
+      message: 'Too large: 1 MB at most.',
+    });
     await sent;
     expect([files.uploads().length, toastParts(toasts)]).toEqual([
       0,
-      '**handover.pdf** Too large: 25 MB at most.',
+      '**rotation-riverside.mp4** Too large: 1 MB at most.',
     ]);
+    // The next draft's files are kept too, never sent to the issue just made (Create another).
+    files.attach([named('pad-sizes.csv')], 'description');
+    expect([opened().length, files.uploads()[0]?.kept()]).toEqual([3, true]);
   });
 
   it('ends every kept file unsent when the dialog closes', async () => {

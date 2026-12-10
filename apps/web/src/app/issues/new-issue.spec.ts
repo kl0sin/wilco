@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { ToastService } from '../toasts/toast.service';
 import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
@@ -89,10 +90,13 @@ class Host {
   readonly refusals: string[] = [];
   readonly sent: Parameters<NewIssueSubmit>[0][] = [];
   answers: ApiResult<{ key: string }>[] = [];
-  readonly submit: NewIssueSubmit = (body) => {
+  /** Holds the create's answer until it settles, where a spec sets it. */
+  gate: Promise<void> | null = null;
+  readonly submit: NewIssueSubmit = async (body) => {
     this.sent.push(body);
-    return Promise.resolve(
-      this.answers.shift() ?? { ok: true, status: 201, data: { key: `FLT-${this.sent.length}` } },
+    await this.gate;
+    return (
+      this.answers.shift() ?? { ok: true, status: 201, data: { key: `FLT-${this.sent.length}` } }
     );
   };
   readonly refused = (message: string) => this.refusals.push(message);
@@ -892,6 +896,47 @@ describe('NewIssueButton and its dialog', () => {
         'run.bat: This kind is not allowed.',
         [],
       ]);
+    });
+
+    it('still sends the kept files when the dialog is closed while the create is on its way (Back closes it)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      TestBed.inject(Dialog).closeAll();
+      await dialogClosed();
+      answer();
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      expect(opened()[0]!.url.split('?')[0]).toBe('/api/v1/issues/FLT-1/attachments');
+    });
+
+    it('says in its foot line when the description cannot take a file now, instead of losing it', async () => {
+      const { open, fixture } = await render();
+      const dialog = await open();
+      // The editor has not loaded: the plain text area takes no file.
+      const title = dialog.querySelector('textarea.title')!;
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [new File(['x'], 'bay-7-photo.png')], getData: () => '' },
+      });
+      title.dispatchEvent(event);
+      await fixture.whenStable();
+      expect(dialog.querySelector('.said')?.textContent?.trim()).toBe(
+        'The description cannot take a file now.',
+      );
     });
 
     it('drops what was put in the text when it is discarded, sending nothing', async () => {

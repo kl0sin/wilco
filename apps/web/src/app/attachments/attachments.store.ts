@@ -158,7 +158,7 @@ export class AttachmentsStore {
     );
   }
 
-  /** The checks before anything is sent: the kind by the name (`kindByName`) and the size against `maxBytes`. The server checks both again by the bytes. */
+  /** The checks before anything is sent: the kind by the name (`kindByName`) and the size against `maxBytes`, once an issue's list has said it (with no issue, the New issue dialog, the server's answer says it). The server checks both again by the bytes. */
   check(files: readonly File[]): {
     ok: File[];
     refused: { reason: RefusalReason; names: string[] }[];
@@ -167,7 +167,7 @@ export class AttachmentsStore {
     const by: Record<RefusalReason, string[]> = { kind_not_allowed: [], too_large: [] };
     for (const file of files) {
       if (!kindByName(file.name)) by.kind_not_allowed.push(file.name);
-      else if (file.size > this.maxBytes()) by.too_large.push(file.name);
+      else if (this.key && file.size > this.maxBytes()) by.too_large.push(file.name);
       else ok.push(file);
     }
     const refused = (['kind_not_allowed', 'too_large'] as const)
@@ -176,14 +176,15 @@ export class AttachmentsStore {
     return { ok, refused };
   }
 
-  /** Says the refusals: in the open editor's foot for an editor's files, else one toast, each reason after its names in bold ("**a.exe**, **b.exe** This kind is not allowed."). */
+  /** Says the refusals: in the open editor's foot for an editor's files, else one toast, each reason after its names in bold ("**a.exe**, **b.exe** This kind is not allowed."). `said`: the server's own words for a file sent after its text was gone, whose limit was never read here. */
   refuse(
     refused: readonly { reason: RefusalReason; names: readonly string[] }[],
     target: FileTarget,
+    said?: string,
   ): void {
     if (!refused.length) return;
     const words = (reason: RefusalReason) =>
-      reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED;
+      said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
     if (target !== 'issue') {
       this.footLine.set({
         target,
@@ -232,7 +233,7 @@ export class AttachmentsStore {
     await Promise.all(sent.map((each) => each.done));
   }
 
-  /** Ends every kept file unsent: the dialog closed, or the text was cleared. */
+  /** Ends every kept file unsent: the dialog closed with no create on its way. */
   dropKept(): void {
     for (const end of [...this.unsent.values()]) end(null);
   }
@@ -385,7 +386,12 @@ export class AttachmentsStore {
             );
           return;
         }
-        if (xhr.status === 413) this.refuse([{ reason: 'too_large', names: [file.name] }], sayTo);
+        if (xhr.status === 413)
+          this.refuse(
+            [{ reason: 'too_large', names: [file.name] }],
+            sayTo,
+            sayTo === target ? undefined : serverWords(xhr.responseText),
+          );
         else if (xhr.status === 415)
           this.refuse([{ reason: 'kind_not_allowed', names: [file.name] }], sayTo);
         else this.toasts.show(`${NOT_ADDED} ${file.name}`);
@@ -431,6 +437,16 @@ export class AttachmentsStore {
         go(to);
       });
     return upload;
+  }
+}
+
+/** The message of an API error's body, or undefined for anything else (a proxy's page). */
+function serverWords(body: string): string | undefined {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown }).message;
+    return typeof message === 'string' ? message : undefined;
+  } catch {
+    return undefined;
   }
 }
 

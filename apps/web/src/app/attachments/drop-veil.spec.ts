@@ -88,6 +88,10 @@ describe('DropVeil', () => {
     const el = fixture.nativeElement as HTMLElement;
     document.body.append(el);
     await fixture.whenStable();
+    // A dialog 800 px high, its description field from 100 to 400.
+    Object.defineProperty(el.querySelector('form'), 'clientHeight', { value: 800 });
+    el.querySelector('app-description-field')!.getBoundingClientRect = () =>
+      new DOMRect(0, 100, 600, 300);
     const shot = new File(['x'], 'screenshot.png');
     const pill = el.querySelector('button')!;
     drag('dragenter', pill, [shot]);
@@ -96,7 +100,7 @@ describe('DropVeil', () => {
     expect([
       [...el.querySelectorAll('.words p')].map((p) => p.textContent?.trim()),
       field.classList.contains('wl-droplit'),
-    ]).toEqual([['Drop into the description', '25 MB at most'], true]);
+    ]).toEqual([['Drop into the description'], true]);
     const dropped = drag('drop', pill, [shot]);
     const paste = (target: Element) => {
       const event = new Event('paste', { bubbles: true, cancelable: true });
@@ -120,6 +124,25 @@ describe('DropVeil', () => {
     drag('dragenter', document.body, [shot]);
     drag('drop', document.body, [shot]);
     expect(attach.mock.calls).toEqual([[[shot], 'issue']]);
+  });
+
+  it('in the New issue dialog keeps a description too tall to leave the words room down, the words in the middle of the dialog', async () => {
+    await render();
+    const fixture = TestBed.createComponent(DialogHost);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    Object.defineProperty(el.querySelector('form'), 'clientHeight', { value: 800 });
+    const field = el.querySelector('app-description-field')!;
+    field.getBoundingClientRect = () => new DOMRect(0, 100, 600, 640);
+    drag('dragenter', el.querySelector('button')!, [new File(['x'], 'screenshot.png')]);
+    await fixture.whenStable();
+    expect([
+      field.classList.contains('wl-droplit'),
+      el.querySelector<HTMLElement>('.words')?.style.top,
+    ]).toEqual([false, '']);
+    fixture.destroy();
+    el.remove();
   });
 
   it('attaches a file pasted outside every field to the issue, and leaves a field’s paste to it', async () => {
