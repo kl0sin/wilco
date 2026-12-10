@@ -125,6 +125,12 @@ test('docs, unit tests and a flow file run only what they are', () => {
   );
 });
 
+test('the CLI runs its end-to-end spec, and no flow or styleguide', () => {
+  const choice = choose(['packages/cli/src/commands.ts', 'packages/cli/package.json']);
+  assert.deepEqual([choice.look, choice.flows, choice.api], [[], [], ['test/cli.e2e-spec.ts']]);
+  assert.deepEqual(choose(['packages/cli/src/format.spec.ts']).api, []);
+});
+
 test('a hunk of styleguide.html runs the @case it sits in; one outside every case, or none read, runs all', () => {
   const html = [
     '<h1>Styleguide</h1>',

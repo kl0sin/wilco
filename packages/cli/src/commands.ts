@@ -1,0 +1,751 @@
+import { readFile } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { type Login, baseUrl, configPath, removeLogin, saveLogin } from './config.js';
+import { CliError, REFUSED, usage } from './errors.js';
+import {
+  type Style,
+  dayOf,
+  lastChange,
+  localTimes,
+  paragraphs,
+  plainText,
+  table,
+  wrap,
+} from './format.js';
+import type { Wilco } from './wilco.js';
+
+type Env = Record<string, string | undefined>;
+
+// What a command is given: its options and arguments, the terminal, and the ways to reach wilco and the person.
+export type Context = {
+  values: Record<string, string | boolean | undefined>;
+  args: string[];
+  width: number; // the terminal's columns, Infinity in a pipe
+  style: Style;
+  env: Env;
+  now: Date;
+  version: string;
+  interactive: boolean; // both ends are a terminal: an editor or a prompt may open
+  stdinIsTTY: boolean;
+  login(): Promise<Login>;
+  wilco(login?: Login): Promise<Wilco>;
+  readStdin(): Promise<string>;
+  ask(question: string, hidden?: boolean): Promise<string>;
+  editor(): Promise<string>;
+  openBrowser(url: string): void;
+};
+
+// What a command prints: its lines, and for --json the tool's structured answer.
+export type Result = { lines: string[]; data?: unknown };
+
+type Option = { type: 'string' | 'boolean'; help: string; value?: string };
+type Command = {
+  usage: string;
+  about: string;
+  options?: Record<string, Option>;
+  args?: string[]; // the positionals it takes, in order; "?" marks one that may be left out
+  run(ctx: Context): Promise<Result>;
+};
+
+// The shapes the commands read from the tools' structured answers (packages/contracts/src/mcp.ts), as far as they read them.
+type Person = { id: string; name: string };
+type IssueRow = {
+  key: string;
+  title: string;
+  status: { name: string; category: string };
+  assignee: Person | null;
+  updatedAt: string;
+};
+type Issue = IssueRow & {
+  type: { name: string };
+  resolution: string | null;
+  reporter: Person;
+  priority: string;
+  labels: string[];
+  size: string | null;
+  parent: { key: string; title: string } | null;
+  sprint?: { name: string } | null;
+  version: number;
+  description: string;
+  transitions: { name: string }[];
+  customValues: Record<string, string>;
+};
+type Comment = { author: Person; occurredAt: string; body: string; bodyCut: boolean };
+type Card = { key: string; title: string; assignee: string | null };
+type Column = { status: string; cards: Card[] };
+type Board = {
+  scope: 'sprint' | 'open';
+  sprint: { name: string; startDate: string; endDate: string } | null;
+  columns: Column[];
+  done: Column[];
+  doneMore: boolean;
+  nextCursor: string | null;
+  archived: boolean;
+};
+
+// The headings of get_for_you's text.
+const FOR_YOU_HEADINGS = new Set(['Needs you:', 'On what you follow:']);
+const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
+const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
+const PRIORITIES = ['highest', 'high', 'medium', 'low', 'lowest'];
+
+const str = (ctx: Context, name: string) => {
+  const value = ctx.values[name];
+  return typeof value === 'string' ? value : undefined;
+};
+
+function issueKey(value: string | undefined): string {
+  const key = (value ?? '').trim().toUpperCase();
+  if (!ISSUE_KEY.test(key)) throw usage(`"${value ?? ''}" is not an issue key, such as DSP-12.`);
+  return key;
+}
+
+function projectKey(value: string | undefined): string {
+  const key = (value ?? '').trim().toUpperCase();
+  if (!PROJECT_KEY.test(key)) throw usage(`"${value ?? ''}" is not a project key, such as DSP.`);
+  return key;
+}
+
+function priority(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const word = value.trim().toLowerCase();
+  if (!PRIORITIES.includes(word)) throw usage(`The priority is one of ${PRIORITIES.join(', ')}.`);
+  return word;
+}
+
+// "none" for nobody; any other value as the tools take it ("me", a whole name, an email).
+const assignee = (value: string | undefined) =>
+  value === undefined ? undefined : value.trim().toLowerCase() === 'none' ? null : value.trim();
+
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+// The text of --body, of the file --body-file names (- for stdin), or of the editor when `edit` allows it and both ends are a terminal; undefined when none of them.
+async function bodyOf(ctx: Context, edit: boolean): Promise<string | undefined> {
+  const body = str(ctx, 'body');
+  if (body !== undefined) return body;
+  const file = str(ctx, 'body-file');
+  if (file === '-') return ctx.readStdin();
+  if (file !== undefined)
+    return readFile(file, 'utf8').catch(() => {
+      throw usage(`Cannot read ${file}.`);
+    });
+  return edit && ctx.interactive ? ctx.editor() : undefined;
+}
+
+// The issue's page, or a project's.
+const pageOf = (url: string, key: string) =>
+  `${url}/${ISSUE_KEY.test(key) ? 'issues' : 'projects'}/${key}`;
+
+// Pages of search_issues until `limit` rows or the last page.
+async function search(
+  wilco: Wilco,
+  filter: Record<string, unknown>,
+  limit: number,
+): Promise<IssueRow[]> {
+  const rows: IssueRow[] = [];
+  let cursor: string | undefined;
+  do {
+    const { structured } = await wilco.call('search_issues', { ...filter, cursor });
+    rows.push(...(structured['issues'] as IssueRow[]));
+    cursor = (structured['nextCursor'] as string | null) ?? undefined;
+  } while (cursor !== undefined && rows.length < limit);
+  return rows.slice(0, limit);
+}
+
+// The words for the first sentence of what /mcp tells a client: "You work as Anna K., who owns this token".
+const ownerOf = (instructions: string) =>
+  /You work as (.+?), who owns this token/.exec(instructions)?.[1] ?? null;
+
+const fieldsHelp = {
+  title: { type: 'string', help: 'The title', value: 'TEXT' },
+  type: { type: 'string', help: 'A type of the project, such as Bug', value: 'NAME' },
+  assignee: { type: 'string', help: 'me, a whole name, an email, or none', value: 'WHO' },
+  priority: { type: 'string', help: PRIORITIES.join(', '), value: 'WORD' },
+  body: { type: 'string', help: 'The description', value: 'TEXT' },
+  'body-file': { type: 'string', help: 'The description from a file, - for stdin', value: 'FILE' },
+} as const satisfies Record<string, Option>;
+
+export const COMMANDS: Record<string, Command> = {
+  login: {
+    usage: 'wilco login [--url ADDRESS]',
+    about: 'Sign in with a personal token',
+    options: { url: { type: 'string', help: "Your wilco's address", value: 'ADDRESS' } },
+    async run(ctx) {
+      const typed = str(ctx, 'url') ?? ctx.env['WILCO_URL'];
+      if (typed === undefined && !ctx.stdinIsTTY)
+        throw usage('Give the address with --url when the token comes from stdin.');
+      const url = baseUrl(typed ?? (await ctx.ask("wilco's address: ")));
+      const token = (
+        ctx.stdinIsTTY
+          ? await ctx.ask(`Token (create one under "Connect your assistant" in wilco): `, true)
+          : await ctx.readStdin()
+      ).trim();
+      if (token === '') throw usage('No token was given.');
+      const wilco = await ctx.wilco({ url, token });
+      await wilco.call('list_projects');
+      const path = await saveLogin({ url, token }, ctx.env);
+      const owner = ownerOf(wilco.instructions);
+      return {
+        lines: [
+          `Signed in to ${url}${owner ? ` as ${owner}` : ''}.`,
+          `The token is kept in ${path}, readable by you only.`,
+        ],
+      };
+    },
+  },
+
+  logout: {
+    usage: 'wilco logout',
+    about: 'Forget the token on this computer',
+    async run(ctx) {
+      const removed = await removeLogin(ctx.env);
+      return {
+        lines: removed
+          ? [
+              `Signed out: ${configPath(ctx.env)} is removed.`,
+              'The token itself works until you revoke it under "Connect your assistant" in wilco.',
+            ]
+          : ['You were not signed in on this computer.'],
+      };
+    },
+  },
+
+  whoami: {
+    usage: 'wilco whoami',
+    about: 'Who you work as, and where',
+    async run(ctx) {
+      const login = await ctx.login();
+      const { instructions } = await ctx.wilco(login);
+      const owner = ownerOf(instructions);
+      const reach = /^It reaches .*$/m.exec(instructions)?.[0];
+      return {
+        lines: [
+          `${owner ?? 'Signed in'} on ${login.url}`,
+          ...(instructions === ''
+            ? []
+            : [
+                /This token only reads/.test(instructions)
+                  ? 'This token only reads issues.'
+                  : 'This token reads and changes issues.',
+              ]),
+          ...(reach ? wrap(reach, ctx.width) : []),
+        ],
+      };
+    },
+  },
+
+  projects: {
+    usage: 'wilco projects',
+    about: 'List your projects',
+    async run(ctx) {
+      const { structured } = await (await ctx.wilco()).call('list_projects');
+      const projects = structured['projects'] as { key: string; name: string }[];
+      return {
+        data: structured,
+        lines:
+          projects.length === 0
+            ? ['You see no projects yet.']
+            : table([['KEY', 'NAME'], ...projects.map((p) => [p.key, p.name])], ctx.width, {
+                header: true,
+                style: ctx.style,
+              }),
+      };
+    },
+  },
+
+  issues: {
+    usage: 'wilco issues [--project KEY] [--status NAME] [--assignee WHO] [--all] [--limit N]',
+    about: 'List issues: by default the open ones assigned to you',
+    options: {
+      project: { type: 'string', help: 'Only this project', value: 'KEY' },
+      status: { type: 'string', help: 'Only this status, such as "In progress"', value: 'NAME' },
+      assignee: {
+        type: 'string',
+        help: 'me (the default), a whole name, an email, none, or anyone',
+        value: 'WHO',
+      },
+      all: { type: 'boolean', help: 'Done issues too, and anyone’s' },
+      limit: { type: 'string', help: 'At most this many (25)', value: 'N' },
+    },
+    async run(ctx) {
+      const limit = Number(str(ctx, 'limit') ?? '25');
+      if (!Number.isInteger(limit) || limit < 1) throw usage('--limit takes a whole number.');
+      const all = ctx.values['all'] === true;
+      const who = str(ctx, 'assignee') ?? (all ? 'anyone' : 'me');
+      const project = str(ctx, 'project');
+      const status = str(ctx, 'status');
+      const filter = {
+        project: project === undefined ? undefined : projectKey(project),
+        status,
+        assignee: who.trim().toLowerCase() === 'anyone' ? undefined : who.trim(),
+      };
+      const wilco = await ctx.wilco();
+      // Open is to do or in progress: search_issues takes one category, so two searches, newest change first.
+      // ponytail: two searches of up to `limit` each, merged; a search with several categories if the tool ever takes them.
+      const open = !all && status === undefined;
+      const rows = open
+        ? (
+            await Promise.all(
+              ['todo', 'in_progress'].map((category) =>
+                search(wilco, { ...filter, category }, limit),
+              ),
+            )
+          )
+            .flat()
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .slice(0, limit)
+        : await search(wilco, filter, limit);
+      const mine = open && filter.assignee === 'me' && project === undefined;
+      return {
+        data: { issues: rows },
+        lines:
+          rows.length === 0
+            ? [mine ? 'No open issues are assigned to you.' : 'No issues match.']
+            : table(
+                [
+                  ['KEY', 'STATUS', 'ASSIGNEE', 'UPDATED', 'TITLE'],
+                  ...rows.map((row) => [
+                    row.key,
+                    row.status.name,
+                    row.assignee?.name ?? '-',
+                    lastChange(new Date(row.updatedAt), ctx.now),
+                    row.title,
+                  ]),
+                ],
+                ctx.width,
+                { header: true, style: ctx.style },
+              ),
+      };
+    },
+  },
+
+  issue: {
+    usage: 'wilco issue KEY [--history]',
+    about: 'Read an issue and its latest comments',
+    args: ['KEY'],
+    options: { history: { type: 'boolean', help: 'What changed on it, newest first' } },
+    async run(ctx) {
+      const key = issueKey(ctx.args[0]);
+      const wilco = await ctx.wilco();
+      if (ctx.values['history'] === true) {
+        const { structured, text } = await wilco.call('get_issue_history', { key });
+        return {
+          data: structured,
+          lines: localTimes(text, ctx.now)
+            .split('\n')
+            .filter((line) => !line.startsWith('More: call again'))
+            .flatMap((line) => wrap(line, ctx.width, 2)),
+        };
+      }
+      const read = await wilco.call('get_issue', { key });
+      const issue = read.structured['issue'] as Issue;
+      const page = (await wilco.call('list_comments', { key })).structured;
+      const comments = page['comments'] as Comment[];
+      const url = (await ctx.login()).url;
+      const rows: [string, string | null][] = [
+        ['Type', issue.type.name],
+        [
+          'Status',
+          issue.resolution ? `${issue.status.name}, ${issue.resolution}` : issue.status.name,
+        ],
+        ['Assignee', issue.assignee?.name ?? 'Nobody'],
+        ['Priority', capital(issue.priority)],
+        ['Epic', issue.parent ? `${issue.parent.key} ${issue.parent.title}` : null],
+        ['Sprint', issue.sprint?.name ?? null],
+        ['Size', issue.size],
+        ['Labels', issue.labels.join(', ') || null],
+        ...Object.entries(issue.customValues),
+        ['Reporter', issue.reporter.name],
+        ['Updated', lastChange(new Date(issue.updatedAt), ctx.now)],
+        ['Can move to', issue.transitions.map((t) => t.name).join(', ') || null],
+      ];
+      const description = plainText(issue.description);
+      const latest = comments.slice(0, 3).reverse();
+      return {
+        data: read.structured,
+        lines: [
+          ...wrap(`${issue.key}  ${issue.title}`, ctx.width, issue.key.length + 2).map(
+            ctx.style.bold,
+          ),
+          '',
+          ...table(
+            rows.flatMap(([label, value]) => (value === null ? [] : [[label, value]])),
+            ctx.width,
+          ),
+          ...(description === '' ? [] : ['', ...paragraphs(description, ctx.width)]),
+          ...(read.structured['descriptionNextCursor']
+            ? ['', `The description goes on in the app: ${pageOf(url, key)}`]
+            : []),
+          ...(latest.length === 0
+            ? []
+            : [
+                '',
+                ctx.style.bold('Latest comments'),
+                ...(comments.length > 3 || page['nextCursor']
+                  ? [ctx.style.dim(`Older ones are in the app: ${pageOf(url, key)}`)]
+                  : []),
+                ...latest.flatMap((comment) => [
+                  '',
+                  `${ctx.style.bold(comment.author.name)}, ${lastChange(new Date(comment.occurredAt), ctx.now)}`,
+                  ...paragraphs(plainText(comment.body), ctx.width, 2),
+                  ...(comment.bodyCut ? ['  (The rest is in the app.)'] : []),
+                ]),
+              ]),
+        ],
+      };
+    },
+  },
+
+  create: {
+    usage:
+      'wilco create --project KEY --title TEXT [--type NAME] [--assignee WHO] [--priority WORD] [--parent KEY] [--body TEXT | --body-file FILE]',
+    about: 'Create an issue',
+    options: {
+      project: { type: 'string', help: 'The project', value: 'KEY' },
+      ...fieldsHelp,
+      parent: { type: 'string', help: 'The epic it belongs to', value: 'KEY' },
+    },
+    async run(ctx) {
+      const project = str(ctx, 'project');
+      const title = str(ctx, 'title');
+      if (project === undefined || title === undefined)
+        throw usage('wilco create needs --project and --title.');
+      const parent = str(ctx, 'parent');
+      const description = await bodyOf(ctx, true);
+      const { structured } = await (
+        await ctx.wilco()
+      ).call('create_issue', {
+        project: projectKey(project),
+        title,
+        description: description === '' ? undefined : description,
+        type: str(ctx, 'type'),
+        assignee: assignee(str(ctx, 'assignee')),
+        priority: priority(str(ctx, 'priority')),
+        parent: parent === undefined ? undefined : issueKey(parent),
+      });
+      const issue = structured['issue'] as Issue;
+      return {
+        data: structured,
+        lines: [`Created ${issue.key}: ${issue.title}`, pageOf((await ctx.login()).url, issue.key)],
+      };
+    },
+  },
+
+  edit: {
+    usage:
+      'wilco edit KEY [--title TEXT] [--type NAME] [--assignee WHO] [--priority WORD] [--body TEXT | --body-file FILE]',
+    about: 'Change an issue',
+    args: ['KEY'],
+    options: fieldsHelp,
+    async run(ctx) {
+      const key = issueKey(ctx.args[0]);
+      const changes: Record<string, unknown> = {
+        title: str(ctx, 'title'),
+        type: str(ctx, 'type'),
+        assignee: assignee(str(ctx, 'assignee')),
+        priority: priority(str(ctx, 'priority')),
+        description: await bodyOf(ctx, false),
+      };
+      const sent = Object.keys(changes).filter((field) => changes[field] !== undefined);
+      if (sent.length === 0)
+        throw usage(
+          'Say what to change: --title, --type, --assignee, --priority, --body or --body-file.',
+        );
+      const wilco = await ctx.wilco();
+      const before = (await wilco.call('get_issue', { key })).structured['issue'] as Issue;
+      const { structured } = await wilco.call('update_issue', {
+        key,
+        version: before.version,
+        ...changes,
+      });
+      const after = structured['issue'] as Issue;
+      return {
+        data: structured,
+        lines: [
+          after.version === before.version
+            ? `Nothing to change on ${key}.`
+            : `Updated ${key}: ${sent.join(', ')}.`,
+        ],
+      };
+    },
+  },
+
+  move: {
+    usage: 'wilco move KEY STATUS [--resolution NAME] [--note TEXT]',
+    about: 'Move an issue to another status',
+    args: ['KEY', 'STATUS'],
+    options: {
+      resolution: {
+        type: 'string',
+        help: 'For a status that needs one, such as Done',
+        value: 'NAME',
+      },
+      note: { type: 'string', help: 'A note kept in the history', value: 'TEXT' },
+    },
+    async run(ctx) {
+      const key = issueKey(ctx.args[0]);
+      const to = (ctx.args[1] ?? '').trim();
+      const wilco = await ctx.wilco();
+      const before = (await wilco.call('get_issue', { key })).structured['issue'] as Issue;
+      const moved = await wilco
+        .call('transition_issue', {
+          key,
+          version: before.version,
+          to,
+          resolution: str(ctx, 'resolution'),
+          note: str(ctx, 'note'),
+        })
+        .catch((error: unknown) => {
+          // The workflow's own refusal names no other status; say where it can go.
+          if (error instanceof CliError && error.code === 'transition_not_allowed')
+            throw new CliError(
+              `${error.message.replace(/\.?$/, '.')} It can move to: ${before.transitions.map((t) => t.name).join(', ') || 'no other status'}.`,
+              REFUSED,
+              error.code,
+            );
+          throw error;
+        });
+      const after = moved.structured['issue'] as Issue;
+      return {
+        data: moved.structured,
+        lines: [
+          after.version === before.version
+            ? `${key} is already ${after.status.name}.`
+            : `Moved ${key} from ${before.status.name} to ${after.status.name}.`,
+        ],
+      };
+    },
+  },
+
+  start: {
+    usage: 'wilco start KEY',
+    about: 'Take an issue: assign it to you and start it',
+    args: ['KEY'],
+    async run(ctx) {
+      const key = issueKey(ctx.args[0]);
+      const { structured } = await (await ctx.wilco()).call('start_issue', { key });
+      const issue = structured['issue'] as Issue;
+      return {
+        data: structured,
+        lines: [
+          `Started ${key}: ${issue.status.name}, assigned to ${issue.assignee?.name ?? 'you'}.`,
+        ],
+      };
+    },
+  },
+
+  comment: {
+    usage: 'wilco comment KEY [TEXT] [--body-file FILE]',
+    about: 'Comment on an issue (TEXT, a file, stdin or your editor)',
+    args: ['KEY', 'TEXT?'],
+    options: { 'body-file': fieldsHelp['body-file'] },
+    async run(ctx) {
+      const key = issueKey(ctx.args[0]);
+      const file = str(ctx, 'body-file');
+      const body = (
+        ctx.args[1] ??
+        (file !== undefined
+          ? await bodyOf(ctx, false)
+          : ctx.stdinIsTTY
+            ? ctx.interactive
+              ? await ctx.editor()
+              : ''
+            : await ctx.readStdin())
+      )?.trim();
+      if (!body) throw usage('The comment is empty: nothing was sent.');
+      const { structured } = await (await ctx.wilco()).call('add_comment', { key, body });
+      return { data: structured, lines: [`Commented on ${key}.`] };
+    },
+  },
+
+  open: {
+    usage: 'wilco open KEY',
+    about: 'Open an issue or a project in the browser',
+    args: ['KEY'],
+    async run(ctx) {
+      const typed = (ctx.args[0] ?? '').trim().toUpperCase();
+      const key = PROJECT_KEY.test(typed) ? typed : issueKey(typed);
+      const url = pageOf((await ctx.login()).url, key);
+      ctx.openBrowser(url);
+      return { data: { url }, lines: [url] };
+    },
+  },
+
+  board: {
+    usage: 'wilco board PROJECT [--all]',
+    about: "Show a project's board",
+    args: ['PROJECT'],
+    options: { all: { type: 'boolean', help: 'Every open issue, not only the running sprint' } },
+    async run(ctx) {
+      const project = projectKey(ctx.args[0]);
+      const wilco = await ctx.wilco();
+      const scope = ctx.values['all'] === true ? 'open' : undefined;
+      // A long board comes in parts: the cards of each part join their status's column.
+      // ponytail: every part is read; a --limit if boards of thousands of open cards turn up.
+      const board = (await wilco.call('get_board', { project, scope })).structured as Board;
+      for (let cursor = board.nextCursor; cursor !== null;) {
+        const next = (await wilco.call('get_board', { project, scope, cursor }))
+          .structured as Board;
+        for (const column of next.columns)
+          board.columns.find((each) => each.status === column.status)?.cards.push(...column.cards);
+        cursor = next.nextCursor;
+      }
+      board.nextCursor = null;
+      const rows = (columns: Column[]) =>
+        columns.flatMap(({ status, cards }) =>
+          cards.length === 0
+            ? [[status, '', '', '']]
+            : cards.map((card, i) => [
+                i === 0 ? status : '',
+                card.key,
+                card.assignee ?? '-',
+                card.title,
+              ]),
+        );
+      const head = board.sprint
+        ? `${board.sprint.name}, ${dayOf(board.sprint.startDate, ctx.now)} to ${dayOf(board.sprint.endDate, ctx.now)}`
+        : board.scope === 'sprint'
+          ? 'No sprint is running.'
+          : 'Every open issue';
+      return {
+        data: board,
+        lines: [
+          ...(board.archived ? ['Archived: nothing on this board can be started or moved.'] : []),
+          ctx.style.bold(head),
+          '',
+          ...table(
+            [
+              ['STATUS', 'KEY', 'ASSIGNEE', 'TITLE'],
+              ...rows(board.columns),
+              ...(board.done.length === 0 ? [] : [['', '', '', ''], ...rows(board.done)]),
+            ],
+            ctx.width,
+            { header: true, style: ctx.style },
+          ),
+          ...(board.doneMore ? ['', 'More done issues are in the app.'] : []),
+        ],
+      };
+    },
+  },
+
+  'for-you': {
+    usage: 'wilco for-you',
+    about: 'What needs you, and what moved on what you follow',
+    async run(ctx) {
+      const { structured, text } = await (await ctx.wilco()).call('get_for_you');
+      return {
+        data: structured,
+        lines: localTimes(text, ctx.now)
+          .split('\n')
+          .flatMap((line) =>
+            FOR_YOU_HEADINGS.has(line) ? [ctx.style.bold(line)] : wrap(line, ctx.width, 2),
+          ),
+      };
+    },
+  },
+};
+
+const GROUPS: [string, string[]][] = [
+  ['Sign in', ['login', 'logout', 'whoami']],
+  ['Issues', ['issues', 'issue', 'create', 'edit', 'move', 'start', 'comment', 'open']],
+  ['Projects', ['projects', 'board', 'for-you']],
+];
+
+// `wilco help`, or a command's own help.
+export function helpText(name?: string): string {
+  const command = name === undefined ? undefined : COMMANDS[name];
+  if (command === undefined)
+    return [
+      'wilco: work on wilco issues from the terminal.',
+      '',
+      'Usage: wilco COMMAND [options]',
+      ...GROUPS.flatMap(([group, names]) => [
+        '',
+        group,
+        ...names.map((each) => `  ${each.padEnd(10)}${COMMANDS[each]?.about ?? ''}`),
+      ]),
+      '',
+      'Every command takes --json for the raw answer of wilco, and --help for its options.',
+      'WILCO_URL and WILCO_TOKEN, when set, are used instead of what wilco login keeps.',
+    ].join('\n');
+  const options = Object.entries({
+    ...command.options,
+    json: { type: 'boolean', help: 'The raw answer of wilco, as JSON' } as Option,
+  });
+  return [
+    `${command.about}.`,
+    '',
+    `Usage: ${command.usage}`,
+    '',
+    'Options',
+    ...table(
+      options.map(([option, { help, value }]) => [
+        `  --${option}${value ? ` ${value}` : ''}`,
+        help,
+      ]),
+      Number.POSITIVE_INFINITY,
+    ),
+  ].join('\n');
+}
+
+export type Parsed =
+  | { help: true; command?: string }
+  | { help: false; version: true }
+  | {
+      help: false;
+      version?: false;
+      command: Command;
+      values: Context['values'];
+      args: string[];
+    };
+
+// The command line, read: help, the version, or a command with its options and arguments. A command used wrongly is a usage error that shows how to use it.
+export function parse(argv: string[]): Parsed {
+  const [name, ...rest] = argv;
+  if (name === undefined || name === 'help' || name === '--help' || name === '-h')
+    return { help: true, ...(rest[0] === undefined ? {} : { command: rest[0] }) };
+  if (name === '--version' || name === '-v') return { help: false, version: true };
+  const command = COMMANDS[name];
+  if (command === undefined)
+    throw usage(`wilco has no command "${name}". Run wilco help to see them.`);
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: rest,
+      allowPositionals: true,
+      strict: true,
+      options: {
+        ...Object.fromEntries(
+          Object.entries(command.options ?? {}).map(([option, { type }]) => [option, { type }]),
+        ),
+        json: { type: 'boolean' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (error) {
+    const option = /'(-[^' ]+)/.exec(error instanceof Error ? error.message : '')?.[1];
+    const code = (error as { code?: string }).code;
+    throw usage(
+      `${
+        code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' && option
+          ? `${option} needs a value.`
+          : option
+            ? `wilco ${name} has no option ${option}.`
+            : `wilco ${name} was not used right.`
+      }\nUsage: ${command.usage}`,
+    );
+  }
+  if (parsed.values.help === true) return { help: true, command: name };
+  const wanted = command.args ?? [];
+  const needed = wanted.filter((arg) => !arg.endsWith('?')).length;
+  if (parsed.positionals.length < needed || parsed.positionals.length > wanted.length)
+    throw usage(
+      `wilco ${name} takes ${wanted.length === 0 ? 'no arguments' : wanted.map((arg) => arg.replace('?', ' (optional)')).join(' and ')}.\nUsage: ${command.usage}`,
+    );
+  return {
+    help: false,
+    command,
+    values: parsed.values as Context['values'],
+    args: parsed.positionals,
+  };
+}

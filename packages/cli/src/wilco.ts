@@ -1,0 +1,118 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { Login } from './config.js';
+import { AUTH, CliError, REFUSED } from './errors.js';
+
+export type Answer = { structured: Record<string, unknown>; text: string }; // text: the tool's own words, written for an assistant
+export type Wilco = {
+  call(tool: string, args?: Record<string, unknown>): Promise<Answer>;
+  instructions: string; // what /mcp tells a client first: whom the token works as and what it may do
+  close(): Promise<void>;
+};
+
+// What `call` needs of the SDK's client; the unit tests hand it a stand-in.
+export type ToolClient = Pick<Client, 'callTool' | 'listTools'>;
+
+// A thrown call (not wilco's own refusal, which comes as an isError result) to a tool the server does not list: an older wilco, or a token that only reads, which is offered no tool that writes.
+async function missing(client: ToolClient, tool: string): Promise<CliError | null> {
+  const listed = await client.listTools().catch(() => null);
+  if (listed === null || listed.tools.some((each) => each.name === tool)) return null;
+  const writes = listed.tools.some((each) => each.name === 'create_issue');
+  return new CliError(
+    writes
+      ? `This wilco does not have ${tool} yet. Ask whoever runs it to upgrade it.`
+      : 'This token only reads. Create one that may read and change issues under "Connect your assistant" in wilco, then run wilco login again.',
+    REFUSED,
+  );
+}
+
+// One tool call: its structured answer, or a CliError with wilco's own words (`structuredContent.error.message`, not the text, which adds steps meant for an assistant).
+export async function callTool(
+  client: ToolClient,
+  tool: string,
+  args: Record<string, unknown>,
+  failed: () => CliError | null,
+): Promise<Answer> {
+  let result: Awaited<ReturnType<ToolClient['callTool']>>;
+  try {
+    result = await client.callTool({ name: tool, arguments: args });
+  } catch (error) {
+    throw (
+      failed() ??
+      (await missing(client, tool)) ??
+      new CliError(error instanceof Error ? error.message : String(error), REFUSED)
+    );
+  }
+  const structured = (result.structuredContent ?? {}) as Record<string, unknown>;
+  const first = Array.isArray(result.content) ? result.content[0] : undefined;
+  const text = first?.type === 'text' ? first.text : '';
+  if (result.isError) {
+    const coded = structured['error'] as { code?: string; message?: string } | undefined;
+    if (coded === undefined) {
+      const gone = await missing(client, tool);
+      if (gone) throw gone;
+    }
+    throw new CliError(coded?.message ?? (text || `wilco refused ${tool}.`), REFUSED, coded?.code);
+  }
+  return { structured, text };
+}
+
+// A body wilco answers a refused HTTP request with: its own `{ message }`, or the SDK guards' JSON-RPC `{ error: { message } }`.
+function said(body: unknown): string | null {
+  const record = (body ?? {}) as { message?: unknown; error?: { message?: unknown } };
+  const message = record.message ?? record.error?.message;
+  return typeof message === 'string' && message !== '' ? message : null;
+}
+
+// Connects to `<url>/mcp` with the token as a bearer. Every request goes through a fetch that keeps the first refusal (a 401 for a bad token, a 403, a 429) with wilco's own words, or the network failure, so the error says that instead of the SDK's. The token is only ever sent as the header.
+export async function connect({ url, token }: Login, version: string): Promise<Wilco> {
+  let failure: CliError | null = null;
+  const watched: typeof fetch = async (input, init) => {
+    let response: Response;
+    try {
+      response = await fetch(input, init);
+    } catch (error) {
+      const cause = (error as { cause?: { code?: string } }).cause?.code;
+      failure ??= new CliError(
+        `Cannot reach wilco at ${url}${cause ? ` (${cause})` : ''}. Check the address and your connection.`,
+        AUTH,
+      );
+      throw error;
+    }
+    // A GET (the event stream a server may not offer) and a DELETE (the goodbye) are the SDK's to judge.
+    if (!response.ok && (init?.method ?? 'GET') === 'POST') {
+      const body: unknown = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      failure ??= new CliError(
+        said(body) ??
+          `wilco at ${url} answered ${response.status}${response.statusText ? ` ${response.statusText}` : ''}. Check the address.`,
+        AUTH,
+      );
+    }
+    return response;
+  };
+  const client = new Client({ name: 'wilco-cli', version });
+  const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+    fetch: watched,
+    requestInit: {
+      headers: { Authorization: `Bearer ${token}`, 'User-Agent': `wilco-cli/${version}` },
+    },
+  });
+  try {
+    await client.connect(transport);
+  } catch (error) {
+    throw (
+      failure ??
+      new CliError(
+        `Cannot talk to wilco at ${url}: ${error instanceof Error ? error.message : String(error)}`,
+        AUTH,
+      )
+    );
+  }
+  return {
+    call: (tool, args = {}) => callTool(client, tool, args, () => failure),
+    instructions: client.getInstructions() ?? '',
+    close: () => client.close().catch(() => undefined),
+  };
+}

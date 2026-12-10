@@ -94,6 +94,8 @@ export function apiSpecs(path, specs) {
   if (spec) return specs.includes(spec[1]) ? [`test/${spec[1]}`] : [];
   if (/^apps\/api\/(test\/(support|fixtures)\/|vitest\.config\.e2e\.ts|package\.json)/.test(path))
     return '*';
+  // The terminal client (CLI design 2026-12-10): its end-to-end spec runs it against the API.
+  if (path.startsWith('packages/cli/')) return ['test/cli.e2e-spec.ts'];
   // The guide the app ships (help prototype): its index, pages and pictures are what the help spec reads.
   if (path.startsWith('docs/guide/'))
     return specs.includes('help.e2e-spec.ts') ? ['test/help.e2e-spec.ts'] : [];
