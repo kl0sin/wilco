@@ -14,7 +14,7 @@
             <app-icon aria-hidden="true" class="crumb-sep" name="chevron-right">
               <svg fill="none" height="12" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="12">
                 <path d="M3.5 2 6.5 5 3.5 8">
-            <a applink="" class="wl-link wl-link--crumb wl-link--quiet" href="/projects/FLT" tone="crumb">
+            <a applink="" class="wl-link wl-link--crumb wl-link--quiet" href="/projects/FLT/issues" tone="crumb">
               "Issues"
             <app-icon aria-hidden="true" class="crumb-sep" name="chevron-right">
               <svg fill="none" height="12" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="12">
