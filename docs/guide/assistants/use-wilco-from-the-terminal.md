@@ -7,7 +7,7 @@ also: CLI, command line, terminal, shell, console, gh, token, script, JSON, wilc
 
 # Use wilco from the terminal
 
-The `wilco` command does everyday issue work from a terminal: see your issues, read one, create one, comment, move it and change it. It works as you, through the same tools an assistant uses, so it never does more than you can in the app. Every change shows in the issue's history as "over MCP (wilco-cli)".
+The `wilco` command does everyday issue work from a terminal: see your issues, read one, create one, comment, move it and change it. It works as you, through the same tools an assistant uses, so it never does more than you can in the app. Every change shows in the issue's history as "over MCP · wilco-cli".
 
 ## Get it
 

@@ -73,6 +73,10 @@ describe('the wilco CLI', () => {
     expect(who.stdout).toBe(
       `Piotr on ${url}\nThis token reads and changes issues.\nIt reaches every project Piotr can see, now and later.\n`,
     );
+    expect(JSON.parse((await cli(['whoami', '--json'])).stdout)).toMatchObject({
+      url,
+      name: 'Piotr',
+    });
   });
 
   it('creates an issue, lists it among my open ones, and reads it', async () => {

@@ -189,6 +189,7 @@ export const COMMANDS: Record<string, Command> = {
       const path = await saveLogin({ url, token }, ctx.env);
       const owner = ownerOf(wilco.instructions);
       return {
+        data: { url, name: owner, config: path },
         lines: [
           sentence(`Signed in to ${url}${owner ? ` as ${owner}` : ''}`),
           `The token is kept in ${path}, readable by you only.`,
@@ -203,6 +204,7 @@ export const COMMANDS: Record<string, Command> = {
     async run(ctx) {
       const removed = await removeLogin(ctx.env);
       return {
+        data: { removed },
         lines: removed
           ? [
               `Signed out: ${configPath(ctx.env)} is removed.`,
@@ -222,6 +224,7 @@ export const COMMANDS: Record<string, Command> = {
       const owner = ownerOf(instructions);
       const reach = /^It reaches .*$/m.exec(instructions)?.[0];
       return {
+        data: { url: login.url, name: owner, instructions },
         lines: [
           `${owner ?? 'Signed in'} on ${login.url}`,
           ...(instructions === ''
