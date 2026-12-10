@@ -898,6 +898,42 @@ describe('NewIssueButton and its dialog', () => {
       ]);
     });
 
+    /** Whether closing or reloading the tab would ask first now. */
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('asks before leaving the page while a create with kept files is on its way, and no more once it was refused', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      host.answers = [
+        { ok: false, status: 0, error: { statusCode: 0, code: 'network', message: 'x' } },
+      ];
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      expect(leave()).toBe(false);
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      expect(leave()).toBe(true);
+      answer();
+      // The refusal ends the create: the question goes with it, and no file was sent.
+      await vi.waitFor(() => expect(leave()).toBe(false));
+      expect(opened()).toEqual([]);
+    });
+
     it('still sends the kept files when the dialog is closed while the create is on its way (Back closes it)', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       let answer!: () => void;
@@ -916,17 +952,14 @@ describe('NewIssueButton and its dialog', () => {
         }),
       );
       await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      // From the moment Create is pressed with files kept, closing or reloading the tab asks first.
+      expect(leave()).toBe(true);
       TestBed.inject(Dialog).closeAll();
       await dialogClosed();
       answer();
       await vi.waitFor(() => expect(opened().length).toBe(1));
       expect(opened()[0]!.url.split('?')[0]).toBe('/api/v1/issues/FLT-1/attachments');
-      // Closing or reloading the tab while the files are on their way asks first (the dialog is gone already), and no more once they landed.
-      const leave = () => {
-        const event = new Event('beforeunload', { cancelable: true });
-        window.dispatchEvent(event);
-        return event.defaultPrevented;
-      };
+      // Still on their way after the dialog went: closing or reloading the tab asks first, and no more once they landed.
       expect(leave()).toBe(true);
       opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
       await vi.waitFor(() => expect(host.made.length).toBe(1));

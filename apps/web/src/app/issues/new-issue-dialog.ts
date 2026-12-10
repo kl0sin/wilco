@@ -113,6 +113,13 @@ export class LabelsField implements FieldContext {
   );
 }
 
+/** Asks the browser's own question before the tab closes or reloads. */
+const stay = (event: BeforeUnloadEvent) => {
+  event.preventDefault();
+  // Older browsers ask only when a return value is set.
+  event.returnValue = '';
+};
+
 /** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. A picture or file pasted, dropped or attached into Description is kept in the browser, drawn from the local file, and sent to the issue once it is created (attachments design, "Files in the New issue dialog"); Create waits for them, and a file that fails is said by a toast, the issue created with the rest. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed; Escape in the link popover closes only the popover. */
 @Component({
   selector: 'app-new-issue-dialog',
@@ -325,6 +332,9 @@ export class NewIssueDialog {
     if (labels === null) return this.focusLabels();
     this.problem.set(null);
     this.busy.set(true);
+    // With files kept, closing or reloading the tab asks first from here to the create's end, the dialog closed or not: a reload would leave links that draw nothing.
+    const kept = this.files.uploads().some((each) => each.kept());
+    if (kept) window.addEventListener('beforeunload', stay);
     try {
       const description = this.description();
       // The create takes the epic's id, the menu holds its key: the epic is read for it.
@@ -350,18 +360,8 @@ export class NewIssueDialog {
         return this.refusedWith(result.status, result.error.code, result.error.fields);
       this.id = newId();
       this.files.footLine.set(null);
-      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent. Closing or reloading the tab meanwhile asks first, the dialog closed or not: a reload would leave links that draw nothing.
-      const stay = (event: BeforeUnloadEvent) => {
-        event.preventDefault();
-        // Older browsers ask only when a return value is set.
-        event.returnValue = '';
-      };
-      window.addEventListener('beforeunload', stay);
-      try {
-        await this.files.sendKept(result.data.key, attachmentIdsIn(description));
-      } finally {
-        window.removeEventListener('beforeunload', stay);
-      }
+      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent.
+      await this.files.sendKept(result.data.key, attachmentIdsIn(description));
       const sprint = this.sprint();
       const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
       const another = this.another();
@@ -381,6 +381,7 @@ export class NewIssueDialog {
       );
       this.titleField().nativeElement.focus();
     } finally {
+      window.removeEventListener('beforeunload', stay);
       this.busy.set(false);
       if (this.gone) this.files.dropKept();
     }
