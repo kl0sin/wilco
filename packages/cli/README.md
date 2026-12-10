@@ -16,7 +16,7 @@ The name is not final: `package.json` is the one place it is set, and it is not 
 
 ```sh
 pnpm install
-pnpm --filter @wilco/cli run build
+pnpm --filter ./packages/cli run build
 node packages/cli/dist/main.js help
 ```
 
@@ -58,7 +58,7 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 - `wilco login --with-token` reads a personal token from stdin, or asks for it without echo.
 - The config (`$XDG_CONFIG_HOME/wilco/config.json`, 0600 in a 0700 folder) keeps one entry per address and the active one; the first version's single entry is moved over on first read.
 - The token goes to the macOS keychain (`/usr/bin/security`, service `wilco-cli`, account = the address) or the Linux Secret Service (`secret-tool`), and is never in a child process's arguments. Windows has no keychain here: the token stays in the file. `--insecure-storage` keeps it in the file anywhere.
-- `WILCO_URL` and `WILCO_TOKEN` are used over the file. `WILCO_URL` alone takes the kept token only for that address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`.
+- `WILCO_URL` and `WILCO_TOKEN` are used over the file by every command but `wilco login`, which takes the address only from `--url` or the prompt. `WILCO_URL` alone takes the kept token only for that address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`.
 - The token is sent only as the `Authorization` header, never taken as an argument, and removed from anything the command prints. Control characters in wilco's answers are removed before they reach the terminal, and escaped under `--json`.
 
 ## Exit codes
@@ -67,7 +67,7 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 
 ## Checks
 
-- `pnpm --filter @wilco/cli run test`: the unit tests (arguments, output, config and keychain, the browser sign-in against a fake OAuth server, every tool's command, completion).
+- `pnpm --filter ./packages/cli run test`: the unit tests (arguments, output, config and keychain, the browser sign-in against a fake OAuth server, every tool's command, completion).
 - `apps/api/test/cli.e2e-spec.ts`: builds the CLI and runs it as a child process against the API on a test database, the browser sign-in included; it also checks that every tool the server lists has a command (`src/tools.ts`).
 
 ## Publishing

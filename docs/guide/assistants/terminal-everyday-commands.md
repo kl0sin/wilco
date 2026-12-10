@@ -21,7 +21,7 @@ Commands come in groups, as `gh` has them: `wilco issue list`, `wilco release vi
 | Everyone's                  | `--assignee anyone`                                          |
 | Done ones too, of anyone    | `--all`                                                      |
 | Words in the title          | `--search "photo upload"`                                    |
-| An epic, sprint or release  | `--epic DSP-29`, `--sprint current`, `--release next`        |
+| An epic, sprint or release  | `--epic DSP-29`; with `--project`, `--sprint current` or `--release next`        |
 | Changed or done since a day | `--updated-since 2026-12-01`, `--resolved-since 2026-12-01`  |
 | More than 25                | `--limit 100`                                                |
 

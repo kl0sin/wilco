@@ -22,7 +22,7 @@ export WILCO_TOKEN="$WILCO_CI_TOKEN"
 wilco issue move DSP-12 "Ready for QA" --note "Deployed to staging."
 ```
 
-They are used over what `wilco login` keeps. `WILCO_URL` alone uses the token kept for that address only, so a folder's `.envrc` cannot send your token to another address.
+They are used over what `wilco login` keeps. `wilco login` itself never takes `WILCO_URL`: give it `--url`. `WILCO_URL` alone uses the token kept for that address only, so a folder's `.envrc` cannot send your token to another address.
 
 Create a token for CI with only what it needs: **Read issues** when it only reads.
 
@@ -60,7 +60,7 @@ A description or a comment can come from a file with `--body-file notes.md`, or 
 git log -1 --format=%B | wilco issue comment DSP-12
 ```
 
-Nothing reads stdin unless you ask, so a script never waits for input.
+Only these read stdin, and only when it is not a terminal: `--body-file -`, `wilco login` (the token), and `wilco issue comment KEY` or `wilco comment edit ID` without their text. No other command does, so a script never waits for input.
 
 ## Exit codes
 

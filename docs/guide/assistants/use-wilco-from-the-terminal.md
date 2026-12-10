@@ -24,13 +24,13 @@ Or run it from a copy of wilco's source:
 
 ```sh
 pnpm install
-pnpm --filter @wilco/cli run build
+pnpm --filter ./packages/cli run build
 node packages/cli/dist/main.js help
 ```
 
 ## Sign in through the browser
 
-1. Run `wilco login`. It asks for your wilco's address, such as `https://wilco.example.com`.
+1. Run `wilco login --url https://wilco.example.com` with your wilco's address. Without `--url` it asks for it. It never takes the address from `WILCO_URL`.
 2. Your browser opens on wilco's page that asks you to allow **wilco CLI**. If it does not open, copy the address the command prints into a browser yourself.
 3. Choose what the command may do and for how long, then press **Allow**.
 
@@ -51,7 +51,7 @@ The sign-in lasts as long as you chose, up to a year. It is not renewed by itsel
 ## Sign in with a token
 
 1. In wilco, open **Connect your assistant** and create a token under **Connect with a token instead**. Choose **Read and change issues** to change issues, or **Read issues** to only read. See [Use a token](connect-an-assistant.md#use-a-token).
-2. Run `wilco login --with-token` and paste the token. It does not show while you paste it. A token can also come from a file: `wilco login --with-token < token.txt`.
+2. Run `wilco login --with-token` and paste the token. It does not show while you paste it. A token can also come from a file: `wilco login --url https://wilco.example.com --with-token < token.txt`.
 
 A token works until the day you chose, or until you revoke it on **Connect your assistant**.
 
