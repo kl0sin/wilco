@@ -42,7 +42,7 @@ test('a person makes a token in two clicks, an assistant calls with it and is na
     await expect(page.getByText('Loading your connections…')).toHaveCount(0);
     // The e2e stack's base is loopback http, so sign-in is on: "What do you use?" leads, nothing chosen in a fresh browser, and the token way is last.
     await expect(page.getByRole('group', { name: 'What do you use?' })).toBeVisible();
-    await expect(page.getByRole('radio')).toHaveCount(5);
+    await expect(page.getByRole('radio')).toHaveCount(6);
     await expect(page.getByText('Pick what you use and the steps show here.')).toBeVisible();
     await expect(
       page.getByRole('heading', { level: 2, name: 'Connect with a token instead' }),
