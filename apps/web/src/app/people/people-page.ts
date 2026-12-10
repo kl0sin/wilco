@@ -33,10 +33,10 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { rowActions } from './row-actions';
 import { Enter } from '../ui/atoms/enter-leave';
 
-/** "Piotr is now an Admin.": one whole sentence per role, for translation. */
 /** The filter chips over People's table: who may need an Owner or Admin. */
 type PeopleFilter = 'all' | 'no-assistant' | 'away' | 'disabled';
 
+/** "Piotr is now an Admin.": one whole sentence per role, for translation. */
 const NOW_A: Record<OrganisationRole, (name: string) => string> = {
   Owner: (name) => $localize`${name}:name: is now an Owner.`,
   Admin: (name) => $localize`${name}:name: is now an Admin.`,
@@ -190,15 +190,16 @@ export class PeoplePage {
       [person.name, person.email ?? ''].some((text) => text.toLocaleLowerCase().includes(query)),
     );
   });
-  /** A chip that keeps nobody says so in a whole sentence. */
-  protected readonly nobodyIn = computed(
-    () =>
-      ({
-        all: '',
-        'no-assistant': $localize`Everyone has connected an assistant.`,
-        away: $localize`Everyone was here in the last two weeks.`,
-        disabled: $localize`Nobody is disabled.`,
-      })[this.filter()],
+  /** A chip that keeps nobody, search or not, says so in a whole sentence; empty while the chip keeps someone, so a search that matches none of them says that instead. */
+  protected readonly nobodyIn = computed(() =>
+    this.store.people().some(this.kept())
+      ? ''
+      : {
+          all: '',
+          'no-assistant': $localize`Everyone has connected an assistant.`,
+          away: $localize`Everyone was here in the last two weeks.`,
+          disabled: $localize`Nobody is disabled.`,
+        }[this.filter()],
   );
   /** For screen readers only (people mockup frame 08): what the list shows now, never how many. */
   protected readonly summary = computed(() => {

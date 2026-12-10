@@ -105,7 +105,7 @@
               <app-face [person]="person" [size]="40" decorative />
             }
           </div>
-          @if (filter() !== 'all') {
+          @if (nobodyIn()) {
             <p>{{ nobodyIn() }}</p>
             <button type="button" appButton size="md" (click)="filter.set('all')" i18n>
               Show everyone
