@@ -67,7 +67,7 @@ export const personAssistantSchema = z.object({
 });
 export type PersonAssistant = z.infer<typeof personAssistantSchema>;
 
-// `email`, `lastSeenAt` and `assistant` only for an organisation Owner or Admin (decision 35; connect and people design): absent for a Member, null when there is none. `personSchema` keeps `email` required for /me.
+// `email`, `lastSeenAt`, `assistant`, `projects` and `joinedAt` only for an organisation Owner or Admin (decision 35; connect and people design): absent for a Member, null when there is none. `personSchema` keeps `email` required for /me.
 export const userListItemSchema = z.extend(z.omit(personSchema, { email: true }), {
   email: z.optional(z.email()),
   organisationRole: organisationRoleSchema,
@@ -75,6 +75,10 @@ export const userListItemSchema = z.extend(z.omit(personSchema, { email: true })
   // When the person last used wilco in a browser, to the hour; null when never.
   lastSeenAt: z.optional(z.nullable(z.iso.datetime())),
   assistant: z.optional(z.nullable(personAssistantSchema)),
+  // The keys of the projects the person was added to, archived ones left out, A to Z.
+  projects: z.optional(z.array(z.string())),
+  // When the person first signed in.
+  joinedAt: z.optional(z.iso.datetime()),
 });
 export type UserListItem = z.infer<typeof userListItemSchema>;
 export const userListSchema = z.array(userListItemSchema);

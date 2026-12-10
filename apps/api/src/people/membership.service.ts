@@ -45,23 +45,57 @@ const people = (db: Kysely<DB>) =>
       'user.avatar',
       'user.disabled_at',
       'user.last_seen_at',
+      'user.created_at',
       'role_binding.role',
     ])
     .where('user.kind', '=', 'internal');
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
-// `assistants` only for an organisation Owner or Admin, who alone are told the email (decision 35), when the person was last seen and their assistant (connect and people design); null for anyone else, whose answer has none of the three keys.
-const toItem = (
-  row: PersonRow,
-  assistants: ReadonlyMap<string, PersonAssistant> | null,
-): UserListItem => ({
+// What People's table tells an Owner or Admin of each person besides the email (connect and people design): their latest assistant and the keys of their projects.
+interface Facts {
+  readonly assistants: ReadonlyMap<string, PersonAssistant>;
+  readonly projects: ReadonlyMap<string, string[]>;
+}
+
+// The keys of the projects each of these people has a binding in, archived ones left out, A to Z; a person in none is missing.
+async function projectKeysOf(
+  db: Kysely<DB>,
+  userIds?: readonly string[],
+): Promise<Map<string, string[]>> {
+  const rows = await db
+    .selectFrom('role_binding')
+    .innerJoin('project', 'project.id', 'role_binding.scope_id')
+    .select(['role_binding.principal_id', 'project.key'])
+    .where('role_binding.principal_type', '=', 'user')
+    .where('role_binding.scope_type', '=', 'project')
+    .where('project.archived_at', 'is', null)
+    .$if(userIds !== undefined, (q) =>
+      q.where('role_binding.principal_id', 'in', [...(userIds ?? [])]),
+    )
+    .orderBy('project.key')
+    .execute();
+  const keys = new Map<string, string[]>();
+  for (const row of rows)
+    keys.set(row.principal_id, [...(keys.get(row.principal_id) ?? []), row.key]);
+  return keys;
+}
+
+const factsOf = async (db: Kysely<DB>, userIds?: readonly string[]): Promise<Facts> => ({
+  assistants: await assistantsOf(db, userIds),
+  projects: await projectKeysOf(db, userIds),
+});
+
+// `facts` only for an organisation Owner or Admin, who alone are told the email (decision 35), when the person was last seen, their assistant, their projects and when they joined (connect and people design); null for anyone else, whose answer has none of these keys.
+const toItem = (row: PersonRow, facts: Facts | null): UserListItem => ({
   id: row.id,
   name: row.name,
-  ...(assistants
+  ...(facts
     ? {
         email: row.email,
         lastSeenAt: row.last_seen_at?.toISOString() ?? null,
-        assistant: assistants.get(row.id) ?? null,
+        assistant: facts.assistants.get(row.id) ?? null,
+        projects: facts.projects.get(row.id) ?? [],
+        joinedAt: row.created_at.toISOString(),
       }
     : {}),
   image: httpsImage(row.image),
@@ -185,11 +219,11 @@ export class MembershipService {
     });
   }
 
-  // Internal people, ordered by name; emails, last seen and assistants only to an organisation Owner or Admin (decision 35; connect and people design). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
+  // Internal people, ordered by name; emails, last seen, assistants, projects and the day they joined only to an organisation Owner or Admin (decision 35; connect and people design). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
   async list(access: Access): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
-    const assistants = administersAll(access.bindings) ? await assistantsOf(this.db) : null;
-    return rows.map((row) => toItem(row, assistants));
+    const facts = administersAll(access.bindings) ? await factsOf(this.db) : null;
+    return rows.map((row) => toItem(row, facts));
   }
 
   // Stamps a visit in a browser at most once an hour, so a busy page does not turn every read into a write; the guard asks only when the hour has passed, and the condition here makes two tabs write once. Never throws, as `TokenService.touch`: a failure is logged with its error code only.
@@ -381,7 +415,7 @@ export class MembershipService {
         await work(trx, orgId, person, defineAbilityFor(caller, bindings));
         return toItem(
           await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
-          await assistantsOf(trx, [userId]), // `work` refused everyone but an Owner or Admin
+          await factsOf(trx, [userId]), // `work` refused everyone but an Owner or Admin
         );
       }),
     );

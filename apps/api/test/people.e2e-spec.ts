@@ -110,9 +110,11 @@ describe('people', () => {
         'email',
         'id',
         'image',
+        'joinedAt',
         'lastSeenAt',
         'name',
         'organisationRole',
+        'projects',
       ]);
   });
   it('answers a Member the list without email keys', async () => {
@@ -128,8 +130,8 @@ describe('people', () => {
       ]);
     expect(userListSchema.parse(response.body)).toHaveLength(4);
   });
-  // Connect and people design: Owners and Admins see when each person was last here in a browser and the assistant they connected most recently; a Member's answer has neither key (checked above).
-  it('tells an Owner or Admin when each person was last seen and their latest assistant', async () => {
+  // Connect and people design: Owners and Admins see when each person was last here in a browser, the assistant they connected most recently, their projects and when they joined; a Member's answer has none of these keys (checked above).
+  it('tells an Owner or Admin when each person was last seen, their latest assistant and projects', async () => {
     const token = async (who: Person, name: string) =>
       createdTokenSchema.parse(
         (
@@ -162,7 +164,18 @@ describe('people', () => {
     // Piotr never signed in in a browser since the column came.
     await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
     await rows(
-      sql`update "user" set last_seen_at = '2026-12-09T15:00:00Z' where id = ${tom.userId}`,
+      sql`update "user" set last_seen_at = '2026-12-09T15:00:00Z', created_at = '2026-09-08T09:00:00Z' where id = ${tom.userId}`,
+    );
+    // Tom is in Dispatch and Depot floor, and was in an archived project, which is not told.
+    const project = (key: string, archived: boolean) =>
+      rows(
+        sql`insert into project (org_id, created_by, key, name, archived_at) select id, ${anna.userId}, ${key}, ${key}, ${archived ? sql`now()` : null} from organisation`,
+      );
+    await project('DSP', false);
+    await project('DPF', false);
+    await project('OLD', true);
+    await rows(
+      sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select p.org_id, 'user', ${tom.userId}, 'project', p.id, 'Member' from project p`,
     );
 
     await setRole(jan, 'Admin');
@@ -173,9 +186,11 @@ describe('people', () => {
       expect(
         Date.now() - Date.parse(by[viewer === anna ? 'Anna K.' : 'Jan S.']!.lastSeenAt!),
       ).toBeLessThan(60_000);
-      expect(by['Piotr']).toMatchObject({ lastSeenAt: null, assistant: null });
+      expect(by['Piotr']).toMatchObject({ lastSeenAt: null, assistant: null, projects: [] });
       expect(by['Tom R.']).toMatchObject({
         lastSeenAt: '2026-12-09T15:00:00.000Z',
+        joinedAt: '2026-09-08T09:00:00.000Z',
+        projects: ['DPF', 'DSP'],
         assistant: {
           name: 'Claude Code on 1 Dec',
           clientName: null,
@@ -198,12 +213,16 @@ describe('people', () => {
     expect(changed).toMatchObject({
       lastSeenAt: '2026-12-09T15:00:00.000Z',
       assistant: { lastClient: 'claude-code' },
+      projects: ['DPF', 'DSP'],
+      joinedAt: '2026-09-08T09:00:00.000Z',
     });
     // A Member still gets neither, with every fact in place.
     const member = (await call(piotr, 'get', '/users').expect(200)).body as object[];
     for (const person of member) {
       expect(person).not.toHaveProperty('lastSeenAt');
       expect(person).not.toHaveProperty('assistant');
+      expect(person).not.toHaveProperty('projects');
+      expect(person).not.toHaveProperty('joinedAt');
     }
   });
   it('gives an organisation Admin the emails too (decision 35)', async () => {
