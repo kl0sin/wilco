@@ -33,7 +33,7 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
   return $localize`Checked on ${lastChange(at, now, locale)}:day:`;
 }
 
-/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands (and, for an install pinned to a full version, the tag to change), a new minor with the tag to change first. Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
+/** "wilco version" on the organisation's Settings, General, under General (update notice design, option B): whether a newer release is out, and how to take it; a patch with the two commands (and, for an install that may be pinned to a full version, the tag to change), a new minor with the tag to change first, as is any release for an install the API knows is pinned (`pinned`). Owners and Admins only: for anyone else nothing, and nothing is asked. The sidebar's line links here (`#version`): the heading then takes focus once the version is drawn. */
 @Component({
   selector: 'app-org-version-section',
   imports: [CodeBlock, LinkDirective, PageState],
@@ -85,10 +85,11 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
                   {{ checked }}
                 }
               </p>
-              @if (newest.kind === 'minor') {
+              @if (newest.kind === 'minor' || version.pinned) {
+                <!-- Pinned to a full version, a pull gets nothing: the tag names the new version whole (a patch too). -->
                 <p class="next" i18n>
-                  Change the image tag in .env from {{ line(version.current) }} to
-                  {{ line(newest.version) }}, then pull and start.
+                  Change the image tag in .env from {{ tag(version.current) }} to
+                  {{ tag(newest.version) }}, then pull and start.
                 </p>
               } @else {
                 <p class="steps">
@@ -212,10 +213,10 @@ export class OrgVersionSection {
     });
   }
 
-  /** "0.1" of "0.1.2": the image's tag line. */
-  protected line(version: string): string {
+  /** The image's tag for a version: its line ("0.1" of "0.1.2"), or the whole version for an install pinned to one. */
+  protected tag(version: string): string {
     const parts = RELEASE.exec(version);
-    return parts ? `${parts[1]}.${parts[2]}` : version;
+    return parts && !this.store.version()?.pinned ? `${parts[1]}.${parts[2]}` : version;
   }
 
   protected tryAgain(): void {

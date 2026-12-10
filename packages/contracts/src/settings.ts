@@ -147,7 +147,7 @@ export const updateOrganisationSchema = z.strictObject({
 });
 export type UpdateOrganisation = z.infer<typeof updateOrganisationSchema>;
 
-// The version wilco runs and the newest release on GitHub, for Owners and Admins (update notice design). `newest` is null when this is the newest, when the check is off or has not succeeded yet; `kind` patch is in the running X.Y line, minor is a newer line.
+// The version wilco runs and the newest release on GitHub, for Owners and Admins (update notice design). `newest` is null when this is the newest, when the check is off or has not succeeded yet; `kind` patch is in the running X.Y line, minor is a newer line. `pinned`: WILCO_IMAGE names a full version (`…:0.1.1`), so a pull gets nothing until its tag changes; absent or false when it does not, or when Compose does not hand it on (0.1.0's files).
 export const wilcoVersionSchema = z.object({
   current: z.string(),
   checkedAt: z.nullable(z.iso.datetime()),
@@ -159,6 +159,7 @@ export const wilcoVersionSchema = z.object({
       kind: z.enum(['patch', 'minor']),
     }),
   ),
+  pinned: z.optional(z.boolean()),
 });
 export type WilcoVersion = z.infer<typeof wilcoVersionSchema>;
 

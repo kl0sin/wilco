@@ -54,6 +54,7 @@ describe('the running version and the newest release', () => {
       current: '0.1.0',
       checkedAt: null,
       newest: null,
+      pinned: false,
     });
     expect(asked).toEqual([]);
     await check.run();
@@ -73,6 +74,7 @@ describe('the running version and the newest release', () => {
           publishedAt: '2026-12-20T09:00:00Z',
           kind: 'minor',
         },
+        pinned: false,
       });
     }
     expect(asked).toHaveLength(1);
@@ -85,8 +87,13 @@ describe('the running version and the newest release', () => {
     expect([nobody.status, nobody.body.code]).toEqual([401, 'unauthenticated']);
   });
 
-  it('with the check off, never asks and says nothing newer', async () => {
-    off = await startApp({ WILCO_VERSION: '0.1.0', WILCO_UPDATE_CHECK: 'false' });
+  it('with the check off, never asks and says nothing newer; says a pinned image is pinned', async () => {
+    // An image pinned to a full version, as Compose hands WILCO_IMAGE on.
+    off = await startApp({
+      WILCO_VERSION: '0.1.0',
+      WILCO_UPDATE_CHECK: 'false',
+      WILCO_IMAGE: 'ghcr.io/kl0sin/wilco:0.1.0',
+    });
     const before = asked.length;
     await replaceFetch(off).run();
     expect(asked).toHaveLength(before);
@@ -95,6 +102,7 @@ describe('the running version and the newest release', () => {
       current: '0.1.0',
       checkedAt: null,
       newest: null,
+      pinned: true,
     });
   });
 });

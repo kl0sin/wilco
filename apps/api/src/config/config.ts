@@ -30,6 +30,8 @@ export type Config = {
   version: string;
   // wilco asks GitHub once a day for its newer releases (update notice design). WILCO_UPDATE_CHECK, on unless set to false: an install that pulls its image from GHCR can reach the internet, and one that cannot only logs one warning a day.
   updateCheck: boolean;
+  // WILCO_IMAGE, as Compose hands it on, names a full version (`ghcr.io/kl0sin/wilco:0.1.1`): the update notice then says to change the tag, since a pull gets nothing new (update notice design).
+  imagePinned: boolean;
   // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
   clientDocumentNet?: ClientDocumentNet;
   trustedProxies: false | number | string[];
@@ -204,6 +206,7 @@ const schema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   WILCO_VERSION: z.string().default('dev'),
+  WILCO_IMAGE: z.string().optional(),
   WILCO_UPDATE_CHECK: z
     .enum(['true', 'false'], { error: 'must be true or false' })
     .transform((value) => value === 'true')
@@ -326,6 +329,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     remoteImages: data.WILCO_REMOTE_IMAGES,
     version: data.WILCO_VERSION,
     updateCheck: data.WILCO_UPDATE_CHECK ?? true,
+    imagePinned: /:\d+\.\d+\.\d+$/.test(data.WILCO_IMAGE ?? ''),
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: {

@@ -109,6 +109,15 @@ describe('UpdateCheck', () => {
     });
   });
 
+  it('says whether the image is pinned to a full version', () => {
+    expect(checkWith(config({ imagePinned: true }), () => answer([])).check.read().pinned).toBe(
+      true,
+    );
+    expect(checkWith(config({ imagePinned: false }), () => answer([])).check.read().pinned).toBe(
+      false,
+    );
+  });
+
   it('reads a full page of 30 releases with their notes', async () => {
     const page = Array.from({ length: 30 }, (_, i) => asGitHub(release(`v0.${30 - i}.0`)));
     expect(JSON.stringify(page).length).toBeGreaterThan(64 * 1024);

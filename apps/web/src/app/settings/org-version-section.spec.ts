@@ -119,6 +119,25 @@ describe('OrgVersionSection', () => {
     expect(el.querySelector('app-code-block')).toBeNull();
   });
 
+  it('an install pinned to a full version: the tag to change from the running version to the new one, for a patch and a minor alike, no commands', async () => {
+    const pinnedPatch = await render({ status: 200, body: { ...patch, pinned: true } });
+    expect(pinnedPatch.lines()).toEqual([
+      'wilco 0.1.2 is out.',
+      'This is 0.1.1. Checked today at 09:12',
+      'Change the image tag in .env from 0.1.1 to 0.1.2, then pull and start.',
+    ]);
+    expect(pinnedPatch.links()).toEqual([
+      ['What changed (opens in a new tab)', `${RELEASES}/v0.1.2`, '_blank'],
+    ]);
+    expect(pinnedPatch.el.querySelector('app-code-block')).toBeNull();
+    pinnedPatch.el.remove();
+    TestBed.resetTestingModule();
+    const pinnedMinor = await render({ status: 200, body: { ...minor, pinned: true } });
+    expect(pinnedMinor.lines().at(-1)).toBe(
+      'Change the image tag in .env from 0.1.1 to 0.2.0, then pull and start.',
+    );
+  });
+
   it('up to date: the newest, with when it was checked; with no check yet, the version alone', async () => {
     const { lines } = await render({ status: 200, body: version() });
     expect(lines()).toEqual(['This is wilco 0.1.1, the newest.', 'Checked today at 09:12']);

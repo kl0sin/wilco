@@ -64,7 +64,7 @@ The tag in `WILCO_IMAGE` decides what `pull` takes:
 - For a new minor version, change the tag in `.env`, for example to `0.2`, then pull and start as above. Read that version's part of the [changelog](../../CHANGELOG.md) first: a step it asks for comes first under the version.
 - To stay on exactly one version, use the full number, such as `0.1.0`.
 
-wilco tells you of a new release itself: Owners and Admins see a line such as "wilco 0.1.2 is out" in the sidebar, which leads to **wilco version** in the organisation's Settings with the steps. It asks GitHub once a day; `WILCO_UPDATE_CHECK=false` in `.env` turns that off; an install made from 0.1.0's files first adds it to `compose.yml`, as [Updates](proxy-and-internet.md#updates) says, with what the check sends. To hear of a release by email too, open the repository on GitHub and choose **Watch** › **Custom** › **Releases**.
+wilco tells you of a new release itself: Owners and Admins see a line such as "wilco 0.1.2 is out" in the sidebar, which leads to **wilco version** in the organisation's Settings with the steps. When `WILCO_IMAGE` names a full version, the steps say which tag to change it to, since a pull alone gets nothing new. It asks GitHub once a day; `WILCO_UPDATE_CHECK=false` in `.env` turns that off; an install made from 0.1.0's files first adds it to `compose.yml`, as [Updates](proxy-and-internet.md#updates) says, with what the check sends. To hear of a release by email too, open the repository on GitHub and choose **Watch** › **Custom** › **Releases**.
 
 ## Back up and restore
 

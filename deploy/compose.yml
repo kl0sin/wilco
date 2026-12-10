@@ -54,6 +54,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
       WILCO_PUBLIC: ${WILCO_PUBLIC:-false}
       WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}
+      # The image's own name, so the update notice knows an install pinned to a full version (0.1.1) must change its tag, not only pull.
+      WILCO_IMAGE: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
       # Exactly one proxy, Caddy, stands in front: the app publishes no port, so every request comes through it. Caddy replaces any X-Forwarded-For a client sends with the client's own address.
       TRUSTED_PROXIES: '1'
     volumes:
