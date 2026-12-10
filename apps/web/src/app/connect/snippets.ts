@@ -34,3 +34,12 @@ export function codexSignIn(oauthUrl: string): string {
 export function claudeAiConnectorLink(oauthUrl: string): string {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=wilco&connectorUrl=${encodeURIComponent(oauthUrl)}`;
 }
+
+/** The wilco CLI's npm package (CLI design, decision 12). The owner confirms this name before the package is published; until then `packages/cli` stays private and the line does not install yet. */
+export const CLI_PACKAGE = '@wilco/cli';
+export const cliInstall = `npm install -g ${CLI_PACKAGE}`;
+export const cliFirst = 'wilco issues';
+/** The CLI signs in through the browser, over the same consent screen as assistants, to this wilco's address. */
+export function cliSignIn(base: string): string {
+  return `wilco login --url ${base}`;
+}

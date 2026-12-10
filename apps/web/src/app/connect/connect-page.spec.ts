@@ -626,6 +626,7 @@ describe('ConnectPage', () => {
       clientName: 'Claude Code (wilco)',
       lastUsedAt: '2026-11-20T12:35:00.000Z',
     });
+    const CLI = token('a2', { name: 'wilco CLI', kind: 'sign-in', clientName: 'wilco CLI' });
     const radios = (page: Awaited<ReturnType<typeof render>>) => [
       ...page.el.querySelectorAll<HTMLInputElement>('app-connect-tiles input[type="radio"]'),
     ];
@@ -647,6 +648,7 @@ describe('ConnectPage', () => {
         ['code', false],
         ['claudeai', false],
         ['codex', false],
+        ['cli', false],
         ['other', false],
       ]);
       // One group: the arrow keys move between them.
@@ -741,6 +743,53 @@ describe('ConnectPage', () => {
       page.button('Use a token')?.click();
       await page.settle();
       expect(document.activeElement).toBe(page.el.querySelector('.token-area input[name="name"]'));
+    });
+
+    it('gives the wilco CLI its install, the sign-in to this wilco’s address and a first command, and waits only after the sign-in line', async () => {
+      const page = await render({
+        'GET /tokens': [signInList('local', token('d1')), signInList('local', CLI, token('d1'))],
+      });
+      expect(page.text('app-connect-tiles .sub')[4]).toBe('Commands in the terminal');
+      await pick(page, 'cli');
+      expect(page.text('app-connect-steps h2')).toEqual(['Use wilco from the terminal']);
+      expect(page.text('app-connect-steps .title')).toEqual([
+        'Step 1: Install the wilco command',
+        'Step 2: Sign in',
+        'Step 3: Try it',
+      ]);
+      expect([...page.el.querySelectorAll('app-connect-steps pre')].map(words)).toEqual([
+        '$ npm install -g @wilco/cli',
+        '$ wilco login --url http://localhost:3230',
+        '$ wilco issues',
+      ]);
+      const link = page.el.querySelector<HTMLAnchorElement>('app-connect-steps .note a');
+      expect(link?.getAttribute('href')).toBe('/help/assistants/use-wilco-from-the-terminal');
+      expect([...page.el.querySelectorAll('app-connect-steps .note')].map(words)).toEqual([
+        'For a script or a server, create a token below and pipe it to wilco login --with-token.',
+        'All its commands: Use wilco from the terminal.',
+      ]);
+      const status = () => words(page.el.querySelector('app-connect-steps [role="status"]'));
+      const copies = [
+        ...page.el.querySelectorAll<HTMLButtonElement>('app-connect-steps app-code-block button'),
+      ];
+      expect(copies).toHaveLength(3);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      // Installing is not signing in: the page waits from the sign-in line on.
+      copies[0]?.click();
+      copies[2]?.click();
+      await page.settle();
+      expect(status()).toBe('');
+      copies[1]?.click();
+      await page.settle();
+      expect(status()).toBe('Waiting for wilco CLI. This page notices by itself when it connects.');
+      vi.advanceTimersByTime(WATCH_EVERY_MS);
+      await page.settle();
+      expect(status()).toBe('Connected as wilco CLI, just now.');
+      expect(lines(page.rows()[0])).toEqual([
+        'wilco CLI',
+        'Signed in with your browser',
+        'Connected just now',
+      ]);
     });
 
     it('waits after the step, then says which assistant connected, on the tile, the line and the rail, and stops looking', async () => {

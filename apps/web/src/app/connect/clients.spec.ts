@@ -1,9 +1,11 @@
 import { clientDisplayName, connectionName, freshConnection, knownAssistant } from './clients';
+import { assistantIcon } from './connect-tiles';
 import { NOW_ISO, token } from './testing';
 
 describe('clientDisplayName', () => {
   it('names the clients it knows and shows any other name as sent, also one an object has', () => {
     expect(clientDisplayName('claude-code')).toBe('Claude Code');
+    expect(clientDisplayName('wilco-cli')).toBe('wilco CLI');
     expect(clientDisplayName('constructor')).toBe('constructor');
     expect(clientDisplayName('__proto__')).toBe('__proto__');
   });
@@ -26,8 +28,17 @@ describe('connectionName', () => {
       connectionName({ kind, clientName, name: 'Codex on 28 Nov' });
     expect(at('sign-in', 'Claude Code (wilco)')).toBe('Claude Code');
     expect(at('sign-in', 'Claude Desktop')).toBe('Claude Desktop');
+    expect(at('sign-in', 'wilco CLI')).toBe('wilco CLI');
     expect(at('sign-in', null)).toBe('Codex on 28 Nov');
     expect(at('token', null)).toBe('Codex on 28 Nov');
+  });
+});
+
+describe('assistantIcon', () => {
+  it('draws each assistant wilco knows by its kind, the wilco CLI by its prompt, any other as a plug', () => {
+    expect(
+      ['Claude Desktop', 'Claude', 'Claude Code', 'Codex', 'wilco CLI', 'Zed'].map(assistantIcon),
+    ).toEqual(['desktop', 'desktop', 'terminal', 'code', 'prompt', 'plug']);
   });
 });
 

@@ -63,11 +63,12 @@ export const personAssistantSchema = z.object({
   name: z.nullable(z.string()),
 });
 
-// The names MCP clients give themselves (clientInfo.name), as people know them. Codex has sent both.
+// The names MCP clients give themselves (clientInfo.name), as people know them. Codex has sent both; `wilco-cli` is wilco's own command (packages/cli).
 const KNOWN: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   'codex-mcp-client': 'Codex',
+  'wilco-cli': 'wilco CLI',
 };
 
 /** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. Claude Desktop's add-on passes its sessions through mcp-remote, which adds " (via mcp-remote 0.16.7)": Desktop's chat calls itself "claude-ai" there, and its agent "local-agent-mode-<server>" with or without it. */

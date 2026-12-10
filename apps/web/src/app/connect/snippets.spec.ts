@@ -5,6 +5,8 @@ import {
   claudeCodeSignIn,
   codexSignIn,
   claudeDesktopConfig,
+  cliInstall,
+  cliSignIn,
   codexConfig,
   tokenExport,
 } from './snippets';
@@ -71,6 +73,13 @@ describe('snippets', () => {
     );
     expect(claudeAiConnectorLink(oauth)).toBe(
       'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=wilco&connectorUrl=https%3A%2F%2Fwilco.example.com%2Fmcp%2Foauth',
+    );
+  });
+
+  it('installs the wilco CLI from its package and signs it in to this wilco by its address', () => {
+    expect(cliInstall).toBe('npm install -g @wilco/cli');
+    expect(cliSignIn('https://wilco.example.com')).toBe(
+      'wilco login --url https://wilco.example.com',
     );
   });
 });

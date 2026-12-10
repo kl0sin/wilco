@@ -1,9 +1,9 @@
 import { Component, computed, input, model } from '@angular/core';
 import { Icon, type IconName } from '../ui/atoms/icon';
 
-/** What a person connects (connect-simple prototype): the five tiles. */
-export type Use = 'desktop' | 'code' | 'claudeai' | 'codex' | 'other';
-export const USES: readonly Use[] = ['desktop', 'code', 'claudeai', 'codex', 'other'];
+/** What a person connects (connect-simple prototype): the six tiles, the wilco CLI among them. */
+export type Use = 'desktop' | 'code' | 'claudeai' | 'codex' | 'cli' | 'other';
+export const USES: readonly Use[] = ['desktop', 'code', 'claudeai', 'codex', 'cli', 'other'];
 export const isUse = (value: unknown): value is Use => USES.includes(value as Use);
 
 /** Where this wilco is, as the steps need it: on this computer (a loopback address), on a company network (https the owner has not said is public), or on the internet (WILCO_PUBLIC with https). */
@@ -14,12 +14,13 @@ export function assistantIcon(name: string): IconName {
   if (name === 'Claude Desktop' || name === 'Claude') return 'desktop';
   if (name === 'Claude Code') return 'terminal';
   if (name === 'Codex') return 'code';
+  if (name === 'wilco CLI') return 'prompt';
   return 'plug';
 }
 
 let groups = 0;
 
-/** "What do you use?" (connect-simple prototype): five tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 5". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Below 620 px of room the tiles are rows. */
+/** "What do you use?" (connect-simple prototype): six tiles across the sheet, native radios in a fieldset, so the arrow keys move and a screen reader says "1 of 6". The chosen tile has the selected ring, never orange; it says "Connected as …, just now" once its assistant connected. claude.ai says "Not with this wilco" where Claude's servers cannot reach it. Below 620 px of room the tiles are rows. */
 @Component({
   selector: 'app-connect-tiles',
   imports: [Icon],
@@ -73,7 +74,7 @@ let groups = 0;
     }
     .opts {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: var(--space-12);
     }
     .opt {
@@ -199,6 +200,7 @@ export class ConnectTiles {
         sub: away ? $localize`Not with this wilco` : $localize`In the browser`,
       },
       { value: 'codex', name: 'Codex', icon: 'code', sub: $localize`In the terminal` },
+      { value: 'cli', name: 'wilco CLI', icon: 'prompt', sub: $localize`Commands in the terminal` },
       { value: 'other', name: $localize`Other`, icon: 'plug', sub: $localize`Any other assistant` },
     ] satisfies { value: Use; name: string; icon: IconName; sub: string }[];
   });

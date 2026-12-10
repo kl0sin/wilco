@@ -1,17 +1,25 @@
 import { Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { Icon } from '../ui/atoms/icon';
 import type { Install, Use } from './connect-tiles';
-import { claudeAiConnectorLink, claudeCodeSignIn, codexSignIn } from './snippets';
+import {
+  claudeAiConnectorLink,
+  claudeCodeSignIn,
+  cliFirst,
+  cliInstall,
+  cliSignIn,
+  codexSignIn,
+} from './snippets';
 
 /** Where the steps are: before the step's action, waiting for the assistant, or connected. */
 export type Story = 'steps' | 'waiting' | 'connected';
 
-/** The steps for the chosen tile (connect-simple prototype, "The words per tile"): a heading over one card, at most three numbered steps with the action inside its step, then the status line. Claude Desktop gets the add-on where Claude's servers cannot reach this wilco, and "Add to Claude" where they can; claude.ai there says plainly why not and offers Claude Desktop instead. The status line is one `role="status"` region that is there before it has words, so "Waiting…" and "Connected…" are said. From 960 px of room the steps stand side by side. It holds no state: the page says what happened. */
+/** The steps for the chosen tile (connect-simple prototype, "The words per tile"): a heading over one card, at most three numbered steps with the action inside its step, then the status line. Claude Desktop gets the add-on where Claude's servers cannot reach this wilco, and "Add to Claude" where they can; claude.ai there says plainly why not and offers Claude Desktop instead. The wilco CLI gets its install, its sign-in to this wilco's address and a first command; only the sign-in line's Copy starts the wait. The status line is one `role="status"` region that is there before it has words, so "Waiting…" and "Connected…" are said. From 960 px of room the steps stand side by side. It holds no state: the page says what happened. */
 @Component({
   selector: 'app-connect-steps',
-  imports: [ButtonDirective, CodeBlock, Icon],
+  imports: [ButtonDirective, CodeBlock, Icon, RouterLink],
   template: `
     <section aria-labelledby="wl-connect-steps">
       <h2 id="wl-connect-steps">{{ heading() }}</h2>
@@ -231,6 +239,81 @@ export type Story = 'steps' | 'waiting' | 'connected';
               </li>
             </ol>
           }
+          @case ('cli') {
+            <p class="why" i18n>
+              The wilco command lists, reads, creates, moves and comments on issues from your
+              terminal, as you.
+            </p>
+            <ol class="list">
+              <li class="step">
+                <span class="num" aria-hidden="true">1</span>
+                <div class="body">
+                  <p class="title">
+                    <span class="tw:sr-only" i18n>Step 1:</span>&ngsp;<ng-container i18n
+                      >Install the wilco command</ng-container
+                    >
+                  </p>
+                  <p i18n>It needs Node 24 or newer.</p>
+                  <app-code-block
+                    [code]="cliInstall"
+                    label="Install command"
+                    i18n-label
+                    copyAs="Copy the line"
+                    i18n-copyAs
+                    caption="Terminal"
+                    i18n-caption
+                    prompt
+                    wrap
+                  />
+                </div>
+              </li>
+              <li class="step">
+                <span class="num" aria-hidden="true">2</span>
+                <div class="body">
+                  <p class="title">
+                    <span class="tw:sr-only" i18n>Step 2:</span>&ngsp;<ng-container i18n
+                      >Sign in</ng-container
+                    >
+                  </p>
+                  <p i18n>Your browser opens wilco: click Allow.</p>
+                  <app-code-block
+                    [code]="cliLine()"
+                    label="Sign-in command"
+                    i18n-label
+                    copyAs="Copy the line"
+                    i18n-copyAs
+                    caption="Terminal"
+                    i18n-caption
+                    prompt
+                    wrap
+                    (copied)="acted.emit()"
+                  />
+                </div>
+              </li>
+              <li class="step">
+                <span class="num" aria-hidden="true">3</span>
+                <div class="body">
+                  <p class="title">
+                    <span class="tw:sr-only" i18n>Step 3:</span>&ngsp;<ng-container i18n
+                      >Try it</ng-container
+                    >
+                  </p>
+                  <p i18n>It lists the open issues assigned to you.</p>
+                  <app-code-block
+                    [code]="cliFirst"
+                    label="First command"
+                    i18n-label
+                    copyAs="Copy the line"
+                    i18n-copyAs
+                    caption="Terminal"
+                    i18n-caption
+                    prompt
+                    wrap
+                  />
+                </div>
+              </li>
+            </ol>
+          }
           @default {
             <p class="why" i18n>
               Most assistants that can use tools from a server take wilco’s address and sign in with
@@ -300,10 +383,13 @@ export type Story = 'steps' | 'waiting' | 'connected';
             @switch (story()) {
               @case ('connected') {
                 <app-icon name="check" [size]="16" /><span
-                  ><b i18n>Connected as {{ connectedAs() }}, just now.</b>&ngsp;<ng-container i18n
-                    >Try asking it: “What needs me today in wilco?”</ng-container
-                  ></span
-                >
+                  ><b i18n>Connected as {{ connectedAs() }}, just now.</b>
+                  @if (use() !== 'cli') {
+                    &ngsp;<ng-container i18n
+                      >Try asking it: “What needs me today in wilco?”</ng-container
+                    >
+                  }
+                </span>
               }
               @case ('waiting') {
                 <span class="dot" aria-hidden="true"></span
@@ -348,6 +434,18 @@ export type Story = 'steps' | 'waiting' | 'connected';
         }
         @if (use() === 'codex') {
           <p class="note" i18n>No browser opened? Run <code>codex mcp login wilco</code>.</p>
+        }
+        @if (use() === 'cli') {
+          <p class="note" i18n>
+            For a script or a server, create a token below and pipe it to
+            <code>wilco login --with-token</code>.
+          </p>
+          <p class="note" i18n>
+            All its commands:
+            <a class="wl-link" routerLink="/help/assistants/use-wilco-from-the-terminal"
+              >Use wilco from the terminal</a
+            >.
+          </p>
         }
       </div>
     </section>
@@ -552,6 +650,8 @@ export class ConnectSteps {
         return $localize`Connect Claude Code`;
       case 'codex':
         return $localize`Connect Codex`;
+      case 'cli':
+        return $localize`Use wilco from the terminal`;
       default:
         return $localize`Connect another assistant`;
     }
@@ -562,10 +662,14 @@ export class ConnectSteps {
     if (this.use() === 'desktop') return 'Claude Desktop';
     if (this.use() === 'code') return 'Claude Code';
     if (this.use() === 'codex') return 'Codex';
+    if (this.use() === 'cli') return 'wilco CLI';
     return $localize`your assistant`;
   });
   protected readonly base = computed(() => new URL(this.oauthUrl()).origin);
   protected readonly claudeLine = computed(() => claudeCodeSignIn(this.oauthUrl()));
   protected readonly codexLine = computed(() => codexSignIn(this.oauthUrl()));
+  protected readonly cliInstall = cliInstall;
+  protected readonly cliFirst = cliFirst;
+  protected readonly cliLine = computed(() => cliSignIn(this.base()));
   protected readonly claudeAi = computed(() => claudeAiConnectorLink(this.oauthUrl()));
 }

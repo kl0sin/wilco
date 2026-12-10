@@ -58,6 +58,7 @@ export type IconName =
   | 'globe'
   | 'code'
   | 'plug'
+  | 'prompt'
   | 'download'
   | 'external'
   | 'key'
@@ -133,6 +134,8 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   globe: [c(7, 7, 5.5), p('M1.5 7h11M7 1.5c-1.9 2-1.9 9 0 11M7 1.5c1.9 2 1.9 9 0 11')],
   code: [p('M5 4 2 7l3 3M9 4l3 3-3 3')],
   plug: [p('M5 1.8v2.7M9 1.8v2.7M3.5 4.5h7v2.2a3.5 3.5 0 0 1-7 0ZM7 10.2v2')],
+  // The wilco CLI: the terminal's prompt without its window (Claude Code has the window).
+  prompt: [p('M2.5 3.5 6 7l-3.5 3.5M7.5 10.5h4')],
   download: [p('M7 2v7M4 6.2 7 9.2l3-3M2.5 11.8h9')],
   external: [
     p('M8.5 2.5h3v3M11.5 2.5 6.8 7.2M10 8.5v2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2'),

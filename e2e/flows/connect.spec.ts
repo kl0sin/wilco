@@ -450,3 +450,105 @@ test('a person picks Claude Desktop, downloads the add-on made for this wilco, a
       });
   }
 });
+
+test('a person picks the wilco CLI, has its three lines for this wilco, and its sign-in reads wilco CLI', async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const oauth = `${baseURL}/mcp/oauth`;
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  let tokenId: string | null = null;
+  try {
+    await page.goto('/connect');
+    await page.getByRole('radio', { name: /^wilco CLI/ }).check();
+    const steps = page.locator('app-connect-steps');
+    await expect(
+      steps.getByRole('heading', { level: 2, name: 'Use wilco from the terminal' }),
+    ).toBeVisible();
+    // Install, sign in to this stack's own address, and a first command.
+    await expect(steps.locator('pre')).toContainText([
+      'npm install -g @wilco/cli',
+      `wilco login --url ${baseURL}`,
+      'wilco issues',
+    ]);
+    await expect(steps.getByRole('link', { name: 'Use wilco from the terminal' })).toHaveAttribute(
+      'href',
+      '/help/assistants/use-wilco-from-the-terminal',
+    );
+    await checkAccessibility(page, 'the wilco CLI’s steps');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await steps.getByRole('button', { name: 'Copy the line' }).nth(1).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `wilco login --url ${baseURL}`,
+    );
+    const status = steps.getByRole('status');
+    await expect(status).toHaveText(
+      'Waiting for wilco CLI. This page notices by itself when it connects.',
+    );
+
+    // The CLI's sign-in, played as connect-authorize.spec.ts plays an assistant: registered as "wilco CLI", Allow in a second tab, its loopback callback answered by a route, and the code exchanged.
+    const callback = 'http://127.0.0.1:53174/callback';
+    const registered = await request.post('/api/v1/oauth/register', {
+      data: { client_name: 'wilco CLI', redirect_uris: ['http://127.0.0.1/callback'] },
+    });
+    const clientId = ((await registered.json()) as { client_id: string }).client_id;
+    const verifier = randomBytes(32).toString('base64url');
+    let code = '';
+    await context.route('http://127.0.0.1:53174/**', (route) => {
+      code = new URL(route.request().url()).searchParams.get('code') ?? '';
+      return route.fulfill({ contentType: 'text/html', body: '<p>Signed in.</p>' });
+    });
+    const consent = await context.newPage();
+    await consent.goto(
+      `/connect/authorize?${new URLSearchParams({
+        response_type: 'code',
+        client_id: clientId,
+        redirect_uri: callback,
+        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+        code_challenge_method: 'S256',
+        state: 'cli',
+        resource: oauth,
+      })}`,
+    );
+    await expect(
+      consent.getByRole('heading', { level: 1, name: 'Connect wilco CLI to wilco' }),
+    ).toBeVisible();
+    await consent.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect.poll(() => code).not.toBe('');
+    await consent.close();
+    const exchanged = await request.post('/api/v1/oauth/token', {
+      form: {
+        grant_type: 'authorization_code',
+        code,
+        code_verifier: verifier,
+        redirect_uri: callback,
+        client_id: clientId,
+        resource: oauth,
+      },
+    });
+    expect(exchanged.status()).toBe(200);
+    const secret = ((await exchanged.json()) as { access_token: string }).access_token;
+    const list = (await (await page.request.get('/api/v1/tokens')).json()) as {
+      items: { id: string; prefix: string }[];
+    };
+    tokenId = list.items.find((item) => secret.startsWith(item.prefix))?.id ?? null;
+
+    // The page notices by itself, and the CLI reads "wilco CLI" on the line and in the rail.
+    await expect(status).toHaveText('Connected as wilco CLI, just now.', { timeout: 15_000 });
+    const row = page.locator(`[data-token="${tokenId}"]`);
+    await expect(row).toContainText('wilco CLI');
+    await expect(row).toContainText('Signed in with your browser');
+    await checkAccessibility(page, 'the wilco CLI connected');
+  } finally {
+    if (tokenId)
+      await page.request.post(`/api/v1/tokens/${tokenId}/revoke`, {
+        headers: { Origin: new URL(baseURL ?? '').origin },
+      });
+  }
+});
