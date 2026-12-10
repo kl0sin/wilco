@@ -350,8 +350,18 @@ export class NewIssueDialog {
         return this.refusedWith(result.status, result.error.code, result.error.fields);
       this.id = newId();
       this.files.footLine.set(null);
-      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent.
-      await this.files.sendKept(result.data.key, attachmentIdsIn(description));
+      // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent. Closing or reloading the tab meanwhile asks first, the dialog closed or not: a reload would leave links that draw nothing.
+      const stay = (event: BeforeUnloadEvent) => {
+        event.preventDefault();
+        // Older browsers ask only when a return value is set.
+        event.returnValue = '';
+      };
+      window.addEventListener('beforeunload', stay);
+      try {
+        await this.files.sendKept(result.data.key, attachmentIdsIn(description));
+      } finally {
+        window.removeEventListener('beforeunload', stay);
+      }
       const sprint = this.sprint();
       const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
       const another = this.another();

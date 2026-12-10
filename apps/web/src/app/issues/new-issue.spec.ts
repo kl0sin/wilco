@@ -921,6 +921,16 @@ describe('NewIssueButton and its dialog', () => {
       answer();
       await vi.waitFor(() => expect(opened().length).toBe(1));
       expect(opened()[0]!.url.split('?')[0]).toBe('/api/v1/issues/FLT-1/attachments');
+      // Closing or reloading the tab while the files are on their way asks first (the dialog is gone already), and no more once they landed.
+      const leave = () => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(leave()).toBe(true);
+      opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
+      await vi.waitFor(() => expect(host.made.length).toBe(1));
+      expect(leave()).toBe(false);
     });
 
     it('says in its foot line when the description cannot take a file now, instead of losing it', async () => {
