@@ -67,6 +67,15 @@ export class SessionStore {
     );
   }
 
+  /** Reads the session again in the background (the window's focus, while no assistant has connected): only an answer that is the same person's session is kept, and only while no other read has started, so a failed read never takes the page to an error or to signing in. */
+  async recheck(): Promise<void> {
+    const n = this.seq;
+    const answer = await this.client.me();
+    // Another person's session (signed in on another tab) is left to the next full read.
+    if (n === this.seq && answer && answer !== 'error' && answer.user.id === this.person()?.id)
+      this.answer.set(answer);
+  }
+
   refresh(): Promise<void> {
     this.latest = this.ask();
     return this.latest;

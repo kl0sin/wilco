@@ -485,6 +485,8 @@
   --dur-pulse: 12s; /* sign-in rings, from the mockup */
   --dur-reveal: 560ms; /* the theme's circle of light; JavaScript skips it under reduced motion */
   --dur-beacon: 7s; /* one ring from the gap of the logo per cycle; none under reduced motion (shell) */
+  --dur-send: 2.8s; /* Connect's beacon sends its waves once per cycle until an assistant connects; none under reduced motion (shell) */
+  --dur-send-step: 300ms; /* the outer pair of waves after the inner one */
   --dur-flow: 1600ms; /* the connect empty state's dotted line, three times, then still */
   --curve-out: cubic-bezier(0.2, 0, 0, 1); /* enter: fast start, soft landing */
   --curve-in: cubic-bezier(0.4, 0, 1, 1); /* exit */

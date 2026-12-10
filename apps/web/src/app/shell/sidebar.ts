@@ -106,7 +106,11 @@ export function organisationLinks(
     KeyCap,
     Mark,
   ],
-  host: { '(keydown.escape)': 'hide(true)', '(document:keydown)': 'commandKey($event)' },
+  host: {
+    '(keydown.escape)': 'hide(true)',
+    '(document:keydown)': 'commandKey($event)',
+    '(window:focus)': 'recheck()',
+  },
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
 })
@@ -124,8 +128,14 @@ export class Sidebar {
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
   private readonly fragment = computed(() => this.url().split('#')[1] ?? '');
+  /** Connect your assistant is the ink button under Search until one of the person's own assistants has connected (connect and people design, round 3, option B); its plain row comes back after. */
+  protected readonly sending = computed(() => !this.session.assistantConnected());
+  protected readonly connectLabel = $localize`Connect your assistant`;
+  protected readonly connectCurrent = computed(() => (this.path() === '/connect' ? 'page' : null));
   protected readonly organisation = computed(() =>
-    organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
+    organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null).filter(
+      (link) => !this.sending() || link.path !== '/connect',
+    ),
   );
   protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
   protected readonly forYouLabel = $localize`For you`;
@@ -136,9 +146,13 @@ export class Sidebar {
     return path === '/help' ? 'page' : path.startsWith('/help/') ? 'true' : null;
   });
   protected readonly collapsed = signal(readCollapsed());
+  /** Back on the window while Connect is still the button: an assistant may have connected from a terminal meanwhile. */
+  protected recheck(): void {
+    if (this.sending()) void this.session.recheck();
+  }
   /** 900 px and wider: below, the sidebar is the slide-over and never folds. */
   private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');
-  private readonly wide = signal(this.wideQuery?.matches ?? true);
+  protected readonly wide = signal(this.wideQuery?.matches ?? true);
   /** Folded to icons on a wide window: the beacon is the Unfold control and the home link leaves the tab order. */
   protected readonly folded = computed(() => this.collapsed() && this.wide());
   private glides: Animation[] = [];

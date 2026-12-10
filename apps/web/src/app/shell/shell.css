@@ -44,6 +44,73 @@
     }
   }
 
+  /* Connect your assistant until one of the person's own assistants has connected (connect and people design, round 3, option B): the product's ink button across the sidebar's width under Search (at the top of the phone menu), its beacon in the box where the rows' icons sit; folded, a filled square in the icons' column, named by its words and the tip. */
+  .wl-connect {
+    --button-height: var(--sidebar-box);
+    --button-pad: 0;
+    --button-pad-block: 0;
+    --button-gap: 0;
+    flex: none;
+    inline-size: 100%;
+    margin-block: var(--space-6) var(--space-8);
+    padding-inline-end: var(--space-12);
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+
+  .wl-connect .wl-box {
+    color: inherit;
+  }
+
+  .wl-connect .wl-nav-label {
+    text-align: start;
+  }
+
+  /* The beacon sends: the inner pair of waves grows out of the centre and shows, then the outer pair, then both fade; one calm cycle. Transform and opacity only. The owner's own ask, the one loop in the app's chrome besides the brand's beacon (an exception to principle 4, design-system.md). At rest while Connect is the page shown, and under reduced motion. */
+  .wl-connect .wl-box path:nth-of-type(n + 2) {
+    transform-box: view-box;
+    transform-origin: center;
+    animation: wl-send var(--dur-send) var(--curve-move) infinite both;
+  }
+
+  .wl-connect .wl-box path:nth-of-type(3) {
+    animation-delay: var(--dur-send-step);
+  }
+
+  .wl-connect[aria-current] .wl-box path:nth-of-type(n) {
+    animation: none;
+  }
+
+  @keyframes wl-send {
+    0% {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+    35%,
+    75% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.08);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-connect .wl-box path:nth-of-type(n) {
+      animation: none;
+    }
+  }
+
+  @media not (width < 900px) {
+    .wl-collapsed .wl-connect {
+      inline-size: var(--sidebar-box);
+      padding: 0;
+      border-radius: var(--radius-nav);
+    }
+  }
+
   .wl-icon-button {
     display: grid;
     place-items: center;

@@ -23,6 +23,8 @@ async function render(
   ideasBoard: Me['ideasBoard'] = null,
   isNew = signal(false),
   version = signal<WilcoVersion | null>(null),
+  assistantConnected = signal(true),
+  recheck = () => Promise.resolve(),
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -35,6 +37,8 @@ async function render(
           person: signal(person),
           ideasBoard: signal(ideasBoard),
           me: signal(null),
+          assistantConnected,
+          recheck,
           signOut: () => Promise.resolve(true),
           can: (action: string) => definesFields && action === 'defineFields',
         },
@@ -165,6 +169,46 @@ describe('Sidebar', () => {
       ['wilco 0.1.2 is out', '/settings#version'],
       ['Help?', '/help'],
     ]);
+  });
+
+  // Connect and people design, round 3, option B: an ink button under Search until one of the person's own assistants has connected; its plain row stays away meanwhile.
+  it('shows Connect as the ink button under Search until an assistant has connected, then the plain row', async () => {
+    const connected = signal(false);
+    const { el, settle } = await render(
+      ANNA.user,
+      '/people',
+      false,
+      null,
+      signal(false),
+      signal(null),
+      connected,
+    );
+    const links = () => [...el.querySelectorAll('aside a[href="/connect"]')];
+    const button = el.querySelector('aside .wl-jump')?.nextElementSibling;
+    expect([
+      button?.classList.contains('wl-btn--ink'),
+      words(button),
+      button?.querySelector('app-icon') !== null,
+      links().length,
+      el.querySelector('nav a[href="/connect"]'),
+    ]).toEqual([true, 'Connect your assistant', true, 1, null]);
+    await TestBed.inject(Router).navigateByUrl('/connect');
+    await settle();
+    expect(links()[0]?.getAttribute('aria-current')).toBe('page');
+    connected.set(true);
+    await settle();
+    expect(el.querySelector('aside .wl-connect')).toBeNull();
+    expect(links().map((link) => link.closest('nav') !== null)).toEqual([true]);
+  });
+
+  it('reads the session again when the window comes back, only while no assistant has connected', async () => {
+    const connected = signal(false);
+    const recheck = vi.fn(() => Promise.resolve());
+    await render(ANNA.user, '/', false, null, signal(false), signal(null), connected, recheck);
+    window.dispatchEvent(new Event('focus'));
+    connected.set(true);
+    window.dispatchEvent(new Event('focus'));
+    expect(recheck).toHaveBeenCalledTimes(1);
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {
