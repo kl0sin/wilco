@@ -1,16 +1,29 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '../ui/format/date';
-import { Component, computed, input, output, viewChild } from '@angular/core';
-import type { OrganisationRole, UserListItem } from '@wilco/contracts';
+import { Component, LOCALE_ID, computed, inject, input, output, viewChild } from '@angular/core';
+import type { OrganisationRole, PersonAssistant, UserListItem } from '@wilco/contracts';
+import { clientDisplayName, connectionName } from '../connect/clients';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { NOW } from '../ui/format/now';
+import { daysAgo } from '../ui/format/relative-time';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { ROLE_NAMES } from './role-names';
 import type { RowActions } from './row-actions';
 
-/** One person on the people screen (people mockup): face, name, "You", their email for Owners and Admins, "Disabled 12 Nov"; their role as a select ("Role of Piotr") or as a badge with its reason as visible text under it; and "More for Piotr" with Disable or Enable, as `rowActions` decides. It changes nothing itself: a choice is emitted and the select goes back to the role the server last said, which a new `person` replaces once the server answers (never optimistic, decision 38). While `busy` the select keeps the old role and says so, and More does not open, so two requests never race on one row. */
+/** An assistant by the name people know it by: the name its MCP client gave itself ("Claude Code"), else the name "Your connections" shows. */
+function assistantName(assistant: PersonAssistant): string {
+  if (assistant.lastClient) return clientDisplayName(assistant.lastClient);
+  return connectionName({
+    kind: assistant.clientName === null ? 'token' : 'sign-in',
+    clientName: assistant.clientName,
+    name: assistant.name,
+  });
+}
+
+/** One person on the people screen (people mockup): face, name, "You", their email for Owners and Admins, "Disabled 12 Nov"; for Owners and Admins also when they were last seen and their latest assistant (connect and people design, option A: two columns, which go under the email as one line on a sheet under 1000 px and on a phone; the `cols` class is the switch); their role as a select ("Role of Piotr") or as a badge with its reason as visible text under it; and "More for Piotr" with Disable or Enable, as `rowActions` decides. It changes nothing itself: a choice is emitted and the select goes back to the role the server last said, which a new `person` replaces once the server answers (never optimistic, decision 38). While `busy` the select keeps the old role and says so, and More does not open, so two requests never race on one row. */
 @Component({
   selector: 'app-person-row',
   imports: [
@@ -26,7 +39,7 @@ import type { RowActions } from './row-actions';
     MenuItem,
     Select,
   ],
-  host: { '[class.off]': 'person().disabledAt !== null' },
+  host: { '[class.off]': 'person().disabledAt !== null', '[class.cols]': 'facts() !== null' },
   styleUrl: './row.css',
   template: `
     @let person = this.person();
@@ -47,8 +60,23 @@ import type { RowActions } from './row-actions';
             >Disabled <time [attr.datetime]="at">{{ at | date: 'd MMM' }}</time></span
           >
         }
+        @if (facts(); as facts) {
+          <span class="facts"
+            ><span>{{ facts.seen }}</span
+            ><span>{{ facts.assistant }}</span></span
+          >
+        }
       </div>
     </div>
+    @if (facts(); as facts) {
+      <div class="seen">{{ facts.seen }}</div>
+      <div class="ai" [class.none]="!facts.connected">
+        @if (facts.connected) {
+          <app-icon name="beacon" />
+        }
+        <span>{{ facts.assistant }}</span>
+      </div>
+    }
     <div class="role">
       @if (actions().roles.length) {
         <app-select
@@ -114,6 +142,23 @@ export class PersonRow {
   readonly role = output<OrganisationRole>();
   readonly disable = output<void>();
   readonly enable = output<void>();
+
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  /** When the person was last seen and their latest assistant, in words; null where the server sent neither (a Member's list). */
+  protected readonly facts = computed(() => {
+    const { lastSeenAt, assistant } = this.person();
+    if (lastSeenAt === undefined) return null;
+    const now = this.now();
+    const ago = (iso: string) => daysAgo(new Date(iso), now, this.locale);
+    return {
+      seen: lastSeenAt ? $localize`Seen ${ago(lastSeenAt)}:when:` : $localize`Never signed in`,
+      assistant: assistant
+        ? $localize`${assistantName(assistant)}:assistant:, used ${ago(assistant.usedAt)}:when:`
+        : $localize`No assistant yet`,
+      connected: !!assistant,
+    };
+  });
 
   protected readonly positions = MENU_POSITIONS;
   protected readonly roleNames = ROLE_NAMES;

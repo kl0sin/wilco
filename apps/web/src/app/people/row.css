@@ -110,6 +110,67 @@
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* People for Owners and Admins (connect and people design, option A): "Seen …" and the latest assistant as two columns between the name and the role; the assistant has Connect's glyph, "No assistant yet" none and is quieter. On a sheet under 1000 px, and on a phone, the same words go under the email as one quiet line (option B's), each part whole. The `cols` class (PersonRow) is the only switch: without it the facts line is the row's. */
+.seen,
+.ai {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-inline-size: 0;
+  min-block-size: var(--control-xl);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.seen {
+  grid-area: seen;
+}
+.ai {
+  grid-area: ai;
+}
+.ai app-icon {
+  color: var(--text3);
+}
+.ai.none {
+  color: var(--text3);
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-8);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+.facts > span {
+  overflow-wrap: anywhere;
+}
+.facts > span + span::before {
+  content: '·';
+  margin-inline-end: var(--space-8);
+}
+:host(.cols) {
+  grid-template-columns:
+    minmax(0, 1.25fr) minmax(0, 0.7fr) minmax(0, 1fr) var(--row-role-width)
+    var(--control-md);
+  grid-template-areas: 'who seen ai role more';
+}
+:host(.cols) .facts {
+  display: none;
+}
+@container sheet (width < 1000px) {
+  :host(.cols) {
+    grid-template-columns: minmax(0, 1fr) var(--row-role-width) var(--control-md);
+    grid-template-areas: 'who role more';
+  }
+  :host(.cols) :is(.seen, .ai) {
+    display: none;
+  }
+  :host(.cols) .facts {
+    display: flex;
+  }
+}
 @media (width < 640px) {
   :host {
     grid-template-columns: minmax(0, 1fr) var(--control-md);
@@ -126,5 +187,21 @@
     --select-width: 100%;
     --select-reason-width: 100%;
     align-self: stretch;
+  }
+  :host(.cols) {
+    grid-template-columns: minmax(0, 1fr) var(--control-md);
+    grid-template-areas:
+      'who who'
+      'role more';
+  }
+  :host(.cols) :is(.seen, .ai) {
+    display: none;
+  }
+  :host(.cols) .facts {
+    display: flex;
+    flex-direction: column;
+  }
+  .facts > span + span::before {
+    content: none;
   }
 }
