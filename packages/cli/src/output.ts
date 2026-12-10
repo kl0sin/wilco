@@ -64,19 +64,29 @@ const isRecord = (value: unknown): value is Json =>
 const valueAt = (record: unknown, path: string): unknown =>
   path.split('.').reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), record);
 
-// --json=key,title: those fields of the answer, as gh keeps the fields of each item. The record is the answer itself when it has the first field, else the first list or record in it that does (`issues` of a list, `issue` of a view); a list stays a list. A field it does not have is a usage error that names those it has.
+// --json=key,title: those fields of the answer, as gh keeps the fields of each item. The record is the answer itself when it has every field asked for, else the first list (by its rows) or record in it that has them all (`issues` of a list, `issue` of a view, `comments` of a view with --comments, which puts them first); a list stays a list. A field it does not have is a usage error that names those it has.
 export function pick(data: unknown, fields: string[]): unknown {
-  const top = (fields[0] ?? '').split('.')[0] ?? '';
+  const tops = fields.map((field) => field.split('.')[0] ?? '');
+  const top = tops[0] ?? '';
   const values = isRecord(data) ? Object.values(data) : [];
   const lists = values.filter(Array.isArray);
+  const hasAll = (record: unknown) => isRecord(record) && tops.every((key) => key in record);
   const subject = [data, ...values].find((candidate) =>
     Array.isArray(candidate)
       ? candidate.length === 0
         ? lists.length === 1 && !values.some(isRecord)
-        : isRecord(candidate[0]) && top in candidate[0]
-      : isRecord(candidate) && top in candidate,
+        : hasAll(candidate[0])
+      : hasAll(candidate),
   );
-  const sample = Array.isArray(subject) ? subject[0] : subject;
+  // Where none has them all, the one with the first field says which is missing.
+  const near =
+    subject ??
+    [data, ...values].find((candidate) =>
+      isRecord(Array.isArray(candidate) ? candidate[0] : candidate)
+        ? top in ((Array.isArray(candidate) ? candidate[0] : candidate) as Json)
+        : false,
+    );
+  const sample = Array.isArray(near) ? near[0] : near;
   const missing = fields.find((field) => isRecord(sample) && valueAt(sample, field) === undefined);
   if (subject === undefined || missing !== undefined) {
     const shown = isRecord(sample)

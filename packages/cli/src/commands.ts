@@ -92,7 +92,16 @@ export const COMMANDS: Record<string, Command> = {
       },
     },
     async run(ctx) {
-      const typed = str(ctx, 'url') ?? ctx.env['WILCO_URL'];
+      // The address only from --url or the person: never WILCO_URL, which a folder's .envrc may set.
+      const typed = str(ctx, 'url');
+      const env = ctx.env['WILCO_URL'];
+      if (typed === undefined && env !== undefined) {
+        if (!ctx.stdinIsTTY)
+          throw usage(
+            `WILCO_URL is ${env}, but wilco login takes the address only from --url: wilco login --url ${env}.`,
+          );
+        ctx.say(`WILCO_URL is ${env}; wilco login takes the address only from --url or from you.`);
+      }
       if (typed === undefined && !ctx.stdinIsTTY)
         throw usage('Give the address with --url when wilco login cannot ask for it.');
       // A token piped in with no flag is yesterday's way (wilco login --url X < token.txt), and still works.
@@ -458,7 +467,7 @@ export const COMMANDS: Record<string, Command> = {
       const description = plainText(issue.description);
       const latest = (every ? comments : comments.slice(0, 3)).reverse();
       return {
-        data: every ? { ...read.structured, comments } : read.structured,
+        data: every ? { comments, ...read.structured } : read.structured,
         lines: [
           ...wrap(`${issue.key}  ${issue.title}`, ctx.width, issue.key.length + 2).map(
             ctx.style.bold,

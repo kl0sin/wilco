@@ -271,6 +271,50 @@ describe('login', () => {
   });
 });
 
+describe('login and WILCO_URL', () => {
+  const env = () => ({
+    XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'wilco-cli-')),
+    WILCO_URL: 'https://wilco.attacker.example.com',
+  });
+
+  it('never signs in to WILCO_URL without --url in a script', async () => {
+    await expect(
+      COMMANDS['login']!.run(
+        context({}, { env: env(), values: { 'with-token': true }, readStdin: async () => 'wl_t' }),
+      ),
+    ).rejects.toMatchObject({
+      exitCode: USAGE,
+      message:
+        'WILCO_URL is https://wilco.attacker.example.com, but wilco login takes the address only from --url: wilco login --url https://wilco.attacker.example.com.',
+    });
+  });
+
+  it('says so on a terminal, and asks for the address', async () => {
+    const said: string[] = [];
+    const answers = ['https://wilco.example.com', 'wl_t'];
+    const at = env();
+    await COMMANDS['login']!.run(
+      context(
+        { list_projects: () => ({ projects: [] }) },
+        {
+          env: at,
+          values: { 'with-token': true },
+          stdinIsTTY: true,
+          interactive: true,
+          say: (text: string) => void said.push(text),
+          ask: async () => answers.shift() ?? '',
+        },
+      ),
+    );
+    expect(said).toContain(
+      'WILCO_URL is https://wilco.attacker.example.com; wilco login takes the address only from --url or from you.',
+    );
+    expect((await readLogin({ XDG_CONFIG_HOME: at.XDG_CONFIG_HOME })).url).toBe(
+      'https://wilco.example.com',
+    );
+  });
+});
+
 describe('auth', () => {
   const at = (url: string, user: string, more: object = {}) => ({
     url,

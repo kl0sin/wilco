@@ -127,6 +127,19 @@ describe('pick', () => {
     });
   });
 
+  it('keeps the list or record that has every field asked for, an issue with files and comments', () => {
+    const view = {
+      comments: [{ id: 'c1', body: 'Seen it', author: { name: 'Tom R.' } }],
+      issue: { id: 'i1', key: 'DSP-1', title: 'One', version: 3 },
+      descriptionNextCursor: null,
+      attachments: [{ id: 'f1', name: 'trace.csv', size: 5 }],
+    };
+    expect(pick(view, ['id', 'body'])).toEqual([{ id: 'c1', body: 'Seen it' }]);
+    expect(pick(view, ['key', 'title'])).toEqual({ key: 'DSP-1', title: 'One' });
+    expect(pick(view, ['id', 'version'])).toEqual({ id: 'i1', version: 3 });
+    expect(pick(view, ['id', 'name', 'size'])).toEqual([{ id: 'f1', name: 'trace.csv', size: 5 }]);
+  });
+
   it('names the fields there are when one is not', () => {
     expect(() => pick(list, ['key', 'nope'])).toThrow(
       '--json has no field nope here. Its fields: key, title, status.',
