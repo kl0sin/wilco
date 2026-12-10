@@ -382,8 +382,12 @@ export type SelectLook = 'field' | 'property' | 'pill';
     }
     /* Snug: as wide as its value with the chevron beside it, in a table's cell (People). */
     :host([data-look='property'][data-snug]) {
-      inline-size: fit-content;
+      inline-size: max-content;
       max-inline-size: 100%;
+    }
+    /* Its value as wide as its words: a value that takes the row (flex 1) would count for nothing in the snug width. */
+    :host([data-snug]) .wl-prop .value {
+      flex: none;
     }
     .none {
       margin: 0;

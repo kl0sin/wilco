@@ -1,4 +1,4 @@
-/* People's table for Owners and Admins (connect and people design, round 3, option A): one card across the sheet's width, the room shared by its columns; a header sorts. Below 640 px of sheet each person is a block of label and value lines (the headers become the labels), with no sideways scroll and whole words. */
+/* People's table for Owners and Admins (connect and people design, round 3, option A): one card across the sheet's width, the room shared by its columns; a header sorts. Below 960 px of sheet each person is a block of label and value lines (the headers become the labels), with no sideways scroll and whole words. */
 :host {
   --people-face: 32px;
   --people-label: 5.5rem;
@@ -31,8 +31,7 @@ table {
   inline-size: 9%;
 }
 .w-more {
-  --people-more-col: 56px;
-  inline-size: var(--people-more-col);
+  inline-size: var(--space-56);
 }
 th {
   block-size: var(--control-xl);
@@ -66,7 +65,6 @@ td:last-child {
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: var(--transition-colors);
 }
 @media (hover: hover) {
   .sort:hover {
@@ -76,10 +74,6 @@ td:last-child {
 }
 th[aria-sort] .sort {
   color: var(--text);
-}
-.arrow {
-  display: inline-flex;
-  inline-size: var(--space-12);
 }
 td {
   padding: var(--space-12);
@@ -98,11 +92,6 @@ tbody tr + tr td {
   gap: var(--space-14);
   min-inline-size: 0;
 }
-.names {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-}
 .line {
   display: flex;
   align-items: center;
@@ -116,6 +105,7 @@ tbody tr + tr td {
   color: var(--text);
 }
 .sub {
+  display: block;
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--text3);
@@ -174,40 +164,7 @@ tbody tr + tr td {
 .more {
   text-align: end;
 }
-/* The small round "More" button, as on the people row (row.css). */
-.more button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--control-md);
-  block-size: var(--control-md);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-round);
-  background: none;
-  color: var(--text2);
-  cursor: pointer;
-  transition: var(--transition-colors);
-}
-@media (hover: hover) {
-  .more button:not([aria-disabled='true']):hover {
-    background: var(--hover-veil);
-    color: var(--text);
-  }
-}
-.more button[aria-expanded='true'] {
-  background: var(--canvas);
-  box-shadow: var(--ring-hairline);
-  color: var(--text);
-}
-.more button[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.row-menu {
-  --menu-min-width: 200px;
-}
-@container sheet (width < 640px) {
+@container sheet (width < 960px) {
   table,
   tbody,
   tr,
@@ -222,9 +179,15 @@ tbody tr + tr td {
     overflow: hidden;
     clip-path: inset(50%);
   }
+  /* The label and value pairs take the stack's width: two or three to a line where the sheet is wide, one at 390. */
   tr {
+    --people-pair: 240px;
     position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--people-pair), 1fr));
+    column-gap: var(--space-24);
     padding: var(--space-16);
+    padding-inline-start: calc(var(--space-16) + var(--people-face) + var(--space-14));
   }
   tbody tr + tr {
     box-shadow: var(--divider);
@@ -238,8 +201,9 @@ tbody tr + tr td {
     padding: 0;
   }
   td.who {
+    grid-column: 1 / -1;
+    margin: 0 0 var(--space-10) calc((var(--people-face) + var(--space-14)) * -1);
     padding-inline-end: var(--space-40);
-    margin-block-end: var(--space-10);
   }
   td[data-label] {
     display: grid;
@@ -247,7 +211,6 @@ tbody tr + tr td {
     gap: var(--space-12);
     align-items: center;
     min-block-size: var(--control-md);
-    padding-inline-start: calc(var(--people-face) + var(--space-14));
   }
   td[data-label]::before {
     content: attr(data-label);

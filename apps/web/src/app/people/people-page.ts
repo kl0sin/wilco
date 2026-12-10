@@ -194,7 +194,7 @@ export class PeoplePage {
   protected readonly nobodyIn = computed(
     () =>
       ({
-        all: $localize`Nobody is here yet.`,
+        all: '',
         'no-assistant': $localize`Everyone has connected an assistant.`,
         away: $localize`Everyone was here in the last two weeks.`,
         disabled: $localize`Nobody is disabled.`,

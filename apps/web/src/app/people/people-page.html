@@ -105,15 +105,15 @@
               <app-face [person]="person" [size]="40" decorative />
             }
           </div>
-          @if (query().trim()) {
-            <p i18n>Nobody matches “{{ query().trim() }}”.</p>
-            <button type="button" appButton size="md" (click)="clearSearch()" i18n>
-              Clear search
-            </button>
-          } @else {
+          @if (filter() !== 'all') {
             <p>{{ nobodyIn() }}</p>
             <button type="button" appButton size="md" (click)="filter.set('all')" i18n>
               Show everyone
+            </button>
+          } @else {
+            <p i18n>Nobody matches “{{ query().trim() }}”.</p>
+            <button type="button" appButton size="md" (click)="clearSearch()" i18n>
+              Clear search
             </button>
           }
         </div>

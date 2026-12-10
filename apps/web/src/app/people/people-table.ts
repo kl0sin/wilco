@@ -57,7 +57,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
   joined: (person) => newest(person.joinedAt),
 };
 
-/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three project keys and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 640 px of sheet each person becomes label and value lines. Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
+/** People as an Owner or Admin sees them (connect and people design, round 3, option A): a real table with the person (face, name, "You", "Disabled 12 Nov", email), the role as quiet words that open the role menu, when they were last seen, their latest assistant, up to three project keys and the day they joined; "More for Piotr" at the row's end. A header sorts by its column (`aria-sort`), again turns it round; Last seen, most recent first, by default. Below 960 px of sheet each person becomes label and value lines. Presentational, as `PersonRow`: a choice is emitted and the role shown stays the one the server last said. */
 @Component({
   selector: 'app-people-table',
   imports: [
@@ -72,7 +72,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
     MenuItem,
     Select,
   ],
-  styleUrl: './people-table.css',
+  styleUrls: ['./people-table.css', './more-button.css'],
   template: `
     <table aria-labelledby="people-list">
       <colgroup>
@@ -90,11 +90,9 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
             <th [attr.aria-sort]="ariaSort(column.key)">
               <button type="button" class="sort" (click)="sortBy(column.key)">
                 {{ column.label }}
-                <span class="arrow">
-                  @if (sort() === column.key) {
-                    <app-icon [name]="reversed() ? 'arrow-up' : 'arrow-down'" [size]="12" />
-                  }
-                </span>
+                @if (sort() === column.key) {
+                  <app-icon [name]="reversed() ? 'arrow-up' : 'arrow-down'" [size]="12" />
+                }
               </button>
             </th>
           }
