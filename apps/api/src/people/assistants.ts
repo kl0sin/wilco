@@ -2,11 +2,18 @@ import { clientDisplayName, type PersonAssistant, registeredName } from '@wilco/
 import { type ExpressionBuilder, type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 
-// A token by which an assistant connected (connect and people design): a sign-in finished through OAuth (the assistant itself traded the code for it), or a token that was used. Revoked and expired ones count too: the person has connected once, and that stays true.
+// A live token by which an assistant connected (connect and people design): a sign-in finished through OAuth (the assistant itself traded the code for it), or a token that was used, and in both cases neither revoked nor expired. A person whose connections have all ended is connected nowhere, so Connect stands out again (the owner, 2026-12-10).
 const connected = (eb: ExpressionBuilder<DB, 'api_token'>) =>
-  eb.or([
-    eb('api_token.last_used_at', 'is not', null),
-    eb('api_token.oauth_client_id', 'is not', null),
+  eb.and([
+    eb.or([
+      eb('api_token.last_used_at', 'is not', null),
+      eb('api_token.oauth_client_id', 'is not', null),
+    ]),
+    eb('api_token.revoked_at', 'is', null),
+    eb.or([
+      eb('api_token.expires_at', 'is', null),
+      eb('api_token.expires_at', '>', sql<Date>`now()`),
+    ]),
   ]);
 const usedAt = sql<Date>`coalesce(api_token.last_used_at, api_token.created_at)`;
 

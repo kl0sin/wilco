@@ -151,17 +151,22 @@ describe('people', () => {
       sql`update api_token set last_used_at = '2026-12-01T10:00:00Z', last_client = 'claude-code' where id = ${used}`,
     );
     await rows(sql`update api_token set last_used_at = '2026-11-20T10:00:00Z' where id = ${older}`);
-    // Jan: a sign-in, revoked since, that was never called: it connected when it signed in.
+    // Jan: a sign-in that was never called: it connected when it signed in.
     const signIn = await token(jan, 'Claude Desktop');
     await rows(
       sql`insert into oauth_client (id, name, redirect_uris) values ('client-1', 'Claude Desktop (wilco)', '{http://127.0.0.1/cb}')`,
     );
     await rows(
-      sql`update api_token set oauth_client_id = 'client-1', created_at = now() - interval '8 days', revoked_at = now() where id = ${signIn}`,
+      sql`update api_token set oauth_client_id = 'client-1', created_at = now() - interval '8 days' where id = ${signIn}`,
     );
     // Anna: a token she named herself, used by a client that never said its name: shown as no name, never as hers.
     const plain = await token(anna, 'Anna private laptop');
     await rows(sql`update api_token set last_used_at = '2026-12-02T10:00:00Z' where id = ${plain}`);
+    // Piotr: a token used once and revoked since: an ended connection is no assistant.
+    const ended = await token(piotr, 'Piotr ended');
+    await rows(
+      sql`update api_token set last_used_at = '2026-12-03T10:00:00Z', revoked_at = now() where id = ${ended}`,
+    );
     // Piotr never signed in in a browser since the column came.
     await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
     await rows(

@@ -120,7 +120,7 @@ describe('who am I', () => {
     expect((await me(maja.cookie).expect(401)).body.code).toBe('unauthenticated');
     expect(await rows(sql`select 1 from session where user_id = ${maja.userId}`)).toEqual([]);
   });
-  // Connect and people design: the sidebar's Connect row stands out until one of the person's own assistants has connected, by a sign-in or a token that was used, whether it still works or not.
+  // Connect and people design: the sidebar's Connect row stands out until one of the person's own assistants has connected, by a sign-in or a token that was used, while that connection still works.
   it('says whether one of my assistants has connected', async () => {
     const olek = await signInAs(app, 'olek@example.com', 'Olek B.');
     const ewa = await signInAs(app, 'ewa@example.com', 'Ewa N.');
@@ -141,10 +141,17 @@ describe('who am I', () => {
     await rows(sql`update api_token set last_used_at = now() where id = ${other}`);
     expect(await connected(olek)).toBe(false);
     expect(await connected(ewa)).toBe(true);
-    await rows(
-      sql`update api_token set last_used_at = now(), revoked_at = now() where id = ${made}`,
-    );
+    await rows(sql`update api_token set last_used_at = now() where id = ${made}`);
     expect(await connected(olek)).toBe(true);
+    // A connection that ended, revoked or expired, connects nobody: Connect stands out again.
+    await rows(
+      sql`update api_token set created_at = now() - interval '3 days', expires_at = now() - interval '1 minute' where id = ${made}`,
+    );
+    expect(await connected(olek)).toBe(false);
+    await rows(
+      sql`update api_token set expires_at = now() + interval '7 days', revoked_at = now() where id = ${made}`,
+    );
+    expect(await connected(olek)).toBe(false);
     // A sign-in counts once it exists: the assistant itself traded its code for it.
     const jan = await signInAs(app, 'jan.s@example.com', 'Jan S.');
     await rows(
