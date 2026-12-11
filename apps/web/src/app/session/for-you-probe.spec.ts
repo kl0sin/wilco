@@ -125,4 +125,20 @@ describe('ForYouProbe (design "The mark on the sidebar\'s row")', () => {
       expect(probe.isNew()).toBe(true);
     }
   });
+
+  it('asks on a live nudge at most once every 15 s, beside the minute of navigations', async () => {
+    const { probe, asked, settle } = setUp([says(false), says(true)]);
+    await settle();
+    expect(asked()).toBe(1);
+    await probe.nudged();
+    await settle();
+    expect([asked(), probe.isNew()]).toEqual([2, true]);
+    await probe.nudged();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await probe.nudged();
+    expect(asked()).toBe(2);
+    await vi.advanceTimersByTimeAsync(5000);
+    await probe.nudged();
+    expect(asked()).toBe(3);
+  });
 });
