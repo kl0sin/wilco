@@ -167,6 +167,14 @@ import { WhoTag } from '../ui/atoms/who-tag';
       inset-inline-end: var(--space-8);
       max-inline-size: calc(100% - var(--rail-label));
     }
+    /* Beside a read-only value (Status): the value keeps its width, the tag takes what is left and cuts the name first. */
+    .inline-tag {
+      flex: 0 1 auto;
+      margin-inline-start: var(--space-6);
+    }
+    .value > app-status-label {
+      flex: none;
+    }
     /* A hairline between two groups, inset to the rows' text, drawn as the rail mockup's separator row (.rl .gap): 6 above and 6 below it besides the rows' 2, so a group starts 45 under the row before it. */
     .group {
       position: relative;

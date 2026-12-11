@@ -1,4 +1,4 @@
-import { Component, booleanAttribute, computed, input } from '@angular/core';
+import { Component, booleanAttribute, input } from '@angular/core';
 import { Face } from './face';
 
 /** Who changed it (live updates design, option B, the owner's choice of 2026-12-11): the face and name of whoever changed a card, a row or a field just now, filled in ink, with the assistant after a dot ("Maja W. · Claude Code"). It fades in, stands for 4 s, then fades out (opacity only; under reduced motion it appears and goes without fading), and its page takes it away after (the styleguide keeps it standing with `--who-motion: none`). The words beside it (a card's foot line, Activity) say the same, so it is hidden from screen readers. The card places it on its top edge (`edge`), a field beside its value. */
@@ -7,8 +7,11 @@ import { Face } from './face';
   imports: [Face],
   host: { 'aria-hidden': 'true', '[class.edge]': 'edge()' },
   template: `<app-face [person]="person()" [size]="18" decorative /><span class="name">{{
-      words()
-    }}</span>`,
+      person().name
+    }}</span>
+    @if (client(); as client) {
+      <span class="client"> · {{ client }}</span>
+    }`,
   styles: `
     :host {
       --who-stand: 4s;
@@ -58,6 +61,13 @@ import { Face } from './face';
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    /* The assistant stays named when room is short: the name is cut first, and the face still says who. */
+    .client {
+      flex: none;
+      /* Its leading space kept (the words read "Maja W. · Claude Code"), the gap given back. */
+      white-space: pre;
+      margin-inline-start: calc(-1 * var(--space-4));
+    }
   `,
 })
 export class WhoTag {
@@ -66,8 +76,4 @@ export class WhoTag {
   readonly client = input<string | null>(null);
   /** On a card's top edge, right. */
   readonly edge = input(false, { transform: booleanAttribute });
-  protected readonly words = computed(() => {
-    const client = this.client();
-    return client ? `${this.person().name} · ${client}` : this.person().name;
-  });
 }

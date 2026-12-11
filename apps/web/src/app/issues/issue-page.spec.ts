@@ -263,6 +263,8 @@ describe('IssuePage', () => {
       );
       expect(text(row?.querySelector('app-who-tag') ?? null)).toBeUndefined(); // hidden from screen readers
       expect(row?.querySelector('app-who-tag')?.textContent?.trim()).toBe('Piotr · Claude Code');
+      // Beside the value, as option B shows it, never over it (review 2026-12-11).
+      expect(row?.querySelector('.value > app-status-label + app-who-tag')).not.toBeNull();
       expect(el.querySelectorAll('app-who-tag')).toHaveLength(1);
       expect(el.querySelectorAll('ol[aria-label="Activity"] > li')).toHaveLength(3);
       await vi.waitFor(() =>

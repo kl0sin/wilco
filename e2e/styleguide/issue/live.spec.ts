@@ -21,12 +21,16 @@ for (const width of [1280, 390]) {
       const fits = await parts.locator('.narrow-tag').evaluate((row) => {
         const tag = row.querySelector('app-who-tag') as HTMLElement;
         const name = tag.querySelector('.name') as HTMLElement;
+        const client = tag.querySelector('.client') as HTMLElement;
         return {
           inside: tag.getBoundingClientRect().right <= row.getBoundingClientRect().right + 0.5,
           cut: name.scrollWidth > name.clientWidth,
+          // The name is cut first: the assistant stays named whole (review 2026-12-11).
+          client:
+            client.scrollWidth <= client.clientWidth && client.textContent === ' · Claude Code',
         };
       });
-      expect(fits).toEqual({ inside: true, cut: true });
+      expect(fits).toEqual({ inside: true, cut: true, client: true });
       await expect(parts.locator('.live-notes app-issue-title .note[role="status"]')).toHaveText(
         'Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.',
       );

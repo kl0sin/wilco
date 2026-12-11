@@ -34,11 +34,14 @@
       <div>
         <dt i18n>Status</dt>
         <dd [class.wl-fade-in]="whoOf('status').length > 0">
-          <span class="value"><app-status-label [status]="issue().status" /></span>
+          <!-- The read-only value takes its tag beside it, as option B shows it, never over it. -->
+          <span class="value"
+            ><app-status-label [status]="issue().status" />
+            @for (tag of whoOf('status'); track tag) {
+              <app-who-tag class="inline-tag" [person]="tag.person" [client]="tag.client" />
+            }
+          </span>
         </dd>
-        @for (tag of whoOf('status'); track tag) {
-          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
-        }
       </div>
       <div>
         <dt i18n>Assignee</dt>
