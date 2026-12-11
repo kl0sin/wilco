@@ -12,6 +12,7 @@ export class LiveController {
   async stream(@Req() request: IncomingMessage, @Res() response: ServerResponse): Promise<void> {
     const { caller, bindings } = signedIn(request);
     // Worked out before the headers, so a failure is an ordinary 500.
+    const seen = this.hub.accessSeen;
     const projects = await this.hub.readable(caller, bindings);
     response.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -20,6 +21,6 @@ export class LiveController {
       'X-Accel-Buffering': 'no',
     });
     response.flushHeaders();
-    this.hub.open(caller, projects, response);
+    this.hub.open(caller, projects, response, seen);
   }
 }

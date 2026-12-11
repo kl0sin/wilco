@@ -19,6 +19,8 @@ export type LiveSink = {
   write(chunk: string): boolean;
   end(): unknown;
   once(event: 'close', listener: () => void): unknown;
+  // The client left: a response whose 'close' already fired never fires it again.
+  readonly destroyed?: boolean;
 };
 
 type Stream = {
@@ -50,6 +52,8 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
   private retry: NodeJS.Timeout | undefined;
   private backoff = BACKOFF_FIRST_MS;
   private closed = false;
+  // Counts access NOTIFYs, so a stream whose projects were read before one came works them out again (`accessSeen`, `open`).
+  private accessCount = 0;
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -58,6 +62,11 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
 
   get size(): number {
     return this.streams.size;
+  }
+
+  // Taken before `readable` and given to `open`: an access change in between is not missed.
+  get accessSeen(): number {
+    return this.accessCount;
   }
 
   // After every module started, so an app that fails to start never leaves a connection trying.
@@ -97,8 +106,14 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     return new Set(rows.map((row) => row.id));
   }
 
-  // Opens a stream for a signed-in person with the projects they may read (`readable` on the bindings their request was let in on): `retry`, then `ready`.
-  open(caller: Caller, readable: ReadonlySet<string> | null, sink: LiveSink): void {
+  // Opens a stream for a signed-in person with the projects they may read (`readable` on the bindings their request was let in on, read after `accessSeen` answered `seen`): `retry`, then `ready`. A client that left meanwhile gets nothing; an access change meanwhile works the projects out again.
+  open(
+    caller: Caller,
+    readable: ReadonlySet<string> | null,
+    sink: LiveSink,
+    seen = this.accessCount,
+  ): void {
+    if (sink.destroyed) return;
     const projects = readable ?? new Set<string>();
     const mine = [...this.streams].filter((each) => each.caller.userId === caller.userId);
     // A Set keeps the order of insertion: the first is the oldest.
@@ -117,6 +132,7 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     sink.once('close', () => this.drop(stream));
     sink.write(`retry: ${3000 + Math.floor(Math.random() * 5001)}\n\n`);
     sink.write('event: ready\ndata: {}\n\n');
+    if (seen !== this.accessCount) this.recheck(stream);
     this.beat ??= setInterval(() => {
       for (const each of this.streams) each.sink.write(':\n\n');
     }, BEAT_MS).unref();
@@ -141,12 +157,16 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
 
   // A NOTIFY on `wilco_access`: every stream works out its projects again; one that cannot (no rights left, the person disabled, the database unreachable) ends, and its reconnect checks the session.
   access(): void {
-    for (const stream of this.streams)
-      this.queue(stream, async () => {
-        const projects = await this.readable(stream.caller).catch(() => null);
-        if (projects === null) this.close(stream);
-        else stream.projects = projects;
-      });
+    this.accessCount++;
+    for (const stream of this.streams) this.recheck(stream);
+  }
+
+  private recheck(stream: Stream): void {
+    this.queue(stream, async () => {
+      const projects = await this.readable(stream.caller).catch(() => null);
+      if (projects === null) this.close(stream);
+      else stream.projects = projects;
+    });
   }
 
   // Nudges may have been lost (the listening connection dropped): every page reads again.
@@ -182,6 +202,9 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
       connectionString: this.config.databaseUrl,
       application_name: LISTENER_NAME,
       connectionTimeoutMillis: 5000,
+      // A connection a cloud NAT or load balancer drops without a word is noticed by TCP's probes after 30 s idle (the OS's default waits 2 h).
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 30_000,
     });
     this.listener = client;
     client.on('error', () => this.lost(client));

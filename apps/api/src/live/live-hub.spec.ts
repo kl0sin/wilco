@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely';
+import pg from 'pg';
 import type { Caller } from '../access/caller.js';
 import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
@@ -143,6 +144,42 @@ describe('LiveHub', () => {
     hub.reread();
     await vi.advanceTimersByTimeAsync(1);
     expect(anna.events().map((e) => e.event)).toEqual(['ready', 'reread']);
+  });
+
+  it('works out a stream’s projects again when access changed between reading them and opening it (review 2026-12-11)', async () => {
+    const seen = hub.accessSeen;
+    hub.access();
+    readable.mockResolvedValue(new Set());
+    const anna = new Sink();
+    hub.open(caller('anna'), new Set(['p1']), anna, seen);
+    hub.nudge(nudge('p1', { project: 'DSP', keys: ['DSP-1'] }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(anna.events().map((e) => e.event)).toEqual(['ready']);
+  });
+
+  it('opens no stream for a client that left while its projects were read (review 2026-12-11)', () => {
+    const gone = Object.assign(new Sink(), { destroyed: true });
+    hub.open(caller('anna'), new Set(['p1']), gone);
+    expect(hub.size).toBe(0);
+    expect(gone.text).toBe('');
+  });
+
+  it('listens on a connection with TCP keepalive, so a silently dropped one is noticed (review 2026-12-11)', () => {
+    const made: pg.ClientConfig[] = [];
+    vi.spyOn(pg, 'Client').mockImplementation(function (
+      this: unknown,
+      config?: string | pg.ClientConfig,
+    ) {
+      made.push(config as pg.ClientConfig);
+      return {
+        on: () => undefined,
+        connect: () => new Promise(() => undefined),
+        end: () => Promise.resolve(),
+      } as unknown as pg.Client;
+    } as unknown as typeof pg.Client);
+    hub.onApplicationBootstrap();
+    expect(made[0]).toMatchObject({ keepAlive: true });
+    expect(made[0]?.keepAliveInitialDelayMillis).toBeLessThanOrEqual(60_000);
   });
 
   it('ends every stream on shutdown', async () => {
