@@ -698,15 +698,55 @@ describe('ConnectPage', () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     });
 
-    it('takes a tile named by the address where sign-in is off without a word: the token way, nothing moved', async () => {
+    it('opens the token form for the wilco CLI where sign-in is off, so its token line is what comes after Create token', async () => {
       const intoView = vi.fn();
       Element.prototype.scrollIntoView = intoView;
-      const page = await render({ 'GET /tokens': list() }, '/?use=cli');
+      const created: Reply = {
+        status: 201,
+        body: { token: token('d9', { name: 'wilco CLI on 20 Nov' }), secret: SECRET },
+      };
+      const page = await render({ 'GET /tokens': list(), 'POST /tokens': created }, '/?use=cli');
       expect(page.el.querySelector('app-connect-steps')).toBeNull();
-      expect(page.text('.token-area h2')).toEqual(['Connect with a token']);
+      expect(page.text('.token-area h2')).toEqual(['Connect with a token', 'Create a token']);
       expect(TestBed.inject(Router).url).toBe('/');
+      // The form's Name takes focus, so the app's arrival rule leaves it; the token is named after the CLI.
+      const name = page.el.querySelector<HTMLInputElement>('input[name="name"]');
+      expect(document.activeElement).toBe(name);
+      expect(name?.placeholder).toBe('wilco CLI on 20 Nov');
       expect(intoView).not.toHaveBeenCalled();
+      page.button('Create token', page.el.querySelector('form') ?? page.el)?.click();
+      await page.settle();
+      const tab = () =>
+        page.el.querySelector('app-secret-panel [role="tab"][aria-selected="true"]')?.textContent;
+      const line = () =>
+        page.el
+          .querySelector('app-secret-panel [role="tabpanel"]:not([hidden]) app-code-block pre')
+          ?.textContent?.trim();
+      expect(tab()).toContain('wilco CLI');
+      expect(line()).toContain(
+        `echo "${SECRET}" | wilco login --url https://wilco.example.com --with-token`,
+      );
+      // With the panel open the row switches its tab only: the secret stays.
+      page.el.querySelector<HTMLElement>('app-secret-panel [role="tab"]')?.click();
+      await page.settle();
+      expect(tab()).toContain('Claude Code');
+      await TestBed.inject(Router).navigateByUrl('/?use=cli');
+      await page.settle();
+      expect(tab()).toContain('wilco CLI');
+      expect(line()).toContain(SECRET);
       delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    it('opens no form for the wilco CLI where sign-in is off and 20 tokens are active: the cap sentence stays', async () => {
+      const hex = (n: number) => n.toString(16).padStart(2, '0');
+      const page = await render(
+        { 'GET /tokens': list(...Array.from({ length: 20 }, (_, i) => token(hex(i + 16)))) },
+        '/?use=cli',
+      );
+      expect(page.el.querySelector('form')).toBeNull();
+      expect(page.text('.token-area .cap')).toEqual([
+        'You have 20 active tokens. Revoke one to create another.',
+      ]);
     });
 
     it('gives Claude Desktop the add-on on this computer, set up for its address', async () => {

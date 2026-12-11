@@ -186,7 +186,16 @@ export class ConnectPage {
     effect(() => {
       if (!this.named() || !this.ready()) return;
       this.named.set(false);
-      // The steps' heading takes focus, so the app's arrival rule (focus on the h1, which scrolls back to the top) leaves it; where sign-in is off there are no steps and that rule stands.
+      // Where sign-in is off there are no tiles: the CLI is the token panel's wilco CLI tab. The create form opens for it (unless a panel or the form is open already, or the cap is reached), its Name focused, so the token is named after the CLI and the panel opens on its line; an open panel only switches its tab, keeping its secret.
+      if (!this.install()) {
+        if (this.use() === 'cli')
+          untracked(() => {
+            this.client.set('cli');
+            if (this.open() === 'list' && !this.store.atCap()) this.startCreate();
+          });
+        return;
+      }
+      // The steps' heading takes focus, so the app's arrival rule (focus on the h1, which scrolls back to the top) leaves it.
       afterNextRender(
         () => {
           const heading = this.host.querySelector<HTMLElement>('#wl-connect-steps');
