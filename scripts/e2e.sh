@@ -89,6 +89,12 @@ fi
   echo "app-e2e is not on the database $WILCO_E2E_DB: refusing to run the flows" >&2
   exit 1
 }
+# And the address the flows will open must be that app: another server on the port (on IPv6, say, where localhost goes first) would answer every flow with its own 404.
+url=${WILCO_E2E_URL:-http://localhost:$WILCO_E2E_PORT}
+[[ $(curl -s --max-time 5 "$url/readyz") == *'"status":"ready"'* ]] || {
+  echo "$url/readyz does not answer as wilco: is another server on port $WILCO_E2E_PORT? (lsof -nP -iTCP:$WILCO_E2E_PORT -sTCP:LISTEN); pick a free slot with WILCO_E2E_SLOT" >&2
+  exit 1
+}
 if [[ -z ${WILCO_E2E_CHANNEL:-} ]]; then pnpm --filter @wilco/e2e exec playwright install --only-shell chromium; fi
 # A flow file or Playwright option given to this script reaches Playwright (pnpm passes what follows the script name on); none runs every flow.
 pnpm --filter @wilco/e2e run e2e "$@"
