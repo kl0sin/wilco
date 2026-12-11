@@ -7,6 +7,7 @@ import { calendarDays } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
 import { relativeTime } from '../ui/format/relative-time';
 import { Face } from '../ui/atoms/face';
+import { Mark } from '../ui/atoms/mark';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
@@ -22,6 +23,7 @@ import { ListRow } from '../ui/molecules/list-row';
     ListRow,
     Face,
     IssueKey,
+    Mark,
     StatusGlyph,
     TypeIcon,
     RelativeTimePipe,
@@ -65,6 +67,9 @@ import { ListRow } from '../ui/molecules/list-row';
       <span class="said" [class.gone]="line()" [attr.aria-hidden]="line() ? 'true' : null">
         @if (face(); as face) {
           <app-face [person]="face" [size]="16" decorative />
+        } @else if (item().acts.length) {
+          <!-- An act without a person is wilco's own (a code rule's move, a sprint's end): its mark, as Activity draws it. -->
+          <app-mark tone="ink" [size]="16" />
         }
         <span class="words">
           <span class="reason">
@@ -162,7 +167,8 @@ import { ListRow } from '../ui/molecules/list-row';
     .said.gone {
       visibility: hidden;
     }
-    .why app-face {
+    .why app-face,
+    .why app-mark {
       margin-block-start: var(--space-2);
     }
     .why span {

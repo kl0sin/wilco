@@ -225,12 +225,22 @@ b {
   padding-block-start: var(--space-16);
   box-shadow: var(--divider);
 }
+/* The dry run as the prototype lays it: the event on the left, what the rule would do on the right, a hairline between lines; stacked under 640. */
 .tried li {
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-4) var(--space-16);
+  padding-block: var(--space-6);
+}
+.tried li + li {
+  box-shadow: var(--divider);
 }
 @media (width < 640px) {
   .card {
     padding: var(--space-20) var(--space-16);
+  }
+  .tried li {
+    grid-template-columns: minmax(0, 1fr);
   }
   .rule {
     grid-template-columns: minmax(0, 1fr);

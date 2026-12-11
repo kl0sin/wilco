@@ -674,7 +674,10 @@ export function forYouReason(item: ForYouItem, me: string): string {
     if (run.phrases.at(-1) !== said) run.phrases.push(said);
     if (index === lastQuoted) run.quoted = true;
   }
-  const names = new Map(item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? '']));
+  // An act without a person is wilco's own: a code rule's move or a sprint's end.
+  const names = new Map(
+    item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? 'wilco']),
+  );
   const quote = item.quote === null ? null : oneLine(item.quote.text);
   const clauses = runs.slice(0, 3).map((run, index) => {
     const acts = forYouJoined(run.phrases, item.more && index === runs.length - 1);
