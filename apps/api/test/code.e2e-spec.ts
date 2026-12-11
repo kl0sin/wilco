@@ -1,4 +1,4 @@
-import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { createVerify, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { type ClientRequest, createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -9,6 +9,8 @@ import {
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
+import type { Access } from '../src/access/access.js';
+import { CodeService } from '../src/code/code.service.js';
 import { issuesNamed } from '../src/code/link-keys.js';
 import type { DB } from '../src/db/db.types.js';
 import { createDb } from '../src/db/create-db.js';
@@ -873,6 +875,52 @@ describe('code linked to issues', () => {
           ['dispatch-team/dispatch-web', ['Dispatch', 'Depot floor']],
         ]);
         expect(JSON.stringify(github)).not.toMatch(/secret|PRIVATE|pem/i);
+        // Dispatch private, Tom an organisation Admin bound to neither project: an organisation Owner or Admin reads every project (visibleProjectIds), so the name.
+        await rows(sql`update project set visibility = 'private' where key = 'DSP'`);
+        await rows(
+          sql`update role_binding set role = 'Admin' where principal_id = ${tom.userId} and scope_type = 'organisation'`,
+        );
+        try {
+          const admin = codeGithubSchema.parse(
+            (await as(tom).get('/code/github').expect(200)).body,
+          );
+          expect(admin.repositories.map((r) => r.usedBy)).toEqual([
+            ['Dispatch'],
+            ['Dispatch', 'Depot floor'],
+          ]);
+          // A reader who may not read Dispatch gets null in its place, never its name. No such reader reaches the route today (a session of an Owner or Admin reads every project; tokens stay on /mcp), so the service is asked directly, by a token limited to Depot floor.
+          const { id: orgId } = await one(sql<{ id: string }>`select id from organisation`);
+          const { id: depot } = await one(
+            sql<{ id: string }>`select id from project where key = 'DPF'`,
+          );
+          const limited = await f.app.get(CodeService).github({
+            caller: {
+              via: 'mcp',
+              ip: null,
+              userAgent: null,
+              requestId: randomUUID(),
+              clientName: null,
+              userId: tom.userId,
+              credential: {
+                kind: 'token',
+                id: randomUUID(),
+                scope: 'issues:read',
+                projectIds: [depot],
+              },
+            },
+            bindings: [{ scopeType: 'organisation', scopeId: orgId, role: 'Admin' }],
+          } as unknown as Access);
+          expect(limited.repositories.map((r) => r.usedBy)).toEqual([
+            [null],
+            [null, 'Depot floor'],
+          ]);
+          expect(JSON.stringify(limited)).not.toContain('Dispatch"');
+        } finally {
+          await rows(
+            sql`update role_binding set role = 'Member' where principal_id = ${tom.userId} and scope_type = 'organisation'`,
+          );
+          await rows(sql`update project set visibility = 'organisation' where key = 'DSP'`);
+        }
       } finally {
         await tick([], 'DPF');
       }
