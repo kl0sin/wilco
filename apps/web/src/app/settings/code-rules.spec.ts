@@ -103,7 +103,14 @@ describe('Settings › Code and environments: the rules', () => {
   });
 
   it('lists each rule as its sentence with its direction, its switch and Recent folded; a switched-off rule says Off', async () => {
-    const { el, text, fixture } = await render(CODE_RULES);
+    // A run wilco gave up on after its tries says so as a plain line.
+    const read = structuredClone(CODE_RULES);
+    read.rules[1]!.recent.push({
+      ...read.rules[1]!.recent[1]!,
+      issue: { key: 'FLT-224', title: 'Depot scale reads zero' },
+      reason: 'failed',
+    });
+    const { el, text, fixture } = await render(read);
     const rows = [...el().querySelectorAll('.rules > li')];
     expect(rows.map((row) => text(row.querySelector('.words')))).toEqual([
       'When a pull request is ready for review, move it to Code review Only forward',
@@ -123,6 +130,7 @@ describe('Settings › Code and environments: the rules', () => {
     expect([...rows[1]!.querySelectorAll('.lines li')].map((li) => text(li))).toEqual([
       'Moved FLT-215 from Code review to Ready for QA #1128 · Tue 1 Dec',
       'FLT-221 stayed: another pull request for it is still open #1131 · Tue 1 Dec',
+      'FLT-224 stayed: the rule kept failing on it #1131 · Tue 1 Dec',
     ]);
     // No counts anywhere.
     expect(text(el())).not.toMatch(/\d+ (issues|moves|times)/);
