@@ -128,6 +128,8 @@ describe('boardSchema', () => {
         field: 'status',
         newDisplay: 'Code review',
         actor: null,
+        via: 'web',
+        clientName: null,
         at: '2026-11-20T09:14:00.000Z',
       },
       ticks: ['2026-11-16', '2026-11-20'],
@@ -175,6 +177,8 @@ describe('boardSchema', () => {
         field: null,
         newDisplay: null,
         actor: null,
+        via: 'mcp',
+        clientName: 'Claude Code',
         at: '2026-11-20T09:14:00.000Z',
       }).success,
     ).toBe(true);

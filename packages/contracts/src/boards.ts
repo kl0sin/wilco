@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import {
   ISSUE_KEY,
+  viaSchema,
   epicRefSchema,
   issueListItemSchema,
   sprintRefSchema,
@@ -26,6 +27,9 @@ export const lastChangeSchema = z.object({
   field: z.nullable(z.string()),
   newDisplay: z.nullable(z.string()),
   actor: z.nullable(personRefSchema),
+  // The channel, so a card can say "Maja W. · Claude Code" (live updates design, decision 10).
+  via: viaSchema,
+  clientName: z.nullable(z.string()),
   at: z.iso.datetime(),
 });
 export type LastChange = z.infer<typeof lastChangeSchema>;

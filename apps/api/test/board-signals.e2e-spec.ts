@@ -82,6 +82,9 @@ describe('card signals', () => {
       field: 'status',
       newDisplay: 'Code review',
       actor: { id: f.piotr.userId, name: 'Piotr' },
+      // The channel, so the card can say who and how (live updates design, decision 10).
+      via: 'web',
+      clientName: null,
     });
     expect(cardOf(answer.cards, 'FLT-2').lastChange).toMatchObject({
       kind: 'created',

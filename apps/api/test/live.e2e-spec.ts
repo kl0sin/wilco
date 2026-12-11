@@ -11,6 +11,7 @@ import { LISTENER_NAME } from '../src/live/live-hub.js';
 import { signInAs } from './support/auth.js';
 import { one, rows, TEST_APP_URL, TEST_MIGRATION_URL } from './support/db.js';
 import {
+  board,
   createIssue,
   day,
   type Fleet,
@@ -188,6 +189,13 @@ describe('live updates', () => {
       });
       expect(updated.isError).toBe(false);
       expect(await anna.next('FLT', from)).toEqual({ project: 'FLT', keys: [issue.key] });
+      // The board's re-read says who and over what.
+      const card = (await board(f, '?scope=open')).cards.find((c) => c.key === issue.key);
+      expect(card?.lastChange).toMatchObject({
+        actor: { name: 'Piotr' },
+        via: 'mcp',
+        clientName: 'wilco-e2e',
+      });
       from = anna.events.length;
       await client(f.app, f.piotr)
         .post(`/issues/${issue.key}/comments`, { body: 'Checked with the depot.' })
