@@ -25,6 +25,8 @@ import { listItemOf } from './issue-list.store';
 import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
+/** A live read: no "Updating…", and a hook just before the answer is painted. */
+type Quiet = { beforeShow: () => void };
 
 /** What a load asks for: the scope from the address (null: the API chooses) and the filters. */
 export interface BoardLoad {
@@ -148,6 +150,8 @@ export class BoardStore {
     resolve: (done: boolean | null) => void;
   } | null = null;
   private loadingMore = false;
+  /** A page of Show more on its way, which a live read waits for. */
+  private moreRun: Promise<void> | null = null;
   /** This entry's visit was stamped. */
   private stamped = false;
   /** When this entry's first board was read: the stamp's time, however late it is sent (plan decision 18). */
@@ -193,7 +197,7 @@ export class BoardStore {
   }
 
   /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a newer read took over or the project can no longer be read (the state says missing). */
-  reload(query?: BoardLoad): Promise<boolean | null> {
+  reload(query?: BoardLoad, quiet?: Quiet): Promise<boolean | null> {
     if (query) this.query = query;
     if (this.holds > 0) {
       // Held (the move panel is open or a drag runs: plan decision 27): read once when let go, with the last query asked for.
@@ -210,7 +214,8 @@ export class BoardStore {
     const mine = ++this.list;
     // A page of `more` still on its way is for the board this read replaces.
     this.loadingMore = false;
-    this.refreshingValue.set(true);
+    // A live read says nothing while it reads (live updates design, decision 9).
+    if (!quiet) this.refreshingValue.set(true);
     return trackPending(this.tasks, async () => {
       const loaded = await this.read(run, asked, pages);
       if (loaded === null || this.list !== mine) return null;
@@ -220,9 +225,17 @@ export class BoardStore {
         return null;
       }
       if (loaded === 'failed') return false;
+      quiet?.beforeShow();
       this.show(loaded);
       return true;
     });
+  }
+
+  /** A live read (live updates design, decision 9): quiet (no "Updating…"), after a page of Show more on its way, every page on screen; held like any reload (a drag, the move panel) and read once when let go. `beforeShow` runs just before the answer is painted, so the page can measure where the cards stood. */
+  async live(beforeShow: () => void = () => undefined): Promise<boolean | null> {
+    while (this.moreRun) await this.moreRun;
+    if (this.stateValue() !== 'ready') return null;
+    return this.reload(undefined, { beforeShow });
   }
 
   /** Holds every reload until the function it answers is called (once; later calls do nothing): a refusal's, a return to the tab's, a query change's. The board under an open move panel or a running drag is never replaced (plan decision 27); the last hold let go reads it once if a reload was asked for meanwhile. */
@@ -247,7 +260,7 @@ export class BoardStore {
     // The next page of the cards on screen: their query, never one whose reload failed.
     const query = this.shownValue();
     this.loadingMore = true;
-    return trackPending(this.tasks, async () => {
+    const asked = trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(this.boardPath(query, cursor), boardSchema);
         if (this.run !== run || this.list !== list || !this.base) return null;
@@ -267,6 +280,15 @@ export class BoardStore {
         if (this.run === run && this.list === list) this.loadingMore = false;
       }
     });
+    const done = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.moreRun = done;
+    void done.then(() => {
+      if (this.moreRun === done) this.moreRun = null;
+    });
+    return asked;
   }
 
   /** Moves a card to `to` at `place` (one neighbour, or none: it lands where its rank sorts): at once on screen, then sent after the moves before it, from the status the card shows then. Nothing is sent for a card already there. `after`: where a card coming back from the panel shows until the next load (`moveOnBoard`). */

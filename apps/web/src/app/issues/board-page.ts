@@ -150,6 +150,9 @@ import { MovePanel } from './move-panel';
 import { placeForStep } from './placement';
 import { mayWork } from '../session/project-role';
 import { StartWays } from './start-ways';
+import { type LiveRead, LiveUpdates } from '../live/live-updates';
+import { LIVE_TAGS, LiveTags, othersChanged } from '../live/live-tags';
+import { measure, slide, type Stood } from '../live/flip';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
@@ -235,6 +238,9 @@ const UNDO = $localize`Undo`;
     PreviewGesture,
     // The cards' foot lines, read with the board (For you design, "The foot line on the work").
     { provide: FOOT_LINES, useFactory: () => inject(BoardStore).lines },
+    // Who changed a card just now (live updates design, option B).
+    LiveTags,
+    { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     {
       provide: LABEL_FILTER,
       useFactory: (): LabelFilter => {
@@ -276,6 +282,7 @@ export class BoardPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly appRef = inject(ApplicationRef);
   private readonly toasts = inject(ToastService);
+  private readonly liveTags = inject(LiveTags);
   private readonly dialog = inject(Dialog);
   private readonly clipboard = inject(Clipboard);
   private readonly movePanel = viewChild.required<TemplateRef<unknown>>('movePanel');
@@ -681,16 +688,12 @@ export class BoardPage {
         destroy.onDestroy(() => query.removeEventListener('change', follow));
       }
     }
-    // Another person's moves are seen on the next load: a return to the tab is one (plan decision 27).
-    const visible = () => {
-      if (document.visibilityState === 'visible' && this.store.state() === 'ready')
-        void this.store.reload().then((done) => {
-          // A quiet read: a failure keeps the board and says nothing, an answer clears a failed change it caught up with.
-          if (done) this.updateFailed.set(false);
-        });
-    };
-    document.addEventListener('visibilitychange', visible);
-    destroy.onDestroy(() => document.removeEventListener('visibilitychange', visible));
+    // Another person's changes show as they happen (live updates design): a nudge for the project reads the board again, quietly. The stream's `ready` on a return to the tab is that read too, so the board keeps no visibilitychange of its own.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      cleanup(live.watch({ project: key }, (read) => this.liveRead(read)));
+    });
     this.followTop(destroy);
     // The preview's modal: below 900 px a `?peek` leads to the issue's page with the board under it; otherwise the open card keeps its place in the walk, is brought into view, and is where focus goes back to.
     effect(() => {
@@ -1406,6 +1409,20 @@ export class BoardPage {
   }
 
   /** Keeps `top` at the board's distance from the top of the document: the top bar's height, which grows when the project nav takes its own line (under 900 px) or arrives after the page. Whatever above the board grows makes the body taller, so the page watches the body, not the shell's parts by name. */
+  /** A live read (live updates design): the board read again quietly; where it changed, the cards slide from where they stood, and a card someone else changed just now wears their who-tag. A catch-up (`ready`, `reread`) marks nobody. A failure says nothing; an answer clears a failed change it caught up with. */
+  private async liveRead(read: LiveRead): Promise<void> {
+    const before = [...(this.store.board()?.cards ?? []), ...(this.store.board()?.done ?? [])];
+    let stood: Stood | null = null;
+    const done = await this.store.live(() => (stood = measure(this.host)));
+    if (!done) return;
+    this.updateFailed.set(false);
+    afterNextRender(() => stood && slide(this.host, stood), { injector: this.injector });
+    if (read.catchUp) return;
+    const board = this.store.board();
+    const after = [...(board?.cards ?? []), ...(board?.done ?? [])];
+    this.liveTags.show(othersChanged(before, after, this.session.person()?.id ?? null));
+  }
+
   private followTop(destroy: DestroyRef): void {
     const measure = () =>
       this.top.set(Math.round(this.host.getBoundingClientRect().top + window.scrollY));

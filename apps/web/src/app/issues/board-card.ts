@@ -39,6 +39,8 @@ export function stuckFits(room: number, gap: number, blocked: number, stuck: num
 }
 
 /** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row on one line (the blocked chip, then the stuck chip in its short form ("7 days here", hidden where even it passes the line), then the labels on the rest of the line as pointer shortcuts that filter the board, giving way where even "+N" has no room; the link describing every blocker, the stuck sentence and every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), or in its place, while something on the card needs the person, the foot line (`FOOT_LINES`, For you design), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
+import { LIVE_TAGS, clientOf } from '../live/live-tags';
+import { WhoTag } from '../ui/atoms/who-tag';
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -60,6 +62,7 @@ export function stuckFits(room: number, gap: number, blocked: number, stuck: num
     EpicShortcut,
     BlockedChip,
     FootLine,
+    WhoTag,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',
@@ -92,6 +95,12 @@ export class BoardCardView {
     };
   })();
   private readonly lines = inject(FOOT_LINES, { optional: true });
+  private readonly tags = inject(LIVE_TAGS, { optional: true });
+  /** Who changed this card just now, while their tag stands (live updates design, option B); a list of one, so a tag shown again is drawn anew. */
+  protected readonly who = computed(() => {
+    const who = this.tags?.().get(this.card().key);
+    return who ? [who] : [];
+  });
   /** What needs the person on this card, said in place of its last change (For you design, "The foot line on the work"); null for what merely moved. */
   protected readonly line = computed(() => {
     const item = this.lines?.().get(this.card().key);
@@ -102,7 +111,8 @@ export class BoardCardView {
     return (
       change && {
         ...change,
-        who: actorName(change),
+        // "Maja W. · Claude Code": the assistant it went through (live updates design, decision 10).
+        who: [actorName(change), clientOf(change)].filter(Boolean).join(' · '),
         words: lastChangeWords(change, this.card().assignee !== null),
       }
     );

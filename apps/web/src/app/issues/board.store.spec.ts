@@ -276,6 +276,51 @@ describe('BoardStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  it('reads live quietly: never "Updating…", the hook just before the answer is painted, and after a page of Show more', async () => {
+    const held = gate();
+    const more = `${BOARD_PATH}?since=${encodeURIComponent(BOARD.lastVisit ?? '')}&cursor=c1`;
+    const page = gate();
+    const { store, gets } = await setup(
+      { [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }) },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise, [more]: page.promise },
+    );
+    await store.load('FLT', LOAD);
+    const paging = store.more();
+    let painted: unknown = 'not yet';
+    const live = store.live(() => (painted = store.board()));
+    await Promise.resolve();
+    // Waits for the page on its way.
+    expect(gets().map((call) => call.path)).not.toContain(`/projects/FLT/board${SINCE}`);
+    page.open();
+    await paging;
+    const shown = store.board();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.refreshing()).toBe(false);
+    expect(painted).toBe('not yet');
+    held.open();
+    expect(await live).toBe(true);
+    expect(painted).toBe(shown);
+    expect(store.refreshing()).toBe(false);
+    // After Show more's page, never cutting it off.
+    expect(
+      gets()
+        .slice(-2)
+        .map((call) => call.path),
+    ).toEqual([more.replace('GET ', ''), `/projects/FLT/board${SINCE}`]);
+  });
+
+  it('holds a live read under a hold, and reads once when let go', async () => {
+    const { store, gets } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    const live = store.live();
+    await Promise.resolve();
+    expect(gets()).toHaveLength(1);
+    release();
+    expect(await live).toBe(true);
+    expect(gets()).toHaveLength(2);
+  });
+
   it('sends the scope and the filters it was given, and keeps the scope the API chose', async () => {
     const path = `${BOARD_PATH}?scope=open&text=tokens&assignee=me`;
     const { store, gets } = await setup({ [path]: ok({ ...BOARD, scope: 'open' }) });

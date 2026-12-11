@@ -43,7 +43,11 @@ function setUp(person: Me['user'] | null = ANNA.user) {
   vi.stubGlobal('EventSource', FakeSource);
   const who = signal(person);
   TestBed.configureTestingModule({
-    providers: [{ provide: SessionStore, useValue: { person: who } }],
+    providers: [
+      { provide: SessionStore, useValue: { person: who } },
+      // The real one: every other spec has a fake (test-providers.ts).
+      { provide: LiveUpdates, useClass: LiveUpdates },
+    ],
   });
   const live = TestBed.inject(LiveUpdates);
   TestBed.tick();
@@ -58,7 +62,6 @@ const reads = () => {
 describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.useRealTimers();
     tab('visible');
   });
 

@@ -104,3 +104,6 @@
     }
   </div>
 </div>
+@for (tag of who(); track tag) {
+  <app-who-tag edge [person]="tag.person" [client]="tag.client" />
+}

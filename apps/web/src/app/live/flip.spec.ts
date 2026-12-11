@@ -1,0 +1,66 @@
+import { measure, slide } from './flip';
+
+/** A list of keyed rows whose places the spec sets. */
+function rows(places: Record<string, number>): HTMLElement {
+  const root = document.createElement('ol');
+  for (const [key, top] of Object.entries(places)) {
+    const li = document.createElement('li');
+    li.dataset['key'] = key;
+    li.innerHTML = `<a href="#${key}">${key}</a>`;
+    li.getBoundingClientRect = () => ({ top, left: 0 }) as DOMRect;
+    li.animate = vi.fn() as unknown as HTMLElement['animate'];
+    root.append(li);
+  }
+  document.body.append(root);
+  return root;
+}
+
+const motion = (reduce: boolean) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduce') }));
+
+describe('flip (live updates design, "How a change looks")', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+
+  it('slides a row from where it stood, fades a new one in, and leaves a still one alone', () => {
+    motion(false);
+    const stood = measure(rows({ 'DSP-1': 0, 'DSP-2': 40 }));
+    document.body.innerHTML = '';
+    const after = rows({ 'DSP-2': 0, 'DSP-1': 40, 'DSP-3': 80 });
+    slide(after, stood);
+    const animated = (key: string) =>
+      (after.querySelector(`[data-key="${key}"]`) as HTMLElement).animate as ReturnType<
+        typeof vi.fn
+      >;
+    expect(animated('DSP-1').mock.calls[0]?.[0]).toEqual([
+      { transform: 'translate(0px, -40px)' },
+      { transform: 'none' },
+    ]);
+    expect(animated('DSP-3').mock.calls[0]?.[0]).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    const still = rows({ 'DSP-9': 0 });
+    slide(still, measure(still));
+    expect((still.firstElementChild as HTMLElement).animate).not.toHaveBeenCalled();
+  });
+
+  it('moves nothing under reduced motion', () => {
+    motion(true);
+    const stood = measure(rows({ 'DSP-1': 0, 'DSP-2': 40 }));
+    document.body.innerHTML = '';
+    const after = rows({ 'DSP-2': 0, 'DSP-1': 40, 'DSP-3': 80 });
+    slide(after, stood);
+    for (const li of after.querySelectorAll('li')) expect(li.animate).not.toHaveBeenCalled();
+  });
+
+  it('gives focus back to the row that held it when it was drawn anew', () => {
+    motion(true);
+    const before = rows({ 'DSP-1': 0 });
+    (before.querySelector('a') as HTMLElement).focus();
+    const stood = measure(before);
+    document.body.innerHTML = '';
+    const after = rows({ 'DSP-1': 40 });
+    slide(after, stood);
+    expect(document.activeElement).toBe(after.querySelector('a'));
+  });
+});

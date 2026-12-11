@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // The dependency rule of docs/design/design-system.md 6.4, over the non-spec .ts files of apps/web/src/app. Paths are relative to that folder.
 const UI = ['ui/atoms', 'ui/molecules', 'ui/layout', 'ui/format'];
-const SERVICES = ['api', 'session', 'theme', 'toasts', 'commands'];
+const SERVICES = ['api', 'session', 'theme', 'toasts', 'commands', 'live'];
 const FEATURES = [
   'sign-in',
   'projects',

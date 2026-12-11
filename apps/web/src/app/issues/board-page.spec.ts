@@ -1,11 +1,20 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
+import type {
+  Board,
+  BoardCard,
+  BoardMoved,
+  PersonRef,
+  ProjectDetail,
+  Status,
+  Via,
+} from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
@@ -447,22 +456,91 @@ describe('BoardPage', () => {
     expect(handle?.getAttribute('aria-label')).toBe('Move FLT-449');
   });
 
-  it('loads the board again when the tab becomes visible, keeping the visit and the board on screen', async () => {
+  it('reads the board again on a live catch-up (a return to the tab), quietly, keeping the visit and the board on screen', async () => {
     const held = gate();
     const { el, fixture, boardGets } = await render(
       {},
       { held: { [`GET /projects/FLT/board?${SINCE}`]: held.promise } },
     );
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-    document.dispatchEvent(new Event('visibilitychange'));
+    void fakeLive().tell();
     fixture.detectChanges();
     expect(el.querySelectorAll('app-board-column').length).toBe(6);
     expect(el.querySelector('[role="status"]')).toBeNull();
     held.open();
     await fixture.whenStable();
     expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+  });
+
+  it('reads the board on a nudge and tags a card someone else changed just now, not the person’s own, and not on a catch-up', async () => {
+    const [theirs, mine] = BOARD.cards as [BoardCard, BoardCard];
+    const change = (
+      actor: PersonRef,
+      at: string,
+      via: Via = 'web',
+      clientName: string | null = null,
+    ) => ({
+      kind: 'transitioned',
+      field: 'status',
+      newDisplay: 'In progress',
+      actor,
+      via,
+      clientName,
+      at,
+    });
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: change(PEOPLE.piotr, '2026-11-23T09:05:00.000Z', 'mcp', 'Claude Code'),
+            }
+          : card.key === mine.key
+            ? { ...card, lastChange: change(PEOPLE.anna, '2026-11-23T09:06:00.000Z') }
+            : card,
+      ),
+    };
+    const { el, fixture, boardGets } = await render({ [`${BOARD_GET}?${SINCE}`]: ok(changed) });
+    await fakeLive().tell({ project: 'DPF', keys: ['DPF-1'] });
+    expect(boardGets()).toHaveLength(1);
+    await fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    await fixture.whenStable();
+    expect(boardGets()).toHaveLength(2);
+    const card = (key: string) => el.querySelector(`li[data-key="${key}"]`);
+    expect(words(card(theirs.key)?.querySelector('app-who-tag'))).toBe('Piotr · Claude Code');
+    expect(card(theirs.key)?.querySelector('app-who-tag')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+    expect(words(card(theirs.key)?.querySelector('.foot .last'))).toContain('Piotr · Claude Code');
+    expect(card(mine.key)?.querySelector('app-who-tag')).toBeNull();
+    expect(el.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('tags nobody on a catch-up read', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'commented',
+                field: null,
+                newDisplay: null,
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const { el, fixture } = await render({ [`${BOARD_GET}?${SINCE}`]: ok(changed) });
+    await fakeLive().tell();
+    await fixture.whenStable();
+    expect(el.querySelector('app-who-tag')).toBeNull();
   });
 
   it('fades the board in after the skeleton, and not when it came at once', async () => {
@@ -1170,7 +1248,7 @@ describe('BoardPage', () => {
       note.value = 'Half typed';
       note.dispatchEvent(new Event('input'));
       vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(1);
       expect((panel()?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Half typed');
@@ -1178,7 +1256,7 @@ describe('BoardPage', () => {
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
       const lifted = drag('FLT-527');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
       await lifted.end();
@@ -1243,7 +1321,7 @@ describe('BoardPage', () => {
       await drop('FLT-449', 'Done', 0, false);
       expect(moves()).toEqual([]);
       expect(columnOf('FLT-449')).toBe('Reopened');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets().length).toBeGreaterThan(1);
     });
@@ -1691,7 +1769,7 @@ describe('BoardPage', () => {
         const offered = toast()?.action;
         // The tab came back: the board is read again and shows somebody's move.
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(columnOf('FLT-450')).toBe('In QA');
         expect(toast()).toMatchObject({
@@ -1732,7 +1810,7 @@ describe('BoardPage', () => {
         const offered = toast()?.action;
         expect(offered?.label).toBe('Undo');
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(toast()).toMatchObject({
           text: 'FLT-450 changed meanwhile: it can no longer be put back.',
@@ -1786,7 +1864,7 @@ describe('BoardPage', () => {
         });
         await drop('FLT-450', 'Ready for QA', 0);
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(toast()?.action?.label).toBe('Undo');
         await undo(fixture);
@@ -2381,7 +2459,7 @@ describe('BoardPage', () => {
           ),
         ).not.toBeNull();
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
         expect(el.querySelector('li[data-key="FLT-449"] app-changed-mark')).not.toBeNull();
@@ -2404,7 +2482,7 @@ describe('BoardPage', () => {
           'POST /projects/FLT/board/visit': { status: 500 },
         });
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
         expect(toasts).not.toHaveBeenCalled();
