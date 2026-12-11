@@ -55,7 +55,7 @@ if [ $apiAll = 1 ] || [ ${#api[@]} -gt 0 ]; then
   printf '%s\n' "DROP DATABASE IF EXISTS wilco_test_ctl WITH (FORCE);" "CREATE DATABASE wilco_test_ctl OWNER wilco_migrator;" "REVOKE TEMPORARY ON DATABASE wilco_test_ctl FROM PUBLIC;" '\connect wilco_test_ctl' "REVOKE CREATE ON SCHEMA public FROM PUBLIC;" "GRANT USAGE ON SCHEMA public TO wilco_app;" | docker compose -p wilco exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
   step api sh -c "cd apps/api && pnpm run build >/dev/null && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test_ctl TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test_ctl pnpm exec vitest run --config ./vitest.config.e2e.ts ${api[*]}"
 fi
-rm -rf apps/web/.angular/cache/*/web/dev-server
+rm -rf apps/web/.angular/cache/*/web/dev-server(N)
 # The flow projects the branch's config has: chromium and chromium-shared since the flows run side by side, chromium alone before.
 flowProjects=(chromium); grep -q "'chromium-shared'" e2e/playwright.config.ts && flowProjects+=(chromium-shared)
 if [ $flowsAll = 1 ] || [ ${#flows[@]} -gt 0 ]; then step flows env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${flows[@]} --project ${flowProjects[@]}; fi
