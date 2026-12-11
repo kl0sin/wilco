@@ -62,6 +62,9 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Connect Claude or another assistant](assistants/connect-an-assistant.md)
 - [What to ask your assistant](assistants/what-to-ask.md)
 - [Tools and prompts](assistants/tools-and-prompts.md): every tool an assistant can use, and the Claude Code plugin.
+- [Install wilco in the terminal and sign in](assistants/use-wilco-from-the-terminal.md): the `wilco` command, as `gh` is for GitHub.
+- [Everyday commands in the terminal](assistants/terminal-everyday-commands.md): issues, comments, files, sprints, releases and ideas.
+- [Scripts and CI with the wilco command](assistants/terminal-scripts-and-ci.md): `WILCO_TOKEN`, `--json` fields, exit codes.
 
 ### Run a project or the organisation
 

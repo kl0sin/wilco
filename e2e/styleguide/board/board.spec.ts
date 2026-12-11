@@ -39,6 +39,34 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   );
   expect(widths.length).toBeGreaterThan(0);
   for (const { card, lane } of widths) expect(card).toBeLessThanOrEqual(lane);
+  // Every last-change line is whole: it wraps in whole words, never ending in an ellipsis (the owner's whole words over a kept height).
+  const lines = await parts
+    .locator('app-board-card p.last > span')
+    .evaluateAll((spans) =>
+      spans.map(
+        (words) =>
+          getComputedStyle(words).textOverflow === 'ellipsis' ||
+          words.scrollWidth > words.clientWidth + 1,
+      ),
+    );
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines).toEqual(lines.map(() => false));
+  // The face stands beside the first line, centred on it, also when the line wraps (the owner's choice B, 2026-12-10).
+  const faces = await parts.locator('app-board-card .last').evaluateAll((feet) =>
+    feet.flatMap((foot) => {
+      const face = foot.querySelector('app-face');
+      const words = foot.querySelector('span');
+      if (!face || !words) return [];
+      const first = words.getClientRects()[0]!;
+      const box = face.getBoundingClientRect();
+      return [Math.round(Math.abs(box.top + box.height / 2 - (first.top + first.height / 2)))];
+    }),
+  );
+  expect(faces.length).toBeGreaterThan(0);
+  expect(
+    faces.every((off) => off <= 1),
+    `face off its first line by ${faces.join(', ')} px`,
+  ).toBe(true);
   // The toggle pill turns off and on, and says so in aria-pressed.
   const toggle = parts.locator('app-filter-pill button[aria-pressed]').nth(1);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');

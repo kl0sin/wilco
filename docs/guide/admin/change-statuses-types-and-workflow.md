@@ -9,7 +9,7 @@ also: workflow, status, column, issue type, transitions, resolution, won't do, d
 
 Each project has its own statuses, issue types and workflow. Changes apply to that project only, at once, and every change is listed under **Changes** in its settings.
 
-Open **Settings** in the project's sidebar. Members and Viewers see the same pages and read "Only project Admins can change these settings."
+Open **Settings** in the project's sidebar. Members and Viewers see the same pages, all but **Deleted issues**, and read "Only project Admins can change these settings."
 
 ## Statuses
 

@@ -314,6 +314,7 @@
               [people]="people()"
               [canEdit]="canUpdate()"
               [error]="fieldErrors()[field.id] ?? null"
+              [emptyOptions]="optionsWhere()"
               (changed)="pickValue(field.id, $event)"
             />
           </dd>
@@ -433,6 +434,7 @@
                     quietEmpty
                     [glyphs]="false"
                     [scale]="scaleOf(row)"
+                    [emptyOptions]="ideaOptionsWhere(row)"
                     (changed)="pickValue(field.id, $event)"
                   />
                 </dd>

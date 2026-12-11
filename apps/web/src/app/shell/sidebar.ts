@@ -11,7 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { NavigationSkipped, Router, RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 import { ShellIcon, type ShellIconName } from '../ui/atoms/shell-icon';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -30,6 +30,7 @@ import { ForYouMark } from './for-you-mark';
 import { OrgViews } from './org-views';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
+import { UpdateLine } from './update-line';
 import { UserMenu } from './user-menu';
 
 const COLLAPSED_KEY = 'wilco.sidebar';
@@ -99,12 +100,17 @@ export function organisationLinks(
     ProjectNav,
     OrgViews,
     UserMenu,
+    UpdateLine,
     ForYouMark,
     ShellIcon,
     KeyCap,
     Mark,
   ],
-  host: { '(keydown.escape)': 'hide(true)', '(document:keydown)': 'commandKey($event)' },
+  host: {
+    '(keydown.escape)': 'hide(true)',
+    '(document:keydown)': 'commandKey($event)',
+    '(window:focus)': 'recheck()',
+  },
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
 })
@@ -121,8 +127,15 @@ export class Sidebar {
   protected readonly shown = computed(() => this.person() !== null && !this.bare());
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
+  private readonly fragment = computed(() => this.url().split('#')[1] ?? '');
+  /** Connect your assistant is the ink button under Search until one of the person's own assistants has connected (connect and people design, round 3, option B); its plain row comes back after. */
+  protected readonly sending = computed(() => !this.session.assistantConnected());
+  protected readonly connectLabel = $localize`Connect your assistant`;
+  protected readonly connectCurrent = computed(() => (this.path() === '/connect' ? 'page' : null));
   protected readonly organisation = computed(() =>
-    organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
+    organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null).filter(
+      (link) => !this.sending() || link.path !== '/connect',
+    ),
   );
   protected readonly forYouCurrent = computed(() => (this.path() === '/for-you' ? 'page' : null));
   protected readonly forYouLabel = $localize`For you`;
@@ -133,9 +146,13 @@ export class Sidebar {
     return path === '/help' ? 'page' : path.startsWith('/help/') ? 'true' : null;
   });
   protected readonly collapsed = signal(readCollapsed());
+  /** Back on the window while Connect is still the button: an assistant may have connected from a terminal meanwhile. */
+  protected recheck(): void {
+    if (this.sending()) void this.session.recheck();
+  }
   /** 900 px and wider: below, the sidebar is the slide-over and never folds. */
   private readonly wideQuery = this.document.defaultView?.matchMedia?.('(width >= 900px)');
-  private readonly wide = signal(this.wideQuery?.matches ?? true);
+  protected readonly wide = signal(this.wideQuery?.matches ?? true);
   /** Folded to icons on a wide window: the beacon is the Unfold control and the home link leaves the tab order. */
   protected readonly folded = computed(() => this.collapsed() && this.wide());
   private glides: Animation[] = [];
@@ -153,10 +170,15 @@ export class Sidebar {
   protected readonly searchKeys = shortcutAria('Mod K');
 
   constructor() {
-    // A page that opens closes the slide-over; focus then goes to the new page's heading (App).
+    // A page that opens closes the slide-over; focus then goes to the new page's heading (App). A part of the page shown (the update line's `#version` on Settings itself) closes it too.
     effect(() => {
       this.path();
+      this.fragment();
       this.open.set(false);
+    });
+    // A link to the page shown (or the part of it shown) changes no address, so the effect above sees nothing: the router skips it, and the slide-over closes as on Escape, focus back on the menu button. The version section then puts focus on its heading, as on arrival.
+    const skipped = inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationSkipped) this.hide(true);
     });
     // Everything but the sidebar is inert while it slides over the page, so focus stays in it.
     effect(() => {
@@ -170,7 +192,10 @@ export class Sidebar {
       if (event.matches) this.open.set(false);
     };
     wide?.addEventListener('change', grew);
-    inject(DestroyRef).onDestroy(() => wide?.removeEventListener('change', grew));
+    inject(DestroyRef).onDestroy(() => {
+      wide?.removeEventListener('change', grew);
+      skipped.unsubscribe();
+    });
   }
 
   protected show(): void {

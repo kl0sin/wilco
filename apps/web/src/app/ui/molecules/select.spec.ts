@@ -261,6 +261,46 @@ class Hinted {
   ];
 }
 
+/** People's role menu for the last active Owner: the other roles shown quiet, the reason after them, the select as wide as its value. */
+@Component({
+  imports: [Select],
+  template: `<app-select
+    look="property"
+    snug
+    [options]="roles"
+    [(value)]="role"
+    [note]="text.why"
+    [label]="text.role"
+  />`,
+})
+class Noted {
+  protected readonly text = {
+    why: 'You are the only active Owner.',
+    role: 'Role of Anna K.',
+  };
+  readonly role = signal('Owner');
+  protected readonly roles: readonly SelectOption<string>[] = [
+    { value: 'Owner', label: 'Owner' },
+    { value: 'Admin', label: 'Admin', disabled: true },
+    { value: 'Member', label: 'Member', disabled: true },
+  ];
+}
+
+/** The same, searchable: Enter in the search never chooses an option it cannot choose. */
+@Component({
+  imports: [Select],
+  template: `<app-select [options]="roles" [(value)]="role" searchable [label]="text.role" />`,
+})
+class NotedSearch {
+  protected readonly text = { role: 'Role of Anna K.' };
+  readonly role = signal('Owner');
+  protected readonly roles: readonly SelectOption<string>[] = [
+    { value: 'Owner', label: 'Owner' },
+    { value: 'Admin', label: 'Admin', disabled: true },
+    { value: 'Member', label: 'Member' },
+  ];
+}
+
 /** The parent sets the value: the select only tells a choice. */
 @Component({
   imports: [Select],
@@ -1049,6 +1089,42 @@ describe('Select', () => {
         panel?.style.getPropertyValue('--select-menu-min'),
         fixture.componentInstance.typed,
       ]).toEqual(['Only epics of Dispatch can be parents.', 'app-search-field', '360px', ['bill']]);
+    });
+
+    it('shows the options it cannot choose quiet, says why after them, and stays as wide as its value', async () => {
+      const { fixture, el, settle } = await render(Noted);
+      expect(el.querySelector('app-select')?.hasAttribute('data-snug')).toBe(true);
+      el.querySelector('app-select button')?.dispatchEvent(new MouseEvent('click'));
+      await settle();
+      const list = document.querySelector<HTMLElement>('.cdk-overlay-container [role="listbox"]');
+      const options = [...(list?.querySelectorAll('[role="option"]') ?? [])];
+      const note = document.getElementById(list?.getAttribute('aria-describedby') ?? '');
+      expect([
+        options.map((option) => option.getAttribute('aria-disabled')),
+        note?.textContent?.trim(),
+        note?.previousElementSibling === list,
+      ]).toEqual([['false', 'true', 'true'], 'You are the only active Owner.', true]);
+      (options[1] as HTMLElement).click();
+      await settle();
+      expect(fixture.componentInstance.role()).toBe('Owner');
+    });
+
+    it('never chooses an option it cannot choose with Enter in its search, and takes the first it can', async () => {
+      const { fixture, el, settle } = await render(NotedSearch);
+      el.querySelector('app-select button')?.dispatchEvent(new MouseEvent('click'));
+      await settle();
+      const enter = () =>
+        field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      type(field(), 'adm');
+      await settle();
+      enter();
+      await settle();
+      expect(fixture.componentInstance.role()).toBe('Owner');
+      type(field(), 'm');
+      await settle();
+      enter();
+      await settle();
+      expect(fixture.componentInstance.role()).toBe('Member');
     });
 
     it('says the no-match sentence it is given', async () => {

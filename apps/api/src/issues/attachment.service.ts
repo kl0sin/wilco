@@ -192,10 +192,20 @@ export class AttachmentService {
         : null;
       const size = (await stat(tmp)).size;
       const sha256 = await sha256Of(tmp);
-      const held = query.held === 'true';
       return await this.db.transaction().execute(async (trx) => {
         const now = await this.lockIssue(trx, access, parsed);
         if (!abilities(access, now).update) throw forbidden();
+        // A file the stored description already links is taken at once, as its save would have taken it (the New issue dialog sends its pictures after the create). Read under the issue's lock, so a save running beside it either sees the row or is seen. Only from whoever wrote that text: anyone else's upload under its id is refused, so no one puts their file into another person's text or takes the id its writer is about to send.
+        const { description } = await trx
+          .selectFrom('issue')
+          .select('description')
+          .where('id', '=', now.issueId)
+          .forShare()
+          .executeTakeFirstOrThrow();
+        const linked = query.id !== undefined && attachmentIdsIn(description).includes(query.id);
+        if (linked && (await descriptionWriter(trx, now.issueId)) !== access.caller.userId)
+          throw attachmentNotFound();
+        const held = query.held === 'true' && !linked;
         const inserted = await trx
           .insertInto('attachment')
           .values({
@@ -233,6 +243,12 @@ export class AttachmentService {
               new_value: json(inserted.id),
               new_display: query.name,
             })
+            .execute();
+        if (linked)
+          await trx
+            .updateTable('attachment')
+            .set({ in_description: true })
+            .where('id', '=', inserted.id)
             .execute();
         // Moved to its id before the commit: a failed commit removes them below; a committed row always has its bytes.
         await place(tmp, this.path(inserted.id), image);
@@ -628,6 +644,24 @@ async function removedEvent(
       old_display: row.name,
     })
     .execute();
+}
+
+// Who wrote the issue's stored description: the person of its last change, else whoever created the issue.
+async function descriptionWriter(trx: Kysely<DB>, issueId: string): Promise<string | null> {
+  const last = await trx
+    .selectFrom('issue_event')
+    .select('actor_id')
+    .where('issue_id', '=', issueId)
+    .where((eb) =>
+      eb.or([
+        eb('kind', '=', 'created'),
+        eb.and([eb('kind', '=', 'field_changed'), eb('field_key', '=', 'description')]),
+      ]),
+    )
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return last?.actor_id ?? null;
 }
 
 // The caller's held files of an issue among `ids`, locked; the rest are someone else's, taken, deleted or of another issue.

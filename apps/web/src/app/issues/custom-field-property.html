@@ -117,6 +117,7 @@
         [label]="field.name"
         [options]="menuOptions()"
         [(values)]="checked"
+        [emptyLabel]="emptyOptions()"
         clearLabel="Clear"
         i18n-clearLabel
       />
@@ -202,6 +203,7 @@
       [searchable]="field.type === 'user'"
       [searchLabel]="findLabel"
       [noMatch]="nobody"
+      [emptyLabel]="field.type === 'select' ? emptyOptions() : undefined"
       (picked)="pick($event)"
     >
       <ng-template

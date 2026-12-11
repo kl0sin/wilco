@@ -5,6 +5,7 @@ import type { Kysely } from 'kysely';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { hasConnected } from '../people/assistants.js';
 import { ideasBoardOf, ideasBoardsOf } from '../projects/ideas-board.js';
 import { defineAbilityFor } from './ability.js';
 import { Public, signedIn } from './auth.guard.js';
@@ -41,6 +42,7 @@ export class SessionController {
       ideasBoard,
       ideasBoards,
       remoteImages: this.config.remoteImages,
+      assistantConnected: await hasConnected(this.db, user.id),
     };
   }
 }

@@ -7,11 +7,13 @@ const shot = (name) =>
 
 export default async function ({ open, area, mark, settle }) {
   const page = await open('piotr', { width: 1440, height: 800 });
-  await page.goto('/projects/DSP');
+  await page.goto('/projects/DSP/issues');
   await settle(page);
   const side = page.getByRole('complementary', { name: 'Sidebar' });
   await mark(page, [
     side.getByRole('button', { name: 'Search or jump to' }),
+    // Piotr has no assistant yet, so Connect is the dark button under the search, not a Workspace row.
+    side.getByRole('link', { name: 'Connect your assistant' }),
     side.getByRole('link', { name: /^For you/ }),
     side.getByRole('button', { name: /Dispatch/ }),
     side.getByRole('navigation', { name: 'Project' }),
@@ -86,7 +88,7 @@ export default async function ({ open, area, mark, settle }) {
 
   // The phone: the top line, then the menu opened from it.
   const phone = await open('piotr', { width: 390, height: 844 });
-  await phone.goto('/projects/DSP');
+  await phone.goto('/projects/DSP/issues');
   await settle(phone);
   await phone.screenshot({
     path: shot('start-phone'),

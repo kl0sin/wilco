@@ -10,7 +10,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   const pause = () => page.evaluate(() => scrollTo(0, 0)).then(() => page.waitForTimeout(300));
 
   // Create an issue: the New issue dialog, filled in and never sent.
-  await page.goto('/projects/DSP');
+  await page.goto('/projects/DSP/issues');
   await settle(page);
   await page.getByRole('button', { name: /^New issue/ }).click();
   const dialog = page.getByRole('dialog');
@@ -189,7 +189,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   ]);
 
   // Preview: the issue list with DSP-26 in the docked pane.
-  await page.goto('/projects/DSP?peek=DSP-26');
+  await page.goto('/projects/DSP/issues?peek=DSP-26');
   await settle(page);
   const close = page.getByRole('button', { name: 'Close the preview' });
   await close.waitFor();

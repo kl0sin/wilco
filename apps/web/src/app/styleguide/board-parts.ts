@@ -610,7 +610,7 @@ export class BoardParts {
       blockedBy: [],
       labels: card.labels.length ? card.labels : ['driver app'],
     }));
-  // The last card's last-change line is longer than a lane: it must be cut inside the card, never widen it.
+  // The last card's last-change line is longer than a lane: it wraps in whole words inside the card, never widens it.
   protected readonly todoCards = [
     ...cardsIn(BOARD.cards, this.todo.id),
     boardCard('FLT-532', {

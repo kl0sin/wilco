@@ -17,11 +17,23 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { Page } from '../ui/layout/page';
 import { Split } from '../ui/layout/split';
 import { PageHeader } from '../ui/molecules/page-header';
+import { PageState } from '../ui/molecules/page-state';
+import { SessionStore } from '../session/session.store';
 
-/** The new-project page (new-project mockup): a container that sends what the form gives, puts the server's answer next to the field it is about, says in a toast what no field explains, and opens the new project. The aside says what the chosen template brings and who will see the project. */
+/** The new-project page (new-project mockup): a container that sends what the form gives, puts the server's answer next to the field it is about, says in a toast what no field explains, and opens the new project. The aside says what the chosen template brings and who will see the project. A person who may not create projects (a Member) reads that only Owners and Admins do, with the way back to Projects, instead of a form the server would refuse. */
 @Component({
   selector: 'app-new-project-page',
-  imports: [RouterLink, CreateProjectForm, Icon, LinkDirective, TypeIcon, Page, Split, PageHeader],
+  imports: [
+    RouterLink,
+    CreateProjectForm,
+    Icon,
+    LinkDirective,
+    TypeIcon,
+    Page,
+    Split,
+    PageHeader,
+    PageState,
+  ],
   templateUrl: './new-project-page.html',
   styles: `
     aside {
@@ -59,6 +71,11 @@ export class NewProjectPage {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly tasks = inject(PendingTasks);
+  private readonly session = inject(SessionStore);
+  /** A signed-in person without the create rule (a Member). Only while the session is read: on the way out (sign-out, a lapsed session) it has no rules for a moment, and an Owner must not see the refusal flash. */
+  protected readonly refused = computed(
+    () => this.session.status() === 'ready' && !this.session.can('create', 'Project'),
+  );
   protected readonly template = signal<TemplateName>('software');
   protected readonly visibility = signal<Visibility>('organisation');
   protected readonly summary = computed(() => TEMPLATES[this.template()]);
@@ -94,7 +111,7 @@ export class NewProjectPage {
             ...(fields['description'] ? { description: DESCRIPTION_RULE } : {}),
           });
         else if (result.status === 403)
-          this.toasts.show($localize`Only Owners and Admins can create projects.`);
+          this.toasts.show($localize`Only Owners and Admins create projects.`);
         else this.toasts.show($localize`The project could not be created. Try again.`);
       } finally {
         this.busy.set(false);

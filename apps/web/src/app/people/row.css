@@ -76,40 +76,6 @@
   align-items: center;
   min-block-size: var(--control-xl);
 }
-/* The small round "More" button (controls-m6 frame 04). Not the button atom: its busy state would draw a spinner over the dots, and here busy only means "not now". */
-.more button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--control-md);
-  block-size: var(--control-md);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-round);
-  background: none;
-  color: var(--text2);
-  cursor: pointer;
-  transition: var(--transition-colors);
-}
-@media (hover: hover) {
-  .more button:not([aria-disabled='true']):hover {
-    background: var(--hover-veil);
-    color: var(--text);
-  }
-}
-.more button[aria-expanded='true'] {
-  background: var(--canvas);
-  box-shadow: var(--ring-hairline);
-  color: var(--text);
-}
-/* The row's menu is narrower than the top bar's (controls-m6 frame 04). */
-.row-menu {
-  --menu-min-width: 200px;
-}
-.more button[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 @media (width < 640px) {
   :host {
     grid-template-columns: minmax(0, 1fr) var(--control-md);

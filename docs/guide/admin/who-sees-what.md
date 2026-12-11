@@ -24,9 +24,11 @@ Where several roles reach a project, the highest one counts.
 | Define custom fields                                       | Yes   | Yes   |        |
 | Connect GitHub                                             | Yes   | Yes   |        |
 | See people's email addresses on **People**                 | Yes   | Yes   |        |
+| See when people were last here, their assistant, projects and the day they joined, on **People** | Yes | Yes |  |
 | Change the roles of Members and Admins, disable and enable them | Yes | Yes |      |
 | Name Owners, and change or disable an Owner                | Yes   |       |        |
 | Change the organisation's name and time zone               | Yes   |       |        |
+| See wilco's version, and hear when a newer one is out       | Yes   | Yes   |        |
 
 ## The project roles
 
@@ -37,7 +39,9 @@ Where several roles reach a project, the highest one counts.
 | Plan sprints, the backlog, epics and releases                    | Yes   | Yes    |        |
 | Change settings: statuses, types, workflow, fields, code         | Yes   |        |        |
 | Give, change and take away roles on **Members**                  | Yes   |        |        |
-| Restore deleted issues, archive and unarchive the project        | Yes   |        |        |
+| Delete issues, and anyone's comments and files                   | Yes   |        |        |
+| See and restore deleted issues                                   | Yes   |        |        |
+| Archive and unarchive the project                                | Yes   |        |        |
 
 ## How a project's visibility counts
 
@@ -53,6 +57,8 @@ A private project is hidden completely from people without a role in it: it appe
 
 A project's own Ideas follow the project: everyone who reads the project reads them, and its Members and Admins change them.
 
+The organisation's Ideas board has one more rule: anyone on it adds people to it as Members, takes Members off, and adds fields and options to the board. See [Start the Ideas board](start-the-ideas-board.md).
+
 ## Who can be assigned
 
 An issue can be assigned only to someone who can read its project. The assignee list shows only them.
@@ -61,9 +67,9 @@ An issue can be assigned only to someone who can read its project. The assignee 
 
 An assistant connected to wilco works as you and never does more than you can. On top of that, its connection limits it:
 
-- **Read issues** reads; **Read and change issues** also creates, edits, moves and comments.
+- **Read issues** reads; **Read and change issues** also creates, edits, moves and comments, and deletes issues where you are an Admin.
 - It reaches all the projects you can see, or only the ones you chose.
-- It never changes settings, roles, people or projects, whatever your roles.
+- It never changes settings, roles, people or projects, and never restores a deleted issue, whatever your roles.
 
 When you lose access to a private project, connections you limited to it stop working there. When your account is disabled, all of them stop. See [Connect Claude or another assistant](../assistants/connect-an-assistant.md).
 

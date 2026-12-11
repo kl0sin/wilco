@@ -139,6 +139,8 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         kind: { type: 'string', required: false, input: false, defaultValue: 'internal' },
         disabledAt: { type: 'date', required: false, input: false, fieldName: 'disabled_at' },
         avatar: { type: 'string', required: false, input: false },
+        // Read with the session, so the guard stamps a visit only once the hour has passed (connect and people design).
+        lastSeenAt: { type: 'date', required: false, input: false, fieldName: 'last_seen_at' },
       },
       // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
       validateUserInfo: async ({ user, source }, context) => {
@@ -169,6 +171,10 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       },
     },
     session: {
+      // Better Auth's own defaults, stated: a session lives seven days after its last renewal, and a request renews it once it is a day old. A session in use lives on to the 30-day cap of the guard (SESSION_MAX_AGE_MS); one not used for seven days ends.
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      // No cookieCache: the guard needs the database's answer on every request to stop a disabled or capped session at once.
       fields: {
         userId: 'user_id',
         expiresAt: 'expires_at',

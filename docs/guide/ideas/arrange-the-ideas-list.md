@@ -22,15 +22,15 @@ On a phone, **Group:** and **Sort:** are under **View**.
 ## Filter
 
 - **Find an idea** finds words in the title or the pitch.
-- **Health**, **Owner** and the fields shown as columns, such as **Horizon**, **Area** and **Customer segments**, each open a menu. Pick one value or more.
-- **More** holds the other filters, such as **Stage**. A filter you pick there joins the bar.
+- **Health**, **Owner** and up to three list fields, such as **Horizon**, **Area** and **Customer segments**, each open a menu. List fields shown as columns come first. Pick one value or more.
+- **More** holds the other filters: **Stage**, and the other list and person fields. A filter you pick there joins the bar.
 
-Values in one filter widen the list (Pharma or Grocery); different filters narrow it (Pharma and At risk). The line above the list says what it shows, such as "Showing ideas that are at risk." With two filters or more, **Clear filters** takes them all off. The address keeps the filters, so a link shows the same list.
+Values in one filter widen the list (Pharma or Grocery); different filters narrow it (Pharma and At risk). The line above the list says what it shows, such as "Showing ideas that are at risk." **Clear filters** takes them all off. The address keeps the filters, so a link shows the same list.
 
 ## Group and sort
 
-- **Group:** by any list field, or by **Stage**, **Owner** or **Health**, or **Nothing**. Shipped and Not doing ideas are always the last two groups. Click a group's name to fold it. A group shows its first twelve ideas, then **Show more**.
-- **Sort:** inside each group. **Our order** is the order the board set by hand. The others are **Health, worst first**, **Delivery, furthest first**, **Latest update, newest first**, **Title**, **Updated, newest first**, and each shown field, such as Impact highest first.
+- **Group:** by **Stage**, **Owner** or **Health**, by a **One of a list** or **Person** field, or by **Nothing**. Shipped and Not doing ideas are always the last two groups. Click a group's name to fold it. A group shows its first twelve ideas, then **Show more**.
+- **Sort:** inside each group. **Our order** is the order the board set by hand. The others are **Health, worst first**, **Delivery, furthest first**, **Latest update, newest first**, **Title**, **Updated, newest first**, and each shown field, such as **Impact, highest first**.
 
 In **Our order**, people on the board move an idea with **Alt+↑** and **Alt+↓** (Option on a Mac) on its title, inside its group. With another sort, the menu says "Back to our order to move ideas by hand".
 
@@ -43,7 +43,7 @@ Click **Columns**:
 - Tick a column to show it, untick it to hide it.
 - Drag a column by its grip, or press **Alt+↑** or **Alt+↓** on it, to change its place.
 - The field the list is grouped by says "the group": it shows as the groups, not on the rows.
-- **Options** beside a list field changes its choices, for people on the board. A field shared with another project says so; an Admin changes its options.
+- **Options** beside a list field changes its choices, for people on the board. A field shared with another project says so; an Admin changes its options. A new board's **Area**, **Customer segments** and **Customers** start with no options: add your own here. Until then, their menu on a row says "Nothing to choose from. Add options under Columns on the Ideas list."
 
 Every field can also be changed on the row itself: click its value. Hover over a row to see the empty fields you can fill.
 
@@ -55,7 +55,7 @@ People on the board can add a field to the ideas:
 2. Give it a name and a kind: **Text**, **Number**, **One of a list**, **Several of a list**, **Person** or **Date**. For a list, write its options, one per line.
 3. Click **Create**.
 
-The new field is a column in your view. Everyone else finds it in **Columns**.
+Its kind cannot change later. The new field is a column in your view. Everyone else finds it in **Columns**.
 
 ## Your view and the board's
 

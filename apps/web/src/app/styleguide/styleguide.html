@@ -636,6 +636,14 @@
                 ><span class="wl-nav-label" i18n>Search or jump to</span
                 ><span class="wl-end"><app-key-cap bare [key]="'⌘K'" /></span>
               </button>
+              <!-- Connect your assistant until one of the person's own assistants has connected (connect and people design, round 3, option B): the ink button, its beacon sending; folded, a filled square. -->
+              <a
+                class="wl-btn wl-btn--ink wl-connect"
+                routerLink="/styleguide"
+                [fragment]="'styleguide-shell'"
+                ><span class="wl-box"><app-icon name="beacon" [size]="16" /></span
+                ><span class="wl-nav-label" i18n>Connect your assistant</span></a
+              >
               <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-shell'"
                 ><span class="wl-box"><app-icon name="for-you" [size]="16" /></span
                 ><span class="wl-nav-label" i18n>For you</span></a

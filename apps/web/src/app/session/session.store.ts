@@ -7,8 +7,8 @@ import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
 
-/** The recent issues' and projects' keys (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles and names stay on a browser only until someone signs out. */
-const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.'];
+/** The recent issues' and projects' keys and the projects' last views (commands/recent-issues.ts, shell/recent-projects.ts), by prefix: their titles, names and habits stay on a browser only until someone signs out. */
+const RECENTS = ['wilco.recent-issues.', 'wilco.recent-projects.', 'wilco.project-views.'];
 
 function forgetRecents(): void {
   try {
@@ -47,6 +47,8 @@ export class SessionStore {
   readonly rules = computed(() => this.me()?.rules ?? []);
   /** The organisation's Ideas board the person reads, by its key alone (ideas design, "Where Ideas sits"): the shell marks Ideas on its addresses and leaves it out of the project views. */
   readonly ideasBoard = computed(() => this.me()?.ideasBoard ?? null);
+  /** One of the person's own assistants has connected (connect and people design): until then the sidebar's Connect row stands out. Unknown is yes, so it never stands out by mistake. */
+  readonly assistantConnected = computed(() => this.me()?.assistantConnected !== false);
 
   /** Asks once, and resolves once the latest refresh has answered. */
   async load(): Promise<void> {
@@ -63,6 +65,28 @@ export class SessionStore {
         [rule.action].flat().includes(action) &&
         [rule.subject].flat().includes(subject),
     );
+  }
+
+  /** Reads the session again in the background (the window's focus, while no assistant has connected), one request at a time. Its answer is kept only when it is the same person's session, no other read has started, and an assistant has now connected: anything else leaves the session as it was, so a focus neither restarts what reads it nor takes the page to an error or to signing in. */
+  recheck(): Promise<void> {
+    this.rechecking ??= this.reread().finally(() => (this.rechecking = undefined));
+    return this.rechecking;
+  }
+
+  private rechecking: Promise<void> | undefined;
+
+  private async reread(): Promise<void> {
+    const n = this.seq;
+    const answer = await this.client.me();
+    // Another person's session (signed in on another tab) is left to the next full read.
+    if (
+      n === this.seq &&
+      answer &&
+      answer !== 'error' &&
+      answer.assistantConnected &&
+      answer.user.id === this.person()?.id
+    )
+      this.answer.set(answer);
   }
 
   refresh(): Promise<void> {

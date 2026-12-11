@@ -4,10 +4,11 @@ import { meSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { freshDatabase, one, rows } from './support/db.js';
+import { countQueries, freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { LIST_TOOLS, mcpPost, tokenFor } from './support/mcp.js';
 import { startBoard, startDelivery, startIdeasOf } from './support/ideas.js';
 
 // Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
@@ -118,6 +119,93 @@ describe('who am I', () => {
     await signedIn('30 days 1 minute');
     expect((await me(maja.cookie).expect(401)).body.code).toBe('unauthenticated');
     expect(await rows(sql`select 1 from session where user_id = ${maja.userId}`)).toEqual([]);
+  });
+  // Connect and people design: the sidebar's Connect row stands out until one of the person's own assistants has connected, by a sign-in or a token that was used, while that connection still works.
+  it('says whether one of my assistants has connected', async () => {
+    const olek = await signInAs(app, 'olek@example.com', 'Olek B.');
+    const ewa = await signInAs(app, 'ewa@example.com', 'Ewa N.');
+    const connected = async (who: { cookie: string }) =>
+      meSchema.parse((await me(who.cookie).expect(200)).body).assistantConnected;
+    const token = async (who: { userId: string }, name: string) =>
+      (
+        await one(
+          sql<{
+            id: string;
+          }>`insert into api_token (org_id, user_id, name, secret_hash, prefix, scope, expires_at) select id, ${who.userId}, ${name}, sha256(convert_to(${name}, 'UTF8')), 'wilco_' || left(md5(${name}), 8), 'issues:read', now() + interval '7 days' from organisation returning id`,
+        )
+      ).id;
+    expect(await connected(olek)).toBe(false);
+    // A token made but never used is no connection; someone else's use is not mine.
+    const made = await token(olek, 'olek');
+    const other = await token(ewa, 'ewa1');
+    await rows(sql`update api_token set last_used_at = now() where id = ${other}`);
+    expect(await connected(olek)).toBe(false);
+    expect(await connected(ewa)).toBe(true);
+    await rows(sql`update api_token set last_used_at = now() where id = ${made}`);
+    expect(await connected(olek)).toBe(true);
+    // A connection that ended, revoked or expired, connects nobody: Connect stands out again.
+    await rows(
+      sql`update api_token set created_at = now() - interval '3 days', expires_at = now() - interval '1 minute' where id = ${made}`,
+    );
+    expect(await connected(olek)).toBe(false);
+    await rows(
+      sql`update api_token set expires_at = now() + interval '7 days', revoked_at = now() where id = ${made}`,
+    );
+    expect(await connected(olek)).toBe(false);
+    // A sign-in counts once it exists: the assistant itself traded its code for it.
+    const jan = await signInAs(app, 'jan.s@example.com', 'Jan S.');
+    await rows(
+      sql`insert into oauth_client (id, name, redirect_uris) values ('me-client', 'Claude Code (wilco)', '{http://127.0.0.1/cb}')`,
+    );
+    const signIn = await token(jan, 'jan1');
+    expect(await connected(jan)).toBe(false);
+    await rows(sql`update api_token set oauth_client_id = 'me-client' where id = ${signIn}`);
+    expect(await connected(jan)).toBe(true);
+  });
+  it('stamps when I was last seen in a browser, at most once an hour', async () => {
+    const ewa = await signInAs(app, 'ewa.n@example.com', 'Ewa N.');
+    const seen = async () =>
+      (
+        await one(
+          sql<{ at: Date | null }>`select last_seen_at as at from "user" where id = ${ewa.userId}`,
+        )
+      ).at;
+    await me(ewa.cookie).expect(200);
+    expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
+    // Within the hour nothing is written.
+    await rows(
+      sql`update "user" set last_seen_at = now() - interval '59 minutes' where id = ${ewa.userId}`,
+    );
+    const within = await seen();
+    // The session already carries the stamp, so the guard does not even send the update.
+    const { queries } = await countQueries(() => me(ewa.cookie).expect(200));
+    expect(queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toEqual([]);
+    expect(await seen()).toEqual(within);
+    // Past it, the visit is stamped again.
+    await rows(
+      sql`update "user" set last_seen_at = now() - interval '61 minutes' where id = ${ewa.userId}`,
+    );
+    const stamped = await countQueries(() => me(ewa.cookie).expect(200));
+    expect(stamped.queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toHaveLength(1);
+    expect(Date.now() - (await seen())!.getTime()).toBeLessThan(60_000);
+    // Two quick visits write once: the second finds the stamp the first left.
+    await rows(sql`update "user" set last_seen_at = null where id = ${ewa.userId}`);
+    const twice = await countQueries(async () => {
+      await me(ewa.cookie).expect(200);
+      await me(ewa.cookie).expect(200);
+    });
+    expect(twice.queries.filter((text) => /last_seen_at" = now\(\)/.test(text))).toHaveLength(1);
+    // An assistant's call with a token is no visit.
+    const { secret } = await tokenFor(app, ewa);
+    await rows(sql`update "user" set last_seen_at = null where id = ${ewa.userId}`);
+    await mcpPost(app).set('Authorization', `Bearer ${secret}`).send(LIST_TOOLS).expect(200);
+    expect(await seen()).toBeNull();
+    // A refused request is no visit.
+    await rows(
+      sql`update "user" set last_seen_at = null, disabled_at = now() where id = ${ewa.userId}`,
+    );
+    await me(ewa.cookie).expect(401);
+    expect(await seen()).toBeNull();
   });
   it('stops a person with no organisation role', async () => {
     const tom = await signInAs(app, 'tom@example.com', 'Tom R.');

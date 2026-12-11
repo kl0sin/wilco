@@ -65,6 +65,7 @@ describe('FileStrip', () => {
       target: 'issue',
       preview: null,
       progress,
+      kept: signal(false),
       done: new Promise(() => undefined),
     };
     const { el, fixture } = await render([upload]);
@@ -107,7 +108,10 @@ describe('FileStrip', () => {
       const done = new Promise<Attachment | null>((resolve) => (land = resolve));
       const id = '019ad2c0-0000-7000-8000-000000000032';
       const at = { id, name: 'pad-log.txt', look: 'file', size: 4000, target: 'issue' } as const;
-      return { upload: { ...at, preview: null, progress: signal(0.4), done }, land };
+      return {
+        upload: { ...at, preview: null, progress: signal(0.4), kept: signal(false), done },
+        land,
+      };
     };
     afterEach(() => document.body.replaceChildren());
 

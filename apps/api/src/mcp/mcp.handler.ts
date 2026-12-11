@@ -48,7 +48,7 @@ export type McpRequest = IncomingMessage & {
 // The largest body the SDK reads, on both of its layers; it answers 413 past it. Read only after the bearer is checked.
 const BODY_LIMIT = 512 * 1024; // add_attachment's inline file, 256 KB at most, as base64 (attachments design, "Over MCP")
 // The version is apps/api's package version; the instructions are built per token (serverInstructions).
-const INFO = { name: 'wilco', title: 'wilco', version: '0.1.0' };
+const INFO = { name: 'wilco', title: 'wilco', version: '0.1.1' };
 // What one exchange is, for the transport error log: the JSON-RPC method of its (first) message, when it names one in the shape methods have, and the request's id.
 type Exchange = { method: string | null; requestId: string };
 const METHOD = /^[a-z][a-z0-9_/.-]{0,63}$/i;

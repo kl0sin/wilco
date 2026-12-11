@@ -89,7 +89,7 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
   expect((await deleted).ok()).toBe(true);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
   await expect(page.getByRole('status').filter({ hasText: `${key} deleted.` })).toBeVisible();
   await expect(page.getByText('Route screen forgets the route after a phone call')).toHaveCount(0);
   expect((await page.request.get(`/api/v1/issues/${key}`)).status()).toBe(404);

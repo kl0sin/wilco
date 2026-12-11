@@ -10,6 +10,7 @@ import { Toasts } from '../toasts/toasts';
 import { NOW } from '../ui/format/now';
 import { ConnectPage, USE_KEY, WATCH_EVERY_MS, WATCH_FOR_MS } from './connect-page';
 import { FLT, MCP_URL, NOW_ISO, SECRET, list, signInList, token } from './testing';
+import { CLI_PACKAGE } from './snippets';
 import { TokenForm } from './token-form';
 
 const FAILED: Reply = {
@@ -223,6 +224,51 @@ describe('ConnectPage', () => {
     await page.settle();
     expect(page.rows()).toHaveLength(1);
     expect(page.server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+
+  // Connect and people design: the sidebar's row sends until the first connection, and learns of it from the page without a reload.
+  describe('the session after a first connection', () => {
+    async function visit(...items: ReturnType<typeof token>[]) {
+      const me = vi
+        .fn()
+        .mockResolvedValueOnce({ ...ANNA, assistantConnected: false })
+        .mockResolvedValue({ ...ANNA, assistantConnected: true });
+      const server = fakeServer({
+        'GET /tokens': list(...items),
+        'GET /projects': { status: 200, body: [FLT] },
+      });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: NOW, useValue: () => new Date(NOW_ISO) },
+          { provide: SessionClient, useValue: { me } },
+        ],
+      });
+      const session = TestBed.inject(SessionStore);
+      await session.load();
+      const fixture = TestBed.createComponent(ConnectPage);
+      await fixture.whenStable();
+      await fixture.whenStable();
+      return { me, session };
+    }
+
+    it('reads the session again once, when a sign-in or a used token is in the list', async () => {
+      const signIn = await visit(
+        token('a1', { kind: 'sign-in', clientName: 'Claude Code (wilco)' }),
+      );
+      expect(signIn.me).toHaveBeenCalledTimes(2);
+      expect(signIn.session.assistantConnected()).toBe(true);
+      TestBed.resetTestingModule();
+      const used = await visit(token('b1', { lastUsedAt: NOW_ISO, revokedAt: NOW_ISO }));
+      expect(used.me).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the session alone while no assistant has connected', async () => {
+      const { me, session } = await visit(token('c1'));
+      expect(me).toHaveBeenCalledTimes(1);
+      expect(session.assistantConnected()).toBe(false);
+    });
   });
 
   it('has exactly one h1 in every state', async () => {
@@ -581,6 +627,7 @@ describe('ConnectPage', () => {
       clientName: 'Claude Code (wilco)',
       lastUsedAt: '2026-11-20T12:35:00.000Z',
     });
+    const CLI = token('a2', { name: 'wilco CLI', kind: 'sign-in', clientName: 'wilco CLI' });
     const radios = (page: Awaited<ReturnType<typeof render>>) => [
       ...page.el.querySelectorAll<HTMLInputElement>('app-connect-tiles input[type="radio"]'),
     ];
@@ -602,6 +649,7 @@ describe('ConnectPage', () => {
         ['code', false],
         ['claudeai', false],
         ['codex', false],
+        ['cli', false],
         ['other', false],
       ]);
       // One group: the arrow keys move between them.
@@ -696,6 +744,53 @@ describe('ConnectPage', () => {
       page.button('Use a token')?.click();
       await page.settle();
       expect(document.activeElement).toBe(page.el.querySelector('.token-area input[name="name"]'));
+    });
+
+    it('gives the wilco CLI its install, the sign-in to this wilco’s address and a first command, and waits only after the sign-in line', async () => {
+      const page = await render({
+        'GET /tokens': [signInList('local', token('d1')), signInList('local', CLI, token('d1'))],
+      });
+      expect(page.text('app-connect-tiles .sub')[4]).toBe('Commands in the terminal');
+      await pick(page, 'cli');
+      expect(page.text('app-connect-steps h2')).toEqual(['Use wilco from the terminal']);
+      expect(page.text('app-connect-steps .title')).toEqual([
+        'Step 1: Install the wilco command',
+        'Step 2: Sign in',
+        'Step 3: Try it',
+      ]);
+      expect([...page.el.querySelectorAll('app-connect-steps pre')].map(words)).toEqual([
+        `$ npm install -g ${CLI_PACKAGE}`,
+        '$ wilco login --url http://localhost:3230',
+        '$ wilco issues',
+      ]);
+      const link = page.el.querySelector<HTMLAnchorElement>('app-connect-steps .note a');
+      expect(link?.getAttribute('href')).toBe('/help/assistants/terminal-everyday-commands');
+      expect([...page.el.querySelectorAll('app-connect-steps .note')].map(words)).toEqual([
+        'For a script or a server, create a token below and pipe it to wilco login --url http://localhost:3230 --with-token.',
+        'All its commands: Everyday commands in the terminal.',
+      ]);
+      const status = () => words(page.el.querySelector('app-connect-steps [role="status"]'));
+      const copies = [
+        ...page.el.querySelectorAll<HTMLButtonElement>('app-connect-steps app-code-block button'),
+      ];
+      expect(copies).toHaveLength(3);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      // Installing is not signing in: the page waits from the sign-in line on.
+      copies[0]?.click();
+      copies[2]?.click();
+      await page.settle();
+      expect(status()).toBe('');
+      copies[1]?.click();
+      await page.settle();
+      expect(status()).toBe('Waiting for wilco CLI. This page notices by itself when it connects.');
+      vi.advanceTimersByTime(WATCH_EVERY_MS);
+      await page.settle();
+      expect(status()).toBe('Connected as wilco CLI, just now.');
+      expect(lines(page.rows()[0])).toEqual([
+        'wilco CLI',
+        'Signed in with your browser',
+        'Connected just now',
+      ]);
     });
 
     it('waits after the step, then says which assistant connected, on the tile, the line and the rail, and stops looking', async () => {

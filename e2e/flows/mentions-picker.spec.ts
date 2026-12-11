@@ -211,7 +211,7 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
   expect(issue.description).toBe(`Steps. Ask [@${ewa.name}](mention:user/${ewa.id})`);
 
   // The issue list's pane: the same picker in its composer, Escape closing the picker only, the pane staying open.
-  await me.goto(`/projects/${KEY}`);
+  await me.goto(`/projects/${KEY}/issues`);
   await me.locator(`a[data-peek="${ISSUE}"]`).click();
   const pane = me.getByRole('region', { name: /^Preview of / });
   await expect(pane.locator('h2.title')).toHaveText(TITLE);
@@ -253,6 +253,15 @@ test('@ offers the readers, names the others, and inserts one mention in a comme
     await expect(option(narrow.page, ewa.name)).toBeVisible();
     await expectFits(narrow.page);
     // Typed as the composer glides open from the window's foot: the line is brought back into the window, and the panel ends by it.
+    await expectByLine(narrow.page);
+    // The page scrolled a little under the open picker (the night run's case): the panel goes with the line.
+    const moved = await narrow.page.evaluate(() => {
+      const before = scrollY;
+      scrollBy(0, 5);
+      if (scrollY === before) scrollBy(0, -5);
+      return scrollY - before;
+    });
+    expect(moved).not.toBe(0);
     await expectByLine(narrow.page);
     // A tap on a row chooses it, the caret staying in the text.
     await option(narrow.page, ewa.name).tap();

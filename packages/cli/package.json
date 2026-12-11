@@ -1,0 +1,51 @@
+{
+  "//": "The npm name (the owner's choice, 2026-12-11) is also in README.md, docs/guide and apps/web's CLI_PACKAGE. It publishes on a release tag once the NPM_TOKEN secret exists (.github/workflows/cli-publish.yml).",
+  "name": "@kl0sin/wilco",
+  "version": "0.1.1",
+  "description": "wilco from the terminal: every issue, release, idea and file, with sign-in through the browser.",
+  "keywords": [
+    "wilco",
+    "issue-tracker",
+    "cli",
+    "mcp"
+  ],
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "wilco": "./dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kl0sin/wilco.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/kl0sin/wilco/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/kl0sin/wilco/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check src"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

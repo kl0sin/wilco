@@ -1,6 +1,13 @@
 import { subject } from '@casl/ability';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  organisationRoleSchema,
+  type OrganisationRole,
+  type PersonAssistant,
+  type PersonProject,
+  projectRoleSchema,
+  type UserListItem,
+} from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import {
   administersAll,
@@ -19,6 +26,8 @@ import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
+import { forbidden } from '../http/api-error.js';
+import { assistantsOf } from './assistants.js';
 import { httpsImage } from './https-image.js';
 
 // Internal people with their organisation role, and only the columns the contract lists.
@@ -38,16 +47,71 @@ const people = (db: Kysely<DB>) =>
       'user.image',
       'user.avatar',
       'user.disabled_at',
+      'user.last_seen_at',
+      'user.created_at',
       'role_binding.role',
     ])
     .where('user.kind', '=', 'internal');
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
-// `withEmail` only for an organisation Owner or Admin (decision 35).
-const toItem = (row: PersonRow, withEmail: boolean): UserListItem => ({
+// What People's table tells an Owner or Admin of each person besides the email (connect and people design): their latest assistant and the keys of their projects.
+interface Facts {
+  readonly assistants: ReadonlyMap<string, PersonAssistant>;
+  readonly projects: ReadonlyMap<string, PersonProject[]>;
+}
+
+// The projects each of these people has a binding in (archived ones and Ideas boards left out), where they were active last first: their latest event in the project (made in a browser or through one of their tokens alike), else the day the binding was made; then by key. A person in none is missing. One order for People's three keys and for the whole list (GET /users/:id/projects), so the first three always agree. The lookup per binding is one probe of the index issue_event_actor (0034).
+async function projectsOf(
+  db: Kysely<DB>,
+  userIds?: readonly string[],
+): Promise<Map<string, PersonProject[]>> {
+  const rows = await db
+    .selectFrom('role_binding')
+    .innerJoin('project', 'project.id', 'role_binding.scope_id')
+    .select(['role_binding.principal_id', 'project.key', 'project.name', 'role_binding.role'])
+    .where('role_binding.principal_type', '=', 'user')
+    .where('role_binding.scope_type', '=', 'project')
+    .where('project.archived_at', 'is', null)
+    // An Ideas board is where ideas wait, not a project of the person's work.
+    .where('project.kind', '=', 'delivery')
+    .$if(userIds !== undefined, (q) =>
+      q.where('role_binding.principal_id', 'in', [...(userIds ?? [])]),
+    )
+    .orderBy('role_binding.principal_id')
+    .orderBy(
+      sql`coalesce((select max(e.occurred_at) from issue_event e where e.actor_id = role_binding.principal_id and e.project_id = project.id), role_binding.created_at)`,
+      'desc',
+    )
+    .orderBy('project.key')
+    .execute();
+  const projects = new Map<string, PersonProject[]>();
+  for (const row of rows)
+    projects.set(row.principal_id, [
+      ...(projects.get(row.principal_id) ?? []),
+      { key: row.key, name: row.name, role: projectRoleSchema.parse(row.role) },
+    ]);
+  return projects;
+}
+
+const factsOf = async (db: Kysely<DB>, userIds?: readonly string[]): Promise<Facts> => ({
+  assistants: await assistantsOf(db, userIds),
+  projects: await projectsOf(db, userIds),
+});
+
+// `facts` only for an organisation Owner or Admin, who alone are told the email (decision 35), when the person was last seen, their assistant, their projects and when they joined (connect and people design); null for anyone else, whose answer has none of these keys.
+const toItem = (row: PersonRow, facts: Facts | null): UserListItem => ({
   id: row.id,
   name: row.name,
-  ...(withEmail ? { email: row.email } : {}),
+  ...(facts
+    ? {
+        email: row.email,
+        lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+        assistant: facts.assistants.get(row.id) ?? null,
+        projects: (facts.projects.get(row.id) ?? []).slice(0, 3).map((project) => project.key),
+        moreProjects: (facts.projects.get(row.id)?.length ?? 0) > 3,
+        joinedAt: row.created_at.toISOString(),
+      }
+    : {}),
   image: httpsImage(row.image),
   avatar: row.avatar,
   organisationRole: organisationRoleSchema.parse(row.role),
@@ -81,6 +145,8 @@ const lockOrganisation = (trx: Transaction<DB>) =>
 
 @Injectable()
 export class MembershipService {
+  private readonly logger = new Logger('MembershipService');
+
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
@@ -167,11 +233,42 @@ export class MembershipService {
     });
   }
 
-  // Internal people, ordered by name; emails only to an organisation Owner or Admin (decision 35). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
+  // Internal people, ordered by name; emails, last seen, assistants, projects and the day they joined only to an organisation Owner or Admin (decision 35; connect and people design). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
   async list(access: Access): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
-    const withEmail = administersAll(access.bindings);
-    return rows.map((row) => toItem(row, withEmail));
+    const facts = administersAll(access.bindings) ? await factsOf(this.db) : null;
+    return rows.map((row) => toItem(row, facts));
+  }
+
+  // Every project of the person (connect and people design, "Projects"), with the role there, where they were active last first: for an Owner or Admin alone. Anyone else is refused before the person is looked up, so the answer says nothing of who exists.
+  async projectsOfPerson(access: Access, userId: string): Promise<PersonProject[]> {
+    if (!administersAll(access.bindings)) throw forbidden();
+    const person = await people(this.db).where('user.id', '=', userId).executeTakeFirst();
+    if (!person) throw refuse.notFound();
+    return (await projectsOf(this.db, [userId])).get(userId) ?? [];
+  }
+
+  // Stamps a visit in a browser at most once an hour, so a busy page does not turn every read into a write; the guard asks only when the hour has passed, and the condition here makes two tabs write once. Never throws, as `TokenService.touch`: a failure is logged with its error code only.
+  async seen(userId: string): Promise<void> {
+    try {
+      await this.db
+        .updateTable('user')
+        .set({ last_seen_at: sql<Date>`now()` })
+        .where('id', '=', userId)
+        .where((eb) =>
+          eb.or([
+            eb('last_seen_at', 'is', null),
+            eb('last_seen_at', '<', sql<Date>`now() - interval '1 hour'`),
+          ]),
+        )
+        .execute();
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      this.logger.warn({
+        msg: 'last seen stamp failed',
+        code: typeof code === 'string' ? code : null,
+      });
+    }
   }
 
   // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). `exact` (the assignee rule of MCP connect, delivery A1) matches an `@` query by email only, so a name that looks like someone's address never stands in for it, and any other query by the whole trimmed name, so it is not lost behind similar names. A read: nothing is written.
@@ -340,7 +437,7 @@ export class MembershipService {
         await work(trx, orgId, person, defineAbilityFor(caller, bindings));
         return toItem(
           await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
-          true, // `work` refused everyone but an Owner or Admin
+          await factsOf(trx, [userId]), // `work` refused everyone but an Owner or Admin
         );
       }),
     );

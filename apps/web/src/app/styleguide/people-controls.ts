@@ -13,6 +13,32 @@ import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SearchField } from '../ui/atoms/search-field';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Select, type SelectOption } from '../ui/molecules/select';
+import type { PersonProject, UserListItem } from '@wilco/contracts';
+import { PeopleTable } from '../people/people-table';
+import { rowActions } from '../people/row-actions';
+import { NOW } from '../ui/format/now';
+
+/** The day People's table sample is drawn on. */
+const PEOPLE_NOW = new Date(2026, 11, 10, 12, 0);
+const ago = (days: number) => new Date(2026, 11, 10 - days, 9, 0).toISOString();
+const row = (
+  id: string,
+  name: string,
+  organisationRole: UserListItem['organisationRole'],
+  facts: Partial<UserListItem>,
+): UserListItem => ({
+  id: `019aa0c0-0000-7000-8000-00000000010${id}`,
+  name,
+  email: `${name.split(' ')[0]?.toLowerCase()}@example.com`,
+  image: null,
+  avatar: null,
+  organisationRole,
+  disabledAt: null,
+  assistant: null,
+  projects: [],
+  ...facts,
+});
+const used = (name: string | null) => ({ name });
 
 const person = (id: string, name: string): PersonRef => ({
   id: `019aa0c0-0000-7000-8000-00000000000${id}`,
@@ -39,7 +65,9 @@ const person = (id: string, name: string): PersonRef => ({
     FilterPill,
     ResultSummary,
     StatusGlyph,
+    PeopleTable,
   ],
+  providers: [{ provide: NOW, useValue: () => PEOPLE_NOW }],
   template: `
     <h3 i18n>Select menu with search</h3>
     <ul>
@@ -122,6 +150,36 @@ const person = (id: string, name: string): PersonRef => ({
         </ng-template>
       </li>
     </ul>
+
+    <h3 i18n>Role menu for the last active Owner: the other roles quiet, the reason after them</h3>
+    <ul>
+      <li>
+        <app-select
+          look="property"
+          snug
+          [options]="lockedRoles"
+          [(value)]="owner"
+          note="You are the only active Owner. Make someone else an Owner before you change your role."
+          i18n-note
+          [menuMin]="300"
+          label="Role of Anna K. in the table"
+          i18n-label
+        />
+      </li>
+    </ul>
+
+    <h3 i18n>
+      People's table, as an Owner sees it: sorted by Last seen; a header sorts, again turns it round
+    </h3>
+    <div class="sheet">
+      <app-people-table
+        [people]="table"
+        [actionsFor]="tableActions"
+        [projectsOf]="projectsOf"
+        [me]="table[0]?.id"
+        (role)="answer.set($event.person.name + ': ' + $event.role)"
+      />
+    </div>
 
     <h3 i18n>Role badge, "You" and Copy link</h3>
     <ul>
@@ -261,6 +319,10 @@ const person = (id: string, name: string): PersonRef => ({
     :host {
       display: block;
     }
+    /* The page's sheet, so the table stacks under 960 px here as it does in the app. */
+    .sheet {
+      container: sheet / inline-size;
+    }
     h3 {
       margin: var(--space-16) 0 var(--space-8);
       font-size: var(--fs-small);
@@ -311,6 +373,76 @@ export class PeopleControls {
     { value: 'Member', label: $localize`Member` },
   ];
   protected readonly owner = signal('Owner');
+  protected readonly lockedRoles: readonly SelectOption<string>[] = this.roles.map((role) => ({
+    ...role,
+    disabled: role.value !== 'Owner',
+  }));
+  protected readonly table: readonly UserListItem[] = [
+    row('1', 'Anna K.', 'Owner', {
+      lastSeenAt: ago(0),
+      assistant: used('Claude Code'),
+      projects: ['DPF', 'DSP', 'YRD'],
+      moreProjects: true,
+      joinedAt: new Date(2026, 8, 2).toISOString(),
+    }),
+    row('2', 'Ewa N.', 'Admin', {
+      lastSeenAt: ago(1),
+      assistant: used('Claude Desktop'),
+      projects: ['DSP', 'YRD'],
+      moreProjects: false,
+      joinedAt: new Date(2026, 8, 4).toISOString(),
+    }),
+    row('3', 'Maja W.', 'Member', {
+      lastSeenAt: ago(3),
+      projects: ['YRD', 'DSP', 'DPF'],
+      moreProjects: true,
+      joinedAt: new Date(2026, 9, 20).toISOString(),
+    }),
+    row('4', 'Olek B.', 'Member', {
+      lastSeenAt: ago(15),
+      assistant: used('cursor-agent'),
+      projects: ['DPF', 'DSP'],
+      moreProjects: false,
+      joinedAt: new Date(2026, 10, 1).toISOString(),
+    }),
+    row('5', 'Tom R.', 'Member', {
+      lastSeenAt: ago(29),
+      assistant: used('Codex'),
+      projects: ['DSP'],
+      moreProjects: false,
+      joinedAt: new Date(2026, 8, 8).toISOString(),
+      disabledAt: new Date(2026, 10, 12).toISOString(),
+    }),
+    row('6', 'Jan S.', 'Member', { lastSeenAt: null, joinedAt: ago(2) }),
+  ];
+  /** Every project of a person, as GET /users/:id/projects answers: Maja W. is in thirty, so her list has Find a project. */
+  protected readonly projectsOf = (id: string): Promise<readonly PersonProject[]> => {
+    const first: PersonProject[] = [
+      { key: 'YRD', name: 'Yard checks', role: 'Member' },
+      { key: 'DSP', name: 'Dispatch', role: 'Viewer' },
+      { key: 'DPF', name: 'Depot floor', role: 'Viewer' },
+    ];
+    const places = ['North', 'Harbour', 'Bridge', 'River', 'Hill', 'Mill'];
+    const works = ['depot', 'yard', 'returns', 'cold store', 'fleet'];
+    const rest = places.flatMap((place) =>
+      works.map((work): PersonProject => ({
+        key: `${place.slice(0, 2)}${work.slice(0, 1)}`.toUpperCase(),
+        name: `${place} ${work}`,
+        role: 'Viewer',
+      })),
+    );
+    const by: Record<string, readonly PersonProject[]> = {
+      [this.table[2]?.id ?? '']: [...first, ...rest],
+      [this.table[3]?.id ?? '']: [first[2]!, first[1]!].map((project) => ({
+        ...project,
+        role: 'Member',
+      })),
+      [this.table[4]?.id ?? '']: [first[1]!],
+    };
+    return Promise.resolve(by[id] ?? []);
+  };
+  protected readonly tableActions = (person: UserListItem) =>
+    rowActions({ id: this.table[0]?.id ?? '', role: 'Owner' }, person, 1);
   protected readonly member = signal('Member');
   protected readonly admin = signal('Admin');
   protected readonly longRoles: readonly SelectOption<string>[] = [

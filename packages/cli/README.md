@@ -1,0 +1,75 @@
+# wilco CLI
+
+`wilco` does your wilco work from a terminal, as `gh` does for GitHub: issues, comments, files, links and epics, sprints, releases, ideas, projects and people. It is a thin client of wilco's MCP server at `/mcp`, so it can do exactly what an assistant signed in as you can, and nothing the server does not already offer.
+
+How to use it is in the guide: [Install wilco in the terminal and sign in](../../docs/guide/assistants/use-wilco-from-the-terminal.md), [Everyday commands](../../docs/guide/assistants/terminal-everyday-commands.md) and [Scripts and CI](../../docs/guide/assistants/terminal-scripts-and-ci.md). Why it is built this way is in its design: [docs/superpowers/specs/2026-12-10-wilco-cli-design.md](../../docs/superpowers/specs/2026-12-10-wilco-cli-design.md).
+
+## Install
+
+Node 24 or later.
+
+```sh
+npm install --global @kl0sin/wilco
+```
+
+The name is not final: `package.json` is the one place it is set, and it is not published yet. From the source, with the workspace's pnpm:
+
+```sh
+pnpm install
+pnpm --filter ./packages/cli run build
+node packages/cli/dist/main.js help
+```
+
+```text
+$ wilco login --url https://wilco.example.com
+Opening wilco in your browser. If it does not open, go to this address and allow wilco CLI:
+  https://wilco.example.com/connect/authorize?response_type=code&client_id=…
+Waiting for the browser (Ctrl-C to stop)…
+Signed in to https://wilco.example.com as Tom R.
+The sign-in lasts until 10 Mar 2027.
+The token is kept in the macOS keychain.
+$ wilco issue list --project DSP
+KEY     STATUS       UPDATED       TITLE
+DSP-14  In progress  Today, 23:04  Filter the map by vehicle type
+DSP-12  Reopened     Today, 23:04  Signature photo uploads fail on slow
+                                   connections
+$ wilco issue move DSP-12 "Code review"
+Moved DSP-12 from Reopened to Code review.
+```
+
+## Commands
+
+`wilco help` lists them; `wilco GROUP --help` and `wilco GROUP COMMAND --help` say what each takes.
+
+| Group                             | Commands                                                                                                             |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Sign in                           | `login [--with-token --no-browser --insecure-storage]`, `logout [--url]`, `whoami`, `auth status`, `auth switch URL` |
+| `issue`                           | `list`, `view`, `create`, `edit`, `move`, `start`, `comment`, `history`, `link`, `unlink`, `parent`, `delete`        |
+| `comment`, `attachment`           | `view`, `edit`, `delete`; `list`, `add`, `get`, `delete`, `restore`                                                  |
+| `sprint`, `release`               | `move`; `list`, `view`, `create`, `edit`, `set`, `notes`, `ship`, `suggestions`, `answer`                            |
+| `idea`, `project`, `user`, `docs` | `list`, `update`; `list`, `view`; `find`; `search`, `view`                                                           |
+| Alone                             | `board`, `for-you`, `open`, `completion bash\|zsh\|fish`                                                             |
+
+The first version's commands stay as short forms: `wilco issues`, `wilco issue KEY`, `create`, `edit`, `move`, `start`, `comment KEY`, `projects`. Every command takes `--json` (wilco's structured answer; `--json=key,status.name` keeps those fields), `--url` (one of the addresses you are signed in to) and `--help`.
+
+## Signing in and the token
+
+- `wilco login` signs in through the browser: wilco's OAuth server (discovery, dynamic registration as "wilco CLI", PKCE S256) answers on a one-time listener at `http://127.0.0.1:<port>/callback`. There is no refresh token; when the sign-in ends, the command says "Run wilco login again."
+- `wilco login --with-token` reads a personal token from stdin, or asks for it without echo.
+- The config (`$XDG_CONFIG_HOME/wilco/config.json`, 0600 in a 0700 folder) keeps one entry per address and the active one; the first version's single entry is moved over on first read.
+- The token goes to the macOS keychain (`/usr/bin/security`, service `wilco-cli`, account = the address) or the Linux Secret Service (`secret-tool`), and is never in a child process's arguments. Windows has no keychain here: the token stays in the file. `--insecure-storage` keeps it in the file anywhere.
+- `WILCO_URL` and `WILCO_TOKEN` are used over the file by every command but `wilco login`, which takes the address only from `--url` or the prompt. `WILCO_URL` alone takes the kept token only for that address. `http://` is taken for this computer only, unless `wilco login --insecure` or `WILCO_ALLOW_HTTP=1`.
+- The token is sent only as the `Authorization` header, never taken as an argument, and removed from anything the command prints. Control characters in wilco's answers are removed before they reach the terminal, and escaped under `--json`.
+
+## Exit codes
+
+0 done; 1 wilco refused (or anything else failed); 2 the command was not used right; 3 it cannot sign in or reach wilco.
+
+## Checks
+
+- `pnpm --filter ./packages/cli run test`: the unit tests (arguments, output, config and keychain, the browser sign-in against a fake OAuth server, every tool's command, completion).
+- `apps/api/test/cli.e2e-spec.ts`: builds the CLI and runs it as a child process against the API on a test database, the browser sign-in included; it also checks that every tool the server lists has a command (`src/tools.ts`).
+
+## Publishing
+
+`.github/workflows/cli-publish.yml` publishes `@kl0sin/wilco` with npm provenance on a release tag once the `NPM_TOKEN` secret exists.

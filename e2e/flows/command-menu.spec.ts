@@ -28,6 +28,8 @@ const selected = (page: Page) => menu(page).locator('[role="option"][aria-select
 async function openBoard(page: Page, key: string): Promise<void> {
   await page.goto(`/projects/${key}/board`);
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+  // The loading state has the same heading, and the board waits for its For you lines too (a second or more under load): until it is drawn the menu offers none of the board's own rows, and a scan reads the cards fading in.
+  await expect(page.getByText('Loading the board…')).toHaveCount(0);
 }
 
 test('the command menu: opened by Mod+K, the sidebar field and the narrow button, jumps to pages and projects, New issue from every project page, Escape and focus, at 1440 and 390, in light and dark', async ({
@@ -179,7 +181,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(field(page)).toBeFocused();
   await expect(selected(page)).toContainText('New issue');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
   await expect(title).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(newIssue).toBeVisible();
@@ -265,7 +267,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(page).toHaveURL(new RegExp(`/issues/${DSP}-1$`));
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues$`));
   await expect(title).toBeFocused();
   await expect(title).toHaveValue('zzqy');
   // The words came from the menu, but they are typed words all the same: Escape asks before they are lost.
@@ -343,7 +345,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(field(page)).toHaveValue('');
   await expect(selected(page)).toContainText('Stay signed in');
   await expect(
-    menu(page).getByText('Unsaved description drafts on this browser are dropped.'),
+    menu(page).getByText('Unsaved description and comment drafts on this browser are dropped.'),
   ).toBeVisible();
   await expect(menu(page).getByText('Signed in as Anna K.')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {
@@ -906,7 +908,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(selected(page)).toContainText('Anna K. (you)');
   await checkAccessibility(page, "the command menu's Issues assigned to step");
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}\\?assignee=me$`));
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues\\?assignee=me$`));
   await expect(menu(page)).toBeHidden();
 
   // Tidy up: archive both projects, so they leave the project list's active rows.

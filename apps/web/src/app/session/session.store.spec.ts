@@ -61,6 +61,25 @@ describe('SessionStore', () => {
     await store.refresh();
     expect(client.me).toHaveBeenCalledTimes(2);
   });
+  it('reads the session again on focus with one request at a time, and keeps it only once an assistant has connected', async () => {
+    const { client, store } = setup({ ...ANNA, assistantConnected: false });
+    await store.load();
+    const before = store.me();
+    // Two focuses at once: one request.
+    await Promise.all([store.recheck(), store.recheck()]);
+    expect(client.me).toHaveBeenCalledTimes(2);
+    // Still not connected: the session is left as it was, so nothing that reads it starts again.
+    expect(store.me()).toBe(before);
+    client.me.mockResolvedValue({ ...ANNA, assistantConnected: true });
+    await store.recheck();
+    expect(store.me()?.assistantConnected).toBe(true);
+    // Another person's session, an error or no session never replace it.
+    for (const answer of [{ ...PIOTR, assistantConnected: true }, 'error', null] as const) {
+      client.me.mockResolvedValue(answer);
+      await store.recheck();
+      expect([store.status(), store.person()]).toEqual(['ready', ANNA.user]);
+    }
+  });
   it('signs out, forgets the person and goes to the sign-in page', async () => {
     const { client, store, router } = setup();
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);

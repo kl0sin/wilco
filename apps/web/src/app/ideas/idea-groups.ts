@@ -71,7 +71,7 @@ export const PAGE = 12;
               <div class="lmore older">
                 <a
                   appLink
-                  [routerLink]="'/projects/' + board.project.key"
+                  [routerLink]="'/projects/' + board.project.key + '/issues'"
                   [queryParams]="{ status: group.older }"
                   i18n
                   >Older ideas are in the plain list</a

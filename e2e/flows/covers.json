@@ -48,6 +48,7 @@
     "private-project",
     "attachments"
   ],
+  "apps/web/src/app/issues/add-options": ["custom-fields", "ideas-page", "ideas-list"],
   "apps/web/src/app/issues/activity": ["issue-history", "issue-comments", "deleted-issues"],
   "apps/web/src/app/issues/backlog": [
     "backlog*",

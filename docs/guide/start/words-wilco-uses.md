@@ -27,7 +27,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Priority             | How urgent it is, from **Highest** to **Lowest**.                                                                        | Priority                    |
 | Size                 | How big it is: XS, S, M, L or XL.                                                                                       | Story points, estimate      |
 | Label                | A free word on an issue, such as `mobile`, used to find and filter.                                                     | Label                       |
-| Custom field         | A field an Admin added, such as Customer or Due date.                                                                   | Custom field                |
+| Custom field         | A field the organisation's Owners and Admins defined, such as Customer or Due, shown in the projects that need it.       | Custom field                |
 | Linked issues        | Issues that block, are blocked by, duplicate or relate to this one.                                                     | Issue links                 |
 | Activity             | The comments and every change of an issue, with who made it and when.                                                   | Activity, history, comments |
 | Copy line for assistant | A line that tells an assistant to start the issue.                                                                   | (none)                      |
@@ -75,7 +75,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | ------------------ | ---------------------------------------------------------------------------------------------- | --------------------------- |
 | Organisation       | Everyone who uses this wilco, with its name and time zone.                                     | Site                        |
 | Owner              | An organisation role that can do everything, including naming other Owners and changing the organisation's settings.                                 | Site admin                  |
-| Admin              | In the organisation: manages people and creates projects. In a project: manages its members and settings. | Administrator, project admin |
+| Admin              | In the organisation: manages people, creates projects and is an Admin of every project. In a project: manages its members and settings, and deletes issues. | Administrator, project admin |
 | Member             | In a project: works on its issues and plans. In the organisation: everyone who signs in.        | User, project member        |
 | Viewer             | In a project: reads everything, changes nothing.                                               | Browse-only user            |
 | Connection         | An assistant allowed to work in wilco as you.                                                  | API token, app access       |

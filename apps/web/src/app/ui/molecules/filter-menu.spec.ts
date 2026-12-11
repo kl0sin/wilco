@@ -1,6 +1,7 @@
 import { CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, computed, signal, viewChild, type TemplateRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { declared } from '../atoms/testing';
 import { FilterMenu, type FilterOption } from './filter-menu';
 
@@ -22,13 +23,20 @@ import { FilterMenu, type FilterOption } from './filter-menu';
     />
     <button type="button" [cdkMenuTriggerFor]="status.menu()" i18n>Status</button>
     <button type="button" [cdkMenuTriggerFor]="labels.menu()" i18n>Label</button>
+    <app-filter-menu [label]="text.theme" [options]="[]" [emptyLabel]="text.where" />
   `,
 })
 class Host {
   readonly chosen = signal<readonly string[]>(['In progress']);
   readonly tags = signal<readonly string[]>(['auth', 'legacy-sync']);
   readonly missing = ['legacy-sync'];
-  protected readonly text = { status: 'Status', label: 'Label', find: 'Find a label' };
+  protected readonly text = {
+    status: 'Status',
+    label: 'Label',
+    find: 'Find a label',
+    theme: 'Theme',
+    where: 'Nothing to choose from. Add options under Columns on the Ideas list.',
+  };
   readonly glyph = viewChild.required<TemplateRef<unknown>>('glyph');
   protected readonly statuses = computed<readonly FilterOption[]>(() => [
     { value: 'To do', label: 'To do', glyph: this.glyph() },
@@ -211,6 +219,16 @@ describe('FilterMenu', () => {
       false,
       null,
     ]);
+  });
+
+  it('says its emptyLabel, in place of "Nothing to choose from.", while it has no option at all', async () => {
+    const { fixture } = await render();
+    const [, , empty] = fixture.debugElement
+      .queryAll(By.directive(FilterMenu))
+      .map((node) => node.componentInstance as FilterMenu);
+    expect(empty?.['none']()).toBe(
+      'Nothing to choose from. Add options under Columns on the Ideas list.',
+    );
   });
 
   it('draws an option’s glyph with the option as its context', async () => {

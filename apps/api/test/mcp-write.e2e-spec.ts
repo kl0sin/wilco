@@ -36,7 +36,7 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
       project: 'flt',
       title: 'Map loads slowly',
       type: ' bug ',
-      assignee: 'me',
+      assignee: 'Me',
       labels: ['map'],
     });
     const issue = issueOf(created);

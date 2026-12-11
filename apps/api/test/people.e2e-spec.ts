@@ -21,7 +21,7 @@ describe('people', () => {
   };
   const call = (
     who: Person,
-    method: 'get' | 'post' | 'patch',
+    method: 'get' | 'post' | 'patch' | 'put',
     path: string,
     body?: object,
     origin: string | null = TEST_ORIGIN,
@@ -104,13 +104,18 @@ describe('people', () => {
     // The schema strips unknown keys, so check the raw body: nothing beyond the contract leaves the server.
     for (const person of response.body as object[])
       expect(Object.keys(person).sort()).toEqual([
+        'assistant',
         'avatar',
         'disabledAt',
         'email',
         'id',
         'image',
+        'joinedAt',
+        'lastSeenAt',
+        'moreProjects',
         'name',
         'organisationRole',
+        'projects',
       ]);
   });
   it('answers a Member the list without email keys', async () => {
@@ -125,6 +130,185 @@ describe('people', () => {
         'organisationRole',
       ]);
     expect(userListSchema.parse(response.body)).toHaveLength(4);
+  });
+  // Connect and people design: Owners and Admins see when each person was last here in a browser, the assistant they connected most recently, their projects and when they joined; a Member's answer has none of these keys (checked above).
+  it('tells an Owner or Admin when each person was last seen, their latest assistant and projects', async () => {
+    const token = async (who: Person, name: string) =>
+      createdTokenSchema.parse(
+        (
+          await call(who, 'post', '/tokens', {
+            name,
+            scope: 'issues:read',
+            expiresInDays: 7,
+          }).expect(201)
+        ).body,
+      ).token.id;
+    // Tom: a token used on 1 Dec by Claude Code, a newer one used before it, and one never used, which is no connection.
+    const used = await token(tom, 'Claude Code on 1 Dec');
+    const older = await token(tom, 'Old laptop');
+    await token(tom, 'Never used');
+    await rows(
+      sql`update api_token set last_used_at = '2026-12-01T10:00:00Z', last_client = 'claude-code' where id = ${used}`,
+    );
+    await rows(sql`update api_token set last_used_at = '2026-11-20T10:00:00Z' where id = ${older}`);
+    // Jan: a sign-in that was never called: it connected when it signed in.
+    const signIn = await token(jan, 'Claude Desktop');
+    await rows(
+      sql`insert into oauth_client (id, name, redirect_uris) values ('client-1', 'Claude Desktop (wilco)', '{http://127.0.0.1/cb}')`,
+    );
+    await rows(
+      sql`update api_token set oauth_client_id = 'client-1', created_at = now() - interval '8 days' where id = ${signIn}`,
+    );
+    // Anna: a token she named herself, used by a client that never said its name: shown as no name, never as hers.
+    const plain = await token(anna, 'Anna private laptop');
+    await rows(sql`update api_token set last_used_at = '2026-12-02T10:00:00Z' where id = ${plain}`);
+    // Piotr: a token used once and revoked since: an ended connection is no assistant.
+    const ended = await token(piotr, 'Piotr ended');
+    await rows(
+      sql`update api_token set last_used_at = '2026-12-03T10:00:00Z', revoked_at = now() where id = ${ended}`,
+    );
+    // Piotr never signed in in a browser since the column came.
+    await rows(sql`update "user" set last_seen_at = null where id = ${piotr.userId}`);
+    await rows(
+      sql`update "user" set last_seen_at = '2026-12-09T15:00:00Z', created_at = '2026-09-08T09:00:00Z' where id = ${tom.userId}`,
+    );
+    // Tom is in Dispatch and Depot floor, and was in an archived project, which is not told; the Ideas board is no project of his work, so it is not told either.
+    const project = (key: string, archived: boolean, kind = 'delivery') =>
+      rows(
+        sql`insert into project (org_id, created_by, key, name, archived_at, kind) select id, ${anna.userId}, ${key}, ${key}, ${archived ? sql`now()` : null}, ${kind} from organisation`,
+      );
+    await project('DSP', false);
+    await project('DPF', false);
+    await project('OLD', true);
+    await project('IDEA', false, 'ideas');
+    await rows(
+      sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select p.org_id, 'user', ${tom.userId}, 'project', p.id, 'Member' from project p`,
+    );
+
+    await setRole(jan, 'Admin');
+    for (const viewer of [anna, jan]) {
+      const body = (await call(viewer, 'get', '/users').expect(200)).body;
+      // A token's name is free text its owner wrote, and is never sent to anyone else (as in the audit log).
+      for (const name of [
+        'Claude Code on 1 Dec',
+        'Old laptop',
+        'Never used',
+        'Anna private laptop',
+      ])
+        expect(JSON.stringify(body)).not.toContain(name);
+      const list = userListSchema.parse(body);
+      const by = Object.fromEntries(list.map((person) => [person.name, person]));
+      // Each viewer has just been seen by this very request.
+      expect(
+        Date.now() - Date.parse(by[viewer === anna ? 'Anna K.' : 'Jan S.']!.lastSeenAt!),
+      ).toBeLessThan(60_000);
+      expect(by['Piotr']).toMatchObject({ lastSeenAt: null, assistant: null, projects: [] });
+      expect(by['Tom R.']).toMatchObject({
+        lastSeenAt: '2026-12-09T15:00:00.000Z',
+        joinedAt: '2026-09-08T09:00:00.000Z',
+        projects: ['DPF', 'DSP'],
+        moreProjects: false,
+      });
+      // The name the client gave itself as people know it, else the name it registered under without " (wilco)", else none.
+      expect(by['Tom R.']?.assistant).toEqual({ name: 'Claude Code' });
+      expect(by['Jan S.']?.assistant).toEqual({ name: 'Claude Desktop' });
+      expect(by['Anna K.']?.assistant).toEqual({ name: null });
+    }
+    // A change answers the person with the same facts, so the row keeps them.
+    const changed = userListItemSchema.parse(
+      (await changeRole(anna, tom, 'Admin').expect(200)).body,
+    );
+    expect(changed).toMatchObject({
+      lastSeenAt: '2026-12-09T15:00:00.000Z',
+      assistant: { name: 'Claude Code' },
+      projects: ['DPF', 'DSP'],
+      joinedAt: '2026-09-08T09:00:00.000Z',
+    });
+    // A Member still gets neither, with every fact in place.
+    const member = (await call(piotr, 'get', '/users').expect(200)).body as object[];
+    for (const person of member) {
+      expect(person).not.toHaveProperty('lastSeenAt');
+      expect(person).not.toHaveProperty('assistant');
+      expect(person).not.toHaveProperty('projects');
+      expect(person).not.toHaveProperty('moreProjects');
+      expect(person).not.toHaveProperty('joinedAt');
+    }
+  });
+  // Projects on People (connect and people design, round 4, option A): up to three, where the person was active last first, and whether there are more; every one with the role there from GET /users/:id/projects, to an Owner or Admin alone.
+  it('orders a person’s projects by where they were active last, and lists them all to an Owner or Admin alone', async () => {
+    for (const [key, name] of [
+      ['YRD', 'Yard'],
+      ['NOD', 'North depot'],
+      ['HAY', 'Harbour yard'],
+      ['BRD', 'Bridge depot'],
+      ['OLD', 'Old depot'],
+    ])
+      await call(anna, 'post', '/projects', {
+        key,
+        name,
+        template: 'software',
+        visibility: 'private',
+      }).expect(201);
+    for (const [key, role] of [
+      ['YRD', 'Member'],
+      ['NOD', 'Viewer'],
+      ['HAY', 'Member'],
+      ['BRD', 'Viewer'],
+      ['OLD', 'Member'],
+    ])
+      await call(anna, 'put', `/projects/${key}/members/${tom.userId}`, { role }).expect(200);
+    // Added on four days, the latest last; Tom then works in the oldest of them, Yard, which goes first. An archived project is never told.
+    await rows(
+      sql`update role_binding rb set created_at = now() - (interval '1 day' * case p.key when 'YRD' then 4 when 'NOD' then 3 when 'HAY' then 2 else 1 end) from project p where p.id = rb.scope_id and rb.principal_id = ${tom.userId}`,
+    );
+    // Tom works in Yard today and ten days ago, and in Harbour yard five days ago: his latest event counts, so Yard goes first and Harbour yard after the bindings of Bridge depot (1 day) and North depot (3 days).
+    await call(tom, 'post', '/projects/YRD/issues', { title: 'Gate 3 sticks' }).expect(201);
+    await call(anna, 'post', '/projects/HAY/issues', { title: 'Crane check' }).expect(201);
+    // An imported change of Tom's, days back (issue_event is append-only, so it is written dated).
+    const before = (title: string, days: number) =>
+      rows(sql`
+        insert into issue_event (issue_id, project_id, occurred_at, actor_id, actor_kind, via, request_id, kind, field_key, old_value, new_value, old_display, new_display, source, external_id)
+        select i.id, i.project_id, now() - make_interval(days => ${days}), ${tom.userId}::uuid, 'user', 'import', uuidv7(), 'field_changed', 'priority',
+          to_jsonb('medium'::text), to_jsonb('high'::text), 'Medium', 'High', 'people-spec', ${title}
+        from issue i where i.title = ${title}`);
+    await before('Gate 3 sticks', 10);
+    await before('Crane check', 5);
+    await rows(sql`update project set archived_at = now() where key = 'OLD'`);
+    // Jan is in exactly three: all of them, and no more.
+    for (const key of ['YRD', 'NOD', 'HAY'])
+      await call(anna, 'put', `/projects/${key}/members/${jan.userId}`, { role: 'Viewer' }).expect(
+        200,
+      );
+
+    const list = userListSchema.parse((await call(anna, 'get', '/users').expect(200)).body);
+    const by = Object.fromEntries(list.map((person) => [person.name, person]));
+    expect(by['Tom R.']).toMatchObject({ projects: ['YRD', 'BRD', 'NOD'], moreProjects: true });
+    expect(by['Jan S.']).toMatchObject({ moreProjects: false });
+    expect(by['Jan S.']?.projects).toHaveLength(3);
+    expect(by['Piotr']).toMatchObject({ projects: [], moreProjects: false });
+
+    const all = [
+      { key: 'YRD', name: 'Yard', role: 'Member' },
+      { key: 'BRD', name: 'Bridge depot', role: 'Viewer' },
+      { key: 'NOD', name: 'North depot', role: 'Viewer' },
+      { key: 'HAY', name: 'Harbour yard', role: 'Member' },
+    ];
+    expect((await call(anna, 'get', `/users/${tom.userId}/projects`).expect(200)).body).toEqual(
+      all,
+    );
+    await setRole(jan, 'Admin');
+    expect((await call(jan, 'get', `/users/${tom.userId}/projects`).expect(200)).body).toEqual(all);
+    expect((await call(anna, 'get', `/users/${piotr.userId}/projects`).expect(200)).body).toEqual(
+      [],
+    );
+    // A Member is refused the same way whether the person exists or not, and is told no project.
+    for (const id of [tom.userId, '019aa0c0-0000-7000-8000-000000000999']) {
+      const refused = await call(piotr, 'get', `/users/${id}/projects`).expect(403);
+      expect(refused.body.code).toBe('forbidden');
+      expect(JSON.stringify(refused.body)).not.toMatch(/YRD|Yard/);
+    }
+    await call(anna, 'get', '/users/019aa0c0-0000-7000-8000-000000000999/projects').expect(404);
+    await call(anna, 'get', '/users/nope/projects').expect(400);
   });
   it('gives an organisation Admin the emails too (decision 35)', async () => {
     await setRole(jan, 'Admin');

@@ -21,7 +21,7 @@ Open **Board** in the project's sidebar.
 
 ## What the board shows
 
-- **Sprint** shows the issues of the running sprint. The header says the sprint's name, how far it has got, the working days left and its goal. When no sprint runs, the board says "No sprint is running." with **Plan in the backlog** and **Show all open issues**. See [Plan a sprint](../plan/plan-a-sprint.md).
+- **Sprint** shows the issues of the running sprint. The header says the sprint's name, how far it has got, the working days left and its goal. When no sprint runs, the board says "No sprint is running.", or when the next one begins, such as "Sprint 3 begins on Mon 4 Jan.", with **Plan in the backlog** and **Show all open issues**. See [Plan a sprint](../plan/plan-a-sprint.md).
 - **All open** shows every open issue of the project, in or out of a sprint. The **Done** column then shows "Done in the last 14 days".
 
 The filters above the columns narrow the cards. See [Filter the issue list](filter-the-issue-list.md).

@@ -104,6 +104,10 @@ const answered = (page: Page, key: string, what: 'order' | 'undo') =>
       response.url().endsWith(`/api/v1/projects/${key}/${what}`),
   );
 
+/** After a goto or a reload: the view switch is drawn only once the project, its sprints and every list's first page are read. Those reads go one after another, and on a loaded machine they took over the usual five seconds (2026-12-09: four in a row at 0.5 to 2 s each, the page still loading at 5 s), so this one wait has the ceiling the styleguide's waits after a goto have. */
+const loaded = (page: Page) =>
+  expect(page.getByRole('group', { name: 'Backlog view' })).toBeVisible({ timeout: 15_000 });
+
 /** A group by the start of its fold's name (the epic's name, or "No epic"). */
 const group = (page: Page, name: string): Locator =>
   page.locator('app-backlog-group').filter({
@@ -216,6 +220,7 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
 
   // 1. Grouped by epic by default: the switch, the heading, the groups in the epics' order and "No epic" last; the long group shows its first 20 and Show more.
   await page.goto(`/projects/${s.key}/backlog`);
+  await loaded(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
   const view = page.getByRole('group', { name: 'Backlog view' });
   await expect(view.getByRole('button', { name: 'Grouped by epic' })).toHaveAttribute(
@@ -345,6 +350,7 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   let reads: string[] = [];
   page.on('request', (request) => reads.push(request.url()));
   await page.reload();
+  await loaded(page);
   await expect(fold(page, BILLING)).toHaveAttribute('aria-expanded', 'false');
   expect(reads.filter((url) => url.includes(`epic=${s.billing}`))).toEqual([]);
   await expect(group(page, BILLING).locator('li[data-key]')).toHaveCount(0);
@@ -353,6 +359,7 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   await view.getByRole('button', { name: 'One list' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Backlog' })).toBeVisible();
   await page.reload();
+  await loaded(page);
   await expect(view.getByRole('button', { name: 'One list' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -371,6 +378,7 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
     route.fulfill({ status: 500, json: { statusCode: 500, code: 'internal', message: 'x' } }),
   );
   await page.reload();
+  await loaded(page);
   await expect(group(page, HANDOVER)).toContainText('This group did not load.');
   await expect.poll(() => keysOf(group(page, BILLING))).toEqual(s.b);
   await page.unroute(failing);
@@ -581,6 +589,7 @@ test('the grouped backlog under reduced motion: a fold, a reorder and the switch
     await signIn(page);
     const s = await seed(page, key);
     await page.goto(`/projects/${key}/backlog`);
+    await loaded(page);
     await expect.poll(() => folds(page)).toEqual([DRIVER, HANDOVER, BILLING, STOP, 'No epic']);
     await fold(page, HANDOVER).click();
     expect(await moving(page)).toEqual([]);

@@ -403,7 +403,7 @@ test('the New issue dialog writes its description in the same editor, toolbar on
     headers: origin(page),
   });
   expect(created.ok()).toBe(true);
-  await page.goto(`/projects/${key}`);
+  await page.goto(`/projects/${key}/issues`);
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
   await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
@@ -495,7 +495,7 @@ test('the keyboard reaches a task box and the toolbar without changing the list,
   expect(await stored(page, ISSUE)).toBe(written.replace('- [ ] task a', '- [x] task a'));
 
   // The dialog creates from its toolbar too.
-  await page.goto(`/projects/${key}`);
+  await page.goto(`/projects/${key}/issues`);
   await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await dialog.getByRole('textbox', { name: 'Title' }).fill('From the toolbar');

@@ -9,7 +9,7 @@ also: MCP, AI, Claude, Codex, token, API key, connector, add-on, mcpb, OAuth, si
 
 An assistant connected to wilco works on issues as you: it finds and reads issues, and if you allow it, creates, edits, moves and comments on them. It never does more than you can. Every change it makes shows in the issue's history with the assistant's name, such as "over MCP · Claude Code".
 
-Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone, open **Menu** first. Pick what you use, and the steps show under it. It takes about a minute.
+Open **Connect your assistant** in the sidebar: the dark button under the search while you have none connected, else a row under **Workspace**. On a phone, open **Menu** first. Pick what you use to see its steps.
 
 ## Claude Desktop
 
@@ -19,13 +19,13 @@ Open **Connect your assistant** in the sidebar, under **Workspace**. On a phone,
 2. Open the file. Claude Desktop asks to install it: click **Install**.
 3. The first time the add-on starts, your browser opens wilco. Check what Claude may do (below) and click **Allow**.
 
-wilco then says **Connected**: which assistant works as you, with what access, until when, and a few things to try asking.
+wilco then says **Connected**, with what the assistant may do and a few things to try asking.
 
 If your company's Claude plan keeps a list of allowed add-ons, only an Owner of your Claude organisation can install it. Send them this page.
 
 ### If your wilco is on the internet
 
-When whoever runs your wilco has made it reachable from the internet, the Claude Desktop tile shows **Add to Claude** instead. It opens Claude with wilco filled in: click **Add**, then **Allow** in wilco. The connection then works in Claude Desktop, on claude.ai and in the Claude app on your phone.
+When your wilco is on the internet, the Claude Desktop tile shows **Add to Claude** instead. It opens Claude with wilco filled in: click **Add**, then **Allow** in wilco. The connection then works in Claude Desktop, on claude.ai and in the Claude app on your phone.
 
 ## claude.ai
 
@@ -35,7 +35,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
 
 ## Claude Code
 
-![Connect Claude Code: paste one line in the terminal, type /mcp in Claude Code, then click Allow in the browser.](../images/connect-claude-code.png)
+![Connect Claude Code: paste one line in the terminal, type /mcp in a new Claude Code session, choose wilco and then Authenticate, then click Allow in the browser.](../images/connect-claude-code.png)
 
 1. Click **Copy** and paste the line in your terminal. It looks like this, with your wilco's address:
 
@@ -43,7 +43,7 @@ If your wilco is on the internet, the steps are those of **Add to Claude** above
    claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp/oauth
    ```
 
-2. In Claude Code, type `/mcp` and choose **wilco**.
+2. Start a new Claude Code session and type `/mcp`. Choose **wilco**, then **Authenticate**. A session that was already open does not see wilco yet.
 3. Your browser opens wilco. Click **Allow**.
 
 If you added wilco with a token before, run `claude mcp remove wilco` first. Claude Code does not sign in while a token is set.
@@ -64,7 +64,11 @@ If no browser opens, run `codex mcp login wilco`.
 
 ## Another assistant
 
-Most assistants that use tools from a server have a place to add one, often called "MCP server" or "connector". Give it the address the page shows, which ends in `/mcp/oauth`, and click **Allow** when your browser opens wilco. If the assistant asks for a token instead, see [Use a token](#use-a-token).
+Most assistants have a place to add an "MCP server" or "connector". Give it the address the page shows, which ends in `/mcp/oauth`, and click **Allow** when your browser opens wilco. If the assistant asks for a token instead, see [Use a token](#use-a-token).
+
+## The wilco CLI
+
+The `wilco` command works on issues from your terminal. Pick **wilco CLI** for its three lines: install it, sign in through your browser, and try `wilco issues`. See [Install wilco in the terminal and sign in](use-wilco-from-the-terminal.md).
 
 ## Choose what the assistant may do
 
@@ -72,13 +76,13 @@ When an assistant signs in, wilco asks you first, every time.
 
 ![Connect Claude Code to wilco, as Piotr: the name, Read issues or Read and change issues, All projects I can see or Only these, and Expires in 90 days. Deny and Allow.](../images/connect-consent.png)
 
-- **Access**: **Read issues** lets it search and read issues and their history. **Read and change issues** also lets it create, edit, move and comment.
+- **Access**: **Read issues** lets it search and read issues and their history. **Read and change issues** also lets it create, edit, move, comment, and delete issues where you are an Admin.
 - **Projects**: **All projects I can see**, now and later, or **Only these**.
 - **Expires**: in 7, 30, 90 or 365 days. When it expires, the assistant opens this page again.
 
 The page names the assistant as the assistant names itself, and says where it returns. wilco cannot confirm that name: click **Allow** only if you started the sign-in yourself. **Deny** connects nothing.
 
-Signing in again from the same assistant replaces its earlier connection.
+When a sign-in replaces an earlier connection of the same assistant, the page says so, with when that one was last used.
 
 ## Stop an assistant
 
@@ -98,7 +102,7 @@ Use a token for scripts and CI, for assistants that cannot open a browser, and w
 4. Copy the token now. wilco shows it only once.
 5. Pick your assistant in the panel under the token and follow its step. The token is filled in.
 
-The panel says "Waiting for the first call…" until the assistant connects, then "Connected as Claude Code, just now". You can have 20 active tokens.
+You can have 20 active tokens.
 
 For Claude Code, the plugin `wilco-token` keeps the token in your system keychain instead of a settings file. See [The Claude Code plugin](tools-and-prompts.md#the-claude-code-plugin).
 

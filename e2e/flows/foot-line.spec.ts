@@ -186,7 +186,7 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
 
   // The issue list: the same line; N focuses the rows in the list's order, then opens the next in the pane once the pane is open.
   const listLines = linesRead(you, KEY);
-  await you.goto(`/projects/${KEY}`);
+  await you.goto(`/projects/${KEY}/issues`);
   await listLines;
   await expect(row(A).locator('app-foot-line')).toHaveText(
     new RegExp(`^\\s*Mentioned you\\s+·\\s+${piotr.name}\\s+·\\s+`),
@@ -201,12 +201,20 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   await you.locator('h1').click();
   await press(you, 'n');
   await expect.poll(() => focusedKey(you)).toBe(listOrder[0]);
-  // The pane narrows the list: a row with a foot line keeps its height, nothing under it moves.
-  const height = () =>
-    you
-      .locator(`a[data-peek="${listOrder[1]}"]`)
-      .evaluate((link) => link.closest('li')?.getBoundingClientRect().height ?? 0);
-  const before = await height();
+  // The pane narrows the list: every foot line stays whole, wrapping in whole words rather than ending in an ellipsis (the owner's whole words over a kept height), inside its row.
+  const whole = () =>
+    you.locator('ul[aria-label="Issues"] app-foot-line').evaluateAll((lines) =>
+      lines.map((line) => {
+        const words = line.querySelector('span')!;
+        const row = line.closest('li')!.getBoundingClientRect();
+        return {
+          cut:
+            getComputedStyle(words).textOverflow === 'ellipsis' ||
+            words.scrollWidth > words.clientWidth + 1,
+          inside: words.getBoundingClientRect().right <= row.right + 1,
+        };
+      }),
+    );
   await you.locator(`a[data-peek="${listOrder[0]}"]`).click();
   await expect(you.getByRole('region', { name: `Preview of ${listOrder[0]}` })).toBeVisible();
   // Its opening motion ended (loops such as a skeleton's shimmer are left alone).
@@ -218,7 +226,9 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
-  expect(await height()).toBe(before);
+  const lines = await whole();
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines).toEqual(lines.map(() => ({ cut: false, inside: true })));
   await you.locator(`a[data-peek="${listOrder[0]}"]`).focus();
   await press(you, 'n');
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
@@ -352,7 +362,7 @@ test('The foot line at 390 × 844 with touch: the board’s card and the list’
   await checkAccessibility(you, 'The board with a foot line at 390');
 
   const listLines = linesRead(you, KEY);
-  await you.goto(`/projects/${KEY}`);
+  await you.goto(`/projects/${KEY}/issues`);
   await listLines;
   const line = you
     .locator('li')

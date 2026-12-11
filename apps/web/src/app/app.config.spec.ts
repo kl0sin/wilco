@@ -33,9 +33,10 @@ describe('appConfig', () => {
     ).toEqual([
       // The two pages a first visit lands on are lazy too, so the initial bundle keeps their parts out.
       ['', 'Projects – wilco', 1, true],
-      // Signed in, then allowed to create: a Member who pastes the address lands on Projects.
-      ['projects/new', 'New project – wilco', 2, true],
-      ['projects/:key', 'resolver', 1, true],
+      ['projects/new', 'New project – wilco', 1, true],
+      // The project as a whole: a redirect to the view the person used last in it, else Issues (design 2026-12-10-wilco-project-last-view).
+      ['projects/:key', undefined, 0, false],
+      ['projects/:key/issues', 'resolver', 1, true],
       ['projects/:key/backlog', 'resolver', 1, true],
       ['projects/:key/board', 'resolver', 1, true],
       ['projects/:key/releases', 'resolver', 1, true],
@@ -79,7 +80,7 @@ describe('appConfig', () => {
     expect(helps(routes)).toEqual([
       ['', 'start/sign-in-and-find-your-way'],
       ['projects/new', 'admin/create-a-project'],
-      ['projects/:key', 'views/filter-the-issue-list'],
+      ['projects/:key/issues', 'views/filter-the-issue-list'],
       ['projects/:key/backlog', 'plan/order-the-backlog'],
       ['projects/:key/board', 'views/work-on-the-board'],
       ['projects/:key/releases', 'plan/plan-and-ship-a-release'],
@@ -259,7 +260,7 @@ describe('appConfig', () => {
     expect(PRODUCTION_DEV_ROUTES).toEqual([]);
   });
   it.each([
-    ['projects/:key', 'FLT'],
+    ['projects/:key/issues', 'FLT'],
     ['issues/:key', 'FLT-449'],
   ])('titles %s after its key', (path, key) => {
     const title = routes.find((route) => route.path === path)?.title as ResolveFn<string>;
@@ -269,7 +270,7 @@ describe('appConfig', () => {
       ),
     ).toBe(`${key} – wilco`);
   });
-  it('hands the key in the address to the issue list', async () => {
+  it('hands the key in the address to the issue list, where a project opens the first time', async () => {
     const server = fakeServer({
       'GET /projects/FLT': { status: 200, body: FLEET },
       'GET /projects/FLT/issues': { status: 200, body: { items: [], nextCursor: null } },

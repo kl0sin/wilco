@@ -52,15 +52,51 @@ export const meSchema = z.object({
   ),
   // Whether pictures from any https host may load (the install's WILCO_REMOTE_IMAGES); absent is no, and the web draws such a picture as a link.
   remoteImages: z.optional(z.boolean()),
+  // Whether one of the caller's own assistants has ever connected: a sign-in finished through OAuth, or a token of theirs was used, revoked or expired since or not (connect and people design). Until then the sidebar's Connect row stands out; absent is yes, so it never stands out by mistake.
+  assistantConnected: z.optional(z.boolean()),
 });
 export type IdeasPlace = Me['ideasBoards'][number];
 export type Me = z.infer<typeof meSchema>;
 
-// `email` only for an organisation Owner or Admin (decision 35); `personSchema` keeps it required for /me.
+// The assistant a person connected most recently (connect and people design), by the name the server works out: the name its MCP client last gave itself as people know it (`clientDisplayName`), else the name a sign-in's client registered under without the " (wilco)" Claude Code adds, else null ("An assistant"). Never the token's own name: its owner may write anything into it, and it is never sent to anyone else.
+export const personAssistantSchema = z.object({
+  name: z.nullable(z.string()),
+});
+
+// The names MCP clients give themselves (clientInfo.name), as people know them. Codex has sent both; `wilco-cli` is wilco's own command (packages/cli).
+const KNOWN: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  'codex-mcp-client': 'Codex',
+  'wilco-cli': 'wilco CLI',
+};
+
+/** The name a token's last client gave itself, as people know it; one wilco does not know is shown as sent. Claude Desktop's add-on passes its sessions through mcp-remote, which adds " (via mcp-remote 0.16.7)": Desktop's chat calls itself "claude-ai" there, and its agent "local-agent-mode-<server>" with or without it. */
+export function clientDisplayName(sent: string): string {
+  const bridged = /^(.+) \(via mcp-remote [^)]*\)$/.exec(sent)?.[1];
+  const name = bridged ?? sent;
+  if (name.startsWith('local-agent-mode-') || bridged === 'claude-ai') return 'Claude Desktop';
+  return Object.hasOwn(KNOWN, name) ? (KNOWN[name] ?? sent) : sent;
+}
+
+/** The name a sign-in's client registered under, without the " (wilco)" Claude Code adds to it; null when it leaves nothing. */
+export const registeredName = (registered: string | null): string | null =>
+  registered?.replace(/\s*\(wilco\)$/i, '') || null;
+export type PersonAssistant = z.infer<typeof personAssistantSchema>;
+
+// `email`, `lastSeenAt`, `assistant`, `projects` and `joinedAt` only for an organisation Owner or Admin (decision 35; connect and people design): absent for a Member, null when there is none. `personSchema` keeps `email` required for /me.
 export const userListItemSchema = z.extend(z.omit(personSchema, { email: true }), {
   email: z.optional(z.email()),
   organisationRole: organisationRoleSchema,
   disabledAt: z.nullable(z.iso.datetime()),
+  // When the person last used wilco in a browser, to the hour; null when never.
+  lastSeenAt: z.optional(z.nullable(z.iso.datetime())),
+  assistant: z.optional(z.nullable(personAssistantSchema)),
+  // Up to three keys of the projects the person was added to (archived ones and Ideas boards left out), where they were active last first; `moreProjects` says whether there are others, never how many. Every one, with the role there, from GET /users/:id/projects.
+  projects: z.optional(z.array(z.string()).check(z.maxLength(3))),
+  moreProjects: z.optional(z.boolean()),
+  // When the person first signed in.
+  joinedAt: z.optional(z.iso.datetime()),
 });
 export type UserListItem = z.infer<typeof userListItemSchema>;
 export const userListSchema = z.array(userListItemSchema);

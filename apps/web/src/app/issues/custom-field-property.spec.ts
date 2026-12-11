@@ -1,8 +1,10 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import type { CustomValue, PersonRef, ProjectField } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
+import { FilterMenu } from '../ui/molecules/filter-menu';
 import { CustomFieldProperty } from './custom-field-property';
 import {
   CUSTOMER,
@@ -28,6 +30,7 @@ const PIOTR: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Pi
     [glyphs]="glyphs()"
     [quietEmpty]="quiet()"
     [scale]="scale()"
+    [emptyOptions]="emptyOptions()"
     (changed)="sent.push($event)"
   />`,
 })
@@ -39,6 +42,7 @@ class Host {
   readonly glyphs = signal(true);
   readonly quiet = signal(false);
   readonly scale = signal(false);
+  readonly emptyOptions = signal<string | undefined>(undefined);
   readonly people = [JAN, PIOTR];
   readonly sent: (CustomValue | null)[] = [];
 }
@@ -72,11 +76,15 @@ const choose = (words: string) =>
     .find((option) => option.querySelector('.tw\\:sr-only')?.textContent?.trim() === words)
     ?.click();
 
+const WHERE = 'Nothing to choose from. Add options in Columns › Options.';
+/** The line an open menu with no option says. */
+const said = () => text(document.querySelector('p.none'));
+
 async function render(
   field: ProjectField,
   value: CustomValue | null | undefined,
   canEdit = true,
-  look: { glyphs?: boolean; quiet?: boolean; scale?: boolean } = {},
+  look: { glyphs?: boolean; quiet?: boolean; scale?: boolean; emptyOptions?: string } = {},
 ) {
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
@@ -89,6 +97,7 @@ async function render(
   host.glyphs.set(look.glyphs ?? true);
   host.quiet.set(look.quiet ?? false);
   host.scale.set(look.scale ?? false);
+  host.emptyOptions.set(look.emptyOptions);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const settle = () => fixture.whenStable();
@@ -286,6 +295,24 @@ describe('CustomFieldProperty', () => {
       ?.click();
     await settle();
     expect(host.sent.at(-1)).toBeNull();
+  });
+
+  it('says where options are added in the open menu of a select with none, when told', async () => {
+    const { control, settle } = await render({ ...CUSTOMER, options: [] }, null, true, {
+      emptyOptions: WHERE,
+    });
+    control()?.click();
+    await settle();
+    expect(said()).toBe(WHERE);
+  });
+
+  it('gives the same line to a multi-select’s menu, which says it while it has no option', async () => {
+    const { fixture } = await render({ ...PLATFORMS, options: [] }, [], true, {
+      emptyOptions: WHERE,
+    });
+    const menu = fixture.debugElement.query(By.directive(FilterMenu))
+      .componentInstance as FilterMenu;
+    expect(menu.emptyLabel()).toBe(WHERE);
   });
 
   it('draws each option’s glyph in the multi-select menu (settings-issue-fields frame 03)', async () => {

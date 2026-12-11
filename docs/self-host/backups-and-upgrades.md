@@ -58,12 +58,21 @@ Outside the image the API keeps the files in `ATTACHMENTS_DIR` (by default `.dat
 
 The migrations run as the migration role before the new API starts.
 
-With the published image ([Install wilco on a server](install-on-a-server.md#upgrade)), back up, then in the install's folder:
+With the published image ([Install wilco on a server](install-on-a-server.md#upgrade)):
 
-```sh
-docker compose pull
-docker compose up -d --wait
-```
+1. Check the tag in `WILCO_IMAGE` in the install's `.env`. A pull takes only the patch releases of the line the tag names: `ghcr.io/kl0sin/wilco:0.1` gets 0.1.1 and 0.1.2, never 0.2.0.
+   - For a new minor version, change the tag to the new line, such as from `:0.1` to `:0.2`. Read that version's part of the [changelog](../../CHANGELOG.md) first: a step it asks for comes first under the version.
+   - When the tag names a full version, such as `:0.1.1`, change it to the new full version.
+   - For a patch of the line the tag names, such as 0.1.2 on `:0.1`, change nothing.
+2. Back up, as above.
+3. In the install's folder, get the new image and start it:
+
+   ```sh
+   docker compose pull
+   docker compose up -d --wait
+   ```
+
+   `up` runs `migrate` first: the new wilco starts only once the migrations have finished.
 
 With the compose file in the repository, which builds the image:
 

@@ -31,6 +31,11 @@ import {
   createIssueInput,
   deleteCommentInput,
   deleteCommentOutput,
+  deleteIssueInput,
+  deleteIssueOutput,
+  type CustomValue,
+  type FieldsInput,
+  type ProjectField,
   editCommentInput,
   findUsersInput,
   findUsersOutput,
@@ -350,7 +355,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Get a project's schema",
       description:
-        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
+        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields: each with its kind, its options, whether it is required and the types it is for, which create_issue and update_issue take in fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
       inputSchema: withJsonSchema(getProjectSchemaInput),
       outputSchema: withJsonSchema(getProjectSchemaOutput),
       annotations: READ,
@@ -860,25 +865,33 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'create_issue',
       {
         title: 'Create an issue',
-        description: `Create an issue in a project. type is a type name from get_project_schema (default: the project's first standard type); assignee is "me", a person's whole name, an email or an id from find_users, or null; parent is the key of an epic of the same project to make it in (an epic itself has none); sprint is "current", "next", a sprint's name or "backlog" (the default). ${RETRY_ID} ${MENTION_HOW}`,
+        description: `Create an issue in a project. type is a type name from get_project_schema (default: the project's first standard type); assignee is "me", a person's whole name, an email or an id from find_users, or null; parent is the key of an epic of the same project to make it in (an epic itself has none); sprint is "current", "next", a sprint's name or "backlog" (the default). ${FIELDS_HOW} ${RETRY_ID} ${MENTION_HOW}`,
         inputSchema: withJsonSchema(createIssueInput),
         outputSchema: withJsonSchema(createIssueOutput),
         annotations: { ...WRITE, idempotentHint: false },
       },
-      ({ project, type, assignee, parent, sprint, ...fields }, ctx) =>
+      ({ project, type, assignee, parent, sprint, fields: named, ...fields }, ctx) =>
         run(async () => {
           const access = callAccess(context, ctx);
-          // Every name is resolved before anything is written, so an unknown sprint or person creates nothing.
+          // Every name is resolved before anything is written, so an unknown sprint, person or field creates nothing.
           const number =
             sprint === undefined
               ? undefined
               : await sprintNumberOf(planning, access, project, sprint);
-          const made = await issues.create(access, project, {
-            ...fields,
-            typeId: await typeIdOf(projects, access, project, type),
-            assigneeId: await assigneeOf(context, access, assignee),
-            ...(parent === undefined ? {} : { parentKey: parent }),
-          });
+          const typeId = await typeIdOf(projects, access, project, type);
+          const custom =
+            named === undefined
+              ? undefined
+              : await customValuesOf(context, access, project, typeId, named);
+          const made = await issues
+            .create(access, project, {
+              ...fields,
+              typeId,
+              assigneeId: await assigneeOf(context, access, assignee),
+              ...(parent === undefined ? {} : { parentKey: parent }),
+              ...(custom === undefined ? {} : { customValues: custom.values }),
+            })
+            .catch(customRefusal(custom));
           const { created } = made;
           let { issue } = made;
           // The sprint is a second write (the create takes none); a failure names the issue made, so a retry with the same id finishes it.
@@ -912,27 +925,46 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       'update_issue',
       {
         title: 'Update an issue',
-        description: `Change fields of an issue. version is the version you read (get_issue); if someone changed the issue since, nothing is saved and the answer says the current version. The description is replaced whole. assignee is "me", a person's whole name, an email or an id from find_users, or null. ${MENTION_HOW}`,
+        description: `Change fields of an issue. version is the version you read (get_issue); if someone changed the issue since, nothing is saved and the answer says the current version. The description is replaced whole. assignee is "me", a person's whole name, an email or an id from find_users, or null. ${FIELDS_HOW} ${MENTION_HOW}`,
         inputSchema: withJsonSchema(updateIssueInput),
         outputSchema: withJsonSchema(writeIssueOutput),
         annotations: { ...WRITE, idempotentHint: true },
       },
       (args, ctx) =>
         run(async () => {
-          const { key, version, type, assignee, ...fields } = args;
+          const { key, version, type, assignee, fields: named, ...fields } = args;
           const access = callAccess(context, ctx);
-          // The key's project is read only for a type name, through `get`: a hidden or missing key answers issue_not_found either way.
+          // The key's project is read only for a type or field names, through `get`: a hidden or missing key answers issue_not_found either way.
+          const current =
+            type === undefined && named === undefined ? undefined : await issues.get(access, key);
           const typeId =
-            type === undefined
+            type === undefined || current === undefined
               ? undefined
-              : await typeIdOf(projects, access, (await issues.get(access, key)).projectKey, type);
-          const issue = await issues.update(access, key, {
-            ...fields,
-            version,
-            typeId,
-            assigneeId: await assigneeOf(context, access, assignee),
-          });
-          const sent = UPDATE_FIELDS.filter((field) => args[field] !== undefined);
+              : await typeIdOf(projects, access, current.projectKey, type);
+          // Field names are looked up for the type the issue has after this save.
+          const custom =
+            named === undefined || current === undefined
+              ? undefined
+              : await customValuesOf(
+                  context,
+                  access,
+                  current.projectKey,
+                  typeId ?? current.type.id,
+                  named,
+                );
+          const issue = await issues
+            .update(access, key, {
+              ...fields,
+              version,
+              typeId,
+              assigneeId: await assigneeOf(context, access, assignee),
+              ...(custom === undefined ? {} : { customValues: custom.values }),
+            })
+            .catch(customRefusal(custom));
+          // The custom fields by their names, in place of the one argument that holds them.
+          const sent = UPDATE_FIELDS.filter((field) => args[field] !== undefined).flatMap(
+            (field): string[] => (field === 'fields' ? (custom?.names ?? []) : [field]),
+          );
           return {
             text:
               issue.version === version
@@ -962,6 +994,31 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           return {
             text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).`,
             structured: shown(moved, undefined, await customOf(context, access, moved)).structured,
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'delete_issue',
+      {
+        title: 'Delete an issue',
+        description:
+          "Delete an issue made by mistake or twice, as the app's Delete does: it leaves every list, board and search. version is the version you read (get_issue). Only the project's Admins (and the organisation's Owners and Admins) can delete. Nothing is lost: those Admins can restore it, with its history, comments and links, in the project's Settings › Deleted issues; no tool restores it. To end work that will not be done, move it to a done status with transition_issue instead. Ask your person before you call this.",
+        inputSchema: withJsonSchema(deleteIssueInput),
+        outputSchema: withJsonSchema(deleteIssueOutput),
+        annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+      },
+      ({ key, version }, ctx) =>
+        run(async () => {
+          await issues.remove(callAccess(context, ctx), key, version).catch((error: unknown) => {
+            // The refusal is recorded by then (issue_deleted, denied); the words say who may.
+            if (isApiError(error, 'forbidden'))
+              throw apiError(403, 'forbidden', "Only the project's Admins can delete its issues.");
+            throw error;
+          });
+          return {
+            text: `Deleted ${key}. A project Admin can restore it in Settings › Deleted issues.`,
+            structured: z.parse(deleteIssueOutput, { key, deleted: true }),
           };
         }, logger),
     );
@@ -1672,6 +1729,136 @@ async function typeIdOf(
       `${oneLine(schema.name)} has no type "${type}". Its types are: ${names(schema.types)}.`,
     );
   return found.id;
+}
+
+// How create_issue and update_issue take custom values (MCP fields and delete design).
+const FIELDS_HOW =
+  "fields sets custom fields by their name as get_project_schema lists them (any case): an option's label, a list of labels for a multi-select, a person as assignee takes one, a number, a date as YYYY-MM-DD, a text, or true or false; null clears.";
+
+type CustomSent = {
+  values: Record<string, CustomValue | null>; // by field id, as PATCH /issues/:key takes them
+  names: string[]; // the fields' own names, in the order sent
+  fields: readonly ProjectField[]; // the fields shown for the type, for the words of a refusal
+  project: string; // the project's name, for the words of a refusal
+  people: Map<string, string>; // a person field's id to the name of the person sent, for the words of a refusal
+};
+
+// What a field takes, in one sentence: the words of every refused value.
+function fieldTakes(field: ProjectField): string {
+  const name = oneLine(field.name);
+  const live = field.options.filter((option) => !option.retired).map((o) => oneLine(o.label));
+  if ((field.type === 'select' || field.type === 'multi_select') && live.length === 0)
+    return `${name} has no options yet. Add them in the app first.`;
+  const takes = {
+    select: `one of: ${live.join(', ')}`,
+    multi_select: `a list of: ${live.join(', ')}`,
+    user: 'a person: "me", a whole name, an email or an id from find_users',
+    number: 'a number',
+    date: 'a date as YYYY-MM-DD',
+    text: 'a text of at most 2000 characters',
+    checkbox: 'true or false',
+  }[field.type];
+  return `${name} takes ${takes}.`;
+}
+
+// Custom values by field name as the ids PATCH /issues/:key takes, for the one write path (MCP fields and delete design): a field among those the project shows for `typeId` (its first standard type when none), an option by its label among all its options (the service keeps a retired one the issue holds and refuses any other), a person as assignee takes one. A value of another shape is passed on for the service's own check, whose refusal customRefusal words.
+async function customValuesOf(
+  context: ToolContext,
+  access: Access,
+  projectKey: string,
+  typeId: string | undefined,
+  sent: FieldsInput,
+): Promise<CustomSent> {
+  const schema = await context.projects.getSchema(access, projectKey);
+  const type = schema.types.find((t) =>
+    typeId === undefined ? t.level === 'standard' : t.id === typeId,
+  );
+  const fields = schema.fields.filter(
+    (field) => field.typeIds === null || (type !== undefined && field.typeIds.includes(type.id)),
+  );
+  const values: Record<string, CustomValue | null> = {};
+  const names: string[] = [];
+  const people = new Map<string, string>();
+  for (const [name, raw] of Object.entries(sent)) {
+    // Blank text clears whatever the kind, as "" and [] do: never a list holding "", never an option "  ".
+    const value = typeof raw === 'string' && raw.trim() === '' ? '' : raw;
+    const field = byName(fields, name);
+    if (!field)
+      throw apiError(
+        422,
+        'unknown_field',
+        `${oneLine(schema.name)} has no field ${JSON.stringify(oneLine(name.trim()))} for the type ${oneLine(type?.name ?? '')}. Its fields there: ${fields.map(({ name }) => oneLine(name)).join(', ') || 'none'}.`,
+      );
+    if (field.id in values)
+      throw apiError(422, 'unknown_field', `${oneLine(field.name)} is named twice.`);
+    names.push(oneLine(field.name));
+    const optionId = (label: string) => {
+      if (label.trim() === '') return label;
+      // A live option first: one may share its label with a retired one.
+      const named = field.options.map((option) => ({ ...option, name: option.label }));
+      const found =
+        byName(
+          named.filter((option) => !option.retired),
+          label,
+        ) ?? byName(named, label);
+      if (found) return found.id;
+      throw apiError(
+        422,
+        'invalid_field_value',
+        field.options.some((option) => !option.retired)
+          ? `${JSON.stringify(oneLine(label))} is not an option of ${oneLine(field.name)}. ${fieldTakes(field)}`
+          : fieldTakes(field),
+      );
+    };
+    const person =
+      field.type === 'user' && typeof value === 'string' && value !== ''
+        ? await assigneeOf(context, access, value.trim(), 'can be chosen here')
+        : undefined;
+    if (typeof person === 'string') {
+      const found = (await context.issues.peopleNames([person])).get(person);
+      if (found !== undefined) people.set(field.id, found);
+    }
+    values[field.id] =
+      value === ''
+        ? ''
+        : field.type === 'select' && typeof value === 'string'
+          ? optionId(value)
+          : field.type === 'multi_select' && (typeof value === 'string' || Array.isArray(value))
+            ? [value].flat().map(optionId)
+            : person !== undefined
+              ? person
+              : value;
+  }
+  return { values, names, fields, project: oneLine(schema.name), people };
+}
+
+// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name; any other error as it is.
+function customRefusal(custom: CustomSent | undefined) {
+  return (error: unknown): never => {
+    if (custom === undefined || !isApiError(error, 'validation_failed')) throw error;
+    const { fields } = error.getResponse() as { fields: Record<string, string> };
+    const said: string[] = [];
+    const named: Record<string, string> = {};
+    for (const [key, code] of Object.entries(fields)) {
+      const field = custom.fields.find((f) => key === `customValues.${f.id}`);
+      if (!field) {
+        named[key] = code;
+        continue;
+      }
+      named[`fields.${oneLine(field.name)}`] = code;
+      said.push(
+        code === 'required'
+          ? `${oneLine(field.name)} is required on this issue and cannot be cleared.`
+          : code === 'unknown'
+            ? `${oneLine(field.name)} is not a field of this issue's type.`
+            : custom.people.has(field.id)
+              ? `${oneLine(custom.people.get(field.id) ?? '')} cannot read ${custom.project}.`
+              : fieldTakes(field),
+      );
+    }
+    if (said.length === 0) throw error;
+    throw apiError(422, 'validation_failed', said.join(' '), { fields: named });
+  };
 }
 
 // The status id and the resolution, as stored, that transition_issue sends to the service. The current status passes its own id unchecked, so the service answers same_status; any other name must be one of the issue's moves, and its resolution one its target takes.

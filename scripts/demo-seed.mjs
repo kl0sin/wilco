@@ -987,7 +987,13 @@ Electrician booked for Thursday.`,
 // The board's Members: each of them owns or posts something. Ewa N. stays off the board.
 export const IDEA_MEMBERS = ['olek', 'piotr', 'jan', 'tom', 'maja'];
 
-// The ideas in our order. `stage`: the template's statuses (New, waiting to be looked at; Being worked out; Being built; Shipped; Not doing). `horizon`, `area`: option labels; `impact`, `effort`: 1 to 5 on the scale. `updates`: [who, health, sentence], posted in this order, so the last is the idea's health. `done`: [who moves it, the note]. `delivery`: the work that builds it, by project key and title.
+// The demo company's areas and customer segments: the template starts both fields empty (a template carries no company's words), so the seed adds these to its board, as a person does through the field's Options.
+export const IDEA_OPTIONS = {
+  area: ['Driver app', 'Customer portal', 'Planning', 'Billing', 'Depot'],
+  segments: ['Parcel carriers', 'Grocery', 'Retail', 'Pharma'],
+};
+
+// The ideas in our order. `stage`: the template's statuses (New, waiting to be looked at; Being worked out; Being built; Shipped; Not doing). `horizon`: the template's option labels; `area`: one of `IDEA_OPTIONS.area`; `impact`, `effort`: 1 to 5 on the scale. `updates`: [who, health, sentence], posted in this order, so the last is the idea's health. `done`: [who moves it, the note]. `delivery`: the work that builds it, by project key and title.
 export const IDEAS = [
   {
     title: 'Drivers can work a whole shift without signal',
@@ -1997,7 +2003,7 @@ async function seedDepot(people, fields, attached) {
   return `${issues.length} issues, one an epic of three (${DEPOT_STATUSES.map(({ name }) => `${name} ${count(name)}`).join(', ')}); types Request, Fault and Epic; Review and Waiting for parts only from Doing, Done only from Review; 2 cards changed after Anna's last board visit`;
 }
 
-/** The Ideas board as "The demo seed" writes it: the project from the template (Anna, the organisation's Owner) with its five Members, then the ideas in `IDEA_CREATION`'s order, each by whoever raised it, with its owner and fields; its status updates in order; its stage, a done idea's with the note of whoever moved it; then our order, and the delivers links to Dispatch's and Depot floor's work found by title (a title that is not there is said and skipped). Everything is written now, so no delivery issue was done a week ago and "from … a week ago" never shows on seeded data; the flows that need it set `resolved_at` back in their own fixture. Answers what it made. */
+/** The Ideas board as "The demo seed" writes it: the project from the template (Anna, the organisation's Owner) with its five Members, the Area and Customer segments options of `IDEA_OPTIONS` its fields lack, then the ideas in `IDEA_CREATION`'s order, each by whoever raised it, with its owner and fields; its status updates in order; its stage, a done idea's with the note of whoever moved it; then our order, and the delivers links to Dispatch's and Depot floor's work found by title (a title that is not there is said and skipped). Everything is written now, so no delivery issue was done a week ago and "from … a week ago" never shows on seeded data; the flows that need it set `resolved_at` back in their own fixture. Answers what it made. */
 async function seedIdeas(people, board) {
   const { anna } = people;
   if (!board) {
@@ -2014,7 +2020,28 @@ async function seedIdeas(people, board) {
   const key = board.project.key;
   for (const who of IDEA_MEMBERS)
     await api(anna, 'PUT', `/api/v1/projects/${key}/members/${people[who].id}`, { role: 'Member' });
-  const field = (role) => board.fields.find((each) => each.role === role);
+  const fields = [...board.fields];
+  for (const [role, labels] of Object.entries(IDEA_OPTIONS)) {
+    const at = fields.findIndex((each) => each.role === role);
+    const missing = labels.filter(
+      (label) => at >= 0 && !fields[at].options.some((each) => each.label === label),
+    );
+    if (!missing.length) continue;
+    // Every option the field has, then the new ones: the server never drops one.
+    fields[at] = await api(anna, 'PATCH', `/api/v1/ideas/fields/${fields[at].id}`, {
+      version: fields[at].version,
+      options: [
+        ...fields[at].options.map(({ id, label, color, retired }) => ({
+          id,
+          label,
+          color,
+          retired,
+        })),
+        ...missing.map((label) => ({ label, color: 'st-todo', retired: false })),
+      ],
+    });
+  }
+  const field = (role) => fields.find((each) => each.role === role);
   const option = (role, label) => field(role)?.options.find((each) => each.label === label)?.id;
   const level = (role, at) => field(role)?.options.filter((each) => !each.retired)[at - 1]?.id;
   const statusId = (name) => board.statuses.find((status) => status.name === name).id;

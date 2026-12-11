@@ -45,19 +45,6 @@ export type EpicRef = z.infer<typeof epicRefSchema>;
 export const childCountsSchema = z.object({ todo: z.int(), inProgress: z.int(), done: z.int() });
 export type ChildCounts = z.infer<typeof childCountsSchema>;
 
-export const createIssueSchema = z.strictObject({
-  id: z.optional(z.uuidv7().check(z.toLowerCase())),
-  title: titleSchema,
-  description: z.optional(descriptionSchema),
-  typeId: z.optional(idSchema),
-  assigneeId: z.optional(z.nullable(idSchema)),
-  priority: z.optional(prioritySchema),
-  labels: z.optional(labelsSchema),
-  size: z.optional(z.nullable(sizeSchema)),
-  parentId: z.optional(idSchema), // an epic of the project (epics design, "The rule")
-});
-export type CreateIssue = z.infer<typeof createIssueSchema>;
-
 // A stored custom value; its shape per field type is the API's to check (decision 21).
 const customText = z.string().check(z.maxLength(2000), storable());
 export const customValueSchema = z.union([
@@ -68,17 +55,30 @@ export const customValueSchema = z.union([
   z.array(customText).check(z.maxLength(20)),
 ]);
 export type CustomValue = z.infer<typeof customValueSchema>;
-// Field ids to values, null clears; at most 50 at once. Unlike the `id` of settings.ts, the keys are not lower-cased here (a record's key schema checks, it does not rewrite keys): IssueService.update lower-cases them and refuses a key repeated after that (Task 12).
+// Field ids to values, null clears; at most 50 at once. Unlike the `id` of settings.ts, the keys are not lower-cased here (a record's key schema checks, it does not rewrite keys): IssueService lower-cases them and refuses a key repeated after that (Task 12).
 export const customValuesPatchSchema = z
   .record(z.uuid(), z.nullable(customValueSchema))
   .check(z.refine((values) => Object.keys(values).length <= 50, { message: 'too_big' }));
+
+export const createIssueSchema = z.strictObject({
+  id: z.optional(z.uuidv7().check(z.toLowerCase())),
+  title: titleSchema,
+  description: z.optional(descriptionSchema),
+  typeId: z.optional(idSchema),
+  assigneeId: z.optional(z.nullable(idSchema)),
+  priority: z.optional(prioritySchema),
+  labels: z.optional(labelsSchema),
+  size: z.optional(z.nullable(sizeSchema)),
+  parentId: z.optional(idSchema), // an epic of the project (epics design, "The rule")
+  customValues: z.optional(customValuesPatchSchema), // checked as an update's against the type it is made with (MCP fields and delete design)
+});
+export type CreateIssue = z.infer<typeof createIssueSchema>;
 
 // A parent is never changed by an update: it moves through the order (epics design, "Where a parent change is written").
 export const updateIssueSchema = z.extend(
   z.partial(z.omit(createIssueSchema, { id: true, parentId: true })),
   {
     version: versionSchema,
-    customValues: z.optional(customValuesPatchSchema),
     epicColor: z.optional(epicColorSchema),
   },
 );

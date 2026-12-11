@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the GitHub account type (0032)', () => {
-    expect(migrationNames().at(-1)).toBe('0032_code_account_type');
+  it('ends with the index of a person’s latest event in each project (0034)', () => {
+    expect(migrationNames().at(-1)).toBe('0034_issue_event_actor');
   });
 
   it('applies nothing the second time', async () => {
@@ -132,6 +132,8 @@ describe('the next release of projects made before 0029', () => {
       '0030_mcp_oauth',
       '0031_text_search',
       '0032_code_account_type',
+      '0033_user_last_seen',
+      '0034_issue_event_actor',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -148,6 +150,64 @@ describe('the next release of projects made before 0029', () => {
         check,
       );
       expect(open).toEqual([{ name: '2.4' }]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// When people were last seen (0033, connect and people design): everyone who signed in before it is seen at the latest of their sign-up and their sessions' last renewal; a placeholder from an import never signed in.
+describe('last seen of people made before 0033', () => {
+  beforeEach(resetTestDatabase);
+
+  it('takes the latest session renewal, else the sign-up, and leaves placeholders unseen', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0033') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const person = async (name: string, email: string, createdAt: string) =>
+        (
+          await sql<{
+            id: string;
+          }>`insert into "user" (name, email, created_at) values (${name}, ${email}, ${createdAt}) returning id`.execute(
+            db,
+          )
+        ).rows[0]!.id;
+      const anna = await person('Anna K.', 'anna@example.com', '2026-10-01T09:00:00Z');
+      await person('Piotr', 'piotr@example.com', '2026-11-02T09:00:00Z');
+      await person(
+        'Ewa N.',
+        'jira-0123456789abcdef01234567@placeholder.invalid',
+        '2026-11-03T09:00:00Z',
+      );
+      for (const [token, updated] of [
+        ['a', '2026-12-01T10:00:00Z'],
+        ['b', '2026-12-08T16:30:00Z'],
+      ] as const)
+        await sql`insert into session (user_id, token, expires_at, updated_at) values (${anna}, ${token}, now() + interval '1 day', ${updated})`.execute(
+          db,
+        );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0033_user_last_seen',
+      '0034_issue_event_actor',
+    ]);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ name: string; last_seen_at: Date | null }>`
+        select name, last_seen_at from "user" order by name`.execute(check);
+      expect(rows.map((row) => [row.name, row.last_seen_at?.toISOString() ?? null])).toEqual([
+        ['Anna K.', '2026-12-08T16:30:00.000Z'],
+        ['Ewa N.', null],
+        ['Piotr', '2026-11-02T09:00:00.000Z'],
+      ]);
     } finally {
       await check.destroy();
     }

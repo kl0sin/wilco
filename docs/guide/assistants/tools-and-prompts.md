@@ -2,19 +2,19 @@
 title: Tools and prompts
 summary: Every tool, prompt and resource wilco offers an assistant, what each one does, and the wilco plugin for Claude Code.
 for: Everyone who connects an assistant, and people who write scripts against wilco.
-also: MCP, tools, API, prompts, resources, brief, plugin, Claude Code, skill, token, read only, scope
+also: MCP, tools, API, prompts, resources, brief, plugin, Claude Code, skill, token, read only, scope, custom fields, delete issue, rate limit, file size
 ---
 
 # Tools and prompts
 
-An assistant connected to wilco works through tools: small commands it calls by itself, such as `search_issues` or `add_comment`. This page lists them so you know what an assistant can do. To connect one, see [Connect Claude or another assistant](connect-an-assistant.md).
+An assistant connected to wilco works through tools: small commands it calls by itself, such as `search_issues` or `add_comment`. To connect one, see [Connect Claude or another assistant](connect-an-assistant.md).
 
 Which tools an assistant gets depends on its connection:
 
 - **Read issues**: the 16 tools that read.
-- **Read and change issues**: all 38.
+- **Read and change issues**: all 39.
 
-Every tool works as you, in the projects you can see and the connection allows, and never does more than you can in the app. No tool changes settings, roles, people or projects.
+Every tool works as you, in the projects the connection allows, and never does more than you can in the app. No tool changes settings, roles, people or projects.
 
 ## Tools that read
 
@@ -23,10 +23,10 @@ Every tool works as you, in the projects you can see and the connection allows, 
 | `list_projects`      | The projects you can see, with their keys. Archived projects are left out.                                                    |
 | `get_project_schema` | A project's issue types, statuses, open sprints, allowed moves, priorities, sizes and fields.                                 |
 | `find_users`         | People by part of their name, or by their whole email address. Answers names, never email addresses.                         |
-| `search_issues`      | Issues by project, status, assignee, type, priority, label, epic, sprint, release, dates and text. 25 a page, newest change first. |
+| `search_issues`      | Issues by project, status, assignee, epic, sprint, release, dates, text and more. 25 a page. |
 | `get_board`          | A project's board: each open status with its issues in the team's order, then the done ones.                                  |
 | `get_issue`          | One issue: its fields, where it can move, its links, its description and its files. On an idea, also its health and delivery. |
-| `get_attachment`     | One file of an issue: a picture, a PDF's first page and the text of its first 3 pages, a video's first frame, or the start of a text file. Also a download link that works for 10 minutes. |
+| `get_attachment`     | One file of an issue, as a picture or text, and a download link that works for 10 minutes. |
 | `get_issue_history`  | What changed on an issue: who, how, when and what. 50 a page.                                                                 |
 | `get_for_you`        | What needs you and what moved on what you follow, as **For you** says it. Reading it marks nothing as read.                   |
 | `list_comments`      | The comments on an issue, newest first, 10 a page.                                                                            |
@@ -43,8 +43,9 @@ These come only with **Read and change issues**.
 
 | Tool                        | What it does                                                                                                   |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `create_issue`              | Creates an issue in a project, with a type, an assignee, an epic and a sprint.                                 |
-| `update_issue`              | Changes an issue's fields. Nothing is saved if someone changed the issue since it was read.                   |
+| `create_issue`              | Creates an issue, with a type, an assignee, an epic, a sprint and custom fields by their names.                               |
+| `update_issue`              | Changes an issue's fields, custom ones too, by name; a blank value clears one. Nothing is saved if it changed since it was read.                  |
+| `delete_issue`              | Deletes an issue, for a project's Admins only. They restore it in Settings › Deleted issues.                |
 | `transition_issue`          | Moves an issue to another status, with a resolution where the status needs one.                               |
 | `start_issue`               | Takes an issue: assigns it to you, moves it to in progress and answers its brief.                              |
 | `move_issues_to_sprint`     | Puts issues in a sprint or the backlog, at the top, the bottom or next to another issue.                       |
@@ -74,12 +75,12 @@ A prompt is a ready request your assistant can start from. Some assistants list 
 | ------------ | -------------------------------------------------------------------------------------------------- | -------------------------- |
 | `brief`      | An issue with its links, recent changes and comments, to understand it or plan from.              | Any                        |
 | `start`      | The brief and the one step to take the issue.                                                      | **Read and change issues** |
-| `my_day`     | What needs you, from For you, to put in order and act on. Changes nothing until you say so.        | **Read and change issues** |
+| `my_day`     | What needs you, from For you, to put in order and act on.        | **Read and change issues** |
 | `file_issue` | A guided bug report in a project, shown as a draft and created only when you agree.               | **Read and change issues** |
 
 ## Resource
 
-`wilco://issues/{key}/brief`, such as `wilco://issues/DSP-14/brief`, is the brief of an issue as a document. Assistants that let you attach a server's resources can attach it to a conversation. Any connection can read it.
+`wilco://issues/{key}/brief`, such as `wilco://issues/DSP-14/brief`, is the brief of an issue as a document. Some assistants let you attach it to a conversation. Any connection can read it.
 
 ## The Claude Code plugin
 
@@ -94,7 +95,7 @@ The plugin is in wilco's source, so you need a copy of it on your computer. Ask 
    claude plugin install wilco --marketplace /path/to/wilco --config mcp_url=https://wilco.example.com/mcp/oauth
    ```
 
-3. In Claude Code, run `/mcp` and choose wilco. Your browser opens wilco: click **Allow**.
+3. Start a new Claude Code session, type `/mcp`, choose wilco, then **Authenticate**. Your browser opens wilco: click **Allow**.
 
 To change the address later, run `/plugin`, open wilco and configure it. When the connection is revoked or expires, run `/mcp`, choose wilco and sign in again.
 
@@ -104,6 +105,8 @@ Where sign-in with the browser is off (a plain `http://` address that is not on 
 
 - A change is refused when someone changed the issue after the assistant read it. The assistant reads it again and retries.
 - The download and upload links work for 10 minutes without signing in: anyone who has a link in that time can use it.
+- `add_attachment` takes files up to 256 KB; `request_upload` up to the app's limit, 25 MB unless changed.
+- A connection makes at most 300 requests a minute. Past that, wilco answers "Too many requests. Try again in a minute."
 
 ## Related
 

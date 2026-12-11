@@ -42,7 +42,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     ).toBeVisible();
 
     // Piotr, an organisation Member without a role in it, cannot tell it from a missing project.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expect(piotr.getByRole('heading', { level: 1, name: 'Project not found' })).toBeVisible();
 
     // Anna adds him as a Viewer on its members screen.
@@ -58,7 +58,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await checkAccessibility(page, 'the members screen');
 
     // Piotr reads it, and changes nothing: no New issue, no edit controls.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expectIssueList(piotr, SECRET);
     await expect(piotr.getByRole('button', { name: 'New issue' })).toHaveCount(0);
     // C opens nothing for a reader.
@@ -74,8 +74,14 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await expect(piotr.getByRole('button', { name: /^Assignee/ })).toHaveCount(0);
     await checkAccessibility(piotr, 'the issue page for a Viewer');
 
-    // Anna removes him: the dialog says what he loses.
-    await page.getByRole('button', { name: `More for ${PIOTR}` }).click();
+    // Anna removes him: the dialog says what he loses. "More for" is the small round button the people screen has, a 24 × 24 target at least, ringed while its menu (at least 200 px wide) is open.
+    const more = page.getByRole('button', { name: `More for ${PIOTR}` });
+    const box = (await more.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+    expect(await more.evaluate((button) => getComputedStyle(button).borderRadius)).not.toBe('0px');
+    await more.click();
+    await expect(more).not.toHaveCSS('box-shadow', 'none');
+    expect((await page.getByRole('menu').boundingBox())!.width).toBeGreaterThanOrEqual(200);
     await page.getByRole('menuitem', { name: /^Remove/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(`${PIOTR} will no longer see ${SECRET}`);
@@ -84,7 +90,7 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await expect(members.getByText(PIOTR, { exact: true })).toHaveCount(0);
 
     // And he no longer finds it.
-    await piotr.goto(`/projects/${KEY}`);
+    await piotr.goto(`/projects/${KEY}/issues`);
     await expect(piotr.getByRole('heading', { level: 1, name: 'Project not found' })).toBeVisible();
   } finally {
     await second.close();

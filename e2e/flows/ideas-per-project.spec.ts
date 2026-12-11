@@ -254,7 +254,7 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
     ).toHaveCount(0);
 
     // Kuba, its Member, at 1440 in dark: from the sidebar to the list, Briefing, the preview and the idea's page.
-    await jan.page.goto(`/projects/${KEY}`);
+    await jan.page.goto(`/projects/${KEY}/issues`);
     const read = answerTo(jan.page, 'GET', new RegExp(`^/api/v1/projects/${KEY}I/ideas$`));
     await jan.page
       .getByRole('navigation', { name: 'Project' })
@@ -342,7 +342,10 @@ test('a project’s own Ideas: started from Settings with Undo, read and driven 
       const answered = answerTo(ewa.page, 'GET', /^\/api\/v1\/issues\//);
       await ewa.page.goto(path);
       expect((await answered).status()).toBe(404);
-      await expect(ewa.page.getByRole('heading', { level: 1 })).toBeVisible();
+      // The answer is in before the page draws it: until then the loading state's heading (the key) stands there.
+      await expect(
+        ewa.page.getByRole('heading', { level: 1, name: 'Issue not found' }),
+      ).toBeVisible();
       return (await ewa.page.locator('main').innerText()).replaceAll(path.split('/').at(-1)!, '');
     };
     const hidden = await missing(`/issues/${KEY}I-1`);

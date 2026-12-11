@@ -37,11 +37,13 @@ A required field is asked for when someone clears it. Issues that have no value 
 
 Turning a field off hides it in this project. The values on its issues are kept, and come back if you turn it on again.
 
+A **Select** or **Multi-select** with no options yet offers nothing on an issue. To Owners and Admins its menu says "Nothing to choose from. Add options in Organisation › Custom fields."
+
 ## Change or retire a field
 
 On **Custom fields**, open the field's **⋯** menu:
 
-- **Edit** renames the field, and adds, reorders, recolours or retires options. A retired option stays on the issues that have it.
+- **Edit** renames the field, and adds, reorders, recolours or retires options. A retired option is no longer offered, but stays on the issues that have it. **Restore** beside it brings it back.
 - **Retire…** takes the field out of every project. wilco asks first. Its values stay on the issues.
 
 Retired fields are listed under **Retired fields**. **Restore** brings one back with its values.
@@ -52,8 +54,12 @@ Retired fields are listed under **Retired fields**. **Restore** brings one back 
 - At most 50 options a field, retired ones included.
 - A **Checkbox** is never required.
 - Field names are unique in the organisation.
-- Fields of the Ideas board are made by its template and changed from the board. See [Arrange the ideas list](../ideas/arrange-the-ideas-list.md).
+- The Ideas board's fields, such as Horizon, are made by its template. They are listed here too, and people on the board also change them from the board. See [Arrange the ideas list](../ideas/arrange-the-ideas-list.md).
 - A field cannot be deleted, only retired.
+
+## With an assistant
+
+An assistant reads a project's fields with `get_project_schema`, and sets their values with `create_issue` and `update_issue`, by the field's name in any case: an option's label, a list of labels for a **Multi-select**, a person, a number, a date, a text, or true or false. It can clear a value, but not a required one. A retired option is refused unless the issue has it already. A field with no options yet answers, for example, "Area has no options yet. Add them in the app first." An assistant never creates or changes a field.
 
 ## Related
 

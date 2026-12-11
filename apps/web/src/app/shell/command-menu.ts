@@ -918,7 +918,7 @@ export class CommandMenu {
       crumb: $localize`Sign out of wilco?`,
       placeholder: $localize`Confirm`,
       scope: $localize`Signed in as ${this.session.person()?.name ?? ''}:name:`,
-      note: $localize`Unsaved description drafts on this browser are dropped.`,
+      note: $localize`Unsaved description and comment drafts on this browser are dropped.`,
       groups: [
         {
           label: '',
@@ -1003,7 +1003,7 @@ export class CommandMenu {
       case 'new-issue':
         // The Issues page of the project takes the request once it has loaded, and opens its dialog; a cancelled or failed jump drops it.
         this.registry.newIssueRequest.set({ projectKey: run.projectKey, title: run.title ?? null });
-        void this.jump(`/projects/${run.projectKey}`);
+        void this.jump(`/projects/${run.projectKey}/issues`);
         return;
     }
   }
@@ -1104,7 +1104,7 @@ export class CommandMenu {
       text: label,
       ofCurrentProject: true,
       view: { id: 'more', kind: 'more', start: { kind: 'icon', name: 'issues' }, label },
-      run: { kind: 'navigate', url: `/projects/${key}?text=${encodeURIComponent(text)}` },
+      run: { kind: 'navigate', url: `/projects/${key}/issues?text=${encodeURIComponent(text)}` },
     };
   }
 

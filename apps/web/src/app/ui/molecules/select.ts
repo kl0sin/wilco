@@ -38,6 +38,8 @@ export interface SelectOption<T> {
   divided?: boolean;
   /** The pill look draws the trigger as an outline, without its fill, while this option is chosen: the property has no value (Unassigned, no size). */
   unset?: boolean;
+  /** Shown, never chosen: a role the person cannot take, with `note` saying why (People's role menu). */
+  disabled?: boolean;
   /** What the trigger says for this option when its template draws other words than the label ("None" in the Parent row for the list's "No epic"), so the name holds what is seen. */
   shownAs?: string;
 }
@@ -99,7 +101,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
     NgTemplateOutlet,
     SearchField,
   ],
-  host: { '[attr.data-look]': 'look()' },
+  host: { '[attr.data-look]': 'look()', '[attr.data-snug]': "snug() ? '' : null" },
   template: `
     @if (label() && !field) {
       <!-- Names the trigger through aria-labelledby only: hidden itself, so a reader does not say the field once more before the button. -->
@@ -198,6 +200,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
             [id]="listboxId"
             [attr.aria-labelledby]="labelledBy()"
             [cdkListboxValue]="selected()"
+            [attr.aria-describedby]="note() ? noteId : null"
             (cdkListboxValueChange)="choose($event.value)"
           >
             @for (option of shown(); track option.value) {
@@ -207,6 +210,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
                 [class.next]="option === next()"
                 [cdkOption]="option.value"
                 [cdkOptionTypeaheadLabel]="option.label"
+                [cdkOptionDisabled]="!!option.disabled"
                 tabindex="-1"
                 (click)="again(option.value)"
                 (keydown.enter)="again(option.value)"
@@ -238,6 +242,9 @@ export type SelectLook = 'field' | 'property' | 'pill';
               </div>
             }
           </div>
+          @if (note(); as note) {
+            <p class="wl-hint note" [id]="noteId">{{ note }}</p>
+          }
         } @else if (options().length && query().trim()) {
           <p class="none" role="status">{{ noMatchSentence() }}</p>
         } @else {
@@ -357,6 +364,31 @@ export type SelectLook = 'field' | 'property' | 'pill';
     .hint {
       padding-inline: var(--space-10);
     }
+    /* Why the options shown quiet cannot be chosen, past the hairline after them (People's role menu: the last active Owner). */
+    .note {
+      margin: 0;
+      padding: var(--space-8) var(--space-10) var(--space-4);
+      box-shadow: var(--divider);
+      color: var(--text2);
+    }
+    .option[aria-disabled='true'] {
+      color: var(--text3);
+      cursor: default;
+    }
+    @media (hover: hover) {
+      .option[aria-disabled='true']:hover {
+        background: none;
+      }
+    }
+    /* Snug: as wide as its value with the chevron beside it, in a table's cell (People). */
+    :host([data-look='property'][data-snug]) {
+      inline-size: max-content;
+      max-inline-size: 100%;
+    }
+    /* Its value as wide as its words: a value that takes the row (flex 1) would count for nothing in the snug width. */
+    :host([data-snug]) .wl-prop .value {
+      flex: none;
+    }
     .none {
       margin: 0;
       padding: var(--space-6) var(--space-10);
@@ -466,6 +498,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly rank = input<(option: O, query: string) => number>();
   /** A quiet line under the search: what the list holds and why ("Only epics of Dispatch can be parents."). */
   readonly hint = input<string>();
+  /** Said after the options, past a hairline, and with the list: why the quiet ones cannot be chosen ("You are the only active Owner. …"). */
+  readonly note = input<string>();
+  /** The property look as wide as its value, its chevron beside it and its panel from its start: a value in a table's cell (People's role). */
+  readonly snug = input(false, { transform: booleanAttribute });
   /** The property panel's least width in px, when the options need more than 240 (the Parent menu's epics, 360). */
   readonly menuMin = input<number>();
   /** What was typed in the search, trimmed, on every change: a page that holds only part of a list asks the server with it. */
@@ -481,8 +517,9 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly listboxId = `${this.base}-listbox`;
   protected readonly pushMargin = PUSH_MARGIN;
   protected readonly reasonId = `${this.base}-reason`;
+  protected readonly noteId = `${this.base}-note`;
   protected readonly placed = computed(() =>
-    this.quiet()
+    this.quiet() || this.snug()
       ? PILL_POSITIONS
       : { field: POSITIONS, property: PROPERTY_POSITIONS, pill: PILL_POSITIONS }[this.look()],
   );
@@ -519,9 +556,11 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       .sort((a, b) => a.fit - b.fit)
       .map(({ option }) => option);
   });
-  /** The option Enter in the search field would choose, marked while the field has the focus and something is typed (the project switcher's active row). */
+  /** The option Enter in the search field would choose (never one it cannot choose), marked while the field has the focus and something is typed (the project switcher's active row). */
   protected readonly next = computed(() =>
-    this.searching() && this.query().trim() ? this.shown()[0] : undefined,
+    this.searching() && this.query().trim()
+      ? this.shown().find((option) => !option.disabled)
+      : undefined,
   );
   /** The listbox's value: the chosen option while it is shown (CDK refuses a value none of its options has). */
   protected readonly selected = computed(() =>
@@ -613,7 +652,9 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       );
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      const [first] = this.query().trim() ? this.shown() : [];
+      const first = this.query().trim()
+        ? this.shown().find((option) => !option.disabled)
+        : undefined;
       if (first) this.choose([first.value]);
     } else if (event.key === 'Escape' && this.query()) {
       // Kept from the overlay, which would close on it.

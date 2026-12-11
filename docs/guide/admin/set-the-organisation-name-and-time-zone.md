@@ -1,8 +1,8 @@
 ---
 title: Set the organisation's name and time zone
-summary: Name your organisation and choose the time zone wilco counts days in, for every board, backlog and filter.
-for: Organisation Owners. Everyone else can read these settings.
-also: organisation settings, company name, timezone, time zone, today, midnight, workspace settings
+summary: Name your organisation, choose the time zone wilco counts days in, and see when a newer wilco is out.
+for: Organisation Owners change the name and time zone. Owners and Admins also see the wilco version.
+also: organisation settings, company name, timezone, time zone, today, midnight, workspace settings, update, upgrade, new version
 ---
 
 # Set the organisation's name and time zone
@@ -28,6 +28,19 @@ wilco says "Saved" and the line under **Time zone** says what today is in the or
 | When a day ends, and so what "today" is on boards and backlogs | The dates of sprints          |
 | Days in a status, as cards count them                          | The time of every past change |
 | Which days the **Resolved since** filter counts                |                               |
+
+## See when a newer wilco is out
+
+Under **General**, Owners and Admins see **wilco version**. It says which wilco this is, such as "This is wilco 0.1.1, the newest.", and when it last checked, such as "Checked today at 09:12". Until a check has answered, or when the check is off, it says only "This is wilco 0.1.1." and no time. A build of your own, made without a version, says "This is a development build of wilco." and never checks.
+
+wilco asks GitHub once a day whether a newer release is out. When one is, Owners and Admins see a quiet line in the sidebar, above **Help**, such as **wilco 0.1.2 is out**. It leads to **wilco version**, which says what to do:
+
+- **A patch**, such as 0.1.2 on 0.1.1: the two commands to run in the install's folder, with **What changed** and **Back up first**. An install pinned to a full version, such as 0.1.1, is first told to change the image tag from 0.1.1 to 0.1.2; when wilco cannot tell (an install made from 0.1.0's files), it says to change a full version first, in case.
+- **A new line**, such as 0.2.0 on 0.1.1: change the image tag from 0.1 to 0.2 (from 0.1.1 to 0.2.0 on a pinned install), then pull and start. **Read what to do first** opens the release's notes.
+
+A patch comes first: on 0.1.1 you hear of 0.1.2 even when 0.2.0 is out.
+
+wilco never updates itself: whoever runs your wilco runs these steps. They can also turn the check off. Members see neither the line nor the section.
 
 ## Limits
 

@@ -9,8 +9,10 @@ import { NOW } from '../ui/format/now';
 const LOCAL = 'http://localhost:3230';
 const VPN = 'https://wilco.corp.example';
 const PUBLIC = 'https://wilco.example.com';
+/** A long address with no break in it: its lines and the token note's code wrap at 390 px instead of pushing the page sideways. */
+const LONG = 'https://wilco.dispatch-and-depot-floor.internal.example.com';
 
-/** "Connect your assistant"'s parts (connect-simple prototype, approved 2026-12-03): "What do you use?" on a first visit and with Claude Desktop connected; the steps for each tile where they differ by install (this computer, a company network, the internet), waiting and connected; and "Your connections" with a sign-in that just arrived, a token, and the ended ones. Then the Connected card (connect-done prototype, take A): Claude Desktop, an assistant wilco does not know, nothing just arrived, and Not connected. On Fri 20 Nov 2026, the fixtures' clock. Invented data only. */
+/** "Connect your assistant"'s parts (connect-simple prototype, approved 2026-12-03): "What do you use?" on a first visit and with Claude Desktop connected; the steps for each tile where they differ by install (this computer, a company network, the internet), waiting and connected, the wilco CLI's among them; and "Your connections" with a sign-in that just arrived, the wilco CLI, a token, and the ended ones. Then the Connected card (connect-done prototype, take A): Claude Desktop, an assistant wilco does not know, nothing just arrived, and Not connected. On Fri 20 Nov 2026, the fixtures' clock. Invented data only. */
 @Component({
   selector: 'app-connect-parts',
   imports: [ConnectTiles, ConnectSteps, ConnectionList, ConnectedCard],
@@ -82,6 +84,17 @@ const PUBLIC = 'https://wilco.example.com';
       [mcpUrl]="local + '/mcp'"
       [mcpbUrl]="local + '/connect/wilco.mcpb'"
     />
+    <h3 i18n>The wilco CLI on a long address, connected</h3>
+    <app-connect-steps
+      class="cli"
+      [use]="'cli'"
+      [install]="'vpn'"
+      [story]="'connected'"
+      [connectedAs]="'wilco CLI'"
+      [oauthUrl]="long + '/mcp/oauth'"
+      [mcpUrl]="long + '/mcp'"
+      [mcpbUrl]="long + '/connect/wilco.mcpb'"
+    />
     <h3 i18n>Another assistant</h3>
     <app-connect-steps
       class="other"
@@ -132,6 +145,7 @@ export class ConnectParts {
   protected readonly local = LOCAL;
   protected readonly vpn = VPN;
   protected readonly public = PUBLIC;
+  protected readonly long = LONG;
   protected readonly active = [
     token('a1', {
       name: 'Claude Desktop',
@@ -144,6 +158,12 @@ export class ConnectParts {
       kind: 'sign-in',
       clientName: 'Claude Code (wilco)',
       lastUsedAt: '2026-11-20T12:35:00.000Z',
+    }),
+    token('a4', {
+      name: 'wilco CLI',
+      kind: 'sign-in',
+      clientName: 'wilco CLI',
+      lastUsedAt: '2026-11-20T09:12:00.000Z',
     }),
     token('a3', {
       name: 'Codex on 18 Nov',

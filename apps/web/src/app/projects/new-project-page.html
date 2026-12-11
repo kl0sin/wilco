@@ -1,57 +1,71 @@
 <app-page width="reading">
-  <app-page-header
-    heading="New project"
-    i18n-heading
-    lead="Pick a template, name the project and choose the key that starts every issue."
-    i18n-lead
-  >
-    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
-      <a appLink tone="crumb" routerLink="/" i18n>All projects</a>
-      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-      <span [attr.aria-current]="'page'" i18n>New project</span>
-    </nav>
-  </app-page-header>
-  <app-split>
-    <app-create-project-form
-      main
-      [busy]="busy()"
-      [errors]="errors()"
-      [(template)]="template"
-      [(visibility)]="visibility"
-      (submitted)="create($event)"
-    />
-    <aside aside>
-      <section>
-        <h2 class="wl-heading-small">{{ brings() }}</h2>
-        <ul>
-          @for (type of summary().types; track type.icon) {
-            <li>
-              <span aria-hidden="true"><app-type-icon [icon]="type.icon" [name]="type.name" /></span
-              >{{ type.name }}
-            </li>
+  @if (refused()) {
+    <!-- A person who may not create projects (a Member, by the organisation's rules) reads why, as on every page they cannot use, with the way back; nothing offers this page to them. -->
+    <app-page-state
+      kind="missing"
+      heading="New project"
+      i18n-heading
+      message="Only Owners and Admins create projects."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    <app-page-header
+      heading="New project"
+      i18n-heading
+      lead="Pick a template, name the project and choose the key that starts every issue."
+      i18n-lead
+    >
+      <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+        <a appLink tone="crumb" routerLink="/" i18n>All projects</a>
+        <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+        <span [attr.aria-current]="'page'" i18n>New project</span>
+      </nav>
+    </app-page-header>
+    <app-split>
+      <app-create-project-form
+        main
+        [busy]="busy()"
+        [errors]="errors()"
+        [(template)]="template"
+        [(visibility)]="visibility"
+        (submitted)="create($event)"
+      />
+      <aside aside>
+        <section>
+          <h2 class="wl-heading-small">{{ brings() }}</h2>
+          <ul>
+            @for (type of summary().types; track type.icon) {
+              <li>
+                <span aria-hidden="true"
+                  ><app-type-icon [icon]="type.icon" [name]="type.name" /></span
+                >{{ type.name }}
+              </li>
+            }
+          </ul>
+        </section>
+        <section>
+          <h2 class="wl-heading-small" i18n>Who sees it</h2>
+          @if (visibility() === 'private') {
+            <p i18n>
+              Visible to its members and to organisation Owners and Admins. You become its first
+              member, as its Admin, and add others on its Members page.
+            </p>
+          } @else if (visibility() === 'organisation_read') {
+            <p i18n>
+              Everyone in the organisation reads it; only its members change it. You become its
+              first member, as its Admin, and add others on its Members page.
+            </p>
+          } @else {
+            <p i18n>Everyone who signs in can see it and add issues.</p>
           }
-        </ul>
-      </section>
-      <section>
-        <h2 class="wl-heading-small" i18n>Who sees it</h2>
-        @if (visibility() === 'private') {
-          <p i18n>
-            Visible to its members and to organisation Owners and Admins. You become its first
-            member, as its Admin, and add others on its Members page.
-          </p>
-        } @else if (visibility() === 'organisation_read') {
-          <p i18n>
-            Everyone in the organisation reads it; only its members change it. You become its first
-            member, as its Admin, and add others on its Members page.
-          </p>
-        } @else {
-          <p i18n>Everyone who signs in can see it and add issues.</p>
-        }
-      </section>
-      <section>
-        <h2 class="wl-heading-small" i18n>Next</h2>
-        <p i18n>You land on its empty issue list. New issue, or C, adds the first one.</p>
-      </section>
-    </aside>
-  </app-split>
+        </section>
+        <section>
+          <h2 class="wl-heading-small" i18n>Next</h2>
+          <p i18n>You land on its empty issue list. New issue, or C, adds the first one.</p>
+        </section>
+      </aside>
+    </app-split>
+  }
 </app-page>

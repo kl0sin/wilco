@@ -197,7 +197,8 @@ test('the pane docks only where the page keeps its room: at 1100 the help page o
     await help.click();
     await expect(page).toHaveURL(/\/help\/views\/work-on-the-board$/);
     await page.goto(`/projects/${key}/board`);
-    // Folded, the sheet holds the pane and 512 px of page beside it.
+    // Folded, the sheet holds the pane and 512 px of page beside it. The key folds only a sidebar that is drawn, once the session is read: pressed before, nothing hears it.
+    await expect(page.getByRole('button', { name: 'Fold the sidebar to icons' })).toBeVisible();
     await page.locator('body').press('[');
     await expect(page.locator('#wl-sidebar')).toHaveClass(/wl-collapsed/);
     await help.click();
@@ -218,7 +219,7 @@ test('the pane docks only where the page keeps its room: at 1100 the help page o
       headers: origin(page),
     });
     expect(created.ok()).toBe(true);
-    await page.goto(`/projects/${key}`);
+    await page.goto(`/projects/${key}/issues`);
     await page.getByRole('button', { name: 'Help: Filter the issue list' }).click();
     const list = page.getByRole('region', { name: 'Filter the issue list' });
     await expect(list).toBeVisible();
@@ -247,7 +248,7 @@ test('every screen names its help: Issues has its own beside the list, a preview
     });
     expect(created.ok()).toBe(true);
     const issue = ((await created.json()) as { key: string }).key;
-    await page.goto(`/projects/${key}`);
+    await page.goto(`/projects/${key}/issues`);
     const help = page.getByRole('button', { name: 'Help: Filter the issue list' });
     await help.click();
     const pane = page.getByRole('region', { name: 'Filter the issue list' });

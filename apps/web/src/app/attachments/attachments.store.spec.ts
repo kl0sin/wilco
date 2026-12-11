@@ -38,6 +38,20 @@ async function setUp(routes: Record<string, Reply | readonly Reply[]> = {}) {
   return { files, server, toasts: TestBed.inject(ToastService) };
 }
 
+/** The store with no issue loaded, as the New issue dialog provides it. */
+async function noIssue() {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(SIGNED_IN) } },
+      AttachmentsStore,
+      provideFakeXhr(),
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  return { files: TestBed.inject(AttachmentsStore), toasts: TestBed.inject(ToastService) };
+}
+
 const named = (name: string, bytes = 10) => new File([new Uint8Array(bytes)], name);
 const toastParts = (toasts: ToastService) =>
   toasts
@@ -172,6 +186,71 @@ describe('AttachmentsStore', () => {
     files.attach([named('scan.pdf')], 'issue');
     FakeXhr.made[0]!.answer(415, { statusCode: 415, code: 'kind_not_allowed', message: 'x' });
     expect(toastParts(toasts)).toBe('**scan.pdf** This kind is not allowed.');
+  });
+
+  it('keeps a file unsent while there is no issue (the New issue dialog), then sends those the text still links to the new issue and ends the rest', async () => {
+    const { files, toasts } = await noIssue();
+    expect(files.attach([named('bay-7-photo.jpg')], 'description')).toEqual([]);
+    files.keepUnsent = true;
+    const [shot, sheet, gone] = files.attach(
+      [named('bay-7-photo.jpg'), named('handover.pdf'), named('pad-sizes.csv')],
+      'description',
+    );
+    // The real limit is the server's, read only with an issue: a large file is kept and the server says.
+    const large = named('rotation-riverside.mp4');
+    Object.defineProperty(large, 'size', { value: 30 * MB });
+    const [video] = files.attach([large], 'description');
+    files.attach([named('run.bat')], 'description');
+    const opened = () => FakeXhr.made.filter((xhr) => xhr.url);
+    expect([
+      opened().length,
+      shot!.kept(),
+      files.live().has(shot!.id),
+      files.footLine()?.text,
+    ]).toEqual([0, true, true, 'run.bat: This kind is not allowed.']);
+    const sent = files.sendKept('DSP-230', [shot!.id, sheet!.id, video!.id]);
+    expect([
+      opened().map((xhr) => [xhr.url.split('?')[0], xhr.query()['id'], xhr.query()['held']]),
+      shot!.kept(),
+      await gone!.done,
+    ]).toEqual([
+      [
+        ['/api/v1/issues/DSP-230/attachments', shot!.id, 'true'],
+        ['/api/v1/issues/DSP-230/attachments', sheet!.id, 'true'],
+        ['/api/v1/issues/DSP-230/attachments', video!.id, 'true'],
+      ],
+      false,
+      null,
+    ]);
+    opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
+    // The text that took it is gone by now: a refusal is a toast.
+    opened()[1]!.answer(201, stored(opened()[1]!, { held: false, inDescription: true }));
+    // The server's own limit, as it said it.
+    opened()[2]!.answer(413, {
+      statusCode: 413,
+      code: 'too_large',
+      message: 'Too large: 1 MB at most.',
+    });
+    await sent;
+    expect([files.uploads().length, toastParts(toasts)]).toEqual([
+      0,
+      '**rotation-riverside.mp4** Too large: 1 MB at most.',
+    ]);
+    // The next draft's files are kept too, never sent to the issue just made (Create another).
+    files.attach([named('pad-sizes.csv')], 'description');
+    expect([opened().length, files.uploads()[0]?.kept()]).toEqual([3, true]);
+  });
+
+  it('ends every kept file unsent when the dialog closes', async () => {
+    const { files } = await noIssue();
+    files.keepUnsent = true;
+    const [shot] = files.attach([named('bay-7-photo.jpg')], 'description');
+    files.dropKept();
+    expect([
+      await shot!.done,
+      files.uploads().length,
+      FakeXhr.made.filter((xhr) => xhr.url).length,
+    ]).toEqual([null, 0, 0]);
   });
 
   it('a comment’s file that is not a picture is a row of the comment; a picture is not', async () => {

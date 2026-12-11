@@ -110,6 +110,17 @@
         </button>
       }
     </div>
+    <!-- Connect your assistant until one of the person's own assistants has connected (connect and people design, round 3, option B): at the top of the phone menu, under Search on a wide window; the classes are written out, as for Sign out below. -->
+    @if (sending() && !wide()) {
+      <a
+        class="wl-btn wl-btn--ink wl-connect"
+        routerLink="/connect"
+        [attr.aria-current]="connectCurrent()"
+        [attr.data-tip]="connectLabel"
+        ><span class="wl-box"><app-icon name="beacon" [size]="16" /></span
+        ><span class="wl-nav-label">{{ connectLabel }}</span></a
+      >
+    }
     <!-- Folded to icons, the same button shows its icon alone, named by its words, with the rows' tooltip. -->
     <button
       type="button"
@@ -125,6 +136,16 @@
       ><span class="wl-nav-label">{{ searchLabel }}</span
       ><span class="wl-end"><app-key-cap bare [key]="searchCap" /></span>
     </button>
+    @if (sending() && wide()) {
+      <a
+        class="wl-btn wl-btn--ink wl-connect"
+        routerLink="/connect"
+        [attr.aria-current]="connectCurrent()"
+        [attr.data-tip]="connectLabel"
+        ><span class="wl-box"><app-icon name="beacon" [size]="16" /></span
+        ><span class="wl-nav-label">{{ connectLabel }}</span></a
+      >
+    }
     <!-- For you: the person's own place, first under "Search or jump to" (For you design call 32); the mark at its end open and at the glyph's corner folded (that copy is decorative), never a number. -->
     <a
       class="wl-nav-link wl-you-link"
@@ -168,6 +189,10 @@
       }
     </nav>
     <span class="grow"></span>
+    <!-- The update notice (update notice design, option B): while a newer wilco is out, an Owner's or Admin's row above Help. -->
+    @defer (on immediate) {
+      <app-update-line />
+    }
     <!-- Help (help prototype, recommendation 1): in the foot above the account, with its key cap as Search shows ⌘K; folded, its glyph with the tooltip "Help ?". -->
     <a
       class="wl-nav-link wl-help-link"

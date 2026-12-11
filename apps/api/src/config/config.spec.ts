@@ -47,6 +47,8 @@ describe('loadConfig', () => {
       public: false,
       clientDocuments: false,
       remoteImages: false,
+      version: 'dev',
+      updateCheck: true,
       trustedProxies: false,
       github: { url: 'https://github.com', apiUrl: 'https://api.github.com' },
       attachments: {
@@ -85,12 +87,40 @@ describe('loadConfig', () => {
     expect(loadConfig(valid).remoteImages).toBe(false);
     expect(loadConfig({ ...valid, WILCO_REMOTE_IMAGES: 'true' }).remoteImages).toBe(true);
   });
-  it('reads WILCO_MCP_CIMD, which follows WILCO_PUBLIC when it is not set', () => {
+  it('reads WILCO_MCP_CIMD, on unless set to false', () => {
     expect(loadConfig(valid).clientDocuments).toBe(false);
     expect(loadConfig({ ...valid, WILCO_PUBLIC: 'true' }).clientDocuments).toBe(true);
     expect(loadConfig({ ...valid, WILCO_MCP_CIMD: 'true' }).clientDocuments).toBe(true);
     expect(
       loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_MCP_CIMD: 'false' }).clientDocuments,
+    ).toBe(false);
+  });
+  it('reads WILCO_VERSION, dev when it is not set', () => {
+    expect(loadConfig(valid).version).toBe('dev');
+    expect(loadConfig({ ...valid, WILCO_VERSION: '0.1.1' }).version).toBe('0.1.1');
+  });
+  it('reads from WILCO_IMAGE whether the image is pinned to a full version, unknown without it', () => {
+    const pinned = (image: string | undefined) =>
+      loadConfig({ ...valid, WILCO_IMAGE: image }).imagePinned;
+    for (const image of [
+      'ghcr.io/kl0sin/wilco:0.1.1',
+      'registry.example.com:5000/wilco:0.2.10',
+      // A digest after the tag pins to that tag's version too.
+      `ghcr.io/kl0sin/wilco:0.1.2@sha256:${'a'.repeat(64)}`,
+    ])
+      expect(pinned(image)).toBe(true);
+    for (const image of ['ghcr.io/kl0sin/wilco:0.1', 'wilco:dev', 'wilco:latest', 'wilco'])
+      expect(pinned(image)).toBe(false);
+    // Not set (0.1.0's compose.yml), or a bare digest that names no version: unknown.
+    for (const image of [undefined, '', `ghcr.io/kl0sin/wilco@sha256:${'a'.repeat(64)}`])
+      expect(pinned(image)).toBeUndefined();
+  });
+  it('reads WILCO_UPDATE_CHECK, on unless set to false', () => {
+    expect(loadConfig(valid).updateCheck).toBe(true);
+    expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'false' }).updateCheck).toBe(false);
+    expect(loadConfig({ ...valid, WILCO_UPDATE_CHECK: 'true' }).updateCheck).toBe(true);
+    expect(
+      loadConfig({ ...valid, WILCO_PUBLIC: 'true', WILCO_UPDATE_CHECK: 'false' }).updateCheck,
     ).toBe(false);
   });
   it('reads GitHub from GITHUB_URL and GITHUB_API_URL, without a trailing slash', () => {
@@ -130,6 +160,7 @@ describe('loadConfig', () => {
     ['WILCO_PUBLIC', ['yes', '1']],
     ['WILCO_MCP_CIMD', ['yes', 'on']],
     ['WILCO_REMOTE_IMAGES', ['yes', '1']],
+    ['WILCO_UPDATE_CHECK', ['yes', 'off']],
     ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
     ['GITHUB_URL', ['github.com', 'ftp://github.com', 'https://anna:pw@github.com']],
     ['GITHUB_API_URL', ['api.github.com', 'https://api.github.com/?a=1']],

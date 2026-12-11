@@ -291,7 +291,7 @@ describe('EpicSection: Issues in this epic', () => {
     const cap = el.querySelector('.cap')!;
     expect(text(cap)).toBe('Showing the first 500 open issues. The issue list has them all.');
     const link = cap.querySelector('a')!;
-    expect(link.getAttribute('href')).toBe('/projects/FLT?epic=FLT-180');
+    expect(link.getAttribute('href')).toBe('/projects/FLT/issues?epic=FLT-180');
     expect(el.querySelector('button.fold')).toBeNull();
   });
 

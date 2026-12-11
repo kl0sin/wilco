@@ -2018,7 +2018,7 @@ describe('IssuePage, its states', () => {
       vi.restoreAllMocks();
     }
     expect(ways).toEqual([
-      ['Issues in Fleet', '/projects/FLT'],
+      ['Issues in Fleet', '/projects/FLT/issues'],
       ['All projects', '/'],
     ]);
   });

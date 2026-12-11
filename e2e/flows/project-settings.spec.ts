@@ -23,7 +23,7 @@ async function openSettings(page: Page, key: string, name: string): Promise<void
     headers: { origin: new URL(page.url()).origin },
   });
   expect(created.ok()).toBe(true);
-  await page.goto(`/projects/${key}`);
+  await page.goto(`/projects/${key}/issues`);
   await expectIssueList(page, name);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${key}/settings$`));
@@ -44,7 +44,7 @@ async function section(page: Page, name: string): Promise<void> {
 }
 
 async function addIssue(page: Page, key: string, title: string): Promise<void> {
-  await page.goto(`/projects/${key}`);
+  await page.goto(`/projects/${key}/issues`);
   await createIssue(page, title);
   // Enter on the row's link goes to the issue's page (a plain click only previews it beside the list).
   await page.getByRole('link', { name: new RegExp(`${key}-1 `) }).focus();
@@ -105,7 +105,7 @@ test('General: a rename saved from the save bar, then archived read-only with th
   await checkAccessibility(page, 'General, archived');
 
   // The issue list is read-only with the banner and its way back to settings.
-  await page.goto(`/projects/${KEY}`);
+  await page.goto(`/projects/${KEY}/issues`);
   await expectIssueList(page, RENAMED);
   await expect(page.getByText(`${RENAMED} is archived. It is read-only.`)).toBeVisible();
   await expect(page.getByRole('button', { name: 'New issue' })).toHaveCount(0);
@@ -128,7 +128,7 @@ test('General: a rename saved from the save bar, then archived read-only with th
   await disclosure.click();
   await expect(page.getByRole('link', { name: RENAMED })).toBeVisible();
   await checkAccessibility(page, 'the project list with Archived open');
-  await page.goto(`/projects/${KEY}`);
+  await page.goto(`/projects/${KEY}/issues`);
   await page.getByRole('link', { name: 'Unarchive in settings' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   const unarchived = command(page, KEY);
@@ -136,7 +136,7 @@ test('General: a rename saved from the save bar, then archived read-only with th
   expect((await unarchived).ok()).toBe(true);
   await expect(page.getByText(`${RENAMED} is no longer archived.`)).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
-  await page.goto(`/projects/${KEY}`);
+  await page.goto(`/projects/${KEY}/issues`);
   await expect(
     page.locator('app-page-header').getByRole('button', { name: 'New issue' }),
   ).toBeVisible();

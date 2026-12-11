@@ -134,6 +134,7 @@ describe('MCP security', () => {
         'add_comment',
         'edit_comment',
         'delete_comment',
+        'delete_issue',
         'link_issues',
         'unlink_issues',
         'post_status_update',

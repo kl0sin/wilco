@@ -34,6 +34,7 @@ describe('Icon', () => {
     'globe',
     'code',
     'plug',
+    'prompt',
     'download',
     'external',
     'key',

@@ -27,13 +27,14 @@ import {
   authorizationHeader,
   claudeCodeCommand,
   claudeDesktopConfig,
+  cliTokenSignIn,
   codexConfig,
   tokenExport,
 } from './snippets';
 
 let panels = 0;
 
-/** The panel right after a create (connect mockup, frames 01 and 03 to 05): the heading, focused on open, says to copy the token now; the secret field; one ready step for each assistant (Claude Code, Codex, Claude Desktop, Other) as tab panels, all always in the page, each line wrapped so all of it shows; whether an assistant has called with the token yet ("Waiting for the first call…", then "Connected as Claude Code, just now"), with Check again; and Done. The secret is passed in and shown only here: never in a label, a toast or the announcer. The connection is said politely once, when it comes. */
+/** The panel right after a create (connect mockup, frames 01 and 03 to 05): the heading, focused on open, says to copy the token now; the secret field; one ready step for each assistant (Claude Code, Codex, Claude Desktop, the wilco CLI, Other) as tab panels, all always in the page, each line wrapped so all of it shows; whether an assistant has called with the token yet ("Waiting for the first call…", then "Connected as Claude Code, just now"), with Check again; and Done. The secret is passed in and shown only here: never in a label, a toast or the announcer. The connection is said politely once, when it comes. */
 @Component({
   selector: 'app-secret-panel',
   imports: [
@@ -148,6 +149,27 @@ let panels = 0;
             The token is kept as plain text in <code>claude_desktop_config.json</code>. Claude
             Desktop's own connectors reach a server from the internet, so they work only with a
             public HTTPS address.
+          </p>
+        </div>
+        <div
+          class="steps"
+          role="tabpanel"
+          [id]="tabs.tabPanelId('cli')"
+          [attr.aria-labelledby]="tabs.tabId('cli')"
+          [hidden]="client() !== 'cli'"
+        >
+          <app-code-block
+            [code]="cli()"
+            label="wilco CLI command"
+            i18n-label
+            caption="Terminal"
+            i18n-caption
+            prompt
+            wrap
+          />
+          <p class="note" i18n>
+            The line is kept in your shell history. In a script, pipe the token from where your
+            secrets are kept instead.
           </p>
         </div>
         <div
@@ -314,6 +336,9 @@ export class SecretPanel {
   protected readonly codex = computed(() => codexConfig(this.mcpUrl()));
   protected readonly desktop = computed(() => claudeDesktopConfig(this.mcpUrl(), this.secret()));
   protected readonly header = computed(() => authorizationHeader(this.secret()));
+  protected readonly cli = computed(() =>
+    cliTokenSignIn(new URL(this.mcpUrl()).origin, this.secret()),
+  );
   /** The assistant's own name for itself, once it sent one, as people know it. */
   protected readonly connectedAs = computed(() => {
     const sent = this.token().lastClient;

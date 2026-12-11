@@ -213,7 +213,7 @@ export class DescriptionEditor {
   readonly locked = input(false);
   /** A release's description (code-and-releases design, "The release page"): an empty first line above the loaded text, the caret in it and this hint over it ("One line on what it brings"), so the draft carries no blank line of its own. Null on an issue: nothing changes. The line is not an edit; left empty it is not saved. */
   readonly leadLine = input<string | null>(null);
-  /** Where a file put in this text goes (attachments design): the description, a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file (the New issue dialog). */
+  /** Where a file put in this text goes (attachments design): the description (in the New issue dialog too, kept unsent till the issue is created), a comment being written (any file but a picture as a row under it) or a comment's edit; null where the text takes no file. */
   readonly files = input<FileTarget | null>(null);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
@@ -282,11 +282,8 @@ export class DescriptionEditor {
   /** A file dropped on the card but off the text (its head, toolbar or foot) goes into the text at its end, as the raised card said; a drop on the text was taken by `handleDrop` first. Heard before the document's veil, which would attach it to the issue. */
   private readonly cardDrop = (event: Event) => {
     const dropped = [...((event as DragEvent).dataTransfer?.files ?? [])];
-    const editor = this.editor();
-    if (event.defaultPrevented || !dropped.length || !editor || !this.takesFiles()) return;
+    if (event.defaultPrevented || !this.takeFiles(dropped)) return;
     event.preventDefault();
-    editor.commands.focus('end');
-    this.insertFiles(dropped, null);
   };
 
   constructor() {
@@ -311,7 +308,10 @@ export class DescriptionEditor {
       const store = this.store;
       if (!store) return;
       store.live();
-      for (const upload of store.uploads()) upload.progress();
+      for (const upload of store.uploads()) {
+        upload.progress();
+        upload.kept();
+      }
       untracked(() => this.redraws.forEach((redraw) => redraw()));
     });
     effect(() => {
@@ -562,7 +562,13 @@ export class DescriptionEditor {
       state: (id) => {
         const upload = untracked(store.uploads).find((each) => each.id === id);
         if (upload)
-          return { upload: { preview: upload.preview, progress: untracked(upload.progress) } };
+          return {
+            upload: {
+              preview: upload.preview,
+              progress: untracked(upload.progress),
+              kept: untracked(upload.kept),
+            },
+          };
         return untracked(store.live).has(id) ? 'live' : 'none';
       },
       watch: (redraw) => {
@@ -570,6 +576,15 @@ export class DescriptionEditor {
         return () => this.redraws.delete(redraw);
       },
     };
+  }
+
+  /** Files dropped or pasted off the text (the card's head or foot, the New issue dialog's other parts) go in at its end; false when this text takes none now. */
+  takeFiles(files: readonly File[]): boolean {
+    const editor = this.editor();
+    if (!files.length || !editor || !this.takesFiles()) return false;
+    editor.commands.focus('end');
+    this.insertFiles(files, null);
+    return true;
   }
 
   private takesFiles(): boolean {

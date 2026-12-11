@@ -101,7 +101,7 @@ describe('ProjectListPage', () => {
     expect([text('[role="alert"]'), names(), text('.wl-lead')]).toEqual([
       [],
       ['Fleet'],
-      ['Pick a project to open its issues.'],
+      ['Pick a project to open it.'],
     ]);
     // The same heading, now with the focus Try again had.
     await vi.waitFor(() => expect(document.activeElement).toBe(h1));

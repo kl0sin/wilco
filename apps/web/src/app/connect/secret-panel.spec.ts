@@ -88,7 +88,7 @@ describe('SecretPanel', () => {
     const { fixture, settle, panels } = await render();
     fixture.componentInstance.client.set('desktop');
     await settle();
-    const [, , desktop, other] = panels();
+    const [, , desktop, , other] = panels();
     expect(desktop?.hidden).toBe(false);
     const config = JSON.parse(desktop?.querySelector('pre')?.textContent ?? '{}') as {
       mcpServers: { wilco: { args: string[]; env: Record<string, string> } };
@@ -114,12 +114,23 @@ describe('SecretPanel', () => {
       tabs().map((tab) =>
         document.getElementById(tab.getAttribute('aria-controls') ?? '')?.getAttribute('role'),
       ),
-    ).toEqual(['tabpanel', 'tabpanel', 'tabpanel', 'tabpanel']);
+    ).toEqual(['tabpanel', 'tabpanel', 'tabpanel', 'tabpanel', 'tabpanel']);
     expect(
       panels().map((panel) =>
         document.getElementById(panel.getAttribute('aria-labelledby') ?? '')?.textContent?.trim(),
       ),
-    ).toEqual(['Claude Code', 'Codex', 'Claude Desktop', 'Other']);
+    ).toEqual(['Claude Code', 'Codex', 'Claude Desktop', 'wilco CLI', 'Other']);
+  });
+
+  it('signs the wilco CLI in to this wilco with the token on its standard input', async () => {
+    const { fixture, settle, panels } = await render();
+    fixture.componentInstance.client.set('cli');
+    await settle();
+    const cli = panels()[3];
+    expect(cli?.hidden).toBe(false);
+    expect(cli?.querySelector('pre')?.textContent).toContain(
+      `echo "${SECRET}" | wilco login --url ${new URL(MCP_URL).origin} --with-token`,
+    );
   });
 
   it('offers the plugin to keep the token out of shell history and files', async () => {

@@ -29,6 +29,7 @@ export interface LoadedDescriptionEditor {
   readonly escaped: OutputRef<void>;
   focus(): void;
   flush(): void;
+  takeFiles(files: readonly File[]): boolean;
 }
 
 let linked: Promise<void> | null = null;
@@ -229,6 +230,11 @@ export class DescriptionField {
   /** Empties the field (Create another), also when the emptied value was never bound in. */
   clear(): void {
     this.value.set('');
+  }
+
+  /** Files dropped or pasted off the text, into it at its end (the New issue dialog's veil): false while the editor has not loaded or takes none. */
+  takeFiles(files: readonly File[]): boolean {
+    return this.editor?.instance.takeFiles(files) ?? false;
   }
 
   /** Makes sure `value` holds what is in the editor now: called before it is saved or created. */

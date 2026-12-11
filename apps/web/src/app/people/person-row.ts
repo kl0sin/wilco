@@ -27,7 +27,7 @@ import type { RowActions } from './row-actions';
     Select,
   ],
   host: { '[class.off]': 'person().disabledAt !== null' },
-  styleUrl: './row.css',
+  styleUrls: ['./row.css', './more-button.css'],
   template: `
     @let person = this.person();
     <div class="who">

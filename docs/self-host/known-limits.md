@@ -20,13 +20,14 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 ## Sessions and unsaved work
 
-- A sign-in should not be relied on beyond seven days: renewal while using the app is not built, and how long a session lasts was not measured.
+- A session ends after seven days without use, and 30 days after its sign-in however often it is used (see [Sign-in](sign-in.md#sessions)).
 - A description or a comment being written is kept in the browser tab until it is saved or cancelled, with the version it was written against, so a change somebody else saved meanwhile meets the conflict banner instead of being overwritten. Other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost when a session ends.
 
 ## Projects, fields and deleted issues
 
 - The people screen loads everyone at once and finds by name in the browser, which stays quick to about 2,000 people.
-- Custom field values cannot be set over MCP, nor when an issue is created: they are set on the issue page (or with `PATCH /api/v1/issues/<key>`), and assistants read them with `get_issue`.
+- The **New issue** dialog has no custom fields: set them on the issue page once it is made. `POST /api/v1/projects/<key>/issues` and an assistant's `create_issue` set them as it is made.
+- An assistant deletes an issue with `delete_issue` (a project Admin's token only), but cannot restore one: that stays in Settings › Deleted issues.
 - A required field is enforced when a save clears it, not when an issue is created, so existing issues are never blocked.
 - A removed (retired) status or issue type cannot be restored; its name can be used again. Retired custom fields and options can be restored.
 - A deleted issue whose status or issue type was retired after the delete cannot be restored (409 `restore_retired`). Deleted issues cannot be searched or filtered in Settings › Deleted issues, and a deleted issue's page shows no links or activity until it is restored.

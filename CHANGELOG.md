@@ -6,6 +6,45 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
+An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.
+
+When you upgrade, `migrate` adds when each person was last seen (`user.last_seen_at`) and builds a new index on the issue history (`issue_event`); while the index is built, changes to issues wait, a few seconds for each million history rows. A large instance can build it first, with the app running, as the migration role: `create index concurrently if not exists issue_event_actor on issue_event (actor_id, project_id, occurred_at desc) where actor_id is not null;`.
+
+### Added
+
+- **wilco in the terminal.** The `wilco` command does your wilco work from a terminal, as `gh` does for GitHub: a command for every tool an assistant has, in groups (`wilco issue list|view|create|edit|move|start|comment|history|link|unlink|parent|delete`, `comment`, `attachment`, `sprint`, `release`, `idea`, `project`, `user`, `docs`, `board`, `for-you`), with the short forms `wilco issues`, `wilco issue KEY`, `create`, `edit`, `move`, `start`, `comment KEY` and `projects`. `wilco login` signs in through the browser (wilco's own OAuth, PKCE, a one-time answer on `127.0.0.1`) for as long as you choose on the Allow page, or with a token (`--with-token`); several wilco addresses are kept side by side (`wilco auth status`, `auth switch`, `logout --url`, `--url` on any command), and the token is kept in the macOS keychain or the Linux keyring where there is one, else in a file only you can read. `--json` prints wilco's answer, and `--json=key,title` only those fields; `WILCO_URL` and `WILCO_TOKEN` sign in a script or CI; `wilco completion bash|zsh|fish` prints a completion script. It needs Node 24 or later and works through `/mcp` with your rights, so the server is unchanged. It is installed with `npm install --global @kl0sin/wilco`, or run from the source ([Install wilco in the terminal and sign in](docs/guide/assistants/use-wilco-from-the-terminal.md)).
+- **Connect your assistant** offers the **wilco CLI** beside the assistants: pick it and the page gives its three lines, install, sign in to this wilco's own address through the browser, and a first command, each with Copy. A connection the CLI makes reads "wilco CLI" in **Your connections** and on **People** ([Connect an assistant](docs/guide/assistants/connect-an-assistant.md#the-wilco-cli)).
+- Assistants set custom fields, such as an idea's Horizon, Impact, Effort and Area, when they create or change an issue (`create_issue` and `update_issue` take `fields` by the field's name), with the same checks as the issue page. `POST /api/v1/projects/<key>/issues` takes `customValues` too.
+- Assistants delete an issue with `delete_issue`, as the app's **Delete issue…** does: only the project's Admins can, and they restore it in Settings › Deleted issues. A connection with **Read and change issues** deletes issues in the projects where its person is an Admin.
+- **Connect your assistant** is a dark button under the search in the sidebar while none of your assistants is connected, its beacon gently sending (at rest under reduced motion). Once an assistant connects, it goes and the plain row under **Workspace** is back, without a reload; it comes back when all your connections are revoked or have expired ([Connect an assistant](docs/guide/assistants/connect-an-assistant.md)).
+- Owners and Admins see **People** as a table: each person's role, when they were last here ("Today", "3 days ago", "Never signed in"), the assistant they used most recently, their projects and the day they joined. Projects shows up to three project tiles, where the person worked last first, and "and more"; selecting them lists every project with the person's role there, with Find a project when the list is long, and an Owner or Admin reads "Every project". `GET /api/v1/users/<id>/projects` gives the list to Owners and Admins. A column's name sorts it, and the chips show only those with no assistant yet, those not seen for two weeks, or those disabled. Members see the list as before, and the API sends them none of this ([Manage people](docs/guide/admin/manage-people.md#see-who-is-here-and-who-has-an-assistant)).
+- The **New issue** dialog takes screenshots and files, as an issue's description does: paste or drop a picture into the description and it shows where the caret or the pointer is, **Attach a file** in its toolbar picks one, and any other file becomes a link. The files are sent when the issue is created, and **Create issue** waits for them. A file too large is said then, as the dialog has no issue to read the limit from. From **Create issue** until the files are sent, closing or reloading the tab asks first. A file dropped anywhere on the dialog, or a picture pasted in Title, goes into the description ([Attach files](docs/guide/issues/attach-files.md#put-a-file-in-a-text)).
+- A project opens on the page you used last in it, such as its Board, Backlog, Ideas or Releases, and on Issues the first time. Your browser remembers it for you until you sign out. The issue list has its own address, `/projects/<key>/issues`; links and bookmarks to `/projects/<key>` with the list's filters still open the list with them ([Open a project](docs/guide/start/sign-in-and-find-your-way.md#open-a-project)).
+- wilco knows its own version and asks GitHub once a day whether a newer release is out. While one is out, Owners and Admins see a quiet line in the sidebar that takes them, from any page and on a phone too, to the steps in the organisation's Settings; an install whose `WILCO_IMAGE` names a full version (such as `0.1.1`) is told which tag to change it to before the pull; an install made from 0.1.0's files adds `WILCO_IMAGE` to `compose.yml` for that. `WILCO_UPDATE_CHECK=false` turns the check off ([what it sends](docs/self-host/proxy-and-internet.md#updates)).
+
+### Fixed
+
+- People who use wilco every day are no longer signed out a week after they signed in. A session is renewed while it is used; one not used for seven days ends, and none lasts more than 30 days after its sign-in.
+- Connect Claude Code says the step people missed: in a new Claude Code session, type `/mcp`, choose wilco, then Authenticate.
+- A new Ideas board starts with Area and Customer segments empty, instead of sample options from another company.
+- A Member who opens New project is told that only Owners and Admins create projects, instead of being sent back to Projects without a word.
+- A list field with no options says where they are added, to the people who may add them: Columns on the Ideas list for a board's own field, Organisation › Custom fields for the organisation's fields.
+- The line under an issue row's title, who did what and when, wraps in whole words beside the preview pane and in the backlog's Sprints pane, instead of ending in "…".
+- Starting the Ideas board when another project already uses the key IDEA says so and how to start it with another key, instead of only "Try again".
+- Small wording fixes: the board's and backlog's keyboard hint names the Move button as it is called, the ⌘K sign-out note says comment drafts are dropped too, and two sentences gained their full stop or the page's wording.
+- The image's `latest` tag goes only to the highest release, so a patch to an older line never moves it back.
+- An issue's title closes as soon as its save answers, instead of staying open until the history is read again, so a second Enter in that moment is no longer lost.
+- A board card's last change ("Piotr moved this to Ready for QA, 2 hours ago") wraps in whole words instead of ending in "…", with the person's face beside its first line.
+- Assistants may write `me` in any case ("Me", "ME") for themselves, as an assignee, a person field or an idea's owner, instead of hearing "No one named Me"; `none` is taken in any case too when they search by assignee or owner.
+- Development tooling takes the fixed versions of `cross-spawn` and `minimatch`. Neither is in the image.
+
+### Documentation
+
+- [Run behind a proxy and on the internet](docs/self-host/proxy-and-internet.md#behind-cloudflare) says how to run wilco behind Cloudflare.
+- The guide and these documents were checked against the product: what an assistant may do and its limits, who may do what, and every setting. An install made from 0.1.0's `deploy/` files turns the update check off by adding the setting to its `compose.yml` ([Updates](docs/self-host/proxy-and-internet.md#updates)).
+
 ## [0.1.0] - 2026-12-09
 
 The first release. wilco is new: read [Known limits](docs/self-host/known-limits.md) before you move a team onto it.

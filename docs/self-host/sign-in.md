@@ -28,7 +28,7 @@ Google sign-in has been tested only against a stubbed token endpoint, never agai
 
 Owners and Admins change organisation roles, and disable and enable people, on **People** in the sidebar. What each role may do is in the guide: [Manage people and organisation roles](../guide/admin/manage-people.md) and [Who sees what](../guide/admin/who-sees-what.md).
 
-A change of a role or a person, and a sign-out, must come from the origin of `WILCO_BASE_URL`. The people API is `GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`.
+A change of a role or a person, and a sign-out, must come from the origin of `WILCO_BASE_URL`. The people API is `GET /api/v1/users`, `GET /api/v1/users/:id/projects`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`. For Owners and Admins, `GET /api/v1/users` also gives when each person was last seen, their most recent assistant, their projects and the day they joined, and `GET /api/v1/users/:id/projects` lists a person's projects with their role in each (archived projects and Ideas boards left out). Members get neither.
 
 ## The development sign-in
 
@@ -38,7 +38,8 @@ A change of a role or a person, and a sign-out, must come from the origin of `WI
 
 ## Sessions
 
-- Do not rely on a sign-in beyond seven days. Renewal while using the app is not built, and how long a session really lasts was not measured.
+- A session that is used stays signed in. Each day it is used, it is renewed for seven more days.
+- A session not used for seven days ends. Since it is renewed at most once a day, it can end up to a day sooner.
 - A session ends 30 days after its sign-in at the latest, however often it is used. The person then signs in again.
-- When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description being written is kept in the tab; other unsaved input is lost (see [Known limits](known-limits.md#sessions-and-unsaved-work)).
+- When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description or a comment being written is kept in the tab; other unsaved input is lost (see [Known limits](known-limits.md#sessions-and-unsaved-work)).
 - Google sign-in starts are limited to 20 per 10 seconds per client address, kept in memory per process. Behind a proxy, set `TRUSTED_PROXIES`, or everyone counts as one address. See [Run behind a proxy and on the internet](proxy-and-internet.md).

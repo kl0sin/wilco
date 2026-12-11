@@ -19,6 +19,7 @@ import { FieldsController } from './fields/fields.controller.js';
 import { ForYouModule } from './for-you/for-you.module.js';
 import { OrganisationController } from './organisation/organisation.controller.js';
 import { OrganisationService } from './organisation/organisation.service.js';
+import { UpdateCheck } from './organisation/update-check.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
 import { Guide } from './help/guide.js';
@@ -103,6 +104,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     OauthService,
     CustomFieldService,
     OrganisationService,
+    UpdateCheck,
     ViewsService,
     CodeService,
     EnvironmentsService,

@@ -20,3 +20,6 @@ minimumReleaseAgeExclude:
 overrides:
   # One marked for the read view and the description editor (the app's 18.2.1), outside the ^17 @tiptap/markdown declares: decided with the description corpus green on it. scripts/marked-range.test.mjs fails when either side changes, so an upgrade decides again.
   '@tiptap/markdown>marked': 18.2.1
+  # Security fixes for eslint and the MCP client (in the API's tests, and a runtime dependency of packages/cli, which is published apart); neither is in the image. Drop when the parents require these themselves.
+  cross-spawn@<7.1.1: ^7.1.1
+  minimatch@>=11 <11.0.8: ^11.0.8

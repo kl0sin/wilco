@@ -19,6 +19,39 @@ import {
   refused,
 } from './testing';
 import { setRoute } from '../../route-testing';
+import { NOW } from '../ui/format/now';
+
+/** The day the specs run on, in the viewer's zone. */
+const TODAY = new Date(2026, 11, 10, 12, 0);
+const daysAgo = (days: number) => new Date(2026, 11, 10 - days, 9, 0).toISOString();
+/** The people as People's table shows them to an Owner or Admin (connect and people design, round 3). */
+const WITH_FACTS: readonly UserListItem[] = [
+  {
+    ...ANNA_ROW,
+    lastSeenAt: daysAgo(0),
+    assistant: { name: 'Claude Code' },
+    projects: ['DPF', 'DSP', 'OPS'],
+    moreProjects: true,
+    joinedAt: new Date(2026, 8, 2).toISOString(),
+  },
+  {
+    ...JAN_ROW,
+    lastSeenAt: daysAgo(3),
+    assistant: { name: 'Claude Desktop' },
+    projects: ['DSP'],
+    joinedAt: new Date(2025, 9, 14).toISOString(),
+  },
+  { ...PIOTR_ROW, lastSeenAt: daysAgo(15), assistant: null, projects: [], joinedAt: daysAgo(20) },
+  // Tom's client never said its name: "An assistant".
+  {
+    ...TOM_ROW,
+    lastSeenAt: null,
+    assistant: { name: null },
+    projects: ['DSP', 'DPF', 'YRD'],
+    moreProjects: true,
+    joinedAt: daysAgo(40),
+  },
+];
 
 const JAN_ME: Me = {
   user: { id: JAN_ROW.id, name: 'Jan S.', email: 'jan@example.com', image: null, avatar: null },
@@ -49,6 +82,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, options:
       provideRouter([]),
       { provide: SessionClient, useValue: { me } },
       { provide: Clipboard, useValue: { copy } },
+      { provide: NOW, useValue: () => TODAY },
       ...(options.confirm === null
         ? []
         : [
@@ -76,7 +110,9 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, options:
     await fixture.whenStable();
   };
   await settle();
-  const rows = () => [...el.querySelectorAll<HTMLElement>('ul.wl-list > li')];
+  const rows = () => [
+    ...el.querySelectorAll<HTMLElement>('ul.wl-list > li, app-people-table tbody tr'),
+  ];
   const names = () => rows().map((row) => row.querySelector('.name')?.textContent?.trim());
   const button = (name: string, root: ParentNode = el) =>
     [...root.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -178,6 +214,7 @@ describe('PeoplePage', () => {
     expect(el.textContent).not.toContain('@example.com');
     expect(roleSelect('Jan S.')).toBeUndefined();
     expect(el.querySelector('button[aria-label^="More for"]')).toBeNull();
+    expect(el.querySelector('app-people-table, .chips')).toBeNull();
     expect(
       [...el.querySelectorAll('app-chip[data-tone="role"]')].map((chip) =>
         chip.textContent?.trim(),
@@ -387,12 +424,138 @@ describe('PeoplePage', () => {
     expect(server.calls.filter((call) => call.path === '/users').length).toBe(2);
   });
 
-  it('shows Jan S. (Admin) Anna’s role as a badge with its reason, and no More on her row', async () => {
-    const { rows } = await render({ 'GET /users': ok(PEOPLE) }, { me: JAN_ME });
-    const anna = rows()[0];
-    expect(anna?.querySelector('app-chip[data-tone="role"]')?.textContent?.trim()).toBe('Owner');
-    expect(anna?.textContent).toContain('Only an Owner can change an Owner.');
-    expect(anna?.querySelector('button[aria-label^="More for"]')).toBeNull();
+  it('keeps the reason inside the role menu: an Owner seen by an Admin, and the last active Owner', async () => {
+    const menu = async (person: string) => {
+      roleSelect(person)?.click();
+      await settle();
+      const list = document.querySelector('.cdk-overlay-container [role="listbox"]');
+      const shown = [...(list?.querySelectorAll('[role="option"]') ?? [])].map((option) => [
+        option.textContent?.trim(),
+        option.getAttribute('aria-disabled'),
+      ]);
+      const why = document.getElementById(list?.getAttribute('aria-describedby') ?? '');
+      roleSelect(person)?.click();
+      await settle();
+      return [shown, why?.textContent?.trim()];
+    };
+    let { rows, roleSelect, settle } = await render({ 'GET /users': ok(PEOPLE) }, { me: JAN_ME });
+    expect(rows()[0]?.textContent).not.toContain('Only an Owner can change an Owner.');
+    expect(await menu('Anna K.')).toEqual([
+      [
+        ['Owner', 'false'],
+        ['Admin', 'true'],
+        ['Member', 'true'],
+      ],
+      'Only an Owner can change an Owner.',
+    ]);
+    expect(rows()[0]?.querySelector('button[aria-label^="More for"]')).toBeNull();
+    TestBed.resetTestingModule();
+    ({ rows, roleSelect, settle } = await render({ 'GET /users': ok(PEOPLE) }));
+    expect(rows()[0]?.textContent).not.toContain('only active Owner');
+    expect((await menu('Anna K.'))[1]).toBe(
+      'You are the only active Owner. Make someone else an Owner before you change your role.',
+    );
+  });
+
+  it('shows Owners and Admins a table: last seen, the assistant, their projects and the day joined, by last seen', async () => {
+    const { rows, el } = await render({ 'GET /users': ok(WITH_FACTS) });
+    const cells = (row: HTMLElement | undefined) =>
+      [...(row?.querySelectorAll('td') ?? [])].map((cell) =>
+        cell.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    expect([...el.querySelectorAll('th')].map((th) => th.textContent?.trim())).toEqual([
+      'Person',
+      'Role',
+      'Last seen',
+      'Assistant',
+      'Projects',
+      'Joined',
+      'Actions',
+    ]);
+    expect(rows().map((row) => cells(row).slice(2, 6))).toEqual([
+      ['Today', 'Claude Code', 'Every project', '2 Sep'],
+      ['3 days ago', 'Claude Desktop', 'Every project', '14 Oct 2025'],
+      ['2 weeks ago', 'No assistant yet', 'No projects', '20 Nov'],
+      ['Never signed in', 'An assistant', 'DSP DPF YRD and more', '31 Oct'],
+    ]);
+    expect(cells(rows()[3])[0]).toBe('Tom R.Disabled 12 Novtom@example.com');
+    // The green dot stands beside "Today" only; the assistant's mark says its kind.
+    expect(rows().map((row) => row.querySelector('.here') !== null)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(
+      rows()
+        .slice(0, 2)
+        .map((row) => row.querySelector('.client app-icon rect')?.getAttribute('height')),
+    ).toEqual(['9', '7.5']); // a terminal's frame, a desktop's screen (icon.ts)
+    expect(el.querySelector('th[aria-sort]')?.textContent?.trim()).toBe('Last seen');
+    expect(el.querySelector('th[aria-sort]')?.getAttribute('aria-sort')).toBe('descending');
+  });
+
+  it('sorts by a header, and turns it round on a second press; an empty cell stays last', async () => {
+    const { names, button, el, settle } = await render({ 'GET /users': ok(WITH_FACTS) });
+    const sorted = () => [
+      el.querySelector('th[aria-sort]')?.textContent?.trim(),
+      el.querySelector('th[aria-sort]')?.getAttribute('aria-sort'),
+      names(),
+    ];
+    button('Person')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Person', 'ascending', ['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']]);
+    button('Person')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Person', 'descending', ['Tom R.', 'Piotr', 'Jan S.', 'Anna K.']]);
+    button('Last seen')?.click();
+    await settle();
+    button('Last seen')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Last seen', 'ascending', ['Piotr', 'Jan S.', 'Anna K.', 'Tom R.']]);
+    button('Joined')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Joined', 'descending', ['Piotr', 'Tom R.', 'Anna K.', 'Jan S.']]);
+    // "Every project" (an Owner or Admin) before any tiles, "No projects" last either way.
+    button('Projects')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Projects', 'ascending', ['Anna K.', 'Jan S.', 'Tom R.', 'Piotr']]);
+    button('Projects')?.click();
+    await settle();
+    expect(sorted()).toEqual(['Projects', 'descending', ['Tom R.', 'Anna K.', 'Jan S.', 'Piotr']]);
+  });
+
+  it('narrows the table with the chips, and a chip that keeps nobody says so with Show everyone', async () => {
+    const { el, names, button, settle, type } = await render({ 'GET /users': ok(WITH_FACTS) });
+    const press = async (chip: string) => {
+      button(chip)?.click();
+      await settle();
+    };
+    expect(button('Everyone')?.getAttribute('aria-pressed')).toBe('true');
+    await press('No assistant yet');
+    expect(button('No assistant yet')?.getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Piotr']);
+    await press('Not seen for 2 weeks');
+    expect(names()).toEqual(['Piotr']);
+    await press('Disabled');
+    expect(names()).toEqual(['Tom R.']);
+    // A chip that keeps someone, and a search none of them matches: the search's sentence, not the chip's.
+    await press('No assistant yet');
+    await type('xyz');
+    expect(el.querySelector('.nobody p')?.textContent?.trim()).toBe('Nobody matches “xyz”.');
+    button('Clear search')?.click();
+    await settle();
+    expect(names()).toEqual(['Piotr']);
+    TestBed.resetTestingModule();
+    const again = await render({
+      'GET /users': ok(WITH_FACTS.map((person) => ({ ...person, disabledAt: null }))),
+    });
+    button('Disabled', again.el)?.click();
+    await again.settle();
+    expect(again.el.querySelector('.nobody p')?.textContent?.trim()).toBe('Nobody is disabled.');
+    button('Show everyone', again.el)?.click();
+    await again.settle();
+    expect(again.names()).toHaveLength(4);
   });
 
   it('returns focus to the row’s trigger after the dialog', async () => {

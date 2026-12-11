@@ -26,11 +26,11 @@ wilco links code to an issue when its key appears anywhere in:
 
 ## The Code section
 
-On the issue page, **Code** sits between **Linked issues** and **Activity**. It starts folded. Its first line shows, for example, **Pull requests** 2 · **Commits** 7, and the state of the newest pull request, such as "#133 opened 2 h ago".
+On the issue page, **Code** sits between **Linked issues** and **Activity**. It starts folded. Its first line shows, for example, **Pull requests** 2 · **Commits** 7, and the state of the newest pull request, such as "#133 opened 2 hours ago".
 
 Click **Code** to unfold it:
 
-- **Pull requests**: each with its state (**Open**, **Draft**, **Merged** or **Closed**), its number and title, its branches, and who it waits for, such as "opened 2 h ago · waiting for Tom R.'s review". The arrow opens it on GitHub.
+- **Pull requests**: each with its state (**Open**, **Draft**, **Merged** or **Closed**), its number and title, its branches, and who it waits for, such as "opened 2 hours ago · waiting for Tom R.'s review". The arrow opens it on GitHub.
 - **Commits**, grouped by branch. Each branch says where its work went, such as "open in #133", "merged in #128" or "no pull request", and "branch deleted" once it is gone, such as "closed in #127, not merged, branch deleted". Open a branch to see its commits; **Show all commits** opens every branch. A commit that names the issue on a branch whose name does not is under that branch too. Commits pushed straight to a main branch (the repository's default branch, or a branch an environment reads) are under **Direct commits**.
 
 With nothing linked yet, the section says "No code yet." and offers **Copy branch name**.

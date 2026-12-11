@@ -1,7 +1,7 @@
 {
   "name": "wilco-token",
   "displayName": "wilco (token)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "AGPL-3.0-only",
   "description": "Connects Claude Code to a wilco issue tracker over MCP with a personal token kept in your keychain, plus the /wilco-token:wilco skill for working on issues.",
   "author": { "name": "wilco" },

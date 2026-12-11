@@ -44,7 +44,7 @@ Every idea is at one stage. The stage changes on the idea's page, from the contr
 
 Moving an idea to **Not doing** asks "Why not? Everyone on the board reads this." and needs an answer. Moving it to **Shipped** asks "What changed for customers?", which you may leave empty. Shipped and Not doing ideas are in the last two groups of the list, folded.
 
-An idea cannot be taken back once put in: move it to **Not doing** with a reason instead.
+To decide against an idea, move it to **Not doing** with a reason. An idea put in by mistake or twice can be deleted by an Admin of the Ideas, as an issue is. See [Delete and restore an issue](../issues/delete-and-restore-an-issue.md).
 
 ## Write more about it
 
@@ -58,8 +58,9 @@ An assistant connected with **Read and change issues** can put ideas in for you.
 
 - "Put in an idea on the Ideas board: drivers see tomorrow's first stop before they leave, because the depot loads the van in route order."
 - "List the ideas on the Ideas board that are not placed yet."
+- "Set the horizon of IDEA-12 to Next, its impact to High and its effort to Low."
 
-The tools are `create_issue` in the Ideas project, with the type Idea, and `list_ideas`.
+The tools are `create_issue` in the Ideas project, with the type Idea, `update_issue` with `fields` for Horizon, Impact, Effort, Area and the board's other fields, and `list_ideas`.
 
 ## Related
 

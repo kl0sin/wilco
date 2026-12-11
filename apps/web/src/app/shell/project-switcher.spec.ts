@@ -7,7 +7,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ProjectSwitcher } from './project-switcher';
-import { readRecent } from './recent-projects';
+import { lastView, readRecent } from './recent-projects';
 
 const ME = ANNA.user.id;
 
@@ -124,6 +124,27 @@ describe('ProjectSwitcher', () => {
   it('remembers the project in view as the most recent', async () => {
     await at('/projects/OPS/board');
     expect(readRecent(ME)).toEqual(['OPS']);
+  });
+  it('remembers the view a project is open on by its id, and not Settings or an issue', async () => {
+    const OPS = '019aa0c0-0000-7000-8000-000000000110';
+    const { harness, settle } = await at('/projects/OPS/board?scope=open');
+    expect(lastView(OPS, ME)).toBe('board');
+    for (const url of ['/projects/OPS/settings', '/issues/OPS-4', '/projects/OPS/members']) {
+      await harness.navigateByUrl(url);
+      await settle();
+    }
+    expect(lastView(OPS, ME)).toBe('board');
+    await harness.navigateByUrl('/projects/OPS/releases/2.4');
+    await settle();
+    expect(lastView(OPS, ME)).toBe('releases');
+  });
+  it("remembers nothing for a project on its own Ideas' key's addresses", async () => {
+    const FLT = '019aa0c0-0000-7000-8000-000000000100';
+    const place = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
+    const { trigger } = await at('/projects/FLTI/board', LIST, { ...ANNA, ideasBoards: [place] });
+    // The switcher names Fleet there, yet the address is the Ideas' own.
+    expect(words(trigger)).toBe('Fleet FLT');
+    expect(lastView(FLT, ME)).toBeNull();
   });
   it('filters as the person types, moves with the arrows and opens the chosen one with Enter', async () => {
     const { trigger, settle } = await at('/projects/FLT');

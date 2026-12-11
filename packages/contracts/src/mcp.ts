@@ -59,13 +59,20 @@ const projectInput = z.string().check(z.trim(), z.toUpperCase(), z.regex(PROJECT
 const nameInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 const cursorInput = z.string().check(z.minLength(1), z.maxLength(200));
 const personInput = z.union([z.literal('me'), z.uuid().check(z.toLowerCase())]);
+// A person as an assistant names one: as personInput, with "me" in any case ("Me", "ME") handed on as "me".
+// "none" as an assistant writes it, in any case, handed on as "none".
+const mcpNoneInput = z.string().check(z.trim(), z.regex(/^[nN][oO][nN][eE]$/), z.toLowerCase());
+const mcpPersonInput = z.union([
+  z.string().check(z.trim(), z.regex(/^[mM][eE]$/), z.toLowerCase()),
+  personInput,
+]);
 const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable());
 const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 // A sprint as people and assistants name it: "current", "next", "backlog" or its name, in any case (decision 26).
 const sprintWord = sprintNameSchema;
 // An assignee as an assistant names one: "me", an id from find_users, or a person's whole name or email address when it matches exactly one person (MCP connect, delivery A1).
 const assigneeInput = z.union([
-  personInput,
+  mcpPersonInput,
   z.string().check(z.trim(), z.minLength(1), z.maxLength(254), storable()),
 ]);
 
@@ -236,7 +243,7 @@ export const searchIssuesInput = z.strictObject({
   status: z.optional(nameInput),
   category: z.optional(statusCategorySchema),
   // "me", "none", an id, or a person's whole name or email address, as create_issue takes it (MCP gaps 2, item 7).
-  assignee: z.optional(z.union([z.literal('none'), assigneeInput])),
+  assignee: z.optional(z.union([mcpNoneInput, assigneeInput])),
   type: z.optional(nameInput),
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
@@ -265,6 +272,21 @@ export const findUsersInput = z.strictObject({
   query: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   limit: z.optional(z.int().check(z.minimum(1), z.maximum(20))),
 });
+// Custom values by the field's name as the project shows it, in any case (MCP fields and delete design): an option's label, a list of labels, a person as assignee takes one, a number, a date (YYYY-MM-DD), a text or true/false; null clears. At most 50, as PATCH takes them.
+const fieldsInput = z
+  .record(
+    z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
+    z.nullable(
+      z.union([
+        z.string().check(z.maxLength(2000), storable()),
+        z.number(),
+        z.boolean(),
+        z.array(z.string().check(z.maxLength(2000), storable())).check(z.maxLength(20)),
+      ]),
+    ),
+  )
+  .check(z.refine((values) => Object.keys(values).length <= 50, { message: 'too_big' }));
+export type FieldsInput = z.infer<typeof fieldsInput>;
 export const createIssueInput = z.strictObject({
   project: projectInput,
   title: titleSchema,
@@ -276,6 +298,7 @@ export const createIssueInput = z.strictObject({
   size: z.optional(z.nullable(sizeSchema)),
   parent: z.optional(issueKeyInput), // an epic of the project, by its key
   sprint: z.optional(sprintWord), // "current", "next", "backlog" or a sprint's name
+  fields: z.optional(fieldsInput),
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 export const updateIssueInput = z.strictObject({
@@ -288,7 +311,11 @@ export const updateIssueInput = z.strictObject({
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
+  fields: z.optional(fieldsInput),
 });
+// delete_issue: the version read, as transition_issue takes it.
+export const deleteIssueInput = z.strictObject({ key: issueKeyInput, version: versionSchema });
+export const deleteIssueOutput = z.object({ key: z.string(), deleted: z.literal(true) });
 export const transitionIssueInput = z.strictObject({
   key: issueKeyInput,
   version: versionSchema,
@@ -555,7 +582,7 @@ export const listIdeasInput = z.strictObject({
     z.array(z.union([ideaHealthSchema, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   owner: z.optional(
-    z.array(z.union([personInput, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
+    z.array(z.union([mcpPersonInput, mcpNoneInput])).check(z.maxLength(FILTER_VALUES_CAP)),
   ),
   stage: z.optional(z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP))),
   fields: z.optional(z.record(nameInput, z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP)))),

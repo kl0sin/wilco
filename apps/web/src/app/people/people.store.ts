@@ -1,5 +1,7 @@
 import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
+  personProjectsSchema,
+  type PersonProject,
   userListItemSchema,
   userListSchema,
   type OrganisationRole,
@@ -40,6 +42,13 @@ export class PeopleStore {
       if (answer.ok) this.list.set(answer.data);
     });
   }
+
+  /** Every project of a person, with their role there, where they were active last first (Owners and Admins only); null when it could not be read. Not kept: it is asked for each time the list opens. */
+  readonly projectsOf = (id: string): Promise<readonly PersonProject[] | null> =>
+    trackPending(this.tasks, async () => {
+      const answer = await this.api.get(`/users/${id}/projects`, personProjectsSchema);
+      return answer.ok ? answer.data : null;
+    });
 
   changeRole(id: string, role: OrganisationRole): Promise<PersonOutcome> {
     return this.change(id, () => this.api.patch(`/users/${id}/role`, { role }, userListItemSchema));

@@ -132,6 +132,115 @@ const noSideScroll = async (page: Page, width: number) =>
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
+test('a new issue takes a pasted picture and an attached PDF into its description: nothing is sent till Create, then both are the issue’s and the picture shows', async ({
+  page,
+}) => {
+  await signIn(page);
+  const project = `N${stampNow().toString(36).toUpperCase().slice(-7)}`;
+  expect(
+    (
+      await page.request.post('/api/v1/projects', {
+        data: { key: project, name: 'Dispatch', template: 'software' },
+        headers: origin(page),
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto(`/projects/${project}/backlog`);
+  const seen = uploadsSeen(page);
+  await page.locator('app-page-header').getByRole('button', { name: 'New issue' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('The pad sits left of the pen');
+  const text = dialog.locator('.ProseMirror');
+  await expect(text).toBeVisible();
+  await text.click();
+  await paste(page, 'app-new-issue-dialog .ProseMirror', 'pad-after-fix.png', 'image/png');
+  // Drawn at once from the local file, at full strength: nothing is on its way yet.
+  const picture = text.locator('.wl-file-image img');
+  await expect(picture).toBeVisible();
+  await expect
+    .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(text.locator('.wl-file-image')).not.toHaveClass(/\bup\b/);
+  await expect(dialog.getByRole('button', { name: 'Attach a file' })).toBeVisible();
+  await dialog
+    .locator('app-description-editor input[type=file]')
+    .setInputFiles(new URL('handover-sheet-riverside.pdf', FIXTURES).pathname);
+  await expect(text.getByText('handover-sheet-riverside.pdf')).toBeVisible();
+  // A file dragged over the dialog: it dims and the words say where the file goes.
+  await drop(
+    page,
+    'app-new-issue-dialog .pills',
+    [{ name: 'pad-sizes.csv', type: 'text/csv', data: bytes('pad-sizes.csv') }],
+    false,
+  );
+  await expect(dialog.getByText('Drop into the description')).toBeVisible();
+  // Its description rises when the words still fit under it inside the dialog; with a tall one the words stand in the middle. Either way they are inside the dialog.
+  const [words, box] = await Promise.all([
+    dialog.locator('app-drop-veil .words').boundingBox(),
+    dialog.locator('form.dialog').boundingBox(),
+  ]);
+  expect(words!.y + words!.height).toBeLessThanOrEqual(box!.y + box!.height);
+  // Released there, it goes into the description at its end, as a link.
+  await drop(page, 'app-new-issue-dialog .pills', [
+    { name: 'pad-sizes.csv', type: 'text/csv', data: bytes('pad-sizes.csv') },
+  ]);
+  await expect(dialog.getByText('Drop into the description')).toHaveCount(0);
+  await expect(text.getByText('pad-sizes.csv')).toBeVisible();
+  // A screenshot pasted with the caret in Title goes into the description too.
+  await dialog.getByRole('textbox', { name: 'Title' }).focus();
+  await paste(page, 'app-new-issue-dialog textarea.title', 'tablet-8in-depot.png', 'image/png');
+  await expect(text.locator('.wl-file-image img')).toHaveCount(2);
+  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(
+    'The pad sits left of the pen',
+  );
+  await checkAccessibility(page, 'the New issue dialog with a pasted picture and a PDF');
+  expect(seen).toEqual([]);
+
+  const created = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${project}/issues`),
+  );
+  const pictureSent = page.waitForResponse((response) =>
+    API.isUpload(response, 'pad-after-fix.png'),
+  );
+  const pdfSent = page.waitForResponse((response) =>
+    API.isUpload(response, 'handover-sheet-riverside.pdf'),
+  );
+  const others = ['pad-sizes.csv', 'tablet-8in-depot.png'].map((name) =>
+    page.waitForResponse((response) => API.isUpload(response, name)),
+  );
+  await dialog.getByRole('button', { name: /^Create issue/ }).click();
+  const key = ((await (await created).json()) as { key: string }).key;
+  const [pictureId, pdfId] = [API.idOf(await pictureSent), API.idOf(await pdfSent)];
+  const [csvId, titleId] = (await Promise.all(others)).map(API.idOf);
+  await expect(dialog).toHaveCount(0);
+  // All went to the new issue, after it existed, as its description's own files.
+  expect(seen.every((url) => url.includes(`/api/v1/issues/${key}/attachments?`))).toBe(true);
+  const listed = (await (await page.request.get(`${API.issue(key)}/attachments`)).json()) as {
+    items: { id: string; inDescription: boolean; held: boolean }[];
+  };
+  expect(listed.items.map((item) => [item.id, item.inDescription, item.held]).sort()).toEqual(
+    [
+      [pictureId, true, false],
+      [pdfId, true, false],
+      [csvId, true, false],
+      [titleId, true, false],
+    ].sort(),
+  );
+
+  await openIssue(page, key);
+  const description = page.locator('app-description-card .prose');
+  const shown = description.locator('img.wl-file').first();
+  await expect(shown).toHaveAttribute('aria-label', 'Open pad-after-fix.png');
+  await expect
+    .poll(() => shown.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(description.getByText('handover-sheet-riverside.pdf')).toBeVisible();
+  await expect(description.getByText('pad-sizes.csv')).toBeVisible();
+  await expect(description.locator('img.wl-file')).toHaveCount(2);
+});
+
 test('refuses a file of a kind not allowed and one too large before any request; a dragged file dims the issue with the words, and nothing counts', async ({
   page,
 }) => {

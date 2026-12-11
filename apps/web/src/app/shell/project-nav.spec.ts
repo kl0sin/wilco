@@ -79,8 +79,8 @@ describe('ProjectNav', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
-    ['/projects/FLT', 'Issues'],
-    ['/projects/FLT?status=To%20do', 'Issues'],
+    ['/projects/FLT/issues', 'Issues'],
+    ['/projects/FLT/issues?status=To%20do', 'Issues'],
     ['/issues/FLT-449', 'Issues'],
     ['/projects/FLT/backlog', 'Backlog'],
     ['/projects/FLT/board', 'Board'],
@@ -95,7 +95,7 @@ describe('ProjectNav', () => {
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Project');
       const mark = (name: string) => (current === name ? 'page' : null);
       expect(links()).toEqual([
-        ['Issues', '/projects/FLT', mark('Issues')],
+        ['Issues', '/projects/FLT/issues', mark('Issues')],
         ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
         ['Board', '/projects/FLT/board', mark('Board')],
         ['Releases', '/projects/FLT/releases', null],
@@ -120,7 +120,7 @@ describe('ProjectNav', () => {
       const { links } = await at(url, LIST, 'IDEA', [FLTI]);
       const mark = (name: string) => (current === name ? 'page' : null);
       expect(links()).toEqual([
-        ['Issues', '/projects/FLT', mark('Issues')],
+        ['Issues', '/projects/FLT/issues', mark('Issues')],
         ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
         ['Board', '/projects/FLT/board', mark('Board')],
         ['Releases', '/projects/FLT/releases', null],
@@ -162,7 +162,7 @@ describe('ProjectNav', () => {
   it('takes the project of an issue page from its key, a 10-character key and an archived project too', async () => {
     const { links } = await at('/issues/LOGISTICS1-1234');
     expect(links().map(([, href]) => href)).toEqual([
-      '/projects/LOGISTICS1',
+      '/projects/LOGISTICS1/issues',
       '/projects/LOGISTICS1/backlog',
       '/projects/LOGISTICS1/board',
       '/projects/LOGISTICS1/releases',
@@ -266,7 +266,9 @@ describe('ProjectNav, saved views', () => {
     const glyph = (selector: string) => paths(el.querySelector(selector));
     const [boardRow, issuesRow] = [...el.querySelectorAll('nav.views a app-icon')].map(paths);
     expect(boardRow).toBe(glyph('nav[aria-label="Project"] a[href$="/board"] app-icon'));
-    expect(issuesRow).toBe(glyph('nav[aria-label="Project"] a[href="/projects/FLT"] app-icon'));
+    expect(issuesRow).toBe(
+      glyph('nav[aria-label="Project"] a[href="/projects/FLT/issues"] app-icon'),
+    );
     expect(el.querySelector('nav.views a')?.getAttribute('href')).toBe(
       `/projects/FLT/board?type=Bug&view=${VIEWS[0]?.id}`,
     );

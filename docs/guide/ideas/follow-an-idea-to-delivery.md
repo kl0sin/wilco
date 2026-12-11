@@ -24,7 +24,7 @@ A status update is the idea's health now, **On track**, **At risk** or **Off tra
 
 wilco says "Posted on “Drivers can work…”", or "Set to Off track on “…”" for a health alone, with **Undo**.
 
-On the idea's page, **Status updates** lists every update, newest first, with "from At risk" where the health changed. Open an update's menu to **Edit** your own sentence or **Delete** it. The health of an update cannot be edited: post a new one. A deleted update leaves a line, such as "Olek B. deleted an update".
+On the idea's page, **Status updates** lists every update, newest first, with "from At risk" where the health changed. Open an update's **⋯** menu to **Edit** your own sentence, **Copy link**, or **Delete…** your own. An Admin of the Ideas can delete anyone's update. The health of an update cannot be edited: post a new one. A deleted update leaves a line, such as "Olek B. deleted an update".
 
 Nobody has to post on a schedule. With no update, an idea says **No update yet**.
 

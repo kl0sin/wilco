@@ -29,7 +29,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 export type FileTarget = 'issue' | 'description' | 'comment' | 'edit';
 export type RefusalReason = 'too_large' | 'kind_not_allowed';
 
-/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. */
+/** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). */
 export interface Upload {
   readonly id: string;
   readonly name: string;
@@ -38,6 +38,7 @@ export interface Upload {
   readonly target: FileTarget;
   readonly preview: string | null;
   readonly progress: WritableSignal<number>;
+  readonly kept: WritableSignal<boolean>;
   readonly done: Promise<Attachment | null>;
 }
 
@@ -85,6 +86,10 @@ export class AttachmentsStore {
   private key: string | null = null;
   private run = 0;
   private readonly requests = new Map<string, XMLHttpRequest>();
+  /** The files kept unsent, by id: each sends itself to the key it is given, or ends unsent with null. */
+  private readonly unsent = new Map<string, (key: string | null) => void>();
+  /** Set where the issue does not exist yet (the New issue dialog): a file put in the text is kept here, drawn from the local file, and sent by `sendKept` once the issue is created. */
+  keepUnsent = false;
   readonly items = signal<readonly Attachment[]>([]);
   readonly maxBytes = signal(25 * MB);
   readonly uploads = signal<readonly Upload[]>([]);
@@ -153,7 +158,7 @@ export class AttachmentsStore {
     );
   }
 
-  /** The checks before anything is sent: the kind by the name (`kindByName`) and the size against `maxBytes`. The server checks both again by the bytes. */
+  /** The checks before anything is sent: the kind by the name (`kindByName`) and the size against `maxBytes`, once an issue's list has said it (with no issue, the New issue dialog, the server's answer says it). The server checks both again by the bytes. */
   check(files: readonly File[]): {
     ok: File[];
     refused: { reason: RefusalReason; names: string[] }[];
@@ -162,7 +167,7 @@ export class AttachmentsStore {
     const by: Record<RefusalReason, string[]> = { kind_not_allowed: [], too_large: [] };
     for (const file of files) {
       if (!kindByName(file.name)) by.kind_not_allowed.push(file.name);
-      else if (file.size > this.maxBytes()) by.too_large.push(file.name);
+      else if (this.key && file.size > this.maxBytes()) by.too_large.push(file.name);
       else ok.push(file);
     }
     const refused = (['kind_not_allowed', 'too_large'] as const)
@@ -171,14 +176,15 @@ export class AttachmentsStore {
     return { ok, refused };
   }
 
-  /** Says the refusals: in the open editor's foot for an editor's files, else one toast, each reason after its names in bold ("**a.exe**, **b.exe** This kind is not allowed."). */
+  /** Says the refusals: in the open editor's foot for an editor's files, else one toast, each reason after its names in bold ("**a.exe**, **b.exe** This kind is not allowed."). `said`: the server's own words for a file sent after its text was gone, whose limit was never read here. */
   refuse(
     refused: readonly { reason: RefusalReason; names: readonly string[] }[],
     target: FileTarget,
+    said?: string,
   ): void {
     if (!refused.length) return;
     const words = (reason: RefusalReason) =>
-      reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED;
+      said ?? (reason === 'too_large' ? tooLarge(this.maxBytes()) : NOT_ALLOWED);
     if (target !== 'issue') {
       this.footLine.set({
         target,
@@ -207,19 +213,35 @@ export class AttachmentsStore {
   /** Checks and sends each file; answers the uploads started (the refused are said). An editor's files go `held`. */
   attach(files: readonly File[], target: FileTarget): Upload[] {
     const key = this.key;
-    if (!key || !files.length) return [];
+    if ((!key && !this.keepUnsent) || !files.length) return [];
     if (target !== 'issue') this.footLine.set(null);
     const { ok, refused } = this.check(files);
     this.refuse(refused, target);
     const started = ok.map((file) => this.send(key, file, target));
-    if (started.length)
+    if (started.length && key)
       announcePolitely(this.injector, UPLOADING(started.map((each) => each.name).join(', ')));
     return started;
+  }
+
+  /** Sends the kept files whose ids are in `ids` to the issue just created and waits for them all; the others end unsent. A refusal is said by a toast, as the text that took them is gone by then. */
+  async sendKept(key: string, ids: readonly string[]): Promise<void> {
+    const kept = this.uploads().filter((each) => this.unsent.has(each.id));
+    const sent = kept.filter((each) => ids.includes(each.id));
+    for (const each of kept) this.unsent.get(each.id)?.(sent.includes(each) ? key : null);
+    if (sent.length)
+      announcePolitely(this.injector, UPLOADING(sent.map((each) => each.name).join(', ')));
+    await Promise.all(sent.map((each) => each.done));
+  }
+
+  /** Ends every kept file unsent: the dialog closed with no create on its way. */
+  dropKept(): void {
+    for (const end of [...this.unsent.values()]) end(null);
   }
 
   /** "×" on an upload: the request is stopped and the file leaves; the toast says so for a file of the issue. */
   stop(id: string): void {
     const upload = this.uploads().find((each) => each.id === id);
+    this.unsent.get(id)?.(null);
     this.requests.get(id)?.abort();
     if (upload?.target === 'issue')
       this.toasts.show(`${STOPPED} ${upload.name}`, 'done', undefined, undefined, undefined, [
@@ -319,18 +341,24 @@ export class AttachmentsStore {
     );
   }
 
-  private send(key: string, file: File, target: FileTarget): Upload {
+  /** Sends a file to the issue `key`, or with no key keeps it unsent till `sendKept` (`keepUnsent`). */
+  private send(key: string | null, file: File, target: FileTarget): Upload {
     const id = newId();
     const kind = kindByName(file.name);
     const look = kind ? lookOf(kind) : 'file';
     const preview =
       look === 'image' || look === 'video' ? (URL.createObjectURL?.(file) ?? null) : null;
     const progress = signal(0);
+    const kept = signal(!key);
+    // Sent after the text that took it is gone (the New issue dialog closed): a refusal is a toast.
+    let sayTo = target;
     const xhr = this.makeXhr();
     this.requests.set(id, xhr);
+    let end!: (stored: Attachment | null) => void;
     const done = new Promise<Attachment | null>((resolve) => {
-      const end = (stored: Attachment | null) => {
+      end = (stored: Attachment | null) => {
         this.requests.delete(id);
+        this.unsent.delete(id);
         if (stored) this.put(stored);
         this.uploads.update((uploads) => uploads.filter((each) => each.id !== id));
         if (!stored) this.composerIds.update((ids) => ids.filter((each) => each !== id));
@@ -358,9 +386,14 @@ export class AttachmentsStore {
             );
           return;
         }
-        if (xhr.status === 413) this.refuse([{ reason: 'too_large', names: [file.name] }], target);
+        if (xhr.status === 413)
+          this.refuse(
+            [{ reason: 'too_large', names: [file.name] }],
+            sayTo,
+            sayTo === target ? undefined : serverWords(xhr.responseText),
+          );
         else if (xhr.status === 415)
-          this.refuse([{ reason: 'kind_not_allowed', names: [file.name] }], target);
+          this.refuse([{ reason: 'kind_not_allowed', names: [file.name] }], sayTo);
         else this.toasts.show(`${NOT_ADDED} ${file.name}`);
         end(null);
       };
@@ -378,20 +411,42 @@ export class AttachmentsStore {
       target,
       preview,
       progress,
+      kept,
       done,
     };
     this.motion(() => this.uploads.update((uploads) => [upload, ...uploads]));
     if (target === 'comment' && look !== 'image') this.composerIds.update((ids) => [...ids, id]);
-    const query = new URLSearchParams({
-      id,
-      name: file.name,
-      ...(target === 'issue' ? {} : { held: 'true' }),
-    });
-    xhr.open('POST', `/api/v1/issues/${encodeURIComponent(key)}/attachments?${query}`);
-    // Set here, never the file's own type: a .json would go to the server's JSON parser (attachments design, "Routes").
-    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.send(file);
+    const go = (to: string) => {
+      const query = new URLSearchParams({
+        id,
+        name: file.name,
+        ...(target === 'issue' ? {} : { held: 'true' }),
+      });
+      xhr.open('POST', `/api/v1/issues/${encodeURIComponent(to)}/attachments?${query}`);
+      // Set here, never the file's own type: a .json would go to the server's JSON parser (attachments design, "Routes").
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.send(file);
+    };
+    if (key) go(key);
+    else
+      this.unsent.set(id, (to) => {
+        this.unsent.delete(id);
+        if (!to) return end(null);
+        sayTo = 'issue';
+        kept.set(false);
+        go(to);
+      });
     return upload;
+  }
+}
+
+/** The message of an API error's body, or undefined for anything else (a proxy's page). */
+function serverWords(body: string): string | undefined {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown }).message;
+    return typeof message === 'string' ? message : undefined;
+  } catch {
+    return undefined;
   }
 }
 

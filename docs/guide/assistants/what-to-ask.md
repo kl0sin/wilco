@@ -23,7 +23,7 @@ Right after you connect, wilco's **Connected** page offers three things to try. 
 
 The assistant takes the issue: it is assigned to you, moves from a to-do status to the first in-progress status the workflow allows, and the assistant gets the issue's brief to work from. Asking again changes nothing. A Done issue must be reopened first.
 
-The copy changes nothing in wilco by itself. On the board, the same line is under a card's **Move to** menu.
+The copy changes nothing in wilco by itself. On the board, the same line is in a card's **Move** menu.
 
 ## Questions that work well
 
@@ -41,9 +41,10 @@ The copy changes nothing in wilco by itself. On the board, the same line is unde
 | Link work                           | "DSP-14 is blocked by DPF-3."                                                    |
 | Work with releases                  | "How far is Dispatch 1.1, and what has not started?"                             |
 | Follow an idea                      | "Which ideas are at risk, and what was said about them?"                         |
+| Fill in fields                      | "Set IDEA-12's horizon to Next, its impact to High and its effort to Low."       |
 | Look at a file                      | "What does the PDF on DSP-12 say?"                                               |
 
-wilco tells the assistant to ask you before it deletes a comment or a file. Say "show me the draft first" when you want to see an issue or a comment before it is saved.
+wilco tells the assistant to ask you before it deletes an issue, a comment or a file. Say "show me the draft first" when you want to see an issue or a comment before it is saved.
 
 ## Prompts
 
@@ -62,7 +63,7 @@ Some assistants list a server's prompts as commands. In Claude Code they show as
 
 - More than you can. It sees only the projects you can see, and only those its connection allows.
 - Change settings, roles, people or projects, or archive anything. Those stay in the app.
-- Delete issues. It can delete only your own comments and the files you added.
+- Restore a deleted issue. It deletes an issue only in a project where you are an Admin, and only your own comments and the files you added.
 - Change anything with a connection that has only **Read issues**. It then says what you can do in wilco instead.
 
 Every change it makes shows in the issue's history as yours, with how it was made, such as "over MCP · Claude Code". See [See who changed what](../issues/see-who-changed-what.md).
@@ -81,3 +82,4 @@ Every change it makes shows in the issue's history as yours, with how it was mad
 - [Connect Claude or another assistant](connect-an-assistant.md)
 - [Tools and prompts](tools-and-prompts.md)
 - [See what needs you](../start/see-what-needs-you.md)
+- [Install wilco in the terminal and sign in](use-wilco-from-the-terminal.md): the same work without an assistant.

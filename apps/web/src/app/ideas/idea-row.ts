@@ -18,6 +18,7 @@ import { PersonLabel } from '../ui/atoms/person-label';
 import { ScaleTicks } from '../ui/atoms/scale-ticks';
 import { relativeTime } from '../ui/format/relative-time';
 import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
+import { boardOptionsLine } from '../issues/add-options';
 import { IdeaActs } from './idea-acts';
 import { IdeaState } from './idea-state';
 import { stateView, titleName } from './idea-words';
@@ -206,6 +207,7 @@ function valueWords(
                   [busy]="acts!.isSaving(row.key, fact.id)"
                   [label]="fact.field.name"
                   [about]="about()"
+                  [emptyLabel]="optionsLine(fact.field)"
                   (picked)="pickField(fact.field, $event)"
                 >
                   <ng-template
@@ -265,6 +267,7 @@ function valueWords(
                     [busy]="acts!.isSaving(row.key, field.id)"
                     [label]="field.name"
                     [about]="about()"
+                    [emptyLabel]="optionsLine(field)"
                     (picked)="pickField(field, $event)"
                   >
                     <ng-template
@@ -811,6 +814,10 @@ export class IdeaRow {
       ];
     });
   });
+  /** What an empty list field's menu says to a person on the board: where its options are added (`boardOptionsLine`). */
+  protected optionsLine(field: BoardField): string | undefined {
+    return boardOptionsLine(field, this.session.can('defineFields', 'Organisation'));
+  }
   /** A field the person changes on the row: a list field (a scale too), Horizon not on a done idea, and a person field. Other kinds (several of a list, text, number, date) are read here and changed on the idea's page. */
   protected editable(field: BoardField): boolean {
     if (field.type === 'user') return true;

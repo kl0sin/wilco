@@ -1,13 +1,14 @@
-import { inject } from '@angular/core';
+import { Injector, inject } from '@angular/core';
 import {
   Router,
   type CanDeactivateFn,
   type CanMatchFn,
+  type RedirectFunction,
   type ResolveFn,
   type Routes,
 } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
-import { mayCreateProject, signedIn, signedOut } from './session/session.guards';
+import { signedIn, signedOut } from './session/session.guards';
 import { SessionStore } from './session/session.store';
 
 /** The page's key in the title: `FLT – wilco`. */
@@ -56,6 +57,14 @@ const ideasPlacesFirst: CanMatchFn = () => {
   return import('./session/ideas-places').then((m) => m.placesFirst(session, router));
 };
 
+/** A project as a whole opens on the view this person used last in it, else Issues (design 2026-12-10-wilco-project-last-view): decided by the switcher's chunk, so the project list's code stays out of the initial bundle. */
+const projectHome: RedirectFunction = (route) => {
+  const injector = inject(Injector);
+  return import('./shell/recent-projects').then((m) =>
+    m.projectHome(injector, route.paramMap.get('key') ?? '', route.queryParams, route.fragment),
+  );
+};
+
 export const routes: Routes = [
   {
     path: '',
@@ -68,11 +77,12 @@ export const routes: Routes = [
     path: 'projects/new',
     data: { help: 'admin/create-a-project' },
     loadComponent: () => import('./projects/new-project-page').then((m) => m.NewProjectPage),
-    canActivate: [signedIn, mayCreateProject],
+    canActivate: [signedIn],
     title: $localize`New project – wilco`,
   },
+  { path: 'projects/:key', pathMatch: 'full', redirectTo: projectHome },
   {
-    path: 'projects/:key',
+    path: 'projects/:key/issues',
     data: { help: 'views/filter-the-issue-list' },
     loadComponent: () => import('./issues/issue-list-page').then((m) => m.IssueListPage),
     canActivate: [signedIn],

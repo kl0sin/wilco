@@ -74,7 +74,7 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   expect(created.ok()).toBe(true);
 
   // 1. Backlog from the project nav; three issues through the New issue dialog land in that order.
-  await page.goto(`/projects/${KEY}`);
+  await page.goto(`/projects/${KEY}/issues`);
   await page
     .getByRole('navigation', { name: 'Project' })
     .getByRole('link', { name: 'Backlog' })

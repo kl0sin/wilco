@@ -568,6 +568,7 @@ export interface User {
   id: Generated<string>;
   image: string | null;
   kind: Generated<string>;
+  last_seen_at: Timestamp | null;
   name: string;
   updated_at: Generated<Timestamp>;
 }

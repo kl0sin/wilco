@@ -131,6 +131,7 @@ describe('CommentForm', () => {
         target: 'comment',
         preview: null,
         progress: signal(0.5),
+        kept: signal(false),
         done: new Promise((resolve) => (land = resolve)),
       },
     ]);

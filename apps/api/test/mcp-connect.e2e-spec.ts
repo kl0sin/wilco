@@ -204,6 +204,13 @@ describe('connecting an assistant over MCP', () => {
       };
       const mine = await keys('me');
       expect(mine.length).toBeGreaterThan(0);
+      expect(await keys('Me')).toEqual(mine);
+      expect(await keys('ME')).toEqual(mine);
+      // "none" in any case is no one, never a person named None.
+      const unassigned = await keys('none');
+      expect(Array.isArray(unassigned)).toBe(true);
+      expect(await keys('None')).toEqual(unassigned);
+      expect(await keys('NONE')).toEqual(unassigned);
       expect(await keys('anna k.')).toEqual(mine);
       expect(await keys('ANNA@example.com')).toEqual(mine);
       expect(await keys(f.anna.userId)).toEqual(mine);

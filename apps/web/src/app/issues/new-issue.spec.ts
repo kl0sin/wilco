@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { ToastService } from '../toasts/toast.service';
 import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
@@ -13,6 +14,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { runningTransition } from '../ui/atoms/testing';
+import { FakeXhr, provideFakeXhr, stored } from '../attachments/testing';
 import {
   NewIssueButton,
   opensOnKey,
@@ -88,10 +90,13 @@ class Host {
   readonly refusals: string[] = [];
   readonly sent: Parameters<NewIssueSubmit>[0][] = [];
   answers: ApiResult<{ key: string }>[] = [];
-  readonly submit: NewIssueSubmit = (body) => {
+  /** Holds the create's answer until it settles, where a spec sets it. */
+  gate: Promise<void> | null = null;
+  readonly submit: NewIssueSubmit = async (body) => {
     this.sent.push(body);
-    return Promise.resolve(
-      this.answers.shift() ?? { ok: true, status: 201, data: { key: `FLT-${this.sent.length}` } },
+    await this.gate;
+    return (
+      this.answers.shift() ?? { ok: true, status: 201, data: { key: `FLT-${this.sent.length}` } }
     );
   };
   readonly refused = (message: string) => this.refusals.push(message);
@@ -122,6 +127,7 @@ async function render(
       provideRouter([]),
       // The real editor's chunk only where a spec asks for it (test-providers.ts): the rest type into the plain text area it starts as.
       ...(editor ? [REAL_DESCRIPTION] : []),
+      provideFakeXhr(),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
     ],
   });
@@ -801,6 +807,196 @@ describe('NewIssueButton and its dialog', () => {
       expect(host.sent.map((body) => [body.title, body.description])).toEqual([
         ['Formatted', 'Steps: **one**'],
       ]);
+    });
+
+    /** A file pasted into the editor, as the browser's paste hands it. */
+    const paste = (editor: Editor, file: File) =>
+      editor.view.someProp('handlePaste', (take) =>
+        take(
+          editor.view,
+          {
+            clipboardData: { files: [file], getData: () => '' },
+            preventDefault: () => undefined,
+          } as unknown as ClipboardEvent,
+          editor.state.doc.slice(0),
+        ),
+      );
+    const opened = () => FakeXhr.made.filter((xhr) => xhr.url);
+
+    it('takes a pasted picture and an attached PDF into the text, sends nothing till the issue exists, then sends them to it and closes once they landed', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      expect(paste(editor, new File(['x'], 'bay-7-photo.png'))).toBe(true);
+      expect(
+        dialog.querySelector('[role="toolbar"] button[aria-label="Attach a file"]'),
+      ).not.toBeNull();
+      const picker = dialog.querySelector<HTMLInputElement>(
+        'app-description-editor input[type=file]',
+      )!;
+      Object.defineProperty(picker, 'files', { value: [new File(['%PDF'], 'handover.pdf')] });
+      picker.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      const image = () => dialog.querySelector('.ProseMirror .wl-file-image');
+      const shot = /img src="\/api\/v1\/attachments\/([^"]+)"/.exec(editor.getHTML())?.[1];
+      // Drawn at full strength from the local file, with no bar: nothing is on its way yet.
+      expect([opened().length, image()?.classList.contains('up')]).toEqual([0, false]);
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(opened().length).toBe(2));
+      const [picture, sheet] = opened();
+      const description = host.sent[0]?.description ?? '';
+      expect([
+        description.includes(`![bay-7-photo.png](/api/v1/attachments/${shot})`),
+        description.includes(`[handover.pdf](/api/v1/attachments/${sheet!.query()['id']})`),
+        [picture, sheet].map((xhr) => [xhr!.url.split('?')[0], xhr!.query()['held']]),
+        picture!.query()['id'],
+      ]).toEqual([
+        true,
+        true,
+        [
+          ['/api/v1/issues/FLT-1/attachments', 'true'],
+          ['/api/v1/issues/FLT-1/attachments', 'true'],
+        ],
+        shot,
+      ]);
+      // Create waits for them, the picture at 55 % with its bar meanwhile.
+      await fixture.whenStable();
+      expect([
+        document.querySelector('app-new-issue-dialog') !== null,
+        host.made,
+        image()?.classList.contains('up'),
+      ]).toEqual([true, [], true]);
+      picture!.answer(201, stored(picture!, { held: false, inDescription: true }));
+      sheet!.answer(500, {});
+      await dialogClosed();
+      // A failed file is said by a toast; the issue is created with the rest.
+      expect([
+        host.made.map((made) => made.key),
+        TestBed.inject(ToastService).current()?.text,
+      ]).toEqual([['FLT-1'], 'Not added: handover.pdf']);
+    });
+
+    it('says a refused file in its foot line, as an open editor does, and sends nothing', async () => {
+      const { open, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'run.bat'));
+      await fixture.whenStable();
+      expect([dialog.querySelector('.said')?.textContent?.trim(), opened()]).toEqual([
+        'run.bat: This kind is not allowed.',
+        [],
+      ]);
+    });
+
+    /** Whether closing or reloading the tab would ask first now. */
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('asks before leaving the page while a create with kept files is on its way, and no more once it was refused', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      host.answers = [
+        { ok: false, status: 0, error: { statusCode: 0, code: 'network', message: 'x' } },
+      ];
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      expect(leave()).toBe(false);
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      expect(leave()).toBe(true);
+      answer();
+      // The refusal ends the create: the question goes with it, and no file was sent.
+      await vi.waitFor(() => expect(leave()).toBe(false));
+      expect(opened()).toEqual([]);
+    });
+
+    it('still sends the kept files when the dialog is closed while the create is on its way (Back closes it)', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      let answer!: () => void;
+      host.gate = new Promise((done) => (answer = done));
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Pad off centre');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(host.sent.length).toBe(1));
+      // From the moment Create is pressed with files kept, closing or reloading the tab asks first.
+      expect(leave()).toBe(true);
+      TestBed.inject(Dialog).closeAll();
+      await dialogClosed();
+      answer();
+      await vi.waitFor(() => expect(opened().length).toBe(1));
+      expect(opened()[0]!.url.split('?')[0]).toBe('/api/v1/issues/FLT-1/attachments');
+      // Still on their way after the dialog went: closing or reloading the tab asks first, and no more once they landed.
+      expect(leave()).toBe(true);
+      opened()[0]!.answer(201, stored(opened()[0]!, { held: false, inDescription: true }));
+      await vi.waitFor(() => expect(host.made.length).toBe(1));
+      expect(leave()).toBe(false);
+    });
+
+    it('says in its foot line when the description cannot take a file now, instead of losing it', async () => {
+      const { open, fixture } = await render();
+      const dialog = await open();
+      // The editor has not loaded: the plain text area takes no file.
+      const title = dialog.querySelector('textarea.title')!;
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', {
+        value: { files: [new File(['x'], 'bay-7-photo.png')], getData: () => '' },
+      });
+      title.dispatchEvent(event);
+      await fixture.whenStable();
+      expect(dialog.querySelector('.said')?.textContent?.trim()).toBe(
+        'The description cannot take a file now.',
+      );
+    });
+
+    it('drops what was put in the text when it is discarded, sending nothing', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      type(dialog, 'textarea.title', 'Not this one');
+      editor.commands.focus('end');
+      paste(editor, new File(['x'], 'bay-7-photo.png'));
+      await fixture.whenStable();
+      escape(dialog);
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Discard this issue?'));
+      [...document.querySelectorAll<HTMLButtonElement>('button')]
+        .find((button) => button.textContent?.trim() === 'Discard')!
+        .click();
+      await dialogClosed();
+      expect(opened()).toEqual([]);
     });
 
     it('closes the link popover on Escape first, then asks before leaving what was typed', async () => {

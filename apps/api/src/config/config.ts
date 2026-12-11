@@ -26,6 +26,12 @@ export type Config = {
   clientDocuments: boolean;
   // Pictures in descriptions and comments load from any https host (WILCO_REMOTE_IMAGES): each reader's browser then asks that host, which learns who read and when. Off by default, where such a picture shows as a link.
   remoteImages: boolean;
+  // The version this build is, from WILCO_VERSION, which the published image sets to its release (0.1.1) or to main; `dev` everywhere else (update notice design).
+  version: string;
+  // wilco asks GitHub once a day for its newer releases (update notice design). WILCO_UPDATE_CHECK, on unless set to false: an install that pulls its image from GHCR can reach the internet, and one that cannot only logs one warning a day.
+  updateCheck: boolean;
+  // WILCO_IMAGE, as Compose hands it on, names a full version (`ghcr.io/kl0sin/wilco:0.1.1`): the update notice then says to change the tag, since a pull gets nothing new (update notice design).
+  imagePinned: boolean | undefined;
   // Test hook, never read from the environment: an e2e test's own network for fetching client documents (a local document server). Refused with NODE_ENV=production (oauth.service.ts).
   clientDocumentNet?: ClientDocumentNet;
   trustedProxies: false | number | string[];
@@ -199,6 +205,12 @@ const schema = z.object({
     .enum(['true', 'false'], { error: 'must be true or false' })
     .default('false')
     .transform((value) => value === 'true'),
+  WILCO_VERSION: z.string().default('dev'),
+  WILCO_IMAGE: z.string().optional(),
+  WILCO_UPDATE_CHECK: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .transform((value) => value === 'true')
+    .optional(),
   TRUSTED_PROXIES: z
     .string()
     .refine(
@@ -233,6 +245,14 @@ const schema = z.object({
   BETTER_AUTH_TRUSTED_ORIGINS: z.undefined({ error: 'must not be set' }).optional(),
   BETTER_AUTH_TELEMETRY_ENDPOINT: z.undefined({ error: 'must not be set' }).optional(),
 });
+
+// Whether WILCO_IMAGE names a full version (`…:0.1.1`, also with a digest after it): a pull then gets nothing new. Unknown (undefined) when it is not set (0.1.0's compose.yml does not hand it on) or is a bare digest, which names no version to change.
+function pinnedImage(image: string | undefined): boolean | undefined {
+  if (!image) return undefined;
+  const [named = '', digest] = image.split('@');
+  if (/:\d+\.\d+\.\d+$/.test(named)) return true;
+  return digest === undefined ? false : undefined;
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   // An empty value counts as unset, so a blank compose or shell variable gets the default.
@@ -315,6 +335,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     public: data.WILCO_PUBLIC,
     clientDocuments: data.WILCO_MCP_CIMD ?? data.WILCO_PUBLIC,
     remoteImages: data.WILCO_REMOTE_IMAGES,
+    version: data.WILCO_VERSION,
+    updateCheck: data.WILCO_UPDATE_CHECK ?? true,
+    imagePinned: pinnedImage(data.WILCO_IMAGE),
     trustedProxies: data.TRUSTED_PROXIES ?? false,
     github: { url: data.GITHUB_URL, apiUrl: data.GITHUB_API_URL },
     attachments: {

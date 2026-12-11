@@ -178,6 +178,18 @@ describe('a private project leaks nowhere', () => {
     const forAnna = (await as(f.anna).get('/users').expect(200)).body as object[];
     expect(forAnna.every((p) => 'email' in p)).toBe(true);
   });
+  it('tells a person’s projects to an Owner, and nothing of them to a Member', async () => {
+    const path = `/users/${f.piotr.userId}/projects`;
+    const refused = await as(tom).get(path).expect(403);
+    expect(JSON.stringify(refused.body)).not.toMatch(/SEC|Secret/);
+    const forTom = (await as(tom).get('/users').expect(200)).body as object[];
+    expect(JSON.stringify(forTom)).not.toMatch(/SEC|moreProjects/);
+    expect((await as(f.anna).get(path).expect(200)).body).toContainEqual({
+      key: 'SEC',
+      name: 'Secret',
+      role: 'Viewer',
+    });
+  });
   it('refuses a Viewer 403 on every issue command and records each refusal once', async () => {
     const before = await auditRows();
     const { version } = await one(

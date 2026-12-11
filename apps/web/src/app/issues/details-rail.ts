@@ -42,6 +42,7 @@ import { TypeLabel } from '../ui/atoms/type-label';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
 import { ColourProperty } from './colour-property';
+import { ADD_ORGANISATION_OPTIONS, boardOptionsLine } from './add-options';
 import { CustomFieldProperty } from './custom-field-property';
 import { fieldsFor } from './custom-value';
 import { LabelsProperty } from './labels-property';
@@ -78,7 +79,7 @@ export type IdeaRailRow =
   | 'owner'
   | 'raised'
   | 'key'
-  | { field: string; readOnly: boolean; scale?: boolean };
+  | { field: string; readOnly: boolean; scale?: boolean; shared?: boolean };
 
 /** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 @Component({
@@ -296,6 +297,17 @@ export class DetailsRail {
       : null;
   protected readonly readOnly = (row: IdeaRailRow) => typeof row === 'object' && row.readOnly;
   protected readonly scaleOf = (row: IdeaRailRow) => typeof row === 'object' && row.scale === true;
+  /** Owners and Admins define the organisation's fields (decision 18), so they add a project field's options. */
+  private readonly mayDefine = computed(() =>
+    this.injector.get(SessionStore).can('defineFields', 'Organisation'),
+  );
+  /** What a project field's open menu says while it has no option: where options are added, for Owners and Admins (`add-options.ts`). */
+  protected readonly optionsWhere = computed(() =>
+    this.mayDefine() ? ADD_ORGANISATION_OPTIONS : undefined,
+  );
+  /** The same for an idea's board field, said to the people who edit the idea, who are on the board (`boardOptionsLine`). */
+  protected readonly ideaOptionsWhere = (row: IdeaRailRow) =>
+    typeof row === 'object' ? boardOptionsLine(row, this.mayDefine()) : undefined;
   protected readonly detailsName = $localize`Details`;
   protected readonly priorities = priorityOptions();
   /** The trigger draws the chip alone, so its name holds the chip's letters where the words do not ("Size: XL, Extra large"; the label is in the name, WCAG 2.5.3); "Size: Medium" holds its M already. */

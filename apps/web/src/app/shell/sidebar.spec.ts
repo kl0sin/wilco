@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { Me } from '@wilco/contracts';
+import type { Me, WilcoVersion } from '@wilco/contracts';
 import { ForYouProbe } from '../session/for-you-probe';
 import { SessionStore } from '../session/session.store';
+import { WilcoVersionStore } from '../session/wilco-version';
 import { ANNA } from '../session/testing';
 import { ON_MAC } from '../ui/atoms/shortcut';
 import { menuChunk } from './command-launcher';
@@ -21,17 +22,23 @@ async function render(
   definesFields = false,
   ideasBoard: Me['ideasBoard'] = null,
   isNew = signal(false),
+  version = signal<WilcoVersion | null>(null),
+  assistantConnected = signal(true),
+  recheck = () => Promise.resolve(),
 ) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
       { provide: ForYouProbe, useValue: { isNew } },
+      { provide: WilcoVersionStore, useValue: { version } },
       {
         provide: SessionStore,
         useValue: {
           person: signal(person),
           ideasBoard: signal(ideasBoard),
           me: signal(null),
+          assistantConnected,
+          recheck,
           signOut: () => Promise.resolve(true),
           can: (action: string) => definesFields && action === 'defineFields',
         },
@@ -127,6 +134,81 @@ describe('Sidebar', () => {
     expect(home.el.querySelector('aside a[href="/help"]')?.getAttribute('aria-current')).toBe(
       'page',
     );
+  });
+
+  // The update notice (update notice design, option B): while a newer wilco is out, a row right above Help, as Help is drawn; none otherwise.
+  it('has the update line right above Help only while a newer wilco is out', async () => {
+    const version = signal<WilcoVersion | null>({
+      current: '0.1.1',
+      checkedAt: '2026-12-10T08:12:00.000Z',
+      newest: null,
+    });
+    const { el, settle } = await render(ANNA.user, '/', false, null, signal(false), version);
+    const foot = () =>
+      [...(el.querySelector('aside')?.querySelectorAll('a.wl-nav-link') ?? [])]
+        .slice(-2)
+        .map((link) => [words(link), link.getAttribute('href')]);
+    expect(foot()).toEqual([
+      ['Connect your assistant', '/connect'],
+      ['Help?', '/help'],
+    ]);
+    version.update(
+      (v) =>
+        v && {
+          ...v,
+          newest: {
+            version: '0.1.2',
+            url: 'https://github.com/kl0sin/wilco/releases/tag/v0.1.2',
+            publishedAt: '2026-12-09T08:00:00Z',
+            kind: 'patch',
+          },
+        },
+    );
+    await settle();
+    expect(foot()).toEqual([
+      ['wilco 0.1.2 is out', '/settings#version'],
+      ['Help?', '/help'],
+    ]);
+  });
+
+  // Connect and people design, round 3, option B: an ink button under Search until one of the person's own assistants has connected; its plain row stays away meanwhile.
+  it('shows Connect as the ink button under Search until an assistant has connected, then the plain row', async () => {
+    const connected = signal(false);
+    const { el, settle } = await render(
+      ANNA.user,
+      '/people',
+      false,
+      null,
+      signal(false),
+      signal(null),
+      connected,
+    );
+    const links = () => [...el.querySelectorAll('aside a[href="/connect"]')];
+    const button = el.querySelector('aside .wl-jump')?.nextElementSibling;
+    expect([
+      button?.classList.contains('wl-btn--ink'),
+      words(button),
+      button?.querySelector('app-icon') !== null,
+      links().length,
+      el.querySelector('nav a[href="/connect"]'),
+    ]).toEqual([true, 'Connect your assistant', true, 1, null]);
+    await TestBed.inject(Router).navigateByUrl('/connect');
+    await settle();
+    expect(links()[0]?.getAttribute('aria-current')).toBe('page');
+    connected.set(true);
+    await settle();
+    expect(el.querySelector('aside .wl-connect')).toBeNull();
+    expect(links().map((link) => link.closest('nav') !== null)).toEqual([true]);
+  });
+
+  it('reads the session again when the window comes back, only while no assistant has connected', async () => {
+    const connected = signal(false);
+    const recheck = vi.fn(() => Promise.resolve());
+    await render(ANNA.user, '/', false, null, signal(false), signal(null), connected, recheck);
+    window.dispatchEvent(new Event('focus'));
+    connected.set(true);
+    window.dispatchEvent(new Event('focus'));
+    expect(recheck).toHaveBeenCalledTimes(1);
   });
 
   it('shows only the wordmark, the way home, when nobody is signed in', async () => {
@@ -284,13 +366,37 @@ describe('Sidebar', () => {
     ]).toEqual(['false', false]);
   });
 
-  it('closes the slide-over when a page opens', async () => {
+  it('closes the slide-over when a page, or a part of it, opens', async () => {
     const { el, settle } = await render(ANNA.user);
     el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
     await settle();
     await TestBed.inject(Router).navigateByUrl('/people');
     await settle();
     expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
+    // A part of the page shown (the update line's #version on Settings itself) closes it too.
+    el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+    await TestBed.inject(Router).navigateByUrl('/people#version');
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('closes the slide-over when a link to the page shown is followed again, which changes no address, and focus goes back to the menu button', async () => {
+    const { el, settle } = await render(ANNA.user, '/people');
+    const opener = el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]');
+    opener?.click();
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+    const focus = vi.spyOn(opener as HTMLButtonElement, 'focus');
+    el.querySelector<HTMLAnchorElement>('aside a[href="/people"]')?.click();
+    await settle();
+    expect([
+      opener?.getAttribute('aria-expanded'),
+      el.querySelector('main')?.hasAttribute('inert'),
+      focus.mock.calls.length,
+      TestBed.inject(Router).url,
+    ]).toEqual(['false', false, 1, '/people']);
   });
 
   it('closes the slide-over when the window grows past 900 px, and lifts the inert page', async () => {

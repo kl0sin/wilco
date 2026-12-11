@@ -25,6 +25,9 @@ const FEATURES = [
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
 const STYLEGUIDE_SHOWS = [
+  // People's table for Owners and Admins and the rule for its controls (connect and people design, round 3).
+  'people/people-table.ts',
+  'people/row-actions.ts',
   // Help's presentational parts (help prototype).
   'help/guide-blocks.ts',
   'help/help-article.ts',
@@ -135,6 +138,7 @@ function importsOf(path, source) {
 
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
 const FEATURE_DOORS = [
+  // People's table names each person's assistant as the connect page names a connection (connect and people design, round 3).
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
@@ -144,6 +148,8 @@ const FEATURE_DOORS = [
   // Delivered by attaches with the links' picker and its search, in the card (ideas design, "The web: the idea's page").
   { from: 'ideas/delivered-by.ts', to: 'issues/link-picker.ts' },
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
+  // An empty board field's menu on the list says where options are added, in the words the issue page's Details uses (one place for both).
+  { from: 'ideas/idea-row.ts', to: 'issues/add-options.ts' },
   // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
   // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
@@ -175,6 +181,9 @@ const FEATURE_DOORS = [
   { from: 'issues/comment-entry.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/comment-files.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
+  // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/new-issue-dialog.ts', to: 'attachments/drop-veil.ts' },
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },

@@ -13,7 +13,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
 
   const page = await open('piotr');
   // The filters: Type set to Bug, the Showing line with Save as a view and Clear filters.
-  await page.goto('/projects/DSP?type=Bug');
+  await page.goto('/projects/DSP/issues?type=Bug');
   await settle(page);
   const rows = page.getByRole('main').getByRole('listitem');
   await area(
@@ -41,7 +41,7 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await page.keyboard.press('Escape');
 
   // Save as a view: V opens the name field; nothing is saved.
-  await page.goto('/projects/DSP?type=Bug&priority=high');
+  await page.goto('/projects/DSP/issues?type=Bug&priority=high');
   await settle(page);
   await page.getByRole('heading', { level: 1 }).focus();
   await page.keyboard.press('v');

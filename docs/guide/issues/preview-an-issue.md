@@ -20,7 +20,7 @@ At the top of the pane:
 
 - J and K walk to the next and the previous issue of the list without closing the pane. On the board, J and K go down and up the column, and ← and → go across the columns.
 - **Open DSP-26** (or Enter) goes to the issue page.
-- **⋯** (**More for the preview**) holds what a click does, below.
+- **⋯** (**More for the preview**) holds what a click does, below. For a project's Admins it also holds **Delete issue…**. See [Delete and restore an issue](delete-and-restore-an-issue.md).
 - **×** (**Close the preview**), or Escape, closes it. Escape first closes an open menu or field.
 
 Drag the edge of the pane to make it wider.

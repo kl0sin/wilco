@@ -20,7 +20,7 @@ interface Organisation {
   version: number;
 }
 
-test('organisation settings: an Owner renames it and moves its days to another zone after reading what changes; a Member reads them', async ({
+test('organisation settings: an Owner renames it and moves its days to another zone after reading what changes, and sees the running wilco; a Member reads them and is told no version', async ({
   page,
   browser,
 }) => {
@@ -48,6 +48,10 @@ test('organisation settings: an Owner renames it and moves its days to another z
     await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
     const name = page.getByLabel('Name', { exact: true });
     await expect(name).toHaveValue(before.name);
+    // Under General, the running wilco (update notice design): the stack runs a development build, so no release is offered and the sidebar has no update line.
+    await expect(page.getByRole('heading', { level: 2, name: 'wilco version' })).toBeVisible();
+    await expect(page.getByText('This is a development build of wilco.')).toBeVisible();
+    await expect(page.getByRole('link', { name: /^wilco .* is out$/ })).toHaveCount(0);
     await checkAccessibility(page, 'the organisation’s settings');
 
     // The zone, found by its city in the picker; what it does to the days is said before saving.
@@ -92,6 +96,11 @@ test('organisation settings: an Owner renames it and moves its days to another z
     // A Member reads the name and the zone, with no section links and nothing to change.
     const other = await browser.newContext();
     const piotr = await other.newPage();
+    // A Member is never told about versions, and the web never asks for one.
+    const versionAsks: string[] = [];
+    piotr.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/organisation/version')) versionAsks.push(request.url());
+    });
     await signIn(piotr, PIOTR.email, PIOTR.name);
     await piotr.goto('/settings');
     await expect(piotr.getByText('Only an Owner can change the name and time zone.')).toBeVisible();
@@ -99,6 +108,8 @@ test('organisation settings: an Owner renames it and moves its days to another z
     await expect(piotr.getByRole('definition').first()).toHaveText(`Depot crew ${run}`);
     await expect(piotr.getByRole('definition').nth(1)).toContainText(`${city}, `);
     await expect(piotr.getByRole('textbox')).toHaveCount(0);
+    await expect(piotr.getByRole('heading', { name: 'wilco version' })).toHaveCount(0);
+    expect(versionAsks).toEqual([]);
     await checkAccessibility(piotr, 'the organisation’s settings for a Member');
 
     // At 390 px: one column, no sideways scroll.

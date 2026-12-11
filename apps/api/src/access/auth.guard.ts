@@ -1,4 +1,4 @@
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type CanActivate,
   createParamDecorator,
@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { OrganisationRole, Person } from '@wilco/contracts';
+import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH, type Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -71,7 +72,10 @@ export const CurrentAccess = createParamDecorator(
   },
 );
 
-// A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days after the last use), never its start.
+// A visit in a browser is stamped at most this often per person (`MembershipService.seen`).
+const SEEN_EVERY_MS = 60 * 60 * 1000;
+
+// A session ends this long after its sign-in, however often it was used: Better Auth moves only its end (seven days on, at most once a day, see auth.ts), never its start.
 export const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const refuse = {
@@ -105,10 +109,30 @@ export class AuthGuard implements CanActivate {
       this.reflector.getAllAndOverride<boolean>(PUBLIC, [context.getHandler(), context.getClass()])
     )
       return true;
-    const request = context.switchToHttp().getRequest<GuardedRequest>();
+    const http = context.switchToHttp();
+    const request = http.getRequest<GuardedRequest>();
     const headers = fromNodeHeaders(request.headers);
-    const session = await this.auth.api.getSession({ headers });
-    if (!session || session.user.disabledAt) throw refuse.unauthenticated();
+    // Read without renewing: a refused request moves neither the session's end nor its cookie (renewed below, once the request is let in). A session that goes between Better Auth's read and its renewal (a sign-out, a disable, the cap) is refused as unauthenticated, not as a fault.
+    const read = (renew: boolean) =>
+      this.auth.api
+        .getSession({ headers, returnHeaders: true, query: { disableRefresh: !renew } })
+        .catch((error: unknown) => {
+          if (isAPIError(error) && error.status === 'UNAUTHORIZED') throw refuse.unauthenticated();
+          throw error;
+        });
+    const { response: session, headers: answer } = await read(false);
+    const cookies = answer?.getSetCookie() ?? [];
+    const send = (each: readonly string[]) => {
+      for (const cookie of each)
+        http.getResponse<ServerResponse>().appendHeader('Set-Cookie', cookie);
+    };
+    // A dead cookie is cleared; nothing else is sent with a refusal.
+    const gone = (each: readonly string[]) => {
+      send(each.filter((cookie) => /;\s*Max-Age=0(;|$)/i.test(cookie)));
+      return refuse.unauthenticated();
+    };
+    if (!session) throw gone(cookies);
+    if (session.user.disabledAt) throw refuse.unauthenticated();
     if (Date.now() - session.session.createdAt.getTime() > SESSION_MAX_AGE_MS) {
       await (await this.auth.$context).internalAdapter.deleteSession(session.session.token);
       throw refuse.unauthenticated();
@@ -124,6 +148,19 @@ export class AuthGuard implements CanActivate {
       credential: { kind: 'session', id: session.session.id },
       ...originOf(headers),
     };
+    // A session a day old is renewed now, as Better Auth's own read would have (its end moved seven days on), and its cookie sent again for seven more days; without it the browser drops the cookie seven days after the sign-in. Only for a request that is let through.
+    const { expiresIn, updateAge } = this.auth.options.session;
+    if (session.session.expiresAt.getTime() - (expiresIn - updateAge) * 1000 <= Date.now()) {
+      const renewed = await read(true);
+      const set = renewed.headers?.getSetCookie() ?? [];
+      // Gone between the two reads (a sign-out, a disable elsewhere): refused as the first read would have.
+      if (!renewed.response) throw gone(set);
+      send(set);
+    }
+    // People shows Owners and Admins when each person was last here (connect and people design): a request with a session is a visit; an assistant's token never is.
+    const seen = session.user.lastSeenAt;
+    if (!seen || Date.now() - new Date(seen).getTime() >= SEEN_EVERY_MS)
+      await this.membership.seen(session.user.id);
     const { id, name, email, image, avatar } = session.user;
     request[SIGNED_IN] = {
       caller,

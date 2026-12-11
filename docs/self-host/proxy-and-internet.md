@@ -1,6 +1,6 @@
 # Run behind a proxy and on the internet
 
-<!-- also: reverse proxy, nginx, Caddy, Traefik, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
+<!-- also: update check, new version, releases, reverse proxy, nginx, Caddy, Traefik, Cloudflare, CDN, HTTPS, TLS, domain, TRUSTED_PROXIES, webhooks, GitHub webhooks, rate limit, public internet, claude.ai -->
 
 A public install sits behind a reverse proxy that ends TLS. [Install on a server](install-on-a-server.md) puts Caddy there for you; the development compose file publishes its ports on loopback only.
 
@@ -19,6 +19,15 @@ With an `https` `WILCO_BASE_URL`, wilco sends `Strict-Transport-Security: max-ag
 | Unset, behind a proxy                       | Every audit entry shows the proxy's address, and the rate limits count everyone as one address.          |
 | A hop count larger than the real proxies    | A client chooses its own address through `X-Forwarded-For`.                                             |
 | A hop count with no proxy in front          | wilco trusts a forged `X-Forwarded-For`.                                                                 |
+
+## Behind Cloudflare
+
+The simplest is to set the domain's record to **DNS only** (the grey cloud): people reach your server directly and the install works as [Install on a server](install-on-a-server.md) describes.
+
+With Cloudflare's proxy on (the orange cloud), Cloudflare is one more proxy in front:
+
+- Set SSL/TLS to **Full (strict)**. Flexible sends Cloudflare's traffic to your server over plain `http`, and the browser and wilco disagree about the address.
+- Every person shows as one of Cloudflare's addresses, in the audit log and in the rate limits, until Caddy trusts Cloudflare: list [Cloudflare's address ranges](https://www.cloudflare.com/ips/) in `trusted_proxies` in the Caddyfile's global options and raise `TRUSTED_PROXIES` in `compose.yml` to `2`.
 
 ## Let assistants sign in
 
@@ -48,6 +57,12 @@ When a project connects GitHub, GitHub sends its events to `<WILCO_BASE_URL>/api
 - Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
 
 How an Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
+
+## Updates
+
+wilco tells Owners and Admins when a newer release is out. To know, the API asks GitHub once a day, shortly after it starts and then every 24 hours: one `GET https://api.github.com/repos/kl0sin/wilco/releases?per_page=30`, with no token and no cookie. GitHub sees the server's address, and the request carries nothing about your install but its version, in the `User-Agent` header (`wilco/0.1.1`). Unlike the client documents above, it goes through a forward proxy where `NODE_USE_ENV_PROXY` and `HTTPS_PROXY` are set. It reads at most 1 MB within 5 s and keeps the answer in memory only. A failed check (no way out, GitHub's rate limit) writes one warning line, `update check failed`, keeps the last answer and tries again the next day; wilco works the same either way. It tells only of published releases named `vX.Y.Z`, never of a draft or a pre-release, and of a patch in the running line (0.1.2 on 0.1.1) before a newer line (0.2.0).
+
+It is on unless `WILCO_UPDATE_CHECK` is `false`. An install that cannot reach `api.github.com` logs one `update check failed` line a day; set `WILCO_UPDATE_CHECK=false` there. The `compose.yml` of 0.1.0's `deploy/` folder does not pass that setting on: an install made from it adds `WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}` under the `app` service's `environment`, or takes the newer `compose.yml`. The same holds for `WILCO_IMAGE: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}`, by which wilco knows an image pinned to a full version and says to change its tag before the pull; without it the steps say to change a full version first, in case. Only an image of a release asks: a build of your own, or the `main` image, never does.
 
 ## Rate limits and request sizes
 

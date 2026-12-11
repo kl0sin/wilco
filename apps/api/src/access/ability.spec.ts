@@ -235,12 +235,23 @@ describe('projects and issues', () => {
       false,
     ]);
   });
-  it('still uses no wildcard, and gives nobody a way to delete', () => {
+  it('still uses no wildcard, and deletes only issues, where it administers their project', () => {
     for (const role of ['Owner', 'Admin', 'Member'] as const) {
-      expect(JSON.stringify(defineAbilityFor(caller, [org(role)]).rules)).not.toMatch(
-        /"manage"|"all"|"delete"/,
-      );
+      const { rules } = defineAbilityFor(caller, [org(role)]);
+      expect(JSON.stringify(rules)).not.toMatch(/"manage"|"all"/);
+      // The soft delete of the deleted issues design, granted where `administer` is (MCP fields and delete design): never to a Member without an Admin binding.
+      expect(
+        rules.filter((rule) => [rule.action].flat().includes('delete')).map((rule) => rule.subject),
+      ).toEqual(role === 'Member' ? [] : ['Issue']);
     }
+    const bound = defineAbilityFor(caller, [
+      org('Member'),
+      { scopeType: 'project', scopeId: 'p-a', role: 'Admin' },
+    ]);
+    expect([bound.can('delete', issueIn('p-a')), bound.can('delete', issueIn('p-b'))]).toEqual([
+      true,
+      false,
+    ]);
   });
 });
 
@@ -259,20 +270,20 @@ const projectNamed = (id: string) =>
 describe('tokens', () => {
   const roles = ['Owner', 'Admin', 'Member'] as const;
   it.each(roles)(
-    'narrows a token to reading, and to the three issue commands with issues:write (%s)',
+    'narrows a token to reading, and to the issue commands with issues:write, delete where its owner may (%s)',
     (role) => {
       const read = defineAbilityFor(token('issues:read'), [org(role)]);
       const write = defineAbilityFor(token('issues:write'), [org(role)]);
       expect(
-        ['read', 'create', 'update', 'transition'].map((action) =>
+        ['read', 'create', 'update', 'transition', 'delete'].map((action) =>
           read.can(action as 'read', issueIn('p-a')),
         ),
-      ).toEqual([true, false, false, false]);
+      ).toEqual([true, false, false, false, false]);
       expect(
-        ['read', 'create', 'update', 'transition'].map((action) =>
+        ['read', 'create', 'update', 'transition', 'delete'].map((action) =>
           write.can(action as 'read', issueIn('p-a')),
         ),
-      ).toEqual([true, true, true, true]);
+      ).toEqual([true, true, true, true, role !== 'Member']);
       expect([
         read.can('read', projectNamed('p-a')),
         read.can('read', S.org()),
@@ -285,6 +296,7 @@ describe('tokens', () => {
       const ability = defineAbilityFor(token(scope), [org(role)]);
       expect([
         ability.can('create', projectNamed('new')),
+        ability.can('administer', projectNamed('p-a')),
         ability.can('updateRole', S.member()),
         ability.can('disable', S.member()),
         ability.can('nameOwner', S.org()),
@@ -292,7 +304,7 @@ describe('tokens', () => {
         ability.can('create', subject('Token', { id: 'new', userId: caller.userId })),
         ability.can('revoke', subject('Token', { id: 't-1', userId: caller.userId })),
         ability.can('read', subject('Token', { id: 't-1', userId: caller.userId })),
-      ]).toEqual([false, false, false, false, false, false, false, false]);
+      ]).toEqual([false, false, false, false, false, false, false, false, false]);
     }
   });
   it('keeps a token inside its project limit, and inside what its owner may see', () => {

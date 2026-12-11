@@ -36,9 +36,22 @@ export class ProjectsStore {
   private run = 0;
   /** The person `ensure` last asked for (undefined: nobody yet). */
   private askedFor: string | null | undefined = undefined;
+  /** The load on its way and the person it asks for: `ensure` joins it instead of asking again. */
+  private asking: { personId: string | null; done: Promise<void> } | null = null;
 
   /** Asks every time it is called. */
   load(): Promise<void> {
+    const done = this.ask();
+    const asking = { personId: this.personId(), done };
+    this.asking = asking;
+    const over = () => {
+      if (this.asking === asking) this.asking = null;
+    };
+    done.then(over, over);
+    return done;
+  }
+
+  private ask(): Promise<void> {
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const personId = this.personId();
@@ -56,9 +69,10 @@ export class ProjectsStore {
   /** Asks once per person: the top bar's switcher and project nav both need the list, and neither asks a second time. */
   ensure(): Promise<void> {
     const personId = this.personId();
-    if (this.askedFor === personId) return Promise.resolve();
+    const onItsWay = this.asking?.personId === personId ? this.asking.done : null;
+    if (this.askedFor === personId) return onItsWay ?? Promise.resolve();
     this.askedFor = personId;
-    return this.load();
+    return onItsWay ?? this.load();
   }
 
   /** Loads the list again after a success. */

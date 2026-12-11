@@ -50,7 +50,7 @@ Each change says what it did, with **Undo**.
 
 ## See how far it has got
 
-The bar under the release's name shows how much is done and how much is in progress, as a percentage. wilco shows no counts.
+The bar under the release's name shows how much is done and how much is in progress. wilco shows no counts.
 
 The issues are grouped **Not started**, **In progress** and **Done**. Each row says how the issue came in:
 
@@ -63,7 +63,7 @@ The issues are grouped **Not started**, **In progress** and **Done**. Each row s
 | moved from 1.1 at its ship            | It was not Done when 1.1 shipped, and moved here.   |
 | added with Billing export             | It came in with "Add the epic’s issues".            |
 
-From two days before the target, while an issue has not started, the next release shows a warning beside its target: "Not started yet, target in 2 days".
+From two days before the target until that day, while an issue has not started, the next release shows a warning beside its target: "Not started yet, target in 2 days".
 
 ## Move an issue or take it out
 

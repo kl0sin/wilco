@@ -27,7 +27,7 @@ const STALE = new Set(['view_changed', 'view_not_found']);
 
 /** A view's page as the router links it: the organisation's Ideas (`key` is `orgIdeas`) at `/ideas`, a project's own Ideas under the project (Ideas per project design, "The web"). */
 export const VIEW_PATH: Record<ViewPage, (key: string, orgIdeas: string | null) => string[]> = {
-  issues: (key) => ['/projects', key],
+  issues: (key) => ['/projects', key, 'issues'],
   backlog: (key) => ['/projects', key, 'backlog'],
   board: (key) => ['/projects', key, 'board'],
   ideas: (key, orgIdeas) => (key === orgIdeas ? ['/ideas'] : ['/projects', key, 'ideas']),

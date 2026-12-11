@@ -122,7 +122,8 @@ export default async function ({ open, area, mark, unmark, settle }) {
     'project-ideas-sidebar',
     [
       piotr.getByRole('navigation').first(),
-      piotr.getByRole('link', { name: 'Connect your assistant' }),
+      // Down to the Workspace rows; Connect your assistant is a button at the top while Piotr has no assistant.
+      piotr.getByRole('navigation', { name: 'Workspace' }),
     ],
     8,
   );

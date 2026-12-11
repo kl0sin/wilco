@@ -268,8 +268,6 @@ export class IssueService {
           else if (isEpic) fields.parentId = 'epic';
           else parentId = epic.id;
         }
-        if (Object.keys(fields).length > 0) throw validationFailed(fields);
-
         const [defaultType, defaultStatus] = await Promise.all([
           trx
             .selectFrom('issue_type')
@@ -290,6 +288,16 @@ export class IssueService {
             .limit(1)
             .executeTakeFirstOrThrow(),
         ]);
+        // Checked as an update's against the type it is made with, nothing stored yet, and refused with the built-in fields in one answer. A required field is not asked for here (known limits). The values are part of the `created` row, as the title is: no `field_changed` rows.
+        const custom = await customChanges(
+          trx,
+          project.id,
+          type?.id ?? defaultType.id,
+          {},
+          input.customValues,
+        );
+        Object.assign(fields, custom.refused);
+        if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
         const { number } = await trx
           .updateTable('project')
@@ -318,6 +326,7 @@ export class IssueService {
             created_via: caller.via,
             parent_id: parentId,
             epic_color: isEpic ? await nextEpicColor(trx, project.id) : null,
+            ...(custom.changes.length > 0 ? { custom_values: JSON.stringify(custom.set) } : {}),
           })
           .returning('id')
           .executeTakeFirstOrThrow()
@@ -859,8 +868,9 @@ export class IssueService {
   }
 
   // Spec sections 7 and 9: a project Admin deletes an issue softly (deleted_at, deleted_by and one `deleted` history row) and restores it (one `restored` row); version + 1 each. A deleted issue answers 404 to everyone, so a restore is asked for by key.
-  async remove(access: Access, issueKey: string): Promise<void> {
-    await this.setDeleted(access, issueKey, 'deleted');
+  // `version` (MCP's delete_issue): refused with version_conflict when the live issue moved on since it was read; REST's DELETE sends none.
+  async remove(access: Access, issueKey: string, version?: number): Promise<void> {
+    await this.setDeleted(access, issueKey, 'deleted', version);
   }
 
   async restore(access: Access, issueKey: string): Promise<Issue> {
@@ -869,11 +879,12 @@ export class IssueService {
     return issue;
   }
 
-  // Under the project lock creates and moves take, as both change what the project's lists hold. Order of refusals: a hidden project or a key that does not parse 404 (not recorded), no `administer` 403 (recorded, whether the issue exists, is deleted or not), a missing issue 404, already as asked nothing written, archived 409; a restore whose status or type was retired meanwhile 409 (where it would go is not decided: M7 decision 6). Answers the restored issue.
+  // Under the project lock creates and moves take, as both change what the project's lists hold. Order of refusals: a hidden project or a key that does not parse 404 (not recorded), no `administer` on the project for a restore or no `delete` on its issues for a delete 403 (recorded, whether the issue exists, is deleted or not; both are the project's Admins, and only `delete` is kept by a write token: MCP fields and delete design), a missing issue 404, already as asked nothing written, archived 409, a delete's stale `version` 409; a restore whose status or type was retired meanwhile 409 (where it would go is not decided: M7 decision 6). Answers the restored issue.
   private async setDeleted(
     access: Access,
     issueKey: string,
     kind: 'deleted' | 'restored',
+    version?: number,
   ): Promise<Issue | undefined> {
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
@@ -895,7 +906,18 @@ export class IssueService {
             visibility: locked.visibility as Visibility,
           });
           // Before the issue is looked for (security review A2-5), as getDeleted: a reader without `administer` gets the same 403 for any number, so never learns which exist. The entry names the issue when there is one (a plain read, no lock).
-          if (!allowed(access.ability, 'administer', projectRow)) {
+          const may = restoring
+            ? allowed(access.ability, 'administer', projectRow)
+            : allowed(
+                access.ability,
+                'delete',
+                subject('Issue', {
+                  id: 'any',
+                  projectId: locked.id,
+                  projectVisibility: locked.visibility as Visibility,
+                }),
+              );
+          if (!may) {
             const named = await trx
               .selectFrom('issue')
               .select('id')
@@ -912,7 +934,7 @@ export class IssueService {
           }
           const current = await trx
             .selectFrom('issue')
-            .select(['id', 'type_id', 'status_id', 'deleted_at'])
+            .select(['id', 'type_id', 'status_id', 'deleted_at', 'version'])
             .where('project_id', '=', project.id)
             .where('number', '=', parsed.number)
             .forNoKeyUpdate()
@@ -923,6 +945,8 @@ export class IssueService {
           // Before the archive, as the comment delete: a repeat whose first answer was lost still gets it.
           if ((current.deleted_at === null) === restoring) return readBack();
           if (locked.archived_at !== null) throw refuse.archived();
+          if (version !== undefined && version !== current.version)
+            throw refuse.versionConflict(current.version);
           if (restoring) {
             const { rows } = await sql`
               select from issue_type t, status s
@@ -2029,15 +2053,20 @@ type CustomChange = {
   newDisplay: string | null;
 };
 
-// The custom values a save changes (decisions 21 to 23): each sent value that differs from the stored one, checked against the fields the project shows for `typeId`, whose rows are read for share, last in the lock order. A value equal to the stored one is never checked, so a retired option or a person who lost access stays. Record keys are not lower-cased by the contract: lower-cased here, and a key repeated after that is refused rather than one of them silently kept. `write` is the new `custom_values`: the changed keys set, the cleared ones removed.
+// The custom values a save changes (decisions 21 to 23): each sent value that differs from the stored one, checked against the fields the project shows for `typeId`, whose rows are read for share, last in the lock order. A value equal to the stored one is never checked, so a retired option or a person who lost access stays. Record keys are not lower-cased by the contract: lower-cased here, and a key repeated after that is refused rather than one of them silently kept. `write` is the new `custom_values`: the changed keys set, the cleared ones removed; `set` alone is what a create stores.
 async function customChanges(
   trx: Kysely<DB>,
   projectId: string,
   typeId: string,
   stored: Readonly<Record<string, CustomValue>>,
   sent: UpdateIssue['customValues'],
-): Promise<{ refused: Record<string, string>; changes: CustomChange[]; write: RawBuilder<Json> }> {
-  const none = { refused: {}, changes: [], write: sql<Json>`custom_values` };
+): Promise<{
+  refused: Record<string, string>;
+  changes: CustomChange[];
+  set: Record<string, CustomValue>;
+  write: RawBuilder<Json>;
+}> {
+  const none = { refused: {}, changes: [], set: {}, write: sql<Json>`custom_values` };
   if (sent === undefined) return none;
   const entries = Object.entries(sent).map(([id, value]) => [id.toLowerCase(), value] as const);
   const patch = new Map(entries);
@@ -2083,6 +2112,7 @@ async function customChanges(
   return {
     refused,
     changes,
+    set,
     write: sql<Json>`(custom_values || ${JSON.stringify(set)}::jsonb) - ${cleared}::text[]`,
   };
 }
