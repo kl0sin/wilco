@@ -1,7 +1,10 @@
 import { codeRulesSchema, codeRuleTrialsSchema, type CodeRuleDraft } from '@wilco/contracts';
-import { sql } from 'kysely';
-import { causeOf, RuleRunner } from '../src/code/rule-runs.js';
-import { auditRows, one, rows } from './support/db.js';
+import { randomUUID } from 'node:crypto';
+import { type Kysely, sql } from 'kysely';
+import { causeOf, reopenWaitingMerges, RuleRunner } from '../src/code/rule-runs.js';
+import { KYSELY } from '../src/db/db.module.js';
+import type { DB } from '../src/db/db.types.js';
+import { auditRows, one, rows, untilWaiting } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import {
   DISPATCH_API,
@@ -27,8 +30,9 @@ describe('code rules', () => {
   let ids: Map<number, string>;
   const as = (who: Person) => client(f.app, who);
   const status = new Map<string, string>();
+  // Every delivery is answered 200: a run GitHub sends again must never fail the delivery (and roll back its links).
   const send = async (event: string, payload: object) => {
-    const answer = await sendWebhook(f.app, event, payload);
+    const answer = await sendWebhook(f.app, event, payload).expect(200);
     await f.app.get(RuleRunner).idle();
     return answer;
   };
@@ -476,6 +480,96 @@ describe('code rules', () => {
     expect(await statusOf(other.key)).toBe('Ready for QA');
   });
 
+  it('frees a waiting merge when the other pull request is merged into a branch no rule hears', async () => {
+    await add(draft({ trigger: 'pr_merged', basePattern: 'main', to: 'Ready for QA' }));
+    const item = await issue('Route sheet drops the last stop');
+    await put(item.key, 'Code review');
+    const fix = pr({ title: `${item.key} Keep the last stop` });
+    const backport = pr({ title: `${item.key} Keep the last stop (1.2)`, base: 'release/1.2' });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, fix));
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, backport));
+    const t1 = later(1);
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        { ...fix, merged: { at: t1, by: 'jan-s', sha: sha('stop-main') }, updatedAt: t1 },
+        'closed',
+      ),
+    );
+    expect(await statusOf(item.key)).toBe('Code review');
+    // The backport merges into release/1.2, which no rule hears: the merge into main that waited for it moves.
+    const t2 = later(2);
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        { ...backport, merged: { at: t2, by: 'jan-s', sha: sha('stop-12') }, updatedAt: t2 },
+        'closed',
+      ),
+    );
+    expect(await statusOf(item.key)).toBe('Ready for QA');
+  });
+
+  it('frees a waiting merge whose run is judged while the other pull request closes', async () => {
+    const [rule] = (
+      await add(draft({ trigger: 'pr_merged', basePattern: 'main', to: 'Ready for QA' }))
+    ).rules;
+    const item = await issue('Depot gate log skips a line');
+    const { id: run } = await one(
+      sql<{
+        id: string;
+      }>`insert into code_rule_run (rule_id, issue_id, subject, occurred_at, cause) values (${rule!.id}, ${item.id}, ${`pr:${randomUUID()}`}, now(), ${JSON.stringify(causeOf('pr_merged'))}) returning id`,
+    );
+    const db = f.app.get<Kysely<DB>>(KYSELY);
+    // The runner holds the run and is about to commit it as waiting for the other pull request, which the webhook closes meanwhile.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let judged!: () => void;
+    const judging = new Promise<void>((resolve) => (judged = resolve));
+    const runner = db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('code_rule_run')
+        .select('id')
+        .where('id', '=', run)
+        .forUpdate()
+        .execute();
+      await trx
+        .updateTable('code_rule_run')
+        .set({ state: 'skipped', reason: 'other_pr_open', worked_at: sql<Date>`now()` })
+        .where('id', '=', run)
+        .execute();
+      judged();
+      await held;
+    });
+    await judging;
+    const close = db.transaction().execute((trx) => reopenWaitingMerges(trx, [item.id]));
+    try {
+      await untilWaiting(1);
+    } finally {
+      release();
+      await Promise.all([runner, close]);
+    }
+    expect(
+      await one(sql<{ state: string }>`select state from code_rule_run where id = ${run}`),
+    ).toEqual({ state: 'pending' });
+  });
+
+  it('makes no trigger of an event older than the pull request wilco keeps', async () => {
+    await add(draft({ to: 'Code review' }));
+    const item = await issue('Depot fan runs all night');
+    const late = pr({ title: `${item.key} Fan timer`, updatedAt: '2026-12-01T09:00:00Z' });
+    const closed = later();
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, { ...late, closedAt: closed, updatedAt: closed }, 'closed'),
+    );
+    // Its `opened`, delivered after the close it came before.
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, late));
+    expect(await statusOf(item.key)).toBe('To do');
+    expect((await runs()).filter((r) => r.key === item.key)).toEqual([]);
+  });
+
   it('hears a branch named with the key and code reaching an environment, never a key only in a commit message', async () => {
     const { version } = (await as(f.anna).get('/projects/DSP/code').expect(200)).body as {
       version: number;
@@ -564,6 +658,10 @@ describe('code rules', () => {
 
   it('puts a rule’s move back for any Member who may move the issue; the same event never moves it again, a later move refuses it', async () => {
     await as(f.anna).put(`/projects/DSP/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    // A Viewer only where the organisation does not work in the project: an organisation Member is a Member in an organisation project whatever the binding says.
+    await rows(sql`update project set visibility = 'private' where key = 'DSP' returning id`);
+    const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+    await as(f.anna).put(`/projects/DSP/members/${olek.userId}`, { role: 'Viewer' }).expect(200);
     try {
       await add(draft({ to: 'Code review' }));
       const item = await issue('Route sheet loses its stops');
@@ -574,6 +672,9 @@ describe('code rules', () => {
           request_id: string;
         }>`select request_id from issue_event where issue_id = ${item.id} and kind = 'transitioned'`,
       );
+      // A Viewer may not move the issue, so may not put a rule's move back either.
+      await as(olek).post('/projects/DSP/undo', { key: item.key, move }).expect(403);
+      expect(await statusOf(item.key)).toBe('Code review');
       await as(tom).post('/projects/DSP/undo', { key: item.key, move }).expect(200);
       expect(await statusOf(item.key)).toBe('To do');
       // A second person's Put back of the same move reads as done.
@@ -607,6 +708,10 @@ describe('code rules', () => {
       expect(refused.body.code).toBe('moved_meanwhile');
     } finally {
       await as(f.anna).delete(`/projects/DSP/members/${tom.userId}`).expect(204);
+      await as(f.anna).delete(`/projects/DSP/members/${olek.userId}`).expect(204);
+      await rows(
+        sql`update project set visibility = 'organisation' where key = 'DSP' returning id`,
+      );
     }
   });
 

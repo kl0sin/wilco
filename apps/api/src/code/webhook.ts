@@ -517,7 +517,7 @@ export class WebhookHandler {
           mergedAt: new Date(merged),
           mergedBy: pr.merged_by?.login ?? null,
         });
-      // The rules (decision 3): the action of a pull request whose newest event this is (an older one arriving late moves nothing), for every issue it names; a key only in its body is judged weak when the run is worked. Closed without merging, it frees the merges that waited for it.
+      // The rules (decision 3): the action of a pull request whose newest event this is (an older one arriving late moves nothing), for every issue it names; a key only in its body is judged weak when the run is worked. Closed, merged or not, it frees the merges that waited for it.
       const trigger =
         row === undefined
           ? null
@@ -549,7 +549,7 @@ export class WebhookHandler {
             branch: pr.base.ref,
           }),
         });
-        if (trigger === 'pr_closed')
+        if (trigger === 'pr_closed' || trigger === 'pr_merged')
           await reopenWaitingMerges(
             trx,
             links.filter((l) => l.source !== 'body').map((l) => l.issue_id),

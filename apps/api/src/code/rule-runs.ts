@@ -169,7 +169,7 @@ export async function enqueueRuns(trx: Kysely<DB>, edges: readonly RuleEdge[]): 
       .execute();
 }
 
-/** A pull request closed without merging: a merge that waited for it (`other_pr_open`) is worked again, since its code is merged (decision 5.7). */
+/** A pull request closed, merged or not (into any branch, heard by a rule or not): a merge that waited for it (`other_pr_open`) is worked again (decision 5.7). A merge run the runner holds right now is waited for and taken as it commits, so one judged while this pull request was still open is not left waiting for good. */
 export async function reopenWaitingMerges(
   trx: Kysely<DB>,
   issueIds: readonly string[],
@@ -178,8 +178,12 @@ export async function reopenWaitingMerges(
   await trx
     .updateTable('code_rule_run')
     .set({ state: 'pending', reason: null, worked_at: null })
-    .where('state', '=', 'skipped')
-    .where('reason', '=', 'other_pr_open')
+    .where((eb) =>
+      eb.or([
+        eb('state', '=', 'pending'),
+        eb.and([eb('state', '=', 'skipped'), eb('reason', '=', 'other_pr_open')]),
+      ]),
+    )
     .where(sql<boolean>`issue_id = any(${[...issueIds]}::uuid[])`)
     .where('rule_id', 'in', (eb) =>
       eb.selectFrom('code_rule').select('id').where('trigger', '=', 'pr_merged'),
