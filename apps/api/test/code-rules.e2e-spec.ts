@@ -2,7 +2,8 @@ import { Logger } from '@nestjs/common';
 import { codeRulesSchema, codeRuleTrialsSchema, type CodeRuleDraft } from '@wilco/contracts';
 import { randomUUID } from 'node:crypto';
 import { type Kysely, sql } from 'kysely';
-import { causeOf, reopenWaitingMerges, RuleRunner } from '../src/code/rule-runs.js';
+import { causeOf, reopenWaitingMerges, RuleRunner, workRun } from '../src/code/rule-runs.js';
+import { applyTransition } from '../src/issues/transition-step.js';
 import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
 import { auditRows, one, rows, untilWaiting } from './support/db.js';
@@ -656,6 +657,154 @@ describe('code rules', () => {
     expect(
       await one(sql<{ state: string }>`select state from code_rule_run where id = ${run}`),
     ).toEqual({ state: 'pending' });
+  });
+
+  describe('while others hold the issue or the project (decision 10, the locks)', () => {
+    const db = () => f.app.get<Kysely<DB>>(KYSELY);
+    // A run of a branch rule for a branch named with the key a minute ago, as the webhook writes it (a branch always names its issue for real).
+    const pending = async (ruleId: string, issueId: string) =>
+      (
+        await one(
+          sql<{
+            id: string;
+          }>`insert into code_rule_run (rule_id, issue_id, subject, occurred_at, cause) values (${ruleId}, ${issueId}, ${`branch:${randomUUID()}`}, now() - interval '1 minute', ${JSON.stringify(causeOf('branch_pushed'))}) returning id`,
+        )
+      ).id;
+    // A transaction that does `work`, then stays open until released.
+    const holding = (work: (trx: Kysely<DB>) => Promise<unknown>) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let ready!: () => void;
+      const done = new Promise<void>((resolve) => (ready = resolve));
+      const open = db()
+        .transaction()
+        .execute(async (trx) => {
+          await work(trx);
+          ready();
+          await held;
+        });
+      return { done, release, open };
+    };
+    const dispatch = async () =>
+      (await one(sql<{ id: string }>`select id from project where key = 'DSP'`)).id;
+
+    it('a person’s move first: the rule waits on the issue, then sees it and stays', async () => {
+      const [rule] = (await add(draft({ trigger: 'branch_pushed', to: 'Code review' }))).rules;
+      const item = await issue('Depot gate opens late');
+      const run = await pending(rule!.id, item.id);
+      const person = holding(async (trx) => {
+        await trx
+          .selectFrom('project')
+          .select('id')
+          .where('key', '=', 'DSP')
+          .forKeyShare()
+          .execute();
+        const row = await trx
+          .selectFrom('issue')
+          .select(['id', 'project_id', 'status_id', 'resolution'])
+          .where('id', '=', item.id)
+          .forNoKeyUpdate()
+          .executeTakeFirstOrThrow();
+        await applyTransition(
+          trx,
+          {
+            via: 'web',
+            ip: null,
+            userAgent: null,
+            requestId: randomUUID(),
+            clientName: null,
+            userId: f.anna.userId,
+            credential: { kind: 'session', id: randomUUID() },
+          },
+          row,
+          { toStatusId: status.get('In progress')! },
+        );
+      });
+      await person.done;
+      const working = f.app.get(RuleRunner).work(run);
+      try {
+        await untilWaiting(1);
+      } finally {
+        person.release();
+        await person.open;
+      }
+      expect(await working).toBe(true);
+      expect(await statusOf(item.key)).toBe('In progress');
+      expect(await one(sql`select state, reason from code_rule_run where id = ${run}`)).toEqual({
+        state: 'skipped',
+        reason: 'person_moved',
+      });
+    });
+
+    it('the rule’s move first: a person’s move waits on the issue, then is judged against the rule’s', async () => {
+      const [rule] = (await add(draft({ trigger: 'branch_pushed', to: 'Code review' }))).rules;
+      const item = await issue('Depot gate closes early');
+      const run = await pending(rule!.id, item.id);
+      const read = async () =>
+        ((await as(f.anna).get(`/issues/${item.key}`).expect(200)).body as { version: number })
+          .version;
+      const version = await read();
+      const project = await dispatch();
+      const runner = holding((trx) => workRun(trx, run, project));
+      await runner.done;
+      // supertest sends only once something calls then(): Promise.resolve does, now.
+      const answer = Promise.resolve(
+        as(f.anna).post(`/issues/${item.key}/transition`, {
+          version,
+          toStatusId: status.get('In progress'),
+        }),
+      );
+      try {
+        await untilWaiting(1);
+      } finally {
+        runner.release();
+        await runner.open;
+      }
+      // It read the issue before the rule moved it: refused as any stale edit, never lost under the rule's.
+      const refused = await answer;
+      expect([refused.status, refused.body.code]).toEqual([409, 'version_conflict']);
+      expect(await statusOf(item.key)).toBe('Code review');
+      // Read again, it moves as always.
+      await as(f.anna)
+        .post(`/issues/${item.key}/transition`, {
+          version: await read(),
+          toStatusId: status.get('In progress'),
+        })
+        .expect(200);
+      expect(await statusOf(item.key)).toBe('In progress');
+    });
+
+    it('a Cut while a rule works: neither waits for the other', async () => {
+      const [rule] = (await add(draft({ trigger: 'branch_pushed', to: 'Code review' }))).rules;
+      const item = await issue('Depot gate log rolls over');
+      const run = await pending(rule!.id, item.id);
+      // Dispatch has no environment now: it releases by Done, so a Done issue makes the next release.
+      const finished = await issue('Depot gate badge reader');
+      await rows(
+        sql`update issue set status_id = ${status.get('Done')!}::uuid, resolved_at = now() where id = ${finished.id}::uuid returning id`,
+      );
+      const next = (await as(f.anna).get('/projects/DSP/releases/next').expect(200)).body as {
+        name: string;
+      };
+      const project = await dispatch();
+      const runner = holding((trx) => workRun(trx, run, project));
+      await runner.done;
+      try {
+        const cut = await Promise.race([
+          Promise.resolve(
+            as(f.anna).post(`/projects/DSP/releases/${next.name}/ship`, { unfinished: 'move' }),
+          ),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('The Cut waited for the rule')), 5000),
+          ),
+        ]);
+        expect(cut.status).toBe(200);
+      } finally {
+        runner.release();
+        await runner.open;
+      }
+      expect(await statusOf(item.key)).toBe('Code review');
+    });
   });
 
   it('makes no trigger of an event older than the pull request wilco keeps', async () => {

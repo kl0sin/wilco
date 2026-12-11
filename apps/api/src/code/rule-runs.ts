@@ -470,73 +470,71 @@ export class RuleRunner implements OnApplicationBootstrap, BeforeApplicationShut
       .where('run.state', '=', 'pending')
       .executeTakeFirst();
     if (!peek) return false;
-    return this.db.transaction().execute(async (trx) => {
-      await trx
-        .selectFrom('project')
-        .select('id')
-        .where('id', '=', peek.project_id)
-        .forKeyShare()
-        .execute();
-      const run = await trx
-        .selectFrom('code_rule_run')
-        .select(['id', 'rule_id', 'issue_id', 'subject', 'occurred_at', 'cause'])
-        .where('id', '=', id)
-        .where('state', '=', 'pending')
-        .forUpdate()
-        .skipLocked()
-        .executeTakeFirst();
-      if (!run) return false;
-      const rule = (await ruleRow(trx)
-        .where('r.id', '=', run.rule_id)
-        .executeTakeFirstOrThrow()) as RuleRow;
-      const issue = (await issueRow(trx)
-        .where('issue.id', '=', run.issue_id)
-        .forNoKeyUpdate('issue')
-        .executeTakeFirstOrThrow()) as IssueRow;
-      const facts = await factsOf(trx, rule, issue, run.subject, run.occurred_at);
-      const reason = verdict(rule, facts);
-      const done = { worked_at: sql<Date>`now()`, from_status_id: issue.status_id };
-      if (reason !== null) {
-        await trx
-          .updateTable('code_rule_run')
-          .set({ ...done, state: 'skipped', reason })
-          .where('id', '=', run.id)
-          .execute();
-        return true;
-      }
-      const requestId = randomUUID();
-      const name = ruleName({
-        trigger: rule.trigger,
-        basePattern: rule.base_pattern,
-        environment: rule.environment,
-      });
-      const offered = await trx
-        .selectFrom('status')
-        .select('resolutions')
-        .where('id', '=', rule.to_status_id)
-        .executeTakeFirstOrThrow();
-      await applyTransition(
-        trx,
-        { automation: { requestId, meta: { rule: { id: rule.id, name }, cause: run.cause } } },
-        issue,
-        {
-          toStatusId: rule.to_status_id,
-          ...(offered.resolutions.length > 0 && rule.resolution !== null
-            ? { resolution: rule.resolution }
-            : {}),
-        },
-      );
-      await trx
-        .updateTable('code_rule_run')
-        .set({
-          ...done,
-          state: 'moved',
-          to_status_id: rule.to_status_id,
-          request_id: requestId,
-        })
-        .where('id', '=', run.id)
-        .execute();
-      return true;
-    });
+    return this.db.transaction().execute((trx) => workRun(trx, id, peek.project_id));
   }
+}
+
+/** One run on the caller's transaction (`RuleRunner.work`), its locks first: the project for key share, the run for update (skipped when another process holds it), then the issue for no key update. Answers whether it worked the run. */
+export async function workRun(trx: Kysely<DB>, id: string, projectId: string): Promise<boolean> {
+  await trx.selectFrom('project').select('id').where('id', '=', projectId).forKeyShare().execute();
+  const run = await trx
+    .selectFrom('code_rule_run')
+    .select(['id', 'rule_id', 'issue_id', 'subject', 'occurred_at', 'cause'])
+    .where('id', '=', id)
+    .where('state', '=', 'pending')
+    .forUpdate()
+    .skipLocked()
+    .executeTakeFirst();
+  if (!run) return false;
+  const rule = (await ruleRow(trx)
+    .where('r.id', '=', run.rule_id)
+    .executeTakeFirstOrThrow()) as RuleRow;
+  const issue = (await issueRow(trx)
+    .where('issue.id', '=', run.issue_id)
+    .forNoKeyUpdate('issue')
+    .executeTakeFirstOrThrow()) as IssueRow;
+  const facts = await factsOf(trx, rule, issue, run.subject, run.occurred_at);
+  const reason = verdict(rule, facts);
+  const done = { worked_at: sql<Date>`now()`, from_status_id: issue.status_id };
+  if (reason !== null) {
+    await trx
+      .updateTable('code_rule_run')
+      .set({ ...done, state: 'skipped', reason })
+      .where('id', '=', run.id)
+      .execute();
+    return true;
+  }
+  const requestId = randomUUID();
+  const name = ruleName({
+    trigger: rule.trigger,
+    basePattern: rule.base_pattern,
+    environment: rule.environment,
+  });
+  const offered = await trx
+    .selectFrom('status')
+    .select('resolutions')
+    .where('id', '=', rule.to_status_id)
+    .executeTakeFirstOrThrow();
+  await applyTransition(
+    trx,
+    { automation: { requestId, meta: { rule: { id: rule.id, name }, cause: run.cause } } },
+    issue,
+    {
+      toStatusId: rule.to_status_id,
+      ...(offered.resolutions.length > 0 && rule.resolution !== null
+        ? { resolution: rule.resolution }
+        : {}),
+    },
+  );
+  await trx
+    .updateTable('code_rule_run')
+    .set({
+      ...done,
+      state: 'moved',
+      to_status_id: rule.to_status_id,
+      request_id: requestId,
+    })
+    .where('id', '=', run.id)
+    .execute();
+  return true;
 }
