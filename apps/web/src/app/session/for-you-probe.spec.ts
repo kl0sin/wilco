@@ -126,6 +126,18 @@ describe('ForYouProbe (design "The mark on the sidebar\'s row")', () => {
     }
   });
 
+  it('owes one ask for a nudge inside the 15 s and makes it when they are up, so a mention right after another change still lights the mark (review 2026-12-11)', async () => {
+    const { probe, asked, settle } = setUp([says(false), says(false), says(true)]);
+    await settle();
+    await probe.nudged();
+    await vi.advanceTimersByTimeAsync(5000);
+    await probe.nudged();
+    await probe.nudged();
+    expect(asked()).toBe(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([asked(), probe.isNew()]).toEqual([3, true]);
+  });
+
   it('asks on a live nudge at most once every 15 s, beside the minute of navigations', async () => {
     const { probe, asked, settle } = setUp([says(false), says(true)]);
     await settle();

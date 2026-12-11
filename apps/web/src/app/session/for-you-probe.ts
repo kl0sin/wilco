@@ -18,6 +18,8 @@ export class ForYouProbe {
   private generation = 0;
   private askedAt = Number.NEGATIVE_INFINITY;
   private nudgedAt = Number.NEGATIVE_INFINITY;
+  /** The one ask a nudge inside the 15 s owes, made when they are up. */
+  private owed: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     const document = inject(DOCUMENT);
@@ -35,6 +37,7 @@ export class ForYouProbe {
     );
     inject(DestroyRef).onDestroy(() => {
       live();
+      if (this.owed) clearTimeout(this.owed);
       navigated.unsubscribe();
       document.removeEventListener('visibilitychange', returned);
     });
@@ -72,11 +75,17 @@ export class ForYouProbe {
     }
   }
 
-  /** A live nudge: asks at once, at most once every 15 s. */
+  /** A live nudge: asks at once, at most once every 15 s; one inside them is owed, so a mention right after another change still lights the mark. */
   nudged(): Promise<void> {
-    const now = Date.now();
-    if (now - this.nudgedAt < NUDGE_MS) return Promise.resolve();
-    this.nudgedAt = now;
+    const left = this.nudgedAt + NUDGE_MS - Date.now();
+    if (left > 0) {
+      this.owed ??= setTimeout(() => {
+        this.owed = null;
+        void this.nudged();
+      }, left);
+      return Promise.resolve();
+    }
+    this.nudgedAt = Date.now();
     return this.ask(true);
   }
 
