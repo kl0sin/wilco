@@ -72,4 +72,4 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 
 ## Publishing
 
-`.github/workflows/cli-publish.yml` publishes `@kl0sin/wilco` with npm provenance on a release tag once the `NPM_TOKEN` secret exists.
+`.github/workflows/cli-publish.yml` stages `@kl0sin/wilco` on npm on a release tag, through npm's trusted publishing (OIDC from GitHub Actions, no token or secret, provenance included); a version already on npm is skipped. The Trusted Publisher on npmjs.com allows staging only, so nothing reaches people until the owner approves it: after the tag's workflow passes, open npmjs.com → the package → **Staged Packages** → Approve (with 2FA), or run `npm stage list @kl0sin/wilco` and `npm stage approve <id>`.
