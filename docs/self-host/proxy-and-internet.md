@@ -20,6 +20,14 @@ With an `https` `WILCO_BASE_URL`, wilco sends `Strict-Transport-Security: max-ag
 | A hop count larger than the real proxies    | A client chooses its own address through `X-Forwarded-For`.                                             |
 | A hop count with no proxy in front          | wilco trusts a forged `X-Forwarded-For`.                                                                 |
 
+## Live updates
+
+Each visible tab keeps one stream open on `GET /api/v1/live` (Server-Sent Events), so another person's or an assistant's change shows without a reload.
+
+- nginx needs nothing more: wilco sends `X-Accel-Buffering: no` and a comment line every 25 seconds, inside nginx's default `proxy_read_timeout` of 60 seconds. Caddy flushes an event stream at once. Cloudflare needs nothing either.
+- Each API process holds one database connection of its own for `LISTEN`. `DATABASE_URL` must reach PostgreSQL directly or through a pooler in session mode: PgBouncer in transaction mode (`pool_mode=transaction`) breaks `LISTEN`, and pages then change only when they are read again.
+- Over plain HTTP/1.1 a browser opens at most six connections to one address, and each visible wilco tab takes one. Behind Caddy with TLS everything goes over HTTP/2, where this limit does not apply.
+
 ## Behind Cloudflare
 
 The simplest is to set the domain's record to **DNS only** (the grey cloud): people reach your server directly and the install works as [Install on a server](install-on-a-server.md) describes.

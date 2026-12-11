@@ -9,6 +9,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 ### Added
 
 - wilco gives assistants and browsers its own icon: over MCP it names its icons and its address (`icons` and `websiteUrl`, on the install's own address) for an assistant app that shows a connector's icon, and it serves `/favicon.ico` to anything that asks a site for its icon.
+- Live updates: the board, the backlog, the issue list and views, and an issue's page and preview show another person's or an assistant's change as it happens, with their face and name on the card or field for a few seconds, and the sidebar's For you mark lights without a reload.
 - **Use wilco from the terminal** in the command menu (⌘K, typed only: "terminal", "CLI", "command line") opens **Connect your assistant** with the **wilco CLI** chosen and its steps in view.
 
 ## [0.1.1] - 2026-12-11
