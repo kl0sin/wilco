@@ -1138,8 +1138,9 @@ export class IssueStore {
         if (issue.status === 404) await this.load(this.key, true);
         return null;
       }
-      // A write began meanwhile: its own read follows it.
-      if (this.busy()) return null;
+      // A write began meanwhile: its own read follows it. One that ended meanwhile confirmed a newer version than this answer holds.
+      if (this.busy() || (this.confirmed && issue.data.version < this.confirmed.version))
+        return null;
       this.confirmed = issue.data;
       this.issue.set(issue.data);
       if (links.ok) this.links.set(links.data.items);
