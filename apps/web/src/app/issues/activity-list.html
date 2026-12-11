@@ -503,31 +503,86 @@
             }
             @if (entry.rule; as rule) {
               <!-- A code rule's move (code rules design, decision 6, the owner's option A): wilco's mark and name, the rule and what made it work in the quiet small print, in place of the channel. -->
+              @let cause = entry.cause;
+              @let pr = cause && cause.number !== null && cause.url ? cause : null;
+              @let where = !cause || pr ? null : (cause.environment ?? cause.branch);
+              @let login = cause?.login ?? null;
+              <!-- One sentence per shape, so each translates whole: the pull request or the branch or environment, then who. -->
               <span class="via rule"
-                >&nbsp;<ng-container i18n>by the rule</ng-container>&ngsp;<a
-                  class="rule-name"
-                  [routerLink]="['/projects', project(), 'settings', 'code']"
-                  [fragment]="'rules'"
-                  >{{ rule.name }}</a
-                >
-                @if (entry.cause; as cause) {
-                  @if (cause.number !== null && cause.url) {
-                    ·
+                >&nbsp;
+                @if (pr && login) {
+                  <ng-container i18n
+                    >by the rule
                     <a
-                      class="pr"
-                      [href]="cause.url"
-                      target="_blank"
-                      [attr.rel]="'noopener noreferrer'"
-                      >#{{ cause.number }}</a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
                     >
-                  } @else if (cause.environment ?? cause.branch; as where) {
-                    · <span class="where">{{ where }}</span>
-                  }
-                  @if (cause.login) {
-                    &ngsp;<ng-container i18n
-                      >by <span class="login">{{ cause.login }}</span></ng-container
+                    ·
+                    <a class="pr" [href]="pr.url" target="_blank" [attr.rel]="'noopener noreferrer'"
+                      >#{{ pr.number }}</a
                     >
-                  }
+                    by <span class="login">{{ login }}</span></ng-container
+                  >
+                } @else if (pr) {
+                  <ng-container i18n
+                    >by the rule
+                    <a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
+                    >
+                    ·
+                    <a class="pr" [href]="pr.url" target="_blank" [attr.rel]="'noopener noreferrer'"
+                      >#{{ pr.number }}</a
+                    ></ng-container
+                  >
+                } @else if (where && login) {
+                  <ng-container i18n
+                    >by the rule
+                    <a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
+                    >
+                    · <span class="where">{{ where }}</span> by
+                    <span class="login">{{ login }}</span></ng-container
+                  >
+                } @else if (where) {
+                  <ng-container i18n
+                    >by the rule
+                    <a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
+                    >
+                    · <span class="where">{{ where }}</span></ng-container
+                  >
+                } @else if (login) {
+                  <ng-container i18n
+                    >by the rule
+                    <a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
+                    >
+                    by <span class="login">{{ login }}</span></ng-container
+                  >
+                } @else {
+                  <ng-container i18n
+                    >by the rule
+                    <a
+                      class="rule-name"
+                      [routerLink]="['/projects', project(), 'settings', 'code']"
+                      [fragment]="'rules'"
+                      >{{ rule.name }}</a
+                    ></ng-container
+                  >
                 }
               </span>
             } @else if (entry.clientName; as name) {
