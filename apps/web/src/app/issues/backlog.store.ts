@@ -204,6 +204,8 @@ export class BacklogStore {
   /** The moves on their way, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
   private loadingMore = new Set<ListId>();
+  /** The pages Show more brought to each list beyond its first: a read again reads each list on by as many, never by the rows a move brought in (a list a move grew is not a page longer). */
+  private extraPages = new Map<ListId, number>();
   private planning = false;
   /** How the page shows a group read back after a join that kept its place, so its rows slide to make room for the row instead of jumping (the page's reorder motion); at once when unset. */
   slide: ((change: () => void, lists: readonly ListId[]) => Promise<void>) | null = null;
@@ -229,6 +231,7 @@ export class BacklogStore {
     this.failed = null;
     this.planning = false;
     this.loadingMore = new Set();
+    this.extraPages.clear();
     this.pending = [];
     this.away.clear();
     this.stateValue.set('loading');
@@ -259,6 +262,7 @@ export class BacklogStore {
         const ids = new Set([...this.base.values()].flat().map((item) => item.id));
         const fresh = page.data.items.filter((item) => !ids.has(item.id));
         this.cursorsValue.update((cursors) => new Map(cursors).set(id, page.data.nextCursor));
+        this.extraPages.set(id, (this.extraPages.get(id) ?? 0) + 1);
         this.paint(new Map(this.base).set(id, [...(this.base.get(id) ?? []), ...fresh]));
         return true;
       } finally {
@@ -740,6 +744,8 @@ export class BacklogStore {
       this.shownValue.set(loaded.filters);
       this.shownRevisionValue.update((revision) => revision + 1);
       this.stale();
+      // Other lists: their first pages only.
+      this.extraPages.clear();
     }
     this.showBacklog(loaded);
     this.stateValue.set('ready');
@@ -809,7 +815,7 @@ export class BacklogStore {
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
     if (filtersKey(filters) !== filtersKey(this.asked)) return;
-    // The same filter: every list is read on to the rows it shows, so the pages Show more brought stay (a live read follows the person's own moves too).
+    // The same filter: every list is read on by the pages Show more brought, so they stay (a live read follows the person’s own moves too).
     if (
       typeof loaded !== 'string' &&
       filtersKey(loaded.filters) === filtersKey(this.shownValue())
@@ -830,14 +836,14 @@ export class BacklogStore {
     }
   }
 
-  /** Reads each list of `loaded` on, page by page, to as many rows as it shows now; a page that fails leaves that list at what came. */
+  /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. */
   private async readOn(loaded: Loaded, run: number): Promise<void> {
     await Promise.all(
       [...loaded.lists].map(async ([id, first]) => {
-        const shown = this.base.get(id)?.length ?? 0;
+        const pages = this.extraPages.get(id) ?? 0;
         let rows = first;
         let cursor = loaded.cursors.get(id) ?? null;
-        while (cursor !== null && rows.length < shown) {
+        for (let read = 0; cursor !== null && read < pages; read++) {
           const page: ApiResult<IssueList> = await this.api.get(
             `${this.listPath(this.key, id, loaded.filters, GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
             issueListSchema,
@@ -988,6 +994,7 @@ export class BacklogStore {
     return trackPending(this.tasks, async () => {
       const groups = await this.readGroups(key, [id], this.shownValue());
       if (this.run !== run || this.generation !== generation) return false;
+      this.extraPages.delete(id);
       this.merge(groups);
       return !groups.failed.has(id);
     });
@@ -1011,6 +1018,7 @@ export class BacklogStore {
       // Closed after its rows came: they are forgotten, so opening it reads it again with the row where it now is.
       const lists = new Map(this.base);
       lists.delete(to);
+      this.extraPages.delete(to);
       this.cursorsValue.update((now) => {
         const next = new Map(now);
         next.delete(to);

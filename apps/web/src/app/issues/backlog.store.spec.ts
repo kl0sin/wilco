@@ -424,6 +424,20 @@ describe('BacklogStore', () => {
     expect(pages()).toBe(2);
   });
 
+  it('reads a list on by the pages Show more brought, never by the rows a move brought in (night CI 2026-12-11)', async () => {
+    const { store, keys, sent } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-3', 'FLT-6')),
+      [ORDER]: placed('FLT-4'),
+    });
+    await store.load('FLT');
+    await store.place(['FLT-4'], 'backlog', { after: 'FLT-1' });
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-4', 'FLT-2']);
+    await store.reread(async (change) => change());
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+    expect(sent('GET', '/projects/FLT/issues?sprint=backlog&cursor=c1')).toEqual([]);
+  });
+
   it('never shows a row of the next page that another list already shows', async () => {
     const { store, keys } = setup({
       [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
