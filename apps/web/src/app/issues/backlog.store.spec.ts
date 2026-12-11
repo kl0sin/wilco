@@ -408,6 +408,22 @@ describe('BacklogStore', () => {
     expect(keys('backlog')).toEqual(['FLT-1', 'FLT-3', 'FLT-6', 'FLT-4']);
   });
 
+  it('reads every list on to the rows it shows when it reads again, so the pages Show more brought stay (live updates design)', async () => {
+    const { store, keys, server } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-3', 'FLT-6')),
+    });
+    await store.load('FLT');
+    await store.more('backlog');
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+    const pages = () =>
+      server.calls.filter((call) => call.path === '/projects/FLT/issues?sprint=backlog&cursor=c1')
+        .length;
+    await store.reread(async (change) => change());
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+    expect(pages()).toBe(2);
+  });
+
   it('never shows a row of the next page that another list already shows', async () => {
     const { store, keys } = setup({
       [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),

@@ -138,7 +138,8 @@ export class LiveUpdates {
       ? {
           keys: new Set([...owed.keys, ...live.keys]),
           all: owed.all || live.all,
-          catchUp: owed.catchUp && live.catchUp,
+          // A nudge right after a catch-up marks nothing: the catch-up also reads what changed while away.
+          catchUp: owed.catchUp || live.catchUp,
         }
       : live;
     if (watcher.reading) return;

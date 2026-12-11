@@ -161,6 +161,16 @@ describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('keeps a nudge gathered with a catch-up a catch-up, which marks nobody', async () => {
+    const { live } = setUp();
+    const board = reads();
+    live.watch({ project: 'DSP' }, board.read);
+    last().send('ready');
+    last().send('nudge', { project: 'DSP', keys: ['DSP-1'] });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(board.calls).toEqual([{ keys: new Set(['DSP-1']), all: true, catchUp: true }]);
+  });
+
   it('stops calling a watcher that stopped watching', async () => {
     const { live } = setUp();
     const board = reads();

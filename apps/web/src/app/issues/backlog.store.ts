@@ -809,6 +809,14 @@ export class BacklogStore {
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
     if (filtersKey(filters) !== filtersKey(this.asked)) return;
+    // The same filter: every list is read on to the rows it shows, so the pages Show more brought stay (a live read follows the person's own moves too).
+    if (
+      typeof loaded !== 'string' &&
+      filtersKey(loaded.filters) === filtersKey(this.shownValue())
+    ) {
+      await this.readOn(loaded, run);
+      if (this.run !== run || this.reloads !== mine) return;
+    }
     this.refreshingValue.set(false);
     if (loaded === 'missing') this.stateValue.set('missing');
     else if (loaded === 'failed') {
@@ -820,6 +828,29 @@ export class BacklogStore {
       if (draw) await draw(() => this.show(loaded));
       else this.show(loaded);
     }
+  }
+
+  /** Reads each list of `loaded` on, page by page, to as many rows as it shows now; a page that fails leaves that list at what came. */
+  private async readOn(loaded: Loaded, run: number): Promise<void> {
+    await Promise.all(
+      [...loaded.lists].map(async ([id, first]) => {
+        const shown = this.base.get(id)?.length ?? 0;
+        let rows = first;
+        let cursor = loaded.cursors.get(id) ?? null;
+        while (cursor !== null && rows.length < shown) {
+          const page: ApiResult<IssueList> = await this.api.get(
+            `${this.listPath(this.key, id, loaded.filters, GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
+            issueListSchema,
+          );
+          if (this.run !== run || !page.ok) break;
+          const ids = new Set(rows.map((item) => item.id));
+          rows = [...rows, ...page.data.items.filter((item) => !ids.has(item.id))];
+          cursor = page.data.nextCursor;
+        }
+        loaded.lists.set(id, rows);
+        loaded.cursors.set(id, cursor);
+      }),
+    );
   }
 
   /** Every list's first page again, for the sprints given (after an early end moved issues). */

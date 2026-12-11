@@ -285,6 +285,7 @@ describe('BoardStore', () => {
       { [`${BOARD_PATH}${SINCE}`]: held.promise, [more]: page.promise },
     );
     await store.load('FLT', LOAD);
+    const summary = store.shown();
     const paging = store.more();
     let painted: unknown = 'not yet';
     const live = store.live(() => (painted = store.board()));
@@ -301,6 +302,8 @@ describe('BoardStore', () => {
     expect(await live).toBe(true);
     expect(painted).toBe(shown);
     expect(store.refreshing()).toBe(false);
+    // The query shown is the same one: the page's Showing line (its summary's revision) is not said again.
+    expect(store.shown()).toBe(summary);
     // After Show more's page, never cutting it off.
     expect(
       gets()
