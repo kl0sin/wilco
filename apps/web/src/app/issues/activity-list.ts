@@ -193,6 +193,9 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     }
     /* A code rule's small print: its name links to the rules, the pull request out to GitHub; the links keep the quiet ink, underlined. */
     .rule a {
+      /* Inline, its box grown to a 24 px target (WCAG 2.5.8) without growing the line. */
+      padding: calc((var(--space-24) - 1em) / 2) var(--space-2);
+      margin-inline: calc(var(--space-2) * -1);
       color: inherit;
       text-decoration: underline;
       text-underline-offset: var(--space-2);

@@ -221,6 +221,9 @@ class MentionSample {
       [statuses]="statuses"
     />
 
+    <h3 i18n>Activity under Comments on an issue without comments</h3>
+    <app-activity-section class="activity" [items]="[]" [show]="'comments'" [statuses]="statuses" />
+
     <h3 i18n>
       Activity with a code rule’s move: wilco’s mark, the rule and its cause in the small print, and
       Put back while it is the newest status change
@@ -233,9 +236,6 @@ class MentionSample {
       [project]="'DSP'"
       [undoable]="ruleUndoable"
     />
-
-    <h3 i18n>Activity under Comments on an issue without comments</h3>
-    <app-activity-section class="activity" [items]="[]" [show]="'comments'" [statuses]="statuses" />
 
     <h3 i18n>
       Writing in the Activity: Anna, a Member, writes (Comment takes a moment); Edit and Delete… on
