@@ -361,8 +361,16 @@ export class LinkPicker {
     }
     return [...open, ...refused];
   });
-  /** The active option's place, back to the first whenever the options change. */
-  protected readonly active = linkedSignal({ source: this.options, computation: () => 0 });
+  /** The active option's place, back to the first whenever the options change; the same options read again (a live read of the links or the projects) keep it. */
+  protected readonly active = linkedSignal<Option[], number>({
+    source: this.options,
+    computation: (options, previous) =>
+      previous &&
+      options.length === previous.source.length &&
+      options.every((option, i) => option.key === previous.source[i]?.key)
+        ? previous.value
+        : 0,
+  });
   /** The page's note, until a refused Enter says its reason or the text changes. */
   private readonly said = linkedSignal<string | null>(() => this.note());
   protected readonly noteText = computed(() => {
