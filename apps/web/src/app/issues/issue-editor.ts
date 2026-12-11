@@ -308,11 +308,13 @@ export class IssueEditor {
 
   /** Opens the Labels field untouched: until something is typed it shows the issue's labels and saves nothing. */
   editLabels(): void {
-    this.openLabels();
+    this.editingLabels.set(true);
   }
 
   typeLabels(typed: string): void {
-    this.openLabels();
+    // The first keystroke pins the labels it was typed over: until then the field shows them as they are now.
+    if (this.labelsDraft() === null) this.labelsBase = this.labelsNow();
+    this.editingLabels.set(true);
     this.labelsDraft.set(typed);
     this.labelsError.set('');
   }
@@ -361,11 +363,6 @@ export class IssueEditor {
 
   cancelLabels(): void {
     this.closeLabels();
-  }
-
-  private openLabels(): void {
-    if (!this.editingLabels()) this.labelsBase = this.labelsNow();
-    this.editingLabels.set(true);
   }
 
   private labelsNow(): { labels: readonly string[]; version: number } | null {

@@ -152,6 +152,19 @@ describe('IssueEditor', () => {
     expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([opened, 4]);
   });
 
+  it('pins the labels at the first keystroke: a live read into an untouched Labels field is what the person types over, and saves without a conflict', async () => {
+    const theirs = fleetIssue({ labels: ['theirs'], version: 4 });
+    const { editor, store, writes } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), ok(theirs)],
+      'PATCH /issues/FLT-449': ok(fleetIssue({ labels: ['theirs', 'mine'], version: 5 })),
+    });
+    editor.editLabels();
+    await store.live();
+    editor.typeLabels('theirs, mine');
+    expect(await editor.saveLabels()).toEqual({ ok: true });
+    expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([4]);
+  });
+
   it('notes a change only on a field that is open, and moves the description’s draft onto it', async () => {
     const piotr = { person: { id: 'p', name: 'Piotr', image: null }, client: null };
     const theirs = fleetIssue({ description: 'Theirs', version: 4 });
