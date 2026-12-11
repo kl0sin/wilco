@@ -337,6 +337,19 @@ describe('BoardStore', () => {
     expect(measured).toBe(true);
   });
 
+  it('answers a reload a live read took over only once that read is shown, so a refusal’s “loaded again” waits for the board (night CI 2026-12-11)', async () => {
+    const held = gate();
+    const { store } = await setup({}, { [`${BOARD_PATH}${SINCE}`]: held.promise });
+    await store.load('FLT', LOAD);
+    let painted = false;
+    const reload = store.reload();
+    const live = store.live(() => (painted = true));
+    held.open();
+    expect(await reload).toBe(true);
+    expect(painted).toBe(true);
+    expect(await live).toBe(true);
+  });
+
   it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
     const { store } = await setup();
     await store.load('FLT', LOAD);

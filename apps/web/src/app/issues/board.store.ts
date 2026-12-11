@@ -154,6 +154,8 @@ export class BoardStore {
     quiet: Quiet | undefined;
   } | null = null;
   private loadingMore = false;
+  /** The newest reload on its way: one it took over from answers with it, so a refusal's "The board was loaded again" waits for the board that is shown. */
+  private newest: Promise<boolean | null> | null = null;
   /** A page of Show more on its way, which a live read waits for. */
   private moreRun: Promise<void> | null = null;
   /** This entry's visit was stamped. */
@@ -200,7 +202,7 @@ export class BoardStore {
     });
   }
 
-  /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a newer read took over or the project can no longer be read (the state says missing). */
+  /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a new load took over or the project can no longer be read (the state says missing). A newer reload that took over answers for it. */
   reload(query?: BoardLoad, quiet?: Quiet): Promise<boolean | null> {
     if (query) this.query = query;
     if (this.holds > 0) {
@@ -220,8 +222,11 @@ export class BoardStore {
     this.loadingMore = false;
     // A live read says nothing while it reads (live updates design, decision 9).
     if (!quiet) this.refreshingValue.set(true);
-    return trackPending(this.tasks, async () => {
+    const reading: Promise<boolean | null> = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, asked, pages);
+      // A newer reload of the same entry took over (a live read beside a refusal's): this one answers with it.
+      if (this.run === run && this.list !== mine && this.newest && this.newest !== reading)
+        return this.newest;
       if (loaded === null || this.list !== mine) return null;
       this.refreshingValue.set(false);
       if (loaded === 'missing') {
@@ -233,6 +238,8 @@ export class BoardStore {
       this.show(loaded);
       return true;
     });
+    this.newest = reading;
+    return reading;
   }
 
   /** A live read (live updates design, decision 9): quiet (no "Updating…"), after a page of Show more on its way, every page on screen; held like any reload (a drag, the move panel) and read once when let go. `beforeShow` runs just before the answer is painted, so the page can measure where the cards stood. */
