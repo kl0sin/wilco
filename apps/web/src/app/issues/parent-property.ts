@@ -19,6 +19,7 @@ const option = (epic: EpicRef): ParentOption => ({
     @if (canEdit()) {
       <app-select
         look="property"
+        [snug]="snug()"
         [options]="options()"
         [value]="parent()?.key ?? null"
         controlled
@@ -114,6 +115,8 @@ export class ParentProperty {
   /** The project's name, for the hint. */
   readonly project = input.required<string>();
   readonly canEdit = input(false);
+  /** As wide as its value, while a who-tag stands after it (details rail). */
+  readonly snug = input(false);
   readonly picked = output<string | null>();
   /** What was typed, when the epics read are not all there are. */
   readonly searched = output<string>();

@@ -10,6 +10,9 @@ export interface Who {
 /** The tags a page shows, by issue key (or field), for the parts under it that cannot be handed an input: a board card reads it as it reads `FOOT_LINES`. */
 export const LIVE_TAGS = new InjectionToken<Signal<ReadonlyMap<string, Who>>>('LIVE_TAGS');
 
+/** The key of the newest change someone else made to an issue, which the issue's header shows beside its status while Details is folded (under 640 px). */
+export const NEWEST_CHANGE = 'newest';
+
 /** A tag stands this long, its fade-out included (the who-tag's 4 s and `--dur-base`). */
 export const TAG_MS = 4400;
 

@@ -64,6 +64,7 @@
           @if (canUpdate()) {
             <app-select
               look="property"
+              [snug]="whoOf('type').length > 0"
               [options]="types()"
               [value]="issue().type.id"
               controlled
@@ -96,6 +97,7 @@
           @if (canUpdate()) {
             <app-select
               look="property"
+              [snug]="whoOf('priority').length > 0"
               [options]="priorities"
               [value]="issue().priority"
               controlled
@@ -123,6 +125,7 @@
             @if (canUpdate()) {
               <app-select
                 look="property"
+                [snug]="whoOf('size').length > 0"
                 [options]="sizes"
                 [value]="issue().size"
                 controlled
@@ -159,6 +162,7 @@
           @if (sprintEditable()) {
             <app-select
               look="property"
+              [snug]="whoOf('sprint').length > 0"
               [options]="sprintChoices()"
               [value]="issue().sprint?.number ?? null"
               controlled
@@ -282,6 +286,7 @@
           <dt i18n>Parent</dt>
           <dd [class.wl-fade-in]="whoOf('parent').length > 0">
             <app-parent-property
+              [snug]="whoOf('parent').length > 0"
               [parent]="issue().parent"
               [epics]="epics()"
               [complete]="epicsComplete()"
@@ -384,6 +389,7 @@
   @if (canUpdate()) {
     <app-select
       look="property"
+      [snug]="whoOf('assignee').length > 0"
       [options]="assignees()"
       [value]="issue().assignee?.id ?? null"
       controlled

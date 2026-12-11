@@ -391,12 +391,13 @@ class MentionSample {
     <app-issue-list [items]="null" />
 
     <h3 i18n>
-      Live updates: who changed a field just now (a person, an assistant, a long name in a narrow
-      row), standing here; on the page for 4 s
+      Live updates: who changed a field just now (a person, an assistant, a short and a long name in
+      a narrow row), standing here; on the page for 4 s
     </h3>
     <ul class="live-tags">
       <li><app-who-tag [person]="tagged.piotr" /></li>
       <li><app-who-tag [person]="tagged.jan" [client]="assistant" /></li>
+      <li class="narrow-tag"><app-who-tag [person]="tagged.maja" [client]="assistant" /></li>
       <li class="narrow-tag"><app-who-tag [person]="tagged.long" [client]="assistant" /></li>
     </ul>
 
@@ -462,7 +463,7 @@ class MentionSample {
       min-inline-size: 0;
     }
     .narrow-tag {
-      --narrow-row: 160px;
+      --narrow-row: 120px;
       inline-size: var(--narrow-row);
     }
     .live-notes {
@@ -580,10 +581,11 @@ export class IssueParts {
 
   /** Writing samples (comments plan Task 3.9): Anna, a Member of Dispatch. Each stream keeps its own comment ids. */
   protected readonly halfDraft = 'Checked the depot zone: **Europe/Warsaw**, not the browser’s.';
-  /** Who the tags name: a person, a person's assistant, and a long name in a narrow row. */
+  /** Who the tags name: a person, a person's assistant, and a short and a long name with an assistant in a narrow row. */
   protected readonly tagged = {
     piotr: PIOTR,
     jan: { ...JAN, name: 'Jan S.' },
+    maja: { id: '019aa0c0-0000-7000-8000-000000000078', name: 'Maja W.', image: null },
     long: {
       id: '019aa0c0-0000-7000-8000-000000000077',
       name: 'Magdalena Wiśniewska-Kowalczyk',

@@ -103,7 +103,7 @@ import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
-import { LIVE_TAGS, LiveTags, type Who, clientOf } from '../live/live-tags';
+import { LIVE_TAGS, LiveTags, NEWEST_CHANGE, type Who, clientOf } from '../live/live-tags';
 import { measure, slide } from '../live/flip';
 import { editNote } from './edit-note';
 
@@ -809,6 +809,7 @@ export class IssueWork {
     afterNextRender(() => slide(this.host, stood), { injector: this.injector });
     const me = this.session.person()?.id ?? null;
     const fields = new Map<string, Who>();
+    let newest: Who | null = null;
     let commented: string | null = null;
     // Oldest first, so the newest change of a field names it.
     for (const entry of [...answer.fresh].reverse()) {
@@ -825,8 +826,11 @@ export class IssueWork {
           this.editor.heard(field, issue, who);
         if (entry.actor.id !== me) fields.set(field, who);
       }
+      if (entry.actor.id !== me && entry.changes.length > 0) newest = who;
     }
     if (read.catchUp) return;
+    // Under 640 Details is folded: the header says who beside the status (the owner's call, 2026-12-11).
+    if (newest && this.narrow()) fields.set(NEWEST_CHANGE, newest);
     this.liveTags.show(fields);
     if (commented !== null && Date.now() - this.commentSaidAt >= 10_000) {
       this.commentSaidAt = Date.now();

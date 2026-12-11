@@ -44,6 +44,8 @@ import { ShareBar } from '../ui/molecules/share-bar';
 import { FollowLine } from './follow-line';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
+import { LIVE_TAGS, NEWEST_CHANGE } from '../live/live-tags';
+import { WhoTag } from '../ui/atoms/who-tag';
 
 /** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
@@ -69,6 +71,7 @@ import { StatusControl } from './status-control';
     MenuItem,
     MenuHeld,
     FollowLine,
+    WhoTag,
   ],
   template: `
     <div class="keyline">
@@ -83,6 +86,9 @@ import { StatusControl } from './status-control';
             [held]="held()"
             (picked)="held() || startMove.emit($event)"
         /></span>
+        @for (tag of newest(); track tag) {
+          <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
+        }
         @if (kicker(); as words) {
           <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
         }
@@ -179,6 +185,10 @@ import { StatusControl } from './status-control';
           [held]="held()"
           (picked)="held() || startMove.emit($event)"
         />
+        <!-- Who changed the issue just now, while Details is folded under 640 (live updates design, option B; the owner's call, 2026-12-11). -->
+        @for (tag of newest(); track tag) {
+          <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
+        }
         @if (epicShare(); as shown) {
           <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
           <app-share-bar [counts]="shown.counts" />
@@ -319,6 +329,9 @@ import { StatusControl } from './status-control';
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .head-tag {
+      flex: 0 1 auto;
+    }
     .row {
       display: flex;
       flex-wrap: wrap;
@@ -419,6 +432,12 @@ import { StatusControl } from './status-control';
 })
 export class IssueHeader {
   readonly issue = input.required<HeaderIssue>();
+  private readonly tags = inject(LIVE_TAGS, { optional: true });
+  /** The newest change someone else made, while its tag stands (the page sets it only under 640); a list of one, so a tag shown again is drawn anew. */
+  protected readonly newest = computed(() => {
+    const who = this.tags?.().get(NEWEST_CHANGE);
+    return who ? [who] : [];
+  });
   /** Drawn from a seed while the issue is read (issue preview design, "States"): every control in the boxes it will have, in the unavailable look, refusing input; nothing is sent. */
   readonly held = input(false);
   readonly canUpdate = input(false);

@@ -272,6 +272,60 @@ describe('IssuePage', () => {
       );
     });
 
+    it('under 640, with Details folded, stands the tag of the newest change beside the header’s status too (review 2026-12-11)', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(width < 640px)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      try {
+        const { el, fixture } = await render({
+          'GET /issues/FLT-449': [ok(issue), ok(working)],
+          'GET /issues/FLT-449/activity': [
+            ok({ items: [titled], nextCursor: 'c1' }),
+            ok({ items: [moved, titled], nextCursor: 'c1' }),
+          ],
+        });
+        await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+        await fixture.whenStable();
+        const tag = el.querySelector('app-issue-header .row app-status-control ~ app-who-tag');
+        expect(tag?.textContent?.trim()).toBe('Piotr · Claude Code');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('at 1440 keeps the header without a tag, and a tagged select row goes snug to its value (review 2026-12-11)', async () => {
+      const reprioritised: ChangeItem = {
+        ...moved,
+        changes: [
+          {
+            kind: 'field_changed',
+            field: 'priority',
+            oldId: null,
+            newId: null,
+            oldDisplay: 'Medium',
+            newDisplay: 'High',
+          },
+        ],
+      };
+      const { el, fixture, text } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(working)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [reprioritised, titled], nextCursor: 'c1' }),
+        ],
+      });
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      expect(el.querySelector('app-issue-header app-who-tag')).toBeNull();
+      const row = [...el.querySelectorAll('app-details-rail dl > div')].find(
+        (each) => text(each.querySelector('dt')) === 'Priority',
+      );
+      expect(row?.querySelector('app-who-tag')).not.toBeNull();
+      expect(row?.querySelector('app-select')?.hasAttribute('data-snug')).toBe(true);
+    });
+
     it('keeps the title being written and says who changed it meanwhile, under the field', async () => {
       const theirs = fleetIssue({ ...issue, title: 'Arrival window on every stop', version: 4 });
       const retitled: ChangeItem = {

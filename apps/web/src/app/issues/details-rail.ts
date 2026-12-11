@@ -163,12 +163,14 @@ import { WhoTag } from '../ui/atoms/who-tag';
       grid-template-columns: var(--rail-label) minmax(0, 1fr);
       align-items: start;
     }
-    /* Who changed this field just now (live updates design, option B): at the row's end, over its free room, for 4 s. */
+    /* Who changed this field just now (live updates design, option B), for 4 s: the value goes snug to its words and the tag stands after it in the row's free room, so it never covers the value (the owner's call, 2026-12-11). */
+    dl > div:has(> .row-tag) {
+      grid-template-columns: var(--rail-label) minmax(0, max-content) minmax(0, 1fr);
+    }
     .row-tag {
-      position: absolute;
-      inset-block-start: calc((var(--rail-row) - var(--control-tag)) / 2);
-      inset-inline-end: var(--space-8);
-      max-inline-size: calc(100% - var(--rail-label));
+      justify-self: start;
+      margin-block-start: calc((var(--rail-row) - var(--control-tag)) / 2);
+      margin-inline-start: var(--space-6);
     }
     /* Beside a read-only value (Status): the value keeps its width, the tag takes what is left and cuts the name first. */
     .inline-tag {
