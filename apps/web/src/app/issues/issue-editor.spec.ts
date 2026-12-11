@@ -132,6 +132,26 @@ describe('IssueEditor', () => {
     expect(editor.titleNote()).toBeNull();
   });
 
+  it('sends the version the Labels field opened on when a live read brought other labels in meanwhile, so the save meets the conflict instead of replacing them (review 2026-12-11)', async () => {
+    const theirs = fleetIssue({ labels: ['theirs'], version: 4 });
+    const { editor, store, writes } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), ok(theirs), ok(theirs)],
+      'PATCH /issues/FLT-449': [
+        refused('version_conflict', { version: 4 }),
+        ok(fleetIssue({ labels: ['mine'], version: 5 })),
+      ],
+    });
+    const opened = store.issue()?.version;
+    editor.editLabels();
+    editor.typeLabels('mine');
+    await store.live();
+    expect(store.issue()?.labels).toEqual(['theirs']);
+    expect(await editor.saveLabels()).toEqual({ ok: false, reason: 'conflict' });
+    // The conflict was said: the next Save is the person's choice, on the version they now see.
+    expect(await editor.saveLabels()).toEqual({ ok: true });
+    expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([opened, 4]);
+  });
+
   it('notes a change only on a field that is open, and moves the description’s draft onto it', async () => {
     const piotr = { person: { id: 'p', name: 'Piotr', image: null }, client: null };
     const theirs = fleetIssue({ description: 'Theirs', version: 4 });

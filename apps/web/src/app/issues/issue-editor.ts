@@ -97,6 +97,8 @@ export class IssueEditor {
   readonly descriptionNote = signal<Who | null>(null);
   /** The Labels field is open (Edit labels, wave C decision 10). Kept apart from the draft, so a field nobody typed in shows the issue's labels as they are now and saves nothing. */
   readonly editingLabels = signal(false);
+  /** The labels and version the open Labels field stands on: a live read moves the issue on, so a Save over labels someone changed meanwhile sends this version and meets the conflict instead of replacing theirs (review 2026-12-11). */
+  private labelsBase: { labels: readonly string[]; version: number } | null = null;
   /** What was typed into Labels and is not saved yet; null shows the issue's labels. */
   readonly labelsDraft = signal<string | null>(null);
   readonly labelsError = signal('');
@@ -306,11 +308,11 @@ export class IssueEditor {
 
   /** Opens the Labels field untouched: until something is typed it shows the issue's labels and saves nothing. */
   editLabels(): void {
-    this.editingLabels.set(true);
+    this.openLabels();
   }
 
   typeLabels(typed: string): void {
-    this.editingLabels.set(true);
+    this.openLabels();
     this.labelsDraft.set(typed);
     this.labelsError.set('');
   }
@@ -342,9 +344,15 @@ export class IssueEditor {
     }
     const visit = this.visit;
     this.savingLabels = true;
+    const base = this.labelsBase;
+    const stale = base !== null && JSON.stringify(base.labels) !== JSON.stringify(current);
     try {
-      const outcome = await this.settle(this.store.update({ labels }), visit);
+      const outcome = await this.settle(
+        this.store.update({ labels }, stale ? base.version : undefined),
+        visit,
+      );
       if (outcome.ok) this.closeLabels();
+      else if (outcome.reason === 'conflict') this.labelsBase = this.labelsNow();
       return outcome;
     } finally {
       if (visit === this.visit) this.savingLabels = false;
@@ -355,7 +363,18 @@ export class IssueEditor {
     this.closeLabels();
   }
 
+  private openLabels(): void {
+    if (!this.editingLabels()) this.labelsBase = this.labelsNow();
+    this.editingLabels.set(true);
+  }
+
+  private labelsNow(): { labels: readonly string[]; version: number } | null {
+    const issue = this.store.issue();
+    return issue && { labels: issue.labels, version: issue.version };
+  }
+
   private closeLabels(): void {
+    this.labelsBase = null;
     this.editingLabels.set(false);
     this.labelsDraft.set(null);
     this.labelsError.set('');
