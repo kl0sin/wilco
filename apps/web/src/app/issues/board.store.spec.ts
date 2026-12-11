@@ -324,6 +324,32 @@ describe('BoardStore', () => {
     expect(gets()).toHaveLength(2);
   });
 
+  it('reads a live read held by a drag quietly when let go, its hook just before the paint (review 2026-12-11)', async () => {
+    const { store } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    let measured = false;
+    const live = store.live(() => (measured = true));
+    await Promise.resolve();
+    release();
+    expect(store.refreshing()).toBe(false);
+    expect(await live).toBe(true);
+    expect(measured).toBe(true);
+  });
+
+  it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
+    const { store } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    const live = store.live();
+    const reload = store.reload();
+    await Promise.resolve();
+    release();
+    expect(store.refreshing()).toBe(true);
+    expect(await live).toBe(true);
+    expect(await reload).toBe(true);
+  });
+
   it('sends the scope and the filters it was given, and keeps the scope the API chose', async () => {
     const path = `${BOARD_PATH}?scope=open&text=tokens&assignee=me`;
     const { store, gets } = await setup({ [path]: ok({ ...BOARD, scope: 'open' }) });

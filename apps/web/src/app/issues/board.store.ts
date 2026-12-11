@@ -150,6 +150,8 @@ export class BoardStore {
   private owed: {
     promise: Promise<boolean | null>;
     resolve: (done: boolean | null) => void;
+    /** Only live reads asked for it: it stays quiet, its hook run before the paint. */
+    quiet: Quiet | undefined;
   } | null = null;
   private loadingMore = false;
   /** A page of Show more on its way, which a live read waits for. */
@@ -206,8 +208,8 @@ export class BoardStore {
       if (!this.owed) {
         let resolve: (done: boolean | null) => void = () => undefined;
         const promise = new Promise<boolean | null>((done) => (resolve = done));
-        this.owed = { promise, resolve };
-      }
+        this.owed = { promise, resolve, quiet };
+      } else if (!quiet) this.owed.quiet = undefined;
       return this.owed.promise;
     }
     const asked = this.query;
@@ -248,9 +250,9 @@ export class BoardStore {
       if (!held) return;
       held = false;
       if (--this.holds > 0 || !this.owed) return;
-      const { resolve } = this.owed;
+      const { resolve, quiet } = this.owed;
       this.owed = null;
-      void this.reload().then(resolve);
+      void this.reload(undefined, quiet).then(resolve);
     };
   }
 
