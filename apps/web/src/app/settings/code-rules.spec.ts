@@ -145,6 +145,29 @@ describe('Settings › Code and environments: the rules', () => {
     );
   });
 
+  it('saves an edit of a rule a person switched off and leaves it off', async () => {
+    const off = structuredClone(CODE_RULES);
+    off.rules[0]!.enabled = false;
+    const { el, text, fixture, calls, toast } = await render(off, {
+      more: { [`PATCH /projects/FLT/code/rules/${off.rules[0]!.id}`]: ok(off) },
+    });
+    el().querySelector<HTMLButtonElement>('.rules > li .more')!.click();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button')]
+      .find((b) => text(b) === 'Edit')!
+      .click();
+    await fixture.whenStable();
+    el().querySelector<HTMLButtonElement>('.rule-form button[type="submit"]')!.click();
+    await fixture.whenStable();
+    const sent = calls.find((call) => call.method === 'PATCH')?.body as Record<string, unknown>;
+    expect(sent).toHaveProperty('rule');
+    expect(sent).not.toHaveProperty('enabled');
+    expect(toast).toHaveBeenCalledWith(
+      `Rule ${off.rules[0]!.name} is saved and stays off.`,
+      'done',
+    );
+  });
+
   it('adds a rule through the form: Into for a merge, Environment for reached, the dry run, Save', async () => {
     const trials = ok({
       openNow: false,

@@ -290,17 +290,27 @@ export class CodeRules {
     this.errors.set(errors);
     if (Object.keys(errors).length || this.busy()) return;
     const id = this.editing();
+    // A rule a person switched off stays off; one a removal switched off comes back on with its new status or environment.
+    const was = this.rules()?.rules.find((rule) => rule.id === id);
     const outcome = await this.run(() =>
       id === null
         ? this.store.addRules(this.project(), [draft])
-        : this.store.changeRule(this.project(), id, { rule: draft, enabled: true }),
+        : this.store.changeRule(this.project(), id, {
+            rule: draft,
+            ...(was?.offReason ? { enabled: true } : {}),
+          }),
     );
     if (outcome.ok) {
-      const name = this.rules()?.rules.find(
+      const saved = this.rules()?.rules.find(
         (rule) => (id ? rule.id === id : true) && sameRule(rule, draft),
-      )?.name;
+      );
+      const name = saved?.name;
       this.toasts.show(
-        name ? $localize`Rule ${name}:name: is on.` : $localize`The rule is on.`,
+        saved && !saved.enabled
+          ? $localize`Rule ${saved.name}:name: is saved and stays off.`
+          : name
+            ? $localize`Rule ${name}:name: is on.`
+            : $localize`The rule is on.`,
         'done',
       );
       this.cancel();
