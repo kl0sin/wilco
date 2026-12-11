@@ -211,6 +211,11 @@ export const CONFIG_ACTIONS = [
   'views_reordered',
   'view_removed',
   'view_restored',
+  // Rules that move issues with their code (code rules design, decision 10): a rule changes issues, so a team sees who set it up.
+  'code_rule_added',
+  'code_rule_changed',
+  'code_rule_removed',
+  'code_rules_reordered',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;
@@ -219,7 +224,7 @@ export const configChangeSchema = z.object({
   occurredAt: z.iso.datetime(),
   actor: z.nullable(personRefSchema),
   action: configActionSchema,
-  subject: z.nullable(z.string()), // the type, status or field it is about, as named now
+  subject: z.nullable(z.string()), // the type, status, field, view or code rule it is about, as named now
   movedTo: z.nullable(z.string()), // where a retire moved the issues, as named now
   fields: z.array(z.string()), // which parts changed: name, description, icon, level, color, category, resolutions, enabled, required, typeIds
   from: z.nullable(visibilitySchema),

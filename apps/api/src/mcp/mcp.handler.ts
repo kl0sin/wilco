@@ -34,6 +34,7 @@ import { registerTools } from './tools.js';
 import { IdeasService } from '../ideas/ideas.service.js';
 import { CodeService } from '../code/code.service.js';
 import { ReleasesService } from '../code/releases.service.js';
+import { RulesService } from '../code/rules.service.js';
 import { FollowService } from '../for-you/follow.service.js';
 import { ForYouService } from '../for-you/for-you.service.js';
 import { loggable } from '../http/loggable.js';
@@ -161,6 +162,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly follows: FollowService,
     private readonly code: CodeService,
     private readonly releases: ReleasesService,
+    private readonly rules: RulesService,
     private readonly attachments: AttachmentService,
     private readonly fileLinks: FileLinkService,
     private readonly guide: Guide,
@@ -344,6 +346,7 @@ export class McpHandler implements OnApplicationShutdown {
       follows: this.follows,
       code: this.code,
       releases: this.releases,
+      rules: this.rules,
       attachments: this.attachments,
       fileLinks: this.fileLinks,
       guide: this.guide,

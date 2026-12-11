@@ -11,6 +11,8 @@ import { CodeService } from './code/code.service.js';
 import { EnvironmentsService } from './code/environments.service.js';
 import { ReleasesController } from './code/releases.controller.js';
 import { ReleasesService } from './code/releases.service.js';
+import { RuleRunner } from './code/rule-runs.js';
+import { RulesService } from './code/rules.service.js';
 import { WebhookHandler } from './code/webhook.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
@@ -112,6 +114,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     CodeService,
     EnvironmentsService,
     ReleasesService,
+    RulesService,
+    RuleRunner,
     WebhookHandler,
     McpHandler,
     Guide,

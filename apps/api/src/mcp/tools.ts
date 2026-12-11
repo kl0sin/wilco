@@ -116,6 +116,7 @@ import { PDF_PAGES, readPdf } from '../attachments/pdf.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { CodeService } from '../code/code.service.js';
 import type { ReleasesService } from '../code/releases.service.js';
+import type { RulesService } from '../code/rules.service.js';
 import type { FollowService } from '../for-you/follow.service.js';
 import type { ForYouService } from '../for-you/for-you.service.js';
 import type { LinkService } from '../issues/link.service.js';
@@ -171,6 +172,7 @@ export type ToolContext = {
   follows: FollowService;
   code: CodeService;
   releases: ReleasesService;
+  rules: RulesService;
   attachments: AttachmentService;
   fileLinks: FileLinkService;
   guide: Guide; // the guide's index, read at start (help prototype)
@@ -369,7 +371,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           ...schema,
           sprints: (await planning.sprints(access, schema.key)).sprints,
         });
-        return { text: schemaLines(detail), structured: detail };
+        const rules = await context.rules.sentences(access, schema.key);
+        return { text: schemaLines(detail, rules ?? undefined), structured: detail };
       }, logger),
   );
 

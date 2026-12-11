@@ -22,6 +22,7 @@ import { organisationId } from '../db/organisation.js';
 import { validationFailed } from '../http/api-error.js';
 import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
+import { ruleName } from '../code/rules.js';
 import { configCommand, settingsError } from './config-command.js';
 import { settingsOf, snapshot } from './project-detail.js';
 
@@ -143,9 +144,16 @@ export class ProjectSettingsService {
       ]),
     ]);
     const viewFields = await viewFieldsOf(this.db, project.id, page);
+    const rules = await ruleNamesOf(
+      this.db,
+      project.id,
+      ids((row) => row.details.ruleId),
+    );
     const last = page.at(-1);
     return {
-      items: page.map((row) => toChange(row, { statuses, types, fields, views }, viewFields)),
+      items: page.map((row) =>
+        toChange(row, { statuses, types, fields, views, rules }, viewFields),
+      ),
       nextCursor: rows.length > CHANGES_PAGE && last ? encodeCursor([last.id]) : null,
     };
   }
@@ -295,6 +303,7 @@ type Details = {
   typeId?: string;
   fieldId?: string;
   viewId?: string;
+  ruleId?: string;
   movedTo?: string | null;
   fields?: string[];
   from?: Visibility;
@@ -314,7 +323,10 @@ type ChangeRow = {
   actor_name: string | null;
   actor_image: string | null;
 };
-type Names = Record<'statuses' | 'types' | 'fields' | 'views', ReadonlyMap<string, string>>;
+type Names = Record<
+  'statuses' | 'types' | 'fields' | 'views' | 'rules',
+  ReadonlyMap<string, string>
+>;
 
 const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null =>
   typeof id === 'string' ? (names.get(id) ?? null) : null;
@@ -322,7 +334,7 @@ const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null 
 // One entry of the changes list: its subject and movedTo by the names looked up now; from, to and enabled only on the actions that hold them.
 function toChange(
   row: ChangeRow,
-  { statuses, types, fields, views }: Names,
+  { statuses, types, fields, views, rules }: Names,
   viewFields: ViewFields,
 ): ConfigChange {
   const { action, details } = row;
@@ -338,7 +350,8 @@ function toChange(
       nameIn(statuses, details.statusId) ??
       nameIn(types, details.typeId) ??
       nameIn(fields, details.fieldId) ??
-      nameIn(views, details.viewId),
+      nameIn(views, details.viewId) ??
+      nameIn(rules, details.ruleId),
     movedTo:
       action === 'status_retired'
         ? nameIn(statuses, details.movedTo)
@@ -349,7 +362,8 @@ function toChange(
     from: action === 'project_visibility_changed' ? (details.from ?? null) : null,
     to: action === 'project_visibility_changed' ? (details.to ?? null) : null,
     enabled:
-      action === 'project_field_changed' && typeof details.enabled === 'boolean'
+      (action === 'project_field_changed' || action === 'code_rule_changed') &&
+      typeof details.enabled === 'boolean'
         ? details.enabled
         : null,
     view:
@@ -399,6 +413,28 @@ async function viewFieldsOf(
     found.map((f) => [
       f.id,
       { name: f.name, type: f.type as CustomFieldType, scale: f.look === 'scale' },
+    ]),
+  );
+}
+
+// The code rules' short names by id ("Merged into main"); a removed rule reads no name.
+async function ruleNamesOf(
+  db: Kysely<DB>,
+  projectId: string,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const found = await db
+    .selectFrom('code_rule as r')
+    .leftJoin('code_environment as e', 'e.id', 'r.environment_id')
+    .select(['r.id', 'r.trigger', 'r.base_pattern', 'e.name'])
+    .where('r.project_id', '=', projectId)
+    .where(sql<SqlBool>`r.id = any(${[...new Set(ids)]}::uuid[])`)
+    .execute();
+  return new Map(
+    found.map((r) => [
+      r.id,
+      ruleName({ trigger: r.trigger, basePattern: r.base_pattern, environment: r.name }),
     ]),
   );
 }

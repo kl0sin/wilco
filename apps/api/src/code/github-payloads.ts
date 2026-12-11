@@ -72,6 +72,8 @@ export const pullRequestPayload = z.object({
     merged_at: z.iso.datetime({ offset: true }).nullish(),
     closed_at: z.iso.datetime({ offset: true }).nullish(),
   }),
+  // Who did it: the cause a rule's move names ("#42 by maja-w").
+  sender: login.nullish(),
 });
 export type PullRequestPayload = z.infer<typeof pullRequestPayload>;
 

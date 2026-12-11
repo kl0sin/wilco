@@ -3,11 +3,12 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from "kysely";
+import type { ColumnType } from 'kysely';
 
-export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
-  ? ColumnType<S, I | undefined, U>
-  : ColumnType<T, T | undefined, T>;
+export type Generated<T> =
+  T extends ColumnType<infer S, infer I, infer U>
+    ? ColumnType<S, I | undefined, U>
+    : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -281,6 +282,39 @@ export interface CodeRepository {
   id: Generated<string>;
   installation_id: string;
   removed_at: Timestamp | null;
+}
+
+export interface CodeRule {
+  base_pattern: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  direction: Generated<string>;
+  enabled: Generated<boolean>;
+  environment_id: string | null;
+  id: Generated<string>;
+  off_reason: string | null;
+  position: number;
+  project_id: string;
+  resolution: string | null;
+  to_status_id: string;
+  trigger: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface CodeRuleRun {
+  cause: Json;
+  created_at: Generated<Timestamp>;
+  from_status_id: string | null;
+  id: Generated<string>;
+  issue_id: string;
+  occurred_at: Timestamp;
+  reason: string | null;
+  request_id: string | null;
+  rule_id: string;
+  state: Generated<string>;
+  subject: string;
+  to_status_id: string | null;
+  worked_at: Timestamp | null;
 }
 
 export interface CustomField {
@@ -611,6 +645,8 @@ export interface DB {
   code_release_issue: CodeReleaseIssue;
   code_release_suggestion: CodeReleaseSuggestion;
   code_repository: CodeRepository;
+  code_rule: CodeRule;
+  code_rule_run: CodeRuleRun;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   for_you_look: ForYouLook;

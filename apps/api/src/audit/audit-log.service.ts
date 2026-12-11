@@ -137,6 +137,11 @@ export type AuditDetails = {
   code_release_changed: { releaseId?: string; fields?: ('name' | 'target')[] };
   code_release_issues_changed: { releaseId?: string | null; issueIds?: string[] };
   code_release_suggestion_answered: { suggestionId?: string; answer?: 'move' | 'keep' };
+  // Rules that move issues with their code (code rules design, decision 10): the rule by id, which parts changed and its switch, never a branch, a status or an environment by name. The target is the project. Unlike the other code settings these are in CONFIG_ACTIONS: a rule changes issues, so Settings › Changes shows who set it up.
+  code_rule_added: { ruleId?: string };
+  code_rule_changed: { ruleId?: string; fields?: string[]; enabled?: boolean };
+  code_rule_removed: { ruleId?: string };
+  code_rules_reordered: Record<string, never>;
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -231,6 +236,10 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   code_release_changed: ['releaseId', 'fields'],
   code_release_issues_changed: ['releaseId', 'issueIds'],
   code_release_suggestion_answered: ['suggestionId', 'answer'],
+  code_rule_added: ['ruleId'],
+  code_rule_changed: ['ruleId', 'fields', 'enabled'],
+  code_rule_removed: ['ruleId'],
+  code_rules_reordered: [],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

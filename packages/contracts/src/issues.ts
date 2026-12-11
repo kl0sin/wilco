@@ -222,6 +222,21 @@ export const historyEntrySchema = z.object({
   via: viaSchema,
   clientName: z.nullable(z.string()),
   changes: z.array(historyChangeSchema),
+  // A rule's move (code rules design, decision 6): the rule by id and its short name, and what made it work, both as they were then. Absent on every other entry.
+  rule: z.optional(z.object({ id: z.string(), name: z.string() })),
+  cause: z.optional(
+    z.object({
+      trigger: z.string(),
+      repository: z.nullable(z.string()),
+      number: z.nullable(z.int()),
+      title: z.nullable(z.string()),
+      url: z.nullable(z.string()),
+      login: z.nullable(z.string()),
+      branch: z.nullable(z.string()),
+      environment: z.nullable(z.string()),
+      sha: z.nullable(z.string()),
+    }),
+  ),
 });
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
 export const historyPageSchema = z.object({

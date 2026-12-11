@@ -2,7 +2,7 @@ import { type ExpressionBuilder, type Kysely, sql } from 'kysely';
 import type { Caller } from '../access/caller.js';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
-import { actorColumns, json } from './history-rows.js';
+import { type Automation, actorColumns, automationColumns, json } from './history-rows.js';
 
 export type Moving = {
   id: string;
@@ -50,10 +50,10 @@ export const reachableFrom =
 // What only an Undo passes, never from a client body (undo design): the move it puts back, and the closing time that move recorded, as the database's text.
 export type Restoring = { undoes: string; resolvedAt?: string | undefined };
 
-// The workflow and resolution rules and the writes of one move (M3 decisions 11 and 30), on the caller's transaction after its lock, its rights and (for REST and MCP) its version check. IssueService.transition, IssueService.start, BoardService.move and UndoService.undo call it (part B, decision 13); it answers nothing: the caller reads the issue back. A move out of done records the closing time it clears in the row's meta.resolvedAt, so an Undo can put it back.
+// The workflow and resolution rules and the writes of one move (M3 decisions 11 and 30), on the caller's transaction after its lock, its rights and (for REST and MCP) its version check. IssueService.transition, IssueService.start, BoardService.move and UndoService.undo call it (part B, decision 13), and a code rule's run with an `Automation` in place of a caller (code rules design, decision 6); it answers nothing: the caller reads the issue back. A move out of done records the closing time it clears in the row's meta.resolvedAt, so an Undo can put it back.
 export async function applyTransition(
   trx: Kysely<DB>,
-  caller: Caller,
+  caller: Caller | Automation,
   current: Moving,
   input: MoveTo,
   restoring?: Restoring,
@@ -98,13 +98,17 @@ export async function applyTransition(
     .returning(sql<string | null>`old.resolved_at::text`.as('was'))
     .executeTakeFirstOrThrow();
   const leftDone = from.category === 'done' && !done;
+  const rule = 'automation' in caller ? caller.automation : null;
   const meta = {
     ...(input.note === undefined ? {} : { note: input.note }),
     ...(leftDone && was !== null ? { resolvedAt: was } : {}),
     ...(restoring ? { undoes: restoring.undoes } : {}),
+    ...rule?.meta,
   };
   const by = {
-    ...actorColumns(caller),
+    ...('automation' in caller
+      ? automationColumns(caller.automation.requestId)
+      : actorColumns(caller)),
     issue_id: current.id,
     project_id: current.project_id,
   };
@@ -133,6 +137,7 @@ export async function applyTransition(
               old_display: current.resolution,
               new_display: resolution,
               ...(restoring ? { meta: JSON.stringify({ undoes: restoring.undoes }) } : {}),
+              ...(rule ? { meta: JSON.stringify(rule.meta) } : {}),
             },
           ]),
     ])

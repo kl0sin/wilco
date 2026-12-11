@@ -15,6 +15,14 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  type AddCodeRules,
+  type ChangeCodeRule,
+  type CodeRulePreview,
+  type CodeRules,
+  type CodeRuleTrials,
+  addCodeRulesSchema,
+  changeCodeRuleSchema,
+  codeRulePreviewSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
   type CodeGithub,
@@ -44,6 +52,7 @@ import { ZodPipe } from '../http/zod.pipe.js';
 import { CodeService, saveConnection } from './code.service.js';
 import { connectPage } from './connect-page.js';
 import { EnvironmentsService } from './environments.service.js';
+import { RulesService } from './rules.service.js';
 import { recordInstallation } from './webhook.js';
 
 // A removal's version, from the query (a DELETE has no body), as a saved view's removal takes it.
@@ -61,6 +70,7 @@ export class CodeController {
   constructor(
     private readonly code: CodeService,
     private readonly environments: EnvironmentsService,
+    private readonly rules: RulesService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
 
@@ -134,6 +144,61 @@ export class CodeController {
     @Query('version', versionQuery) version: number,
   ): Promise<CodeProject> {
     return this.environments.remove(access, key, id, { version });
+  }
+
+  // Rules that move issues with their code (code rules design, decision 11).
+  @Get('projects/:key/code/rules')
+  listRules(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeRules> {
+    return this.rules.list(access, key);
+  }
+
+  @Post('projects/:key/code/rules')
+  addRules(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(addCodeRulesSchema)) body: AddCodeRules,
+  ): Promise<CodeRules> {
+    return this.rules.add(access, key, body);
+  }
+
+  // Before `:id`, so "order" and "preview" are never read as ids.
+  @Put('projects/:key/code/rules/order')
+  reorderRules(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(reorderSchema)) body: Reorder,
+  ): Promise<CodeRules> {
+    return this.rules.reorder(access, key, body);
+  }
+
+  @Post('projects/:key/code/rules/preview')
+  @HttpCode(200)
+  previewRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(codeRulePreviewSchema)) body: CodeRulePreview,
+  ): Promise<CodeRuleTrials> {
+    return this.rules.preview(access, key, body);
+  }
+
+  @Patch('projects/:key/code/rules/:id')
+  changeRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Body(new ZodPipe(changeCodeRuleSchema)) body: ChangeCodeRule,
+  ): Promise<CodeRules> {
+    return this.rules.change(access, key, id, body);
+  }
+
+  @Delete('projects/:key/code/rules/:id')
+  removeRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Query('version', versionQuery) version: number,
+  ): Promise<CodeRules> {
+    return this.rules.remove(access, key, id, version);
   }
 
   // A page that posts the App's manifest to GitHub (`connect-page.ts`), with its own CSP (the app's `form-action 'self'` forbids posting to GitHub): the form may go to GitHub only, the one script that submits it runs by its nonce, and the two fonts load from the app's own `/fonts/`.

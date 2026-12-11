@@ -20,6 +20,16 @@ import {
   pushPayload,
 } from './github-payloads.js';
 import { arrivePullRequest, arrivePush, environmentsFor } from './arrivals.js';
+import {
+  causeOf,
+  enqueueRuns,
+  type Reached,
+  reachedEdges,
+  reopenWaitingMerges,
+  type RuleEdge,
+  RuleRunner,
+} from './rule-runs.js';
+import { triggerOf } from './rules.js';
 import { suggestFor } from './suggestions.js';
 import { issuesNamed } from './link-keys.js';
 import { openSealed, sealedAt } from './seal.js';
@@ -91,6 +101,7 @@ export class WebhookHandler {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
     private readonly audit: AuditLogService,
+    private readonly rules: RuleRunner,
   ) {}
 
   readonly middleware = (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
@@ -105,6 +116,8 @@ export class WebhookHandler {
       const status = await this.answer(req);
       res.statusCode = status;
       res.end();
+      // After the answer (code rules design, decision 10): the rules' pending runs, this delivery's and any a crash left.
+      this.rules.kick();
     } catch (error) {
       if (error instanceof Refused) {
         if (error.status === 401) this.logger.warn({ msg: 'github webhook refused', requestId });
@@ -253,15 +266,21 @@ export class WebhookHandler {
     return row?.id ?? null;
   }
 
-  private async link(trx: Transaction<DB>, links: Link[]): Promise<void> {
-    if (links.length === 0) return;
-    await sql`
+  // Writes the links; answers those that are new (a rule hears a branch linked by its name the first time).
+  private async link(
+    trx: Transaction<DB>,
+    links: Link[],
+  ): Promise<{ issue_id: string; source: string }[]> {
+    if (links.length === 0) return [];
+    const { rows } = await sql<{ issue_id: string; source: string }>`
       insert into code_issue_link (issue_id, branch_id, commit_id, pull_request_id, source)
       select * from unnest(
         ${links.map((l) => l.issue_id)}::uuid[], ${links.map((l) => l.branch_id ?? null)}::uuid[],
         ${links.map((l) => l.commit_id ?? null)}::uuid[], ${links.map((l) => l.pull_request_id ?? null)}::uuid[],
         ${links.map((l) => l.source)}::text[])
-      on conflict do nothing`.execute(trx);
+      on conflict do nothing
+      returning issue_id, source`.execute(trx);
+    return rows;
   }
 
   // A push (design, "How a key is matched"): the branch, kept when its name names an issue or a commit of it does; every commit of a branch that names an issue, and every commit whose message names one, with its branch; their links. A forced push marks the branch and deletes nothing; a deleted branch keeps its commits.
@@ -275,13 +294,13 @@ export class WebhookHandler {
       const commits = payload.commits.slice(0, PUSH_COMMITS);
       // The push's own time; the received time without it.
       const pushedAt = payload.repository.pushed_at ?? new Date();
-      const named = await issuesNamed(trx, connection.org_id, repositoryId, [
+      const keyed = await issuesNamed(trx, connection.org_id, repositoryId, [
         name,
         ...commits.map((c) => c.message),
       ]);
       const issuesOf = (text: string) =>
         issueKeysIn(text).flatMap((key) => {
-          const id = named.get(key);
+          const id = keyed.get(key);
           return id === undefined ? [] : [id];
         });
       const branchIssues = issuesOf(name);
@@ -372,9 +391,10 @@ export class WebhookHandler {
           join code_commit c on c.repository_id = ${repositoryId}::uuid and c.sha = k.sha
           order by k.n
           on conflict do nothing`.execute(trx);
-      await this.link(trx, links);
+      const linked = await this.link(trx, links);
+      const reached: Reached[] = [];
       if (environments.length > 0)
-        await arrivePush(trx, environments, {
+        await arrivePush(trx, environments, reached, {
           orgId: connection.org_id,
           repositoryId,
           branchId,
@@ -385,6 +405,27 @@ export class WebhookHandler {
           pusher: payload.pusher?.name ?? null,
           commits: kept,
         });
+      // The rules: a branch first linked by its name, and code newly at an environment.
+      const named = linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id);
+      await enqueueRuns(trx, [
+        ...(named.length === 0
+          ? []
+          : [
+              {
+                trigger: 'branch_pushed' as const,
+                subject: `branch:${branchId}`,
+                issueIds: named,
+                at: pushedAt,
+                cause: causeOf('branch_pushed', {
+                  repository: payload.repository.full_name,
+                  branch: name,
+                  login: payload.pusher?.name ?? null,
+                  sha: head,
+                }),
+              },
+            ]),
+        ...(await reachedEdges(trx, reached, payload.repository.full_name)),
+      ]);
       // A new branch naming an issue may ask a kept suggestion again; after the arrivals, which hold environment rows first.
       await suggestFor(
         trx,
@@ -456,18 +497,17 @@ export class WebhookHandler {
         repositoryId,
         sources.map(([, text]) => text),
       );
-      await this.link(
-        trx,
-        sources.flatMap(([source, text]) =>
-          issueKeysIn(text).flatMap((key) => {
-            const issue_id = named.get(key);
-            return issue_id === undefined ? [] : [{ issue_id, pull_request_id: id, source }];
-          }),
-        ),
+      const links = sources.flatMap(([source, text]) =>
+        issueKeysIn(text).flatMap((key) => {
+          const issue_id = named.get(key);
+          return issue_id === undefined ? [] : [{ issue_id, pull_request_id: id, source }];
+        }),
       );
+      await this.link(trx, links);
       // A merged pull request: where its merge commit has landed already, and a promotion between environments.
+      const reached: Reached[] = [];
       if (merged !== null)
-        await arrivePullRequest(trx, {
+        await arrivePullRequest(trx, reached, {
           id,
           repositoryId,
           headBranch: pr.head.ref,
@@ -477,6 +517,48 @@ export class WebhookHandler {
           mergedAt: new Date(merged),
           mergedBy: pr.merged_by?.login ?? null,
         });
+      // The rules (decision 3): the action of a pull request whose newest event this is (an older one arriving late moves nothing), for every issue it names; a key only in its body is judged weak when the run is worked. Closed without merging, it frees the merges that waited for it.
+      const trigger =
+        row === undefined
+          ? null
+          : triggerOf(payload.action, { draft: pr.draft, merged: merged !== null });
+      const edges: RuleEdge[] = [];
+      if (trigger !== null) {
+        const at = new Date(
+          trigger === 'pr_merged'
+            ? merged!
+            : trigger === 'pr_closed'
+              ? (pr.closed_at ?? pr.updated_at)
+              : pr.updated_at,
+        );
+        edges.push({
+          trigger,
+          subject: `pr:${id}`,
+          issueIds: [...new Set(named.values())],
+          at,
+          base: pr.base.ref,
+          cause: causeOf(trigger, {
+            repository: payload.repository.full_name,
+            number: pr.number,
+            title: pr.title.slice(0, 200),
+            url: pr.html_url,
+            login:
+              trigger === 'pr_merged'
+                ? (pr.merged_by?.login ?? null)
+                : (payload.sender?.login ?? pr.user.login),
+            branch: pr.base.ref,
+          }),
+        });
+        if (trigger === 'pr_closed')
+          await reopenWaitingMerges(
+            trx,
+            links.filter((l) => l.source !== 'body').map((l) => l.issue_id),
+          );
+      }
+      await enqueueRuns(trx, [
+        ...edges,
+        ...(await reachedEdges(trx, reached, payload.repository.full_name)),
+      ]);
       // A new pull request naming an issue may ask a kept suggestion again.
       await suggestFor(trx, [...named.values()]);
     };

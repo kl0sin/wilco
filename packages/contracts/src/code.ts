@@ -578,5 +578,150 @@ export const codeRefusalSchema = z.enum([
   'release_name_taken',
   'environment_in_use', // "A release uses it."
   'repository_in_use', // "An environment reads it."
+  'rule_exists', // "Another rule already does this."
+  'too_many_rules', // at most CODE_RULES_MAX a project
 ]);
 export type CodeRefusal = z.infer<typeof codeRefusalSchema>;
+
+/* ===== Rules that move issues with their code (design 2026-12-11-wilco-code-rules) ===== */
+
+/** What a rule hears (decision 3): a branch named with the key first pushed; a pull request opened as a draft, ready for review, asked to review, merged, closed without merging; the code reaching an environment. */
+export const codeRuleTriggerSchema = z.enum([
+  'branch_pushed',
+  'pr_draft',
+  'pr_ready',
+  'pr_review',
+  'pr_merged',
+  'pr_closed',
+  'reached',
+]);
+export type CodeRuleTrigger = z.infer<typeof codeRuleTriggerSchema>;
+/** The pull request triggers, which may name the base branch (pattern) they hear. */
+export const CODE_RULE_PULL_TRIGGERS: readonly CodeRuleTrigger[] = [
+  'pr_draft',
+  'pr_ready',
+  'pr_review',
+  'pr_merged',
+  'pr_closed',
+];
+/** `forward` "Only forward" (the default), `back` "Forward or back, never out of Done", `reopen` "Also out of Done" (decision 5). */
+export const codeRuleDirectionSchema = z.enum(['forward', 'back', 'reopen']);
+export type CodeRuleDirection = z.infer<typeof codeRuleDirectionSchema>;
+/** Why a rule left an issue where it was (decision 5's guards, in their order). */
+export const codeRuleReasonSchema = z.enum([
+  'person_moved',
+  'not_forward',
+  'in_done',
+  'epic',
+  'weak_reference',
+  'other_pr_open',
+  'workflow',
+  'resolution',
+  'rule_off',
+  'archived',
+  'deleted',
+  'merged_elsewhere',
+  'already_there',
+]);
+export type CodeRuleReason = z.infer<typeof codeRuleReasonSchema>;
+/** At most this many rules a project (decision 9). */
+export const CODE_RULES_MAX = 20;
+
+/** What made a rule work, as it was then (kept in the move's history row, so a rule renamed or removed later still reads as it did): the trigger, the pull request (`number`, `url`) or branch or environment, and the GitHub login who did it. */
+export const codeRuleCauseSchema = z.object({
+  trigger: codeRuleTriggerSchema,
+  repository: z.nullable(z.string()),
+  number: z.nullable(z.int()),
+  title: z.nullable(z.string()),
+  url: z.nullable(z.string()),
+  login: z.nullable(z.string()),
+  branch: z.nullable(z.string()),
+  environment: z.nullable(z.string()),
+  sha: z.nullable(z.string()),
+});
+export type CodeRuleCause = z.infer<typeof codeRuleCauseSchema>;
+
+/** A rule as it is written (add, change, the suggested set, the dry run). `basePattern`: the pull request triggers only, null for any branch (required for `pr_merged`); `environmentId`: `reached` only. `resolution`: when the status asks one. */
+export const codeRuleDraftSchema = z.strictObject({
+  trigger: codeRuleTriggerSchema,
+  basePattern: z.nullable(codeBranchPatternSchema),
+  environmentId: z.nullable(id),
+  toStatusId: id,
+  resolution: z.nullable(z.string().check(z.minLength(1), z.maxLength(60))),
+  direction: codeRuleDirectionSchema,
+});
+export type CodeRuleDraft = z.infer<typeof codeRuleDraftSchema>;
+
+/** One of a rule's last lines ("Recent"): `moved` from one status to another, or `skipped` with the reason; `already_there` is never listed. */
+export const codeRuleRunSchema = z.strictObject({
+  issue: z.strictObject({ key: issueKey, title: z.string() }),
+  state: z.enum(['moved', 'skipped']),
+  reason: z.nullable(codeRuleReasonSchema),
+  from: z.nullable(z.string()),
+  to: z.nullable(z.string()),
+  cause: codeRuleCauseSchema,
+  at: dbDateTime,
+});
+export type CodeRuleRun = z.infer<typeof codeRuleRunSchema>;
+
+/** A project's rule, in list order. `name`: its short name, as Activity quotes it ("Merged into main"). `offReason`: switched off by a retired status or a removed environment (then `enabled` is false). `recent`: its last five lines, newest first. */
+export const codeRuleSchema = z.strictObject({
+  id,
+  position: count,
+  name: z.string(),
+  trigger: codeRuleTriggerSchema,
+  basePattern: z.nullable(z.string()),
+  environment: z.nullable(z.strictObject({ id, name: z.string() })),
+  toStatus: z.strictObject({ id, name: z.string() }),
+  resolution: z.nullable(z.string()),
+  direction: codeRuleDirectionSchema,
+  enabled: z.boolean(),
+  offReason: z.nullable(z.enum(['status_retired', 'environment_removed'])),
+  recent: z.array(codeRuleRunSchema),
+});
+export type CodeRule = z.infer<typeof codeRuleSchema>;
+
+/** `GET /projects/:key/code/rules` (every reader of a delivery project) and every rule command's answer. `suggested`: while the project has no rule, the set built from its statuses and environments (decision 7), each off until ticked. `version`: the project's configuration version, sent back by every command. */
+export const codeRulesSchema = z.strictObject({
+  version: versionSchema,
+  rules: z.array(codeRuleSchema),
+  suggested: z.array(codeRuleDraftSchema),
+});
+export type CodeRules = z.infer<typeof codeRulesSchema>;
+
+/** `POST /projects/:key/code/rules` (project Admin): one rule or several (the ticked suggestions), each added last and on. The same trigger and condition twice is 409 `rule_exists`; past CODE_RULES_MAX 409 `too_many_rules`; a status not the project's 422 `{ toStatusId: 'unknown' }`, an environment 422 `{ environmentId: 'unknown' }`, a resolution its status does not offer 422 `{ resolution: 'invalid_value' }` (or `required`). */
+export const addCodeRulesSchema = z.strictObject({
+  version: versionSchema,
+  rules: z.array(codeRuleDraftSchema).check(z.minLength(1), z.maxLength(10)),
+});
+export type AddCodeRules = z.infer<typeof addCodeRulesSchema>;
+
+/** `PATCH /projects/:key/code/rules/:id` (project Admin): the rule as written now, or only its switch. Switching on a rule a removal switched off asks for its status or environment again (the same 422s). */
+export const changeCodeRuleSchema = z.strictObject({
+  version: versionSchema,
+  rule: z.optional(codeRuleDraftSchema),
+  enabled: z.optional(z.boolean()),
+});
+export type ChangeCodeRule = z.infer<typeof changeCodeRuleSchema>;
+
+/** `POST /projects/:key/code/rules/preview` (project Admin): "On recent code", a draft rule judged against what wilco stored, now; nothing is stored. */
+export const codeRulePreviewSchema = z.strictObject({ rule: codeRuleDraftSchema });
+export type CodeRulePreview = z.infer<typeof codeRulePreviewSchema>;
+
+/** One line of "On recent code": the event (`at` null for a pull request open now, whose readiness wilco has no time for) and what the rule would do to one issue now: `move` from one status to another, `stay` with the reason, `there` already. */
+export const codeRuleTrialSchema = z.strictObject({
+  cause: codeRuleCauseSchema,
+  at: z.nullable(dbDateTime),
+  issue: z.strictObject({ key: issueKey, title: z.string() }),
+  outcome: z.enum(['move', 'stay', 'there']),
+  reason: z.nullable(codeRuleReasonSchema),
+  from: z.string(),
+  to: z.string(),
+});
+export type CodeRuleTrial = z.infer<typeof codeRuleTrialSchema>;
+/** The dry run's answer: up to ten lines, newest first. `openNow`: the lines are the pull requests open now ("ready for review" and "review asked", which wilco keeps no time for). */
+export const codeRuleTrialsSchema = z.strictObject({
+  openNow: z.boolean(),
+  trials: z.array(codeRuleTrialSchema),
+});
+export type CodeRuleTrials = z.infer<typeof codeRuleTrialsSchema>;

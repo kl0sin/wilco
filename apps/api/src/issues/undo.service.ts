@@ -69,7 +69,7 @@ const placeIn = (meta: Record<string, unknown>): Place | null => {
     : null;
 };
 
-// Undo of a move (undo design): the caller's own rows of one request on one issue, still its newest changes, written back as a new move under the same rights, workflow and locks as the board's move. The client names the request only; every value written back is read from history.
+// Undo of a move (undo design): the caller's own rows of one request on one issue (or a code rule's move, which anyone who may move the issue puts back: code rules design, decision 6), still its newest changes, written back as a new move under the same rights, workflow and locks as the board's move. The client names the request only; every value written back is read from history.
 @Injectable()
 export class UndoService {
   constructor(
@@ -119,8 +119,13 @@ export class UndoService {
           ])
           .where('issue_id', '=', current.id)
           .where('request_id', '=', move)
-          .where('actor_kind', '=', 'user')
-          .where('actor_id', '=', caller.userId)
+          // The caller's own move, or a code rule's, which anyone who may move the issue puts back (code rules design, decision 6).
+          .where((eb) =>
+            eb.or([
+              eb.and([eb('actor_kind', '=', 'user'), eb('actor_id', '=', caller.userId)]),
+              eb.and([eb('actor_kind', '=', 'automation'), sql<SqlBool>`meta ? 'rule'`]),
+            ]),
+          )
           .where('comment_id', 'is', null)
           .where('link_id', 'is', null)
           // By the column, not the text the id is answered as ("100" sorts before "99").
@@ -201,12 +206,11 @@ export class UndoService {
             version: issue.version,
           };
         };
-        // The same undo again (a retry after a lost answer): it happened, whatever came after it.
+        // The same undo again (a retry after a lost answer, or a second person's Put back of a rule's move): it happened, whatever came after it.
         const again = await trx
           .selectFrom('issue_event')
           .select('id')
           .where('issue_id', '=', current.id)
-          .where('actor_id', '=', caller.userId)
           .where(sql<SqlBool>`meta->>'undoes' = ${move}`)
           .limit(1)
           .executeTakeFirst();
