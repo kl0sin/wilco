@@ -11,12 +11,16 @@ import { Face } from './face';
     }}</span>`,
   styles: `
     :host {
+      /* How long it stands before it fades; the styleguide keeps it with --who-stands. */
+      --who-stand: var(--who-stands, 4s);
+      --who-face-ring: 1.5px;
+      --who-z: 2;
       display: inline-flex;
       align-items: center;
       gap: var(--space-4);
       max-inline-size: 100%;
       min-inline-size: 0;
-      block-size: 20px;
+      block-size: var(--control-tag);
       padding: 0 var(--space-8) 0 var(--space-2);
       border-radius: var(--radius-pill);
       background: var(--ink);
@@ -28,7 +32,7 @@ import { Face } from './face';
       pointer-events: none;
       animation:
         wl-fade-in var(--dur-base) var(--curve-out) both,
-        wl-fade-out var(--dur-base) var(--curve-in) var(--who-stands, 4s) forwards;
+        wl-fade-out var(--dur-base) var(--curve-in) var(--who-stand) forwards;
     }
     /* Under reduced motion it appears and goes without fading: its page takes it away. */
     @media (prefers-reduced-motion: reduce) {
@@ -38,14 +42,14 @@ import { Face } from './face';
     }
     :host(.edge) {
       position: absolute;
-      inset-block-start: -8px;
-      inset-inline-end: 10px;
-      z-index: 2;
-      max-inline-size: calc(100% - 20px);
+      inset-block-start: calc(-1 * var(--space-8));
+      inset-inline-end: var(--space-10);
+      z-index: var(--who-z);
+      max-inline-size: calc(100% - var(--space-20));
     }
     app-face {
       border-radius: 50%;
-      box-shadow: 0 0 0 1.5px var(--ink);
+      box-shadow: 0 0 0 var(--who-face-ring) var(--ink);
     }
     .name {
       min-inline-size: 0;

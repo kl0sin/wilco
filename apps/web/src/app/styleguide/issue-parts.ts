@@ -448,7 +448,8 @@ class MentionSample {
       min-inline-size: 0;
     }
     .narrow-tag {
-      inline-size: 160px;
+      --narrow-row: 160px;
+      inline-size: var(--narrow-row);
     }
     .live-notes {
       display: grid;

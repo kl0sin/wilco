@@ -163,7 +163,7 @@ import { WhoTag } from '../ui/atoms/who-tag';
     /* Who changed this field just now (live updates design, option B): at the row's end, over its free room, for 4 s. */
     .row-tag {
       position: absolute;
-      inset-block-start: calc((var(--rail-row) - 20px) / 2);
+      inset-block-start: calc((var(--rail-row) - var(--control-tag)) / 2);
       inset-inline-end: var(--space-8);
       max-inline-size: calc(100% - var(--rail-label));
     }
