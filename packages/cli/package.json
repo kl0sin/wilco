@@ -1,6 +1,6 @@
 {
-  "//": "The npm name below is the only place it is set; the owner confirms it before the first publish (README.md and docs/guide name it for npm install). Remove \"private\" and add the NPM_TOKEN secret to publish (.github/workflows/cli-publish.yml).",
-  "name": "@wilco/cli",
+  "//": "The npm name (the owner's choice, 2026-12-11) is also in README.md, docs/guide and apps/web's CLI_PACKAGE. It publishes on a release tag once the NPM_TOKEN secret exists (.github/workflows/cli-publish.yml).",
+  "name": "@kl0sin/wilco",
   "version": "0.1.0",
   "description": "wilco from the terminal: every issue, release, idea and file, with sign-in through the browser.",
   "keywords": [
@@ -10,7 +10,6 @@
     "mcp"
   ],
   "license": "AGPL-3.0-only",
-  "private": true,
   "type": "module",
   "bin": {
     "wilco": "./dist/main.js"

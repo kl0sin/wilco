@@ -13,10 +13,10 @@ What you can type is in [Everyday commands in the terminal](terminal-everyday-co
 
 ## Install
 
-You need Node 24 or later. The package's name, `@wilco/cli`, is not final until its first release.
+You need Node 24 or later. The command is `wilco`; its package is `@kl0sin/wilco`.
 
 ```sh
-npm install --global @wilco/cli
+npm install --global @kl0sin/wilco
 wilco help
 ```
 

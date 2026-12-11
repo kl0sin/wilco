@@ -9,7 +9,7 @@ How to use it is in the guide: [Install wilco in the terminal and sign in](../..
 Node 24 or later.
 
 ```sh
-npm install --global @wilco/cli
+npm install --global @kl0sin/wilco
 ```
 
 The name is not final: `package.json` is the one place it is set, and it is not published yet. From the source, with the workspace's pnpm:
@@ -72,4 +72,4 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 
 ## Publishing
 
-Not published. `package.json` is ready (`bin`, `files`, `engines`, `repository`, the licence) and keeps `"private": true` until the owner confirms the name. `.github/workflows/cli-publish.yml` publishes with npm provenance on a release tag once the `NPM_TOKEN` secret exists and `private` is gone.
+`.github/workflows/cli-publish.yml` publishes `@kl0sin/wilco` with npm provenance on a release tag once the `NPM_TOKEN` secret exists.
