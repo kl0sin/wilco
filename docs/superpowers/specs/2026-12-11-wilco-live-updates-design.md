@@ -1,6 +1,6 @@
 # wilco: live updates
 
-Status: design, not built (2026-12-11). Prototype: `.superpowers/prototypes/live-updates/index.html` in the main tree, not in git. It has a switch for the whole board and issue page under options A, B and C, a strip with one card per option reacting to the same press, light and dark, 1440 and 390.
+Status: built (2026-12-11), branch feat/live-updates. Prototype: `.superpowers/prototypes/live-updates/index.html` in the main tree, not in git. It has a switch for the whole board and issue page under options A, B and C, a strip with one card per option reacting to the same press, light and dark, 1440 and 390.
 
 ## Why
 
@@ -97,7 +97,7 @@ Settled for every option:
 
 - **Writes.** One `pg_notify` per statement per project touched. It is not measurable beside the write itself.
 - **The server per nudge.** One loop over the process's open streams, checking a set of project ids in memory. There is no database query per nudge.
-- **Re-reads.** Each open page of the project reads at most once every 2 s. With V people watching one board and changes arriving faster than one every 2 s, that is at most V/2 board reads a second, for example 15 a second for 30 people during an assistant's burst. Before landing, the delivery measures one board read on the 10,000-issue fixture and records it in this design. If it is too slow, the next step is to read only the named cards (`GET /board?keys=`). That step is not built first.
+- **Re-reads.** Each open page of the project reads at most once every 2 s. With V people watching one board and changes arriving faster than one every 2 s, that is at most V/2 board reads a second, for example 15 a second for 30 people during an assistant's burst. Before landing, the delivery measures one board read on the 10,000-issue fixture and records it in this design. If it is too slow, the next step is to read only the named cards (`GET /board?keys=`). That step is not built first. Measured 2026-12-11 on a scratch database with 10,000 open issues and 200,000 history rows in one project (`GET /board?scope=open`, 200 cards, through the API in the e2e harness, 20 warm reads with the machine's load near 15 from a browser run beside it): median 23 ms, 95th percentile 30 ms, the first (cold) read 44 ms. At 15 reads a second that is about a third of one core, so the keyed read stays unbuilt.
 - **Connections.** One socket per visible tab, plus one database connection per API process.
 
 ## Testing
@@ -132,6 +132,18 @@ Settled for every option:
 - The code-and-releases design's "no realtime" note.
 - The comment above the board's `visibilitychange` re-read (`board-page.ts`, "plan decision 27").
 - `docs/self-host/proxy-and-internet.md` gains a short "Live updates" part: nginx needs nothing more than `X-Accel-Buffering` (sent by wilco), Cloudflare needs nothing, and a transaction-mode pooler breaks it.
+
+## As built (2026-12-11)
+
+Where the build departs from the text above, or the text was silent:
+
+- The streams end in `onModuleDestroy`, not `onApplicationShutdown`: Nest closes the HTTP server between the two, and would wait on open streams.
+- The access trigger also fires on a new project, since a project the whole organisation reads needs no binding. A stream whose projects cannot be worked out again (the database unreachable) ends, and its reconnect checks the session. A nudge waits for an access check before it in the same stream.
+- The Jira import writes one issue per transaction, so it sends one key per issue, not `all`.
+- The who-tag is shown only after a nudge, never after `ready` or `reread`, or a return to the tab would tag everything changed meanwhile. It names `lastChange` on a card, so a comment, which is not a card's last change, tags no card. Rows of the backlog and the list carry no last change and get the slide and the fade only. On the issue page the tag stands at the end of the changed Details row, read from the new Activity entries.
+- The title saves on Enter and closes on Escape, so its note says "Enter puts yours in its place; Escape shows theirs."; the description's says Save and Cancel, as written above. The note is shown on a catch-up too: a conflict is not a mark.
+- An epic's page listens to its whole project (its issues may change without naming the epic) and reads "Issues in this epic" on each read.
+- A live read waits while a row or card is lifted (`wl-dragging`), as the board's `hold()` does for its drag and move panel.
 
 ## Not done
 
