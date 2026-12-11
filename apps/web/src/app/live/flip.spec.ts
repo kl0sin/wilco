@@ -66,6 +66,18 @@ describe('flip (live updates design, "How a change looks")', () => {
     expect(document.activeElement).toBe(after.querySelector('a'));
   });
 
+  it('leaves focus the person moved out of the list meanwhile where it is (a toast’s Undo)', () => {
+    motion(true);
+    const before = rows({ 'DSP-1': 0 });
+    (before.querySelector('a') as HTMLElement).focus();
+    const stood = measure(before);
+    const undo = document.createElement('button');
+    document.body.append(undo);
+    undo.focus();
+    slide(before, stood);
+    expect(document.activeElement).toBe(undo);
+  });
+
   it('paints a live answer only once no row is lifted, so a drag started during the read is never painted under (review 2026-12-11)', async () => {
     vi.useFakeTimers();
     motion(true);

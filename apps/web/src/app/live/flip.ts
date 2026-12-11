@@ -40,7 +40,8 @@ export function slide(root: HTMLElement, stood: Stood): void {
   const elements = [...root.querySelectorAll<HTMLElement>(KEYED)];
   if (stood.focused !== null) {
     const active = root.ownerDocument.activeElement;
-    if (!active || active === root.ownerDocument.body || !root.contains(active)) {
+    // Only focus the paint lost (the card drawn anew drops it to the body): focus the person moved elsewhere meanwhile (a toast's Undo, a field) stays there.
+    if (!active || active === root.ownerDocument.body) {
       const again = elements.find((element) => element.dataset['key'] === stood.focused);
       again
         ?.querySelector<HTMLElement>('a[href], button:not([disabled])')
