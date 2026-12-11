@@ -6,6 +6,11 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+### Added
+
+- wilco gives assistants and browsers its own icon: over MCP it names its icons and its address (`icons` and `websiteUrl`, on the install's own address) for an assistant app that shows a connector's icon, and it serves `/favicon.ico` to anything that asks a site for its icon.
+- **Use wilco from the terminal** in the command menu (⌘K, typed only: "terminal", "CLI", "command line") opens **Connect your assistant** with the **wilco CLI** chosen and its steps in view.
+
 ## [0.1.1] - 2026-12-11
 
 An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.
