@@ -378,6 +378,8 @@ export class RuleRunner implements OnApplicationBootstrap, BeforeApplicationShut
     }
     this.running = this.loop().finally(() => {
       this.running = null;
+      // A kick that came after the loop's last look at `again`: drain once more.
+      if (this.again) this.kick();
     });
   }
 
