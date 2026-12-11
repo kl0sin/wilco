@@ -57,19 +57,15 @@ async function render(
 describe('CodeSettingsSection', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('connected: who it is connected as, when GitHub was last heard, Manage on GitHub, the used repositories first with their words, then the others', async () => {
+  it('connected: the account with a link to Organisation › GitHub, the used repositories first with their words, then the others', async () => {
     const { el, text } = await render(CODE_PROJECT);
     expect(text(el.querySelector('.lead'))).toBe(
       'Pull requests, branches and commits that name a Fleet key show on the issue.',
     );
-    expect(
-      [...el.querySelectorAll('.connected p, .connected a')].map((node) => text(node)),
-    ).toEqual([
-      'Connected as the app wilco-dispatch on dispatch-team',
-      'Since Thu 12 Nov · last heard from GitHub 2 minutes ago',
-      'Manage on GitHub',
-    ]);
-    expect(el.querySelector('.connected a')?.getAttribute('target')).toBe('_blank');
+    expect(text(el.querySelector('.connected'))).toBe(
+      'Connected on dispatch-team. Organisation › GitHub',
+    );
+    expect(el.querySelector('.connected a')?.getAttribute('href')).toBe('/settings/github');
     expect(text(el.querySelector('h3'))).toBe('Repositories for Fleet');
     const rows = [...el.querySelectorAll('.repos li')];
     expect(
@@ -240,73 +236,37 @@ describe('CodeSettingsSection', () => {
     expect(el.querySelectorAll<HTMLInputElement>('.repos input')[0]!.checked).toBe(true);
   });
 
-  it('suspended: says GitHub suspended it in place of when it was last heard', async () => {
+  it('suspended: says GitHub suspended it', async () => {
     const { el, text } = await render(CODE_PROJECT_SUSPENDED);
-    expect(text(el.querySelector('.connected .quiet'))).toBe(
-      'GitHub has suspended the app on dispatch-team. Nothing is heard until it is unsuspended there.',
+    expect(text(el.querySelector('.connected'))).toBe(
+      'Connected on dispatch-team. GitHub has suspended the app there. Nothing is heard until it is unsuspended. Organisation › GitHub',
     );
   });
 
-  it('not connected: the two steps, the organisation field and Create the GitHub App, a link to wilco’s connect page', async () => {
-    const { el, text, fixture } = await render(CODE_PROJECT_NONE);
-    expect(text(el.querySelector('.lead'))).toBe(
-      'Connect once, then pull requests, branches and commits that name a Fleet key show on the issue.',
-    );
-    expect([...el.querySelectorAll('.steps b')].map((b) => text(b))).toEqual([
-      'Create wilco’s app on GitHub',
-      'Install it on your repositories',
-    ]);
-    // The first step is the one to take now.
-    expect(
-      [...el.querySelectorAll('.steps > li')].map((li) => li.getAttribute('aria-current')),
-    ).toEqual(['step', null]);
-    const create = [...el.querySelectorAll('a')].find((a) => text(a) === 'Create the GitHub App')!;
-    expect(create.getAttribute('href')).toBe('/api/v1/code/github/connect?project=FLT');
-    const field = el.querySelector<HTMLInputElement>('input[name="account"]')!;
-    field.value = 'dispatch-team';
-    field.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    expect(create.getAttribute('href')).toBe(
-      '/api/v1/code/github/connect?project=FLT&account=dispatch-team',
-    );
-    expect(text(el.querySelector('.card > p.quiet:last-child'))).toBe(
-      `GitHub must reach this install over HTTPS, at ${location.host}.`,
-    );
-    // A name GitHub cannot have is said under the field, and the link is not followed.
-    field.value = 'dispatch team';
-    field.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
-    const click = new MouseEvent('click', { cancelable: true });
-    create.dispatchEvent(click);
-    await fixture.whenStable();
-    expect(click.defaultPrevented).toBe(true);
-    expect(text(el.querySelector('app-form-field.account'))).toContain(
-      'A GitHub name has letters, digits and hyphens only.',
-    );
-  });
-
-  it('created: Install it on GitHub, through wilco’s install route', async () => {
-    const { el, text } = await render(CODE_PROJECT_CREATED);
-    const install = [...el.querySelectorAll('a')].find((a) => text(a) === 'Install it on GitHub');
-    expect(install?.getAttribute('href')).toBe(CODE_PROJECT.connection.app!.installUrl);
-    // The first step is ticked and said done; the second is the one to take now.
-    const steps = [...el.querySelectorAll('.steps > li')];
-    expect(steps.map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
-    expect(text(steps[0])).toBe(
-      'Create wilco’s app on GitHub Done. wilco fills in the details. You confirm on GitHub.',
-    );
-    expect(el.querySelector('input[name="account"]')).toBeNull();
-  });
+  it.each([
+    ['none', CODE_PROJECT_NONE],
+    ['created', CODE_PROJECT_CREATED],
+  ])(
+    'not connected (%s): one line, with a link to Organisation › GitHub for an organisation admin',
+    async (_, code) => {
+      const { el, text } = await render(code);
+      expect(text(el.querySelector('.lead'))).toBe(
+        'GitHub is not connected yet. Connect it in Organisation › GitHub',
+      );
+      expect(el.querySelector('.lead a')?.getAttribute('href')).toBe('/settings/github');
+      expect(el.querySelector('.steps, input[name="account"], .repos')).toBeNull();
+    },
+  );
 
   it('tells a person who is not an organisation admin who connects GitHub', async () => {
     const { el, text } = await render(CODE_PROJECT_NONE, {
       me: PIOTR,
       settings: settingsAs('Member'),
     });
-    expect(text(el)).toContain('An organisation admin connects GitHub.');
-    expect([...el.querySelectorAll('a')].map((a) => text(a))).not.toContain(
-      'Create the GitHub App',
+    expect(text(el.querySelector('.lead'))).toBe(
+      'GitHub is not connected yet. An organisation admin connects GitHub.',
     );
+    expect(el.querySelector('.lead a')).toBeNull();
   });
 
   it('saves the branch prefix on blur with the version shown and says Saved', async () => {

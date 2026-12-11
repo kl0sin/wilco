@@ -249,7 +249,7 @@ export const routes: Routes = [
     title: $localize`People – wilco`,
   },
   {
-    // The organisation's settings (org-settings prototype, variant B): General and Custom fields as sections, each its own chunk, as a project's settings.
+    // The organisation's settings (org-settings prototype, variant B): General, Custom fields and GitHub as sections, each its own chunk, as a project's settings.
     path: 'settings',
     loadComponent: () => import('./settings/org-settings-page').then((m) => m.OrgSettingsPage),
     children: [
@@ -266,6 +266,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./settings/org-fields-section').then((m) => m.OrgFieldsSection),
         title: $localize`Custom fields – wilco`,
+      },
+      {
+        // GitHub is connected once for the organisation (code rules design, "GitHub moves to the organisation"); the connect and install returns land here.
+        path: 'github',
+        data: { help: 'admin/connect-github-and-environments' },
+        loadComponent: () =>
+          import('./settings/org-github-section').then((m) => m.OrgGithubSection),
+        title: $localize`GitHub – wilco`,
       },
     ],
     canActivate: [signedIn],

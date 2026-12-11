@@ -72,7 +72,7 @@ export type CodeActor = z.infer<typeof codeActorSchema>;
 export const codeConnectionStateSchema = z.enum(['none', 'created', 'installed', 'suspended']);
 export type CodeConnectionState = z.infer<typeof codeConnectionStateSchema>;
 
-/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `installUrl`: wilco's own `GET /api/v1/code/github/install?project=DSP` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. */
+/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `installUrl`: wilco's own `GET /api/v1/code/github/install` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. */
 export const codeConnectionSchema = z.strictObject({
   state: codeConnectionStateSchema,
   app: z.nullable(z.strictObject({ slug: z.string(), installUrl: url })),
@@ -83,9 +83,9 @@ export const codeConnectionSchema = z.strictObject({
 });
 export type CodeConnection = z.infer<typeof codeConnectionSchema>;
 
-/** `GET /api/v1/code/github/connect?project=DSP&account=dispatch-team` (organisation Owner or Admin): a page that posts the App's manifest to GitHub. `account` empty: the person's own GitHub account. */
+/** `GET /api/v1/code/github/connect?account=dispatch-team` (organisation Owner or Admin): a page that posts the App's manifest to GitHub. `account` empty: the person's own GitHub account. `project`: an address from before GitHub moved to the organisation (code rules design, "GitHub moves to the organisation"), taken and ignored: every return lands on Organisation › GitHub. */
 export const codeConnectQuery = z.strictObject({
-  project: projectKeySchema,
+  project: z.optional(projectKeySchema),
   account: z.optional(z.string().check(z.regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/))),
 });
 export type CodeConnectQuery = z.infer<typeof codeConnectQuery>;
@@ -101,6 +101,22 @@ export const codeRepositorySchema = z.strictObject({
   usedBy: z.array(z.nullable(z.string())),
 });
 export type CodeRepository = z.infer<typeof codeRepositorySchema>;
+
+/** A repository of the organisation's connection, as Organisation › GitHub lists it: `usedBy` the live (not archived) projects that tick it, by name, oldest tick first, null for one the reader cannot read. */
+export const codeGithubRepositorySchema = z.strictObject({
+  id,
+  fullName: z.string(),
+  url,
+  usedBy: z.array(z.nullable(z.string())),
+});
+export type CodeGithubRepository = z.infer<typeof codeGithubRepositorySchema>;
+
+/** `GET /code/github` (organisation Owner or Admin; anyone else 403): the organisation's GitHub connection and every repository wilco hears, for Organisation › GitHub. */
+export const codeGithubSchema = z.strictObject({
+  connection: codeConnectionSchema,
+  repositories: z.array(codeGithubRepositorySchema),
+});
+export type CodeGithub = z.infer<typeof codeGithubSchema>;
 
 /** One environment, in the order code moves. `headSha` and `lastArrivalAt`: its branch's last push wilco heard. */
 export const codeEnvironmentSchema = z.strictObject({

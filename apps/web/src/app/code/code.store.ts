@@ -7,6 +7,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import {
+  codeGithubSchema,
   codeIssueEnvironmentsSchema,
   codeIssueSchema,
   codeProjectSchema,
@@ -17,6 +18,7 @@ import {
   codeSuggestionAnsweredSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
+  type CodeGithub,
   type CodeIssue,
   type CodeIssueEnvironments,
   type CodeProject,
@@ -83,11 +85,22 @@ export class CodeStore {
   private readonly releaseLists = signal<ReadonlyMap<string, Read<CodeReleases>>>(new Map());
   /** Keyed `DSP 2.4`. */
   private readonly releaseOnes = signal<ReadonlyMap<string, Read<CodeRelease>>>(new Map());
+  /** Organisation › GitHub (`GET /code/github`), under the one key `''`. */
+  private readonly githubs = signal<ReadonlyMap<string, Read<CodeGithub>>>(new Map());
   /** Projects asked for, per person. */
   private readonly asked = new Set<string>();
 
   project(key: string): CodeProject | null | undefined {
     return this.mine(this.projects, key);
+  }
+
+  github(): CodeGithub | null | undefined {
+    return this.mine(this.githubs, '');
+  }
+
+  /** Organisation › GitHub reads it each time it opens. */
+  loadGithub(): Promise<number> {
+    return this.read(this.githubs, '', () => this.api.get('/code/github', codeGithubSchema));
   }
 
   issue(key: string): CodeIssue | null | undefined {

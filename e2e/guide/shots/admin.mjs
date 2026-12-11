@@ -145,8 +145,8 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     page.getByRole('complementary').filter({ hasText: 'What settings change' }),
   ]);
 
-  // GitHub: Yard checks' Code and environments before anything is connected.
-  await page.goto('/projects/YRD/settings/code');
+  // GitHub: Organisation › GitHub before anything is connected.
+  await page.goto('/settings/github');
   await settle(page);
   await area(page, 'github-connect', [page.getByRole('region', { name: 'GitHub' })]);
 

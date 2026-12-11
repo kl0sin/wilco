@@ -35,6 +35,7 @@ async function render(me: Me, url = '/settings') {
           children: [
             { path: '', component: Section },
             { path: 'fields', component: Section },
+            { path: 'github', component: Section },
           ],
         },
       ]),
@@ -64,7 +65,7 @@ describe('OrgSettingsPage', () => {
     ]);
   });
 
-  it('links General and Custom fields for those who define fields, the one shown marked', async () => {
+  it('links General, Custom fields and GitHub for an organisation Admin, the one shown marked', async () => {
     const { el, links } = await render(ADMIN, '/settings/fields');
     expect(el.querySelector('app-settings-nav nav')?.getAttribute('aria-label')).toBe(
       'Organisation settings',
@@ -78,6 +79,7 @@ describe('OrgSettingsPage', () => {
     ).toEqual([
       ['General', '/settings', null],
       ['Custom fields', '/settings/fields', 'page'],
+      ['GitHub', '/settings/github', null],
     ]);
     expect(text(el.querySelector('app-page-header'))).toContain(
       'Only an Owner can change the name and time zone.',

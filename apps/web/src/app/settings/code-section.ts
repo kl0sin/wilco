@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { branchName, codeBranchPrefixSchema, type CodeRepository } from '@wilco/contracts';
 import { CodeStore } from '../code/code.store';
 import { SessionStore } from '../session/session.store';
@@ -18,8 +19,7 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { CheckboxDirective } from '../ui/atoms/checkbox';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
-import { NOW } from '../ui/format/now';
-import { relativeTime } from '../ui/format/relative-time';
+import { LinkDirective } from '../ui/atoms/link';
 import { SearchField } from '../ui/atoms/search-field';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { FormField } from '../ui/molecules/form-field';
@@ -37,10 +37,8 @@ const CODE_RULES: Readonly<Record<string, string>> = {
 };
 /** The filter over the other repositories shows from this many on (fewer read at a glance), and they fold behind one line from here when the project uses something. */
 export const FILTER_FROM = 9;
-/** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
-const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside): GitHub in its states (not connected: the two steps, "GitHub organisation" and "Create the GitHub App" for an organisation Owner or Admin; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
   imports: [
@@ -52,22 +50,19 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     FormField,
     Icon,
     InputDirective,
+    LinkDirective,
     NgTemplateOutlet,
+    RouterLink,
     SearchField,
   ],
   templateUrl: './code-section.html',
   styleUrl: './code-repositories.css',
   styles: `
     :host {
-      /* The steps' marker and the gap after it: every text of the card starts after them. */
-      --step-mark: var(--space-24);
-      --step-gutter: calc(var(--step-mark) + var(--space-12));
       --field-width: 360px;
       --prefix-width: 240px;
       /* The narrowest column of the other repositories: the card holds as many as fit. */
       --repo-cell: 200px;
-      /* The hairline that joins the steps' markers, and the marker's own ring. */
-      --step-line: 1px;
       display: block;
     }
     h2 {
@@ -88,80 +83,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       gap: var(--space-20);
       padding: var(--space-28);
     }
-    .steps {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-24);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .step {
-      position: relative;
-      display: grid;
-      grid-template-columns: var(--step-mark) minmax(0, 1fr);
-      column-gap: var(--space-12);
-    }
-    /* A hairline from one marker to the next: the steps read as one sequence. */
-    .step:not(:last-child)::after {
-      content: '';
-      position: absolute;
-      inset-block: calc(var(--step-mark) + var(--space-4)) calc(var(--space-4) - var(--space-24));
-      inset-inline-start: calc(var(--step-mark) / 2 - var(--step-line) / 2);
-      inline-size: var(--step-line);
-      background: var(--hairline2);
-    }
-    .mark {
-      display: grid;
-      place-items: center;
-      inline-size: var(--step-mark);
-      block-size: var(--step-mark);
-      border-radius: 50%;
-      box-shadow: inset 0 0 0 var(--step-line) var(--hairline2);
-      font-size: var(--fs-caption);
-      line-height: 1;
-      font-weight: var(--fw-semibold);
-      font-variant-numeric: tabular-nums;
-      color: var(--text3);
-    }
-    .current .mark {
-      background: var(--ink);
-      box-shadow: none;
-      color: var(--on-ink);
-    }
-    .done .mark {
-      color: var(--chip-ok);
-    }
-    .body {
-      min-inline-size: 0;
-    }
-    /* The title's line is the marker's height, so both share one centre. */
-    .body > b {
-      display: block;
-      line-height: var(--step-mark);
-      font-weight: var(--fw-semibold);
-      color: var(--text);
-    }
-    .step:not(.current) .body > b {
-      color: var(--text2);
-    }
-    .words {
-      margin: 0;
-      color: var(--text2);
-    }
-    .body > .act {
-      margin-block-start: var(--space-16);
-    }
-    /* The organisation field and its button: the button's box on the field's box (under the label's line), the hint and the error under the field only. One column under 640. */
-    .account-row {
-      display: grid;
-      grid-template-columns: minmax(0, var(--field-width)) max-content;
-      align-items: start;
-      gap: var(--space-12);
-    }
-    .account-row > a {
-      margin-block-start: calc(var(--lh-body) + var(--space-6));
-    }
     .prefix {
       display: flex;
       align-items: center;
@@ -171,9 +92,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       flex: 0 1 var(--prefix-width);
       min-inline-size: 0;
     }
-    ol + .quiet {
-      margin-inline-start: var(--step-gutter);
-    }
     .quiet {
       margin: 0;
       font-size: var(--fs-small);
@@ -181,18 +99,11 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       color: var(--text3);
     }
     .connected {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: var(--space-12) var(--space-16);
       padding-block-end: var(--space-20);
       box-shadow: var(--divider-below);
     }
-    .connected p {
-      margin: 0;
-    }
     .connected b {
+      font-weight: var(--fw-semibold);
       color: var(--text);
     }
     .mono {
@@ -227,15 +138,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       .card {
         padding: var(--space-20) var(--space-16);
       }
-      .account-row {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .account-row > a {
-        margin-block-start: 0;
-      }
-      .act > a {
-        inline-size: 100%;
-      }
     }
   `,
 })
@@ -245,21 +147,12 @@ export class CodeSettingsSection {
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
-  private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   /** The project's key, from the settings shown. */
   protected readonly key = computed(() => this.store.project()?.key ?? '');
-  /** "GitHub must reach this install over HTTPS, at …": the address this page is served from (the contract carries no base URL before a connection). */
-  protected readonly host = location.host;
   protected readonly orgAdmin = computed(() =>
     ['Owner', 'Admin'].includes(this.session.role() ?? ''),
   );
-  protected readonly account = signal('');
-  protected readonly accountError = signal<string | null>(null);
-  protected readonly connectUrl = computed(() => {
-    const account = this.account();
-    return `/api/v1/code/github/connect?project=${encodeURIComponent(this.key())}${account ? `&account=${encodeURIComponent(account)}` : ''}`;
-  });
   protected readonly saving = signal(false);
   /** The prefix as typed, for the example under the field; null until the person types. */
   protected readonly typedPrefix = signal<string | null>(null);
@@ -332,24 +225,6 @@ export class CodeSettingsSection {
     return fullName.slice(fullName.indexOf('/') + 1);
   }
 
-  /** "Since Thu 12 Nov · last heard from GitHub 2 minutes ago". */
-  protected heard(since: string | null, last: string | null): string {
-    const now = this.now();
-    const parts: string[] = [];
-    if (since) {
-      const at = new Date(since);
-      const part = (options: Intl.DateTimeFormatOptions) =>
-        new Intl.DateTimeFormat(this.locale, options).format(at);
-      const day = `${part({ weekday: 'short' })} ${at.getDate()} ${part({ month: 'short' })}`;
-      parts.push($localize`Since ${day}:day:`);
-    }
-    if (last)
-      parts.push(
-        $localize`last heard from GitHub ${relativeTime(new Date(last), now, this.locale)}:ago:`,
-      );
-    return parts.join(' · ');
-  }
-
   /** A leading row's words: what wilco reads there ("Not used by Dispatch" once unticked), then who else uses it, for an Admin. */
   protected repoWords(repo: CodeRepository, project: string): string {
     const read = this.code
@@ -385,15 +260,6 @@ export class CodeSettingsSection {
     return at < 0
       ? [name, '', '']
       : [name.slice(0, at), name.slice(at, at + typed.length), name.slice(at + typed.length)];
-  }
-
-  /** "Create the GitHub App" is a plain link to wilco's connect page; a name GitHub cannot have is said under the field instead. */
-  protected connect(event: Event): void {
-    const account = this.account();
-    if (account && !ACCOUNT.test(account)) {
-      event.preventDefault();
-      this.accountError.set($localize`A GitHub name has letters, digits and hyphens only.`);
-    } else this.accountError.set(null);
   }
 
   /** Saves the ticks at once; a refused or failed save puts the box back to what is stored. */

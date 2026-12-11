@@ -17,6 +17,7 @@ import {
 import {
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
+  type CodeGithub,
   type CodeIssue,
   type CodeProject,
   type CodeRepositoriesPut,
@@ -54,7 +55,7 @@ const redirect = (res: ServerResponse, location: string): void => {
   res.end();
 };
 
-// Code linked to issues (design 2026-12-02-wilco-code-and-releases): the issue's code, the project's code settings, and the GitHub App's connect flow. Session only, like every /api/v1 route.
+// Code linked to issues (design 2026-12-02-wilco-code-and-releases): the issue's code, the project's code settings, and the GitHub App's connect flow, which starts and ends on Organisation › GitHub (code rules design). The manifest's and the setup's return paths stay as they are: Apps already made have them registered at GitHub. Session only, like every /api/v1 route.
 @Controller()
 export class CodeController {
   constructor(
@@ -66,6 +67,11 @@ export class CodeController {
   @Get('issues/:key/code')
   issue(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeIssue> {
     return this.code.issue(access, key);
+  }
+
+  @Get('code/github')
+  github(@CurrentAccess() access: Access): Promise<CodeGithub> {
+    return this.code.github(access);
   }
 
   @Get('projects/:key/code')
@@ -142,8 +148,8 @@ export class CodeController {
       Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== '')),
       { type: 'query' },
     );
-    const { key } = await this.code.connector(access, query.project);
-    const state = await this.code.mintState(access, 'manifest', key);
+    this.code.connector(access);
+    const state = await this.code.mintState(access, 'manifest');
     const github = this.config.github.url;
     const base = this.config.baseUrl;
     const action = new URL(
@@ -188,21 +194,17 @@ export class CodeController {
     @Query('state') state: unknown,
     @Res() res: ServerResponse,
   ): Promise<void> {
-    const key = await this.code.connect(access, code, state);
-    redirect(res, `${this.config.baseUrl}/projects/${key}/settings/code`);
+    await this.code.connect(access, code, state);
+    redirect(res, `${this.config.baseUrl}/settings/github`);
   }
 
-  // "Install it on GitHub": a one-use `state` for the setup return, since GitHub passes it on only when the installation URL had one.
+  // "Install it on GitHub": a one-use `state` for the setup return, since GitHub passes it on only when the installation URL had one. A `?project=` of an address from before GitHub moved to the organisation is ignored.
   @Get('code/github/install')
-  async install(
-    @CurrentAccess() access: Access,
-    @Query('project') project: unknown,
-    @Res() res: ServerResponse,
-  ): Promise<void> {
-    const { key } = await this.code.connector(access, typeof project === 'string' ? project : '');
+  async install(@CurrentAccess() access: Access, @Res() res: ServerResponse): Promise<void> {
+    this.code.connector(access);
     const connection = await this.code.openConnection();
     const url = new URL(`${connection.githubUrl}/apps/${connection.slug}/installations/new`);
-    url.searchParams.set('state', await this.code.mintState(access, 'install', key));
+    url.searchParams.set('state', await this.code.mintState(access, 'install'));
     redirect(res, url.href);
   }
 
@@ -213,8 +215,8 @@ export class CodeController {
     @Query('state') state: unknown,
     @Res() res: ServerResponse,
   ): Promise<void> {
-    const key = await this.code.setup(access, installationId, state);
-    redirect(res, `${this.config.baseUrl}/projects/${key}/settings/code`);
+    await this.code.setup(access, installationId, state);
+    redirect(res, `${this.config.baseUrl}/settings/github`);
   }
 }
 

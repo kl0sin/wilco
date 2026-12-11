@@ -1,7 +1,7 @@
 ---
 title: Connect GitHub and set environments
-summary: Connect a project to its GitHub repositories so issues show their code, set the branch prefix, and name the environments code moves through.
-for: Organisation Owners and Admins connect GitHub. Project Admins pick repositories, the branch prefix and environments.
+summary: Connect GitHub once for the organisation, then let each project pick its repositories so issues show their code, set the branch prefix, and name the environments code moves through.
+for: Organisation Owners and Admins connect GitHub in Organisation › GitHub. Project Admins pick repositories, the branch prefix and environments.
 also: GitHub, git, repository, repo, pull request, branch, commit, integration, webhook, GitHub App, staging, production, deploy, environments
 ---
 
@@ -11,9 +11,9 @@ Once a project is connected to GitHub, every pull request, branch and commit tha
 
 wilco only reads from GitHub. It never writes to it, and code reaching an environment never changes an issue's status.
 
-Open the project's **Settings**, then **Code and environments**.
+GitHub is connected once, for the whole organisation, in **Organisation › GitHub**. Each project then picks its repositories in its own **Settings**, under **Code and environments**.
 
-![Code and environments of Yard checks before GitHub is connected: Create wilco's app on GitHub with the GitHub organisation field and Create the GitHub App, Install it on your repositories, the Branch prefix feature/, and Environments with No environments yet.](../images/github-connect.png)
+![Organisation › GitHub before GitHub is connected: Create wilco's app on GitHub with the GitHub organisation field and Create the GitHub App, then Install it on your repositories.](../images/github-connect.png)
 
 ## Before you start
 
@@ -23,14 +23,17 @@ Open the project's **Settings**, then **Code and environments**.
 
 ## Connect GitHub
 
-An organisation Owner or Admin does this once. Others see "An organisation admin connects GitHub."
+An organisation Owner or Admin does this once, in **Organisation › GitHub** (the sidebar's **Organisation**, then **GitHub**). In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
 
 1. Under **Create wilco’s app on GitHub**, type the **GitHub organisation** that owns your repositories, such as `dispatch-team`. Leave it empty for your own GitHub account.
 2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If GitHub takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
-4. Back in wilco, under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
-The page then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again.
+Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
+
+## Pick a project's repositories
+
+Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
 The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click. A ticked or unticked repository stays where it is until you open the page again.
 

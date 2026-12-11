@@ -12,6 +12,10 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 - Live updates: the board, the backlog, the issue list and views, and an issue's page and preview show another person's or an assistant's change as it happens, with their face and name on the card or field for a few seconds, and the sidebar's For you mark lights without a reload.
 - **Use wilco from the terminal** in the command menu (⌘K, typed only: "terminal", "CLI", "command line") opens **Connect your assistant** with the **wilco CLI** chosen and its steps in view.
 
+### Changed
+
+- GitHub is connected in **Organisation › GitHub** now, once for the whole organisation, by an organisation Owner or Admin: creating and installing the GitHub App, **Manage on GitHub**, and the repositories wilco hears with the projects that use each. A project's **Settings › Code and environments** keeps its own repository ticks, branch prefix and environments, and says in one line when GitHub is not connected yet. Old connect and install links still work and come back to Organisation › GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md)).
+
 ## [0.1.1] - 2026-12-11
 
 An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.

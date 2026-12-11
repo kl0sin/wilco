@@ -7,7 +7,7 @@ import { Split } from '../ui/layout/split';
 import { PageHeader } from '../ui/molecules/page-header';
 import { SettingsNav } from './settings-nav';
 
-/** `/settings`, the organisation's settings (org-settings prototype, variant B, approved 2026-11-25), built as a project's settings are so the two read as one product: the crumb "Workspace › Organisation", the h1, a lead for those who may not change the name and zone, the section links (`app-settings-nav`) for those who also see Custom fields, and the section beside the "What settings change" note in a split. The sections load what they show themselves: General the organisation, Custom fields the fields. */
+/** `/settings`, the organisation's settings (org-settings prototype, variant B, approved 2026-11-25), built as a project's settings are so the two read as one product: the crumb "Workspace › Organisation", the h1, a lead for those who may not change the name and zone, the section links (`app-settings-nav`) for those who also see Custom fields or GitHub, and the section beside the "What settings change" note in a split. The sections load what they show themselves: General the organisation, Custom fields the fields. */
 @Component({
   selector: 'app-org-settings-page',
   imports: [RouterOutlet, Icon, Page, PageHeader, SettingsNav, Split],
@@ -22,8 +22,8 @@ import { SettingsNav } from './settings-nav';
         <h1 heading class="wl-page-title" i18n>Organisation settings</h1>
       </app-page-header>
       <div class="grid">
-        @if (definesFields()) {
-          <app-settings-nav label="Organisation settings" i18n-label [items]="sections" />
+        @if (sections().length > 1) {
+          <app-settings-nav label="Organisation settings" i18n-label [items]="sections()" />
         }
         <app-split>
           <div main><router-outlet /></div>
@@ -63,13 +63,15 @@ export class OrgSettingsPage {
   private readonly session = inject(SessionStore);
 
   protected readonly mayChange = computed(() => this.session.can('updateSettings', 'Organisation'));
-  /** Members see General alone, so no links (the prototype's Member view). */
-  protected readonly definesFields = computed(() =>
-    this.session.can('defineFields', 'Organisation'),
-  );
   protected readonly readOnlyLead = $localize`Only an Owner can change the name and time zone.`;
-  protected readonly sections = [
+  /** Members see General alone, so no links (the prototype's Member view); Custom fields for those who define them, GitHub for an organisation Owner or Admin (who connect it). */
+  protected readonly sections = computed(() => [
     { label: $localize`General`, link: ['/settings'] },
-    { label: $localize`Custom fields`, link: ['/settings', 'fields'] },
-  ];
+    ...(this.session.can('defineFields', 'Organisation')
+      ? [{ label: $localize`Custom fields`, link: ['/settings', 'fields'] }]
+      : []),
+    ...(['Owner', 'Admin'].includes(this.session.role() ?? '')
+      ? [{ label: $localize`GitHub`, link: ['/settings', 'github'] }]
+      : []),
+  ]);
 }

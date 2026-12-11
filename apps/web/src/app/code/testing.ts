@@ -3,6 +3,7 @@ import type {
   CodeBranch,
   CodeCommit,
   CodeEnvironment,
+  CodeGithub,
   CodeIssue,
   CodeIssueEnvironments,
   CodeProject,
@@ -12,6 +13,7 @@ import type {
   CodeReleaseIssue,
   CodeReleaseSuggestion,
   CodeReleases,
+  CodeRepository,
 } from '@wilco/contracts';
 
 /** For specs and the styleguide: the Code section's invented data (round 2 of the code-and-releases prototype), typed by the contracts. Dispatch's GitHub organisation dispatch-team with dispatch-web and dispatch-api; Thu 3 Dec 2026 at 11:40, so two days back is a Tuesday. */
@@ -217,7 +219,7 @@ export const CODE_PROJECT: CodeProject = {
     state: 'installed',
     app: {
       slug: 'wilco-dispatch',
-      installUrl: 'https://wilco.dispatch.test/api/v1/code/github/install?project=DSP',
+      installUrl: 'https://wilco.dispatch.test/api/v1/code/github/install',
     },
     account: 'dispatch-team',
     since: new Date(2026, 10, 12, 10, 0).toISOString(),
@@ -271,6 +273,35 @@ export const CODE_PROJECT_CREATED: CodeProject = {
 export const CODE_PROJECT_SUSPENDED: CodeProject = {
   ...CODE_PROJECT,
   connection: { ...CODE_PROJECT.connection, state: 'suspended' },
+};
+
+const heard = ({ id, fullName, url }: CodeRepository, usedBy: (string | null)[]) => ({
+  id,
+  fullName,
+  url,
+  usedBy,
+});
+/** Organisation › GitHub, connected: every repository wilco hears, with the projects that use it. */
+export const CODE_GITHUB: CodeGithub = {
+  connection: CODE_PROJECT.connection,
+  repositories: [
+    heard(REPOSITORIES[1]!, ['Dispatch']),
+    heard(REPOSITORIES[0]!, ['Dispatch', 'Depot floor', null]),
+    heard(REPOSITORIES[2]!, []),
+  ],
+};
+/** Organisation › GitHub before the App exists, and once it does. */
+export const CODE_GITHUB_NONE: CodeGithub = {
+  connection: CODE_PROJECT_NONE.connection,
+  repositories: [],
+};
+export const CODE_GITHUB_CREATED: CodeGithub = {
+  connection: CODE_PROJECT_CREATED.connection,
+  repositories: [],
+};
+export const CODE_GITHUB_SUSPENDED: CodeGithub = {
+  ...CODE_GITHUB,
+  connection: CODE_PROJECT_SUSPENDED.connection,
 };
 
 /* ===== Delivery 4: environments, where an issue is, releases (round 2's story: 2.3.1 shipped Mon 30 Nov 16:10; DSP-219, DSP-230 and DSP-221 reached staging yesterday 09:40 with 9f2c1e0) ===== */

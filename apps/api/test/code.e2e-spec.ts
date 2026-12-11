@@ -1,7 +1,12 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { type ClientRequest, createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { codeIssueSchema, codeProjectSchema, type CodeIssue } from '@wilco/contracts';
+import {
+  codeGithubSchema,
+  codeIssueSchema,
+  codeProjectSchema,
+  type CodeIssue,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { issuesNamed } from '../src/code/link-keys.js';
@@ -805,7 +810,7 @@ describe('code linked to issues', () => {
         state: 'installed',
         app: {
           slug: `wilco-${ACCOUNT}`,
-          installUrl: 'http://localhost:3000/api/v1/code/github/install?project=DPF',
+          installUrl: 'http://localhost:3000/api/v1/code/github/install',
         },
         account: ACCOUNT,
         // The installation's settings on the organisation (the seed's default kind of account).
@@ -846,6 +851,31 @@ describe('code linked to issues', () => {
         await as(f.anna).delete(`/projects/DPF/members/${tom.userId}`).expect(204);
       }
       await tick([], 'DPF');
+    });
+
+    it('answers Organisation › GitHub to an organisation Owner or Admin only: the connection and every repository wilco hears, with the projects that use it', async () => {
+      await as(tom).get('/code/github').expect(403);
+      await tick([DISPATCH_WEB], 'DPF');
+      try {
+        const github = codeGithubSchema.parse(
+          (await as(f.anna).get('/code/github').expect(200)).body,
+        );
+        expect(github.connection).toMatchObject({
+          state: 'installed',
+          app: {
+            slug: `wilco-${ACCOUNT}`,
+            installUrl: 'http://localhost:3000/api/v1/code/github/install',
+          },
+          account: ACCOUNT,
+        });
+        expect(github.repositories.map((r) => [r.fullName, r.usedBy])).toEqual([
+          ['dispatch-team/dispatch-api', ['Dispatch']],
+          ['dispatch-team/dispatch-web', ['Dispatch', 'Depot floor']],
+        ]);
+        expect(JSON.stringify(github)).not.toMatch(/secret|PRIVATE|pem/i);
+      } finally {
+        await tick([], 'DPF');
+      }
     });
 
     it('changes the branch prefix for a project Admin only, versioned, audited, refusing a prefix git would not take', async () => {
@@ -948,11 +978,11 @@ describe('code linked to issues', () => {
 
   describe('connecting GitHub', () => {
     it('serves the manifest page with its own CSP to an organisation Owner or Admin only', async () => {
+      await as(tom).get('/code/github/connect').expect(403);
       await as(tom).get('/code/github/connect?project=DSP').expect(403);
-      await as(f.anna).get('/code/github/connect?project=NOPE').expect(404);
-      const page = await as(f.anna)
-        .get('/code/github/connect?project=DSP&account=dispatch-team')
-        .expect(200);
+      // GitHub lives in the organisation now: an address from before, with a project, is taken and its project ignored.
+      await as(f.anna).get('/code/github/connect?project=NOPE').expect(200);
+      const page = await as(f.anna).get('/code/github/connect?account=dispatch-team').expect(200);
       expect(page.headers['content-security-policy']).toMatch(
         new RegExp(
           `^default-src 'none'; script-src 'nonce-[^']+'; style-src 'unsafe-inline'; font-src 'self'; form-action ${stubUrl}; base-uri 'none'; frame-ancestors 'none'$`,
@@ -982,12 +1012,13 @@ describe('code linked to issues', () => {
         public: false,
         default_events: ['push', 'pull_request'],
       });
-      const own = await as(f.anna).get('/code/github/connect?project=DSP&account=').expect(200);
+      const own = await as(f.anna).get('/code/github/connect?account=').expect(200);
       expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
       expect(own.text).toContain('Confirm wilco’s app there. You come back here after.');
     });
 
     it('takes the manifest return once, from the person who started it, and keeps the App sealed', async () => {
+      // An old address with a project starts the same flow; it comes back to Organisation › GitHub.
       const page = await as(f.anna).get('/code/github/connect?project=DSP').expect(200);
       const state = /state=([A-Za-z0-9_-]{32})/.exec(page.text)?.[1] ?? '';
       // Only the person who started it takes it; Piotr's try leaves it to Anna.
@@ -999,7 +1030,7 @@ describe('code linked to issues', () => {
       const back = await as(f.anna)
         .get(`/code/github/manifest-return?code=good-code&state=${again}`)
         .expect(302);
-      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      expect(back.headers.location).toBe('http://localhost:3000/settings/github');
       await as(f.anna)
         .get(`/code/github/manifest-return?code=good-code&state=${again}`)
         .expect(404);
@@ -1027,7 +1058,8 @@ describe('code linked to issues', () => {
     });
 
     it('installs through a one-use state and records the installation GitHub lists', async () => {
-      const install = await as(f.anna).get('/code/github/install?project=DSP').expect(302);
+      await as(tom).get('/code/github/install').expect(403);
+      const install = await as(f.anna).get('/code/github/install').expect(302);
       const location = new URL(install.headers.location ?? '');
       expect(`${location.origin}${location.pathname}`).toBe(
         `${stubUrl}/apps/wilco-dispatch/installations/new`,
@@ -1057,7 +1089,7 @@ describe('code linked to issues', () => {
       const back = await as(f.anna)
         .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
         .expect(302);
-      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      expect(back.headers.location).toBe('http://localhost:3000/settings/github');
       await as(f.anna)
         .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
         .expect(404);

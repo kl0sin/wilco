@@ -5,121 +5,34 @@
   @if (project && code) {
     @let connection = code.connection;
     @if (connection.state === 'none' || connection.state === 'created') {
-      @let created = connection.state === 'created';
-      <p class="lead" i18n>
-        Connect once, then pull requests, branches and commits that name a {{ project.name }} key
-        show on the issue.
-      </p>
-      <div class="wl-card card">
-        <ol class="steps">
-          <li
-            class="step"
-            [class.done]="created"
-            [class.current]="!created"
-            [attr.aria-current]="created ? null : 'step'"
-          >
-            <span class="mark" aria-hidden="true">
-              @if (created) {
-                <app-icon name="check" [size]="14" />
-              } @else {
-                1
-              }
-            </span>
-            <div class="body">
-              <b i18n>Create wilco’s app on GitHub</b>
-              @if (created) {
-                &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
-              }
-              <p class="words" i18n>wilco fills in the details. You confirm on GitHub.</p>
-              @if (!created) {
-                <ng-container [ngTemplateOutlet]="act" />
-              }
-            </div>
-          </li>
-          <li class="step" [class.current]="created" [attr.aria-current]="created ? 'step' : null">
-            <span class="mark" aria-hidden="true">2</span>
-            <div class="body">
-              <b i18n>Install it on your repositories</b>
-              <p class="words" i18n>
-                Choose them on GitHub. Then pick the ones for {{ project.name }} here.
-              </p>
-              @if (created) {
-                <ng-container [ngTemplateOutlet]="act" />
-              }
-            </div>
-          </li>
-        </ol>
-        <p class="quiet" i18n>
-          GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
-        </p>
-      </div>
-      <ng-template #act>
-        @if (!orgAdmin()) {
-          <p class="act quiet" i18n>An organisation admin connects GitHub.</p>
-        } @else if (created && connection.app) {
-          <div class="act">
-            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
-              >Install it on GitHub</a
-            >
-          </div>
+      <p class="lead not-connected">
+        <ng-container i18n>GitHub is not connected yet.</ng-container>&ngsp;
+        @if (orgAdmin()) {
+          <a appLink routerLink="/settings/github" i18n>Connect it in Organisation › GitHub</a>
         } @else {
-          <div class="act account-row">
-            <app-form-field
-              class="account"
-              label="GitHub organisation"
-              i18n-label
-              optional
-              hint="Its GitHub login, as dispatch-team. Leave it empty for your own account."
-              i18n-hint
-              [error]="accountError()"
-            >
-              <input
-                appInput
-                mono
-                name="account"
-                autocomplete="off"
-                spellcheck="false"
-                [value]="account()"
-                (input)="account.set($any($event.target).value.trim())"
-              />
-            </app-form-field>
-            <a appButton="ink" size="xl" [href]="connectUrl()" (click)="connect($event)" i18n
-              >Create the GitHub App</a
-            >
-          </div>
+          <span i18n>An organisation admin connects GitHub.</span>
         }
-      </ng-template>
+      </p>
     } @else {
       <p class="lead" i18n>
         Pull requests, branches and commits that name a {{ project.name }} key show on the issue.
       </p>
       <div class="wl-card card">
         <div class="connected">
-          <div>
-            <p i18n>
-              <b>Connected</b> as the app <span class="mono">{{ connection.app?.slug }}</span> on
-              <b>{{ connection.account }}</b>
-            </p>
-            @if (connection.state === 'suspended') {
-              <p class="quiet" i18n>
-                GitHub has suspended the app on {{ connection.account }}. Nothing is heard until it
-                is unsuspended there.
-              </p>
-            } @else {
-              <p class="quiet">{{ heard(connection.since, connection.lastHeardAt) }}</p>
-            }
-          </div>
-          @if (connection.manageUrl) {
-            <a
-              appButton="line"
-              size="md"
-              [href]="connection.manageUrl"
-              target="_blank"
-              [attr.rel]="'noopener noreferrer'"
-              i18n
-              >Manage on GitHub</a
+          <p class="quiet">
+            <ng-container i18n
+              >Connected on <b>{{ connection.account }}</b>.</ng-container
             >
-          }
+            @if (connection.state === 'suspended') {
+              &ngsp;<ng-container i18n
+                >GitHub has suspended the app there. Nothing is heard until it is
+                unsuspended.</ng-container
+              >
+            }
+            @if (orgAdmin()) {
+              &ngsp;<a appLink routerLink="/settings/github" i18n>Organisation › GitHub</a>
+            }
+          </p>
         </div>
         <h3 i18n>Repositories for {{ project.name }}</h3>
         @let repos = lists();
