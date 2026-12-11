@@ -288,7 +288,9 @@ describe('IssuePage', () => {
         });
         await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
         await fixture.whenStable();
-        const tag = el.querySelector('app-issue-header .row app-status-control ~ app-who-tag');
+        const tag = el.querySelector(
+          'app-issue-header .row .status-line > app-status-control ~ app-who-tag',
+        );
         expect(tag?.textContent?.trim()).toBe('Piotr · Claude Code');
       } finally {
         vi.unstubAllGlobals();

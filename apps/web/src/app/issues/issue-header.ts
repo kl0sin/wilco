@@ -177,18 +177,20 @@ import { WhoTag } from '../ui/atoms/who-tag';
     <ng-content />
     @if (!idea()) {
       <div class="row">
-        <app-status-control
-          [status]="issue().status"
-          [transitions]="issue().transitions"
-          [statuses]="statuses()"
-          [canMove]="canMove()"
-          [held]="held()"
-          (picked)="held() || startMove.emit($event)"
-        />
-        <!-- Who changed the issue just now, while Details is folded under 640 (live updates design, option B; the owner's call, 2026-12-11). -->
-        @for (tag of newest(); track tag) {
-          <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
-        }
+        <!-- The status, and beside it on its line who changed the issue just now, while Details is folded under 640 (live updates design, option B; the owner's call, 2026-12-11). -->
+        <span class="status-line"
+          ><app-status-control
+            [status]="issue().status"
+            [transitions]="issue().transitions"
+            [statuses]="statuses()"
+            [canMove]="canMove()"
+            [held]="held()"
+            (picked)="held() || startMove.emit($event)"
+          />
+          @for (tag of newest(); track tag) {
+            <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
+          }
+        </span>
         @if (epicShare(); as shown) {
           <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
           <app-share-bar [counts]="shown.counts" />
@@ -328,6 +330,14 @@ import { WhoTag } from '../ui/atoms/who-tag';
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    /* The tag keeps to the status's line and gives way there (its name whole, the assistant dropped, then the name cut), so nothing under it moves. */
+    .status-line {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-12);
+      min-inline-size: 0;
+      max-inline-size: 100%;
     }
     .head-tag {
       flex: 0 1 auto;

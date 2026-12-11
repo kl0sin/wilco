@@ -124,7 +124,7 @@ describe('IssueHeader', () => {
       button?.classList.contains('wl-btn--ghost'),
     ]).toEqual(['Copy line for assistant', false, true]);
     // Between the status and who it is assigned to (board-c-moves frame 24).
-    expect(el.querySelector('.row app-status-control + .copies + .assigned')).not.toBeNull();
+    expect(el.querySelector('.row .status-line + .copies + .assigned')).not.toBeNull();
     button?.click();
     await fixture.whenStable();
     expect(copy.mock.calls).toEqual([[LINE]]);
@@ -183,7 +183,7 @@ describe('IssueHeader', () => {
     ]).toEqual(['Send to Code review', true, true, null]);
     // After the pill, before Copy line for assistant (d-beacon-signal issue.html draws it beside the pill).
     expect(
-      el.querySelector('.row app-status-control + button.send + .copies + .assigned'),
+      el.querySelector('.row .status-line + button.send + .copies + .assigned'),
     ).not.toBeNull();
     send?.click();
     expect(sent).toEqual([review]);
@@ -281,8 +281,8 @@ describe('IssueHeader', () => {
     });
     const { el, text } = await render(epic);
     const share = el.querySelector('.row .share')!;
-    expect(share.closest('app-share-bar')?.previousElementSibling?.tagName).toBe(
-      'APP-STATUS-CONTROL',
+    expect(share.closest('app-share-bar')?.previousElementSibling?.matches('.status-line')).toBe(
+      true,
     );
     expect([
       share.getAttribute('role'),
