@@ -11,7 +11,10 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   MAX_ACTIVE_TOKENS,
   isLoopbackHost,
@@ -78,8 +81,13 @@ export class ConnectPage {
   private readonly document = inject(DOCUMENT);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The chosen tile; null on a first visit. */
   protected readonly use = signal<Use | null>(readUse());
+  /** A tile named by the address, whose steps come into view once they are drawn. */
+  private readonly named = signal(false);
   /** The assistant whose step the secret panel shows. */
   protected readonly client = signal<Client>(readClient());
   protected readonly defaultName = computed(() =>
@@ -159,6 +167,29 @@ export class ConnectPage {
       void session.refresh();
     });
     inject(DestroyRef).onDestroy(() => this.forget());
+    // `?use=cli` (the command menu's "Use wilco from the terminal"): that tile, remembered as a click would, and the name taken off the address, so a later choice or a reload is the person's own.
+    effect(() => {
+      const use = this.params().get('use');
+      if (!isUse(use)) return;
+      untracked(() => {
+        this.choose(use);
+        this.named.set(true);
+      });
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { use: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+    effect(() => {
+      if (!this.named() || !this.ready()) return;
+      this.named.set(false);
+      afterNextRender(
+        () => this.host.querySelector('.steps-area')?.scrollIntoView({ block: 'nearest' }),
+        { injector: this.injector },
+      );
+    });
     effect(() => storeClient(this.client()));
     // The secret panel waits for its token's first call and name.
     effect((onCleanup) => {

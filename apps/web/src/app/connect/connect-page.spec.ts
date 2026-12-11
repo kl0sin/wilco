@@ -1,7 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -20,7 +20,7 @@ const FAILED: Reply = {
 const revokePath = (id: string) => `POST /tokens/${token(id).id}/revoke`;
 const revoked = (id: string) => ({ status: 200, body: token(id, { revokedAt: NOW_ISO }) });
 
-async function render(routes: Parameters<typeof fakeServer>[0]) {
+async function render(routes: Parameters<typeof fakeServer>[0], url?: string) {
   const server = fakeServer({ 'GET /projects': { status: 200, body: [FLT] }, ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
@@ -32,6 +32,7 @@ async function render(routes: Parameters<typeof fakeServer>[0]) {
     ],
   });
   await TestBed.inject(SessionStore).load();
+  if (url) await TestBed.inject(Router).navigateByUrl(url);
   const toasts = TestBed.createComponent(Toasts);
   const fixture = TestBed.createComponent(ConnectPage);
   const el = fixture.nativeElement as HTMLElement;
@@ -665,6 +666,32 @@ describe('ConnectPage', () => {
       vi.restoreAllMocks();
       const again = await render({ 'GET /tokens': signInList('local') });
       expect(radios(again).find((radio) => radio.checked)?.value).toBe('code');
+    });
+
+    it('opens on the tile the address names (the command menu’s “Use wilco from the terminal”), remembers it, takes it off the address and brings its steps into view', async () => {
+      localStorage.setItem(USE_KEY, 'code');
+      // The test DOM has no scrollIntoView.
+      const intoView = vi.fn();
+      Element.prototype.scrollIntoView = intoView;
+      const page = await render({ 'GET /tokens': signInList('local') }, '/?use=cli');
+      expect(radios(page).find((radio) => radio.checked)?.value).toBe('cli');
+      expect(page.text('app-connect-steps h2')).toEqual(['Use wilco from the terminal']);
+      expect(localStorage.getItem(USE_KEY)).toBe('cli');
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(intoView.mock.contexts).toContain(page.el.querySelector('.steps-area'));
+      // A name that is not a tile changes nothing.
+      await TestBed.inject(Router).navigateByUrl('/?use=fax');
+      await page.settle();
+      expect(radios(page).find((radio) => radio.checked)?.value).toBe('cli');
+      // On the page already, with another tile chosen: the menu's row still brings the CLI's steps.
+      await pick(page, 'code');
+      intoView.mockClear();
+      await TestBed.inject(Router).navigateByUrl('/?use=cli');
+      await page.settle();
+      expect(radios(page).find((radio) => radio.checked)?.value).toBe('cli');
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(intoView.mock.contexts).toContain(page.el.querySelector('.steps-area'));
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
     });
 
     it('gives Claude Desktop the add-on on this computer, set up for its address', async () => {

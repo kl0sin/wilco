@@ -911,6 +911,28 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/issues\\?assignee=me$`));
   await expect(menu(page)).toBeHidden();
 
+  // Typed only: "Use wilco from the terminal" opens Connect with the wilco CLI chosen (no tile was ever picked in this browser), its steps in view, at 390 too, where the tiles stand above them.
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openBoard(page, DSP);
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type('terminal');
+    await expect(selected(page)).toContainText('Use wilco from the terminal');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/connect$/);
+    await expect(page.getByRole('radio', { name: /^wilco CLI/ })).toBeChecked();
+    await expect(
+      page
+        .locator('app-connect-steps')
+        .getByRole('heading', { level: 2, name: 'Use wilco from the terminal' }),
+    ).toBeInViewport();
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // Tidy up: archive both projects, so they leave the project list's active rows.
   for (const key of [DSP, DPF]) {
     const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
