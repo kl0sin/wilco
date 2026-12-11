@@ -1,0 +1,235 @@
+/* Settings › Code and environments › Rules (code-rules prototype, list option A "Sentences"): the section's parts as Environments draws them, one card of rows, each its sentence, its direction in the quiet ink, the switch and More at the right, Recent folded under it. */
+:host {
+  display: block;
+  margin-block-start: var(--space-40);
+}
+h3 {
+  margin: 0;
+}
+.lead {
+  margin: var(--space-4) 0 var(--space-16);
+  color: var(--text2);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  margin: 0;
+  padding: var(--space-24) var(--space-28);
+  list-style: none;
+}
+.quiet {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-sm);
+}
+b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.to {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  vertical-align: baseline;
+}
+.to app-status-glyph {
+  align-self: center;
+}
+/* The rows: hairlines between, the switch and More on the sentence's first line. */
+.rules > li + li {
+  padding-block-start: var(--space-20);
+  box-shadow: var(--divider);
+}
+.rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: var(--space-16);
+}
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.sentence {
+  margin: 0;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+.off .sentence,
+.off .sentence b {
+  color: var(--text3);
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.recent,
+.nothing {
+  display: block;
+  margin-block-start: var(--space-8);
+}
+.recent {
+  --disclosure-indent: 0;
+  --disclosure-font-size: var(--fs-small);
+}
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.lines li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-12);
+  overflow-wrap: anywhere;
+}
+.lines small {
+  color: var(--text3);
+  font-size: inherit;
+}
+/* Not connected: the rows read as what will be used, in the quiet inks. */
+.dimmed .sentence,
+.dimmed b {
+  color: var(--text3);
+}
+/* The suggestions: a tick, the sentence, the direction under it. */
+.suggested h4 {
+  margin: 0 0 var(--space-4);
+}
+.ticks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ticks li + li {
+  box-shadow: var(--divider);
+}
+.ticks label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding-block: var(--space-10);
+  cursor: pointer;
+}
+.ticks input {
+  margin-block-start: var(--space-2);
+}
+.ticks .sentence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ticks small,
+.radio small {
+  display: block;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text3);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+.add-rule {
+  margin-block-start: var(--space-12);
+}
+.add-rule app-icon,
+.actions app-icon {
+  margin-inline-end: var(--space-6);
+}
+/* The form, in place of a row or in its own card under the list. */
+.rule-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+.rule-form h4,
+.rule-form h5 {
+  margin: 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-16);
+}
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.warning app-icon {
+  flex-shrink: 0;
+  margin-block-start: var(--space-2);
+  color: var(--chip-warn, var(--text2));
+}
+.directions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.directions legend {
+  margin-block-end: var(--space-6);
+  padding: 0;
+}
+.radio {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  min-block-size: var(--space-24);
+  cursor: pointer;
+}
+.radio input {
+  margin-block-start: var(--space-2);
+}
+.trial {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block-start: var(--space-16);
+  box-shadow: var(--divider);
+}
+.tried li {
+  flex-direction: column;
+}
+@media (width < 640px) {
+  .card {
+    padding: var(--space-20) var(--space-16);
+  }
+  .rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .actions > button {
+    inline-size: 100%;
+  }
+}

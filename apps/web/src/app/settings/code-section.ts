@@ -24,6 +24,7 @@ import { SearchField } from '../ui/atoms/search-field';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { FormField } from '../ui/molecules/form-field';
 import { CodeEnvironments } from './code-environments';
+import { CodeRules } from './code-rules';
 import { refusalText } from './refusals';
 import { SettingsStore } from './settings.store';
 import { Enter } from '../ui/atoms/enter-leave';
@@ -38,7 +39,7 @@ const CODE_RULES: Readonly<Record<string, string>> = {
 /** The filter over the other repositories shows from this many on (fewer read at a glance), and they fold behind one line from here when the project uses something. */
 export const FILTER_FROM = 9;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`) and the rules that move issues with their code (`code-rules.ts`). Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
   imports: [
@@ -46,6 +47,7 @@ export const FILTER_FROM = 9;
     ButtonDirective,
     CheckboxDirective,
     CodeEnvironments,
+    CodeRules,
     Disclosure,
     FormField,
     Icon,

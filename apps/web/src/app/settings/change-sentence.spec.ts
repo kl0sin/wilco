@@ -46,6 +46,28 @@ describe('changeSentence', () => {
       'put back the view Customer bugs',
     ],
     ['view_removed, unreadable', { action: 'view_removed', subject: null }, 'removed a view'],
+    [
+      'code_rule_added',
+      { action: 'code_rule_added', subject: 'Merged into main' },
+      'turned on the rule Merged into main',
+    ],
+    [
+      'code_rule_changed, its switch off',
+      {
+        action: 'code_rule_changed',
+        subject: 'Merged into main',
+        fields: ['enabled'],
+        enabled: false,
+      },
+      'turned off the rule Merged into main',
+    ],
+    [
+      'code_rule_changed',
+      { action: 'code_rule_changed', subject: 'Merged into main', fields: ['to_status_id'] },
+      'changed the rule Merged into main',
+    ],
+    ['code_rule_removed', { action: 'code_rule_removed', subject: null }, 'removed a rule'],
+    ['code_rules_reordered', { action: 'code_rules_reordered' }, 'reordered the rules'],
     ['project_created', { action: 'project_created' }, 'created Fleet'],
     [
       'project_updated',

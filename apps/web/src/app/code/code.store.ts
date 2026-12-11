@@ -8,6 +8,11 @@ import {
 } from '@angular/core';
 import {
   codeGithubSchema,
+  codeRulesSchema,
+  codeRuleTrialsSchema,
+  type CodeRuleDraft,
+  type CodeRules,
+  type CodeRuleTrials,
   codeIssueEnvironmentsSchema,
   codeIssueSchema,
   codeProjectSchema,
@@ -85,6 +90,8 @@ export class CodeStore {
   private readonly releaseLists = signal<ReadonlyMap<string, Read<CodeReleases>>>(new Map());
   /** Keyed `DSP 2.4`. */
   private readonly releaseOnes = signal<ReadonlyMap<string, Read<CodeRelease>>>(new Map());
+  /** A project's code rules (`GET /projects/:key/code/rules`, code rules design). */
+  private readonly ruleLists = signal<ReadonlyMap<string, Read<CodeRules>>>(new Map());
   /** Organisation › GitHub (`GET /code/github`), under the one key `''`. */
   private readonly githubs = signal<ReadonlyMap<string, Read<CodeGithub>>>(new Map());
   /** Projects asked for, per person. */
@@ -101,6 +108,82 @@ export class CodeStore {
   /** Organisation › GitHub reads it each time it opens. */
   loadGithub(): Promise<number> {
     return this.read(this.githubs, '', () => this.api.get('/code/github', codeGithubSchema));
+  }
+
+  rules(key: string): CodeRules | null | undefined {
+    return this.mine(this.ruleLists, key);
+  }
+
+  /** Settings › Code and environments reads the rules each time it opens. */
+  loadRules(key: string): Promise<number> {
+    return this.read(this.ruleLists, key, () =>
+      this.api.get(`/projects/${path(key)}/code/rules`, codeRulesSchema),
+    );
+  }
+
+  /** Adds one rule or several (the ticked suggestions). */
+  addRules(key: string, rules: readonly CodeRuleDraft[]): Promise<CodeOutcome> {
+    return this.ruleCommand(key, (version) =>
+      this.api.post(`/projects/${path(key)}/code/rules`, { version, rules }, codeRulesSchema),
+    );
+  }
+
+  /** Changes a rule as written, or only its switch. */
+  changeRule(
+    key: string,
+    id: string,
+    change: { rule?: CodeRuleDraft; enabled?: boolean },
+  ): Promise<CodeOutcome> {
+    return this.ruleCommand(key, (version) =>
+      this.api.patch(
+        `/projects/${path(key)}/code/rules/${path(id)}`,
+        { version, ...change },
+        codeRulesSchema,
+      ),
+    );
+  }
+
+  removeRule(key: string, id: string): Promise<CodeOutcome> {
+    return this.ruleCommand(key, (version) =>
+      this.api.delete(
+        `/projects/${path(key)}/code/rules/${path(id)}?version=${version}`,
+        codeRulesSchema,
+      ),
+    );
+  }
+
+  reorderRules(key: string, ids: readonly string[]): Promise<CodeOutcome> {
+    return this.ruleCommand(key, (version) =>
+      this.api.put(`/projects/${path(key)}/code/rules/order`, { version, ids }, codeRulesSchema),
+    );
+  }
+
+  /** "On recent code": a draft tried on what wilco stored; null when the read failed. */
+  async previewRule(key: string, rule: CodeRuleDraft): Promise<CodeRuleTrials | null> {
+    const answer = await trackPending(this.tasks, () =>
+      this.api.post(`/projects/${path(key)}/code/rules/preview`, { rule }, codeRuleTrialsSchema),
+    );
+    return answer.ok ? answer.data : null;
+  }
+
+  /** A rule command with the rules' version (the project's configuration version); the answer is the rules as they are now. A conflict or a refusal reads them again. */
+  private ruleCommand(
+    key: string,
+    send: (version: number) => Promise<ApiResult<CodeRules>>,
+  ): Promise<CodeOutcome> {
+    const shown = this.rules(key);
+    if (!shown) return Promise.resolve({ ok: false, reason: 'failed' });
+    const personId = this.personId();
+    return trackPending(this.tasks, async (): Promise<CodeOutcome> => {
+      const answer = await send(shown.version);
+      if (answer.ok) {
+        if (personId === this.personId())
+          this.put(this.ruleLists, key, { personId, value: answer.data });
+        return { ok: true };
+      }
+      if ([403, 404, 409].includes(answer.status)) await this.loadRules(key);
+      return outcomeOf(answer);
+    });
   }
 
   issue(key: string): CodeIssue | null | undefined {

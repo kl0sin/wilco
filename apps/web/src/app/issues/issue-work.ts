@@ -149,6 +149,12 @@ const RING_MS = 700;
 const SCROLL_WAIT_MS = 1000;
 
 const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
+/** A refused Put back in the undo's words (undo design). */
+const PUT_BACK_REFUSALS: Readonly<Record<string, 'moved' | 'edited' | 'archived'>> = {
+  moved_meanwhile: 'moved',
+  changed_meanwhile: 'edited',
+  project_archived: 'archived',
+};
 
 /** What the page gives the container to draw as its crumbs: the issue, its project once read, and whether it is an idea. */
 export interface CrumbContext {
@@ -498,6 +504,17 @@ export class IssueWork {
   protected readonly linkTo = (id: string): string =>
     `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
+  /** A code rule's move offers Put back while it is the issue's newest status change, to a reader who may move the issue (code rules design, decision 6). */
+  protected readonly undoable = computed(() => {
+    if (!this.canMove()) return null;
+    const newest = this.store
+      .activity()
+      .find(
+        (item) =>
+          item.type === 'change' && item.changes.some((change) => change.kind === 'transitioned'),
+      );
+    return newest?.type === 'change' && newest.rule ? newest.requestId : null;
+  });
   /** "More for DSP-221" on the key line (deleted issues design): for the project's Admins (organisation Owners and Admins read as Admins), on a live issue, in a project that is not archived; the command menu's Delete… is offered by the same rule. */
   protected readonly canDelete = computed(
     () => this.canUpdate() && this.store.project()?.role === 'Admin',
@@ -1212,6 +1229,37 @@ export class IssueWork {
     if (outcome.move === undefined && this.toasts.current()?.action === undo)
       this.toasts.withdraw();
     return true;
+  }
+
+  /** Put back on a code rule's move: through the undo, then the issue read again. The toast says the same event will not move it again. */
+  protected async putBack(move: string): Promise<void> {
+    const issue = this.store.issue();
+    const entry = this.store
+      .activity()
+      .find((item) => item.type === 'change' && item.requestId === move);
+    if (!issue || entry?.type !== 'change' || !entry.rule) return;
+    const key = issue.key;
+    const from = entry.changes.find((change) => change.kind === 'transitioned')?.oldDisplay ?? '';
+    const outcome = await this.code.undo(projectOf(key), key, move);
+    if (outcome.ok) {
+      const rule = entry.rule.name;
+      const number = entry.cause?.number ?? null;
+      this.toasts.show(
+        number === null
+          ? $localize`Moved ${key}:key: back to ${from}:status:. Rule ${rule}:rule: will not move it again for this code.`
+          : $localize`Moved ${key}:key: back to ${from}:status:. Rule ${rule}:rule: will not move it again for #${number}:number:.`,
+        'done',
+      );
+    } else {
+      const reason =
+        outcome.reason === 'refused'
+          ? (PUT_BACK_REFUSALS[outcome.code] ?? null)
+          : outcome.reason === 'forbidden' || outcome.reason === 'gone'
+            ? outcome.reason
+            : null;
+      this.toasts.show(reason === null ? undoNotSaved(key) : undoMessage(reason, 'issue', key));
+    }
+    await this.readAgain();
   }
 
   /** Undo in a parent change's toast: the epic it had shows at once, the store sends the change's own move after it; said in a toast either way, focus on the Parent row (the button it had is gone). */

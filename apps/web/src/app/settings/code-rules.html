@@ -1,0 +1,470 @@
+<h3 id="rules" class="wl-heading-section" i18n>Rules</h3>
+@if (connected()) {
+  <p class="lead" i18n>
+    Off until you turn one on. A rule moves an issue when its code moves, through the workflow. A
+    person’s move always wins. The first rule that fits an event moves the issue.
+  </p>
+} @else {
+  <p class="lead" i18n>Rules hear GitHub; connect it first.</p>
+}
+
+<ng-template #sentence let-rule>
+  <!-- A rule's whole sentence, its branch in mono and its status with its glyph (decision 7: never joined from pieces). -->
+  @let to = statusOf(rule.toStatusId);
+  @switch (rule.trigger) {
+    @case ('branch_pushed') {
+      <span i18n
+        >When a branch named with the key is pushed, move it to
+        <span class="to"
+          ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+        ></span
+      >
+    }
+    @case ('pr_draft') {
+      @if (rule.basePattern) {
+        <span i18n
+          >When a pull request into <b class="mono">{{ rule.basePattern }}</b> is opened as a draft,
+          move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      } @else {
+        <span i18n
+          >When a pull request is opened as a draft, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      }
+    }
+    @case ('pr_ready') {
+      @if (rule.basePattern) {
+        <span i18n
+          >When a pull request into <b class="mono">{{ rule.basePattern }}</b> is ready for review,
+          move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      } @else {
+        <span i18n
+          >When a pull request is ready for review, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      }
+    }
+    @case ('pr_review') {
+      @if (rule.basePattern) {
+        <span i18n
+          >When someone is asked to review a pull request into
+          <b class="mono">{{ rule.basePattern }}</b>, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      } @else {
+        <span i18n
+          >When someone is asked to review a pull request, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      }
+    }
+    @case ('pr_merged') {
+      <span i18n
+        >When a pull request is merged into <b class="mono">{{ rule.basePattern }}</b>, move it to
+        <span class="to"
+          ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+        ></span
+      >
+    }
+    @case ('pr_closed') {
+      @if (rule.basePattern) {
+        <span i18n
+          >When a pull request into <b class="mono">{{ rule.basePattern }}</b> is closed without
+          merging, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      } @else {
+        <span i18n
+          >When a pull request is closed without merging, move it to
+          <span class="to"
+            ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+          ></span
+        >
+      }
+    }
+    @case ('reached') {
+      <span i18n
+        >When the code reaches <b>{{ environmentName(rule.environmentId) }}</b>, move it to
+        <span class="to"
+          ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+        ></span
+      >
+    }
+  }
+</ng-template>
+
+@let list = rules();
+@if (list) {
+  @if (list.rules.length === 0) {
+    @if (changing() && list.suggested.length) {
+      <div class="wl-card card suggested" [class.dimmed]="!connected()">
+        <div>
+          <h4 class="wl-heading-small" i18n>Suggested for {{ projectName() }}’s statuses</h4>
+          <p class="quiet" i18n>Each one is off. Tick the ones that match how your team works.</p>
+        </div>
+        <ul class="ticks">
+          @for (draft of list.suggested; track $index) {
+            <li>
+              <label>
+                <input
+                  type="checkbox"
+                  appCheckbox
+                  [checked]="ticked().has($index)"
+                  (change)="tick($index, $any($event.target).checked)"
+                />
+                <span class="sentence">
+                  <ng-container
+                    [ngTemplateOutlet]="sentence"
+                    [ngTemplateOutletContext]="{ $implicit: draft }"
+                  />
+                  &ngsp;<small>{{ direction[draft.direction] }}</small>
+                </span>
+              </label>
+            </li>
+          }
+        </ul>
+        <div class="actions">
+          <button
+            type="button"
+            appButton="ink"
+            [unavailable]="ticked().size === 0 || busy()"
+            [busy]="busy() && !forming()"
+            busyLabel="Turning on…"
+            i18n-busyLabel
+            (click)="turnOnTicked()"
+            i18n
+          >
+            Turn on the ticked rules
+          </button>
+          @if (!forming()) {
+            <button type="button" appButton (click)="startAdding()">
+              <app-icon name="plus" [size]="14" /><ng-container i18n>Add a rule</ng-container>
+            </button>
+          }
+        </div>
+      </div>
+    } @else if (!forming()) {
+      <app-empty-state lead="No rules. wilco moves no issue by itself." i18n-lead>
+        <app-icon art name="branch" [size]="36" />
+      </app-empty-state>
+    }
+  } @else {
+    <ul class="wl-card card rules" [class.dimmed]="!connected()" aria-label="Rules" i18n-aria-label>
+      @for (rule of list.rules; track rule.id; let index = $index, last = $last) {
+        <li [attr.data-id]="rule.id">
+          @if (editing() === rule.id) {
+            <ng-container
+              [ngTemplateOutlet]="form"
+              [ngTemplateOutletContext]="{ heading: editHeading(rule) }"
+            />
+          } @else {
+            <div class="rule" [class.off]="!rule.enabled">
+              <div class="words">
+                <p class="sentence" [attr.id]="'rule-' + rule.id">
+                  <ng-container
+                    [ngTemplateOutlet]="sentence"
+                    [ngTemplateOutletContext]="{ $implicit: draftOf(rule) }"
+                  />
+                </p>
+                <p class="quiet">
+                  {{ direction[rule.direction] }}
+                  @if (offWords(rule); as off) {
+                    · <b>{{ off }}</b>
+                  } @else if (!rule.enabled) {
+                    · <b i18n>Off</b>
+                  }
+                </p>
+              </div>
+              <div class="controls">
+                <app-switch
+                  [checked]="rule.enabled"
+                  [busy]="switching() === rule.id"
+                  [disabled]="!changing()"
+                  [labelledBy]="'rule-' + rule.id"
+                  (toggled)="toggle(rule, $event)"
+                />
+                @if (changing()) {
+                  <button
+                    type="button"
+                    class="more"
+                    appButton="ghost"
+                    size="sm"
+                    [cdkMenuTriggerFor]="menu"
+                    [appMenuHeld]="busy()"
+                    [cdkMenuTriggerData]="{ $implicit: rule, index, last }"
+                    [cdkMenuPosition]="positions"
+                    [attr.aria-label]="moreLabel(rule)"
+                    [unavailable]="busy()"
+                  >
+                    <app-icon name="more" />
+                  </button>
+                }
+              </div>
+            </div>
+            @if (rule.recent.length) {
+              <app-disclosure class="recent" heading="Recent" i18n-heading>
+                <ul class="lines">
+                  @for (line of rule.recent; track $index) {
+                    <li>
+                      @if (line.state === 'moved') {
+                        <span i18n
+                          >Moved <b>{{ line.issue.key }}</b> from {{ line.from }} to
+                          {{ line.to }}</span
+                        >
+                      } @else {
+                        <span i18n
+                          ><b>{{ line.issue.key }}</b> stayed:
+                          {{ reason(line.reason!, line.from ?? '', rule.toStatus.name) }}</span
+                        >
+                      }
+                      <small>&ngsp;{{ causeWhat(line.cause) }} · {{ when(line.at) }}</small>
+                    </li>
+                  }
+                </ul>
+              </app-disclosure>
+            } @else {
+              <p class="quiet nothing" i18n>Nothing yet.</p>
+            }
+          }
+        </li>
+      }
+    </ul>
+  }
+  @if (changing() && list.rules.length && !forming()) {
+    <button type="button" class="add-rule" appButton="ghost" (click)="startAdding()">
+      <app-icon name="plus" [size]="14" /><ng-container i18n>Add a rule</ng-container>
+    </button>
+  }
+  @if (forming() && editing() === null) {
+    <div class="wl-card card">
+      <ng-container [ngTemplateOutlet]="form" [ngTemplateOutletContext]="{ heading: addHeading }" />
+    </div>
+  }
+} @else if (list === null) {
+  <p class="quiet" i18n>The rules could not be loaded.</p>
+}
+
+<ng-template #menu let-rule let-index="index" let-last="last">
+  <div cdkMenu appMenuPanel class="row-menu">
+    <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="startEditing(rule)" i18n>
+      Edit
+    </button>
+    @if (index > 0) {
+      <button
+        type="button"
+        cdkMenuItem
+        appMenuItem
+        (cdkMenuItemTriggered)="move(index, index - 1)"
+        i18n
+      >
+        Move up
+      </button>
+    }
+    @if (!last) {
+      <button
+        type="button"
+        cdkMenuItem
+        appMenuItem
+        (cdkMenuItemTriggered)="move(index, index + 1)"
+        i18n
+      >
+        Move down
+      </button>
+    }
+    <button
+      type="button"
+      cdkMenuItem
+      appMenuItem
+      tone="danger"
+      (cdkMenuItemTriggered)="remove(rule)"
+      i18n
+    >
+      Remove…
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #form let-heading="heading">
+  @let draft = draftNow();
+  <form class="rule-form" novalidate (submit)="$event.preventDefault(); save()">
+    <h4 class="wl-heading-small">{{ heading }}</h4>
+    <app-form-field label="When" i18n-label>
+      <app-select
+        [options]="whenOptions"
+        [value]="draft.trigger"
+        (valueChange)="setTrigger($event)"
+      />
+    </app-form-field>
+    <div class="pair">
+      @if (draft.trigger === 'reached') {
+        <app-form-field label="Environment" i18n-label [error]="errors().environmentId ?? null">
+          <app-select
+            [options]="environmentOptions()"
+            [value]="draft.environmentId ?? ''"
+            placeholder="Pick an environment"
+            i18n-placeholder
+            (valueChange)="setDraft({ environmentId: $event || null })"
+          />
+        </app-form-field>
+      } @else if (draft.trigger !== 'branch_pushed') {
+        <app-form-field
+          label="Into"
+          i18n-label
+          [optional]="draft.trigger !== 'pr_merged'"
+          hint="Empty for any branch. release/* for every release branch."
+          i18n-hint
+          [error]="errors().basePattern ?? null"
+        >
+          <input
+            appInput
+            mono
+            name="into"
+            maxlength="100"
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="'main'"
+            [value]="draft.basePattern ?? ''"
+            (input)="setDraft({ basePattern: $any($event.target).value.trim() || null })"
+          />
+        </app-form-field>
+      }
+      <app-form-field label="Move it to" i18n-label [error]="errors().toStatusId ?? null">
+        <app-select
+          [options]="statusOptions()"
+          [value]="draft.toStatusId"
+          placeholder="Pick a status"
+          i18n-placeholder
+          (valueChange)="setDraft({ toStatusId: $event, resolution: null })"
+        >
+          <ng-template appSelectOption [appSelectOptionOf]="statusOptions()" let-option>
+            <span class="option"
+              ><app-status-glyph [color]="statusOf(option.value).color" />&ngsp;{{
+                option.label
+              }}</span
+            >
+          </ng-template>
+        </app-select>
+      </app-form-field>
+    </div>
+    @if (resolutionOptions().length) {
+      <app-form-field label="Resolution" i18n-label [error]="errors().resolution ?? null">
+        <app-select
+          [options]="resolutionOptions()"
+          [value]="draft.resolution ?? ''"
+          placeholder="Pick a resolution"
+          i18n-placeholder
+          (valueChange)="setDraft({ resolution: $event || null })"
+        />
+      </app-form-field>
+    }
+    @if (warning(); as warn) {
+      <p class="warning" role="note">
+        <app-icon name="warning" [size]="14" />
+        <span
+          >{{ warn }}&ngsp;<a
+            appLink
+            [routerLink]="['/projects', project(), 'settings', 'workflow']"
+            i18n
+            >Workflow</a
+          ></span
+        >
+      </p>
+    }
+    <fieldset class="directions">
+      <legend class="wl-label" i18n>Direction</legend>
+      @for (way of directions; track way) {
+        <label class="radio">
+          <input
+            type="radio"
+            appRadio
+            name="direction"
+            [value]="way"
+            [checked]="draft.direction === way"
+            (change)="setDraft({ direction: way })"
+          />
+          <span
+            >{{ direction[way] }}&ngsp;<small>{{ directionHint[way] }}</small></span
+          >
+        </label>
+      }
+    </fieldset>
+    <section class="trial" aria-labelledby="rule-trial">
+      <h5 id="rule-trial" class="wl-heading-small" i18n>On recent code</h5>
+      <p class="quiet">
+        @if (trials()?.openNow) {
+          <ng-container i18n
+            >From the pull requests open now; wilco keeps no record of when each was marked
+            ready.</ng-container
+          >
+        } @else {
+          <ng-container i18n
+            >What it would do now, judged against where the issues are now.</ng-container
+          >
+        }
+      </p>
+      @let tried = trials();
+      @if (tried === undefined) {
+        <p class="quiet" role="status" i18n>Trying it…</p>
+      } @else if (tried === null) {
+        <p class="quiet" i18n>It could not be tried. Save works all the same.</p>
+      } @else if (tried.trials.length === 0) {
+        <p class="quiet" i18n>Nothing yet to try it on.</p>
+      } @else {
+        <ul class="lines tried">
+          @for (line of tried.trials; track $index) {
+            <li>
+              <small
+                >{{ event(line.cause) }}
+                @if (line.at) {
+                  · {{ when(line.at) }}
+                }
+              </small>
+              &ngsp;
+              @switch (line.outcome) {
+                @case ('move') {
+                  <span i18n
+                    ><b>{{ line.issue.key }}</b> would move from {{ line.from }} to
+                    <b>{{ line.to }}</b></span
+                  >
+                }
+                @case ('there') {
+                  <span i18n>{{ line.issue.key }} is in {{ line.to }} already</span>
+                }
+                @default {
+                  <span i18n
+                    >{{ line.issue.key }} would stay:
+                    {{ reason(line.reason!, line.from, line.to) }}</span
+                  >
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+    <div class="actions">
+      <button type="submit" appButton="ink" [busy]="busy()" busyLabel="Saving…" i18n-busyLabel i18n>
+        Save
+      </button>
+      <button type="button" appButton (click)="cancel()" i18n>Cancel</button>
+    </div>
+  </form>
+</ng-template>

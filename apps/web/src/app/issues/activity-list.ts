@@ -15,6 +15,7 @@ import type {
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { Mark } from '../ui/atoms/mark';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -96,6 +97,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     EpicTag,
     Face,
     IssueKey,
+    LinkDirective,
     Mark,
     PersonLabel,
     PriorityLabel,
@@ -189,6 +191,15 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       font-size: var(--fs-caption);
       color: var(--text3);
     }
+    /* A code rule's small print: its name links to the rules, the pull request out to GitHub; the links keep the quiet ink, underlined. */
+    .rule a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .put-back {
+      margin: var(--space-4) 0 0;
+    }
     blockquote {
       margin: var(--space-8) 0 var(--space-2);
       padding: var(--space-10) var(--space-14);
@@ -219,6 +230,11 @@ export class ActivityList {
   readonly editEscape = output();
   /** "Nothing to answer" beside the waiting comment. */
   readonly nothingToAnswer = output<string>();
+  /** The project's key, for a code rule's link to its settings. */
+  readonly project = input('');
+  /** The request of the one entry that offers "Put back": a code rule's move that is still the issue's newest status change, for a reader who may move the issue (code rules design, decision 6). */
+  readonly undoable = input<string | null>(null);
+  readonly putBack = output<string>();
   private readonly entries = viewChildren(CommentEntry);
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */

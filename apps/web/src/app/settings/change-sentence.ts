@@ -28,6 +28,8 @@ const theStatus = (change: ConfigChange) =>
     : $localize`the status ${change.subject}:name:`;
 const theView = (change: ConfigChange) =>
   change.subject === null ? $localize`a view` : $localize`the view ${change.subject}:name:`;
+const theRule = (change: ConfigChange) =>
+  change.subject === null ? $localize`a rule` : $localize`the rule ${change.subject}:name:`;
 const theField = (change: ConfigChange) =>
   change.subject === null
     ? $localize`a field that no longer exists`
@@ -92,6 +94,19 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
       return $localize`removed ${theView(change)}:view:`;
     case 'view_restored':
       return $localize`put back ${theView(change)}:view:`;
+    // Rules that move issues with their code (code rules design, decision 10): who set a rule up, by its name as read.
+    case 'code_rule_added':
+      return $localize`turned on ${theRule(change)}:rule:`;
+    case 'code_rule_changed':
+      return change.fields.length === 1 && change.enabled !== null
+        ? change.enabled
+          ? $localize`turned on ${theRule(change)}:rule:`
+          : $localize`turned off ${theRule(change)}:rule:`
+        : $localize`changed ${theRule(change)}:rule:`;
+    case 'code_rule_removed':
+      return $localize`removed ${theRule(change)}:rule:`;
+    case 'code_rules_reordered':
+      return $localize`reordered the rules`;
   }
 }
 

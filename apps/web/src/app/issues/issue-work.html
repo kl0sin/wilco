@@ -316,6 +316,9 @@
                 (editCancel)="closeEdit()"
                 (editEscape)="keepEdit()"
                 (nothingToAnswer)="release()"
+                [project]="store.project()?.key ?? ''"
+                [undoable]="undoable()"
+                (putBack)="putBack($event)"
               />
             }
           </div>

@@ -501,7 +501,30 @@
                 ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"
               /></span>
             }
-            @if (entry.clientName; as name) {
+            @if (entry.rule; as rule) {
+              <!-- A code rule's move (code rules design, decision 6, the owner's option A): wilco's mark and name, the rule and what made it work in the quiet small print, in place of the channel. -->
+              <span class="via rule"
+                >&nbsp;<ng-container i18n>by the rule</ng-container>&ngsp;<a
+                  class="rule-name"
+                  [routerLink]="['/projects', project(), 'settings', 'code']"
+                  [fragment]="'rules'"
+                  >{{ rule.name }}</a
+                >
+                @if (entry.cause; as cause) {
+                  @if (cause.number !== null && cause.url) {
+                    ·
+                    <a [href]="cause.url" target="_blank" [attr.rel]="'noopener noreferrer'"
+                      >#{{ cause.number }}</a
+                    >
+                  } @else if (cause.environment ?? cause.branch; as where) {
+                    · <span class="where">{{ where }}</span>
+                  }
+                  @if (cause.login) {
+                    &ngsp;<ng-container i18n>by {{ cause.login }}</ng-container>
+                  }
+                }
+              </span>
+            } @else if (entry.clientName; as name) {
               <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
               <span class="via" i18n
                 >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
@@ -517,6 +540,13 @@
           }
           @for (note of notes(entry.changes); track $index) {
             <blockquote>{{ note }}</blockquote>
+          }
+          @if (entry.requestId === undoable()) {
+            <p class="put-back">
+              <button type="button" appLink (click)="putBack.emit(entry.requestId)" i18n>
+                Put back
+              </button>
+            </p>
           }
         </div>
         <time [attr.datetime]="entry.occurredAt">{{

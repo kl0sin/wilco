@@ -158,6 +158,9 @@ function release(card: HTMLElement, shrunk: number): void {
             (editCancel)="editCancel.emit()"
             (editEscape)="editEscape.emit()"
             (nothingToAnswer)="nothingToAnswer.emit($event)"
+            [project]="project()"
+            [undoable]="undoable()"
+            (putBack)="putBack.emit($event)"
           />
           @if (toPage(); as to) {
             <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
@@ -297,6 +300,10 @@ export class ActivitySection {
   readonly editEscape = output();
   /** "Nothing to answer" beside the comment whose mention of the person waits. */
   readonly nothingToAnswer = output<string>();
+  /** A code rule's move: the project for its link, the entry that offers Put back, and Put back pressed (code rules design, decision 6). */
+  readonly project = input('');
+  readonly undoable = input<string | null>(null);
+  readonly putBack = output<string>();
   private readonly list = viewChild(ActivityList);
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;

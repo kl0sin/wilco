@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 import type { ProjectDetail } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
+import { LinkDirective } from '../ui/atoms/link';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { SaveBar } from '../ui/molecules/save-bar';
 import { StatusFlow } from '../ui/molecules/status-flow';
@@ -31,13 +33,23 @@ import {
 /** A project's workflow (settings-workflow frames 01 to 12; plan M7 decisions 11, 31): the statuses in order on top, then per target status where issues may come from, edited as a draft with the save bar. "Allow every move" asks, then sets every target to any status in the draft. Save sends every active status once (`PUT /workflow`). The draft keeps `base`, the stored workflow it was made from: on every new settings while dirty it rebases (the targets the person changed keep their sources, minus statuses that are gone; every other target, and every new status, takes the stored one), so Save never undoes another Admin's change; while clean it follows the settings. Leaving with changes asks. Read-only for a Member or Viewer and for an archived project. */
 @Component({
   selector: 'app-workflow-section',
-  imports: [ButtonDirective, SaveBar, StatusFlow, TransitionList],
+  imports: [ButtonDirective, LinkDirective, RouterLink, SaveBar, StatusFlow, TransitionList],
   template: `
     <section aria-labelledby="settings-workflow-heading">
       <h2 id="settings-workflow-heading" class="wl-heading-section" i18n>Workflow</h2>
       @if (store.project(); as project) {
         <p class="lead" i18n>
           Each status says where issues may come from. Moves not listed here are not offered.
+        </p>
+        <!-- Code rules move issues through this workflow too (code rules design, decision 1). -->
+        <p class="rules-line">
+          <a
+            appLink
+            [routerLink]="['/projects', project.key, 'settings', 'code']"
+            [fragment]="'rules'"
+            i18n
+            >Rules in Code and environments can move issues too.</a
+          >
         </p>
         @if (store.editable()) {
           <button type="button" appButton class="every" data-every (click)="allowEvery()" i18n>
@@ -72,6 +84,10 @@ import {
     }
     h2 {
       margin: 0;
+    }
+    .rules-line {
+      margin: calc(var(--space-12) * -1) 0 var(--space-16);
+      font-size: var(--fs-small);
     }
     .lead {
       margin: var(--space-4) 0 var(--space-12);

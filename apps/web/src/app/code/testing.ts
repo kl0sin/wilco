@@ -14,6 +14,9 @@ import type {
   CodeReleaseSuggestion,
   CodeReleases,
   CodeRepository,
+  CodeRuleCause,
+  CodeRuleDraft,
+  CodeRules,
 } from '@wilco/contracts';
 
 /** For specs and the styleguide: the Code section's invented data (round 2 of the code-and-releases prototype), typed by the contracts. Dispatch's GitHub organisation dispatch-team with dispatch-web and dispatch-api; Thu 3 Dec 2026 at 11:40, so two days back is a Tuesday. */
@@ -877,4 +880,107 @@ export const DSP_260_WHERE: CodeIssueEnvironments = {
   planned: PLANNED,
   suggestion: null,
   openPullRequests: [],
+};
+
+/* ===== Rules that move issues with their code (code rules design; the code-rules prototype's Dispatch rules), on Fleet's statuses ===== */
+
+const FLT_STATUS = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const ruleDraft = (more: Partial<CodeRuleDraft> & { toStatusId: string }): CodeRuleDraft => ({
+  trigger: 'pr_ready',
+  basePattern: null,
+  environmentId: null,
+  resolution: null,
+  direction: 'forward',
+  ...more,
+});
+const cause = (more: Partial<CodeRuleCause>): CodeRuleCause => ({
+  trigger: 'pr_merged',
+  repository: WEB,
+  number: null,
+  title: null,
+  url: null,
+  login: null,
+  branch: null,
+  environment: null,
+  sha: null,
+  ...more,
+});
+/** No rules yet: the suggested set for the software template with one environment. */
+export const CODE_RULES_EMPTY: CodeRules = {
+  version: 7,
+  rules: [],
+  suggested: [
+    ruleDraft({ trigger: 'branch_pushed', toStatusId: FLT_STATUS(403) }),
+    ruleDraft({ trigger: 'pr_ready', toStatusId: FLT_STATUS(404) }),
+    ruleDraft({ trigger: 'pr_merged', basePattern: 'main', toStatusId: FLT_STATUS(405) }),
+    ruleDraft({ trigger: 'pr_closed', toStatusId: FLT_STATUS(403), direction: 'back' }),
+  ],
+};
+/** Three rules on: ready for review, merged into main with its recent lines, closed (switched off). */
+export const CODE_RULES: CodeRules = {
+  version: 7,
+  suggested: [],
+  rules: [
+    {
+      id: 'c0de0000-0000-4000-8000-000000000001',
+      position: 0,
+      name: 'Ready for review',
+      trigger: 'pr_ready',
+      basePattern: null,
+      environment: null,
+      toStatus: { id: FLT_STATUS(404), name: 'Code review' },
+      resolution: null,
+      direction: 'forward',
+      enabled: true,
+      offReason: null,
+      recent: [],
+    },
+    {
+      id: 'c0de0000-0000-4000-8000-000000000002',
+      position: 1,
+      name: 'Merged into main',
+      trigger: 'pr_merged',
+      basePattern: 'main',
+      environment: null,
+      toStatus: { id: FLT_STATUS(405), name: 'Ready for QA' },
+      resolution: null,
+      direction: 'forward',
+      enabled: true,
+      offReason: null,
+      recent: [
+        {
+          issue: { key: 'FLT-215', title: 'Signature pad draws off-centre' },
+          state: 'moved',
+          reason: null,
+          from: 'Code review',
+          to: 'Ready for QA',
+          cause: cause({ number: 128, login: 'jan-s', branch: 'main' }),
+          at: at(-2, '14:02'),
+        },
+        {
+          issue: { key: 'FLT-221', title: 'Route sheet prints twice' },
+          state: 'skipped',
+          reason: 'other_pr_open',
+          from: 'Code review',
+          to: null,
+          cause: cause({ number: 131, login: 'maja-w', branch: 'main' }),
+          at: at(-2, '13:40'),
+        },
+      ],
+    },
+    {
+      id: 'c0de0000-0000-4000-8000-000000000003',
+      position: 2,
+      name: 'Closed',
+      trigger: 'pr_closed',
+      basePattern: null,
+      environment: null,
+      toStatus: { id: FLT_STATUS(403), name: 'In progress' },
+      resolution: null,
+      direction: 'back',
+      enabled: false,
+      offReason: null,
+      recent: [],
+    },
+  ],
 };
