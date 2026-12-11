@@ -117,11 +117,15 @@ export class IdeasStore {
   private run = 0;
   /** One chain of saves per row, so each is sent with the version the one before it answered. */
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
+  /** The board's read on its way. */
+  private reading: Promise<void> | null = null;
 
   /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
-  load(at: string | null = this.at(), quiet = false): Promise<void> {
+  async load(at: string | null = this.at(), quiet = false): Promise<void> {
+    // A live read never takes over the page's own read, which waits on its answer (after an add): it reads after it.
+    if (quiet) while (this.reading) await this.reading;
     this.at.set(at);
-    return trackPending(this.tasks, async () => {
+    const reading = trackPending(this.tasks, async () => {
       const run = ++this.run;
       const personId = this.personId();
       // The foot lines are read beside the board by the Ideas' own key: the place's, else the organisation's as the session names it. The address's key may be the parent project's, so an answer for another key than the board's own is dropped and read again by the board's.
@@ -152,6 +156,12 @@ export class IdeasStore {
           lines: kept?.lines ?? NO_LINES,
         });
     });
+    this.reading = reading;
+    try {
+      await reading;
+    } finally {
+      if (this.reading === reading) this.reading = null;
+    }
   }
 
   /** "Start the Ideas board": the project from the template, named Ideas with the key IDEA as the design proposes; then the session again (its `ideasBoard` marks the sidebar) and the board. */

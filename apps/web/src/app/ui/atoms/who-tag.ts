@@ -13,7 +13,8 @@ import { Face } from './face';
     :host {
       --who-stand: 4s;
       --who-face-ring: 1.5px;
-      --who-z: 2;
+      /* As high as a column's sticky head, and later in the page: the tag on a column's first card sits over the head's edge, not under it. */
+      --who-z: var(--z-sticky);
       display: inline-flex;
       align-items: center;
       gap: var(--space-4);

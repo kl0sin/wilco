@@ -107,6 +107,8 @@ test('another person’s changes show on the board, the issue page, the list and
     // 1. Piotr moves a card: Anna's board shows it in the new column, with his tag, without a reload.
     await page.goto(`/projects/${KEY}/board?scope=open`);
     await expect(card(page, window.key)).toBeVisible();
+    // The stream's catch-up read after the page opened lands first: a change gathered with it marks nobody.
+    await page.waitForTimeout(1500);
     let reloaded = false;
     page.on('load', () => (reloaded = true));
     await move(window.key, 'To do', 'In progress');
@@ -114,6 +116,20 @@ test('another person’s changes show on the board, the issue page, the list and
       LIVE,
     );
     await expect(card(page, window.key).locator('app-who-tag')).toHaveText(PIOTR.name, LIVE);
+    // The column's first card: once its arrival has faded in, its tag sits whole over the column's sticky head, never under it. (The tag lets the pointer through, so it is hit-tested here with the pointer on.)
+    await expect
+      .poll(() =>
+        card(page, window.key)
+          .locator('app-who-tag')
+          .evaluate((tag: HTMLElement) => {
+            tag.style.pointerEvents = 'auto';
+            const box = tag.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 1);
+            tag.style.pointerEvents = '';
+            return hit !== null && tag.contains(hit);
+          }),
+      )
+      .toBe(true);
     await expect(card(page, window.key).locator('.foot .last')).toContainText(PIOTR.name);
     // Nothing toasts, nothing counts.
     await expect(page.locator('app-toasts [role="status"], app-toasts [role="alert"]')).toHaveCount(
@@ -133,7 +149,7 @@ test('another person’s changes show on the board, the issue page, the list and
     await signIn(calm, 'anna@example.com', 'Anna K.');
     await calm.goto(`/projects/${KEY}/board?scope=open`);
     await expect(card(calm, gate.key)).toBeVisible();
-    await calm.waitForTimeout(500);
+    await calm.waitForTimeout(1500);
     await move(gate.key, 'To do', 'In progress');
     await expect(column(calm, 'In progress').locator(`li[data-key="${gate.key}"]`)).toBeVisible(
       LIVE,
