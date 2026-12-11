@@ -22,14 +22,28 @@ async function api(page: Page, method: 'get' | 'post' | 'put', path: string, dat
   return answer.json() as Promise<Record<string, unknown>>;
 }
 
+/** axe from the page's top: a row scrolled under the sticky top line reads as a target too small (the code flow's note). */
+async function axe(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await checkAccessibility(page, name);
+}
+
 async function noSideScroll(page: Page, width: number): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     width,
   );
 }
 
-async function shoot(page: Page, name: string, tag: string, part?: string): Promise<void> {
+async function shoot(
+  page: Page,
+  name: string,
+  tag: string,
+  colorScheme: 'light' | 'dark',
+  part?: string,
+): Promise<void> {
   if (!SHOTS) return;
+  // The axe check before leaves the page in dark: the picture is taken in the test's own scheme.
+  await page.emulateMedia({ colorScheme });
   await page.waitForTimeout(250);
   const target = part ? page.locator(part).first() : null;
   if (target) await target.scrollIntoViewIfNeeded();
@@ -80,7 +94,7 @@ for (const viewport of [
         await notConnected(page);
         await page.goto('/settings/github');
         await expect(page.getByRole('link', { name: 'Create the GitHub App' })).toBeVisible();
-        await shoot(page, 'org-github-none', tag);
+        await shoot(page, 'org-github-none', tag, colorScheme);
         await checkAccessibility(
           page,
           `Organisation › GitHub, not connected, at ${viewport.width}`,
@@ -88,7 +102,7 @@ for (const viewport of [
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await page.goto(`/projects/${key}/settings/code`);
         await expect(page.getByText('GitHub is not connected yet.')).toBeVisible();
-        await shoot(page, 'code-not-connected', tag);
+        await shoot(page, 'code-not-connected', tag, colorScheme);
         await checkAccessibility(
           page,
           `Code and environments, not connected, at ${viewport.width}`,
@@ -99,8 +113,8 @@ for (const viewport of [
         const ids = await seedConnection(page.request, new URL(page.url()).origin);
         await page.goto('/settings/github');
         await expect(page.getByRole('heading', { name: 'Repositories wilco hears' })).toBeVisible();
-        await shoot(page, 'org-github-connected', tag);
-        await checkAccessibility(page, `Organisation › GitHub, connected, at ${viewport.width}`);
+        await shoot(page, 'org-github-connected', tag, colorScheme);
+        await axe(page, `Organisation › GitHub, connected, at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         const code = (await api(page, 'get', `/projects/${key}/code`)) as { version: number };
         await api(page, 'put', `/projects/${key}/code/repositories`, {
@@ -114,8 +128,8 @@ for (const viewport of [
         await expect(
           rules.getByRole('heading', { name: 'Suggested for Dispatch’s statuses' }),
         ).toBeVisible();
-        await shoot(page, 'rules-empty', tag, 'app-code-rules');
-        await checkAccessibility(page, `Rules, none yet, at ${viewport.width}`);
+        await shoot(page, 'rules-empty', tag, colorScheme, 'app-code-rules');
+        await axe(page, `Rules, none yet, at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await rules.getByRole('checkbox', { name: /ready for review/ }).check();
         await rules.getByRole('checkbox', { name: /merged into main/ }).check();
@@ -124,16 +138,16 @@ for (const viewport of [
           page.getByRole('status').filter({ hasText: 'The ticked rules are on.' }),
         ).toBeVisible();
         await expect(rules.getByRole('switch')).toHaveCount(2);
-        await shoot(page, 'rules-list', tag, 'app-code-rules');
-        await checkAccessibility(page, `Rules, two on, at ${viewport.width}`);
+        await shoot(page, 'rules-list', tag, colorScheme, 'app-code-rules');
+        await axe(page, `Rules, two on, at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
 
         // 4. The form: Add a rule, its dry run, Cancel.
         await rules.getByRole('button', { name: 'Add a rule' }).click();
         await expect(rules.getByRole('heading', { name: 'On recent code' })).toBeVisible();
         await expect(rules.getByText('Nothing yet to try it on.')).toBeVisible();
-        await shoot(page, 'rules-form', tag, '.rule-form');
-        await checkAccessibility(page, `A rule's form at ${viewport.width}`);
+        await shoot(page, 'rules-form', tag, colorScheme, '.rule-form');
+        await axe(page, `A rule's form at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await rules.getByRole('button', { name: 'Cancel' }).click();
 
@@ -175,8 +189,8 @@ for (const viewport of [
         const first = page.locator('app-activity-list li').first();
         await expect(first).toContainText('wilco moved this from Code review to Ready for QA');
         await expect(first).toContainText('by the rule Merged into main · #133 by maja-w');
-        await shoot(page, 'activity-rule', tag, 'app-activity-list');
-        await checkAccessibility(page, `Activity with a rule's move at ${viewport.width}`);
+        await shoot(page, 'activity-rule', tag, colorScheme, 'app-activity-list');
+        await axe(page, `Activity with a rule's move at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await first.getByRole('button', { name: 'Put back' }).click();
         await expect(
@@ -185,7 +199,7 @@ for (const viewport of [
             .filter({ hasText: 'Rule Merged into main will not move it again for #133.' }),
         ).toBeVisible();
         await expect.poll(async () => (await read()).status.name).toBe('Code review');
-        await shoot(page, 'activity-put-back', tag, 'app-activity-list');
+        await shoot(page, 'activity-put-back', tag, colorScheme, 'app-activity-list');
       } finally {
         const answer = await page.request.get(`/api/v1/projects/${key}`);
         if (answer.ok()) {

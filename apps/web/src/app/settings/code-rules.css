@@ -154,6 +154,10 @@ b {
 .add-rule {
   margin-block-start: var(--space-12);
 }
+/* Add a rule's form under the list, as the list's own card is above it. */
+.form-card {
+  margin-block-start: var(--space-16);
+}
 .add-rule app-icon,
 .actions app-icon {
   margin-inline-end: var(--space-6);
@@ -234,4 +238,8 @@ b {
   .actions > button {
     inline-size: 100%;
   }
+}
+/* The form's selects take their field's width: "When" says a whole sentence. */
+.rule-form app-select {
+  --select-width: 100%;
 }

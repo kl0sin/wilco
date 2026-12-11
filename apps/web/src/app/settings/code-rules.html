@@ -254,7 +254,7 @@
     </button>
   }
   @if (forming() && editing() === null) {
-    <div class="wl-card card">
+    <div class="wl-card card form-card">
       <ng-container [ngTemplateOutlet]="form" [ngTemplateOutletContext]="{ heading: addHeading }" />
     </div>
   }

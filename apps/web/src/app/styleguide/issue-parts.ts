@@ -221,6 +221,19 @@ class MentionSample {
       [statuses]="statuses"
     />
 
+    <h3 i18n>
+      Activity with a code rule’s move: wilco’s mark, the rule and its cause in the small print, and
+      Put back while it is the newest status change
+    </h3>
+    <app-activity-section
+      class="activity"
+      [items]="ruleMoves"
+      [show]="'changes'"
+      [statuses]="statuses"
+      [project]="'DSP'"
+      [undoable]="ruleUndoable"
+    />
+
     <h3 i18n>Activity under Comments on an issue without comments</h3>
     <app-activity-section class="activity" [items]="[]" [show]="'comments'" [statuses]="statuses" />
 
@@ -545,6 +558,25 @@ export class IssueParts {
   protected readonly shownStream = computed(() => shownUnder(this.show(), this.loaded()));
   protected readonly commentsOnly = shownUnder('comments', activityStream(3));
   protected readonly changesOnly = shownUnder('changes', activityStream(4));
+  /** A code rule's moves (code rules design, decision 6, the owner's option A): one by a pull request merged, one by a branch pushed. */
+  protected readonly ruleUndoable = '019aa0c0-0000-7000-8000-000000000d01';
+  protected readonly ruleMoves: ActivityItem[] = [
+    ruleMove(
+      '019aa0c0-0000-7000-8000-000000000d01',
+      'Code review',
+      'Ready for QA',
+      'Merged into main',
+      {
+        number: 42,
+        url: 'https://github.com/dispatch-team/dispatch-web/pull/42',
+        login: 'maja-w',
+      },
+    ),
+    ruleMove('019aa0c0-0000-7000-8000-000000000d02', 'To do', 'In progress', 'Branch', {
+      branch: 'feature/dsp-14-pad-rotation',
+      login: 'jan-s',
+    }),
+  ];
 
   /** Writing samples (comments plan Task 3.9): Anna, a Member of Dispatch. Each stream keeps its own comment ids. */
   protected readonly halfDraft = 'Checked the depot zone: **Europe/Warsaw**, not the browser’s.';
@@ -858,3 +890,44 @@ function activityStream(sample: number): ActivityItem[] {
 /** Invented: a long comment with a list, code and a link. */
 const LONG_COMMENT =
   "Found it. The export reads the depot's zone, the screen reads the browser's.\n\n1. Open DSP-14 on the night shift\n2. Compare with the export\n\n```ts\nconst window = formatInZone(arrival, depot.zone ?? 'UTC'); // the depot's zone, never the browser's\n```\n\nSee [the zone notes](https://example.com/zones).";
+
+/** A code rule's move as history answers it: no person, through automation, the rule and its cause kept on the row. */
+function ruleMove(
+  requestId: string,
+  from: string,
+  to: string,
+  rule: string,
+  cause: { number?: number; url?: string; branch?: string; login: string },
+): ActivityItem {
+  const id = (name: string) => FLEET.statuses.find((status) => status.name === name)?.id ?? null;
+  return {
+    type: 'change',
+    requestId,
+    occurredAt: '2026-12-03T10:42:00.000Z',
+    actor: null,
+    via: 'automation',
+    clientName: null,
+    changes: [
+      {
+        kind: 'transitioned',
+        field: 'status',
+        oldId: id(from),
+        newId: id(to),
+        oldDisplay: from,
+        newDisplay: to,
+      },
+    ],
+    rule: { id: '019aa0c0-0000-7000-8000-000000000d10', name: rule },
+    cause: {
+      trigger: cause.number === undefined ? 'branch_pushed' : 'pr_merged',
+      repository: 'dispatch-team/dispatch-web',
+      number: cause.number ?? null,
+      title: null,
+      url: cause.url ?? null,
+      login: cause.login,
+      branch: cause.branch ?? null,
+      environment: null,
+      sha: null,
+    },
+  };
+}
