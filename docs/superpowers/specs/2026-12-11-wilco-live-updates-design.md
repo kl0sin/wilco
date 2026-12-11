@@ -144,6 +144,8 @@ Where the build departs from the text above, or the text was silent:
 - The title saves on Enter and closes on Escape, so its note says "Enter puts yours in its place; Escape shows theirs."; the description's says Save and Cancel, as written above. The note is shown on a catch-up too: a conflict is not a mark.
 - An epic's page listens to its whole project (its issues may change without naming the epic) and reads "Issues in this epic" on each read.
 - A live read waits while a row or card is lifted (`wl-dragging`), as the board's `hold()` does for its drag and move panel.
+- The review (2026-12-11) changed four things. The 400 ms gather never puts a read past 2 s after the first nudge it owes, so a burst from an assistant still reads every 2 s. For you owes one ask for a nudge inside its 15 s. The Labels field pins its labels and version as the title does, so a Save over labels changed meanwhile meets today's 409 banner. On the Status row the who-tag stands beside the value, as option B shows it, and the tag cuts the person's name before the assistant's.
+- While the title note shows, a later change to the title moves the pin and the note again; it does not answer 409.
 
 ## Not done
 
