@@ -185,8 +185,15 @@ export class ConnectPage {
     effect(() => {
       if (!this.named() || !this.ready()) return;
       this.named.set(false);
+      // The steps' heading takes focus, so the app's arrival rule (focus on the h1, which scrolls back to the top) leaves it; where sign-in is off there are no steps and that rule stands.
       afterNextRender(
-        () => this.host.querySelector('.steps-area')?.scrollIntoView({ block: 'nearest' }),
+        () => {
+          const heading = this.host.querySelector<HTMLElement>('#wl-connect-steps');
+          if (!heading) return;
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+          this.host.querySelector('.steps-area')?.scrollIntoView({ block: 'nearest' });
+        },
         { injector: this.injector },
       );
     });

@@ -679,6 +679,8 @@ describe('ConnectPage', () => {
       expect(localStorage.getItem(USE_KEY)).toBe('cli');
       expect(TestBed.inject(Router).url).toBe('/');
       expect(intoView.mock.contexts).toContain(page.el.querySelector('.steps-area'));
+      // The steps' heading takes focus, so the app's arrival rule leaves it there and does not scroll back up to the h1.
+      expect(document.activeElement).toBe(page.el.querySelector('#wl-connect-steps'));
       // A name that is not a tile changes nothing.
       await TestBed.inject(Router).navigateByUrl('/?use=fax');
       await page.settle();
@@ -691,6 +693,18 @@ describe('ConnectPage', () => {
       expect(radios(page).find((radio) => radio.checked)?.value).toBe('cli');
       expect(TestBed.inject(Router).url).toBe('/');
       expect(intoView.mock.contexts).toContain(page.el.querySelector('.steps-area'));
+      expect(document.activeElement).toBe(page.el.querySelector('#wl-connect-steps'));
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    it('takes a tile named by the address where sign-in is off without a word: the token way, nothing moved', async () => {
+      const intoView = vi.fn();
+      Element.prototype.scrollIntoView = intoView;
+      const page = await render({ 'GET /tokens': list() }, '/?use=cli');
+      expect(page.el.querySelector('app-connect-steps')).toBeNull();
+      expect(page.text('.token-area h2')).toEqual(['Connect with a token']);
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(intoView).not.toHaveBeenCalled();
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     });
 
