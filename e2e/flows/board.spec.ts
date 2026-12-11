@@ -1,4 +1,11 @@
-import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIResponse,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { moving } from '../motion.js';
@@ -1572,15 +1579,15 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await expect(page).toHaveURL(new RegExp(`/issues/${k(1)}$`));
     await openBoard(page, KEY);
 
-    // 5. The blocker dropped on Done: its chips go at once, with no new read of the board; KEY-3 still waits on KEY-4, alone now.
-    const reads: string[] = [];
-    page.on('request', (request) => {
-      if (
-        request.method() === 'GET' &&
-        new URL(request.url()).pathname === `/api/v1/projects/${KEY}/board`
-      )
-        reads.push(request.url());
-    });
+    // 5. The blocker dropped on Done: its chips go at once, with no new read of the board; KEY-3 still waits on KEY-4, alone now. Every read of the board is held meanwhile (the live read the move's own nudge brings, live updates design, decision 11), so the chips cannot have come from one.
+    let letReads: () => void = () => undefined;
+    const readsHeld = new Promise<void>((resolve) => (letReads = resolve));
+    const boardPath = `/api/v1/projects/${KEY}/board`;
+    const holdReads = async (route: Route) => {
+      await readsHeld;
+      await route.continue();
+    };
+    await page.route((url) => url.pathname === boardPath, holdReads);
     const move = moved(page, KEY);
     await drag(
       page,
@@ -1595,9 +1602,13 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await expect(chip(2)).toHaveCount(0);
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(4)}\\s*$`));
     await expect(card(page, k(2)).getByRole('link')).not.toHaveAccessibleDescription(/Blocked by/);
-    expect(reads).toEqual([]);
+    letReads();
+    await page.unroute((url) => url.pathname === boardPath, holdReads);
+    // Let the live read land before the Undo, so the read below is the Undo's; it changes nothing.
+    await page.waitForTimeout(2500);
+    await expect(chip(2)).toHaveCount(0);
 
-    // 6. Undo puts it back out of Done: the board is read once, and the chips come back.
+    // 6. Undo puts it back out of Done: the board is read, and the chips come back. (Reads are not counted from here: each move's own nudge also reads the board live.)
     const toast = page
       .getByRole('status')
       .filter({ has: page.getByRole('button', { name: 'Dismiss' }) });
@@ -1606,7 +1617,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await read).ok()).toBe(true);
     await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
-    expect(reads).toHaveLength(1);
 
     // 6b. Dropped on Done again, then its done row dragged back to In progress: the board is read once more, and the chips come back.
     const again = moved(page, KEY);
@@ -1621,7 +1631,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     );
     expect((await again).ok()).toBe(true);
     await expect(chip(2)).toHaveCount(0);
-    expect(reads).toHaveLength(1);
     // In progress sits under the open Done column at 1440 (the strip shows two and a half columns): scrolled into the strip's view first, so the drop lands on it and not on the panel.
     await column(page, 'In progress').scrollIntoViewIfNeeded();
     const back = moved(page, KEY);
@@ -1640,7 +1649,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await reread).ok()).toBe(true);
     await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
-    expect(reads).toHaveLength(2);
 
     // 7. At 390 px with touch: one column, the popover by tap inside the window, nothing scrolling sideways, axe passing with it open.
     const narrow = await browser.newContext({
