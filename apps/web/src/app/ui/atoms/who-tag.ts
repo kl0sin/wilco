@@ -69,7 +69,7 @@ import { Face } from './face';
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    /* Drawn whole beside the name, and dropped when that cuts the name (\`tight\`). */
+    /* Drawn whole beside the name, and dropped when that cuts the name (tight). */
     .client {
       flex: none;
       /* Its leading space kept (the words read "Maja W. · Claude Code"), the gap given back. */

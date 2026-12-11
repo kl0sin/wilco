@@ -170,9 +170,11 @@ import { WhoTag } from '../ui/atoms/who-tag';
     .row-tag {
       justify-self: start;
       margin-block-start: calc((var(--rail-row) - var(--control-tag)) / 2);
-      margin-inline-start: var(--space-6);
+      margin-inline: var(--space-6) var(--space-8);
+      /* Its nowrap name makes its min-content wide: the area less the margins holds it, else it would run past them. */
+      max-inline-size: calc(100% - var(--space-6) - var(--space-8));
     }
-    /* Beside a read-only value (Status): the value keeps its width, the tag takes what is left and cuts the name first. */
+    /* Beside a read-only value (Status): the value keeps its width, the tag takes what is left (who-tag: the name whole and the assistant dropped, then the name cut). */
     .inline-tag {
       flex: 0 1 auto;
       margin-inline-start: var(--space-6);
