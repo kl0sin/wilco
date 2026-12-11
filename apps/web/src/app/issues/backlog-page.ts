@@ -124,6 +124,8 @@ import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';
 import { TypeTiles } from './type-tiles';
+import { LiveUpdates } from '../live/live-updates';
+import { liveDraw, unlifted } from '../live/flip';
 
 /** Resolves once the finite animations inside `host` and a running view transition have ended. */
 async function settled(host: HTMLElement): Promise<void> {
@@ -540,6 +542,18 @@ export class BacklogPage {
       epicDrag?.destroy();
     });
     // After whatever the move itself runs (the drop's settle, a slide, a group easing its height), so two motions never overlap.
+    // Other people's changes as they happen (live updates design): a nudge for the project reads every list and the sprints again, quietly, after the moves on their way and never under a lifted row; rows slide to their new places. The stream's `ready` is the return-to-tab read.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      cleanup(
+        live.watch({ project: key }, async () => {
+          await unlifted(document);
+          if (this.left || this.store.state() !== 'ready') return;
+          await this.store.reread(liveDraw(this.host, this.injector));
+        }),
+      );
+    });
     this.store.slide = async (change, lists) => {
       await settled(this.host);
       return withReorderMotion(change, this.appRef, reducedMotion(), this.sliding(...lists));

@@ -217,6 +217,43 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 
+  it('reads live every page on screen with the filters shown, quietly, after a page of Show more on its way (live updates design)', async () => {
+    const paging = gate();
+    const { store, gets, keys } = await setup(
+      {
+        'GET /projects/FLT/issues?type=Bug': [page([bug], 'c1'), page([task, bug], 'c2')],
+        'GET /projects/FLT/issues?type=Bug&cursor=c1': page([done]),
+        'GET /projects/FLT/issues?type=Bug&cursor=c2': page([done]),
+      },
+      { 'GET /projects/FLT/issues?type=Bug&cursor=c1': paging.promise },
+    );
+    await store.load('FLT', filters({ type: ['Bug'] }));
+    const more = store.more();
+    const live = store.reload();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.refreshing()).toBe(false);
+    paging.open();
+    expect(await more).toBe(true);
+    expect(await live).toBe(true);
+    expect(store.refreshing()).toBe(false);
+    expect(keys()).toEqual(['FLT-450', 'FLT-449', 'FLT-451']);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues?type=Bug',
+      '/projects/FLT/issues?type=Bug&cursor=c1',
+      '/projects/FLT/issues?type=Bug',
+      '/projects/FLT/issues?type=Bug&cursor=c2',
+    ]);
+  });
+
+  it('keeps the rows and says nothing when a live read fails', async () => {
+    const { store, keys } = await setup({
+      'GET /projects/FLT/issues': [page([bug]), { status: 500, body: {} }],
+    });
+    await store.load('FLT');
+    expect(await store.reload()).toBe(false);
+    expect([keys(), store.state(), store.refreshing()]).toEqual([['FLT-449'], 'ready', false]);
+  });
+
   it('pages the rows on screen after a failed refresh, not the filters that failed', async () => {
     const { store, gets, keys } = await setup({
       'GET /projects/FLT/issues': page([bug], 'c1'),

@@ -7,6 +7,7 @@ import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { list as tokenList, token as liveToken } from '../connect/testing';
 import { fakeClock } from '../ui/atoms/testing';
@@ -137,6 +138,21 @@ async function render(
 
 describe('IssueListPage', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('reads the rows again when a nudge names the project, and a new issue appears without a reload or a word (live updates design)', async () => {
+    const { fixture, el, issueGets } = await render({
+      'GET /projects/FLT/issues': [page([loop]), page([listItem(crew), loop])],
+    });
+    await fakeLive().tell({ project: 'TWO', keys: ['TWO-7'] });
+    expect(issueGets()).toHaveLength(1);
+    await fakeLive().tell({ project: 'FLT', keys: ['FLT-451'] });
+    await fixture.whenStable();
+    expect(issueGets()).toHaveLength(2);
+    expect(
+      [...el.querySelectorAll('li[data-key]')].map((row) => row.getAttribute('data-key')),
+    ).toEqual(['FLT-451', loop.key]);
+    expect(TestBed.inject(ToastService).message()).toBeNull();
+  });
+
   it('shows one row per issue with its type, key, title, status, priority, size and assignee', async () => {
     const { el, rows } = await render({ 'GET /projects/FLT/issues': page([loop, token]) });
     // The view's name, not the project's: the sidebar names the project (design 2026-11-23, rule 4).

@@ -80,6 +80,8 @@ import { PageHeader, TitleCrumb } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { CommandRegistry } from '../commands/command-registry';
 import { opensOnKey } from '../commands/page-keys';
+import { LiveUpdates } from '../live/live-updates';
+import { liveDraw, unlifted } from '../live/flip';
 import {
   NewIssueButton,
   newIssueVerb,
@@ -366,6 +368,17 @@ export class IssueListPage {
   });
 
   constructor() {
+    // Other people's changes as they happen (live updates design): a nudge for the project reads every page on screen again with the filters shown, quietly; rows slide to their new places and new ones fade in. The stream's `ready` is the return-to-tab read.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      cleanup(
+        live.watch({ project: key }, async () => {
+          await unlifted(document);
+          await this.store.reload(liveDraw(this.host, this.injector));
+        }),
+      );
+    });
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · ${this.key()}:key: – wilco` : null;

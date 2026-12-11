@@ -1,3 +1,5 @@
+import { type Injector, afterNextRender } from '@angular/core';
+
 /** Where each `[data-key]` element under a root stood, and which of them held focus, taken just before a live read paints. */
 export type Stood = { rects: ReadonlyMap<string, DOMRect>; focused: string | null };
 
@@ -52,4 +54,30 @@ export function slide(root: HTMLElement, stood: Stood): void {
       easing,
     });
   }
+}
+
+/** Resolves once no card or row is lifted (`wl-dragging` on the root, set by every drag): a live read never moves anything under a pressed pointer. ponytail: polls every 150 ms; listen for the drag's end if it ever matters. */
+export async function unlifted(document: Document): Promise<void> {
+  while (document.documentElement.classList.contains('wl-dragging'))
+    await new Promise((resolve) => setTimeout(resolve, 150));
+}
+
+/** A store's `draw` for a live read: measures where the keyed rows under `root` stand, paints the change, and slides them once it is on screen. It answers within 200 ms whatever happens, so a store's queue never waits on a render that does not come. */
+export function liveDraw(root: HTMLElement, injector: Injector) {
+  return async (change: () => void): Promise<void> => {
+    const stood = measure(root);
+    change();
+    await Promise.race([
+      new Promise<void>((resolve) =>
+        afterNextRender(
+          () => {
+            slide(root, stood);
+            resolve();
+          },
+          { injector },
+        ),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 200)),
+    ]);
+  };
 }

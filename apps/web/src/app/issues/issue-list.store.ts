@@ -6,6 +6,7 @@ import {
   type Issue,
   type CreateIssue,
   type ForYouItem,
+  type IssueList,
   type IssueListItem,
   type ProjectDetail,
 } from '@wilco/contracts';
@@ -70,6 +71,9 @@ export class IssueListStore {
   /** Counts the list's requests (a load or a refresh): a page or a refresh answering after a newer one began is dropped. */
   private listRun = 0;
   private loadingMore = false;
+  /** A page of Show more on its way, which a live read waits for, and the pages on screen. */
+  private moreRun: Promise<unknown> | null = null;
+  private pages = 1;
   /** The last attempt that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
@@ -96,6 +100,7 @@ export class IssueListStore {
       }
       this.project.set(project.data);
       this.shown.set(filters);
+      this.pages = 1;
       this.items.set(page.data.items);
       this.linesValue.set(lines);
       this.nextCursor.set(page.data.nextCursor);
@@ -128,6 +133,7 @@ export class IssueListStore {
       if (!page.ok) return false;
       await apply(() => {
         this.shown.set(filters);
+        this.pages = 1;
         this.items.set(page.data.items);
         this.linesValue.set(lines);
         this.nextCursor.set(page.data.nextCursor);
@@ -163,17 +169,63 @@ export class IssueListStore {
     const { key, run, listRun } = this;
     const filters = this.shown();
     this.loadingMore = true;
-    return trackPending(this.tasks, async () => {
+    const asked = trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(this.issues(key, filters, cursor), issueListSchema);
         if (this.run !== run || this.listRun !== listRun) return null;
         if (!page.ok) return false;
         this.items.update((items) => [...items, ...page.data.items]);
         this.nextCursor.set(page.data.nextCursor);
+        ++this.pages;
         return true;
       } finally {
         if (this.run === run && this.listRun === listRun) this.loadingMore = false;
       }
+    });
+    const done = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.moreRun = done;
+    void done.then(() => {
+      if (this.moreRun === done) this.moreRun = null;
+    });
+    return asked;
+  }
+
+  /** A live read (live updates design, decision 9): every page on screen read again with the filters shown, quietly (no "Updating…", no error), after a page of Show more on its way; nothing while a filter change is on its way, whose answer is newer. `apply` paints it. True when it replaced the rows, false when it could not be read (the rows stay), null when nothing was read or the list moved on. */
+  async reload(
+    apply: (change: () => void) => unknown = (change) => change(),
+  ): Promise<boolean | null> {
+    while (this.moreRun) await this.moreRun;
+    if (this.state() !== 'ready' || this.refreshing()) return null;
+    const { key, run, pages } = this;
+    const list = ++this.listRun;
+    const filters = this.shown();
+    return trackPending(this.tasks, async () => {
+      const lines = this.forYou.forProject(key);
+      let items: IssueListItem[] = [];
+      let cursor: string | null = null;
+      for (let read = 0; read < pages; read++) {
+        const answer: ApiResult<IssueList> = await this.api.get(
+          this.issues(key, filters, cursor ?? undefined),
+          issueListSchema,
+        );
+        if (this.run !== run || this.listRun !== list) return null;
+        if (!answer.ok) return false;
+        const shown = new Set(items.map((item) => item.id));
+        items = [...items, ...answer.data.items.filter((item) => !shown.has(item.id))];
+        cursor = answer.data.nextCursor;
+        if (cursor === null) break;
+      }
+      const found = await lines;
+      if (this.run !== run || this.listRun !== list) return null;
+      await apply(() => {
+        this.items.set(items);
+        this.linesValue.set(found);
+        this.nextCursor.set(cursor);
+      });
+      return true;
     });
   }
 

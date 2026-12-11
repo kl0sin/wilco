@@ -31,6 +31,7 @@ export const ISSUES_MOTION = 'issues';
             @for (item of items; track item.id) {
               <li
                 class="wl-row list-row"
+                [attr.data-key]="item.key"
                 [class.open]="item.key === open()"
                 [style.--i]="staggerIndex($index)"
                 [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
