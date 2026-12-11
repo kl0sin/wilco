@@ -206,11 +206,10 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     .rule .login {
       white-space: nowrap;
     }
-    /* The rule's name keeps together where it fits on a line ("Merged into main", never "Merged into / main"); longer than the line (a 100-character branch pattern), it wraps inside itself. Its padding to the 24 px target is taken back by its margin, so the line keeps its height. */
-    .rule .rule-name {
+    /* The rule's name and the dot after it keep together where they fit on a line ("Merged into main ·", never "Merged into / main"); longer than the line (a 100-character branch pattern), the name wraps inside itself and the dot stays at its end. */
+    .rule .name {
       display: inline-block;
       max-inline-size: 100%;
-      margin-block: calc(var(--rule-link-pad) * -1);
     }
     .put-back {
       margin: var(--space-4) 0 0;

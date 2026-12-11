@@ -195,11 +195,16 @@ describe('ActivityList', () => {
         getComputedStyle(node).display,
       ]),
     ).toEqual([
-      ['Ready for review', 'normal', 'inline-block'],
+      ['Ready for review', 'normal', 'inline'],
       ['#1133', 'nowrap', 'inline'],
       ['maja-w', 'nowrap', 'inline'],
     ]);
-    expect(getComputedStyle(el.querySelector('.rule-name')!).maxInlineSize).toBe('100%');
+    const name = el.querySelector('.rule .name')!;
+    expect([
+      name.textContent?.replace(/\s+/g, ' ').trim(),
+      getComputedStyle(name).display,
+      getComputedStyle(name).maxInlineSize,
+    ]).toEqual(['Ready for review ·', 'inline-block', '100%']);
     // The login is small print, not the actor's name.
     const login = el.querySelector('.rule .login')!;
     expect(getComputedStyle(login).fontWeight).toBe(
