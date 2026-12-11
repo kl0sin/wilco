@@ -246,6 +246,19 @@ describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
     expect(calls).toEqual([{ keys: new Set(), all: true, catchUp: true }]);
   });
 
+  it('reads again on a return when the stream opened but no ready came (a proxy holding its events)', async () => {
+    const { live } = setUp();
+    const { calls, read } = reads();
+    live.watch({ project: 'DSP' }, read);
+    tab('hidden');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+    tab('visible');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(calls).toEqual([{ keys: new Set(), all: true, catchUp: true }]);
+  });
+
   it('does not read twice on a return when the stream works: its ready is the read', async () => {
     const { live } = setUp();
     last().send('ready');

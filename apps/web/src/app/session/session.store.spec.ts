@@ -48,14 +48,17 @@ describe('SessionStore', () => {
     ]);
   });
   it('signs the tab out after a refused stream only when the server says nobody is signed in (review 2026-12-11)', async () => {
-    const { client, store } = setup();
+    const { client, store, router } = setup();
+    const go = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await store.load();
     client.me.mockResolvedValueOnce('error');
     await store.endedIfGone();
     expect(store.status()).toBe('ready');
+    expect(go).not.toHaveBeenCalled();
     client.me.mockResolvedValueOnce(null);
     await store.endedIfGone();
     expect([store.status(), store.person()]).toEqual(['signedOut', null]);
+    expect(go).toHaveBeenCalledWith('/sign-in?returnUrl=%2F');
   });
   it('loads the person, their role and their rules once, and again on refresh', async () => {
     const { client, store } = setup();

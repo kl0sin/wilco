@@ -26,6 +26,7 @@ Each visible tab keeps one stream open on `GET /api/v1/live` (Server-Sent Events
 
 - nginx needs nothing more: wilco sends `X-Accel-Buffering: no` and a comment line every 25 seconds, inside nginx's default `proxy_read_timeout` of 60 seconds. Caddy flushes an event stream at once. Cloudflare needs nothing either.
 - Each API process holds one database connection of its own for `LISTEN`. `DATABASE_URL` must reach PostgreSQL directly or through a pooler in session mode: PgBouncer in transaction mode (`pool_mode=transaction`) breaks `LISTEN`, and pages then change only when they are read again.
+- A proxy that refuses the stream, or holds its events back, costs only the live part: pages are read again each time you come back to the tab, as before live updates.
 - Over plain HTTP/1.1 a browser opens at most six connections to one address, and each visible wilco tab takes one. Behind Caddy with TLS everything goes over HTTP/2, where this limit does not apply.
 
 ## Behind Cloudflare

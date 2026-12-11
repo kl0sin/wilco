@@ -43,8 +43,10 @@ export class LiveUpdates {
   private hiding: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private backoff = BACKOFF_FIRST_MS;
-  /** The last stream was refused before its `ready` (a proxy that refuses event streams): a return to the tab then reads by itself, as it did before live updates. */
-  private failed = false;
+  /** The last stream sent its `ready` and was not refused since. A proxy that refuses event streams, or answers and holds their events back, leaves it false: a return to the tab then reads by itself, as it did before live updates. */
+  private heard = false;
+  /** The tab was hidden: the next visible is a return. */
+  private away = false;
 
   constructor() {
     const follow = () => this.visible.set(this.document.visibilityState !== 'hidden');
@@ -64,11 +66,12 @@ export class LiveUpdates {
         this.hiding = null;
         if (!wanted) this.close();
         else if (visible) {
-          if (this.failed) this.tellAll({ keys: new Set(), all: true, catchUp: true });
+          if (this.away && !this.heard) this.tellAll({ keys: new Set(), all: true, catchUp: true });
           this.open();
         }
         // A quick switch away and back keeps the stream.
         else this.hiding = setTimeout(() => this.close(), HIDDEN_MS);
+        this.away = !visible;
       });
     });
   }
@@ -97,9 +100,10 @@ export class LiveUpdates {
     this.retry = null;
     const source = new EventSource('/api/v1/live');
     this.source = source;
+    this.heard = false;
     const catchUp = () => {
       this.backoff = BACKOFF_FIRST_MS;
-      this.failed = false;
+      this.heard = true;
       this.tellAll({ keys: new Set(), all: true, catchUp: true });
     };
     source.addEventListener('ready', catchUp);
@@ -109,7 +113,7 @@ export class LiveUpdates {
     source.addEventListener('error', () => {
       if (source.readyState !== EventSource.CLOSED || this.source !== source) return;
       this.source = null;
-      this.failed = true;
+      this.heard = false;
       void this.session.endedIfGone();
       this.retry = setTimeout(() => {
         this.retry = null;
