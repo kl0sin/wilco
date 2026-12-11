@@ -947,6 +947,47 @@ describe('BacklogStore', () => {
       expect(grouping(folded.server)).toHaveLength(21);
     });
 
+    /** Holds every request for "No epic", the last group a read asks for, until `open`; `reached` once one was asked. */
+    function holdNoEpic(server: ReturnType<typeof setup>['server']) {
+      const held = gate();
+      const state = { reached: false, open: held.open };
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes('epic=none')) {
+          state.reached = true;
+          await held.promise;
+        }
+        return server.fetch(input, init);
+      });
+      return state;
+    }
+
+    it('keeps a fold opened while a live read was on its way, with the rows it read (night CI 2026-12-11)', async () => {
+      const { store, server, keys } = setup(GROUPED);
+      await store.load('FLT', { view: 'grouped', closed: ['epic:FLT-212'] });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      expect(await store.unfold('epic:FLT-212')).toBe(true);
+      held.open();
+      await live;
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+    });
+
+    it('keeps the place of an epic moved while a live read was on its way (night CI 2026-12-11)', async () => {
+      const { store, server } = setup({ ...GROUPED, [ORDER]: placed() });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const moved = store.moveEpic('FLT-212', { before: 'FLT-180' });
+      held.open();
+      await live;
+      expect(store.epics()?.items.map((epic) => epic.key)).toEqual(['FLT-212', 'FLT-180']);
+      expect(await moved).toEqual({ ok: true });
+    });
+
     it("continues a group's own cursor fifty at a time", async () => {
       const { store, keys, sent } = setup({
         ...GROUPED,

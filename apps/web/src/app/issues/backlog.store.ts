@@ -198,6 +198,8 @@ export class BacklogStore {
   private run = 0;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
+  /** Counts the epics moved here (`moveEpic`): a read that began before one keeps the epics' order shown. */
+  private epicMoves = 0;
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -788,6 +790,7 @@ export class BacklogStore {
     const next = [...others.slice(0, at), moving, ...others.slice(at)];
     if (next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
     this.epicsValue.set({ ...epics, items: next });
+    ++this.epicMoves;
     const { run } = this;
     const send = async (): Promise<PlanOutcome> => {
       if (this.run !== run) return DROPPED;
@@ -811,6 +814,7 @@ export class BacklogStore {
   private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
     const filters = this.asked;
+    const { epicMoves } = this;
     const loaded = await this.read(this.key, run);
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
@@ -831,9 +835,34 @@ export class BacklogStore {
         this.updateFailedValue.set(true);
     } else {
       this.updateFailedValue.set(false);
-      if (draw) await draw(() => this.show(loaded));
-      else this.show(loaded);
+      if (draw) await draw(() => this.show(this.kept(loaded, epicMoves)));
+      else this.show(this.kept(loaded, epicMoves));
     }
+  }
+
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; an epic moved meanwhile keeps its place, which the move's own nudge reads again. */
+  private kept(loaded: Loaded, epicMoves: number): Loaded {
+    const { epics } = loaded;
+    if (!epics || filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
+    const lists = new Map(loaded.lists);
+    const cursors = new Map(loaded.cursors);
+    const groups = new Set<ListId>([...epics.items.map(groupOf), NO_EPIC]);
+    for (const [id, rows] of this.base)
+      if (
+        isGroup(id) &&
+        groups.has(id) &&
+        !lists.has(id) &&
+        !loaded.failed.has(id) &&
+        !this.closed.has(id)
+      ) {
+        lists.set(id, [...rows]);
+        cursors.set(id, this.cursorsValue().get(id) ?? null);
+      }
+    if (epicMoves === this.epicMoves) return { ...loaded, lists, cursors };
+    const order = (this.epicsValue()?.items ?? []).map((epic) => epic.key);
+    const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+    const items = [...epics.items].sort((a, b) => at(a.key) - at(b.key));
+    return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
   /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. */
