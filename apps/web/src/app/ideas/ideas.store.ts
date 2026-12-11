@@ -119,7 +119,7 @@ export class IdeasStore {
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
   /** The board's read on its way. */
   private reading: Promise<void> | null = null;
-  /** Counts one's own writes (a reorder, a save in place): a live read that began before one drops its answer, which the write's own nudge reads again, so the row never flickers back. */
+  /** Counts one’s own writes (a reorder, a save in place or in the pane): a live read that began before one drops its answer, which the write's own nudge reads again, so the row never flickers back. */
   private writes = 0;
 
   /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
@@ -329,6 +329,8 @@ export class IdeasStore {
 
   /** A change made in the issue preview's pane (issue preview design call 41): the row takes the idea's title, owner, fields and version as the server answered them, at once; the state zone waits for the board's read on close. */
   patch(issue: Issue): void {
+    // One's own save: a live read on its way drops its older answer; the save's own nudge reads again.
+    this.writes++;
     this.patchRow(issue.key, () => ({
       title: issue.title,
       owner: issue.assignee,

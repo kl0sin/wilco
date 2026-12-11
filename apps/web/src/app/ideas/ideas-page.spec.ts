@@ -5,7 +5,7 @@ import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
-import { fakeLive } from '../live/testing';
+import { FakeLive, fakeLive } from '../live/testing';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { CommandRegistry } from '../commands/command-registry';
@@ -97,6 +97,15 @@ describe('IdeasPage', () => {
     expect(reads()).toBe(2);
     expect(words('h1')).toBe('Ideas');
     expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('watches its project once across reads, so a nudge owed during a read is not dropped by watching anew (night CI 2026-12-11)', async () => {
+    const watch = vi.spyOn(FakeLive.prototype, 'watch');
+    const { fixture } = await render([board(), board()]);
+    const own = ideasBoard().project.key;
+    await fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    await fixture.whenStable();
+    expect(watch).toHaveBeenCalledTimes(1);
   });
 
   /** The page while `GET /ideas` is on its way, for the person the session names; `answer` lets the read through. */

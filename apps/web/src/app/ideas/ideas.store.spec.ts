@@ -194,6 +194,25 @@ describe('IdeasStore', () => {
     ).toEqual([second, first]);
   });
 
+  it('drops a live answer that left before a save in the pane, so the row keeps the saved owner (night CI 2026-12-11)', async () => {
+    const { store, server } = await start({ 'GET /ideas': { status: 200, body: ideasBoard() } });
+    await store.load();
+    const row = store.board()!.items[0]!;
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).includes('/ideas')) await gate;
+      return server.fetch(input, init);
+    });
+    const live = store.load(store.at(), true);
+    await new Promise((resolve) => setTimeout(resolve));
+    const maja = { id: '019aa0c0-0000-7000-8000-00000000a0a5', name: 'Maja W.', image: null };
+    store.patch(fleetIssue({ key: row.key, assignee: maja, version: row.version + 1 }));
+    open();
+    await live;
+    expect(store.board()!.items[0]!.owner?.name).toBe('Maja W.');
+  });
+
   it('takes "no board" (404 ideas_board_not_found) as a state of its own, not a failure', async () => {
     const { store } = await start({ 'GET /ideas': MISSING });
     await store.load();
