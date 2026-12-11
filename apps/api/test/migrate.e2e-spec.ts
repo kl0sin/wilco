@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the code rules (0036)', () => {
-    expect(migrationNames().at(-1)).toBe('0036_code_rules');
+  it("ends with the code rules' ledger per issue and event (0037)", () => {
+    expect(migrationNames().at(-1)).toBe('0037_code_rule_runs');
   });
 
   it('applies nothing the second time', async () => {
@@ -136,6 +136,7 @@ describe('the next release of projects made before 0029', () => {
       '0034_issue_event_actor',
       '0035_live',
       '0036_code_rules',
+      '0037_code_rule_runs',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -202,6 +203,7 @@ describe('last seen of people made before 0033', () => {
       '0034_issue_event_actor',
       '0035_live',
       '0036_code_rules',
+      '0037_code_rule_runs',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {

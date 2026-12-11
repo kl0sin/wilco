@@ -607,7 +607,7 @@ export const CODE_RULE_PULL_TRIGGERS: readonly CodeRuleTrigger[] = [
 /** `forward` "Only forward" (the default), `back` "Forward or back, never out of Done", `reopen` "Also out of Done" (decision 5). */
 export const codeRuleDirectionSchema = z.enum(['forward', 'back', 'reopen']);
 export type CodeRuleDirection = z.infer<typeof codeRuleDirectionSchema>;
-/** Why a rule left an issue where it was (decision 5's guards, in their order). */
+/** Why a rule left an issue where it was (decision 5's guards, in their order), or `failed`: wilco could not work the run after its tries (decision 10). */
 export const codeRuleReasonSchema = z.enum([
   'person_moved',
   'not_forward',
@@ -622,6 +622,7 @@ export const codeRuleReasonSchema = z.enum([
   'deleted',
   'merged_elsewhere',
   'already_there',
+  'failed',
 ]);
 export type CodeRuleReason = z.infer<typeof codeRuleReasonSchema>;
 /** At most this many rules a project (decision 9). */

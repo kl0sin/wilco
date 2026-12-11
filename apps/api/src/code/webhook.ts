@@ -549,16 +549,18 @@ export class WebhookHandler {
             branch: pr.base.ref,
           }),
         });
-        if (trigger === 'pr_closed' || trigger === 'pr_merged')
-          await reopenWaitingMerges(
-            trx,
-            links.filter((l) => l.source !== 'body').map((l) => l.issue_id),
-          );
       }
       await enqueueRuns(trx, [
         ...edges,
         ...(await reachedEdges(trx, reached, payload.repository.full_name)),
       ]);
+      // After its own runs: a merge a rule hears moves the issue itself, naming this pull request.
+      if (trigger === 'pr_closed' || trigger === 'pr_merged')
+        await reopenWaitingMerges(
+          trx,
+          links.filter((l) => l.source !== 'body').map((l) => l.issue_id),
+          `pr:${id}`,
+        );
       // A new pull request naming an issue may ask a kept suggestion again.
       await suggestFor(trx, [...named.values()]);
     };

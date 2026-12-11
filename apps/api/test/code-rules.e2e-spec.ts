@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { codeRulesSchema, codeRuleTrialsSchema, type CodeRuleDraft } from '@wilco/contracts';
 import { randomUUID } from 'node:crypto';
 import { type Kysely, sql } from 'kysely';
@@ -478,6 +479,106 @@ describe('code rules', () => {
       ),
     );
     expect(await statusOf(other.key)).toBe('Ready for QA');
+    // The second merge moved it and is named; the first one's merge still waits (code rules design, decision 5.7).
+    const [moved] = await rows(
+      sql<{
+        meta: { cause: { number: number } };
+      }>`select meta from issue_event where issue_id = ${other.id} and kind = 'transitioned'`,
+    );
+    expect(moved!.meta.cause.number).toBe(b.number);
+    expect((await runs()).filter((r) => r.key === other.key)).toEqual([
+      { key: other.key, state: 'skipped', reason: 'other_pr_open' },
+      { key: other.key, state: 'moved', reason: null },
+    ]);
+  });
+
+  it('moves an issue once per event, whichever rule comes first after a reorder; one pull request still moves it when ready and when merged', async () => {
+    const added = await add(
+      draft({ basePattern: 'main', to: 'Code review' }),
+      draft({ to: 'In progress' }),
+      draft({ trigger: 'pr_merged', basePattern: 'main', to: 'Ready for QA' }),
+    );
+    const item = await issue('Depot map loses its pins');
+    const opened = pr({ title: `${item.key} Keep the pins` });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, opened));
+    expect(await statusOf(item.key)).toBe('Code review');
+    await put(item.key, 'To do');
+    const [main, any, merged] = added.rules;
+    await as(f.anna)
+      .put('/projects/DSP/code/rules/order', {
+        version: added.version,
+        ids: [any!.id, main!.id, merged!.id],
+      })
+      .expect(200);
+    // The same pull request marked ready again: the rule now first would hear it, but this event moved the issue once already.
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, { ...opened, updatedAt: later() }, 'ready_for_review'),
+    );
+    expect(await statusOf(item.key)).toBe('To do');
+    // Its merge is another event.
+    const at = later(2);
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        { ...opened, merged: { at, by: 'jan-s', sha: sha('pins') }, updatedAt: at },
+        'closed',
+      ),
+    );
+    expect(await statusOf(item.key)).toBe('Ready for QA');
+  });
+
+  it('gives up on a run that keeps failing after five tries, says so in Recent, and never lets failing runs hold back the others', async () => {
+    const [rule] = (await add(draft({ to: 'Code review' }))).rules;
+    const stuck = await issue('Depot scale reads zero');
+    const throwing = new Set<string>();
+    for (let n = 0; n < 51; n++)
+      throwing.add(
+        (
+          await one(
+            sql<{
+              id: string;
+            }>`insert into code_rule_run (rule_id, issue_id, subject, occurred_at, cause) values (${rule!.id}, ${stuck.id}, ${`pr:${randomUUID()}`}, now(), ${JSON.stringify(causeOf('pr_ready'))}) returning id`,
+          )
+        ).id,
+      );
+    const runner = f.app.get(RuleRunner);
+    const work = runner.work.bind(runner);
+    const quiet = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const spy = vi.spyOn(runner, 'work').mockImplementation(async (id) => {
+      if (throwing.has(id)) throw new Error('A run that always fails');
+      return work(id);
+    });
+    try {
+      const item = await issue('Depot scale rounds down');
+      await send(
+        'pull_request',
+        pullRequestEvent(DISPATCH_WEB, pr({ title: `${item.key} Round` })),
+      );
+      // Fifty-one older runs that throw do not hold back the delivery's own.
+      expect(await statusOf(item.key)).toBe('Code review');
+      const states = async () =>
+        rows(
+          sql<{
+            state: string;
+            reason: string | null;
+            n: number;
+          }>`select state, reason, count(*)::int as n from code_rule_run where issue_id = ${stuck.id} group by state, reason`,
+        );
+      expect(await states()).toEqual([{ state: 'pending', reason: null, n: 51 }]);
+      for (let n = 0; n < 4; n++)
+        await send('pull_request', pullRequestEvent(DISPATCH_WEB, pr({ title: 'Unrelated work' })));
+      expect(await states()).toEqual([{ state: 'skipped', reason: 'failed', n: 51 }]);
+      expect((await rules()).rules[0]!.recent[0]).toMatchObject({
+        issue: { key: stuck.key },
+        state: 'skipped',
+        reason: 'failed',
+      });
+    } finally {
+      spy.mockRestore();
+      quiet.mockRestore();
+    }
   });
 
   it('frees a waiting merge when the other pull request is merged into a branch no rule hears', async () => {
@@ -543,7 +644,9 @@ describe('code rules', () => {
       await held;
     });
     await judging;
-    const close = db.transaction().execute((trx) => reopenWaitingMerges(trx, [item.id]));
+    const close = db
+      .transaction()
+      .execute((trx) => reopenWaitingMerges(trx, [item.id], `pr:${randomUUID()}`));
     try {
       await untilWaiting(1);
     } finally {

@@ -72,6 +72,8 @@ export function reasonWords(reason: CodeRuleReason, from: string, to: string): s
       return $localize`its code is merged in another pull request`;
     case 'already_there':
       return $localize`it is in ${to}:to: already`;
+    case 'failed':
+      return $localize`the rule kept failing on it`;
   }
 }
 

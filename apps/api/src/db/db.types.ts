@@ -304,6 +304,7 @@ export interface CodeRule {
 export interface CodeRuleRun {
   cause: Json;
   created_at: Generated<Timestamp>;
+  failures: Generated<number>;
   from_status_id: string | null;
   id: Generated<string>;
   issue_id: string;

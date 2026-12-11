@@ -105,7 +105,7 @@ export async function reachedEdges(
   });
 }
 
-/** Step 1, in the webhook's transaction: a pending run per issue of each edge, for the first rule in list order of the issue's project that hears the trigger and fits its condition. A project that has no rule writes nothing; a run already written (GitHub sent the event again) stays as it is. */
+/** Step 1, in the webhook's transaction: a pending run per issue of each edge, for the first rule in list order of the issue's project that hears the trigger and fits its condition. A project that has no rule writes nothing; a run already written for that issue and event (GitHub sent the event again, or the rules were reordered since) stays as it is. */
 export async function enqueueRuns(trx: Kysely<DB>, edges: readonly RuleEdge[]): Promise<void> {
   const issueIds = [...new Set(edges.flatMap((e) => e.issueIds))];
   if (issueIds.length === 0) return;
@@ -165,18 +165,20 @@ export async function enqueueRuns(trx: Kysely<DB>, edges: readonly RuleEdge[]): 
     await trx
       .insertInto('code_rule_run')
       .values(runs)
-      .onConflict((oc) => oc.columns(['rule_id', 'issue_id', 'subject']).doNothing())
+      // One run per issue and event, whichever rule took it (`code_rule_run_once`): GitHub sending it again, or another rule first after a reorder, moves nothing.
+      .onConflict((oc) => oc.doNothing())
       .execute();
 }
 
-/** A pull request closed, merged or not (into any branch, heard by a rule or not): a merge that waited for it (`other_pr_open`) is worked again (decision 5.7). A merge run the runner holds right now is waited for and taken as it commits, so one judged while this pull request was still open is not left waiting for good. */
+/** A pull request closed, merged or not (into any branch, heard by a rule or not): a merge that waited for it (`other_pr_open`) is worked again (decision 5.7), unless this close's own merge is heard by a rule (`subject`'s `pr_merged` run, written just before): then that run moves the issue and names this pull request, the last one merged, and the waiting one stays. A merge run the runner holds right now is waited for and taken as it commits, so one judged while this pull request was still open is not left waiting for good. */
 export async function reopenWaitingMerges(
   trx: Kysely<DB>,
   issueIds: readonly string[],
+  subject: string,
 ): Promise<void> {
   if (issueIds.length === 0) return;
   await trx
-    .updateTable('code_rule_run')
+    .updateTable('code_rule_run as run')
     .set({ state: 'pending', reason: null, worked_at: null })
     .where((eb) =>
       eb.or([
@@ -184,9 +186,12 @@ export async function reopenWaitingMerges(
         eb.and([eb('state', '=', 'skipped'), eb('reason', '=', 'other_pr_open')]),
       ]),
     )
-    .where(sql<boolean>`issue_id = any(${[...issueIds]}::uuid[])`)
-    .where('rule_id', 'in', (eb) =>
+    .where(sql<boolean>`run.issue_id = any(${[...issueIds]}::uuid[])`)
+    .where('run.rule_id', 'in', (eb) =>
       eb.selectFrom('code_rule').select('id').where('trigger', '=', 'pr_merged'),
+    )
+    .where(
+      sql<boolean>`not exists (select 1 from code_rule_run own where own.issue_id = run.issue_id and own.subject = ${subject} and own.cause->>'trigger' = 'pr_merged')`,
     )
     .execute();
 }
@@ -352,6 +357,8 @@ export const verdict = (rule: RuleRow, facts: Facts): CodeRuleReason | null =>
   );
 
 const BATCH = 50;
+/** A run that throws this many times stays `skipped` as `failed` (decision 10): it is tried once a drain, after every delivery, and never holds back the runs behind it. */
+export const TRIES = 5;
 
 /** Step 2: works the pending runs after a delivery is answered, and at start (decision 10). One drain at a time per process; a kick while it runs drains once more after. Two processes never work one run (`for update skip locked`). */
 @Injectable()
@@ -400,24 +407,56 @@ export class RuleRunner implements OnApplicationBootstrap, BeforeApplicationShut
   }
 
   private async drain(): Promise<void> {
+    // The runs that failed in this drain: left out of its next batches, tried again at the next one.
+    const failed: string[] = [];
     for (;;) {
-      const batch = await this.db
+      let query = this.db
         .selectFrom('code_rule_run')
         .select('id')
         .where('state', '=', 'pending')
         .orderBy('created_at')
         .orderBy('id')
-        .limit(BATCH)
-        .execute();
-      let worked = 0;
+        .limit(BATCH);
+      if (failed.length > 0) query = query.where(sql<boolean>`not (id = any(${failed}::uuid[]))`);
+      const batch = await query.execute();
+      let done = 0;
       for (const { id } of batch)
         try {
-          if (await this.work(id)) worked++;
+          if (await this.work(id)) done++;
         } catch (error) {
-          // ponytail: a run that fails stays pending and is tried at the next delivery; a dead-letter state if one ever keeps failing.
           this.logger.error({ msg: 'code rule run failed', run: id, error: loggable(error) });
+          if (await this.failed(id)) {
+            failed.push(id);
+            done++;
+          }
         }
-      if (worked === 0) return;
+      if (done === 0) return;
+    }
+  }
+
+  /** Counts a run's failure; at the last try it stays skipped as `failed`. Answers whether it was counted (not when the database itself is out of reach). */
+  private async failed(id: string): Promise<boolean> {
+    try {
+      const last = sql<boolean>`failures + 1 >= ${TRIES}`;
+      await this.db
+        .updateTable('code_rule_run')
+        .set({
+          failures: sql<number>`failures + 1`,
+          state: sql<string>`case when ${last} then 'skipped' else state end`,
+          reason: sql<string | null>`case when ${last} then 'failed' end`,
+          worked_at: sql<Date | null>`case when ${last} then now() end`,
+        })
+        .where('id', '=', id)
+        .where('state', '=', 'pending')
+        .execute();
+      return true;
+    } catch (error) {
+      this.logger.error({
+        msg: 'code rule run failure not counted',
+        run: id,
+        error: loggable(error),
+      });
+      return false;
     }
   }
 
