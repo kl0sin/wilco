@@ -97,8 +97,8 @@ describe('Styleguide', () => {
       section.querySelector('app-conflict-banner'),
       section.querySelectorAll('ul[aria-label="Issues"] > li').length,
       section.querySelectorAll('app-issue-list .wl-skeleton').length > 0,
-      // Two status controls and two rails more in the container sample, at 639 and 641 px (issue preview plan, task 1b.4).
-    ]).toEqual([5, 6, null, null, 5, true]);
+      // Two status controls and two rails more in the container sample, at 639 and 641 px (issue preview plan, task 1b.4), and one more control in the live updates' header writing its title.
+    ]).toEqual([6, 6, null, null, 5, true]);
     button(section, 'Move to Closed').click();
     await fixture.whenStable();
     expect(section.querySelectorAll('app-move-panel input[type="radio"]').length).toBe(3);
@@ -735,8 +735,8 @@ describe('Styleguide', () => {
       'J',
       ['false', 'true'],
       true,
-      // The cards, the labelled cards and the epic cards (with the three that carry a tag and blockers or their twin).
-      6 + 6 + 9,
+      // The cards, the labelled cards and the epic cards (with the three that carry a tag and blockers or their twin), and the two live updates' cards with a who-tag.
+      6 + 6 + 9 + 2,
       6 + 5,
       5,
       5,

@@ -25,6 +25,7 @@ import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
 import { MentionPicker, type MentionChoices } from '../issues/mention-picker';
 import { StatusControl } from '../issues/status-control';
+import { WhoTag } from '../ui/atoms/who-tag';
 import { FLEET, SPRINTS, fleetIssue, issuePeople, listItem, status, type } from '../issues/testing';
 
 const person = (n: number, name: string): PersonRef => ({
@@ -72,6 +73,7 @@ class MentionSample {
     ActivitySection,
     MentionSample,
     MentionPicker,
+    WhoTag,
   ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
@@ -375,6 +377,36 @@ class MentionSample {
     <h3 i18n>Issue rows while loading</h3>
     <app-issue-list [items]="null" />
 
+    <h3 i18n>
+      Live updates: who changed a field just now (a person, an assistant, a long name in a narrow
+      row), standing here; on the page for 4 s
+    </h3>
+    <ul class="live-tags">
+      <li><app-who-tag [person]="tagged.piotr" /></li>
+      <li><app-who-tag [person]="tagged.jan" [client]="assistant" /></li>
+      <li class="narrow-tag"><app-who-tag [person]="tagged.long" [client]="assistant" /></li>
+    </ul>
+
+    <h3 i18n>Live updates: the note under a title and a description being written</h3>
+    <div class="live-notes">
+      <app-issue-header
+        [issue]="full"
+        [statuses]="project.statuses"
+        [canUpdate]="true"
+        [canMove]="true"
+        [editingTitle]="true"
+        [titleDraft]="'Show the arrival window in the driver app, per stop'"
+        [titleNote]="titleNote"
+      />
+      <app-description-card
+        [description]="halfDraft"
+        [canEdit]="true"
+        [editing]="true"
+        [draft]="halfDraft"
+        [note]="descriptionNote"
+      />
+    </div>
+
     <!-- The parts in a preview's frame: their narrow look by the frame's width, whatever the window (issue preview plan, task 1b.4). -->
     <h3 i18n>Issue parts in a container: 639 and 641 px wide</h3>
     @for (width of containers; track width) {
@@ -400,6 +432,27 @@ class MentionSample {
   styles: `
     :host {
       display: block;
+    }
+    .live-tags {
+      --who-stands: 100000s;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-16);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .live-tags > li {
+      display: flex;
+      min-inline-size: 0;
+    }
+    .narrow-tag {
+      inline-size: 160px;
+    }
+    .live-notes {
+      display: grid;
+      gap: var(--space-16);
     }
     /* A preview's frame declares both names: sheet for the page's grid, frame for the parts' narrow look. */
     .container {
@@ -493,6 +546,20 @@ export class IssueParts {
 
   /** Writing samples (comments plan Task 3.9): Anna, a Member of Dispatch. Each stream keeps its own comment ids. */
   protected readonly halfDraft = 'Checked the depot zone: **Europe/Warsaw**, not the browser’s.';
+  /** Who the tags name: a person, a person's assistant, and a long name in a narrow row. */
+  protected readonly tagged = {
+    piotr: PIOTR,
+    jan: { ...JAN, name: 'Jan S.' },
+    long: {
+      id: '019aa0c0-0000-7000-8000-000000000077',
+      name: 'Magdalena Wiśniewska-Kowalczyk',
+      image: null,
+    },
+  };
+  /** An assistant's own name, as its client sends it: not words of wilco's. */
+  protected readonly assistant = 'Claude Code';
+  protected readonly titleNote = $localize`Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.`;
+  protected readonly descriptionNote = $localize`Maja W. changed the description over MCP · Claude Code while you were writing. Save puts yours in its place; Cancel shows theirs.`;
   protected readonly idConflictLine = $localize`A comment from this draft was already sent. Comment again to add this text as a new comment.`;
   protected readonly commentConflict = $localize`This comment changed while you were editing. Your change was not saved.`;
   protected readonly conflictLine = $localize`Not saved: this comment changed meanwhile.`;

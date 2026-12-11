@@ -1,7 +1,7 @@
 import { Component, booleanAttribute, computed, input } from '@angular/core';
 import { Face } from './face';
 
-/** Who changed it (live updates design, option B, the owner's choice of 2026-12-11): the face and name of whoever changed a card, a row or a field just now, filled in ink, with the assistant after a dot ("Maja W. · Claude Code"). It fades in, stands for 4 s, then fades out (opacity only; under reduced motion the tokens make both instant), and its page takes it away after. The words beside it (a card's foot line, Activity) say the same, so it is hidden from screen readers. The card places it on its top edge (`edge`), a field beside its value. */
+/** Who changed it (live updates design, option B, the owner's choice of 2026-12-11): the face and name of whoever changed a card, a row or a field just now, filled in ink, with the assistant after a dot ("Maja W. · Claude Code"). It fades in, stands for 4 s, then fades out (opacity only; under reduced motion the tokens make both instant), and its page takes it away after (the styleguide keeps it standing with `--who-stands`). The words beside it (a card's foot line, Activity) say the same, so it is hidden from screen readers. The card places it on its top edge (`edge`), a field beside its value. */
 @Component({
   selector: 'app-who-tag',
   imports: [Face],
@@ -28,7 +28,13 @@ import { Face } from './face';
       pointer-events: none;
       animation:
         wl-fade-in var(--dur-base) var(--curve-out) both,
-        wl-fade-out var(--dur-base) var(--curve-in) 4s forwards;
+        wl-fade-out var(--dur-base) var(--curve-in) var(--who-stands, 4s) forwards;
+    }
+    /* Under reduced motion it appears and goes without fading: its page takes it away. */
+    @media (prefers-reduced-motion: reduce) {
+      :host {
+        animation: none;
+      }
     }
     :host(.edge) {
       position: absolute;

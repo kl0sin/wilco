@@ -10,6 +10,7 @@ import { LABEL_FILTER, type LabelFilter } from '../issues/label-chips';
 import { EPIC_FILTER, type EpicFilter } from '../issues/epic-filter';
 import { BOARD, FLEET, PEOPLE, boardCard, status } from '../issues/testing';
 import { ChangedMark } from '../ui/atoms/changed-mark';
+import { LIVE_TAGS, type Who } from '../live/live-tags';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -56,6 +57,26 @@ const [ONE, CHANGED, STUCK] = [
   ],
   providers: [
     { provide: NOW, useValue: () => BOARD_NOW },
+    // Two cards someone else changed just now (live updates, option B): a person, and a person's assistant with a long name.
+    {
+      provide: LIVE_TAGS,
+      useValue: signal<ReadonlyMap<string, Who>>(
+        new Map([
+          ['DSP-16', { person: PEOPLE.piotr, client: null }],
+          [
+            'DSP-31',
+            {
+              person: {
+                id: '019aa0c0-0000-7000-8000-000000000077',
+                name: 'Magdalena Wiśniewska-Kowalczyk',
+                image: null,
+              },
+              client: 'Claude Code',
+            },
+          ],
+        ]),
+      ),
+    },
     {
       provide: EPIC_FILTER,
       useFactory: (): EpicFilter => {
@@ -176,6 +197,19 @@ const [ONE, CHANGED, STUCK] = [
             [moves]="movesOf(card)"
             (picked)="pick(card, $event)"
           />
+        </li>
+      }
+    </ul>
+
+    <h3 i18n>
+      Live updates (option B): a card someone else changed just now wears their face and name on its
+      top edge, a person's or an assistant's, a long name cut to the card; it stands here, on the
+      board for 4 s
+    </h3>
+    <ul class="cards live">
+      @for (card of liveCards; track card.key) {
+        <li [attr.data-key]="card.key">
+          <app-board-card [card]="card" [days]="days" [today]="today" />
         </li>
       }
     </ul>
@@ -325,6 +359,11 @@ const [ONE, CHANGED, STUCK] = [
       inline-size: var(--board-column);
       max-inline-size: 100%;
     }
+    /* The tags stand while the styleguide is open, and the row leaves room for the edge they sit on. */
+    .live {
+      --who-stands: 100000s;
+      padding-block-start: var(--space-12);
+    }
     /* The card as a board column holds it: the column's 314 px less its 6 px sides, so 278 px for chips, as the links design measured. */
     .blocked > li,
     .twins > li {
@@ -374,6 +413,37 @@ export class BoardParts {
   /** A card being dragged from Reopened, which the refusing column says it may not take. */
   protected readonly dragged = boardCard('FLT-449', { status: status('Reopened') });
   protected readonly refuse = () => false;
+  protected readonly liveCards: readonly BoardCard[] = [
+    boardCard('DSP-16', {
+      title: 'Show the arrival window on the driver’s app',
+      status: status('In progress'),
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'In progress',
+        actor: PEOPLE.piotr,
+        via: 'web',
+        clientName: null,
+        at: '2026-11-23T08:58:00.000Z',
+      },
+    }),
+    boardCard('DSP-31', {
+      title: 'Driver app: copy for the arrival window',
+      lastChange: {
+        kind: 'field_changed',
+        field: 'priority',
+        newDisplay: 'High',
+        actor: {
+          id: '019aa0c0-0000-7000-8000-000000000077',
+          name: 'Magdalena Wiśniewska-Kowalczyk',
+          image: null,
+        },
+        via: 'mcp',
+        clientName: 'Claude Code',
+        at: '2026-11-23T08:59:00.000Z',
+      },
+    }),
+  ];
   protected readonly cards: readonly BoardCard[] = [
     ONE,
     { ...CHANGED, priority: 'highest' },
