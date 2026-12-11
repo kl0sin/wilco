@@ -954,7 +954,7 @@ export const CODE_RULES: CodeRules = {
           reason: null,
           from: 'Code review',
           to: 'Ready for QA',
-          cause: cause({ number: 128, login: 'jan-s', branch: 'main' }),
+          cause: cause({ number: 1128, login: 'jan-s', branch: 'main' }),
           at: at(-2, '14:02'),
         },
         {
@@ -963,7 +963,7 @@ export const CODE_RULES: CodeRules = {
           reason: 'other_pr_open',
           from: 'Code review',
           to: null,
-          cause: cause({ number: 131, login: 'maja-w', branch: 'main' }),
+          cause: cause({ number: 1131, login: 'maja-w', branch: 'main' }),
           at: at(-2, '13:40'),
         },
       ],

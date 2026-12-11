@@ -121,8 +121,8 @@ describe('Settings › Code and environments: the rules', () => {
     rows[1]!.querySelector<HTMLButtonElement>('app-disclosure button')!.click();
     await fixture.whenStable();
     expect([...rows[1]!.querySelectorAll('.lines li')].map((li) => text(li))).toEqual([
-      'Moved FLT-215 from Code review to Ready for QA #128 · Tue 1 Dec',
-      'FLT-221 stayed: another pull request for it is still open #131 · Tue 1 Dec',
+      'Moved FLT-215 from Code review to Ready for QA #1128 · Tue 1 Dec',
+      'FLT-221 stayed: another pull request for it is still open #1131 · Tue 1 Dec',
     ]);
     // No counts anywhere.
     expect(text(el())).not.toMatch(/\d+ (issues|moves|times)/);
@@ -153,7 +153,7 @@ describe('Settings › Code and environments: the rules', () => {
           cause: {
             trigger: 'pr_merged',
             repository: 'dispatch-team/dispatch-web',
-            number: 127,
+            number: 1127,
             title: null,
             url: null,
             login: 'jan-s',
@@ -187,7 +187,7 @@ describe('Settings › Code and environments: the rules', () => {
     into.dispatchEvent(new Event('input'));
     await fixture.whenStable();
     expect([...form().querySelectorAll('.tried li')].map((li) => text(li))).toEqual([
-      '#127 merged into main · just now FLT-226 would move from Code review to Ready for QA',
+      '#1127 merged into main · just now FLT-226 would move from Code review to Ready for QA',
     ]);
     expect([...form().querySelectorAll('.radio')].map((r) => text(r))).toEqual([
       'Only forward Moves only to a later status. Recommended.',

@@ -75,6 +75,7 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Manage people and organisation roles](admin/manage-people.md)
 - [Set the organisation's name and time zone](admin/set-the-organisation-name-and-time-zone.md)
 - [Connect GitHub and set environments](admin/connect-github-and-environments.md)
+- [Move issues with their code](admin/move-issues-with-their-code.md)
 - [Start the Ideas board](admin/start-the-ideas-board.md)
 - [Archive a project](admin/archive-a-project.md)
 - [Who sees what](admin/who-sees-what.md): every role, side by side.

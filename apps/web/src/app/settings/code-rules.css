@@ -1,5 +1,7 @@
 /* Settings › Code and environments › Rules (code-rules prototype, list option A "Sentences"): the section's parts as Environments draws them, one card of rows, each its sentence, its direction in the quiet ink, the switch and More at the right, Recent folded under it. */
 :host {
+  /* The narrowest of two fields side by side in the form; one column under it. */
+  --rule-field: 220px;
   display: block;
   margin-block-start: var(--space-40);
 }
@@ -168,7 +170,7 @@ b {
 }
 .pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rule-field)), 1fr));
   gap: var(--space-16);
 }
 .option {

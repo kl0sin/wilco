@@ -153,9 +153,9 @@ describe('ActivityList', () => {
       cause: {
         trigger: 'pr_ready',
         repository: 'dispatch-team/dispatch-web',
-        number: 133,
+        number: 1133,
         title: 'Keep the pad centred',
-        url: 'https://github.com/dispatch-team/dispatch-web/pull/133',
+        url: 'https://github.com/dispatch-team/dispatch-web/pull/1133',
         login: 'maja-w',
         branch: 'main',
         environment: null,
@@ -177,14 +177,14 @@ describe('ActivityList', () => {
     const el = fixture.nativeElement as HTMLElement;
     const said = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
     expect(said(el.querySelector('.first'))).toBe(
-      'wilco moved this from In progress to Code review by the rule Ready for review · #133 by maja-w',
+      'wilco moved this from In progress to Code review by the rule Ready for review · #1133 by maja-w',
     );
     expect(el.querySelector('.face app-mark')).not.toBeNull();
     expect(el.querySelector('.rule a')?.getAttribute('href')).toBe(
       '/projects/FLT/settings/code#rules',
     );
     expect(el.querySelectorAll('.rule a')[1]?.getAttribute('href')).toBe(
-      'https://github.com/dispatch-team/dispatch-web/pull/133',
+      'https://github.com/dispatch-team/dispatch-web/pull/1133',
     );
     expect(el.querySelector('.put-back')).toBeNull();
     fixture.componentRef.setInput('undoable', ruled.requestId);

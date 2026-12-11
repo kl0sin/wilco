@@ -75,13 +75,13 @@ export function reasonWords(reason: CodeRuleReason, from: string, to: string): s
   }
 }
 
-/** What made a rule work, short: "#128", "feature/dsp-221-pad", "staging". */
+/** What made a rule work, short: "#42", "feature/dsp-221-pad", "staging". */
 export function causeWhat(cause: CodeRuleCause): string {
   if (cause.number !== null) return `#${cause.number}`;
   return cause.environment ?? cause.branch ?? '';
 }
 
-/** The event a dry run's line tried, before its arrow: "#128 merged into main", "#131 ready for review", "feature/dsp-221 pushed", "staging reached". */
+/** The event a dry run's line tried, before its arrow: "#42 merged into main", "#45 ready for review", "feature/dsp-221 pushed", "staging reached". */
 export function eventWords(cause: CodeRuleCause): string {
   const what = causeWhat(cause);
   switch (cause.trigger) {

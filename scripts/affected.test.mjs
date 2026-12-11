@@ -88,9 +88,14 @@ test('a web component runs its category and the flows about its screen', () => {
 test('an API service runs its folder’s e2e specs and flows, and no styleguide', () => {
   const choice = choose(['apps/api/src/code/releases.service.ts']);
   assert.deepEqual(choice.look, []);
-  assert.deepEqual(choice.flows, ['flows/code.spec.ts', 'flows/releases.spec.ts']);
+  assert.deepEqual(choice.flows, [
+    'flows/code.spec.ts',
+    'flows/code-rules.spec.ts',
+    'flows/releases.spec.ts',
+  ]);
   assert.deepEqual(choice.api, [
     'test/code-leaks.e2e-spec.ts',
+    'test/code-rules.e2e-spec.ts',
     'test/code.e2e-spec.ts',
     'test/environments.e2e-spec.ts',
     'test/releases-leaks.e2e-spec.ts',

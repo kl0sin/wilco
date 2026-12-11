@@ -195,7 +195,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     .rule a {
       color: inherit;
       text-decoration: underline;
-      text-underline-offset: 2px;
+      text-underline-offset: var(--space-2);
     }
     .put-back {
       margin: var(--space-4) 0 0;

@@ -9,7 +9,7 @@ also: GitHub, git, repository, repo, pull request, branch, commit, integration, 
 
 Once a project is connected to GitHub, every pull request, branch and commit that names an issue's key shows on that issue, such as DSP-221. With environments, each issue also shows where its code is, such as "staging · since yesterday", and releases can be cut from what reached staging.
 
-wilco only reads from GitHub. It never writes to it, and code reaching an environment never changes an issue's status.
+wilco only reads from GitHub. It never writes to it. Code changes an issue's status only when the project turns on a rule that says so (see [Move issues with their code](move-issues-with-their-code.md)).
 
 GitHub is connected once, for the whole organisation, in **Organisation › GitHub**. Each project then picks its repositories in its own **Settings**, under **Code and environments**.
 
@@ -81,13 +81,13 @@ Adding the second environment asks first, such as "Add production?". It names th
 ## Limits
 
 - Removing an environment forgets where issues reached it. An environment a release uses cannot be removed.
-- No status changes from code, and no history lines for it.
 - Everyone who reads the project reads the commit messages that name its issues, also people who cannot open the repository on GitHub.
 - An issue's arrival keeps its first time: later work on an issue that already shipped does not show in a later release.
-- Changes to these settings are not listed under **Changes**.
+- Changes to these settings are not listed under **Changes**, except the rules: who turned a rule on, off, changed or removed it is.
 
 ## Related
 
 - [See the code of an issue](../plan/see-the-code-of-an-issue.md)
 - [Plan and ship a release](../plan/plan-and-ship-a-release.md)
+- [Move issues with their code](move-issues-with-their-code.md)
 - [Create a project](create-a-project.md)
