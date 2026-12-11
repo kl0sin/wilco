@@ -92,6 +92,10 @@ describe('audit details', () => {
       code_release_changed: ['releaseId', 'fields'],
       code_release_issues_changed: ['releaseId', 'issueIds'],
       code_release_suggestion_answered: ['suggestionId', 'answer'],
+      code_rule_added: ['ruleId'],
+      code_rule_changed: ['ruleId', 'fields', 'enabled'],
+      code_rule_removed: ['ruleId'],
+      code_rules_reordered: [],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

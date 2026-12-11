@@ -201,7 +201,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       text-decoration: underline;
       text-underline-offset: var(--space-2);
     }
-    /* The pull request and the login stay whole ("#133", "maja-w", never "maja- / w"); the rule's name, up to a 100-character branch pattern, wraps at its spaces. */
+    /* The pull request number and the login stay whole ("maja-w", never "maja- / w"); the rule's name, up to a 100-character branch pattern, wraps at its spaces. */
     .rule .pr,
     .rule .login {
       white-space: nowrap;
