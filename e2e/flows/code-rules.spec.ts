@@ -200,6 +200,28 @@ for (const viewport of [
         ).toBeVisible();
         await expect.poll(async () => (await read()).status.name).toBe('Code review');
         await shoot(page, 'activity-put-back', tag, colorScheme, 'app-activity-list');
+
+        // 7. Back in Settings: the rule's Recent says the move, and its form tries itself on that merge.
+        await page.goto(`/projects/${key}/settings/code`);
+        const merged = rules.locator('li').filter({ hasText: 'merged into main' }).first();
+        await merged.getByRole('button', { name: 'Recent' }).click();
+        await expect(merged).toContainText(`Moved ${issue.key} from Code review to Ready for QA`);
+        await shoot(page, 'rules-recent', tag, colorScheme, 'app-code-rules .rules');
+        await axe(page, `Rules with Recent open at ${viewport.width}`);
+        if (viewport.width < 640) await noSideScroll(page, viewport.width);
+        await merged.getByRole('button', { name: /^More for the rule/ }).click();
+        await page.getByRole('menuitem', { name: 'Edit' }).click();
+        await expect(rules.locator('.tried li').first()).toContainText(issue.key);
+        await shoot(page, 'rules-edit', tag, colorScheme, '.rule-form');
+        await axe(page, `A rule's Edit with its dry run at ${viewport.width}`);
+        if (viewport.width < 640) await noSideScroll(page, viewport.width);
+
+        // 8. The Workflow tab says rules move issues too.
+        await page.goto(`/projects/${key}/settings/workflow`);
+        await expect(
+          page.getByRole('link', { name: 'Rules in Code and environments can move issues too.' }),
+        ).toBeVisible();
+        await shoot(page, 'workflow-line', tag, colorScheme);
       } finally {
         const answer = await page.request.get(`/api/v1/projects/${key}`);
         if (answer.ok()) {
