@@ -243,10 +243,13 @@ export class IdeaActs {
   private async takeBack(key: string, id: string): Promise<void> {
     // The Undo goes at once, so a second press sends nothing; focus, which was on it, goes back to the row.
     this.toasts.withdraw();
+    const standing = this.toasts.message();
     refocusAfterRender(this.injector, document.body, () => updateButton(key));
     const result = await this.store.takeBack(id);
-    if (result.ok) this.toasts.show($localize`Taken back.`, 'done');
-    else this.toasts.show($localize`The update was not taken back. Try again.`);
+    // A toast shown meanwhile (another change's, with its own Undo) stays: the late "Taken back." never takes its place.
+    if (result.ok) {
+      if (this.toasts.message() === standing) this.toasts.show($localize`Taken back.`, 'done');
+    } else this.toasts.show($localize`The update was not taken back. Try again.`);
     refocusAfterRender(this.injector, document.body, () => updateButton(key));
   }
 
