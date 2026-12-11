@@ -167,14 +167,15 @@ export class ConnectPage {
       void session.refresh();
     });
     inject(DestroyRef).onDestroy(() => this.forget());
-    // `?use=cli` (the command menu's "Use wilco from the terminal"): that tile, remembered as a click would, and the name taken off the address, so a later choice or a reload is the person's own.
+    // `?use=cli` (the command menu's "Use wilco from the terminal"): that tile, remembered as a click would, and the name taken off the address, so a later choice or a reload is the person's own. A name that is not a tile changes nothing and leaves the address too.
     effect(() => {
       const use = this.params().get('use');
-      if (!isUse(use)) return;
-      untracked(() => {
-        this.choose(use);
-        this.named.set(true);
-      });
+      if (use === null) return;
+      if (isUse(use))
+        untracked(() => {
+          this.choose(use);
+          this.named.set(true);
+        });
       void this.router.navigate([], {
         relativeTo: this.route,
         queryParams: { use: null },

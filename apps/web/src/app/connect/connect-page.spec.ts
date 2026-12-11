@@ -681,10 +681,11 @@ describe('ConnectPage', () => {
       expect(intoView.mock.contexts).toContain(page.el.querySelector('.steps-area'));
       // The steps' heading takes focus, so the app's arrival rule leaves it there and does not scroll back up to the h1.
       expect(document.activeElement).toBe(page.el.querySelector('#wl-connect-steps'));
-      // A name that is not a tile changes nothing.
+      // A name that is not a tile changes nothing, and leaves the address too.
       await TestBed.inject(Router).navigateByUrl('/?use=fax');
       await page.settle();
       expect(radios(page).find((radio) => radio.checked)?.value).toBe('cli');
+      expect(TestBed.inject(Router).url).toBe('/');
       // On the page already, with another tile chosen: the menu's row still brings the CLI's steps.
       await pick(page, 'code');
       intoView.mockClear();
