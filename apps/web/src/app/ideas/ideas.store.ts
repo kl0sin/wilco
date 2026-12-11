@@ -119,6 +119,8 @@ export class IdeasStore {
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
   /** The board's read on its way. */
   private reading: Promise<void> | null = null;
+  /** Counts one's own writes (a reorder, a save in place): a live read that began before one drops its answer, which the write's own nudge reads again, so the row never flickers back. */
+  private writes = 0;
 
   /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
   async load(at: string | null = this.at(), quiet = false): Promise<void> {
@@ -127,6 +129,7 @@ export class IdeasStore {
     this.at.set(at);
     const reading = trackPending(this.tasks, async () => {
       const run = ++this.run;
+      const writes = this.writes;
       const personId = this.personId();
       // The foot lines are read beside the board by the Ideas' own key: the place's, else the organisation's as the session names it. The address's key may be the parent project's, so an answer for another key than the board's own is dropped and read again by the board's.
       const asked = at ?? this.session.ideasBoard()?.key ?? null;
@@ -135,7 +138,7 @@ export class IdeasStore {
         asked === null ? null : this.forYou.forProject(asked),
       ]);
       if (run !== this.run) return;
-      if (quiet && !result.ok) return;
+      if (quiet && (!result.ok || writes !== this.writes)) return;
       const before = this.answer();
       const kept = before.personId === personId && before.at === at ? before : null;
       if (result.ok) {
@@ -251,6 +254,7 @@ export class IdeasStore {
 
   /** Saves an owner or field values in place (`PATCH /issues/:key` with the row's version), queued behind the row's earlier saves; the row takes the answer's owner, values and version. A 409 reads the board again, so the row shows the other person's change; any other refusal leaves the row as it was and drops the saves queued behind it. */
   edit(key: string, change: IdeaChange): Promise<EditOutcome> {
+    this.writes++;
     const queue = this.queues.get(key) ?? { chain: Promise.resolve(), generation: 0 };
     const { generation } = queue;
     const step = queue.chain.then(async (): Promise<EditOutcome> => {
@@ -293,6 +297,7 @@ export class IdeasStore {
     place: { before: string } | { after: string },
     change: (apply: () => void) => Promise<void>,
   ): Promise<string | null> {
+    this.writes++;
     return trackPending(this.tasks, async () => {
       await change(() =>
         this.answer.update((answer) => {

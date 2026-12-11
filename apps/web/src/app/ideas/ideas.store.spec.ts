@@ -166,6 +166,34 @@ describe('IdeasStore', () => {
     expect(store.state()).toBe('none');
   });
 
+  it('drops a live answer that left before one’s own reorder, so the row never flickers back (review 2026-12-11)', async () => {
+    const { store, server } = await start({
+      'GET /ideas': { status: 200, body: ideasBoard() },
+      'POST /projects/IDEA/order': { status: 200, body: { issues: [], move: null } },
+    });
+    await store.load();
+    const [first, second] = store.board()!.items.map((item) => item.key);
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).includes('/ideas')) await gate;
+      return server.fetch(input, init);
+    });
+    const live = store.load(store.at(), true);
+    await new Promise((resolve) => setTimeout(resolve));
+    const moved = store.move(second!, { before: first! }, async (apply) => apply());
+    await new Promise((resolve) => setTimeout(resolve));
+    open();
+    await live;
+    await moved;
+    expect(
+      store
+        .board()!
+        .items.slice(0, 2)
+        .map((item) => item.key),
+    ).toEqual([second, first]);
+  });
+
   it('takes "no board" (404 ideas_board_not_found) as a state of its own, not a failure', async () => {
     const { store } = await start({ 'GET /ideas': MISSING });
     await store.load();
