@@ -513,14 +513,20 @@
                 @if (entry.cause; as cause) {
                   @if (cause.number !== null && cause.url) {
                     ·
-                    <a [href]="cause.url" target="_blank" [attr.rel]="'noopener noreferrer'"
+                    <a
+                      class="pr"
+                      [href]="cause.url"
+                      target="_blank"
+                      [attr.rel]="'noopener noreferrer'"
                       >#{{ cause.number }}</a
                     >
                   } @else if (cause.environment ?? cause.branch; as where) {
                     · <span class="where">{{ where }}</span>
                   }
                   @if (cause.login) {
-                    &ngsp;<ng-container i18n>by {{ cause.login }}</ng-container>
+                    &ngsp;<ng-container i18n
+                      >by <span class="login">{{ cause.login }}</span></ng-container
+                    >
                   }
                 }
               </span>

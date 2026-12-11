@@ -186,6 +186,20 @@ describe('ActivityList', () => {
     expect(el.querySelectorAll('.rule a')[1]?.getAttribute('href')).toBe(
       'https://github.com/dispatch-team/dispatch-web/pull/1133',
     );
+    // The pull request and the login each stay whole on their line ("#1133", "maja-w"); the rule's name may wrap at its spaces.
+    const whole = [...el.querySelectorAll('.rule a, .rule .login')];
+    expect(
+      whole.map((node) => [node.textContent?.trim(), getComputedStyle(node).whiteSpace]),
+    ).toEqual([
+      ['Ready for review', 'normal'],
+      ['#1133', 'nowrap'],
+      ['maja-w', 'nowrap'],
+    ]);
+    // The login is small print, not the actor's name.
+    const login = el.querySelector('.rule .login')!;
+    expect(getComputedStyle(login).fontWeight).toBe(
+      getComputedStyle(el.querySelector('.rule')!).fontWeight,
+    );
     expect(el.querySelector('.put-back')).toBeNull();
     fixture.componentRef.setInput('undoable', ruled.requestId);
     await fixture.whenStable();
