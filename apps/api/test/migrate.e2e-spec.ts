@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the index of a person’s latest event in each project (0034)', () => {
-    expect(migrationNames().at(-1)).toBe('0034_issue_event_actor');
+  it('ends with the live updates’ triggers (0035)', () => {
+    expect(migrationNames().at(-1)).toBe('0035_live');
   });
 
   it('applies nothing the second time', async () => {
@@ -134,6 +134,7 @@ describe('the next release of projects made before 0029', () => {
       '0032_code_account_type',
       '0033_user_last_seen',
       '0034_issue_event_actor',
+      '0035_live',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -198,6 +199,7 @@ describe('last seen of people made before 0033', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0033_user_last_seen',
       '0034_issue_event_actor',
+      '0035_live',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {

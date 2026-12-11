@@ -146,6 +146,18 @@ describe('live updates', () => {
     await f?.app.close();
   });
 
+  it('pins the search path of its trigger functions', async () => {
+    expect(
+      await rows(
+        sql`select proname, proconfig from pg_proc where proname like 'live\\_%' order by proname`,
+      ),
+    ).toEqual([
+      { proname: 'live_access', proconfig: ['search_path=pg_catalog'] },
+      { proname: 'live_issue_event', proconfig: ['search_path=pg_catalog'] },
+      { proname: 'live_sprint', proconfig: ['search_path=pg_catalog'] },
+    ]);
+  });
+
   it('answers a session with an event stream that starts with ready', () => {
     expect(anna.status).toBe(200);
     expect(anna.headers['content-type']).toBe('text/event-stream; charset=utf-8');
