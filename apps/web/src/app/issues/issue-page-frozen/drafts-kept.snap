@@ -444,7 +444,7 @@
           <div class="rows">
             <app-activity-list>
               <ol aria-label="Activity" class="wl-entries">
-                <li appcommententry="" id="comment-019aa0c0-0000-7000-8000-000000000911" tabindex="-1">
+                <li appcommententry="" data-key="019aa0c0-0000-7000-8000-000000000911" id="comment-019aa0c0-0000-7000-8000-000000000911" tabindex="-1">
                   <span class="face">
                     <app-face aria-hidden="true" decorative="">
                       <svg aria-hidden="true" data-face="3" data-tone="4" height="24" viewBox="0 0 24 24" width="24">
@@ -481,7 +481,7 @@
                     <div class="prose">
                       <p>
                         "Seen on the depot tablets too."
-                <li appcommententry="" id="comment-019aa0c0-0000-7000-8000-000000000912" tabindex="-1">
+                <li appcommententry="" data-key="019aa0c0-0000-7000-8000-000000000912" id="comment-019aa0c0-0000-7000-8000-000000000912" tabindex="-1">
                   <span class="face">
                     <app-face aria-hidden="true" decorative="">
                       <svg aria-hidden="true" data-face="4" data-tone="3" height="24" viewBox="0 0 24 24" width="24">
@@ -510,7 +510,7 @@
                     <div class="prose">
                       <p>
                         "It comes back after a restart."
-                <li tabindex="-1">
+                <li data-key="019aa0c0-0000-7000-8000-000000000600 2026-11-10T09:00:00.000Z" tabindex="-1">
                   <span class="face">
                     <app-face aria-hidden="true" decorative="">
                       <svg aria-hidden="true" data-face="3" data-tone="4" height="24" viewBox="0 0 24 24" width="24">
