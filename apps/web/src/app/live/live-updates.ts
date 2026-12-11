@@ -27,6 +27,8 @@ interface Watcher {
   timer: ReturnType<typeof setTimeout> | null;
   reading: boolean;
   lastAt: number;
+  /** When the first nudge it owes came: a burst never holds its read back past 2 s after it. */
+  since: number;
 }
 
 /** Live updates (design 2026-12-11-wilco-live-updates, decisions 7 to 9): the one `EventSource` on `/api/v1/live`, held while someone is signed in and the tab is visible, closed 30 s after the tab is hidden and opened again on return (its `ready` is then the return-to-tab read). A page says what it shows (`watch`) and reads again through its own store when a nudge names it: 400 ms after the last nudge, at most once every 2 s, and once more after a read that a nudge arrived during. Loaded by the lazy pages and the sidebar's deferred For you mark, never by the initial bundle. */
@@ -67,7 +69,15 @@ export class LiveUpdates {
 
   /** Calls `read` when a nudge names what `target` shows, and after every catch-up; answers the function that stops it. */
   watch(target: LiveTarget, read: Watcher['read']): () => void {
-    const watcher: Watcher = { target, read, owed: null, timer: null, reading: false, lastAt: 0 };
+    const watcher: Watcher = {
+      target,
+      read,
+      owed: null,
+      timer: null,
+      reading: false,
+      lastAt: 0,
+      since: 0,
+    };
     this.watchers.add(watcher);
     return () => {
       this.watchers.delete(watcher);
@@ -131,9 +141,10 @@ export class LiveUpdates {
     for (const watcher of this.watchers) this.owe(watcher, live);
   }
 
-  /** Gathers what a watcher owes and starts its read: 400 ms after the last nudge, 2 s after its last read began, never two at once. */
+  /** Gathers what a watcher owes and starts its read: 400 ms after the last nudge but at most 2 s after the first it owes, 2 s after its last read began, never two at once. */
   private owe(watcher: Watcher, live: LiveRead): void {
     const owed = watcher.owed;
+    if (!owed) watcher.since = Date.now();
     watcher.owed = owed
       ? {
           keys: new Set([...owed.keys, ...live.keys]),
@@ -148,7 +159,10 @@ export class LiveUpdates {
 
   private schedule(watcher: Watcher): void {
     if (watcher.timer) clearTimeout(watcher.timer);
-    const wait = Math.max(GATHER_MS, watcher.lastAt + SPACING_MS - Date.now());
+    const now = Date.now();
+    // An assistant moving a card every 300 ms would otherwise put the read off until it stops.
+    const gather = Math.min(GATHER_MS, watcher.since + SPACING_MS - now);
+    const wait = Math.max(gather, watcher.lastAt + SPACING_MS - now, 0);
     watcher.timer = setTimeout(() => void this.run(watcher), wait);
   }
 

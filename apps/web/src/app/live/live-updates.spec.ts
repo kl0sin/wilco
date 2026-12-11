@@ -161,6 +161,24 @@ describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('reads within 2 s of the first nudge of a burst, however long it lasts (review 2026-12-11)', async () => {
+    const { live } = setUp();
+    const board = reads();
+    live.watch({ project: 'DSP' }, board.read);
+    // An assistant moving a card every 300 ms for 3 s.
+    for (let n = 0; n < 10; n++) {
+      last().send('nudge', { project: 'DSP', keys: [`DSP-${n}`] });
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(board.calls).toEqual([
+      { keys: new Set([0, 1, 2, 3, 4, 5, 6].map((n) => `DSP-${n}`)), all: false, catchUp: false },
+    ]);
+    // The next at most 2 s after it.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(board.calls).toHaveLength(2);
+    expect(board.calls[1]?.keys).toEqual(new Set(['DSP-7', 'DSP-8', 'DSP-9']));
+  });
+
   it('keeps a nudge gathered with a catch-up a catch-up, which marks nobody', async () => {
     const { live } = setUp();
     const board = reads();
