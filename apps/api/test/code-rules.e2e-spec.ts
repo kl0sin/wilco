@@ -780,7 +780,8 @@ describe('code rules', () => {
       expect(await statusOf(item.key)).toBe('Code review');
       await as(tom).post('/projects/DSP/undo', { key: item.key, move }).expect(200);
       expect(await statusOf(item.key)).toBe('To do');
-      // A second person's Put back of the same move reads as done.
+      // A second person's Put back of the same move reads as done, to one who may move the issue only.
+      await as(olek).post('/projects/DSP/undo', { key: item.key, move }).expect(403);
       await as(f.anna).post('/projects/DSP/undo', { key: item.key, move }).expect(200);
       expect(await statusOf(item.key)).toBe('To do');
       await send(

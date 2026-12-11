@@ -206,16 +206,6 @@ export class UndoService {
             version: issue.version,
           };
         };
-        // The same undo again (a retry after a lost answer, or a second person's Put back of a rule's move): it happened, whatever came after it.
-        const again = await trx
-          .selectFrom('issue_event')
-          .select('id')
-          .where('issue_id', '=', current.id)
-          .where(sql<SqlBool>`meta->>'undoes' = ${move}`)
-          .limit(1)
-          .executeTakeFirst();
-        if (again) return answer();
-
         const row = subject('Issue', {
           id: current.id,
           projectId: project.id,
@@ -235,6 +225,16 @@ export class UndoService {
           throw denied('issue_updated');
         if (release && !mayPlan(access, project.id, locked.visibility as Visibility))
           throw denied('issue_updated');
+        // The same undo again (a retry after a lost answer, or a second person's Put back of a rule's move): it happened, whatever came after it; after the rights, so only one who may make the move reads it as done.
+        const again = await trx
+          .selectFrom('issue_event')
+          .select('id')
+          .where('issue_id', '=', current.id)
+          .where(sql<SqlBool>`meta->>'undoes' = ${move}`)
+          .limit(1)
+          .executeTakeFirst();
+        if (again) return answer();
+
         if (locked.archived_at !== null) throw settingsError.archived();
 
         // Still the issue's newest changes: every writer of these rows holds the issue row's lock (or the project row's), so ids order them. Comments and imported Jira history change nothing here. Link events are written under FOR KEY SHARE only and are left out, so they never order a move: a link changes no status, sprint or place, and one to an issue the undoer cannot see must not refuse the Undo.
