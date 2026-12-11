@@ -47,6 +47,16 @@ describe('SessionStore', () => {
       [],
     ]);
   });
+  it('signs the tab out after a refused stream only when the server says nobody is signed in (review 2026-12-11)', async () => {
+    const { client, store } = setup();
+    await store.load();
+    client.me.mockResolvedValueOnce('error');
+    await store.endedIfGone();
+    expect(store.status()).toBe('ready');
+    client.me.mockResolvedValueOnce(null);
+    await store.endedIfGone();
+    expect([store.status(), store.person()]).toEqual(['signedOut', null]);
+  });
   it('loads the person, their role and their rules once, and again on refresh', async () => {
     const { client, store } = setup();
     await Promise.all([store.load(), store.load()]);

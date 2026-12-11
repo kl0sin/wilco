@@ -89,6 +89,14 @@ export class SessionStore {
       this.answer.set(answer);
   }
 
+  /** Something in the background was refused (the live stream): reads the session, and signs the tab out only when the server says nobody is signed in (401). Any other answer (a restart's 502, no answer) leaves the session as it is. */
+  async endedIfGone(): Promise<void> {
+    const n = this.seq;
+    if ((await this.client.me()) !== null || n !== this.seq || this.answer() === null) return;
+    this.seq++;
+    this.answer.set(null);
+  }
+
   refresh(): Promise<void> {
     this.latest = this.ask();
     return this.latest;

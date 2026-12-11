@@ -42,16 +42,21 @@ function setUp(person: Me['user'] | null = ANNA.user) {
   FakeSource.made = [];
   vi.stubGlobal('EventSource', FakeSource);
   const who = signal(person);
+  // What /me answers when a refused stream asks: a session, or none (401).
+  const me = { signedIn: true };
+  const endedIfGone = vi.fn(async () => {
+    if (!me.signedIn) who.set(null);
+  });
   TestBed.configureTestingModule({
     providers: [
-      { provide: SessionStore, useValue: { person: who } },
+      { provide: SessionStore, useValue: { person: who, endedIfGone } },
       // The real one: every other spec has a fake (test-providers.ts).
       { provide: LiveUpdates, useClass: LiveUpdates },
     ],
   });
   const live = TestBed.inject(LiveUpdates);
   TestBed.tick();
-  return { live, who };
+  return { live, who, me, endedIfGone };
 }
 
 const reads = () => {
@@ -210,5 +215,49 @@ describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
     expect(open()).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1000);
     expect(open()).toHaveLength(1);
+  });
+
+  it('stops opening a stream refused because the session ended elsewhere (review 2026-12-11)', async () => {
+    const { me, endedIfGone } = setUp();
+    me.signedIn = false;
+    last().refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(endedIfGone).toHaveBeenCalled();
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(open()).toEqual([]);
+    expect(FakeSource.made).toHaveLength(1);
+  });
+
+  it('reads again on a return to the tab when the stream could not open, as a catch-up (review 2026-12-11)', async () => {
+    const { live } = setUp();
+    const { calls, read } = reads();
+    live.watch({ project: 'DSP' }, read);
+    // A proxy that refuses event streams: every attempt fails before ready.
+    last().refuse();
+    tab('hidden');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(calls).toEqual([]);
+    tab('visible');
+    TestBed.tick();
+    last().refuse();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(calls).toEqual([{ keys: new Set(), all: true, catchUp: true }]);
+  });
+
+  it('does not read twice on a return when the stream works: its ready is the read', async () => {
+    const { live } = setUp();
+    last().send('ready');
+    const { calls, read } = reads();
+    live.watch({ project: 'DSP' }, read);
+    tab('hidden');
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
+    tab('visible');
+    TestBed.tick();
+    last().send('ready');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(calls).toHaveLength(1);
   });
 });

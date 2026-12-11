@@ -35,13 +35,16 @@ interface Watcher {
 @Injectable({ providedIn: 'root' })
 export class LiveUpdates {
   private readonly document = inject(DOCUMENT);
-  private readonly person = inject(SessionStore).person;
+  private readonly session = inject(SessionStore);
+  private readonly person = this.session.person;
   private readonly visible = signal(true);
   private readonly watchers = new Set<Watcher>();
   private source: EventSource | null = null;
   private hiding: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private backoff = BACKOFF_FIRST_MS;
+  /** The last stream was refused before its `ready` (a proxy that refuses event streams): a return to the tab then reads by itself, as it did before live updates. */
+  private failed = false;
 
   constructor() {
     const follow = () => this.visible.set(this.document.visibilityState !== 'hidden');
@@ -60,7 +63,10 @@ export class LiveUpdates {
         if (this.hiding) clearTimeout(this.hiding);
         this.hiding = null;
         if (!wanted) this.close();
-        else if (visible) this.open();
+        else if (visible) {
+          if (this.failed) this.tellAll({ keys: new Set(), all: true, catchUp: true });
+          this.open();
+        }
         // A quick switch away and back keeps the stream.
         else this.hiding = setTimeout(() => this.close(), HIDDEN_MS);
       });
@@ -93,15 +99,18 @@ export class LiveUpdates {
     this.source = source;
     const catchUp = () => {
       this.backoff = BACKOFF_FIRST_MS;
+      this.failed = false;
       this.tellAll({ keys: new Set(), all: true, catchUp: true });
     };
     source.addEventListener('ready', catchUp);
     source.addEventListener('reread', catchUp);
     source.addEventListener('nudge', (event) => this.nudged((event as MessageEvent<string>).data));
-    // The browser retries a dropped stream itself; a refused one (a proxy's 502 during a restart, a 401) is closed for good, so it is opened again here, with backoff, while it is still wanted.
+    // The browser retries a dropped stream itself; a refused one (a proxy's 502 during a restart, a 401) is closed for good, so it is opened again here, with backoff, while it is still wanted. A 401 is a session that ended elsewhere: the session is read, and once it says nobody is signed in the stream is no longer wanted.
     source.addEventListener('error', () => {
       if (source.readyState !== EventSource.CLOSED || this.source !== source) return;
       this.source = null;
+      this.failed = true;
+      void this.session.endedIfGone();
       this.retry = setTimeout(() => {
         this.retry = null;
         if (this.person() !== null && this.visible()) this.open();

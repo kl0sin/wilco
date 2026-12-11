@@ -688,7 +688,7 @@ export class BoardPage {
         destroy.onDestroy(() => query.removeEventListener('change', follow));
       }
     }
-    // Another person's changes show as they happen (live updates design): a nudge for the project reads the board again, quietly. The stream's `ready` on a return to the tab is that read too, so the board keeps no visibilitychange of its own.
+    // Another person's changes show as they happen (live updates design): a nudge for the project reads the board again, quietly. The stream's `ready` on a return to the tab is that read too, and when the stream could not open, LiveUpdates reads on the return itself, so the board keeps no visibilitychange of its own.
     const live = inject(LiveUpdates);
     effect((cleanup) => {
       const key = this.key();
