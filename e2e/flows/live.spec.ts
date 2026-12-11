@@ -148,8 +148,10 @@ test('another person’s changes show on the board, the issue page, the list and
     await still.close();
 
     // 3. A comment through /mcp with Piotr's token appears in Anna's Activity, said politely.
+    expect(reloaded).toBe(false);
     await page.goto(`/issues/${export_.key}`);
     await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+    reloaded = false;
     const made = await json<{ token: { id: string }; secret: string }>(
       piotr.request.post('/api/v1/tokens', {
         data: { name: `Shift helper ${run}`, scope: 'issues:write', expiresInDays: 1 },
