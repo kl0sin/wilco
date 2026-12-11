@@ -16,7 +16,7 @@ import {
 } from './support/github.js';
 import { signInAs } from './support/auth.js';
 import { client, type Person } from './support/http.js';
-import { seedIssue } from './support/links.js';
+import { seedIssue, setDeleted } from './support/links.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // Rules that move issues with their code (design 2026-12-11-wilco-code-rules): a project moves nothing until a rule is on; each trigger through the webhook; GitHub sending an event again moves nothing; the guards (a person's move wins, forward only, Done, an epic, a key only in a body or a commit message, other open pull requests, the workflow); first rule wins; many issues in batches; Put back; retired statuses and removed environments; access, audit, Settings › Changes and MCP. Dispatch (DSP, software template) uses dispatch-web and dispatch-api; Depot floor (DPF) uses neither.
@@ -301,6 +301,43 @@ describe('code rules', () => {
     expect(await statusOf(drafted.key)).toBe('Code review');
   });
 
+  it('hears a draft opened, a review asked and a pull request closed without merging', async () => {
+    await add(
+      draft({ trigger: 'pr_draft', to: 'In progress' }),
+      draft({ trigger: 'pr_review', to: 'Code review' }),
+      draft({ trigger: 'pr_closed', to: 'In progress', direction: 'back' }),
+    );
+    const item = await issue('Depot clock shows the wrong zone');
+    const opened = pr({ title: `${item.key} Zone`, draft: true });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, opened));
+    expect(await statusOf(item.key)).toBe('In progress');
+    // A review asked on a draft is no trigger; once ready, it is.
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, { ...opened, updatedAt: later(1) }, 'review_requested'),
+    );
+    expect(await statusOf(item.key)).toBe('In progress');
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        { ...opened, draft: false, reviewers: ['tom-r'], updatedAt: later(2) },
+        'review_requested',
+      ),
+    );
+    expect(await statusOf(item.key)).toBe('Code review');
+    const closed = later(3);
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        { ...opened, draft: false, closedAt: closed, updatedAt: closed },
+        'closed',
+      ),
+    );
+    expect(await statusOf(item.key)).toBe('In progress');
+  });
+
   it('leaves alone a key only in a body, an issue a person moved since, a Done issue, an epic, and one the workflow does not lead from', async () => {
     await add(draft({ to: 'Code review' }));
     const body = await issue('Depot gate stays shut');
@@ -368,6 +405,9 @@ describe('code rules', () => {
       [moved.key, 'person_moved'],
       [body.key, 'weak_reference'],
     ]);
+    // A deleted issue leaves Recent: a reader never learns its key or title there.
+    await setDeleted(body.id, f.anna.userId);
+    expect((await rules()).rules[0]!.recent.map((line) => line.issue.key)).not.toContain(body.key);
   });
 
   it('waits on merge for the issue’s other open pull request, and moves when that one merges or closes unmerged', async () => {
@@ -460,7 +500,9 @@ describe('code rules', () => {
       const branch = `feature/${item.key.toLowerCase()}-clock`;
       await send(
         'push',
-        pushEvent(DISPATCH_WEB, branch, [{ message: 'Clock work' }], { pushedAt: later() }),
+        pushEvent(DISPATCH_WEB, branch, [{ message: 'Clock work', sha: sha('clock-1') }], {
+          pushedAt: later(),
+        }),
       );
       expect(await statusOf(item.key)).toBe('In progress');
       // The same branch pushed again moves nothing new.
@@ -474,10 +516,11 @@ describe('code rules', () => {
       // Its branch's commit reaches main (staging): strong, so it moves.
       await send(
         'push',
-        pushEvent(DISPATCH_WEB, 'main', [{ message: 'Merge clock work', sha: sha('clock-main') }], {
+        pushEvent(DISPATCH_WEB, 'main', [{ message: 'Clock work', sha: sha('clock-1') }], {
           pushedAt: later(),
         }),
       );
+      expect(await statusOf(item.key)).toBe('In QA');
       const keyed = await issue('Gate log is empty');
       await send(
         'push',

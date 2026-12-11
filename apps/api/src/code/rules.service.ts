@@ -394,6 +394,8 @@ export async function rulesOf(db: Kysely<DB>, projectId: string): Promise<CodeRu
               select run.rule_id, run.issue_id, run.state, run.reason, run.from_status_id, run.to_status_id, run.cause,
                 coalesce(run.worked_at, run.created_at) as at
               from code_rule_run run
+              join issue live on live.id = run.issue_id and live.deleted_at is null
+                and live.project_id = (select r.project_id from code_rule r where r.id = run.rule_id)
               where run.rule_id = k.id and run.state <> 'pending' and run.reason is distinct from 'already_there'
               order by coalesce(run.worked_at, run.created_at) desc, run.id desc
               limit ${RECENT}

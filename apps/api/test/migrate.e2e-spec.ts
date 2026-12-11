@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the live updates’ triggers (0035)', () => {
-    expect(migrationNames().at(-1)).toBe('0035_live');
+  it('ends with the code rules (0036)', () => {
+    expect(migrationNames().at(-1)).toBe('0036_code_rules');
   });
 
   it('applies nothing the second time', async () => {
@@ -135,6 +135,7 @@ describe('the next release of projects made before 0029', () => {
       '0033_user_last_seen',
       '0034_issue_event_actor',
       '0035_live',
+      '0036_code_rules',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -200,6 +201,7 @@ describe('last seen of people made before 0033', () => {
       '0033_user_last_seen',
       '0034_issue_event_actor',
       '0035_live',
+      '0036_code_rules',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
