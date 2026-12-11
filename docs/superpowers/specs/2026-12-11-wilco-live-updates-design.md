@@ -16,6 +16,10 @@ The owner picked this as the next feature (2026-12-11). Today a board, a backlog
 - **Changed since my last visit.** Board cards carry `changed`, measured against the visit (`BoardVisits`).
 - **Access.** `visibleProjectIds(db, access)` is the SQL twin of the read rule. `liveBindings` reads a person's bindings, with a project's own Ideas read through its parent's bindings.
 
+## Owner's choices (2026-12-11)
+
+All three recommendations taken: B (a tag with the actor's face and name for 4 s) marks someone else's change; the early note under a field being edited; For you live only in the sidebar mark.
+
 ## Decisions
 
 1. **Transport: Server-Sent Events.** `GET /api/v1/live` answers `text/event-stream`, and the web opens it with `EventSource` on its own origin with the session cookie. It needs no library on either side and is plain HTTP, which Caddy flushes at once (its docs: a `text/event-stream` response is flushed immediately, whatever `flush_interval` says). Rejected:

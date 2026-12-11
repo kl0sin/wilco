@@ -198,6 +198,10 @@ The history entry contract gains `rule: { id, name } | null` and `cause` (null f
 
 ## For the owner
 
+**Owner's choices (2026-12-11):** the recommendations stand except one: a rule's move reads in Activity as **option A, wilco's mark with the rule in small print** ("niech wilco będzie widoczne"). Several pull requests: wait for the last open one. Rule list: sentences.
+
+**GitHub moves to the organisation (owner, 2026-12-11):** "Obecnie GitHub App mamy w settings jeżeli chodzi o sam projekt. Nie lepiej opcję podłączenia i 'śledzenie' repo mieć po stronie Organizacji? Bo w sumie raz podłączamy GitHub App. A konfiguracja Rules […] po stronie projektu powinna być." So: connecting the GitHub App (create, install, suspended state, last heard, Manage on GitHub) and the list of repositories wilco hears move to **Organisation › GitHub** (organisation Owner or Admin). A project's **Settings › Code and environments** keeps what is the project's: which of those repositories the project uses (the ticks), the branch prefix, environments and rules; while GitHub is not connected it says so in one line, with a link to Organisation › GitHub for those who may connect, and "An organisation admin connects GitHub." for others. The data model already has one connection per organisation (`code_connection`); only the screens and the connect/install routes' return addresses move. Built as the first part of this delivery.
+
 1. **How a rule's move reads in Activity:** A (wilco's mark, the rule in small print), B (the rule's bolt face and name, the reason under it; recommended), or C (the cause first, one long sentence).
 2. **On merge with several pull requests for one issue:** wait until the last open one merges (recommended), or move on the first merge.
 3. **How the rule list looks:** A sentences (recommended), B a table, C rules on the status flow.
