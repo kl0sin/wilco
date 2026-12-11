@@ -412,9 +412,13 @@ test.describe('the board’s modal', () => {
     await page.goto(`/projects/${DSP}/board?scope=open&peek=${keys[3]}`);
     await expect(modalTitle(page)).toHaveText(TITLES[3]);
     await expect.poll(() => focused(page)).toBe('modal');
-    // The board read again as the tab comes back: the modal keeps its issue.
+    // The board read again under the open modal: the modal keeps its issue. Since live updates the board keeps no visibilitychange read of its own (live updates design, decision 8): a change to another card, whose nudge reads the board, is that read.
     const read = answered(page, 'GET', `/projects/${DSP}/board`);
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const commented = await page.request.post(`/api/v1/issues/${keys[0]}/comments`, {
+      data: { body: 'The map tiles load from the depot cache.' },
+      headers: origin(page),
+    });
+    expect(commented.status()).toBe(201);
     expect((await read).ok()).toBe(true);
     await expect(modalTitle(page)).toHaveText(TITLES[3]);
     expect(peekOf(page)).toBe(keys[3]);
