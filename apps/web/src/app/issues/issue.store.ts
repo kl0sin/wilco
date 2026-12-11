@@ -1116,6 +1116,39 @@ export class IssueStore {
     );
   }
 
+  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. */
+  async live(): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
+    await this.drain();
+    if (this.state() === 'deleted') {
+      await this.load(this.key, true);
+      return null;
+    }
+    const before = this.issue();
+    if (this.state() !== 'ready' || !before) return null;
+    const { run } = this;
+    const seen = new Set(this.activity().map(entryKey));
+    return trackPending(this.tasks, async () => {
+      const path = `/issues/${encodeURIComponent(this.key)}`;
+      const [issue, links] = await Promise.all([
+        this.api.get(path, issueSchema),
+        this.api.get(`${path}/links`, issueLinksSchema),
+      ]);
+      if (this.run !== run) return null;
+      if (!issue.ok) {
+        if (issue.status === 404) await this.load(this.key, true);
+        return null;
+      }
+      // A write began meanwhile: its own read follows it.
+      if (this.busy()) return null;
+      this.confirmed = issue.data;
+      this.issue.set(issue.data);
+      if (links.ok) this.links.set(links.data.items);
+      await this.reloadActivity(run);
+      if (this.run !== run) return null;
+      return { before, fresh: this.activity().filter((item) => !seen.has(entryKey(item))) };
+    });
+  }
+
   /** Reads the issue and its history again without leaving the page, so open editors keep what was typed. True when it did. */
   private async refresh(run: number): Promise<boolean> {
     const path = `/issues/${encodeURIComponent(this.key)}`;

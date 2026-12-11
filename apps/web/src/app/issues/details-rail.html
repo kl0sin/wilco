@@ -33,15 +33,21 @@
     <dl>
       <div>
         <dt i18n>Status</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('status').length > 0">
           <span class="value"><app-status-label [status]="issue().status" /></span>
         </dd>
+        @for (tag of whoOf('status'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <div>
         <dt i18n>Assignee</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('assignee').length > 0">
           <ng-container [ngTemplateOutlet]="assignee" />
         </dd>
+        @for (tag of whoOf('assignee'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <div>
         <dt i18n>Reporter</dt>
@@ -51,7 +57,7 @@
       </div>
       <div class="group">
         <dt i18n>Type</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('type').length > 0">
           @if (canUpdate()) {
             <app-select
               look="property"
@@ -77,10 +83,13 @@
             /></span>
           }
         </dd>
+        @for (tag of whoOf('type'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <div>
         <dt i18n>Priority</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('priority').length > 0">
           @if (canUpdate()) {
             <app-select
               look="property"
@@ -99,12 +108,15 @@
             <span class="value"><app-priority-label [priority]="issue().priority" /></span>
           }
         </dd>
+        @for (tag of whoOf('priority'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- An epic shows Size only when it has one (epics design, "The web: the epic page"). -->
       @if (issue().type.level !== 'epic' || issue().size) {
         <div>
           <dt i18n>Size</dt>
-          <dd>
+          <dd [class.wl-fade-in]="whoOf('size').length > 0">
             @if (canUpdate()) {
               <app-select
                 look="property"
@@ -133,11 +145,14 @@
               <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
             }
           </dd>
+          @for (tag of whoOf('size'); track tag) {
+            <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+          }
         </div>
       }
       <div>
         <dt i18n>Sprint</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('sprint').length > 0">
           @if (sprintEditable()) {
             <app-select
               look="property"
@@ -171,6 +186,9 @@
             }}</span>
           }
         </dd>
+        @for (tag of whoOf('sprint'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- Where its code has landed and the release that holds it (code-and-releases design, "Details, the Environment row"); in a project without environments the Release row alone, once a release holds the issue ("The issue's release without environments"). While a project with environments reads where the issue is, the two rows hold their room, so nothing under Sprint moves when the read lands (the page draws Details once its project's code settings are known, and without environments once that read is in). -->
       @if (reading()) {
@@ -259,7 +277,7 @@
       @if (parentShown()) {
         <div>
           <dt i18n>Parent</dt>
-          <dd>
+          <dd [class.wl-fade-in]="whoOf('parent').length > 0">
             <app-parent-property
               [parent]="issue().parent"
               [epics]="epics()"
@@ -270,6 +288,9 @@
               (searched)="epicSearch.emit($event)"
             />
           </dd>
+          @for (tag of whoOf('parent'); track tag) {
+            <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+          }
         </div>
       }
       @if (colour(); as color) {
@@ -287,7 +308,7 @@
       }
       <div>
         <dt i18n>Labels</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('labels').length > 0">
           <app-labels-property
             [labels]="issue().labels"
             [canEdit]="canUpdate()"
@@ -300,6 +321,9 @@
             (discard)="labelsCancel.emit()"
           />
         </dd>
+        @for (tag of whoOf('labels'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- The project's fields for this issue's type, in the organisation's order, behind one more hairline (settings-issue-fields frame 01). -->
       @for (field of fields(); track field.id; let first = $first) {

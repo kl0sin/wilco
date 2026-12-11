@@ -26,7 +26,9 @@ import { orderRefusal, samePlace, undoReason, type UndoReason } from './placemen
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 /** A live read: no "Updating…", and a hook just before the answer is painted. */
-type Quiet = { beforeShow: () => void };
+interface Quiet {
+  beforeShow: () => void;
+}
 
 /** What a load asks for: the scope from the address (null: the API chooses) and the filters. */
 export interface BoardLoad {

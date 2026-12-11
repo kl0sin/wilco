@@ -92,6 +92,52 @@ async function setup(
 
 describe('IssueStore', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('reads the issue, its links and Activity live, quietly, after its own writes, and answers what came (live updates design)', async () => {
+    let open = () => undefined as void;
+    const hold = { promise: new Promise<void>((resolve) => (open = resolve)), open: () => open() };
+    const entry = {
+      type: 'change' as const,
+      requestId: '019aa0c0-0000-7000-8000-000000000611',
+      occurredAt: '2026-11-23T09:01:00.000Z',
+      actor: PEOPLE[0] ?? null,
+      via: 'web' as const,
+      clientName: null,
+      changes: [],
+    };
+    const { store, server } = await setup(
+      {
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [], nextCursor: null }),
+          ok({ items: [entry], nextCursor: null }),
+        ],
+        'PATCH /issues/FLT-449': ok(fresh),
+      },
+      hold.promise,
+    );
+    const before = store.issue();
+    const saving = store.update({ title: 'Mine' });
+    const live = store.live();
+    await new Promise((resolve) => setTimeout(resolve));
+    const reads = server.calls.filter((call) => call.path === '/issues/FLT-449').length;
+    hold.open();
+    await saving;
+    const answer = await live;
+    // The live read waited for the write: its own reads came first.
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449').length).toBeGreaterThan(
+      reads,
+    );
+    expect(answer?.before).not.toBe(before);
+    expect(store.state()).toBe('ready');
+  });
+
+  it('shows what a reload would when the issue is gone on a live read', async () => {
+    const { store } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), refused(404, 'issue_not_found')],
+    });
+    expect(await store.live()).toBeNull();
+    expect(store.state()).toBe('missing');
+  });
+
   it("loads the assignees from the project's people, after the issue", async () => {
     const { store, server } = await setup({});
     const paths = server.calls.map((call) => call.path);

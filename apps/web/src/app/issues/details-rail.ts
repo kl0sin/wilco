@@ -82,9 +82,12 @@ export type IdeaRailRow =
   | { field: string; readOnly: boolean; scale?: boolean; shared?: boolean };
 
 /** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
+import { LIVE_TAGS, type Who } from '../live/live-tags';
+import { WhoTag } from '../ui/atoms/who-tag';
 @Component({
   selector: 'app-details-rail',
   imports: [
+    WhoTag,
     ColourProperty,
     CustomFieldProperty,
     DatePipe,
@@ -152,9 +155,17 @@ export type IdeaRailRow =
       margin: 0;
     }
     dl > div {
+      position: relative;
       display: grid;
       grid-template-columns: var(--rail-label) minmax(0, 1fr);
       align-items: start;
+    }
+    /* Who changed this field just now (live updates design, option B): at the row's end, over its free room, for 4 s. */
+    .row-tag {
+      position: absolute;
+      inset-block-start: calc((var(--rail-row) - 20px) / 2);
+      inset-inline-end: var(--space-8);
+      max-inline-size: calc(100% - var(--rail-label));
     }
     /* A hairline between two groups, inset to the rows' text, drawn as the rail mockup's separator row (.rl .gap): 6 above and 6 below it besides the rows' 2, so a group starts 45 under the row before it. */
     .group {
@@ -263,6 +274,12 @@ export class DetailsRail {
   protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
+  private readonly tags = inject(LIVE_TAGS, { optional: true });
+  /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
+  protected whoOf(field: string): Who[] {
+    const who = this.tags?.().get(field);
+    return who ? [who] : [];
+  }
   /** Who the issue can be assigned to. */
   readonly people = input.required<readonly PersonRef[]>();
   readonly canUpdate = input(false);

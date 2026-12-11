@@ -102,6 +102,10 @@ import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-se
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
+import { type LiveRead, LiveUpdates } from '../live/live-updates';
+import { LIVE_TAGS, LiveTags, type Who, clientOf } from '../live/live-tags';
+import { measure, slide } from '../live/flip';
+import { editNote } from './edit-note';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
 const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
@@ -193,6 +197,9 @@ let frames = 0;
   providers: [
     IssueStore,
     IssueEditor,
+    // Who changed a field just now, beside its value in Details (live updates design, option B).
+    LiveTags,
+    { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     AttachmentsStore,
     LinkSearch,
     IdeaPageState,
@@ -760,6 +767,55 @@ export class IssueWork {
   }
 
   private readonly ideaPage = inject(IdeaPageState);
+  private readonly liveTags = inject(LiveTags);
+  /** When "… commented." was last said: at most once every 10 s (live updates design, "Screen readers"). */
+  private commentSaidAt = Number.NEGATIVE_INFINITY;
+  /** The notes under a title or description written here while someone changed it (live updates design, "Conflicts"). */
+  protected readonly titleNote = computed(() => {
+    const who = this.editor.titleNote();
+    return who ? editNote('title', who) : null;
+  });
+  protected readonly descriptionNote = computed(() => {
+    const who = this.editor.descriptionNote();
+    return who ? editNote('description', who) : null;
+  });
+
+  /** A live read (live updates design, "What is live"): the issue, its links and Activity read again quietly once every write here has its answer; an epic's issues and an idea's Delivered by with them. New entries fade in and the rest slide down; a field someone else changed wears their who-tag beside its value; a title or description being written here gets the note under it (a catch-up too, which marks nobody); another person's comment is said politely. */
+  private async liveRead(read: LiveRead): Promise<void> {
+    const key = this.key();
+    const stood = measure(this.host);
+    const answer = await this.store.live();
+    if (!answer || key !== this.key()) return;
+    const issue = this.store.issue();
+    if (issue?.type.level === 'epic') this.store.readsAgain.update((reads) => reads + 1);
+    if (this.isIdea()) void this.ideaPage.refresh(key);
+    afterNextRender(() => slide(this.host, stood), { injector: this.injector });
+    const me = this.session.person()?.id ?? null;
+    const fields = new Map<string, Who>();
+    let commented: string | null = null;
+    // Oldest first, so the newest change of a field names it.
+    for (const entry of [...answer.fresh].reverse()) {
+      if (entry.type === 'comment') {
+        if (entry.author.id !== me && !entry.deleted) commented = entry.author.name;
+        continue;
+      }
+      if (!entry.actor) continue;
+      const who: Who = { person: entry.actor, client: clientOf(entry) };
+      for (const change of entry.changes) {
+        const field = change.kind === 'transitioned' ? 'status' : change.field;
+        if (!field) continue;
+        if (issue && (field === 'title' || field === 'description'))
+          this.editor.heard(field, issue, who);
+        if (entry.actor.id !== me) fields.set(field, who);
+      }
+    }
+    if (read.catchUp) return;
+    this.liveTags.show(fields);
+    if (commented !== null && Date.now() - this.commentSaidAt >= 10_000) {
+      this.commentSaidAt = Date.now();
+      announcePolitely(this.injector, $localize`${commented}:name: commented.`);
+    }
+  }
 
   /** A pane over this page changed something (issue preview plan, call 13): once every write here has its answer, the issue, its links and Activity are read again quietly, an epic's issues and an idea's Delivered by with them. */
   async readAgain(): Promise<void> {
@@ -774,6 +830,21 @@ export class IssueWork {
   constructor() {
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
+    // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      const project = key.slice(0, key.lastIndexOf('-'));
+      cleanup(
+        live.watch(
+          {
+            project,
+            keys: () => (this.store.issue()?.type.level === 'epic' ? null : [key]),
+          },
+          (read) => this.liveRead(read),
+        ),
+      );
+    });
     this.store.onConfirmed = (issue) => {
       // The person's own save answers a mention that waits on them.
       this.store.answered();

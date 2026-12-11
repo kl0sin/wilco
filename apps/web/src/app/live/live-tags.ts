@@ -2,7 +2,10 @@ import { Injectable, InjectionToken, type Signal, signal } from '@angular/core';
 import type { PersonRef, Via } from '@wilco/contracts';
 
 /** Who changed a card, a row or a field just now: the face and name the who-tag shows. */
-export type Who = { person: PersonRef; client: string | null };
+export interface Who {
+  person: PersonRef;
+  client: string | null;
+}
 
 /** The tags a page shows, by issue key (or field), for the parts under it that cannot be handed an input: a board card reads it as it reads `FOOT_LINES`. */
 export const LIVE_TAGS = new InjectionToken<Signal<ReadonlyMap<string, Who>>>('LIVE_TAGS');
@@ -10,10 +13,10 @@ export const LIVE_TAGS = new InjectionToken<Signal<ReadonlyMap<string, Who>>>('L
 /** A tag stands this long, its fade-out included (the who-tag's 4 s and `--dur-base`). */
 export const TAG_MS = 4400;
 
-type Changed = {
+interface Changed {
   key: string;
   lastChange: { actor: PersonRef | null; via?: Via; clientName?: string | null; at: string } | null;
-};
+}
 
 /** The channel as the tag says it: the assistant's own name over MCP, nothing for the app. */
 export const clientOf = (change: { via?: Via; clientName?: string | null }): string | null =>

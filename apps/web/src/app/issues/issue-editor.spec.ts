@@ -108,6 +108,49 @@ describe('IssueEditor', () => {
     expect(editor.editingTitle()).toBe(true);
   });
 
+  it('sends the version the title field opened on until a note says who changed it, then the note’s (live updates design, "Conflicts")', async () => {
+    const piotr = { person: { id: 'p', name: 'Piotr', image: null }, client: null };
+    const theirs = fleetIssue({ title: 'Theirs', version: 4 });
+    const { editor, store, writes } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), ok(theirs), ok(theirs)],
+      'PATCH /issues/FLT-449': [
+        refused('version_conflict', { version: 4 }),
+        ok(fleetIssue({ title: 'Mine', version: 5 })),
+      ],
+    });
+    const opened = store.issue()?.version;
+    editor.editTitle('Sign-in loop with single sign-on');
+    // A live read brings their title in unseen: Save still sends the version the field opened on, and meets the conflict.
+    await store.live();
+    expect(store.issue()?.version).toBe(4);
+    expect(await editor.saveTitle('Mine')).toEqual({ ok: false, reason: 'conflict' });
+    // The note: the field now stands on their version, and a Save made knowingly puts Mine in its place.
+    editor.heard('title', theirs, piotr);
+    expect(editor.titleNote()).toEqual(piotr);
+    expect(await editor.saveTitle('Mine')).toEqual({ ok: true });
+    expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([opened, 4]);
+    expect(editor.titleNote()).toBeNull();
+  });
+
+  it('notes a change only on a field that is open, and moves the description’s draft onto it', async () => {
+    const piotr = { person: { id: 'p', name: 'Piotr', image: null }, client: null };
+    const theirs = fleetIssue({ description: 'Theirs', version: 4 });
+    const { editor } = await setup();
+    editor.heard('title', theirs, piotr);
+    expect(editor.titleNote()).toBeNull();
+    editor.editDescription('');
+    editor.typeDescription('Mine');
+    editor.heard('description', theirs, piotr);
+    expect(editor.descriptionNote()).toEqual(piotr);
+    expect(JSON.parse(readDraft(ANNA.user.id, 'FLT-449')!)).toMatchObject({
+      markdown: 'Mine',
+      baseline: 'Theirs',
+      version: 4,
+    });
+    editor.closeDescription();
+    expect(editor.descriptionNote()).toBeNull();
+  });
+
   it('keeps the labels draft until it is saved, and answers invalid for 21 labels or one of 51 characters without sending', async () => {
     const { editor, writes } = await setup({
       'PATCH /issues/FLT-449': ['offline', ok(fleetIssue({ version: 4, labels: ['auth'] }))],

@@ -1,18 +1,32 @@
 import { type Injector, afterNextRender } from '@angular/core';
 
 /** Where each `[data-key]` element under a root stood, and which of them held focus, taken just before a live read paints. */
-export type Stood = { rects: ReadonlyMap<string, DOMRect>; focused: string | null };
+interface Place {
+  left: number;
+  top: number;
+}
+export interface Stood {
+  rects: ReadonlyMap<string, Place>;
+  focused: string | null;
+}
 
 const KEYED = '[data-key]';
+
+/** Where an element stands in its root, so a scroll between the measure and the paint moves nothing. */
+const within = (root: HTMLElement, element: HTMLElement): Place => {
+  const box = element.getBoundingClientRect();
+  const origin = root.getBoundingClientRect();
+  return { left: box.left - origin.left, top: box.top - origin.top };
+};
 
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Where the keyed cards or rows under `root` stand now. */
 export function measure(root: HTMLElement): Stood {
-  const rects = new Map<string, DOMRect>();
+  const rects = new Map<string, Place>();
   for (const element of root.querySelectorAll<HTMLElement>(KEYED))
-    if (element.dataset['key']) rects.set(element.dataset['key'], element.getBoundingClientRect());
+    if (element.dataset['key']) rects.set(element.dataset['key'], within(root, element));
   const active = root.ownerDocument.activeElement;
   const focused = active instanceof HTMLElement ? active.closest<HTMLElement>(KEYED) : null;
   return {
@@ -45,7 +59,7 @@ export function slide(root: HTMLElement, stood: Stood): void {
       element.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
       continue;
     }
-    const now = element.getBoundingClientRect();
+    const now = within(root, element);
     const dx = was.left - now.left;
     const dy = was.top - now.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;

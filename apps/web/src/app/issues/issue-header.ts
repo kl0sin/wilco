@@ -139,6 +139,7 @@ import { StatusControl } from './status-control';
       [canEdit]="canUpdate()"
       [editing]="editingTitle()"
       [draft]="titleDraft()"
+      [note]="titleNote()"
       [level]="level()"
       (edit)="held() || editTitle.emit()"
       (save)="saveTitle.emit($event)"
@@ -427,6 +428,8 @@ export class IssueHeader {
   readonly statuses = input.required<readonly Status[]>();
   readonly editingTitle = input(false);
   readonly titleDraft = input('');
+  /** The live updates' note under the title being written. */
+  readonly titleNote = input<string | null>(null);
   readonly editTitle = output();
   readonly saveTitle = output<{ typed: string; back: boolean }>();
   readonly closeTitle = output<{ back: boolean }>();

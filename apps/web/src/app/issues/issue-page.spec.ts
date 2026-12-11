@@ -15,6 +15,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
+import { fakeLive } from '../live/testing';
 import { IssuePage } from './issue-page';
 import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
@@ -209,6 +210,105 @@ async function render(
 
 describe('IssuePage', () => {
   afterEach(() => vi.restoreAllMocks());
+  describe('live updates', () => {
+    const MAJA = { id: '019aa0c0-0000-7000-8000-000000000007', name: 'Maja W.', image: null };
+    const moved: ChangeItem = {
+      ...created,
+      requestId: '019aa0c0-0000-7000-8000-000000000602',
+      occurredAt: '2026-11-23T09:01:00.000Z',
+      actor: PIOTR_REF,
+      via: 'mcp',
+      clientName: 'Claude Code',
+      changes: [
+        {
+          kind: 'transitioned',
+          field: 'status',
+          oldId: null,
+          newId: null,
+          oldDisplay: 'To do',
+          newDisplay: 'In progress',
+        },
+      ],
+    };
+    const comment: ActivityItem = {
+      type: 'comment',
+      id: '019aa0c0-0000-7000-8000-000000000700',
+      issueKey: 'FLT-449',
+      author: MAJA,
+      occurredAt: '2026-11-23T09:02:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Checked with the depot.',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: null,
+    };
+    const working = fleetIssue({ ...issue, status: status('In progress'), version: 4 });
+
+    it('reads the issue when a nudge names it: the who-tag beside Status, the new entries, and the comment said', async () => {
+      const { el, fixture, text } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(working)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [comment, moved, titled], nextCursor: 'c1' }),
+        ],
+      });
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-450'] });
+      expect(el.querySelector('app-who-tag')).toBeNull();
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      const row = [...el.querySelectorAll('app-details-rail dl > div')].find(
+        (each) => text(each.querySelector('dt')) === 'Status',
+      );
+      expect(text(row?.querySelector('app-who-tag') ?? null)).toBeUndefined(); // hidden from screen readers
+      expect(row?.querySelector('app-who-tag')?.textContent?.trim()).toBe('Piotr · Claude Code');
+      expect(el.querySelectorAll('app-who-tag')).toHaveLength(1);
+      expect(el.querySelectorAll('ol[aria-label="Activity"] > li')).toHaveLength(3);
+      await vi.waitFor(() =>
+        expect(document.getElementById('wl-announcer')?.textContent).toBe('Maja W. commented.'),
+      );
+    });
+
+    it('keeps the title being written and says who changed it meanwhile, under the field', async () => {
+      const theirs = fleetIssue({ ...issue, title: 'Arrival window on every stop', version: 4 });
+      const retitled: ChangeItem = {
+        ...moved,
+        via: 'web',
+        clientName: null,
+        changes: [
+          {
+            kind: 'field_changed',
+            field: 'title',
+            oldId: null,
+            newId: null,
+            oldDisplay: issue.title,
+            newDisplay: theirs.title,
+          },
+        ],
+      };
+      const { el, fixture } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [retitled, titled], nextCursor: 'c1' }),
+        ],
+      });
+      (el.querySelector('.title-button') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      const field = el.querySelector('textarea.title-input') as HTMLTextAreaElement;
+      field.value = 'Mine, half typed';
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      expect((el.querySelector('textarea.title-input') as HTMLTextAreaElement).value).toBe(
+        'Mine, half typed',
+      );
+      expect(el.querySelector('app-issue-title .note[role="status"]')?.textContent?.trim()).toBe(
+        'Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.',
+      );
+    });
+  });
+
   it('shows the key, the title, the status, the assignee and the description', async () => {
     const { el, text } = await render();
     expect([

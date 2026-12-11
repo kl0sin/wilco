@@ -2,10 +2,17 @@ import { DOCUMENT, DestroyRef, Injectable, effect, inject, signal, untracked } f
 import { SessionStore } from '../session/session.store';
 
 /** What a page is told: the keys named since its last read (`all`: the whole project, or anything), and whether only a catch-up asked (`ready` after the stream opened, `reread` after the server lost nudges), which marks nobody's change. */
-export type LiveRead = { keys: ReadonlySet<string>; all: boolean; catchUp: boolean };
+export interface LiveRead {
+  keys: ReadonlySet<string>;
+  all: boolean;
+  catchUp: boolean;
+}
 
 /** What a page shows: a project by key (null: every project), and with `keys` only the issues it names. */
-export type LiveTarget = { project: string | null; keys?: () => readonly string[] };
+export interface LiveTarget {
+  project: string | null;
+  keys?: () => readonly string[] | null;
+}
 
 const GATHER_MS = 400;
 const SPACING_MS = 2000;
@@ -13,14 +20,14 @@ const HIDDEN_MS = 30_000;
 const BACKOFF_FIRST_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
 
-type Watcher = {
+interface Watcher {
   target: LiveTarget;
   read: (live: LiveRead) => Promise<unknown> | unknown;
   owed: LiveRead | null;
   timer: ReturnType<typeof setTimeout> | null;
   reading: boolean;
   lastAt: number;
-};
+}
 
 /** Live updates (design 2026-12-11-wilco-live-updates, decisions 7 to 9): the one `EventSource` on `/api/v1/live`, held while someone is signed in and the tab is visible, closed 30 s after the tab is hidden and opened again on return (its `ready` is then the return-to-tab read). A page says what it shows (`watch`) and reads again through its own store when a nudge names it: 400 ms after the last nudge, at most once every 2 s, and once more after a read that a nudge arrived during. Loaded by the lazy pages and the sidebar's deferred For you mark, never by the initial bundle. */
 @Injectable({ providedIn: 'root' })
