@@ -394,6 +394,7 @@ class MentionSample {
         [statuses]="project.statuses"
         [canUpdate]="true"
         [canMove]="true"
+        [level]="2"
         [editingTitle]="true"
         [titleDraft]="'Show the arrival window in the driver app, per stop'"
         [titleNote]="titleNote"
@@ -434,7 +435,7 @@ class MentionSample {
       display: block;
     }
     .live-tags {
-      --who-stands: 100000s;
+      --who-motion: none;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
