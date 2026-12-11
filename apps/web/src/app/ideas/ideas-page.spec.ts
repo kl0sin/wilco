@@ -5,6 +5,7 @@ import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
+import { fakeLive } from '../live/testing';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { CommandRegistry } from '../commands/command-registry';
@@ -84,6 +85,18 @@ describe('IdeasPage', () => {
       words('h1'),
       words('app-page-header p'),
     ]).toEqual([true, 'Ideas', 'What the business asked for, and how far each thing has come.']);
+  });
+
+  it('reads the board again, quietly, when a nudge names its Ideas project, and keeps it when that read fails (live updates design)', async () => {
+    const { el, server, words } = await render([board(), { status: 500, body: {} }]);
+    const own = ideasBoard().project.key;
+    const reads = () => server.calls.filter((call) => call.path === '/ideas').length;
+    await fakeLive().tell({ project: 'DSP', keys: ['DSP-1'] });
+    expect(reads()).toBe(1);
+    await fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    expect(reads()).toBe(2);
+    expect(words('h1')).toBe('Ideas');
+    expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 
   /** The page while `GET /ideas` is on its way, for the person the session names; `answer` lets the read through. */

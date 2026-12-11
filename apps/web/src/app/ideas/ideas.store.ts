@@ -118,8 +118,8 @@ export class IdeasStore {
   /** One chain of saves per row, so each is sent with the version the one before it answered. */
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
 
-  /** Reads the board of `at` (the place read last when not given). */
-  load(at: string | null = this.at()): Promise<void> {
+  /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
+  load(at: string | null = this.at(), quiet = false): Promise<void> {
     this.at.set(at);
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
@@ -131,6 +131,7 @@ export class IdeasStore {
         asked === null ? null : this.forYou.forProject(asked),
       ]);
       if (run !== this.run) return;
+      if (quiet && !result.ok) return;
       const before = this.answer();
       const kept = before.personId === personId && before.at === at ? before : null;
       if (result.ok) {
