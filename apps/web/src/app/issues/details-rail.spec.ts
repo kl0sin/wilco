@@ -456,6 +456,38 @@ describe('DetailsRail', () => {
       expect(changed).toHaveBeenCalledWith({ customValues: { [NEEDS_DESIGN.id]: false } });
     });
 
+    it('sends the version a field in place opened on when a live read changed its value meanwhile, so the save meets the conflict (review 2026-12-11)', async () => {
+      const { fixture, el, changed, control } = await render(valued);
+      fixture.componentRef.setInput('project', withFields());
+      await fixture.whenStable();
+      const edit = async (value: string) => {
+        control('Estimate hours').click();
+        await fixture.whenStable();
+        const input = el.querySelector<HTMLInputElement>('app-custom-field-property input')!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        return input;
+      };
+      // Untouched meanwhile: the store's version, as before.
+      (await edit('7')).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+      await fixture.whenStable();
+      expect(changed.mock.calls.at(-1)).toEqual([{ customValues: { [ESTIMATE.id]: 7 } }]);
+      const input = await edit('9');
+      fixture.componentRef.setInput('issue', {
+        ...valued,
+        version: valued.version + 1,
+        customValues: { ...valued.customValues, [ESTIMATE.id]: 8 },
+      });
+      await fixture.whenStable();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await fixture.whenStable();
+      expect(changed.mock.calls.at(-1)).toEqual([
+        { customValues: { [ESTIMATE.id]: 9 }, version: valued.version },
+      ]);
+    });
+
     it('shows a field’s error under its row', async () => {
       const { fixture, el } = await render(valued);
       fixture.componentRef.setInput('project', withFields());

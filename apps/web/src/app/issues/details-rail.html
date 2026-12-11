@@ -343,6 +343,7 @@
               [error]="fieldErrors()[field.id] ?? null"
               [emptyOptions]="optionsWhere()"
               (changed)="pickValue(field.id, $event)"
+              (opened)="pinValue(field.id)"
             />
           </dd>
         </div>
@@ -463,6 +464,7 @@
                     [scale]="scaleOf(row)"
                     [emptyOptions]="ideaOptionsWhere(row)"
                     (changed)="pickValue(field.id, $event)"
+                    (opened)="pinValue(field.id)"
                   />
                 </dd>
               }

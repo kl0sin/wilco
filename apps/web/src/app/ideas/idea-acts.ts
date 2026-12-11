@@ -256,10 +256,10 @@ export class IdeaActs {
   }
 
   /** Saves a change in place through the store's queue for the row; nothing is said on a save, as the issue rail says nothing (ideas design, "The row"); a refusal or a 409 is said in a toast, a dropped save says nothing. */
-  async edit({ key }: IdeaRow, slot: string, change: IdeaChange): Promise<void> {
+  async edit({ key }: IdeaRow, slot: string, change: IdeaChange, basedOn?: number): Promise<void> {
     const busy = `${key} ${slot}`;
     this.saving.update((now) => new Set(now).add(busy));
-    const outcome = await this.store.edit(key, change);
+    const outcome = await this.store.edit(key, change, basedOn);
     this.saving.update((now) => {
       const next = new Set(now);
       next.delete(busy);

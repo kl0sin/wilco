@@ -285,7 +285,10 @@ export class IssueEditor {
   }
 
   /** The rail's pickers: nothing is sent when the value is the one the issue has. */
-  pick(change: Omit<UpdateIssue, 'version'>): Promise<EditResult> {
+  pick({
+    version,
+    ...change
+  }: Omit<UpdateIssue, 'version'> & { version?: number }): Promise<EditResult> {
     const issue = this.store.issue();
     const current: Partial<Record<string, unknown>> = {
       assigneeId: issue?.assignee?.id ?? null,
@@ -297,7 +300,7 @@ export class IssueEditor {
     if (Object.entries(change).every(([field, value]) => current[field] === value)) {
       return Promise.resolve(CLOSED);
     }
-    return this.settle(this.store.update(change), this.visit);
+    return this.settle(this.store.update(change, version), this.visit);
   }
 
   /** The rail's Sprint row: nothing is sent for the sprint the issue is in. */

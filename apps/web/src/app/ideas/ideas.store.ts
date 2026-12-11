@@ -253,7 +253,7 @@ export class IdeasStore {
   }
 
   /** Saves an owner or field values in place (`PATCH /issues/:key` with the row's version), queued behind the row's earlier saves; the row takes the answer's owner, values and version. A 409 reads the board again, so the row shows the other person's change; any other refusal leaves the row as it was and drops the saves queued behind it. */
-  edit(key: string, change: IdeaChange): Promise<EditOutcome> {
+  edit(key: string, change: IdeaChange, basedOn?: number): Promise<EditOutcome> {
     this.writes++;
     const queue = this.queues.get(key) ?? { chain: Promise.resolve(), generation: 0 };
     const { generation } = queue;
@@ -263,7 +263,7 @@ export class IdeasStore {
       if (!row) return DROPPED;
       const result = await this.api.patch(
         `/issues/${encodeURIComponent(key)}`,
-        { version: row.version, ...change },
+        { version: basedOn ?? row.version, ...change },
         issueSchema,
       );
       if (result.ok) {

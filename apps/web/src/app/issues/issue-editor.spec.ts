@@ -132,6 +132,17 @@ describe('IssueEditor', () => {
     expect(editor.titleNote()).toBeNull();
   });
 
+  it('sends the version a custom field opened on when the rail names one (review 2026-12-11)', async () => {
+    const { editor, store, writes } = await setup({
+      'PATCH /issues/FLT-449': [refused('version_conflict', { version: 4 })],
+    });
+    const opened = store.issue()!.version;
+    await editor.pick({ customValues: { estimate: 9 }, version: opened - 1 });
+    expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([
+      opened - 1,
+    ]);
+  });
+
   it('sends the version the Labels field opened on when a live read brought other labels in meanwhile, so the save meets the conflict instead of replacing them (review 2026-12-11)', async () => {
     const theirs = fleetIssue({ labels: ['theirs'], version: 4 });
     const { editor, store, writes } = await setup({

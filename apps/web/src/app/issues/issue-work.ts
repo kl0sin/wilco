@@ -1175,7 +1175,9 @@ export class IssueWork {
   }
 
   /** Answers whether the change was saved: the value the issue already has sends nothing and is not. */
-  protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean> {
+  protected async pick(
+    change: Omit<UpdateIssue, 'version'> & { version?: number },
+  ): Promise<boolean> {
     if (change.customValues) {
       // A new value of a field takes its old sentence away; the names are kept for a field the answer may take away.
       const ids = Object.keys(change.customValues);

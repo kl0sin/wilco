@@ -60,6 +60,9 @@ import {
   typeOptions,
 } from './property-options';
 
+/** A custom value as one comparable string; none and null are the same. */
+const valueKey = (value: unknown): string => JSON.stringify(value ?? null);
+
 /** Whether the window is under 640 px, followed as it changes: what a rail's host on the page passes as `narrow`. Call it in an injection context. */
 export function narrowWindow(): Signal<boolean> {
   const narrow = signal(false);
@@ -302,7 +305,8 @@ export class DetailsRail {
   readonly epics = input<readonly EpicRef[] | null>(null);
   /** The epics read are all the project has. */
   readonly epicsComplete = input(true);
-  readonly changed = output<Omit<UpdateIssue, 'version'>>();
+  /** A change; with `version` when a custom field's value changed while it was open, the version it opened on, so the save meets the conflict as Labels does (review 2026-12-11). */
+  readonly changed = output<Omit<UpdateIssue, 'version'> & { version?: number }>();
   /** The sprint chosen in the Sprint row, or null for the backlog; only when it differs from the issue's. */
   readonly planned = output<number | null>();
   /** The epic chosen in the Parent row, or null for none; only when it differs from the issue's. */
@@ -479,8 +483,25 @@ export class DetailsRail {
     if (priority !== this.issue().priority) this.changed.emit({ priority });
   }
 
+  /** The value and version each open custom field opened on. */
+  private readonly pins = new Map<string, { value: string; version: number }>();
+
+  protected pinValue(id: string): void {
+    this.pins.set(id, {
+      value: valueKey(this.issue().customValues[id]),
+      version: this.issue().version,
+    });
+  }
+
   protected pickValue(id: string, value: CustomValue | null): void {
-    this.changed.emit({ customValues: { [id]: value } });
+    const pin = this.pins.get(id);
+    this.pins.delete(id);
+    const change = { customValues: { [id]: value } };
+    this.changed.emit(
+      pin && pin.value !== valueKey(this.issue().customValues[id])
+        ? { ...change, version: pin.version }
+        : change,
+    );
   }
 
   protected pickSprint(sprint: number | null): void {
