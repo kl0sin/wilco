@@ -58,13 +58,20 @@ describe('serving the web app', () => {
     expect(response.text).toContain('<app-root>');
   });
 
-  it.each(['/main-OLD12345.js', '/chunk-X.css', '/media/font-OLD12345.woff2', '/favicon.ico'])(
+  it.each(['/main-OLD12345.js', '/chunk-X.css', '/media/font-OLD12345.woff2', '/missing.ico'])(
     'answers the missing file %s with a JSON 404, not the app',
     async (path) => {
       const response = await request(app.getHttpServer()).get(path).expect(404, NOT_FOUND);
       expect(response.headers['content-type']).toContain('application/json');
     },
   );
+
+  // Fetchers of a site's icon ask for /favicon.ico whatever the page links; the fixture is a copy of apps/web/public/favicon.ico.
+  it('serves favicon.ico as an icon', async () => {
+    const response = await request(app.getHttpServer()).get('/favicon.ico').expect(200);
+    expect(response.headers['content-type']).toMatch(/^image\/(x-icon|vnd\.microsoft\.icon)/);
+    expect((response.body as Buffer).readUInt16LE(2)).toBe(1);
+  });
 
   it.each([
     ['/index.html', '<app-root>'],

@@ -1,4 +1,4 @@
-// The logo's files, drawn from one place (logo direction D, "Exchange", 2026-12-07, with its lockup study): the favicon with its dark variant, the touch and manifest icons, the README's mark and lockups, and the icons of Claude Desktop's add-on and the Claude Code plugins. Run `node scripts/logo.mjs` after changing the mark (apps/web/src/app/ui/atoms/mark.ts holds the same path; scripts/logo.test.mjs keeps them equal) and commit what it writes. The PNGs come from sharp, which apps/api already depends on.
+// The logo's files, drawn from one place (logo direction D, "Exchange", 2026-12-07, with its lockup study): the favicon with its dark variant and its favicon.ico, the touch and manifest icons, the README's mark and lockups, and the icons of Claude Desktop's add-on and the Claude Code plugins. Run `node scripts/logo.mjs` after changing the mark (apps/web/src/app/ui/atoms/mark.ts holds the same path; scripts/logo.test.mjs keeps them equal) and commit what it writes. The PNGs come from sharp, which apps/api already depends on.
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -90,6 +90,27 @@ export const png = {
   'plugins/claude-code/icon.png': tile(512, 0.7, 5.5),
   'plugins/claude-code-token/icon.png': tile(512, 0.7, 5.5),
 };
+/** favicon.ico, which fetchers of a site's icon ask for whatever the page links: the favicon's light tile as PNGs at these sizes, in an ICO container. */
+export const ico = { 'apps/web/public/favicon.ico': [16, 32, 48] };
+
+/** An ICO file holding PNG images: a 6-byte header, a 16-byte entry per image (its size, 0 meaning 256; one plane, 32 bits; the image's length and offset), then the images. */
+function icoFile(images) {
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(images.length, 4);
+  let offset = head.length;
+  images.forEach(({ size, data }, at) => {
+    const entry = 6 + 16 * at;
+    head.writeUInt8(size % 256, entry);
+    head.writeUInt8(size % 256, entry + 1);
+    head.writeUInt16LE(1, entry + 4);
+    head.writeUInt16LE(32, entry + 6);
+    head.writeUInt32LE(data.length, entry + 8);
+    head.writeUInt32LE(offset, entry + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([head, ...images.map((image) => image.data)]);
+}
 
 if (import.meta.main) {
   const sharp = createRequire(`${ROOT}apps/api/package.json`)('sharp');
@@ -98,4 +119,15 @@ if (import.meta.main) {
     await sharp(Buffer.from(body))
       .png({ compressionLevel: 9 })
       .toFile(ROOT + path);
+  for (const [path, sizes] of Object.entries(ico)) {
+    const images = [];
+    for (const size of sizes)
+      images.push({
+        size,
+        data: await sharp(Buffer.from(tile(size, 0.86, 5.5)))
+          .png({ compressionLevel: 9 })
+          .toBuffer(),
+      });
+    writeFileSync(ROOT + path, icoFile(images));
+  }
 }

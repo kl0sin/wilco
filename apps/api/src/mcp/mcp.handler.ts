@@ -6,6 +6,7 @@ import {
   type AuthInfo,
   CLIENT_INFO_META_KEY,
   createMcpHandler,
+  type Implementation,
   type McpHandlerRequestOptions,
   McpServer,
   type McpRequestContext,
@@ -49,6 +50,20 @@ export type McpRequest = IncomingMessage & {
 const BODY_LIMIT = 512 * 1024; // add_attachment's inline file, 256 KB at most, as base64 (attachments design, "Over MCP")
 // The version is apps/api's package version; the instructions are built per token (serverInstructions).
 const INFO = { name: 'wilco', title: 'wilco', version: '0.1.1' };
+
+/** The server's name with wilco's icons (MCP 2025-11-25 `icons`: PNGs, which clients must support, and the SVG) and its address, all on the install's own origin, as the spec asks of icon URLs. Whether a client shows them is its own choice. */
+export function serverInfo(baseUrl: string): Implementation {
+  const at = (path: string) => new URL(path, baseUrl).href;
+  return {
+    ...INFO,
+    websiteUrl: at('/'),
+    icons: [
+      { src: at('/icon-192.png'), mimeType: 'image/png', sizes: ['192x192'] },
+      { src: at('/icon-512.png'), mimeType: 'image/png', sizes: ['512x512'] },
+      { src: at('/favicon.svg'), mimeType: 'image/svg+xml', sizes: ['any'] },
+    ],
+  };
+}
 // What one exchange is, for the transport error log: the JSON-RPC method of its (first) message, when it names one in the shape methods have, and the request's id.
 type Exchange = { method: string | null; requestId: string };
 const METHOD = /^[a-z][a-z0-9_/.-]{0,63}$/i;
@@ -62,6 +77,7 @@ const EXACT_PATH = /^\/mcp(\/oauth)?(?:\?|$)/;
 @Injectable()
 export class McpHandler implements OnApplicationShutdown {
   private readonly logger = new Logger('McpHandler');
+  private readonly info: Implementation;
   private readonly failures = new Limiter(FAILURES_PER_ADDRESS.max, FAILURES_PER_ADDRESS.windowMs);
   private readonly validHost: (req: IncomingMessage, res: ServerResponse) => boolean;
   private readonly validOrigin: (req: IncomingMessage, res: ServerResponse) => boolean;
@@ -149,6 +165,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly fileLinks: FileLinkService,
     private readonly guide: Guide,
   ) {
+    this.info = serverInfo(config.baseUrl);
     // The base URL's hostname, any port (decision 6).
     const hostname = new URL(config.baseUrl).hostname;
     this.validHost = hostHeaderValidation([hostname]);
@@ -299,7 +316,7 @@ export class McpHandler implements OnApplicationShutdown {
     const { scope, projectIds } = credential;
     // The limit's keys are read only for a limited token: one query, the token list's rule.
     const keys = projectIds === null ? null : await this.tokens.limitKeys(access, projectIds);
-    const server = new McpServer(INFO, {
+    const server = new McpServer(this.info, {
       // wilco never tells a client its lists changed (a server lives for one request), so it does not say it might: advertised, Claude Code opens a subscriptions/listen that maxSubscriptions 0 refuses, three or four times a session, each a logged transport error (MCP connect, delivery A1).
       capabilities: {
         tools: { listChanged: false },

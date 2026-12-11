@@ -621,6 +621,34 @@ describe('rootRows', () => {
     expect(rootRows(sources('/people')).some((row) => row.id === 'assigned-to')).toBe(false);
   });
 
+  it('offers “Use wilco from the terminal” by typing, everywhere, to Connect with the wilco CLI chosen', () => {
+    const ids = (query: string, rows: RootRow[]) =>
+      rank(query, rows).flatMap((group) => group.rows.map(({ row }) => row.id));
+    for (const path of ['/people', '/projects/DSP/board', '/connect']) {
+      const rows = rootRows(sources(path));
+      const row = find(rows, 'Use wilco from the terminal');
+      expect([
+        row?.id,
+        row?.typedOnly,
+        row?.group,
+        row?.view.start,
+        row?.view.current,
+        row?.run,
+      ]).toEqual([
+        'page-terminal',
+        true,
+        'general',
+        { kind: 'icon', name: 'prompt' },
+        undefined,
+        { kind: 'navigate', url: '/connect?use=cli' },
+      ]);
+      expect(ids('', rows)).not.toContain('page-terminal');
+      expect(ids('terminal', rows)[0]).toBe('page-terminal');
+      for (const query of ['cli', 'command line', 'wilco command'])
+        expect(ids(query, rows)).toContain('page-terminal');
+    }
+  });
+
   it('offers the other theme, and Use the Auto theme by typing unless Auto is already chosen', () => {
     const dark = rootRows(sources('/', { theme: { resolved: 'dark', choice: 'system' } }));
     expect(find(dark, 'Switch to the light theme')?.run).toEqual({ kind: 'theme', to: 'light' });

@@ -300,6 +300,24 @@ describe('the /mcp endpoint over HTTP', () => {
       warn.mockRestore();
     }
   });
+  // Both endpoints build their server through the same build(); a personal token is taken on /mcp/oauth too.
+  it.each(ERAS.flatMap((era) => ['/mcp', '/mcp/oauth'].map((path) => [era, path] as const)))(
+    "names wilco's icons on the install's own address (%s, %s)",
+    async (era, path) => {
+      const mcp = await mcpClient(f.app, good.secret, era, 'wilco-e2e', path);
+      try {
+        const info = mcp.getServerVersion();
+        expect(info?.websiteUrl).toBe('http://localhost:3000/');
+        expect(info?.icons).toEqual([
+          { src: 'http://localhost:3000/icon-192.png', mimeType: 'image/png', sizes: ['192x192'] },
+          { src: 'http://localhost:3000/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
+          { src: 'http://localhost:3000/favicon.svg', mimeType: 'image/svg+xml', sizes: ['any'] },
+        ]);
+      } finally {
+        await mcp.close();
+      }
+    },
+  );
   it.each(ERAS)(
     'connects in the %s era, stamps the last use and logs one line without the secret',
     async (era) => {

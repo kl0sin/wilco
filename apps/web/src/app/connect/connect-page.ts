@@ -11,7 +11,10 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   MAX_ACTIVE_TOKENS,
   isLoopbackHost,
@@ -78,8 +81,13 @@ export class ConnectPage {
   private readonly document = inject(DOCUMENT);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The chosen tile; null on a first visit. */
   protected readonly use = signal<Use | null>(readUse());
+  /** A tile named by the address, whose steps come into view once they are drawn. */
+  private readonly named = signal(false);
   /** The assistant whose step the secret panel shows. */
   protected readonly client = signal<Client>(readClient());
   protected readonly defaultName = computed(() =>
@@ -159,6 +167,46 @@ export class ConnectPage {
       void session.refresh();
     });
     inject(DestroyRef).onDestroy(() => this.forget());
+    // `?use=cli` (the command menu's "Use wilco from the terminal"): that tile, remembered as a click would, and the name taken off the address, so a later choice or a reload is the person's own. A name that is not a tile changes nothing and leaves the address too.
+    effect(() => {
+      const use = this.params().get('use');
+      if (use === null) return;
+      if (isUse(use))
+        untracked(() => {
+          this.choose(use);
+          this.named.set(true);
+        });
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { use: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+    effect(() => {
+      if (!this.named() || !this.ready()) return;
+      this.named.set(false);
+      // Where sign-in is off there are no tiles: the CLI is the token panel's wilco CLI tab. The create form opens for it (unless a panel or the form is open already, or the cap is reached), its Name focused, so the token is named after the CLI and the panel opens on its line; an open panel only switches its tab, keeping its secret.
+      if (!this.install()) {
+        if (this.use() === 'cli')
+          untracked(() => {
+            this.client.set('cli');
+            if (this.open() === 'list' && !this.store.atCap()) this.startCreate();
+          });
+        return;
+      }
+      // The steps' heading takes focus, so the app's arrival rule (focus on the h1, which scrolls back to the top) leaves it.
+      afterNextRender(
+        () => {
+          const heading = this.host.querySelector<HTMLElement>('#wl-connect-steps');
+          if (!heading) return;
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+          this.host.querySelector('.steps-area')?.scrollIntoView({ block: 'nearest' });
+        },
+        { injector: this.injector },
+      );
+    });
     effect(() => storeClient(this.client()));
     // The secret panel waits for its token's first call and name.
     effect((onCleanup) => {

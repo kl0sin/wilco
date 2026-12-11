@@ -13,6 +13,8 @@
 }
 .steps-area {
   grid-area: steps;
+  /* Brought into view by `?use=`: under 900 px clear of the sticky top line. */
+  scroll-margin-block-start: calc(var(--control-xxl) + var(--space-12));
 }
 .rail-area {
   grid-area: rail;

@@ -506,6 +506,22 @@ export function rootRows(sources: RootSources): RootRow[] {
         {},
       );
   }
+  // The wilco CLI's steps on Connect (the tile chosen through `?use=cli`), found by typing, for those who look for the terminal rather than for "Connect your assistant".
+  pageRow(
+    null,
+    {
+      id: 'terminal',
+      label: $localize`Use wilco from the terminal`,
+      icon: 'prompt',
+      link: '/connect?use=cli',
+      current: false,
+    },
+    'general',
+    {
+      typedOnly: true,
+      synonyms: localList($localize`terminal, CLI, command line, wilco command`),
+    },
+  );
   if (sources.theme.choice !== 'system') {
     const label = $localize`Use the Auto theme`;
     add(

@@ -18,15 +18,16 @@ export async function tokenFor(
   return createdTokenSchema.parse((await client(app, who).post('/tokens', body).expect(201)).body);
 }
 
-// An SDK client on http://localhost:<port>/mcp with the bearer, named `wilco-e2e` and sending `User-Agent: wilco-e2e-agent/1`; `modern` pins 2026-07-28, `legacy` is the SDK's default 2025 handshake.
+// An SDK client on http://localhost:<port>/mcp (or `path`, e.g. /mcp/oauth) with the bearer, named `wilco-e2e` and sending `User-Agent: wilco-e2e-agent/1`; `modern` pins 2026-07-28, `legacy` is the SDK's default 2025 handshake.
 export async function mcpClient(
   app: INestApplication,
   secret: string,
   era: Era,
   name = 'wilco-e2e',
+  path = '/mcp',
 ): Promise<Client> {
   const { port } = app.getHttpServer().address() as AddressInfo;
-  const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
+  const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}${path}`), {
     requestInit: {
       headers: { Authorization: `Bearer ${secret}`, 'User-Agent': 'wilco-e2e-agent/1' },
     },
