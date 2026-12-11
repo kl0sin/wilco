@@ -76,9 +76,10 @@ export async function unlifted(document: Document): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 150));
 }
 
-/** A store's `draw` for a live read: measures where the keyed rows under `root` stand, paints the change, and slides them once it is on screen. It answers within 200 ms whatever happens, so a store's queue never waits on a render that does not come. */
+/** A store's `draw` for a live read: once no row is lifted (a drag that began while the read was on its way), measures where the keyed rows under `root` stand, paints the change, and slides them once it is on screen. After the drag it answers within 200 ms whatever happens, so a store's queue never waits on a render that does not come. */
 export function liveDraw(root: HTMLElement, injector: Injector) {
   return async (change: () => void): Promise<void> => {
+    await unlifted(root.ownerDocument);
     const stood = measure(root);
     change();
     await Promise.race([

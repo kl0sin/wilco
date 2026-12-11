@@ -1,4 +1,6 @@
-import { measure, slide } from './flip';
+import { Injector } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { liveDraw, measure, slide } from './flip';
 
 /** A list of keyed rows whose places the spec sets. */
 function rows(places: Record<string, number>): HTMLElement {
@@ -62,5 +64,21 @@ describe('flip (live updates design, "How a change looks")', () => {
     const after = rows({ 'DSP-1': 40 });
     slide(after, stood);
     expect(document.activeElement).toBe(after.querySelector('a'));
+  });
+
+  it('paints a live answer only once no row is lifted, so a drag started during the read is never painted under (review 2026-12-11)', async () => {
+    vi.useFakeTimers();
+    motion(true);
+    const root = rows({ 'DSP-1': 0 });
+    document.documentElement.classList.add('wl-dragging');
+    const change = vi.fn();
+    const drawn = liveDraw(root, TestBed.inject(Injector))(change);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(change).not.toHaveBeenCalled();
+    document.documentElement.classList.remove('wl-dragging');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(change).toHaveBeenCalledTimes(1);
+    await drawn;
+    vi.useRealTimers();
   });
 });

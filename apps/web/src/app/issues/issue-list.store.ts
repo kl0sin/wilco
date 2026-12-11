@@ -220,6 +220,8 @@ export class IssueListStore {
       }
       const found = await lines;
       if (this.run !== run || this.listRun !== list) return null;
+      // Show more was pressed meanwhile: its page is not in this answer, so every page on screen is read again once it came.
+      if (this.pages !== pages || this.moreRun) return this.reload(apply);
       await apply(() => {
         this.items.set(items);
         this.linesValue.set(found);

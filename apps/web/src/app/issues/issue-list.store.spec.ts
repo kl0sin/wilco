@@ -245,6 +245,35 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 
+  it('keeps a page of Show more pressed during a live read, whichever answers first (review 2026-12-11)', async () => {
+    for (const moreFirst of [true, false]) {
+      TestBed.resetTestingModule();
+      const held: Record<string, Promise<void>> = {};
+      const { store, keys } = await setup(
+        {
+          'GET /projects/FLT/issues': page([bug], 'c1'),
+          'GET /projects/FLT/issues?cursor=c1': page([task]),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const reading = gate();
+      const paging = gate();
+      held['GET /projects/FLT/issues'] = reading.promise;
+      held['GET /projects/FLT/issues?cursor=c1'] = paging.promise;
+      const live = store.reload();
+      await new Promise((resolve) => setTimeout(resolve));
+      const more = store.more();
+      const [first, second] = moreFirst ? [paging, reading] : [reading, paging];
+      first.open();
+      await new Promise((resolve) => setTimeout(resolve));
+      second.open();
+      await more;
+      await live;
+      expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    }
+  });
+
   it('keeps the rows and says nothing when a live read fails', async () => {
     const { store, keys } = await setup({
       'GET /projects/FLT/issues': [page([bug]), { status: 500, body: {} }],
