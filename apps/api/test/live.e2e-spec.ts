@@ -348,6 +348,24 @@ describe('live updates', () => {
     }
   });
 
+  it('stops telling a Member of a project made private while their stream is open (review 2026-12-11)', async () => {
+    const piotr = await open(f.piotr);
+    const from = piotr.events.length;
+    const seen = await createIssue(f, { title: 'Piotr hears this' });
+    expect(await piotr.next('FLT', from)).toEqual({ project: 'FLT', keys: [seen.key] });
+
+    await client(f.app, f.anna)
+      .patch('/projects/FLT', { version: await f.version(), visibility: 'private' })
+      .expect(200);
+    const after = piotr.events.length;
+    await createIssue(f, { title: 'Hidden from Piotr now' });
+    await settle(piotr);
+    expect(piotr.events.slice(after).filter((e) => e.data.project === 'FLT')).toEqual([]);
+    await client(f.app, f.anna)
+      .patch('/projects/FLT', { version: await f.version(), visibility: 'organisation' })
+      .expect(200);
+  });
+
   it('tells a Member nothing of a private project until they are bound to it, and nothing after the binding goes', async () => {
     const version = await f.version();
     await client(f.app, f.anna)
