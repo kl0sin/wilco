@@ -116,6 +116,14 @@ describe('OrgGithubSection', () => {
     expect(el.querySelector('input[name="account"]')).toBeNull();
   });
 
+  it('tells a person who may not connect GitHub who does, with nothing to try again', async () => {
+    const { el, text } = await render({ status: 403, body: { code: 'forbidden' } });
+    expect(text(el.querySelector('.quiet'))).toBe(
+      'An organisation Owner or Admin connects GitHub.',
+    );
+    expect(el.querySelector('button')).toBeNull();
+  });
+
   it('says when GitHub could not be read, with Try again', async () => {
     const { el, text } = await render({ status: 500, body: {} });
     expect(text(el)).toContain('GitHub could not be loaded.');

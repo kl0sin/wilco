@@ -179,6 +179,8 @@ export class OrgGithubSection {
   });
   /** True once this visit's read answered: an older read never shows here. */
   protected readonly fresh = signal(false);
+  /** The read was refused: the reader is not an organisation Owner or Admin. */
+  protected readonly refused = signal(false);
 
   constructor() {
     void this.load();
@@ -186,7 +188,7 @@ export class OrgGithubSection {
 
   protected async load(): Promise<void> {
     this.fresh.set(false);
-    await this.code.loadGithub();
+    this.refused.set((await this.code.loadGithub()) === 403);
     this.fresh.set(this.session.person() !== null);
   }
 

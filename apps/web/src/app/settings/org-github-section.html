@@ -136,6 +136,8 @@
         </p>
       </div>
     }
+  } @else if (fresh() && github === null && refused()) {
+    <p class="quiet" i18n>An organisation Owner or Admin connects GitHub.</p>
   } @else if (fresh() && github === null) {
     <p class="quiet" i18n>GitHub could not be loaded.</p>
     <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
