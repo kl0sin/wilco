@@ -74,4 +74,4 @@ The first version's commands stay as short forms: `wilco issues`, `wilco issue K
 
 `.github/workflows/cli-publish.yml` stages `@kl0sin/wilco` on npm on a release tag, through npm's trusted publishing (OIDC from GitHub Actions, no token or secret, provenance included); a version already on npm is skipped. The Trusted Publisher on npmjs.com allows staging only, so nothing reaches people until the owner approves it: after the tag's workflow passes, open npmjs.com → the package → **Staged Packages** → Approve (with 2FA), or run `npm stage list @kl0sin/wilco` and `npm stage approve <id>`.
 
-If the workflow runs again for a version that is already staged and waiting, npm refuses to stage it a second time and the job goes red. Nothing is published. Approve or reject the staged version on npmjs.com first, then run the workflow again if it is still needed.
+If the workflow runs again for a version that is already staged and waiting, it ends green with a note that the version waits for approval; nothing is staged twice or published.

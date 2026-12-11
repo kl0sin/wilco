@@ -29,12 +29,16 @@ function runs() {
   return out.join('\n');
 }
 
-test('the workflow only stages: every publish is `npm stage publish`', () => {
+test('the workflow only stages: through scripts/cli-stage.mjs (`npm stage publish`), never a plain publish', () => {
   const shell = runs();
+  assert.match(
+    shell,
+    /^\s*node \.\.\/\.\.\/scripts\/cli-stage\.mjs$/m,
+    'the stage script is not run',
+  );
   const publishes = [...shell.matchAll(/\b(?:p?npm|yarn|npx)\b[^\n;&|]*?\bpublish\b/g)].map(
     (m) => m[0],
   );
-  assert.ok(publishes.length > 0, 'no publish step found');
   for (const each of publishes)
     assert.match(each, /^npm stage publish$/, `a plain publish: ${each}`);
   assert.doesNotMatch(text, /uses:.*publish/i, 'a publishing action');

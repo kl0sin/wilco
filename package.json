@@ -13,7 +13,7 @@
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",
     "format:check": "prettier --check .",
-    "test:tokens": "node --test scripts/tokens.test.mjs scripts/ui-boundaries.test.mjs scripts/theme-boot.test.mjs scripts/templates.test.mjs scripts/initial-bundle.test.mjs scripts/marked-range.test.mjs scripts/demo-seed.test.mjs scripts/frame-copies.test.mjs scripts/logo.test.mjs scripts/cli-publish.test.mjs",
+    "test:tokens": "node --test scripts/tokens.test.mjs scripts/ui-boundaries.test.mjs scripts/theme-boot.test.mjs scripts/templates.test.mjs scripts/initial-bundle.test.mjs scripts/marked-range.test.mjs scripts/demo-seed.test.mjs scripts/frame-copies.test.mjs scripts/logo.test.mjs scripts/cli-publish.test.mjs scripts/cli-stage.test.mjs",
     "ci": "scripts/ci.sh",
     "e2e": "scripts/e2e.sh",
     "demo:seed": "node scripts/demo-seed.mjs"

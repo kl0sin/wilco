@@ -1,4 +1,4 @@
-# The wilco CLI (packages/cli) on npm, staged: when a release tag (v0.1.0, v0.2.0, …) is pushed, this workflow stages the version through npm's trusted publishing (OIDC, no secret; provenance comes with it), and the owner approves it on npmjs.com with 2FA (the package → Staged Packages → Approve, or `npm stage approve <id>`). The Trusted Publisher on npmjs.com names this file and leaves "Allow npm publish" off, so this workflow can only stage. A version already on npm is not staged again, so a release that leaves the CLI as it was passes quietly.
+# The wilco CLI (packages/cli) on npm, staged: when a release tag (v0.1.0, v0.2.0, …) is pushed, this workflow stages the version through npm's trusted publishing (OIDC, no secret; provenance comes with it), and the owner approves it on npmjs.com with 2FA (the package → Staged Packages → Approve, or `npm stage approve <id>`). The Trusted Publisher on npmjs.com names this file and leaves "Allow npm publish" off, so this workflow can only stage. A version already on npm is not staged again, so a release that leaves the CLI as it was passes quietly. A version staged already and waiting for approval ends green with a note (scripts/cli-stage.mjs).
 name: CLI publish
 
 on:
@@ -44,5 +44,5 @@ jobs:
           if npm view "$name@$version" version >/dev/null 2>&1; then
             echo "$name@$version is on npm already."
           else
-            npm stage publish
+            node ../../scripts/cli-stage.mjs
           fi
