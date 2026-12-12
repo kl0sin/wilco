@@ -22,6 +22,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
 import { newId } from '../api/new-id';
 import { FilterChoices } from './filter-choices';
@@ -198,8 +199,8 @@ export class BacklogStore {
   private run = 0;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
-  /** Counts the epics moved here (`moveEpic`): a read that began before one keeps the epics' order shown. */
-  private epicMoves = 0;
+  /** The epics moved here (`moveEpic`): a read that began before one keeps the epics' order shown. */
+  private readonly epicMoves = new OwnChanges<object>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -790,7 +791,7 @@ export class BacklogStore {
     const next = [...others.slice(0, at), moving, ...others.slice(at)];
     if (next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
     this.epicsValue.set({ ...epics, items: next });
-    ++this.epicMoves;
+    this.epicMoves.saved({});
     const { run } = this;
     const send = async (): Promise<PlanOutcome> => {
       if (this.run !== run) return DROPPED;
@@ -814,7 +815,7 @@ export class BacklogStore {
   private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
     const filters = this.asked;
-    const { epicMoves } = this;
+    const epicMoves = this.epicMoves.mark();
     const loaded = await this.read(this.key, run);
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
@@ -858,7 +859,7 @@ export class BacklogStore {
         lists.set(id, [...rows]);
         cursors.set(id, this.cursorsValue().get(id) ?? null);
       }
-    if (epicMoves === this.epicMoves) return { ...loaded, lists, cursors };
+    if (this.epicMoves.since(epicMoves).length === 0) return { ...loaded, lists, cursors };
     const order = (this.epicsValue()?.items ?? []).map((epic) => epic.key);
     const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
     const items = [...epics.items].sort((a, b) => at(a.key) - at(b.key));

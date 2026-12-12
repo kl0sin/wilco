@@ -16,6 +16,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
 import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
@@ -63,12 +64,18 @@ interface Shown {
   board: Board;
   query: BoardLoad | null;
   pages: number;
-  /** The count of saved moves when the read began: a move saved after it is not in this answer yet. */
+  /** Where the read began among the saved moves (`OwnChanges.mark`): a move saved after it is not in this answer yet. */
   since: number;
   /** The person's foot lines on this board, read with it. */
   lines: ReadonlyMap<string, ForYouItem>;
 }
 type Read = Shown | 'missing' | 'failed';
+/** A move the server agreed to, with its answer; `from`: the status it left, for a move out of Done (`carried`). */
+interface Saved {
+  move: Move;
+  answer: Partial<BoardCard>;
+  from?: string;
+}
 
 const DROPPED = { ok: false, reason: 'dropped' } as const;
 /** An Undo of a drop that wrote nothing: nothing is sent, and the board is read again. */
@@ -162,9 +169,8 @@ export class BoardStore {
   private stamped = false;
   /** When this entry's first board was read: the stamp's time, however late it is sent (plan decision 18). */
   private readAt: string | null = null;
-  /** Counts the moves the server agreed to, and keeps each with its answer until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
-  private saves = 0;
-  private saved: { move: Move; answer: Partial<BoardCard>; seq: number; from?: string }[] = [];
+  /** The moves the server agreed to, each with its answer, until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
+  private own = new OwnChanges<Saved>();
   /** The newest saves the next read replays on top of its answer although it begins after them (a move out of Done, which asks for that read), and only while that answer still shows the card in the status it left (`from`): a newer status in it is somebody else's later move. */
   private carried = 0;
 
@@ -176,7 +182,7 @@ export class BoardStore {
     this.query = query;
     this.pages = 1;
     this.pending = [];
-    this.saved = [];
+    this.own = new OwnChanges();
     this.loadingMore = false;
     this.refreshingValue.set(false);
     this.shownValue.set(null);
@@ -470,12 +476,7 @@ export class BoardStore {
         // Out of Done (a drag or an Undo): only the server knows which blockers the issue now shows or meets, so the board is read (plan decision 27). That read keeps this move on top of what it answers while the answer still shows the card where it was, as a read racing it would: replaying it is pure, and the card never jumps back if the read is older than the move.
         const outOfDone =
           was?.status.category === 'done' && answer.status && answer.status.category !== 'done';
-        this.saved.push({
-          move,
-          answer,
-          seq: ++this.saves,
-          ...(outOfDone ? { from: was.status.id } : {}),
-        });
+        this.own.saved({ move, answer, ...(outOfDone ? { from: was.status.id } : {}) });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
         if (outOfDone) {
           this.carried = 1;
@@ -515,7 +516,7 @@ export class BoardStore {
 
   /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
-    const since = this.saves - this.carried;
+    const since = this.own.mark() - this.carried;
     this.carried = 0;
     const [project, first, lines] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
@@ -551,12 +552,12 @@ export class BoardStore {
     this.pages = pages;
     const statusOf = (key: string) =>
       [...board.cards, ...board.done].find((card) => card.key === key)?.status.id;
-    this.saved = this.saved.filter(
-      (each) =>
-        each.seq > since && (each.from === undefined || statusOf(each.move.key) === each.from),
-    );
+    const replay: Saved[] = [];
+    for (const each of this.own.since(since))
+      if (each.from === undefined || statusOf(each.move.key) === each.from) replay.push(each);
+      else this.own.drop(each);
     this.paint(
-      this.saved.reduce(
+      replay.reduce(
         (shown, { move, answer }) => this.answered(this.applied(shown, move), move.key, answer),
         this.marked(board),
       ),
