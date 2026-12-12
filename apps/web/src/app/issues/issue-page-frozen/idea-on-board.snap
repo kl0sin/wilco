@@ -32,6 +32,7 @@
                     "·"
                   <span class="in">
                     "Driver app"
+                  <span aria-hidden="true" class="presence-room">
                 <app-issue-title class="idea">
                   <h1 class="title">
                     <button class="title-button" id="title-button" type="button">
