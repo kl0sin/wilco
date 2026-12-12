@@ -75,6 +75,15 @@ describe('IssueHeader', () => {
       expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     });
 
+    it('says idea on an idea’s header', async () => {
+      const { el, fixture } = await looking();
+      fixture.componentRef.setInput('idea', true);
+      await fixture.whenStable();
+      expect(el.querySelector('app-presence-line .words')?.textContent?.trim()).toBe(
+        'Maja W. is looking at this idea.',
+      );
+    });
+
     it('leaves focus where it is when it was not on the faces: on the body, the page does not jump to the title', async () => {
       const { focus, leave } = await looking();
       (document.activeElement as HTMLElement | null)?.blur();
