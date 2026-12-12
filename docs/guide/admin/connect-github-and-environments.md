@@ -29,7 +29,15 @@ An organisation Owner or Admin does this once, in **Organisation › GitHub** (t
 2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If GitHub takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
 
-Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
+Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, since when. **Last heard** says when wilco last heard from GitHub, and **Last failed** the newest delivery GitHub could not get through to wilco, unless it went through since. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
+
+## Read Recent deliveries
+
+When a pull request or push does not show on its issue, look under **Recent deliveries** in Organisation › GitHub: what GitHub sent to wilco and what it got back, newest first, as GitHub keeps them. A failed delivery says why in red, such as "Timed out". **Show older deliveries** shows the rest. If what you looked for is not listed, GitHub never sent it: check the app is installed on that repository.
+
+To send a delivery again, click its number or **Recent deliveries on GitHub**, find it on GitHub and choose **Redeliver** there. wilco never sends one again itself.
+
+If GitHub does not answer, Recent deliveries says so, with **Try again**. If GitHub refuses wilco's app, the app may have been removed or its key changed: check it with **Manage on GitHub**.
 
 ## Pick a project's repositories
 

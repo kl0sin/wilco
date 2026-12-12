@@ -5,17 +5,24 @@ import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
-import { NOW } from '../ui/format/now';
-import { relativeTime } from '../ui/format/relative-time';
 import { FormField } from '../ui/molecules/form-field';
+import { GithubDeliveries, GithubFacts } from './github-health';
 
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
 const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps, "GitHub organisation" and "Create the GitHub App"; created: "Install it on GitHub"; installed: who it is connected as, when it was last heard, Manage on GitHub, then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor"); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Reads fresh on entering. */
+/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps, "GitHub organisation" and "Create the GitHub App"; created: "Install it on GitHub"; installed: who it is connected as, since when, Manage on GitHub, the connection's health (Last heard, Last failed: `github-health.ts`, next-020 option B, the owner's pick of 2026-12-12), then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor"); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Under the card, Recent deliveries as GitHub saw them. Reads the connection and its health fresh on entering, side by side (GitHub may take seconds to answer the health), never on a timer. */
 @Component({
   selector: 'app-org-github-section',
-  imports: [ButtonDirective, FormField, Icon, InputDirective, NgTemplateOutlet],
+  imports: [
+    ButtonDirective,
+    FormField,
+    GithubDeliveries,
+    GithubFacts,
+    Icon,
+    InputDirective,
+    NgTemplateOutlet,
+  ],
   templateUrl: './org-github-section.html',
   styleUrl: './code-repositories.css',
   styles: `
@@ -144,6 +151,9 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       font-stretch: var(--stretch-mono);
       font-size: var(--fs-mono-sm);
     }
+    app-github-deliveries {
+      margin-block-start: var(--space-32);
+    }
     /* A repository's projects sit under its name: no tick to line up with here. */
     .repos small {
       padding: 0;
@@ -167,7 +177,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export class OrgGithubSection {
   protected readonly code = inject(CodeStore);
   private readonly session = inject(SessionStore);
-  private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   /** "GitHub must reach this install over HTTPS, at …": the address this page is served from. */
   protected readonly host = location.host;
@@ -182,14 +191,31 @@ export class OrgGithubSection {
   /** The read was refused: the reader is not an organisation Owner or Admin. */
   protected readonly refused = signal(false);
 
+  /** True once this visit's health read answered. */
+  private readonly healthFresh = signal(false);
+  protected readonly health = computed(() =>
+    this.healthFresh() ? this.code.githubHealth() : undefined,
+  );
+  /** Try again on the deliveries is on its way. */
+  protected readonly healthBusy = signal(false);
+
   constructor() {
     void this.load();
   }
 
   protected async load(): Promise<void> {
     this.fresh.set(false);
+    this.healthFresh.set(false);
+    void this.code.loadGithubHealth().then(() => this.healthFresh.set(true));
     this.refused.set((await this.code.loadGithub()) === 403);
     this.fresh.set(this.session.person() !== null);
+  }
+
+  protected async readHealth(): Promise<void> {
+    if (this.healthBusy()) return;
+    this.healthBusy.set(true);
+    await this.code.loadGithubHealth();
+    this.healthBusy.set(false);
   }
 
   protected short(fullName: string): string {
@@ -207,22 +233,13 @@ export class OrgGithubSection {
     return $localize`Used by ${list}:projects:`;
   }
 
-  /** "Since Thu 12 Nov · last heard from GitHub 2 minutes ago". */
-  protected heard(since: string | null, last: string | null): string {
-    const now = this.now();
-    const parts: string[] = [];
-    if (since) {
-      const at = new Date(since);
-      const part = (options: Intl.DateTimeFormatOptions) =>
-        new Intl.DateTimeFormat(this.locale, options).format(at);
-      const day = `${part({ weekday: 'short' })} ${at.getDate()} ${part({ month: 'short' })}`;
-      parts.push($localize`Since ${day}:day:`);
-    }
-    if (last)
-      parts.push(
-        $localize`last heard from GitHub ${relativeTime(new Date(last), now, this.locale)}:ago:`,
-      );
-    return parts.join(' · ');
+  /** "Since Thu 12 Nov". */
+  protected since(since: string): string {
+    const at = new Date(since);
+    const part = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat(this.locale, options).format(at);
+    const day = `${part({ weekday: 'short' })} ${at.getDate()} ${part({ month: 'short' })}`;
+    return $localize`Since ${day}:day:`;
   }
 
   /** "Create the GitHub App" is a plain link to wilco's connect page; a name GitHub cannot have is said under the field instead. */

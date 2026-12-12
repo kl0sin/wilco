@@ -16,6 +16,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 - A rule can hear **A branch named with the key is deleted** ("Branch deleted"): when a branch is deleted while no pull request for the issue is open or merged, from it or from another branch, its work was given up, and the rule moves the issue, typically back to To do. With such a pull request the issue stays, and the rule's Recent says why; a branch wilco first hears of at its deletion moves nothing. When you upgrade, `migrate` widens two checks on `code_rule` and `code_rule_run` ([Move issues with their code](docs/guide/admin/move-issues-with-their-code.md)).
 
+- **Organisation › GitHub shows the connection's health:** when wilco last heard from GitHub, the last delivery that failed, and **Recent deliveries** as GitHub keeps them, with what GitHub got back for each and a link to redeliver one on GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md#read-recent-deliveries)).
+
 ### Changed
 
 - GitHub is connected in **Organisation › GitHub** now, once for the whole organisation, by an organisation Owner or Admin: creating and installing the GitHub App, **Manage on GitHub**, and the repositories wilco hears with the projects that use each. A project's **Settings › Code and environments** keeps its own repository ticks, branch prefix and environments, and says in one line when GitHub is not connected yet. Old connect and install links still work and come back to Organisation › GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md)).

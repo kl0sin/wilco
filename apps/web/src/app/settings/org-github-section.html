@@ -103,8 +103,8 @@
                 GitHub has suspended the app on {{ connection.account }}. Nothing is heard until it
                 is unsuspended there.
               </p>
-            } @else {
-              <p class="quiet">{{ heard(connection.since, connection.lastHeardAt) }}</p>
+            } @else if (connection.since) {
+              <p class="quiet">{{ since(connection.since) }}</p>
             }
           </div>
           @if (connection.manageUrl) {
@@ -119,6 +119,7 @@
             >
           }
         </div>
+        <app-github-facts [lastHeardAt]="connection.lastHeardAt" [health]="health()" />
         <h3 i18n>Repositories wilco hears</h3>
         @if (github.repositories.length) {
           <ul class="repos">
@@ -135,6 +136,12 @@
           GitHub.
         </p>
       </div>
+      <app-github-deliveries
+        [health]="health()"
+        [lastHeardAt]="connection.lastHeardAt"
+        [busy]="healthBusy()"
+        (retry)="readHealth()"
+      />
     }
   } @else if (fresh() && github === null && refused()) {
     <p class="quiet" i18n>An organisation Owner or Admin connects GitHub.</p>

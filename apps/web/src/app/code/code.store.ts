@@ -7,6 +7,7 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import {
+  codeGithubHealthSchema,
   codeGithubSchema,
   codeRulesSchema,
   codeRuleTrialsSchema,
@@ -24,6 +25,7 @@ import {
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
   type CodeGithub,
+  type CodeGithubHealth,
   type CodeIssue,
   type CodeIssueEnvironments,
   type CodeProject,
@@ -94,6 +96,8 @@ export class CodeStore {
   private readonly ruleLists = signal<ReadonlyMap<string, Read<CodeRules>>>(new Map());
   /** Organisation › GitHub (`GET /code/github`), under the one key `''`. */
   private readonly githubs = signal<ReadonlyMap<string, Read<CodeGithub>>>(new Map());
+  /** Organisation › GitHub's health (`GET /code/github/health`), under the one key `''`. */
+  private readonly healths = signal<ReadonlyMap<string, Read<CodeGithubHealth>>>(new Map());
   /** Projects asked for, per person. */
   private readonly asked = new Set<string>();
 
@@ -108,6 +112,17 @@ export class CodeStore {
   /** Organisation › GitHub reads it each time it opens. */
   loadGithub(): Promise<number> {
     return this.read(this.githubs, '', () => this.api.get('/code/github', codeGithubSchema));
+  }
+
+  githubHealth(): CodeGithubHealth | null | undefined {
+    return this.mine(this.healths, '');
+  }
+
+  /** Organisation › GitHub reads the connection's health beside the connection each time it opens (GitHub may take seconds to answer it), and again on Try again; never on a timer. */
+  loadGithubHealth(): Promise<number> {
+    return this.read(this.healths, '', () =>
+      this.api.get('/code/github/health', codeGithubHealthSchema),
+    );
   }
 
   rules(key: string): CodeRules | null | undefined {
