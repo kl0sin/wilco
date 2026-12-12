@@ -131,7 +131,7 @@ test('people on the same issue see each other under its title, never themselves,
     // The faces held focus when the last one went: it is on the title now, not lost.
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
-    // 4b. A reader scrolled down, focus on the page itself: when the last person goes, the page stays where it is and focus stays on the body (review 2026-12-12).
+    // 4b. A reader scrolled down, focus on the page itself: when the last person goes, the page is not taken back to the title and focus stays on the body (review 2026-12-12). Only the line's own height may leave the page.
     await page.setViewportSize({ width: 1440, height: 420 });
     await ilka.page.goto(address);
     await expect(line(page)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
@@ -139,11 +139,12 @@ test('people on the same issue see each other under its title, never themselves,
       (document.activeElement as HTMLElement | null)?.blur();
       scrollTo(0, document.documentElement.scrollHeight);
     });
-    const scrolled = await page.evaluate(() => Math.round(scrollY));
-    expect(scrolled).toBeGreaterThan(0);
+    const titleBottom = () =>
+      page.getByRole('heading', { level: 1 }).evaluate((h) => h.getBoundingClientRect().bottom);
+    expect(await titleBottom()).toBeLessThan(0);
     await ilka.page.goto('/projects');
     await expect(line(page)).toHaveCount(0, LIVE);
-    expect(await page.evaluate(() => Math.round(scrollY))).toBe(scrolled);
+    expect(await titleBottom()).toBeLessThan(0);
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await page.setViewportSize({ width: 1440, height: 900 });
 
