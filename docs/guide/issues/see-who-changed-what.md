@@ -41,6 +41,10 @@ A comment is not a change: it shows under **Comments** and **Everything**.
 
 An assistant works as the person who connected it, so its changes carry that person's name. The line adds "over MCP" and the assistant's name, such as "Piotr moved this from To do to In progress over MCP · Claude Code". See [Connect Claude or another assistant](../assistants/connect-an-assistant.md).
 
+## Who else is looking
+
+While someone else has the same issue open, a line under its title says so, such as "Maja W. is looking at this issue." From four people on it names the first two and "and others"; choose the faces to see everyone. You never see yourself, and only people who can read the project are shown. Nothing about it is kept.
+
 ## Changes to a project's settings
 
 Changes to statuses, types, the workflow and fields are not in an issue's history. A project's settings list them under **Changes**. See [Change statuses, types and the workflow](../admin/change-statuses-types-and-workflow.md).
