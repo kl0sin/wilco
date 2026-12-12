@@ -1480,6 +1480,14 @@ export class BoardPage {
     if (!done) return;
     this.updateFailed.set(false);
     afterNextRender(() => stood && slide(this.host, stood), { injector: this.injector });
+    // A leaving card the read put back in the column (an Undo) stays there as any card: its pause ends.
+    const back = new Set(
+      this.columns()
+        .find((column) => column.status.id === this.chosen())
+        ?.cards.map((card) => card.key),
+    );
+    if ([...this.leaving().keys()].some((key) => back.has(key)))
+      this.leaving.update((leaving) => new Map([...leaving].filter(([key]) => !back.has(key))));
     if (read.catchUp) return;
     const after = cards();
     const found = othersChanged(before, after, this.session.person()?.id ?? null);

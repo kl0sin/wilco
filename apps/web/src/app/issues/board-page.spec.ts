@@ -588,26 +588,31 @@ describe('BoardPage', () => {
   });
 
   describe('below 600 px, a card someone else moves out of the column on screen (next-020 set 3, option A)', () => {
-    /** FLT-501 (To do, between FLT-527 and FLT-508) moved to In progress by `actor`. */
-    const movedBy = (actor: PersonRef): Board => ({
+    /** Anna's board with `moves` written by `actor`: each card key to the status named, at 09:05 (or `at`). FLT-501 stands in To do between FLT-527 and FLT-508. */
+    const movedBy = (
+      actor: PersonRef,
+      moves: Record<string, string> = { 'FLT-501': 'In progress' },
+      at = '2026-11-23T09:05:00.000Z',
+    ): Board => ({
       ...BOARD,
-      cards: BOARD.cards.map((card) =>
-        card.key === 'FLT-501'
+      cards: BOARD.cards.map((card) => {
+        const to = moves[card.key];
+        return to
           ? {
               ...card,
-              status: status('In progress'),
+              status: status(to),
               lastChange: {
                 kind: 'transitioned',
                 field: 'status',
-                newDisplay: 'In progress',
+                newDisplay: to,
                 actor,
                 via: 'web',
                 clientName: null,
-                at: '2026-11-23T09:05:00.000Z',
+                at,
               },
             }
-          : card,
-      ),
+          : card;
+      }),
     });
     const keys = (el: HTMLElement) =>
       [...el.querySelectorAll<HTMLElement>('app-board-column li[data-key]')].map(
@@ -660,6 +665,48 @@ describe('BoardPage', () => {
       );
       expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
       expect(document.activeElement).toBe(el.querySelector('li[data-key="FLT-508"] a'));
+    });
+
+    it('leaves together with another card moved in the same read, each saying its own line', async () => {
+      media({ narrow: true });
+      const { el } = await render({
+        [`${BOARD_GET}?${SINCE}`]: ok(
+          movedBy(PEOPLE.piotr, { 'FLT-501': 'In progress', 'FLT-508': 'Code review' }),
+        ),
+      });
+      vi.useFakeTimers();
+      const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501', 'FLT-508'] });
+      await vi.advanceTimersByTimeAsync(50);
+      await told;
+      await vi.advanceTimersByTimeAsync(50);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(words(el.querySelector('li[data-key="FLT-501"] .foot .last'))).toContain(
+        'Piotr moved this to In progress',
+      );
+      expect(words(el.querySelector('li[data-key="FLT-508"] .foot .last'))).toContain(
+        'Piotr moved this to Code review',
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527']);
+      expect(slid).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays, as any card, when a later read puts it back in the column during the pause', async () => {
+      media({ narrow: true });
+      const back = movedBy(PEOPLE.piotr, { 'FLT-501': 'To do' }, '2026-11-23T09:06:00.000Z');
+      const { el } = await render({
+        [`${BOARD_GET}?${SINCE}`]: [ok(movedBy(PEOPLE.piotr)), ok(back)],
+      });
+      vi.useFakeTimers();
+      for (let read = 0; read < 2; read++) {
+        const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501'] });
+        await vi.advanceTimersByTimeAsync(50);
+        await told;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(slid).not.toHaveBeenCalled();
     });
 
     it('is simply gone after the same pause under reduced motion', async () => {
