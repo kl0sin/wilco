@@ -189,10 +189,10 @@ interface Waiting {
 const PANEL = 'done';
 /** Below 600 px, how long a card someone else moved out of the column on screen stays, saying so, before it leaves (next-020 set 3, option A). */
 export const LEAVE_MS = 2400;
-/** A card someone else moved out of the column on screen, as it is now, and the card it stood after there (null: first). */
+/** A card someone else moved out of the column on screen, as it is now, and the cards it stood after there, nearest first. */
 interface Leaver {
   card: BoardCard;
-  after: string | null;
+  after: readonly string[];
 }
 const MORE_FAILED = $localize`More cards could not be loaded.`;
 const LOADING_MORE = $localize`Loading more cards…`;
@@ -453,6 +453,8 @@ export class BoardPage {
   private gone = false;
   /** A pointer is pressed on the board: a leaving card waits for it to be let go. */
   private pressing = false;
+  /** The pauses of the cards leaving the column on screen, one per read; cleared when the page goes. */
+  private readonly leaveTimers = new Set<ReturnType<typeof setTimeout>>();
   /** The move the toast's Undo puts back: only the last move's, and only while the toast offers it (every later move takes it back). */
   private undoable: UndoMove | null = null;
   private releaseDrag: (() => void) | null = null;
@@ -583,7 +585,9 @@ export class BoardPage {
     ];
     for (const { card, after } of this.leaving().values()) {
       if (lane.some((each) => each.id === card.id)) continue;
-      lane.splice(after === null ? 0 : lane.findIndex((each) => each.key === after) + 1, 0, card);
+      // After the nearest card it stood after that is still drawn (another leaver's anchor may have gone), else first.
+      const at = after.map((key) => lane.findIndex((each) => each.key === key)).find((i) => i >= 0);
+      lane.splice((at ?? -1) + 1, 0, card);
     }
     return lane;
   });
@@ -662,6 +666,7 @@ export class BoardPage {
     const destroy = inject(DestroyRef);
     destroy.onDestroy(() => {
       this.gone = true;
+      for (const timer of this.leaveTimers) clearTimeout(timer);
       this.drag?.destroy();
       this.dialogOpen?.ref.close();
       this.releaseDrag?.();
@@ -1510,11 +1515,16 @@ export class BoardPage {
       const card = now.get(key);
       if (!card || !found.has(key) || card.status.id === column) return;
       if (card.lastChange?.kind !== 'transitioned') return;
-      going.set(key, { card, after: at === 0 ? null : (shown[at - 1] ?? null) });
+      going.set(key, { card, after: shown.slice(0, at).reverse() });
     });
     if (!going.size) return;
     this.leaving.update((leaving) => new Map([...leaving, ...going]));
-    setTimeout(() => void this.leave([...going.keys()]), LEAVE_MS);
+    // A card a later read moves again takes its whole pause again: this one leaves only the entries it set.
+    const timer = setTimeout(() => {
+      this.leaveTimers.delete(timer);
+      void this.leave([...going.keys()], going);
+    }, LEAVE_MS);
+    this.leaveTimers.add(timer);
   }
 
   /** The leaving card an event happened in, by key. */
@@ -1524,10 +1534,13 @@ export class BoardPage {
   }
 
   /** The cards `keys` leave the column on screen: they slide out to the right and fade (`--dur-slow`, `--curve-in`), then the others close up (`slide`). Under reduced motion they are simply gone. Focus on one of them goes to the card that takes its place, else the one before it, else the column's heading. */
-  private async leave(keys: readonly string[]): Promise<void> {
+  private async leave(keys: readonly string[], set?: ReadonlyMap<string, Leaver>): Promise<void> {
     // ponytail: polls every 100 ms while a pointer is pressed, as `unlifted` does for a drag.
     while (this.pressing && !this.gone) await new Promise((resolve) => setTimeout(resolve, 100));
-    const going = keys.filter((key) => this.leaving().has(key));
+    // With `set` (a pause ending), only the entries it set: one a later read replaced keeps its own pause.
+    const going = keys.filter((key) =>
+      set ? this.leaving().get(key) === set.get(key) : this.leaving().has(key),
+    );
     if (this.gone || !going.length) return;
     const items = going
       .map((key) => this.host.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"]`))

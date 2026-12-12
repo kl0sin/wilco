@@ -587,6 +587,8 @@ describe('BoardPage', () => {
     expect(el.querySelector('app-who-tag')).toBeNull();
   });
 
+  /** The move's answer (`moved` below is the narrow board's read). */
+  const answered = moved;
   describe('below 600 px, a card someone else moves out of the column on screen (next-020 set 3, option A)', () => {
     /** Anna's board with `moves` written by `actor`: each card key to the status named, at 09:05 (or `at`). FLT-501 stands in To do between FLT-527 and FLT-508. */
     const movedBy = (
@@ -759,6 +761,76 @@ describe('BoardPage', () => {
       window.dispatchEvent(new Event('pointerup'));
       await vi.advanceTimersByTimeAsync(300);
       expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    /** Renders Anna's narrow board, then tells it of one read per answer, `apart` ms after the last. */
+    async function reads(answers: readonly Board[], apart = 0) {
+      media({ narrow: true });
+      const shown = await render({ [`${BOARD_GET}?${SINCE}`]: answers.map(ok) });
+      vi.useFakeTimers();
+      for (const [read] of answers.entries()) {
+        if (read) await vi.advanceTimersByTimeAsync(apart);
+        const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501', 'FLT-508'] });
+        await vi.advanceTimersByTimeAsync(50);
+        await told;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      return shown;
+    }
+
+    it('keeps each leaving card in its place when the card it stood after leaves too', async () => {
+      const first = { 'FLT-508': 'Code review' };
+      const { el } = await reads([
+        movedBy(PEOPLE.piotr, first),
+        movedBy(PEOPLE.piotr, { ...first, 'FLT-501': 'In progress' }, '2026-11-23T09:06:00.000Z'),
+      ]);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+    });
+
+    it('takes its whole pause again when a later read moves it again', async () => {
+      const { el } = await reads(
+        [
+          movedBy(PEOPLE.piotr),
+          movedBy(PEOPLE.piotr, { 'FLT-501': 'Code review' }, '2026-11-23T09:06:00.000Z'),
+        ],
+        1500,
+      );
+      expect(words(el.querySelector('li[data-key="FLT-501"] .foot .last'))).toContain(
+        'Piotr moved this to Code review',
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS - 500);
+      expect(keys(el)).toContain('FLT-501');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves focus where the person moved it', async () => {
+      const { el } = await moved();
+      const kept = el.querySelector<HTMLElement>('li[data-key="FLT-527"] a');
+      kept?.focus();
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.activeElement).toBe(kept);
+    });
+
+    it('never happens at 1440: Alt and an arrow move the card someone else just moved', async () => {
+      const { el, server } = await render({
+        [`${BOARD_GET}?${SINCE}`]: ok(movedBy(PEOPLE.piotr)),
+        [MOVE]: answered('FLT-501', 'To do'),
+      });
+      const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501'] });
+      await vi.waitFor(() => expect(el.querySelector('app-who-tag')).not.toBeNull());
+      await told;
+      const link = el.querySelector<HTMLElement>('li[data-key="FLT-501"] a');
+      link?.focus();
+      link?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+      );
+      await vi.waitFor(() =>
+        expect(
+          server.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/move')),
+        ).toHaveLength(1),
+      );
     });
   });
   it('tags nobody on a catch-up read', async () => {
