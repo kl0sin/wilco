@@ -497,6 +497,25 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
       expect(sent('GET', NEXT)).toHaveLength(2);
     });
+
+    it('reads again only after a page of Show more on its way, and reads on by it', async () => {
+      const next = gate();
+      const { store, keys, sent } = setup(
+        {
+          ...PAGED,
+          [`GET ${NEXT}`]: [page(list('FLT-3', 'FLT-6')), page(list('FLT-3'))],
+        },
+        { [`GET ${NEXT}`]: next.promise },
+      );
+      await store.load('FLT');
+      const more = store.more('backlog');
+      const live = store.reread(async (change) => change());
+      await new Promise((resolve) => setTimeout(resolve));
+      next.open();
+      await Promise.all([more, live]);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      expect(sent('GET', NEXT)).toHaveLength(2);
+    });
   });
 
   it('never shows a row of the next page that another list already shows', async () => {
