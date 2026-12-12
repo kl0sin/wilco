@@ -307,6 +307,61 @@ describe('Settings › Code and environments: the rules', () => {
     );
   });
 
+  it('turns the direction to “Forward or back” for “Branch deleted” until a person chooses one', async () => {
+    const { el, fixture, button } = await render(CODE_RULES);
+    button('Add a rule').click();
+    await fixture.whenStable();
+    const form = () => el().querySelector('.rule-form')!;
+    const chosen = () =>
+      [...form().querySelectorAll<HTMLInputElement>('input[name="direction"]')].find(
+        (r) => r.checked,
+      )?.value;
+    const when = async (index: number) => {
+      form().querySelector<HTMLButtonElement>('app-select button')!.click();
+      await fixture.whenStable();
+      document.querySelectorAll<HTMLElement>('[role="option"]')[index]!.click();
+      await fixture.whenStable();
+    };
+    expect(chosen()).toBe('forward');
+    // A deleted branch moves an issue back, so a rule to To do moves something.
+    await when(1);
+    expect(chosen()).toBe('back');
+    // Another trigger again: back to the recommended "Only forward".
+    await when(0);
+    expect(chosen()).toBe('forward');
+    // A direction the person chose stays.
+    const reopen = form().querySelector<HTMLInputElement>(
+      'input[name="direction"][value="reopen"]',
+    )!;
+    reopen.click();
+    await fixture.whenStable();
+    await when(1);
+    expect(chosen()).toBe('reopen');
+    await when(0);
+    expect(chosen()).toBe('reopen');
+  });
+
+  it('keeps an edited rule’s own direction when its trigger turns to “Branch deleted”', async () => {
+    const { el, text, fixture } = await render(CODE_RULES);
+    el().querySelector<HTMLButtonElement>('.rules > li .more')!.click();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLButtonElement>('.cdk-overlay-container button')]
+      .find((b) => text(b) === 'Edit')!
+      .click();
+    await fixture.whenStable();
+    const form = () => el().querySelector('.rule-form')!;
+    const chosen = () =>
+      [...form().querySelectorAll<HTMLInputElement>('input[name="direction"]')].find(
+        (r) => r.checked,
+      )?.value;
+    const was = chosen();
+    form().querySelector<HTMLButtonElement>('app-select button')!.click();
+    await fixture.whenStable();
+    document.querySelectorAll<HTMLElement>('[role="option"]')[1]!.click();
+    await fixture.whenStable();
+    expect(chosen()).toBe(was);
+  });
+
   it('warns when the workflow leads to the status from only some statuses', () => {
     const statuses = FLEET_SETTINGS.project.statuses;
     expect(

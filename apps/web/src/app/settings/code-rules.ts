@@ -16,6 +16,7 @@ import {
   codeBranchPatternSchema,
   type CodeProject,
   type CodeRule,
+  type CodeRuleDirection,
   type CodeRuleDraft,
   type CodeRuleReason,
   type CodeRuleTrials,
@@ -139,6 +140,8 @@ export class CodeRules {
   protected readonly forming = signal(false);
   protected readonly editing = signal<string | null>(null);
   protected readonly draftNow = signal<CodeRuleDraft>(blank(''));
+  /** Whether the draft's direction is a person's: one they chose, or the edited rule's own. Until then it follows the trigger: "Forward or back" for "Branch deleted", whose rule moves an issue back, "Only forward" for the rest. */
+  private directionChosen = false;
   protected readonly errors = signal<Errors>({});
   /** The dry run's answer for the draft shown; undefined while it is asked. */
   protected readonly trials = signal<CodeRuleTrials | null | undefined>(undefined);
@@ -254,6 +257,7 @@ export class CodeRules {
   protected startEditing(rule: CodeRule): void {
     this.editing.set(rule.id);
     this.open(this.draftOf(rule));
+    this.directionChosen = true;
   }
 
   protected cancel(): void {
@@ -278,7 +282,15 @@ export class CodeRules {
         trigger === 'reached'
           ? (draft.environmentId ?? this.code().environments.at(-1)?.id ?? null)
           : null,
+      ...(this.directionChosen
+        ? {}
+        : { direction: trigger === 'branch_deleted' ? 'back' : 'forward' }),
     });
+  }
+
+  protected chooseDirection(direction: CodeRuleDirection): void {
+    this.directionChosen = true;
+    this.setDraft({ direction });
   }
 
   protected setDraft(change: Partial<CodeRuleDraft>): void {
@@ -363,6 +375,7 @@ export class CodeRules {
 
   private open(draft: CodeRuleDraft): void {
     this.draftNow.set(draft);
+    this.directionChosen = false;
     this.errors.set({});
     this.forming.set(true);
     void this.tryOn();
