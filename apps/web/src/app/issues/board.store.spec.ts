@@ -350,6 +350,21 @@ describe('BoardStore', () => {
     expect(await live).toBe(true);
   });
 
+  it('answers a reload with its own board when the live read that took over could not read, so a refusal never says the board did not load (review 2026-12-12)', async () => {
+    const held = gate();
+    const { store } = await setup(
+      { [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), refused(500, 'internal')] },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const live = store.live();
+    held.open();
+    expect(await live).toBe(false);
+    expect(await reload).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
   it('drops a live read a scope or filter change took over, so the new query’s cards are never tagged as just changed (review 2026-12-12)', async () => {
     const held = gate();
     const open = { ...BOARD, scope: 'open' as const };

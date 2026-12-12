@@ -231,15 +231,22 @@ export class BoardStore {
     const reading: Promise<boolean | null> = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, asked, pages);
       // A newer reload of the same entry took over (a live read beside a refusal's): a loud one answers with it. A quiet live read a scope or filter change took over says nothing, or the page would compare its cards with the new query's and tag them as just changed.
+      let overtaken = false;
       if (
         !quiet &&
         this.run === run &&
         this.list !== mine &&
         this.newest &&
         this.newest !== reading
-      )
-        return this.newest;
-      if (loaded === null || this.list !== mine) return null;
+      ) {
+        const newest = this.newest;
+        const theirs = await newest;
+        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did.
+        if (theirs !== false || this.newest !== newest || this.run !== run) return theirs;
+        if (loaded === null) return theirs;
+        overtaken = true;
+      }
+      if (loaded === null || (this.list !== mine && !overtaken)) return null;
       this.refreshingValue.set(false);
       if (loaded === 'missing') {
         this.stateValue.set('missing');
