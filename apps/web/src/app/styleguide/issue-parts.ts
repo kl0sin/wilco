@@ -26,6 +26,7 @@ import { MovePanel } from '../issues/move-panel';
 import { MentionPicker, type MentionChoices } from '../issues/mention-picker';
 import { StatusControl } from '../issues/status-control';
 import { WhoTag } from '../ui/atoms/who-tag';
+import { PresenceLine } from '../issues/presence-line';
 import { FLEET, SPRINTS, fleetIssue, issuePeople, listItem, status, type } from '../issues/testing';
 
 const person = (n: number, name: string): PersonRef => ({
@@ -74,6 +75,7 @@ class MentionSample {
     MentionSample,
     MentionPicker,
     WhoTag,
+    PresenceLine,
   ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
@@ -401,6 +403,13 @@ class MentionSample {
       <li class="narrow-tag"><app-who-tag [person]="tagged.long" [client]="assistant" /></li>
     </ul>
 
+    <h3 i18n>Presence: who else is looking at the issue (one, two and four people)</h3>
+    <div class="presence">
+      @for (count of [1, 2, 4]; track count) {
+        <app-presence-line [attr.data-people]="count" [people]="here.slice(0, count)" />
+      }
+    </div>
+
     <h3 i18n>Live updates: the note under a title and a description being written</h3>
     <div class="live-notes">
       <app-issue-header
@@ -465,6 +474,10 @@ class MentionSample {
     .narrow-tag {
       --narrow-row: 120px;
       inline-size: var(--narrow-row);
+    }
+    .presence {
+      display: grid;
+      gap: var(--space-4);
     }
     .live-notes {
       display: grid;
@@ -592,6 +605,13 @@ export class IssueParts {
       image: null,
     },
   };
+  /** Who else has the issue open, by first arrival (presence). */
+  protected readonly here = [
+    this.tagged.maja,
+    this.tagged.piotr,
+    this.tagged.jan,
+    { id: '019aa0c0-0000-7000-8000-000000000079', name: 'Tom R.', image: null },
+  ];
   /** An assistant's own name, as its client sends it: not words of wilco's. */
   protected readonly assistant = 'Claude Code';
   protected readonly titleNote = $localize`Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.`;

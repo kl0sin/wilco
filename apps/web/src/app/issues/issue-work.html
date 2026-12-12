@@ -135,6 +135,7 @@
                 [follow]="top.held ? null : store.follow()"
                 (toggleFollow)="toggleFollow()"
                 [branchName]="branchNameOf(top.issue)"
+                [here]="lookers()"
               >
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {

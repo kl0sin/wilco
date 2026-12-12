@@ -47,6 +47,9 @@ export class LiveUpdates {
   private heard = false;
   /** The tab was hidden: the next visible is a return. */
   private away = false;
+  /** The open stream's id, a new object at each `ready` and `reread` (presence says again what the tab shows); null while no stream is open. */
+  readonly stream = signal<{ id: string } | null>(null);
+  private readonly presenceHeard = new Set<(key: string) => void>();
 
   constructor() {
     const follow = () => this.visible.set(this.document.visibilityState !== 'hidden');
@@ -94,6 +97,12 @@ export class LiveUpdates {
     };
   }
 
+  /** Calls `heard` with an issue's key when who else shows it changed (presence: names only, then a read); answers the function that stops it. */
+  onPresence(heard: (key: string) => void): () => void {
+    this.presenceHeard.add(heard);
+    return () => this.presenceHeard.delete(heard);
+  }
+
   private open(): void {
     if (this.source || typeof EventSource === 'undefined') return;
     if (this.retry) clearTimeout(this.retry);
@@ -106,13 +115,26 @@ export class LiveUpdates {
       this.heard = true;
       this.tellAll({ keys: new Set(), all: true, catchUp: true });
     };
-    source.addEventListener('ready', catchUp);
-    source.addEventListener('reread', catchUp);
+    source.addEventListener('ready', (event) => {
+      const id = parsed(event, 'stream');
+      this.stream.set(id ? { id } : null);
+      catchUp();
+    });
+    source.addEventListener('reread', () => {
+      const now = this.stream();
+      if (now) this.stream.set({ ...now });
+      catchUp();
+    });
+    source.addEventListener('presence', (event) => {
+      const key = parsed(event, 'key');
+      if (key) for (const heard of this.presenceHeard) heard(key);
+    });
     source.addEventListener('nudge', (event) => this.nudged((event as MessageEvent<string>).data));
     // The browser retries a dropped stream itself; a refused one (a proxy's 502 during a restart, a 401) is closed for good, so it is opened again here, with backoff, while it is still wanted. A 401 is a session that ended elsewhere: the session is read, and once it says nobody is signed in the stream is no longer wanted.
     source.addEventListener('error', () => {
       if (source.readyState !== EventSource.CLOSED || this.source !== source) return;
       this.source = null;
+      this.stream.set(null);
       this.heard = false;
       void this.session.endedIfGone();
       this.retry = setTimeout(() => {
@@ -126,6 +148,7 @@ export class LiveUpdates {
   private close(): void {
     this.source?.close();
     this.source = null;
+    this.stream.set(null);
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
   }
@@ -194,5 +217,15 @@ export class LiveUpdates {
       watcher.reading = false;
       if (watcher.owed) this.schedule(watcher);
     }
+  }
+}
+
+/** A string field of an event's JSON data, or null. */
+function parsed(event: Event, field: string): string | null {
+  try {
+    const value: unknown = JSON.parse((event as MessageEvent<string>).data)?.[field];
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
   }
 }

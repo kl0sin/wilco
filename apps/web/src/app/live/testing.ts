@@ -1,10 +1,23 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { type LiveRead, type LiveTarget, LiveUpdates } from './live-updates';
 
 /** Every spec's `LiveUpdates` (test-providers.ts): no stream; a spec tells the pages what a stream would, at once. */
 @Injectable()
 export class FakeLive {
+  /** No stream unless a spec opens one (presence). */
+  readonly stream = signal<{ id: string } | null>(null);
+  private readonly presenceHeard = new Set<(key: string) => void>();
+
+  onPresence(heard: (key: string) => void): () => void {
+    this.presenceHeard.add(heard);
+    return () => this.presenceHeard.delete(heard);
+  }
+
+  /** A `presence` event naming `key`. */
+  presence(key: string): void {
+    for (const heard of this.presenceHeard) heard(key);
+  }
   private readonly watchers = new Set<{ target: LiveTarget; read: (live: LiveRead) => unknown }>();
 
   watch(target: LiveTarget, read: (live: LiveRead) => unknown): () => void {

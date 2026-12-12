@@ -27,6 +27,7 @@ import { CODE_PROJECT, CODE_PROJECT_ENVIRONMENTS, DSP_221_WHERE } from '../code/
 import { fakeClock } from '../ui/atoms/testing';
 import { AttachmentsStore } from '../attachments/attachments.store';
 import { FakeXhr, provideFakeXhr } from '../attachments/testing';
+import { fakeLive } from '../live/testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PAGE = fleetIssue({ description: 'Sign in on a tablet.' });
@@ -224,6 +225,45 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
     fixture.componentInstance.second.set('FLT-450');
     await fixture.whenStable();
     expect(seen().slice(2)).toEqual(['/issues/FLT-449/seen', '/issues/FLT-450/seen']);
+  });
+
+  it('says on the stream which issues the page and the pane show, draws who else is there under each title, and lets go as the pane walks away (live updates design, "Presence")', async () => {
+    const maja = { id: '019aa0c0-0000-7000-8000-000000000005', name: 'Maja W.', image: null };
+    const { fixture, page, pane, server } = await render({
+      routes: {
+        'PUT /live/presence/FLT-449?stream=s1': { status: 204 },
+        'PUT /live/presence/FLT-450?stream=s1': { status: 204 },
+        'PUT /live/presence/FLT-451?stream=s1': {
+          status: 404,
+          body: { statusCode: 404, code: 'not_found', message: 'Not Found' },
+        },
+        'DELETE /live/presence/FLT-450?stream=s1': { status: 204 },
+        'GET /live/presence/FLT-449': ok({ people: [maja] }),
+        'GET /live/presence/FLT-450': ok({ people: [] }),
+      },
+    });
+    const live = fakeLive();
+    live.stream.set({ id: 's1' });
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(page().querySelector('app-presence-line')?.textContent).toContain(
+        'Maja W. is looking at this issue.',
+      ),
+    );
+    expect(pane().querySelector('app-presence-line')).toBeNull();
+    const presence = () =>
+      server.calls
+        .filter((call) => call.path.startsWith('/live/presence') && call.method !== 'GET')
+        .map((call) => `${call.method} ${call.path}`);
+    expect(presence()).toEqual([
+      'PUT /live/presence/FLT-449?stream=s1',
+      'PUT /live/presence/FLT-450?stream=s1',
+    ]);
+    fixture.componentInstance.second.set(null);
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(presence().at(-1)).toBe('DELETE /live/presence/FLT-450?stream=s1'),
+    );
   });
 
   it('in a frame: a key holder, the title an h2 (the view’s h1 stays the one), Details open on a narrow window where the page’s is closed', async () => {

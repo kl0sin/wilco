@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { checkAccessibility } from '../../accessibility.js';
 
 // Live updates in the styleguide (live updates design, "Styleguide"): the who-tag of option B for a person, an assistant, and in a narrow row a short and a long name with an assistant, kept inside its box, and the note under a title and a description being written, in light and dark, at 1280 and 390.
 for (const width of [1280, 390]) {
@@ -50,6 +51,47 @@ for (const width of [1280, 390]) {
         'Maja W. changed the description over MCP · Claude Code while you were writing. Save puts yours in its place; Cancel shows theirs.',
       );
       // Nothing scrolls sideways.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    });
+  }
+}
+
+// Presence (live updates design, "Presence"; next-020 set 2, option C): the quiet line for one, two and four people, at most three faces and never a count; the faces a 24 px button whose list names everyone, stays on the screen at 390 and closes on Escape with focus back on the faces.
+for (const width of [1280, 390]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the presence line at ${width} px, ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide/issue');
+      const lines = page.locator('app-issue-parts .presence app-presence-line');
+      await expect(lines).toHaveCount(3, { timeout: 15_000 });
+      await expect(lines.locator('.words')).toHaveText([
+        'Maja W. is looking at this issue.',
+        'Maja W. and Piotr are looking at this issue.',
+        'Maja W., Piotr and others are looking at this issue.',
+      ]);
+      expect(
+        await lines.evaluateAll((all) => all.map((l) => l.querySelectorAll('app-face').length)),
+      ).toEqual([1, 2, 3]);
+      const four = lines.nth(2).getByRole('button', {
+        name: 'Looking at this issue: Maja W., Piotr, Jan S., and Tom R.',
+      });
+      const box = await four.boundingBox();
+      expect(box && box.width >= 24 && box.height >= 24).toBe(true);
+      await four.click();
+      await expect(four).toHaveAttribute('aria-expanded', 'true');
+      const list = page.locator('.names');
+      await expect(list.locator('li')).toHaveText(['Maja W.', 'Piotr', 'Jan S.', 'Tom R.']);
+      const panel = await list.boundingBox();
+      expect(panel && panel.x >= 0 && panel.x + panel.width <= width).toBe(true);
+      // In light and dark at once.
+      if (colorScheme === 'light')
+        await checkAccessibility(page, `the presence list open at ${width}`);
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(four).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );

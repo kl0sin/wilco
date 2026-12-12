@@ -19,6 +19,7 @@ import {
   viewChild,
   contentChild,
   TemplateRef,
+  type Signal,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -30,6 +31,7 @@ import {
   type Issue,
   type IssueLink,
   type LinkAs,
+  type PersonRef,
   type ProjectDetail,
   type Status,
   type UpdateIssue,
@@ -103,6 +105,7 @@ import { IdeaPageState } from '../ideas/idea-page-state';
 import { opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
+import { Presence } from '../live/presence';
 import { LIVE_TAGS, LiveTags, NEWEST_CHANGE, type Who, clientOf } from '../live/live-tags';
 import { measure, slide } from '../live/flip';
 import { editNote } from './edit-note';
@@ -371,6 +374,9 @@ export class IssueWork {
   readonly seed = input<IssueSeed | null>(null);
   private readonly seedNow = signal<IssueSeed | null>(null);
   /** The seed's header while the store holds no confirmed issue for its key (a first read, or a walk waiting for the last issue's writes); null once the issue is read, missing or failed. */
+  private readonly lookersOf = signal<Signal<readonly PersonRef[]> | null>(null);
+  /** Who else has this issue open now (presence). */
+  protected readonly lookers = computed(() => this.lookersOf()?.() ?? []);
   protected readonly held = computed(() => {
     const seed = this.seedNow();
     const state = this.store.state();
@@ -907,6 +913,18 @@ export class IssueWork {
     effect(() => {
       const key = filesKey();
       if (key) untracked(() => void this.files.load(key));
+    });
+    // Presence (live updates design, "Presence"): the same live issue is said on the tab's stream while it shows here, a page or a pane alike.
+    const presence = inject(Presence);
+    effect((cleanup) => {
+      const key = filesKey();
+      if (!key) return;
+      const shown = untracked(() => presence.show(key));
+      this.lookersOf.set(shown.people);
+      cleanup(() => {
+        shown.stop();
+        this.lookersOf.set(null);
+      });
     });
     // " · in Tom R.'s comment": who wrote each comment, from the stream as read.
     effect(() => {

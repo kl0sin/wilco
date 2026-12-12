@@ -3,7 +3,9 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   Component,
   ElementRef,
+  Injector,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -11,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Follow, Issue, Status } from '@wilco/contracts';
+import type { Follow, Issue, PersonRef, Status } from '@wilco/contracts';
 
 /** What the header draws of an issue: the whole issue once it is read, or the same shape built from a row's seed while it is read (issue preview design, call 34). */
 export type HeaderIssue = Pick<
@@ -46,6 +48,8 @@ import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
 import { LIVE_TAGS, NEWEST_CHANGE } from '../live/live-tags';
 import { WhoTag } from '../ui/atoms/who-tag';
+import { PresenceLine } from './presence-line';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 
 /** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
@@ -72,6 +76,7 @@ import { WhoTag } from '../ui/atoms/who-tag';
     MenuHeld,
     FollowLine,
     WhoTag,
+    PresenceLine,
   ],
   template: `
     <div class="keyline">
@@ -159,6 +164,10 @@ import { WhoTag } from '../ui/atoms/who-tag';
           ><span class="cut">{{ delivers.title }}</span></a
         >
       </p>
+    }
+    <!-- Who else has the issue open (live updates design, "Presence"): under the title, under "Delivers the idea" when both stand. -->
+    @if (here().length) {
+      <app-presence-line [people]="here()" />
     }
     @if (idea()) {
       <!-- The follow line (For you design, "Following"); while a seed stands for the issue, its room, so nothing under it moves when the issue lands. -->
@@ -475,6 +484,8 @@ export class IssueHeader {
   /** Whether the person follows the issue and why; null draws no follow line (not read yet, or its read failed). */
   readonly follow = input<Follow | null>(null);
   readonly toggleFollow = output();
+  /** Who else has the issue open now (presence), by first arrival; never the reader. */
+  readonly here = input<readonly PersonRef[]>([]);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;
@@ -506,6 +517,18 @@ export class IssueHeader {
     computation: () => 0,
   });
   private readonly title = viewChild.required(IssueTitle);
+
+  constructor() {
+    // The last person left while their faces held focus: it goes to the title, not the body.
+    const injector = inject(Injector);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    let had = false;
+    effect(() => {
+      const some = this.here().length > 0;
+      if (had && !some) refocusAfterRender(injector, host);
+      had = some;
+    });
+  }
   private readonly status = viewChild.required(StatusControl);
 
   /** Copies the line in the click itself; the toast says it, and a failure shows the line to copy by hand under the row. */

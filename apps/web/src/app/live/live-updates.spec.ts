@@ -273,4 +273,24 @@ describe('LiveUpdates (live updates design, decisions 7 to 9)', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(calls).toHaveLength(1);
   });
+
+  it('keeps the stream’s id from ready for presence, a new one at each reread, none once closed, and passes on presence events', async () => {
+    const { live } = setUp();
+    const heard: string[] = [];
+    const stop = live.onPresence((key) => heard.push(key));
+    last().send('ready', { stream: 's1' });
+    const first = live.stream();
+    expect(first).toEqual({ id: 's1' });
+    last().send('reread');
+    expect(live.stream()).toEqual({ id: 's1' });
+    expect(live.stream()).not.toBe(first);
+    last().send('presence', { key: 'DSP-16' });
+    last().send('presence', { nothing: true });
+    expect(heard).toEqual(['DSP-16']);
+    stop();
+    last().send('presence', { key: 'DSP-17' });
+    expect(heard).toEqual(['DSP-16']);
+    last().refuse();
+    expect(live.stream()).toBeNull();
+  });
 });

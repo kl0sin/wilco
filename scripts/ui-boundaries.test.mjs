@@ -41,6 +41,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/description-card.ts',
   'issues/mention-picker.ts',
   'issues/issue-header.ts',
+  'issues/presence-line.ts',
   'issues/issue-skeleton.ts',
   'issues/preview-head.ts',
   'issues/issue-list.ts',
