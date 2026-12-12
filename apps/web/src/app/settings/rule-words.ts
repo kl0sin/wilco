@@ -9,9 +9,10 @@ import type {
 
 // The words of Settings › Code and environments › Rules (code rules design, decision 7): each written whole with $localize, never joined from pieces. The rule's own sentence is drawn in the template, where its branch and status are marked.
 
-/** The seven triggers in the form's "When" select, in the design's order. */
+/** The triggers in the form's "When" select, in the design's order, "Branch deleted" after the branch pushed. */
 export const TRIGGERS: readonly CodeRuleTrigger[] = [
   'branch_pushed',
+  'branch_deleted',
   'pr_draft',
   'pr_ready',
   'pr_review',
@@ -23,6 +24,7 @@ export const TRIGGERS: readonly CodeRuleTrigger[] = [
 /** "When"'s options: the sentences people say. */
 export const WHEN: Readonly<Record<CodeRuleTrigger, string>> = {
   branch_pushed: $localize`A branch named with the key is pushed`,
+  branch_deleted: $localize`A branch named with the key is deleted`,
   pr_draft: $localize`A pull request is opened as a draft`,
   pr_ready: $localize`A pull request is ready for review`,
   pr_review: $localize`Someone is asked to review a pull request`,
@@ -30,6 +32,9 @@ export const WHEN: Readonly<Record<CodeRuleTrigger, string>> = {
   pr_closed: $localize`A pull request is closed without merging`,
   reached: $localize`The code reaches …`,
 };
+
+/** Under "When" for "Branch deleted": what makes a deletion work given up. */
+export const BRANCH_DELETED_HINT = $localize`Only when no pull request from the branch is open or merged.`;
 
 export const DIRECTIONS: readonly CodeRuleDirection[] = ['forward', 'back', 'reopen'];
 export const DIRECTION: Readonly<Record<CodeRuleDirection, string>> = {
@@ -74,6 +79,8 @@ export function reasonWords(reason: CodeRuleReason, from: string, to: string): s
       return $localize`it is in ${to}:to: already`;
     case 'failed':
       return $localize`the rule kept failing on it`;
+    case 'has_pull_request':
+      return $localize`a pull request from its branch is open or merged`;
   }
 }
 
@@ -83,12 +90,14 @@ export function causeWhat(cause: CodeRuleCause): string {
   return cause.environment ?? cause.branch ?? '';
 }
 
-/** The event a dry run's line tried, before its arrow: "#42 merged into main", "#45 ready for review", "feature/dsp-221 pushed", "staging reached". */
+/** The event a dry run's line tried, before its arrow: "#42 merged into main", "#45 ready for review", "feature/dsp-221 pushed", "feature/dsp-221 deleted", "staging reached". */
 export function eventWords(cause: CodeRuleCause): string {
   const what = causeWhat(cause);
   switch (cause.trigger) {
     case 'branch_pushed':
       return $localize`${what}:branch: pushed`;
+    case 'branch_deleted':
+      return $localize`${what}:branch: deleted`;
     case 'pr_draft':
       return $localize`${what}:number: opened as a draft`;
     case 'pr_ready':

@@ -244,6 +244,69 @@ describe('Settings › Code and environments: the rules', () => {
     expect(toast).toHaveBeenCalledWith(expect.stringMatching(/is on\.$/), 'done');
   });
 
+  it('says “Branch deleted” in the list, in Recent and in the form, which asks no branch and says when it moves', async () => {
+    const read = structuredClone(CODE_RULES);
+    read.rules[2] = {
+      ...read.rules[2]!,
+      name: 'Branch deleted',
+      trigger: 'branch_deleted',
+      enabled: true,
+      recent: [
+        {
+          issue: { key: 'FLT-230', title: 'Depot scales read twice' },
+          state: 'skipped',
+          reason: 'has_pull_request',
+          from: 'In progress',
+          to: null,
+          cause: {
+            trigger: 'branch_deleted',
+            repository: 'dispatch-team/dispatch-web',
+            number: null,
+            title: null,
+            url: null,
+            login: 'jan-s',
+            branch: 'feature/flt-230-scales',
+            environment: null,
+            sha: null,
+          },
+          at: CODE_NOW.toISOString(),
+        },
+      ],
+    };
+    const { el, text, button, fixture } = await render(read);
+    const row = el().querySelectorAll('.rules > li')[2]!;
+    expect(text(row.querySelector('.words'))).toBe(
+      'When a branch named with the key is deleted, move it to In progress Forward or back, never out of Done',
+    );
+    row.querySelector<HTMLButtonElement>('app-disclosure button')!.click();
+    await fixture.whenStable();
+    expect([...row.querySelectorAll('.lines li')].map((li) => text(li))).toEqual([
+      'FLT-230 stayed: a pull request from its branch is open or merged feature/flt-230-scales · just now',
+    ]);
+    button('Add a rule').click();
+    await fixture.whenStable();
+    const form = () => el().querySelector('.rule-form')!;
+    form().querySelector<HTMLButtonElement>('app-select button')!.click();
+    await fixture.whenStable();
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((o) => text(o))).toEqual([
+      'A branch named with the key is pushed',
+      'A branch named with the key is deleted',
+      'A pull request is opened as a draft',
+      'A pull request is ready for review',
+      'Someone is asked to review a pull request',
+      'A pull request is merged into …',
+      'A pull request is closed without merging',
+      'The code reaches …',
+    ]);
+    options[1]!.click();
+    await fixture.whenStable();
+    expect(form().querySelector('input[name="into"]')).toBeNull();
+    expect(text(form().querySelector('app-form-field .wl-hint'))).toBe(
+      'Only when no pull request from the branch is open or merged.',
+    );
+  });
+
   it('warns when the workflow leads to the status from only some statuses', () => {
     const statuses = FLEET_SETTINGS.project.statuses;
     expect(

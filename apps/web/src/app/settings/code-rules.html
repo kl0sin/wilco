@@ -20,6 +20,14 @@
         ></span
       >
     }
+    @case ('branch_deleted') {
+      <span i18n
+        >When a branch named with the key is deleted, move it to
+        <span class="to"
+          ><app-status-glyph [color]="to.color" />&ngsp;<b>{{ to.name }}</b></span
+        ></span
+      >
+    }
     @case ('pr_draft') {
       @if (rule.basePattern) {
         <span i18n
@@ -306,7 +314,11 @@
   @let draft = draftNow();
   <form class="rule-form" novalidate (submit)="$event.preventDefault(); save()">
     <h4 class="wl-heading-small">{{ heading }}</h4>
-    <app-form-field label="When" i18n-label>
+    <app-form-field
+      label="When"
+      i18n-label
+      [hint]="draft.trigger === 'branch_deleted' ? branchDeletedHint : undefined"
+    >
       <app-select
         [options]="whenOptions"
         [value]="draft.trigger"
@@ -324,7 +336,7 @@
             (valueChange)="setDraft({ environmentId: $event || null })"
           />
         </app-form-field>
-      } @else if (draft.trigger !== 'branch_pushed') {
+      } @else if (pull.has(draft.trigger)) {
         <app-form-field
           label="Into"
           i18n-label

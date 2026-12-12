@@ -41,6 +41,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { Select, type SelectOption, SelectOptionTemplate } from '../ui/molecules/select';
 import { refusalText } from './refusals';
 import {
+  BRANCH_DELETED_HINT,
   causeWhat,
   DIRECTION,
   DIRECTION_HINT,
@@ -117,6 +118,8 @@ export class CodeRules {
   protected readonly directions = DIRECTIONS;
   protected readonly causeWhat = causeWhat;
   protected readonly event = eventWords;
+  protected readonly pull = PULL;
+  protected readonly branchDeletedHint = BRANCH_DELETED_HINT;
   protected readonly whenOptions: readonly SelectOption<CodeRuleTrigger>[] = TRIGGERS.map(
     (trigger) => ({ value: trigger, label: WHEN[trigger] }),
   );

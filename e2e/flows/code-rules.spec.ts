@@ -1,9 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { DISPATCH_WEB, postWebhook, pullRequestEvent, seedConnection, sha } from '../github.js';
+import {
+  DISPATCH_WEB,
+  postWebhook,
+  pullRequestEvent,
+  pushEvent,
+  seedConnection,
+  sha,
+} from '../github.js';
 import { stampNow } from '../stamp.js';
 
-// Rules that move issues with their code (design 2026-12-11-wilco-code-rules, "Testing", Flow), against the real API: Organisation › GitHub before and after the connection, a project's Settings › Code and environments while GitHub is not connected, then Rules: the suggested set, two ticked and turned on, the list, the form with its dry run; a signed pull request merged into main moves the issue, its Activity says wilco moved it by the rule, and Put back puts it back. At 1440 and 390, light and dark, axe on each screen, no sideways scroll at 390. Its own project (a key new on every run), archived at the end. WILCO_SHOTS, a folder, keeps a picture of each screen for the ui-check. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., maja-w.
+// Rules that move issues with their code (design 2026-12-11-wilco-code-rules, "Testing", Flow), against the real API: Organisation › GitHub before and after the connection, a project's Settings › Code and environments while GitHub is not connected, then Rules: the suggested set, two ticked and turned on, the list, the form with its dry run, a "Branch deleted" rule added through it; a signed pull request merged into main moves the issue, its Activity says wilco moved it by the rule, and Put back puts it back; a branch named with another issue's key deleted with no pull request moves that one back to To do. At 1440 and 390, light and dark, axe on each screen, no sideways scroll at 390. Its own project (a key new on every run), archived at the end. WILCO_SHOTS, a folder, keeps a picture of each screen for the ui-check. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., maja-w.
 
 const SHOTS = process.env['WILCO_SHOTS'];
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -142,14 +149,33 @@ for (const viewport of [
         await axe(page, `Rules, two on, at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
 
-        // 4. The form: Add a rule, its dry run, Cancel.
+        // 4. The form: Add a rule, its dry run; "Branch deleted" asks no branch, says when it moves, and is saved.
         await rules.getByRole('button', { name: 'Add a rule' }).click();
         await expect(rules.getByRole('heading', { name: 'On recent code' })).toBeVisible();
         await expect(rules.getByText('Nothing yet to try it on.')).toBeVisible();
         await shoot(page, 'rules-form', tag, colorScheme, '.rule-form');
         await axe(page, `A rule's form at ${viewport.width}`);
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
-        await rules.getByRole('button', { name: 'Cancel' }).click();
+        await rules.getByRole('button', { name: /^When/ }).click();
+        await page.getByRole('option', { name: 'A branch named with the key is deleted' }).click();
+        await expect(
+          rules.getByText('Only when no pull request from the branch is open or merged.'),
+        ).toBeVisible();
+        await expect(rules.locator('input[name="into"]')).toHaveCount(0);
+        await rules.getByRole('button', { name: /^Move it to/ }).click();
+        await page.getByRole('option', { name: 'To do', exact: true }).click();
+        await rules.getByRole('radio', { name: /^Forward or back/ }).check();
+        await shoot(page, 'rules-form-deleted', tag, colorScheme, '.rule-form');
+        await axe(page, `A rule's form for a deleted branch at ${viewport.width}`);
+        if (viewport.width < 640) await noSideScroll(page, viewport.width);
+        await rules.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(
+          page.getByRole('status').filter({ hasText: 'Rule Branch deleted is on.' }),
+        ).toBeVisible();
+        await expect(rules.getByRole('switch')).toHaveCount(3);
+        await expect(rules).toContainText(
+          'When a branch named with the key is deleted, move it to',
+        );
 
         // 5. A pull request merged into main moves the issue (in Code review, moved there by a person before the merge).
         const project = (await api(page, 'get', `/projects/${key}`)) as {
@@ -183,6 +209,32 @@ for (const viewport of [
           ),
         );
         await expect.poll(async () => (await read()).status.name).toBe('Ready for QA');
+
+        // 5b. A branch named with another issue's key, deleted with no pull request: its work was given up, back to To do.
+        const given = (await api(page, 'post', `/projects/${key}/issues`, {
+          title: 'Depot scales read twice',
+        })) as { key: string };
+        const givenRead = async () =>
+          (await api(page, 'get', `/issues/${given.key}`)) as {
+            version: number;
+            status: { name: string };
+          };
+        await api(page, 'post', `/issues/${given.key}/transition`, {
+          version: (await givenRead()).version,
+          toStatusId: status('In progress'),
+        });
+        const branch = `feature/${given.key.toLowerCase()}-scales`;
+        await postWebhook(
+          page.request,
+          'push',
+          pushEvent(DISPATCH_WEB, branch, [{ message: `Scales for ${given.key}` }]),
+        );
+        await postWebhook(
+          page.request,
+          'push',
+          pushEvent(DISPATCH_WEB, branch, [], undefined, { deleted: true }),
+        );
+        await expect.poll(async () => (await givenRead()).status.name).toBe('To do');
 
         // 6. Activity: wilco moved it, by the rule, with Put back.
         await page.goto(`/issues/${issue.key}`);
