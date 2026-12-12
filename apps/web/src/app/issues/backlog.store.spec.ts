@@ -438,6 +438,67 @@ describe('BacklogStore', () => {
     expect(sent('GET', '/projects/FLT/issues?sprint=backlog&cursor=c1')).toEqual([]);
   });
 
+  describe('the pages Show more brought (review 2026-12-12)', () => {
+    const NEXT = '/projects/FLT/issues?sprint=backlog&cursor=c1';
+    const PAGED = {
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6')),
+    };
+
+    it('forgets them when End sprint reads every list’s first page, so a later read does not bring them back', async () => {
+      const { store, keys, sent } = setup({
+        ...PAGED,
+        'POST /projects/FLT/sprints/14/end': ok(SPRINTS),
+      });
+      await store.load('FLT');
+      expect(await store.more('backlog')).toBe(true);
+      expect(await store.endSprint(14)).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      expect(sent('GET', NEXT)).toHaveLength(1);
+    });
+
+    it('forgets them on a switch of view, so the list switched back to shows its first page', async () => {
+      const { store, keys, sent } = setup({
+        ...PAGED,
+        'GET /projects/FLT/epics?limit=20': ok(EPICS),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+      });
+      await store.load('FLT');
+      expect(await store.more('backlog')).toBe(true);
+      await store.switchView('grouped');
+      expect(store.view()).toBe('grouped');
+      await store.switchView('one');
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      expect(sent('GET', NEXT)).toHaveLength(1);
+    });
+
+    it('keeps a page of Show more pressed while a live read is drawn, and reads on by it next time', async () => {
+      const { store, keys, sent } = setup(PAGED);
+      await store.load('FLT');
+      const drawn = gate();
+      let drawing = false;
+      const live = store.reread(async (change) => {
+        drawing = true;
+        await drawn.promise;
+        change();
+      });
+      await vi.waitFor(() => expect(drawing).toBe(true));
+      const more = store.more('backlog');
+      await new Promise((resolve) => setTimeout(resolve));
+      drawn.open();
+      await live;
+      expect(await more).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+      expect(sent('GET', NEXT)).toHaveLength(2);
+    });
+  });
+
   it('never shows a row of the next page that another list already shows', async () => {
     const { store, keys } = setup({
       [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),

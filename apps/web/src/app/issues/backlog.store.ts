@@ -223,6 +223,9 @@ export class BacklogStore {
   /** The moves on their way, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
   private loadingMore = new Set<ListId>();
+  /** Pages of Show more on their way, which a quiet read again (`reread`) waits for, and those reads on their way, which a page of Show more waits for: one never paints over the other, so the pages counted are the pages shown. */
+  private readonly mores = new Set<Promise<unknown>>();
+  private readonly rereads = new Set<Promise<unknown>>();
   /** The pages Show more brought to each list beyond its first: a read again reads each list on by as many, never by the rows a move brought in (a list a move grew is not a page longer). */
   private extraPages = new Map<ListId, number>();
   private planning = false;
@@ -270,10 +273,14 @@ export class BacklogStore {
     if (cursor === null || this.loadingMore.has(id)) return Promise.resolve(null);
     const { key, run, generation } = this;
     this.loadingMore.add(id);
-    return trackPending(this.tasks, async () => {
+    return this.during(this.mores, async () => {
       try {
+        // A quiet read again on its way replaces the lists: the page is read on from where it leaves this one.
+        if (this.rereads.size) await Promise.allSettled([...this.rereads]);
+        const from = this.cursorsValue().get(id) ?? null;
+        if (this.run !== run || this.generation !== generation || from === null) return null;
         const page = await this.api.get(
-          `${this.listPath(key, id, this.shownValue(), GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
+          `${this.listPath(key, id, this.shownValue(), GROUP_MORE)}&cursor=${encodeURIComponent(from)}`,
           issueListSchema,
         );
         if (this.run !== run || this.generation !== generation) return null;
@@ -482,6 +489,8 @@ export class BacklogStore {
   /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. */
   switchView(view: BacklogView): Promise<void> {
     this.wanted = view;
+    // The other view's lists start at their first pages.
+    this.extraPages.clear();
     return this.refresh();
   }
 
@@ -514,12 +523,16 @@ export class BacklogStore {
     return trackPending(this.tasks, () => done);
   }
 
-  /** A change made in the preview (issue preview design, "Walking"): every list read again quietly after the moves on their way, its answer drawn through `draw` (the page's reorder motion). */
+  /** A change made in the preview (issue preview design, "Walking"), or a live read: every list read again quietly after the moves and the pages of Show more on their way, its answer drawn through `draw` (the page's reorder motion). */
   reread(draw: (change: () => void) => Promise<void>): Promise<void> {
     const { run } = this;
-    const done = this.queue.then(() => this.reload(run, draw));
+    const mores = [...this.mores];
+    const done = this.queue.then(async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run, draw);
+    });
     this.queue = done;
-    return trackPending(this.tasks, () => done);
+    return this.during(this.rereads, () => done);
   }
 
   /** The Showing line's Try again: the address's filter read again. */
@@ -829,6 +842,15 @@ export class BacklogStore {
     return trackPending(this.tasks, () => done);
   }
 
+  /** Runs `work` as a pending task, held in `running` until it settles. */
+  private during<T>(running: Set<Promise<unknown>>, work: () => Promise<T>): Promise<T> {
+    const done = trackPending(this.tasks, work);
+    running.add(done);
+    const settled = () => running.delete(done);
+    done.then(settled, settled);
+    return done;
+  }
+
   /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
   private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
@@ -915,6 +937,8 @@ export class BacklogStore {
     // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
     if (this.generation !== generation) return this.reload(run);
     if (!backlog.ok || pages === null) return;
+    // First pages only: a later read again reads none of the pages Show more brought before.
+    this.extraPages.clear();
     this.showBacklog(this.listsOf(backlog.data, list, pages));
   }
 
