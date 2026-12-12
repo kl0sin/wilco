@@ -363,6 +363,13 @@ describe('Settings › Code and environments: the rules', () => {
   });
 
   it('lifts the toast above the open form’s Save and Cancel while they sit at the window’s bottom, where the toast is drawn (night look 2026-12-12)', async () => {
+    // The shell's toast, shown across the window's middle.
+    const host = document.createElement('app-toasts');
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    vi.spyOn(toast, 'getBoundingClientRect').mockReturnValue({ left: 67, right: 323 } as DOMRect);
+    host.append(toast);
+    document.body.append(host);
     const { el, button, fixture } = await render(CODE_RULES);
     button('Add a rule').click();
     await fixture.whenStable();
@@ -370,6 +377,11 @@ describe('Settings › Code and environments: the rules', () => {
     const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
     const rect = vi.spyOn(actions, 'getBoundingClientRect');
     rect.mockReturnValue({ top: innerHeight - 60, bottom: innerHeight - 20 } as DOMRect);
+    // Save, as wide as the form at 390.
+    vi.spyOn(button('Save'), 'getBoundingClientRect').mockReturnValue({
+      left: 40,
+      right: 350,
+    } as DOMRect);
     window.dispatchEvent(new Event('scroll'));
     expect(lift()).toBe('60px');
     // Higher up the window, the toast stays where it is.
@@ -379,6 +391,7 @@ describe('Settings › Code and environments: the rules', () => {
     button('Cancel').click();
     await fixture.whenStable();
     expect(lift()).toBe('');
+    host.remove();
   });
 
   it('warns when the workflow leads to the status from only some statuses', () => {

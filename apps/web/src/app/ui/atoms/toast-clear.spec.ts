@@ -5,31 +5,76 @@ import { ToastClear, liftToast } from './toast-clear';
 @Component({
   imports: [ToastClear],
   template: `@if (shown()) {
-    <div appToastClear></div>
+    <div appToastClear><span></span></div>
   }`,
 })
 class Host {
   readonly shown = signal(true);
 }
 
+/** The shell's toast host, with a toast 200 px wide in the middle of the window when `shown`. */
+function toastHost() {
+  const host = document.createElement('app-toasts');
+  document.body.append(host);
+  const show = () => {
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    vi.spyOn(toast, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      right: 300,
+    } as DOMRect);
+    host.append(toast);
+  };
+  return { host, show };
+}
+
+/** Puts the actions (the row and its button) at `rect`. */
+function at(actions: HTMLElement, rect: Partial<DOMRect>) {
+  for (const node of [actions, actions.firstElementChild!])
+    vi.spyOn(node, 'getBoundingClientRect').mockReturnValue(rect as DOMRect);
+}
+
 describe('ToastClear', () => {
   const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-toasts').forEach((node) => node.remove());
+  });
 
-  it('lifts the toast above actions at the window’s bottom, not above actions higher up, and lets go when they go', async () => {
+  it('lifts a shown toast above actions it would cover at the window’s bottom, not above actions higher up or beside it, and lets go when they go', async () => {
+    const { show } = toastHost();
+    show();
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
     const actions = (fixture.nativeElement as HTMLElement).querySelector('div')!;
-    const rect = vi.spyOn(actions, 'getBoundingClientRect');
-    rect.mockReturnValue({ top: innerHeight - 52.5, bottom: innerHeight - 12 } as DOMRect);
+    const across = { left: 16, right: 374 };
+    at(actions, { ...across, top: innerHeight - 52.5, bottom: innerHeight - 12 });
     window.dispatchEvent(new Event('scroll'));
     expect(lift()).toBe('53px');
-    rect.mockReturnValue({ top: 100, bottom: 140 } as DOMRect);
+    at(actions, { ...across, top: 100, bottom: 140 });
     window.dispatchEvent(new Event('resize'));
+    expect(lift()).toBe('0px');
+    // At the bottom but left of the toast (a wide window): it covers nothing there.
+    at(actions, { left: 0, right: 90, top: innerHeight - 52, bottom: innerHeight - 12 });
+    window.dispatchEvent(new Event('scroll'));
     expect(lift()).toBe('0px');
     fixture.componentInstance.shown.set(false);
     await fixture.whenStable();
     expect(lift()).toBe('');
+  });
+
+  it('asks nothing while no toast is shown, and lifts the toast that comes', async () => {
+    const { show } = toastHost();
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const actions = (fixture.nativeElement as HTMLElement).querySelector('div')!;
+    at(actions, { left: 16, right: 374, top: innerHeight - 60, bottom: innerHeight - 20 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(lift()).toBe('0px');
+    show();
+    await Promise.resolve();
+    expect(lift()).toBe('60px');
+    fixture.destroy();
   });
 
   it('keeps the highest lift asked for while two parts ask', () => {
