@@ -5,7 +5,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
-  type Response,
+  type Request,
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
@@ -166,20 +166,26 @@ test('another person’s changes show on the board, the issue page, the list and
 
     // 3. A comment through /mcp with Piotr's token appears in Anna's Activity, said politely.
     expect(reloaded).toBe(false);
-    // The stream's catch-up read after the page opened (its read of the links, after the load's) comes first: a nudge gathered into a catch-up marks nothing, so the comment waits for it (the owner's default, 2026-12-12).
-    let linkReads = 0;
-    const countLinks = (response: Response) => {
+    // A nudge gathered into a catch-up marks nothing (the owner's default, 2026-12-12), so the comment waits until the page is read and quiet. The shell's stream opens before the lazy issue page watches, so its ready usually reaches no issue watcher and no catch-up comes: after the stream answered, the comment waits until no read of the links has come for longer than a catch-up's gather and spacing (400 ms and 2 s).
+    let linksAt = Date.now();
+    const linkRead = (request: Request) => {
       if (
-        response.request().method() === 'GET' &&
-        new URL(response.url()).pathname === `/api/v1/issues/${export_.key}/links`
+        request.method() === 'GET' &&
+        new URL(request.url()).pathname === `/api/v1/issues/${export_.key}/links`
       )
-        linkReads++;
+        linksAt = Date.now();
     };
-    page.on('response', countLinks);
+    page.on('request', linkRead);
+    page.on('requestfinished', linkRead);
+    const stream = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api/v1/live',
+    );
     await page.goto(`/issues/${export_.key}`);
+    await stream;
     await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
-    await expect.poll(() => linkReads, LIVE).toBeGreaterThanOrEqual(2);
-    page.off('response', countLinks);
+    await expect.poll(() => Date.now() - linksAt, { timeout: 10_000 }).toBeGreaterThan(2500);
+    page.off('request', linkRead);
+    page.off('requestfinished', linkRead);
     reloaded = false;
     const made = await json<{ token: { id: string }; secret: string }>(
       piotr.request.post('/api/v1/tokens', {
