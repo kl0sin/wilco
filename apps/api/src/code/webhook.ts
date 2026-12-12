@@ -316,6 +316,7 @@ export class WebhookHandler {
         forced_at: payload.forced ? sql<Date>`now()` : undefined,
       };
       let branchId: string | null = null;
+      let deletedAt: Date | null = null;
       if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0) {
         const branch = await trx
           .insertInto('code_branch')
@@ -333,9 +334,10 @@ export class WebhookHandler {
               ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
             }),
           )
-          .returning('id')
+          .returning(['id', 'deleted_at'])
           .executeTakeFirstOrThrow();
         branchId = branch.id;
+        deletedAt = branch.deleted_at;
       } else {
         // A branch wilco keeps hears of its deletion, its forced push and its new head too.
         await trx
@@ -417,8 +419,8 @@ export class WebhookHandler {
                 trigger,
                 subject: `branch:${branchId}`,
                 issueIds,
-                // A deletion's own time is when it is heard: `repository.pushed_at` may be the repository's last real push, older than a person's move since.
-                at: trigger === 'branch_deleted' ? new Date() : pushedAt,
+                // A deletion's own time is when it is heard, by the database's clock as a person's move is: `repository.pushed_at` may be the repository's last real push, older than a person's move since.
+                at: trigger === 'branch_deleted' ? (deletedAt ?? pushedAt) : pushedAt,
                 cause: causeOf(trigger, {
                   repository: payload.repository.full_name,
                   branch: name,

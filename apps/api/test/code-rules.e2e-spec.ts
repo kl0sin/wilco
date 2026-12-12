@@ -964,6 +964,21 @@ describe('code rules', () => {
       await statusOf(closed.key),
     ]).toEqual(['In progress', 'In progress', 'To do']);
 
+    // A person's move before the deletion loses, also when the push names an older time (`repository.pushed_at` may be the last real push): the deletion's time is when wilco hears it.
+    const earlier = await issue('Pallet scanner drops a beep');
+    await pushed(earlier);
+    const before = (await as(f.anna).get(`/issues/${earlier.key}`).expect(200)).body as {
+      version: number;
+    };
+    await as(f.anna)
+      .post(`/issues/${earlier.key}/transition`, {
+        version: before.version,
+        toStatusId: status.get('Code review'),
+      })
+      .expect(200);
+    await send('push', deletion(earlier, '2026-12-01T08:00:00Z'));
+    expect(await statusOf(earlier.key)).toBe('To do');
+
     // A person's move after the deletion was heard, before its run is worked, wins.
     const person = await issue('Dock door sensor sticks');
     await pushed(person);
