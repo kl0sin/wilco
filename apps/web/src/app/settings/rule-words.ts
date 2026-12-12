@@ -34,7 +34,7 @@ export const WHEN: Readonly<Record<CodeRuleTrigger, string>> = {
 };
 
 /** Under "When" for "Branch deleted": what makes a deletion work given up. */
-export const BRANCH_DELETED_HINT = $localize`Only when no pull request from the branch is open or merged.`;
+export const BRANCH_DELETED_HINT = $localize`Only when no pull request for the issue is open or merged.`;
 
 export const DIRECTIONS: readonly CodeRuleDirection[] = ['forward', 'back', 'reopen'];
 export const DIRECTION: Readonly<Record<CodeRuleDirection, string>> = {

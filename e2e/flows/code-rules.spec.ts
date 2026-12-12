@@ -159,7 +159,7 @@ for (const viewport of [
         await rules.getByRole('button', { name: /^When/ }).click();
         await page.getByRole('option', { name: 'A branch named with the key is deleted' }).click();
         await expect(
-          rules.getByText('Only when no pull request from the branch is open or merged.'),
+          rules.getByText('Only when no pull request for the issue is open or merged.'),
         ).toBeVisible();
         await expect(rules.locator('input[name="into"]')).toHaveCount(0);
         await rules.getByRole('button', { name: /^Move it to/ }).click();

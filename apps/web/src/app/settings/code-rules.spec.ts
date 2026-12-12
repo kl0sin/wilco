@@ -303,7 +303,7 @@ describe('Settings › Code and environments: the rules', () => {
     await fixture.whenStable();
     expect(form().querySelector('input[name="into"]')).toBeNull();
     expect(text(form().querySelector('app-form-field .wl-hint'))).toBe(
-      'Only when no pull request from the branch is open or merged.',
+      'Only when no pull request for the issue is open or merged.',
     );
   });
 
