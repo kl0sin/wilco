@@ -350,6 +350,26 @@ describe('BoardStore', () => {
     expect(await live).toBe(true);
   });
 
+  it('drops a live read a scope or filter change took over, so the new query’s cards are never tagged as just changed (review 2026-12-12)', async () => {
+    const held = gate();
+    const open = { ...BOARD, scope: 'open' as const };
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}?scope=open`]: ok(open),
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: ok(open),
+      },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    let painted = false;
+    const live = store.live(() => (painted = true));
+    const reload = store.reload({ ...LOAD, scope: 'open' });
+    held.open();
+    expect(await live).toBeNull();
+    expect(painted).toBe(false);
+    expect(await reload).toBe(true);
+  });
+
   it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
     const { store } = await setup();
     await store.load('FLT', LOAD);

@@ -224,8 +224,14 @@ export class BoardStore {
     if (!quiet) this.refreshingValue.set(true);
     const reading: Promise<boolean | null> = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, asked, pages);
-      // A newer reload of the same entry took over (a live read beside a refusal's): this one answers with it.
-      if (this.run === run && this.list !== mine && this.newest && this.newest !== reading)
+      // A newer reload of the same entry took over (a live read beside a refusal's): a loud one answers with it. A quiet live read a scope or filter change took over says nothing, or the page would compare its cards with the new query's and tag them as just changed.
+      if (
+        !quiet &&
+        this.run === run &&
+        this.list !== mine &&
+        this.newest &&
+        this.newest !== reading
+      )
         return this.newest;
       if (loaded === null || this.list !== mine) return null;
       this.refreshingValue.set(false);
