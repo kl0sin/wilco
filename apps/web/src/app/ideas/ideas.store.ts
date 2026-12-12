@@ -120,7 +120,7 @@ export class IdeasStore {
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
   /** The board's read on its way. */
   private reading: Promise<void> | null = null;
-  /** One’s own writes (a reorder, a save in place or in the pane): a live read that began before one drops its answer, which the write's own nudge reads again, so the row never flickers back. */
+  /** One’s own reorders, which carry no version: a live read that began before one, or answered while it was on its way, drops its answer, which the move's own nudge reads again, so the row never flickers back. (A save carries one: `newest`.) */
   private readonly own = new OwnChanges<object>();
 
   /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
@@ -147,7 +147,8 @@ export class IdeasStore {
         const own = result.data.project.key;
         const lines = own === asked && early ? early : await this.forYou.forProject(own);
         if (run !== this.run) return;
-        this.answer.set({ personId, at, board: result.data, state: 'ready', lines });
+        const board = quiet ? this.newest(result.data) : result.data;
+        this.answer.set({ personId, at, board, state: 'ready', lines });
       } else if (result.error.code === 'ideas_board_not_found')
         this.answer.set({ personId, at, board: null, state: 'none', lines: NO_LINES });
       else if (result.error.code === 'project_not_found')
@@ -256,7 +257,6 @@ export class IdeasStore {
 
   /** Saves an owner or field values in place (`PATCH /issues/:key` with the row's version), queued behind the row's earlier saves; the row takes the answer's owner, values and version. A 409 reads the board again, so the row shows the other person's change; any other refusal leaves the row as it was and drops the saves queued behind it. */
   edit(key: string, change: IdeaChange, basedOn?: number): Promise<EditOutcome> {
-    this.own.saved({});
     const queue = this.queues.get(key) ?? { chain: Promise.resolve(), generation: 0 };
     const { generation } = queue;
     const step = queue.chain.then(async (): Promise<EditOutcome> => {
@@ -299,7 +299,8 @@ export class IdeasStore {
     place: { before: string } | { after: string },
     change: (apply: () => void) => Promise<void>,
   ): Promise<string | null> {
-    this.own.saved({});
+    const mine = { key, place };
+    this.own.add(mine);
     return trackPending(this.tasks, async () => {
       await change(() =>
         this.answer.update((answer) => {
@@ -323,7 +324,11 @@ export class IdeasStore {
       );
       this.moves = step;
       const result = await step;
-      if (result.ok) return null;
+      if (result.ok) {
+        this.own.saved(mine);
+        return null;
+      }
+      this.own.drop(mine);
       await this.load();
       return result.error.code;
     });
@@ -331,8 +336,6 @@ export class IdeasStore {
 
   /** A change made in the issue preview's pane (issue preview design call 41): the row takes the idea's title, owner, fields and version as the server answered them, at once; the state zone waits for the board's read on close. */
   patch(issue: Issue): void {
-    // One's own save: a live read on its way drops its older answer; the save's own nudge reads again.
-    this.own.saved({});
     this.patchRow(issue.key, () => ({
       title: issue.title,
       owner: issue.assignee,
@@ -340,6 +343,16 @@ export class IdeasStore {
       version: issue.version,
       updatedAt: issue.updatedAt,
     }));
+  }
+
+  /** A live answer with each idea shown at a newer version kept as shown: one's own save (in place, or in the pane, or the pane's read after a refused one) answered while the read was on its way, and the save's own nudge reads again. */
+  private newest(board: IdeasBoard): IdeasBoard {
+    const shown = new Map((this.answer().board?.items ?? []).map((item) => [item.key, item]));
+    const items = board.items.map((item) => {
+      const kept = shown.get(item.key);
+      return kept && kept.version > item.version ? kept : item;
+    });
+    return { ...board, items };
   }
 
   /** The person's view or the board's default as drawn or as a view command answered it (`IdeaViews`). */

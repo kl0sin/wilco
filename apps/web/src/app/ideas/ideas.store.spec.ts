@@ -213,6 +213,74 @@ describe('IdeasStore', () => {
     expect(store.board()!.items[0]!.owner?.name).toBe('Maja W.');
   });
 
+  describe('a live answer beside one’s own saves (review 2026-12-12)', () => {
+    const LATER = 'Photos sync over the depot Wi-Fi';
+    /** The board, then the same board with another person's change to its second idea. */
+    const twice = () => {
+      const board = ideasBoard();
+      const later = {
+        ...board,
+        items: board.items.map((item, i) =>
+          i === 1 ? { ...item, title: LATER, version: item.version + 1 } : item,
+        ),
+      };
+      return [
+        { status: 200, body: board },
+        { status: 200, body: later },
+      ];
+    };
+    /** Holds every read of the board until `open`. */
+    const hold = (server: Awaited<ReturnType<typeof start>>['server']) => {
+      let open = () => undefined as void;
+      const gate = new Promise<void>((resolve) => (open = resolve));
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        if ((init?.method ?? 'GET') === 'GET' && String(input).includes('/ideas')) await gate;
+        return server.fetch(input, init);
+      });
+      return () => open();
+    };
+
+    it('paints a live answer that left before a pane read the idea again after a refused save, keeping the idea as that read showed it', async () => {
+      const { store, server } = await start({ 'GET /ideas': twice() });
+      await store.load();
+      const row = store.board()!.items[0]!;
+      const open = hold(server);
+      const live = store.load(store.at(), true);
+      await new Promise((resolve) => setTimeout(resolve));
+      // A 409 in the pane: IssueStore reads the idea again and hands it on, with another person's owner.
+      const maja = { id: '019aa0c0-0000-7000-8000-00000000a0a5', name: 'Maja W.', image: null };
+      store.patch(fleetIssue({ key: row.key, assignee: maja, version: row.version + 1 }));
+      open();
+      await live;
+      expect([store.board()!.items[0]!.owner?.name, store.board()!.items[1]!.title]).toEqual([
+        'Maja W.',
+        LATER,
+      ]);
+    });
+
+    it('paints a live answer that left before a save in place that was refused (not a conflict)', async () => {
+      const row = ideasBoard().items[0]!;
+      const { store, server } = await start({
+        'GET /ideas': twice(),
+        [`PATCH /issues/${row.key}`]: {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'forbidden' },
+        },
+      });
+      await store.load();
+      const open = hold(server);
+      const live = store.load(store.at(), true);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(await store.edit(row.key, { assigneeId: null })).toEqual({
+        ok: false,
+        reason: 'forbidden',
+      });
+      open();
+      await live;
+      expect(store.board()!.items[1]!.title).toBe(LATER);
+    });
+  });
+
   it('takes "no board" (404 ideas_board_not_found) as a state of its own, not a failure', async () => {
     const { store } = await start({ 'GET /ideas': MISSING });
     await store.load();
