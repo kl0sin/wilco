@@ -3,13 +3,15 @@ import type { AddressInfo } from 'node:net';
 import type { Client } from '@modelcontextprotocol/client';
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
+import request from 'supertest';
 import { AuditLogService } from '../src/audit/audit-log.service.js';
 import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
 import { IssueImport } from '../src/issues/issue-import.js';
 import { LISTENER_NAME } from '../src/live/live-hub.js';
 import { signInAs } from './support/auth.js';
-import { one, rows, TEST_APP_URL, TEST_MIGRATION_URL } from './support/db.js';
+import { startApp } from './support/env.js';
+import { auditRows, one, rows, TEST_APP_URL, TEST_MIGRATION_URL } from './support/db.js';
 import {
   board,
   createIssue,
@@ -107,6 +109,22 @@ class Stream {
   close(): void {
     this.response?.destroy();
   }
+
+  // The id `ready` gave this stream: a page names it when it says which issue it shows.
+  get id(): string {
+    return String(this.events[0]?.data.stream);
+  }
+
+  // Waits until a `presence` event names `key` after the `from`-th event.
+  async presence(key: string, from: number): Promise<void> {
+    await vi.waitFor(
+      () => {
+        if (!this.events.slice(from).some((e) => e.event === 'presence' && e.data.key === key))
+          throw new Error(`No presence for ${key} yet.`);
+      },
+      { timeout: 5000, interval: 20 },
+    );
+  }
 }
 
 describe('live updates', () => {
@@ -163,7 +181,7 @@ describe('live updates', () => {
     expect(anna.headers['content-type']).toBe('text/event-stream; charset=utf-8');
     expect(anna.headers['cache-control']).toBe('no-store, no-transform');
     expect(anna.headers['x-accel-buffering']).toBe('no');
-    expect(anna.events[0]).toEqual({ event: 'ready', data: {} });
+    expect(anna.events[0]).toEqual({ event: 'ready', data: { stream: expect.any(String) } });
   });
 
   it('refuses a bearer token and no credentials with 401', async () => {
@@ -346,6 +364,135 @@ describe('live updates', () => {
     } finally {
       await db.destroy();
     }
+  });
+
+  describe('presence', () => {
+    const here = async (app: INestApplication, who: Person, key: string) =>
+      (
+        (await client(app, who).get(`/live/presence/${key}`).expect(200)).body as {
+          people: { name: string }[];
+        }
+      ).people.map((p) => p.name);
+    const show = (app: INestApplication, who: Person, stream: Stream, key: string) =>
+      client(app, who).put(`/live/presence/${key}?stream=${stream.id}`).expect(204);
+    const leave = (app: INestApplication, who: Person, stream: Stream, key: string) =>
+      client(app, who).delete(`/live/presence/${key}?stream=${stream.id}`).expect(204);
+
+    it('lets two people on one issue see each other, never themselves, and lets go when a page leaves or its stream ends; nothing goes to the audit log', async () => {
+      const issue = await createIssue(f, { title: 'Arrival window on the driver’s app' });
+      const piotr = await open(f.piotr);
+      const audited = (await auditRows()).length;
+      let from = piotr.events.length;
+      await show(f.app, f.anna, anna, issue.key);
+      await piotr.presence(issue.key, from);
+      expect(await here(f.app, f.piotr, issue.key)).toEqual(['Anna K.']);
+      expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+
+      from = anna.events.length;
+      await show(f.app, f.piotr, piotr, issue.key);
+      await anna.presence(issue.key, from);
+      expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']);
+      // Said again after a `ready`: the same person, once.
+      await show(f.app, f.anna, anna, issue.key);
+      expect(await here(f.app, f.piotr, issue.key)).toEqual(['Anna K.']);
+
+      from = anna.events.length;
+      await leave(f.app, f.piotr, piotr, issue.key);
+      await anna.presence(issue.key, from);
+      expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+
+      await show(f.app, f.piotr, piotr, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']));
+      from = anna.events.length;
+      piotr.close();
+      await anna.presence(issue.key, from);
+      expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+      await leave(f.app, f.anna, anna, issue.key);
+      expect((await auditRows()).length).toBe(audited);
+    });
+
+    it('refuses a token, and a key the reader may not read, which is never told nor seen', async () => {
+      const issue = await createIssue(f, { title: 'Depot gate opening hours' });
+      const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });
+      await request(f.app.getHttpServer())
+        .get(`/api/v1/live/presence/${issue.key}`)
+        .set('Authorization', `Bearer ${token.secret}`)
+        .expect(401);
+      await request(f.app.getHttpServer())
+        .put(`/api/v1/live/presence/${issue.key}?stream=${anna.id}`)
+        .set('Authorization', `Bearer ${token.secret}`)
+        .expect(401);
+
+      await client(f.app, f.anna)
+        .patch('/projects/FLT', { version: await f.version(), visibility: 'private' })
+        .expect(200);
+      try {
+        const piotr = await open(f.piotr);
+        await client(f.app, f.piotr)
+          .put(`/live/presence/${issue.key}?stream=${piotr.id}`)
+          .expect(404);
+        await client(f.app, f.piotr).get(`/live/presence/${issue.key}`).expect(404);
+        const from = piotr.events.length;
+        await show(f.app, f.anna, anna, issue.key);
+        await settle(piotr);
+        expect(piotr.events.slice(from).filter((e) => e.event === 'presence')).toEqual([]);
+        expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+        await leave(f.app, f.anna, anna, issue.key);
+      } finally {
+        await client(f.app, f.anna)
+          .patch('/projects/FLT', { version: await f.version(), visibility: 'organisation' })
+          .expect(200);
+      }
+    });
+
+    it('lets go of a person whose project becomes private to them', async () => {
+      const issue = await createIssue(f, { title: 'Shift handover note' });
+      const piotr = await open(f.piotr);
+      await show(f.app, f.piotr, piotr, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']));
+      const from = anna.events.length;
+      await client(f.app, f.anna)
+        .patch('/projects/FLT', { version: await f.version(), visibility: 'private' })
+        .expect(200);
+      try {
+        await anna.presence(issue.key, from);
+        expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+        expect(piotr.ended).toBe(false);
+      } finally {
+        await client(f.app, f.anna)
+          .patch('/projects/FLT', { version: await f.version(), visibility: 'organisation' })
+          .expect(200);
+      }
+    });
+
+    it('is shared by two API processes: a stream on one, its PUT and the read on the other', async () => {
+      const issue = await createIssue(f, { title: 'Two processes, one roster' });
+      const second = await startApp();
+      try {
+        const piotr = await Stream.open(second, f.piotr);
+        streams.push(piotr);
+        await vi.waitFor(() => expect(piotr.events[0]?.event).toBe('ready'), { timeout: 5000 });
+        // The second process listens once its connection is up; nudges before that are not its.
+        await vi.waitFor(
+          async () => {
+            await createDpf('Second listens');
+            expect(piotr.nudges().length).toBeGreaterThan(0);
+          },
+          { timeout: 5000, interval: 200 },
+        );
+        const from = anna.events.length;
+        await show(f.app, f.piotr, piotr, issue.key);
+        await anna.presence(issue.key, from);
+        expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']);
+        expect(await here(second, f.anna, issue.key)).toEqual(['Piotr']);
+        const after = anna.events.length;
+        piotr.close();
+        await anna.presence(issue.key, after);
+        expect(await here(f.app, f.anna, issue.key)).toEqual([]);
+      } finally {
+        await second.close();
+      }
+    });
   });
 
   it('stops telling a Member of a project made private while their stream is open (review 2026-12-11)', async () => {

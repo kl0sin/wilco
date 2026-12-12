@@ -699,3 +699,4 @@ export {
   type HelpIndex,
   type HelpPage,
 } from './help.js';
+export { presenceSchema, type Presence } from './live.js';

@@ -1,12 +1,34 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Controller, Get, Req, Res } from '@nestjs/common';
-import { signedIn } from '../access/auth.guard.js';
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Put,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Presence } from '@wilco/contracts';
+import type { Kysely } from 'kysely';
+import type { Access } from '../access/access.js';
+import { CurrentAccess, signedIn } from '../access/auth.guard.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { uuidParam } from '../http/zod.pipe.js';
+import { IssueService } from '../issues/issue.service.js';
 import { LiveHub } from './live-hub.js';
 
-// `GET /api/v1/live` (live updates design, decisions 1 and 6): Server-Sent Events for a signed-in tab. /api/v1 takes sessions only, so an assistant's or the CLI's token gets 401 here; they read when they act.
+// `GET /api/v1/live` (live updates design, decisions 1 and 6): Server-Sent Events for a signed-in tab. /api/v1 takes sessions only, so an assistant's or the CLI's token gets 401 here; they read when they act. Presence ("Presence"): a page says which issue it shows on its stream, and reads who else does.
 @Controller('live')
 export class LiveController {
-  constructor(private readonly hub: LiveHub) {}
+  constructor(
+    private readonly hub: LiveHub,
+    private readonly issues: IssueService,
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+  ) {}
 
   @Get()
   async stream(@Req() request: IncomingMessage, @Res() response: ServerResponse): Promise<void> {
@@ -22,5 +44,52 @@ export class LiveController {
     });
     response.flushHeaders();
     this.hub.open(caller, projects, response, seen);
+  }
+
+  // The page of `stream` shows the issue: the issue read decides (a key the caller cannot read is its 404). Nothing is written but the hub's NOTIFY; no audit entry.
+  @Put('presence/:key')
+  @HttpCode(204)
+  async show(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query('stream', uuidParam) stream: string,
+  ): Promise<void> {
+    const issue = await this.issues.get(access, key);
+    const project = await this.db
+      .selectFrom('project')
+      .select('id')
+      .where('key', '=', issue.projectKey)
+      .executeTakeFirstOrThrow();
+    await this.hub.show(
+      { stream, user: access.caller.userId, key: issue.key, project: project.id },
+      true,
+    );
+  }
+
+  // The page left the issue. Not read again: a person who lost the issue may still say they left it.
+  @Delete('presence/:key')
+  @HttpCode(204)
+  async leave(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query('stream', uuidParam) stream: string,
+  ): Promise<void> {
+    await this.hub.show({ stream, user: access.caller.userId, key, project: '' }, false);
+  }
+
+  // Who else shows the issue now, by first arrival; never the reader, one entry per person, a disabled person left out.
+  @Get('presence/:key')
+  async here(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Presence> {
+    const issue = await this.issues.get(access, key);
+    const ids = this.hub.here(issue.key, access.caller.userId);
+    if (ids.length === 0) return { people: [] };
+    const rows = await this.db
+      .selectFrom('user')
+      .select(['id', 'name', 'image'])
+      .where('id', 'in', ids)
+      .where('disabled_at', 'is', null)
+      .execute();
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return { people: ids.flatMap((id) => byId.get(id) ?? []) };
   }
 }

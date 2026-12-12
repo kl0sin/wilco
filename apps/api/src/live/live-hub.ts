@@ -4,7 +4,8 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import type { Kysely } from 'kysely';
+import { randomUUID } from 'node:crypto';
+import { type Kysely, sql } from 'kysely';
 import pg from 'pg';
 import { type CallerBinding, highestRole } from '../access/ability.js';
 import type { Caller } from '../access/caller.js';
@@ -23,7 +24,20 @@ export type LiveSink = {
   readonly destroyed?: boolean;
 };
 
+// One page of one stream showing one issue, as every process hears it.
+export type PresenceEntry = {
+  stream: string;
+  user: string;
+  key: string;
+  // The project's id: only streams that may read it hear of the entry.
+  project: string;
+  // When the stream first showed the issue (ms), so "the first two to arrive" is the same in every process.
+  since: number;
+};
+
 type Stream = {
+  // Sent in `ready`: the page names it when it says which issue it shows (presence).
+  id: string;
   caller: Caller;
   sink: LiveSink;
   // The ids of the projects this person may read now.
@@ -40,6 +54,8 @@ const LIFE_SPREAD_MS = 60_000;
 const PER_PERSON = 20;
 const BACKOFF_FIRST_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
+// Presence: an entry not heard for this long is gone (its process, a lost "off", a stream id that is no stream); its holder says it again every beat.
+const PRESENCE_STALE_MS = 60_000;
 // The listening connection's name in pg_stat_activity.
 export const LISTENER_NAME = 'wilco-live';
 
@@ -54,6 +70,8 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
   private closed = false;
   // Counts access NOTIFYs, so a stream whose projects were read before one came works them out again (`accessSeen`, `open`).
   private accessCount = 0;
+  // Presence (design, "Presence"): who shows which issue, by `stream|user|key`, in every process, built only from `wilco_presence` NOTIFYs. Nothing stored.
+  private readonly roster = new Map<string, PresenceEntry & { heard: number }>();
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -119,6 +137,7 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     // A Set keeps the order of insertion: the first is the oldest.
     if (mine.length >= PER_PERSON && mine[0]) this.close(mine[0]);
     const stream: Stream = {
+      id: randomUUID(),
       caller,
       sink,
       projects,
@@ -131,10 +150,11 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     this.streams.add(stream);
     sink.once('close', () => this.drop(stream));
     sink.write(`retry: ${3000 + Math.floor(Math.random() * 5001)}\n\n`);
-    sink.write('event: ready\ndata: {}\n\n');
+    sink.write(`event: ready\ndata: ${JSON.stringify({ stream: stream.id })}\n\n`);
     if (seen !== this.accessCount) this.recheck(stream);
     this.beat ??= setInterval(() => {
       for (const each of this.streams) each.sink.write(':\n\n');
+      this.presenceBeat();
     }, BEAT_MS).unref();
   }
 
@@ -165,7 +185,11 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     this.queue(stream, async () => {
       const projects = await this.readable(stream.caller).catch(() => null);
       if (projects === null) this.close(stream);
-      else stream.projects = projects;
+      else {
+        stream.projects = projects;
+        for (const entry of this.held(stream))
+          if (!projects.has(entry.project)) this.say({ ...entry, on: false });
+      }
     });
   }
 
@@ -189,10 +213,97 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
   private drop(stream: Stream): void {
     if (!this.streams.delete(stream)) return;
     clearTimeout(stream.life);
+    // On shutdown the pool is going: the others let these entries go stale.
+    if (!this.closed) for (const entry of this.held(stream)) this.say({ ...entry, on: false });
     if (this.streams.size === 0) {
       clearInterval(this.beat);
       this.beat = undefined;
     }
+  }
+
+  // Presence: a page of the stream `stream` (its person's) shows the issue `key` of project `project` (its id), or no longer does. Sent to every process, this one too; whichever answered the request.
+  async show(entry: Omit<PresenceEntry, 'since'>, on: boolean): Promise<void> {
+    await this.send({ ...entry, since: Date.now(), on });
+  }
+
+  // The people a page of `key` shows, by first arrival, one entry per person, the reader left out.
+  here(key: string, reader: string): string[] {
+    const first = new Map<string, number>();
+    const fresh = Date.now() - PRESENCE_STALE_MS;
+    for (const entry of this.roster.values())
+      if (entry.key === key && entry.user !== reader && entry.heard >= fresh)
+        first.set(entry.user, Math.min(first.get(entry.user) ?? Infinity, entry.since));
+    return [...first].sort((a, b) => a[1] - b[1]).map(([user]) => user);
+  }
+
+  // A `wilco_presence` NOTIFY: the roster changes, and the streams that may read the project hear the key (names only; the page reads who).
+  presence(payload: string): void {
+    let entry: PresenceEntry & { on: boolean };
+    try {
+      entry = JSON.parse(payload) as PresenceEntry & { on: boolean };
+    } catch {
+      return;
+    }
+    if (typeof entry.key !== 'string' || typeof entry.stream !== 'string') return;
+    const id = `${entry.stream}|${entry.user}|${entry.key}`;
+    const was = this.roster.get(id);
+    // The same entry said again (a beat, a page's PUT after `ready`) keeps its first arrival.
+    if (entry.on)
+      this.roster.set(id, {
+        stream: entry.stream,
+        user: entry.user,
+        key: entry.key,
+        project: entry.project,
+        since: Math.min(was?.since ?? Infinity, entry.since),
+        heard: Date.now(),
+      });
+    else this.roster.delete(id);
+    // An "off" names no project: the entry it ends does.
+    if (entry.on && !was) this.told(entry);
+    else if (!entry.on && was) this.told(was);
+  }
+
+  // Every beat: what this process's streams show is said again (with its first arrival), and what nobody said for a minute goes.
+  private presenceBeat(): void {
+    const stale = Date.now() - PRESENCE_STALE_MS;
+    for (const [id, entry] of this.roster)
+      if (entry.heard < stale) {
+        this.roster.delete(id);
+        this.told(entry);
+      }
+    for (const stream of this.streams)
+      for (const entry of this.held(stream)) this.say({ ...entry, on: true });
+  }
+
+  // The entries of a stream this process holds, for its own person only: a stream id is never someone else's.
+  private held(stream: Stream): PresenceEntry[] {
+    return [...this.roster.values()]
+      .filter((entry) => entry.stream === stream.id && entry.user === stream.caller.userId)
+      .map(({ stream: id, user, key, project, since }) => ({
+        stream: id,
+        user,
+        key,
+        project,
+        since,
+      }));
+  }
+
+  private told(entry: PresenceEntry): void {
+    const message = `event: presence\ndata: ${JSON.stringify({ key: entry.key })}\n\n`;
+    for (const stream of this.streams)
+      if (stream.caller.userId !== entry.user)
+        this.queue(stream, () => {
+          if (stream.projects.has(entry.project)) stream.sink.write(message);
+        });
+  }
+
+  private say(entry: PresenceEntry & { on: boolean }): void {
+    void this.send(entry).catch(() => undefined);
+  }
+
+  // ponytail: one NOTIFY per entry and beat; tens per process. Batch them if a process ever holds thousands.
+  protected async send(entry: PresenceEntry & { on: boolean }): Promise<void> {
+    await sql`select pg_notify('wilco_presence', ${JSON.stringify(entry)})`.execute(this.db);
   }
 
   // One LISTEN connection, opened again with backoff (1 s, doubling, at most 30 s) when it drops; once it listens again, access is worked out again and every stream reads again, as nudges sent in the gap are lost.
@@ -211,11 +322,12 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     client.on('end', () => this.lost(client));
     client.on('notification', ({ channel, payload }) => {
       if (channel === 'wilco_access') this.access();
+      else if (channel === 'wilco_presence') this.presence(payload ?? '');
       else this.nudge(payload ?? '');
     });
     try {
       await client.connect();
-      await client.query('listen wilco_live; listen wilco_access');
+      await client.query('listen wilco_live; listen wilco_access; listen wilco_presence');
     } catch {
       this.lost(client);
       return;

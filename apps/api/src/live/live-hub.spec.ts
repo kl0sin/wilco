@@ -3,7 +3,7 @@ import pg from 'pg';
 import type { Caller } from '../access/caller.js';
 import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
-import { LiveHub, type LiveSink } from './live-hub.js';
+import { LiveHub, type LiveSink, type PresenceEntry } from './live-hub.js';
 
 class Sink implements LiveSink {
   text = '';
@@ -73,7 +73,11 @@ describe('LiveHub', () => {
     const retry = Number(/^retry: (\d+)$/m.exec(sink.text)?.[1]);
     expect(retry).toBeGreaterThanOrEqual(3000);
     expect(retry).toBeLessThanOrEqual(8000);
-    expect(sink.events()).toEqual([{ event: 'ready', data: '{}' }]);
+    const [ready] = sink.events();
+    expect(ready?.event).toBe('ready');
+    expect(JSON.parse(ready?.data ?? '')).toEqual({
+      stream: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 
   it('sends a nudge only to the streams that may read its project, without the id', async () => {
@@ -180,6 +184,120 @@ describe('LiveHub', () => {
     hub.onApplicationBootstrap();
     expect(made[0]).toMatchObject({ keepAlive: true });
     expect(made[0]?.keepAliveInitialDelayMillis).toBeLessThanOrEqual(60_000);
+  });
+
+  describe('presence', () => {
+    // What a NOTIFY on wilco_presence would bring back to this process.
+    let sent: (PresenceEntry & { on: boolean })[];
+    beforeEach(() => {
+      sent = [];
+      vi.spyOn(hub as unknown as { send: LiveHub['show'] }, 'send').mockImplementation(
+        async (entry) => {
+          sent.push(entry as PresenceEntry & { on: boolean });
+          hub.presence(JSON.stringify(entry));
+        },
+      );
+    });
+    const streamOf = (sink: Sink) =>
+      (JSON.parse(sink.events()[0]?.data ?? '{}') as { stream: string }).stream;
+    const shows = (sink: Sink, user: string, key = 'DSP-16', project = 'p1') =>
+      hub.show({ stream: streamOf(sink), user, key, project }, true);
+    const presence = (sink: Sink) =>
+      sink
+        .events()
+        .filter((e) => e.event === 'presence')
+        .map((e) => e.data);
+
+    it('tells the others who may read the project, never the person; lists by first arrival, once per person, without the reader', async () => {
+      const anna = await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      const majaAgain = await open('maja', ['p1']);
+      const piotr = await open('piotr', ['p1']);
+      const ewa = await open('ewa', ['p2']);
+      await shows(maja, 'maja');
+      await vi.advanceTimersByTimeAsync(5);
+      await shows(piotr, 'piotr');
+      await vi.advanceTimersByTimeAsync(5);
+      await shows(majaAgain, 'maja');
+      await shows(anna, 'anna');
+      await vi.advanceTimersByTimeAsync(1);
+      // Maja's second tab is told too (one more read, the same face).
+      expect(presence(anna)).toEqual(Array(3).fill('{"key":"DSP-16"}'));
+      expect(presence(maja)).toEqual(['{"key":"DSP-16"}', '{"key":"DSP-16"}']);
+      expect(presence(ewa)).toEqual([]);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja', 'piotr']);
+      expect(hub.here('DSP-16', 'maja')).toEqual(['piotr', 'anna']);
+      expect(hub.here('DSP-17', 'anna')).toEqual([]);
+    });
+
+    it('lets go when the page leaves, the stream ends or the project can no longer be read', async () => {
+      const anna = await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      const piotr = await open('piotr', ['p1']);
+      await shows(maja, 'maja');
+      await shows(piotr, 'piotr');
+      await shows(piotr, 'piotr', 'DSP-17');
+      await hub.show({ stream: streamOf(maja), user: 'maja', key: 'DSP-16', project: '' }, false);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['piotr']);
+      piotr.end();
+      expect(hub.here('DSP-16', 'anna')).toEqual([]);
+      expect(hub.here('DSP-17', 'anna')).toEqual([]);
+      await shows(maja, 'maja');
+      readable.mockImplementation(
+        async (who: Caller) => new Set(who.userId === 'maja' ? [] : ['p1']),
+      );
+      hub.access();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(hub.here('DSP-16', 'anna')).toEqual([]);
+      expect(maja.ended).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(presence(anna).length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('says its own entries again every beat with their first arrival, and drops another process’s after a minute unheard', async () => {
+      const anna = await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      await shows(maja, 'maja');
+      const since = sent[0]?.since;
+      // Another process's stream: heard once, never again.
+      hub.presence(
+        JSON.stringify({
+          stream: 'elsewhere',
+          user: 'tom',
+          key: 'DSP-16',
+          project: 'p1',
+          since: Date.now(),
+          on: true,
+        }),
+      );
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja', 'tom']);
+      sent.length = 0;
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(sent).toEqual([expect.objectContaining({ user: 'maja', since, on: true })]);
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja']);
+      expect(presence(anna).length).toBe(3);
+    });
+
+    it('never holds an entry for a stream of someone else', async () => {
+      await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      // Piotr names Maja's stream: his entry is not hers to say again or to end with her stream.
+      await shows(maja, 'piotr');
+      sent.length = 0;
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(sent).toEqual([]);
+      maja.end();
+      expect(hub.here('DSP-16', 'anna')).toEqual(['piotr']);
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(hub.here('DSP-16', 'anna')).toEqual([]);
+    });
+
+    it('ignores a payload that is not an entry', () => {
+      hub.presence('not json');
+      hub.presence('{}');
+      expect(hub.here('DSP-16', 'anna')).toEqual([]);
+    });
   });
 
   it('ends every stream on shutdown', async () => {
