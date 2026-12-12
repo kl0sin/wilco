@@ -33,7 +33,13 @@ import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
 import { branchMatches } from './environments.service.js';
-import { appJwt, convertManifest, hookDeliveries, installedRepositories } from './github-client.js';
+import {
+  appJwt,
+  convertManifest,
+  hookDeliveries,
+  installedRepositories,
+  lastFailed,
+} from './github-client.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
@@ -175,7 +181,7 @@ export class CodeService {
     return {
       state: 'ok',
       ...known,
-      lastFailed: deliveries.find((d) => !d.ok) ?? null,
+      lastFailed: lastFailed(deliveries),
       deliveries,
     };
   }

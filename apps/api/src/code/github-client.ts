@@ -101,21 +101,19 @@ export async function installedRepositories(
   return found;
 }
 
-const deliveriesSchema = z.array(
-  z.object({
-    id: z.number().int(),
-    guid: z.string().max(100),
-    delivered_at: z.coerce.date(),
-    redelivery: z.boolean(),
-    status: z.string().max(500),
-    status_code: z.number().int(),
-    event: z.string().max(100),
-    action: z.string().max(100).nullish(),
-  }),
-);
-export type HookDelivery = z.infer<typeof deliveriesSchema>[number];
+const deliverySchema = z.object({
+  id: z.number().int(),
+  guid: z.string().max(100),
+  delivered_at: z.coerce.date(),
+  redelivery: z.boolean(),
+  status: z.string().max(500),
+  status_code: z.number().int(),
+  event: z.string().max(100),
+  action: z.string().max(100).nullish(),
+});
+export type HookDelivery = z.infer<typeof deliverySchema>;
 
-/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, or a body that is not the list. Never throws. */
+/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, a body that is not a list, or a list none of whose entries can be read. An entry that cannot be read (a status over 500 characters, no status code) is left out and the rest kept. Never throws. */
 export async function hookDeliveries(
   apiUrl: string,
   jwt: string,
@@ -127,9 +125,26 @@ export async function hookDeliveries(
     });
     if ([401, 403, 404].includes(response.status)) return 'refused';
     if (!response.ok) return 'unreachable';
-    const parsed = deliveriesSchema.safeParse(await response.json());
-    return parsed.success ? parsed.data : 'unreachable';
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) return 'unreachable';
+    const read = body.flatMap((entry) => {
+      const parsed = deliverySchema.safeParse(entry);
+      return parsed.success ? [parsed.data] : [];
+    });
+    return body.length && !read.length ? 'unreachable' : read;
   } catch {
     return 'unreachable';
   }
+}
+
+/** The newest delivery that failed (not 2xx) and was not delivered with success since: a later 2xx of the same GUID (a redelivery that went through) takes it off. `deliveries` newest first. */
+export function lastFailed<T extends { guid: string; ok: boolean }>(
+  deliveries: readonly T[],
+): T | null {
+  const through = new Set<string>();
+  for (const d of deliveries) {
+    if (d.ok) through.add(d.guid);
+    else if (!through.has(d.guid)) return d;
+  }
+  return null;
 }

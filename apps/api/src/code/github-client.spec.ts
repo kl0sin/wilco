@@ -1,4 +1,4 @@
-import { hookDeliveries } from './github-client.js';
+import { hookDeliveries, lastFailed } from './github-client.js';
 
 // The App webhook's deliveries as GitHub answers them (`hookDeliveries`): the list, or one state for a GitHub that refuses or fails, never a throw.
 const API = 'https://api.github.example';
@@ -45,9 +45,54 @@ describe('the App webhook’s deliveries', () => {
     }
     reply(502, { message: 'Bad gateway' });
     expect(await hookDeliveries(API, 'jwt')).toBe('unreachable');
+    // A list with no entry that can be read: GitHub changed its shape, never "no deliveries".
     reply(200, [{ id: 1, guid: 'g', delivered_at: 'not a time', redelivery: false }]);
+    expect(await hookDeliveries(API, 'jwt')).toBe('unreachable');
+    reply(200, { deliveries: [] });
     expect(await hookDeliveries(API, 'jwt')).toBe('unreachable');
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
     expect(await hookDeliveries(API, 'jwt')).toBe('unreachable');
+  });
+
+  it('drops an odd entry and keeps the rest: a long status or no status code never makes the list unreachable', async () => {
+    const entry = (id: number, more: object = {}) => ({
+      id,
+      guid: `g-${id}`,
+      delivered_at: '2026-12-11T09:00:00Z',
+      redelivery: false,
+      status: 'OK',
+      status_code: 200,
+      event: 'push',
+      ...more,
+    });
+    reply(200, [
+      entry(1),
+      entry(2, { status: 'x'.repeat(501) }),
+      entry(3, { status_code: null }),
+      'not an entry',
+      entry(4),
+    ]);
+    const read = await hookDeliveries(API, 'jwt');
+    expect(Array.isArray(read) && read.map((d) => d.id)).toEqual([1, 4]);
+    reply(200, []);
+    expect(await hookDeliveries(API, 'jwt')).toEqual([]);
+  });
+});
+
+describe('the last failed delivery', () => {
+  // Newest first, as the health lists them.
+  const d = (id: string, guid: string, ok: boolean) => ({ id, guid, ok });
+
+  it('is the newest that is not 2xx, unless a later delivery of its GUID was', () => {
+    expect(lastFailed([])).toBeNull();
+    expect(lastFailed([d('3', 'a', true), d('2', 'b', false), d('1', 'c', false)])?.id).toBe('2');
+    // b failed, then its redelivery went through: c is the last that still failed.
+    expect(
+      lastFailed([d('4', 'b', true), d('3', 'a', true), d('2', 'b', false), d('1', 'c', false)])
+        ?.id,
+    ).toBe('1');
+    expect(lastFailed([d('3', 'b', true), d('2', 'b', false)])).toBeNull();
+    // Redelivered and failed again: the newest failure stands.
+    expect(lastFailed([d('3', 'b', false), d('2', 'b', true), d('1', 'b', false)])?.id).toBe('3');
   });
 });

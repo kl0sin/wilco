@@ -15,7 +15,7 @@ import { client, type Person } from './support/http.js';
 
 // The GitHub connection's health (code rules design, "As built": the API, its screen waiting for the owner's look): Organisation › GitHub reads the App webhook's recent deliveries from GitHub with the App's JWT, at the connection's API address, and says in one state when it cannot. GitHub is a stub on the loopback address; no test talks to GitHub.
 
-type Answer = 'list' | 'refused' | 'gone' | 'broken' | 'nonsense';
+type Answer = 'list' | 'redelivered' | 'refused' | 'gone' | 'broken' | 'nonsense';
 let answer: Answer = 'list';
 const calls: string[] = [];
 const delivery = (id: number, at: string, statusCode: number, more: object = {}) => ({
@@ -48,6 +48,18 @@ const stub: Server = createServer((req, res) => {
     if (answer === 'gone') return json(404, { message: 'Not Found' });
     if (answer === 'broken') return json(500, { message: 'Server Error' });
     if (answer === 'nonsense') return json(200, { deliveries: 'none' });
+    // Delivery 4 redelivered with success, beside two entries wilco cannot read (a status over 500 characters, no status code): they are left out, the rest stands.
+    if (answer === 'redelivered')
+      return json(200, [
+        delivery(6, '2026-12-11T12:00:00Z', 200, {
+          guid: delivery(4, '', 0).guid,
+          redelivery: true,
+        }),
+        delivery(7, '2026-12-11T12:30:00Z', 502, { status: 'x'.repeat(501) }),
+        delivery(8, '2026-12-11T12:40:00Z', 200, { status_code: null }),
+        delivery(4, '2026-12-11T10:00:00Z', 401, { event: 'pull_request', action: 'opened' }),
+        delivery(2, '2026-12-11T08:00:00Z', 0, { status: 'timed out' }),
+      ]);
     // Not in time order, as nothing in GitHub's docs promises one.
     return json(200, [
       delivery(3, '2026-12-11T09:00:00Z', 200, { event: 'pull_request', action: 'closed' }),
@@ -151,6 +163,19 @@ describe('the GitHub connection’s health', () => {
       { appId: stubConversion.id, secret: stubConversion.webhook_secret },
     ).expect(200);
     expect((await health()).lastHeardAt).not.toBeNull();
+  });
+
+  it('leaves out a delivery redelivered since with success from the last failed, and drops an entry it cannot read', async () => {
+    answer = 'redelivered';
+    const read = await health();
+    answer = 'list';
+    expect(read.state).toBe('ok');
+    expect(read.deliveries.map((d) => [d.id, d.ok])).toEqual([
+      ['6', true],
+      ['4', false],
+      ['2', false],
+    ]);
+    expect(read.lastFailed).toMatchObject({ id: '2', statusCode: 0, status: 'timed out' });
   });
 
   it('says refused or unreachable in one state when GitHub says no, fails, answers nonsense or is not there', async () => {

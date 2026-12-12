@@ -136,7 +136,7 @@ export type CodeDelivery = z.infer<typeof codeDeliverySchema>;
 export const codeGithubHealthStateSchema = z.enum(['none', 'ok', 'unreachable', 'refused']);
 export type CodeGithubHealthState = z.infer<typeof codeGithubHealthStateSchema>;
 
-/** `GET /code/github/health` (organisation Owner or Admin; anyone else 403): the connection's webhook deliveries as GitHub saw them, read from GitHub at each request, nothing kept. `deliveries`: the last 30 at most, newest first (empty unless `ok`). `lastHeardAt`: the last delivery wilco accepted (its own record, so also when GitHub is not reached). `lastFailed`: the newest of those 30 that is not 2xx, null when none is. `redeliverUrl`: the App's settings on GitHub where "Recent deliveries" lists each by its GUID with "Redeliver" (wilco never redelivers itself); null without an App. */
+/** `GET /code/github/health` (organisation Owner or Admin; anyone else 403): the connection's webhook deliveries as GitHub saw them, read from GitHub at each request, nothing kept. `deliveries`: the last 30 at most, newest first (empty unless `ok`). `lastHeardAt`: the last delivery wilco accepted (its own record, so also when GitHub is not reached). `lastFailed`: the newest of those 30 that is not 2xx and was not delivered with success since (a later 2xx of its GUID), null when none is. `redeliverUrl`: the App's settings on GitHub where "Recent deliveries" lists each by its GUID with "Redeliver" (wilco never redelivers itself); null without an App. */
 export const codeGithubHealthSchema = z.strictObject({
   state: codeGithubHealthStateSchema,
   lastHeardAt: z.nullable(dbDateTime),
