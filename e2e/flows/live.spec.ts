@@ -279,6 +279,45 @@ test('another person’s changes show on the board, the issue page, the list and
     await move(window.key, 'In progress', 'Code review');
     await expect(phone.locator('app-details-rail')).toContainText('Code review', LIVE);
     await checkAccessibility(phone, 'the issue page at 390 after a live change');
+
+    // 8. The board at 390 shows one column (next-020 set 3, option A): a card Piotr moves out of it stays in its place with his tag and "moved this to In progress", then leaves and the card below takes its place. Nothing scrolls sideways meanwhile; under reduced motion nothing moves and the end is the same.
+    /** Watches the card `key`, frame by frame in the page, until it has left the column on screen: whether the page scrolled sideways meanwhile and whether the card itself moved. */
+    const leaves = (key: string) =>
+      phone.evaluate(
+        (card) =>
+          new Promise<{ gone: boolean; wide: boolean; moving: boolean }>((resolve) => {
+            const seen = { wide: false, moving: false };
+            const ends = Date.now() + 6000;
+            const frame = () => {
+              const item = document.querySelector(`li[data-key="${card}"]`);
+              seen.wide ||= document.documentElement.scrollWidth > innerWidth;
+              seen.moving ||= (item?.getAnimations().length ?? 0) > 0;
+              if (item && Date.now() < ends) requestAnimationFrame(frame);
+              else resolve({ gone: !item, ...seen });
+            };
+            frame();
+          }),
+        key,
+      );
+    await phone.goto(`/projects/${KEY}/board?scope=open`);
+    await expect(card(phone, fresh.key)).toBeVisible();
+    await phone.waitForTimeout(1500);
+    await move(fresh.key, 'To do', 'In progress');
+    const leaving = column(phone, 'To do').locator(`li[data-key="${fresh.key}"]`);
+    await expect(leaving.locator('app-who-tag')).toHaveText(PIOTR.name, LIVE);
+    await expect(leaving.locator('.foot .last')).toContainText(
+      `${PIOTR.name} moved this to In progress`,
+    );
+    expect(await leaves(fresh.key)).toEqual({ gone: true, wide: false, moving: true });
+    await expect(card(phone, later.key)).toBeVisible();
+    await checkAccessibility(phone, 'the board at 390 after a card left the column');
+    await phone.emulateMedia({ reducedMotion: 'reduce' });
+    await move(later.key, 'To do', 'In progress');
+    await expect(
+      column(phone, 'To do').locator(`li[data-key="${later.key}"] app-who-tag`),
+    ).toHaveText(PIOTR.name, LIVE);
+    expect(await leaves(later.key)).toEqual({ gone: true, wide: false, moving: false });
+    await expect(card(phone, fromPiotr.key)).toBeVisible();
   } finally {
     if (token) await page.request.post(`/api/v1/tokens/${token}/revoke`, { headers: origin(page) });
     for (const context of others) await context.close().catch(() => undefined);

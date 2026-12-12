@@ -1,6 +1,6 @@
 import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { liveDraw, measure, slide } from './flip';
+import { liveDraw, measure, slide, tokenMs } from './flip';
 
 /** A list of keyed rows whose places the spec sets. */
 function rows(places: Record<string, number>): HTMLElement {
@@ -92,5 +92,19 @@ describe('flip (live updates design, "How a change looks")', () => {
     expect(change).toHaveBeenCalledTimes(1);
     await drawn;
     vi.useRealTimers();
+  });
+});
+
+describe('tokenMs', () => {
+  afterEach(() => document.documentElement.style.removeProperty('--dur-slow'));
+
+  it('reads a duration token in ms as the source writes it and in seconds as the build does, else the fallback', () => {
+    const style = document.documentElement.style;
+    style.setProperty('--dur-slow', '280ms');
+    expect(tokenMs('--dur-slow', 1)).toBe(280);
+    style.setProperty('--dur-slow', '.28s');
+    expect(tokenMs('--dur-slow', 1)).toBe(280);
+    style.removeProperty('--dur-slow');
+    expect(tokenMs('--dur-slow', 1)).toBe(1);
   });
 });

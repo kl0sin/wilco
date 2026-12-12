@@ -343,7 +343,7 @@
                 <app-board-column
                   hideHead
                   [status]="column.status"
-                  [cards]="column.cards"
+                  [cards]="chosenCards()"
                   [days]="days()"
                   [today]="board.today"
                   [canMove]="canMove()"

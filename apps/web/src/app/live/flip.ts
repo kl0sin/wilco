@@ -22,6 +22,12 @@ const within = (root: HTMLElement, element: HTMLElement): Place => {
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** A duration token in ms: the production build writes it in seconds (`.28s`), the source in ms. */
+export function tokenMs(name: string, fallback: number): number {
+  const token = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || fallback;
+}
+
 /** Where the keyed cards or rows under `root` stand now. */
 export function measure(root: HTMLElement): Stood {
   const rects = new Map<string, Place>();
@@ -49,9 +55,10 @@ export function slide(root: HTMLElement, stood: Stood): void {
     }
   }
   if (reduced()) return;
-  const style = getComputedStyle(root.ownerDocument.documentElement);
-  const duration = parseFloat(style.getPropertyValue('--dur-slow')) || 280;
-  const easing = style.getPropertyValue('--curve-move').trim() || 'ease';
+  const duration = tokenMs('--dur-slow', 280);
+  const easing =
+    getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--curve-move').trim() ||
+    'ease';
   for (const element of elements) {
     if (typeof element.animate !== 'function') continue;
     const key = element.dataset['key'] ?? '';

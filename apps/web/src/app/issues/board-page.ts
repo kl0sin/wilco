@@ -152,7 +152,7 @@ import { mayWork } from '../session/project-role';
 import { StartWays } from './start-ways';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { LIVE_TAGS, LiveTags, othersChanged } from '../live/live-tags';
-import { measure, slide, type Stood } from '../live/flip';
+import { measure, slide, tokenMs, type Stood } from '../live/flip';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
@@ -187,6 +187,13 @@ interface Waiting {
 }
 /** The panel's entry in the Column select. */
 const PANEL = 'done';
+/** Below 600 px, how long a card someone else moved out of the column on screen stays, saying so, before it leaves (next-020 set 3, option A). */
+export const LEAVE_MS = 2400;
+/** A card someone else moved out of the column on screen, as it is now, and the card it stood after there (null: first). */
+interface Leaver {
+  card: BoardCard;
+  after: string | null;
+}
 const MORE_FAILED = $localize`More cards could not be loaded.`;
 const LOADING_MORE = $localize`Loading more cards…`;
 const MORE_SHOWN = $localize`More cards are shown.`;
@@ -444,6 +451,8 @@ export class BoardPage {
   private drag: BoardDrag | null = null;
   /** The page has gone: nothing more is focused. */
   private gone = false;
+  /** A pointer is pressed on the board: a leaving card waits for it to be let go. */
+  private pressing = false;
   /** The move the toast's Undo puts back: only the last move's, and only while the toast offers it (every later move takes it back). */
   private undoable: UndoMove | null = null;
   private releaseDrag: (() => void) | null = null;
@@ -556,15 +565,28 @@ export class BoardPage {
         : []),
     ];
   });
-  /** The column shown below 600 px: the first open one until the person chooses (kept in the page, not the address). */
+  /** The column shown below 600 px: the first open one until the person chooses (kept in the page, not the address). One read before the lanes came chose nothing. */
   protected readonly chosen = linkedSignal<readonly { value: string }[], string>({
     source: () => this.choices(),
     computation: (choices, previous) =>
-      previous && choices.some((choice) => choice.value === previous.value)
+      previous?.source.length && choices.some((choice) => choice.value === previous.value)
         ? previous.value
         : (choices[0]?.value ?? PANEL),
   });
   protected readonly panel = PANEL;
+  /** Below 600 px, the cards someone else just moved out of the column on screen, by key: each stays in its place `LEAVE_MS` with their who-tag and its new last change, then slides out and the others close up (next-020 set 3, option A). */
+  private readonly leaving = signal<ReadonlyMap<string, Leaver>>(new Map());
+  /** The cards of the column shown below 600 px, with those leaving it back in their places (a card back in the column meanwhile shows once, as it is). */
+  protected readonly chosenCards = computed(() => {
+    const lane = [
+      ...(this.columns().find((column) => column.status.id === this.chosen())?.cards ?? []),
+    ];
+    for (const { card, after } of this.leaving().values()) {
+      if (lane.some((each) => each.id === card.id)) continue;
+      lane.splice(after === null ? 0 : lane.findIndex((each) => each.key === after) + 1, 0, card);
+    }
+    return lane;
+  });
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
@@ -693,6 +715,34 @@ export class BoardPage {
     effect((cleanup) => {
       const key = this.key();
       cleanup(live.watch({ project: key }, (read) => this.liveRead(read)));
+    });
+    // A card leaving the column on screen is gone at once once that column is not shown (another column chosen, a wider window, another project).
+    effect(() => {
+      this.key();
+      this.chosen();
+      this.single();
+      untracked(() => this.leaving().size && this.leaving.set(new Map()));
+    });
+    // A press on a leaving card's Move to opens nothing: the card leaves at once (its moves are those of the column it left). Its link still opens the issue.
+    const pressed = (event: Event) => {
+      const key = this.leaverOf(event.target);
+      if (!key || !(event.target as Element).closest('app-board-handle')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void this.leave([key]);
+    };
+    this.host.addEventListener('click', pressed, true);
+    // Nothing leaves under a pressed pointer: a leaving card waits for the press to end (and its click to land).
+    const down = () => (this.pressing = true);
+    const up = () => setTimeout(() => (this.pressing = false));
+    this.host.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    destroy.onDestroy(() => {
+      this.host.removeEventListener('click', pressed, true);
+      this.host.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     });
     this.followTop(destroy);
     // The preview's modal: below 900 px a `?peek` leads to the issue's page with the board under it; otherwise the open card keeps its place in the walk, is brought into view, and is where focus goes back to.
@@ -983,6 +1033,12 @@ export class BoardPage {
     const key = (event.target as Element | null)?.closest<HTMLElement>('li[data-key]')?.dataset[
       'key'
     ];
+    // A card leaving the column on screen is not moved from there: it leaves at once.
+    if (key && this.leaving().has(key)) {
+      event.preventDefault();
+      void this.leave([key]);
+      return;
+    }
     const project = this.store.project();
     const board = this.board();
     const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
@@ -1414,18 +1470,111 @@ export class BoardPage {
     // The cards as they stood just before the paint: after a first load the read waited for, those it showed. A read that went into a loud reload while the board was held paints without `beforeShow`, so the board as the nudge found it stands in.
     const cards = () => [...(this.store.board()?.cards ?? []), ...(this.store.board()?.done ?? [])];
     let before = cards();
+    let shown = this.chosenCards().map((card) => card.key);
     let stood: Stood | null = null;
     const done = await this.store.live(() => {
       before = cards();
+      shown = this.chosenCards().map((card) => card.key);
       stood = measure(this.host);
     });
     if (!done) return;
     this.updateFailed.set(false);
     afterNextRender(() => stood && slide(this.host, stood), { injector: this.injector });
     if (read.catchUp) return;
-    const board = this.store.board();
-    const after = [...(board?.cards ?? []), ...(board?.done ?? [])];
-    this.liveTags.show(othersChanged(before, after, this.session.person()?.id ?? null));
+    const after = cards();
+    const found = othersChanged(before, after, this.session.person()?.id ?? null);
+    this.liveTags.show(found);
+    // Set before the answer is drawn, so a leaving card never blinks out of its place.
+    this.sayLeaving(found, shown, after);
+  }
+
+  /** Below 600 px (next-020 set 3, option A): the cards someone else moved out of the column on screen (`shown`, its keys as they stood) stay in their places `LEAVE_MS`, wearing their who-tag and saying "Piotr moved this to Code review, just now", then leave together. A card that left the board (a filter, its sprint) or that the person moved leaves as before. */
+  private sayLeaving(
+    found: ReadonlyMap<string, unknown>,
+    shown: readonly string[],
+    after: readonly BoardCard[],
+  ): void {
+    const column = this.chosen();
+    if (!this.single() || column === PANEL) return;
+    const now = new Map(after.map((card) => [card.key, card]));
+    const going = new Map<string, Leaver>();
+    shown.forEach((key, at) => {
+      const card = now.get(key);
+      if (!card || !found.has(key) || card.status.id === column) return;
+      if (card.lastChange?.kind !== 'transitioned') return;
+      going.set(key, { card, after: at === 0 ? null : (shown[at - 1] ?? null) });
+    });
+    if (!going.size) return;
+    this.leaving.update((leaving) => new Map([...leaving, ...going]));
+    setTimeout(() => void this.leave([...going.keys()]), LEAVE_MS);
+  }
+
+  /** The leaving card an event happened in, by key. */
+  private leaverOf(target: EventTarget | null): string | null {
+    const key = (target as Element | null)?.closest?.<HTMLElement>('li[data-key]')?.dataset['key'];
+    return key && this.leaving().has(key) ? key : null;
+  }
+
+  /** The cards `keys` leave the column on screen: they slide out to the right and fade (`--dur-slow`, `--curve-in`), then the others close up (`slide`). Under reduced motion they are simply gone. Focus on one of them goes to the card that takes its place, else the one before it, else the column's heading. */
+  private async leave(keys: readonly string[]): Promise<void> {
+    // ponytail: polls every 100 ms while a pointer is pressed, as `unlifted` does for a drag.
+    while (this.pressing && !this.gone) await new Promise((resolve) => setTimeout(resolve, 100));
+    const going = keys.filter((key) => this.leaving().has(key));
+    if (this.gone || !going.length) return;
+    const items = going
+      .map((key) => this.host.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"]`))
+      .filter((item) => item !== null);
+    const motion: Animation[] = [];
+    if (!reducedMotion()) {
+      const timing: KeyframeAnimationOptions = {
+        duration: tokenMs('--dur-slow', 280),
+        easing:
+          getComputedStyle(document.documentElement).getPropertyValue('--curve-in').trim() ||
+          'ease-in',
+        fill: 'forwards',
+      };
+      for (const item of items)
+        if (typeof item.animate === 'function')
+          motion.push(
+            item.animate(
+              [
+                { transform: 'none', opacity: 1 },
+                { transform: 'translateX(60%)', opacity: 0 },
+              ],
+              timing,
+            ),
+          );
+      await Promise.all(motion.map((each) => each.finished.catch(() => undefined)));
+      if (this.gone) return;
+    }
+    const lane = this.chosenCards();
+    const held = items.find((item) => item.contains(document.activeElement))?.dataset['key'];
+    const focused = held ? lane.findIndex((card) => card.key === held) : -1;
+    const next =
+      focused < 0
+        ? undefined
+        : (lane.slice(focused + 1).find((card) => !going.includes(card.key)) ??
+          lane
+            .slice(0, focused)
+            .reverse()
+            .find((card) => !going.includes(card.key)));
+    const status = this.columns().find((column) => column.status.id === this.chosen())?.status;
+    const stood = measure(this.host);
+    this.leaving.update((leaving) => new Map([...leaving].filter(([key]) => !going.includes(key))));
+    afterNextRender(
+      () => {
+        // A card a read put back in the column meanwhile stays, seen again.
+        for (const each of motion) each.cancel();
+        slide(this.host, stood);
+      },
+      { injector: this.injector },
+    );
+    if (focused >= 0)
+      refocusAfterRender(
+        this.injector,
+        this.host,
+        () => (next ? this.cardLink(next.key) : null) ?? (status ? this.laneHeading(status) : null),
+      );
   }
 
   private followTop(destroy: DestroyRef): void {

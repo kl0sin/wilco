@@ -22,7 +22,7 @@ import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
 import { PreviewGesture } from '../commands/preview-gesture';
-import { BoardPage } from './board-page';
+import { BoardPage, LEAVE_MS } from './board-page';
 import { BoardStore } from './board.store';
 import { walkLanes } from './board';
 import type { BoardDrop } from './board-drag';
@@ -587,6 +587,133 @@ describe('BoardPage', () => {
     expect(el.querySelector('app-who-tag')).toBeNull();
   });
 
+  describe('below 600 px, a card someone else moves out of the column on screen (next-020 set 3, option A)', () => {
+    /** FLT-501 (To do, between FLT-527 and FLT-508) moved to In progress by `actor`. */
+    const movedBy = (actor: PersonRef): Board => ({
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === 'FLT-501'
+          ? {
+              ...card,
+              status: status('In progress'),
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: 'In progress',
+                actor,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    });
+    const keys = (el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLElement>('app-board-column li[data-key]')].map(
+        (li) => li.dataset['key'],
+      );
+    /** Renders Anna's narrow board and tells it Piotr (or `actor`) moved FLT-501, on fake timers: the pause is the spec's to run. */
+    async function moved({ reduce = false, actor = PEOPLE.piotr, catchUp = false } = {}) {
+      media({ narrow: true, reduce });
+      const shown = await render({ [`${BOARD_GET}?${SINCE}`]: ok(movedBy(actor)) });
+      expect(keys(shown.el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      shown.el.querySelector<HTMLElement>('li[data-key="FLT-501"] a')?.focus();
+      vi.useFakeTimers();
+      const told = fakeLive().tell(catchUp ? {} : { project: 'FLT', keys: ['FLT-501'] });
+      await vi.advanceTimersByTimeAsync(50);
+      await told;
+      await vi.advanceTimersByTimeAsync(50);
+      return shown;
+    }
+    let slid = vi.fn();
+    beforeEach(() => {
+      slid = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
+      (HTMLElement.prototype as { animate?: unknown }).animate = slid;
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    });
+
+    it('stays in its place with their tag and its new last change, then slides out, and focus on it goes to the card that takes its place', async () => {
+      const { el } = await moved();
+      const leaving = el.querySelector('li[data-key="FLT-501"]');
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(words(leaving?.querySelector('app-who-tag'))).toBe('Piotr');
+      expect(words(leaving?.querySelector('.foot .last'))).toContain(
+        'Piotr moved this to In progress',
+      );
+      expect(document.activeElement).toBe(leaving?.querySelector('a'));
+      // Nothing is said beyond what the board already says.
+      expect(el.querySelector('[role="status"]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(LEAVE_MS - 200);
+      expect(keys(el)).toContain('FLT-501');
+      expect(slid).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(slid).toHaveBeenCalledWith(
+        [
+          { transform: 'none', opacity: 1 },
+          { transform: 'translateX(60%)', opacity: 0 },
+        ],
+        expect.objectContaining({ fill: 'forwards' }),
+      );
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.activeElement).toBe(el.querySelector('li[data-key="FLT-508"] a'));
+    });
+
+    it('is simply gone after the same pause under reduced motion', async () => {
+      const { el } = await moved({ reduce: true });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(slid).not.toHaveBeenCalled();
+    });
+
+    it('leaves at once when the move is the person’s own', async () => {
+      const { el } = await moved({ actor: PEOPLE.anna });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves at once when the move comes with a catch-up', async () => {
+      const { el } = await moved({ catchUp: true });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves at once on Alt and an arrow, and moves nothing', async () => {
+      const { el } = await moved();
+      el.querySelector('li[data-key="FLT-501"] a')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(
+        vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/board/move')),
+      ).toEqual([]);
+    });
+
+    it('leaves at once on a press on its Move to, which opens nothing', async () => {
+      const { el } = await moved();
+      el.querySelector<HTMLButtonElement>(
+        'li[data-key="FLT-501"] app-board-handle button',
+      )?.click();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('waits for a pressed pointer to be let go', async () => {
+      const { el } = await moved();
+      el.querySelector('li[data-key="FLT-527"]')?.dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 500);
+      expect(keys(el)).toContain('FLT-501');
+      window.dispatchEvent(new Event('pointerup'));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+  });
   it('tags nobody on a catch-up read', async () => {
     const [theirs] = BOARD.cards as [BoardCard];
     const changed: Board = {
