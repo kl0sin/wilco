@@ -509,8 +509,10 @@ for (const width of [1440, 390] as const)
         ).toBeVisible();
 
         // Briefing reads the same filter and the same read: its Now holds exactly the list's Now; nothing is sent on switching; a title opens the idea.
-        // The live stream is kept out of this page, so every read counted is the page's own: the Ideas page watches from the start, so a stream that answers after it (a busy machine) owes it a catch-up read, and the flows beside this one post ideas on this board.
-        await page.route('**/api/v1/live', (route) => route.abort());
+        // The live stream is kept out of this page, so every read counted is the page's own: the Ideas page watches from the start, so a stream that answers after it (a busy machine) owes it a catch-up read, and the flows beside this one post ideas on this board. Without EventSource the page opens no stream; a route on /live would turn on interception for every request, and under load the board's answer then lost its body.
+        await page.addInitScript(() => {
+          delete (window as { EventSource?: unknown }).EventSource;
+        });
         await openList(page, '?health=on_track');
         const now = (await listKeys(page, 'Now')).sort();
         let reads = 0;
