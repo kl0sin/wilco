@@ -19,3 +19,11 @@ export async function expectIssueList(page: Page, project: string): Promise<void
     }),
   ).toBeVisible();
 }
+
+/** The web client gives up on a request after 10 s (`TIMEOUT_MS`, apps/web/src/app/api/api-client.ts): an answer held in a route longer is aborted, and the page rightly says it could not load. */
+const HELD_AT_MOST_MS = 7000;
+
+/** `held`, or 7 s, whichever comes first: for a route that holds an answer while axe reads the loading state. Under load axe can take longer than the client waits; the answer then comes while it reads, and the state it meets passes axe too. */
+export function heldAtMost(held: Promise<void>): Promise<void> {
+  return Promise.race([held, new Promise<void>((done) => setTimeout(done, HELD_AT_MOST_MS))]);
+}
