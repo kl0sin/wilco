@@ -54,7 +54,7 @@ describe('the App webhook’s deliveries', () => {
     expect(await hookDeliveries(API, 'jwt')).toBe('unreachable');
   });
 
-  it('drops an odd entry and keeps the rest: a long status or no status code never makes the list unreachable', async () => {
+  it('cuts an over-long status to 500 characters and drops an entry with no status code, keeping the rest', async () => {
     const entry = (id: number, more: object = {}) => ({
       id,
       guid: `g-${id}`,
@@ -73,7 +73,11 @@ describe('the App webhook’s deliveries', () => {
       entry(4),
     ]);
     const read = await hookDeliveries(API, 'jwt');
-    expect(Array.isArray(read) && read.map((d) => d.id)).toEqual([1, 4]);
+    expect(Array.isArray(read) && read.map((d) => [d.id, d.status.length])).toEqual([
+      [1, 2],
+      [2, 500],
+      [4, 2],
+    ]);
     reply(200, []);
     expect(await hookDeliveries(API, 'jwt')).toEqual([]);
   });

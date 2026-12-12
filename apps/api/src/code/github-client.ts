@@ -106,14 +106,15 @@ const deliverySchema = z.object({
   guid: z.string().max(100),
   delivered_at: z.coerce.date(),
   redelivery: z.boolean(),
-  status: z.string().max(500),
+  // GitHub's words, cut to 500 characters rather than lose the delivery.
+  status: z.string().transform((words) => words.slice(0, 500)),
   status_code: z.number().int(),
   event: z.string().max(100),
   action: z.string().max(100).nullish(),
 });
 export type HookDelivery = z.infer<typeof deliverySchema>;
 
-/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, a body that is not a list, or a list none of whose entries can be read. An entry that cannot be read (a status over 500 characters, no status code) is left out and the rest kept. Never throws. */
+/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, a body that is not a list, or a list none of whose entries can be read. A status over 500 characters is cut to 500; an entry that cannot be read (no status code, no time) is left out and the rest kept. Never throws. */
 export async function hookDeliveries(
   apiUrl: string,
   jwt: string,

@@ -176,7 +176,8 @@ export class CodeService {
         redelivery: d.redelivery,
         ok: d.status_code >= 200 && d.status_code < 300,
       }))
-      .sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt))
+      // Newest first; in the same second, GitHub's later id is the later delivery.
+      .sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt) || Number(b.id) - Number(a.id))
       .slice(0, 30);
     return {
       state: 'ok',
