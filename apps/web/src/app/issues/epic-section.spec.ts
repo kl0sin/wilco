@@ -166,6 +166,23 @@ describe('EpicSection: Issues in this epic', () => {
     ]);
   });
 
+  it('says the issues did not load when a read that took over the first one fails', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    // The held first read reaches the server last, so the quiet read takes the first answer.
+    const { el, fixture, asked, text } = await render(
+      { [`GET ${LIST}`]: [{ status: 500 }, page([...OPEN, ...DONE])] },
+      { held: { [`GET ${LIST}`]: gate } },
+    );
+    await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
+    TestBed.inject(IssueStore).readsAgain.update((count) => count + 1);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(asked.filter((each) => each === `GET ${LIST}`)).toHaveLength(2));
+    release();
+    await fixture.whenStable();
+    expect(text(el.querySelector('.failed p'))).toBe('The issues of this epic did not load.');
+  });
+
   it('says "planned" of an open sprint after the next one', async () => {
     const later = { ...SPRINTS.sprints[1]!, number: 16, name: 'Winter readiness' };
     const { sections } = await render({

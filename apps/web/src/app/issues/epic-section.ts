@@ -400,7 +400,8 @@ export class EpicSection {
       ]);
       if (run !== this.run) return;
       if (!sprints.ok || walked === null) {
-        if (!quiet) this.state.set('failed');
+        // A quiet read that took over the first one has nothing shown to keep.
+        if (!quiet || this.state() === 'loading') this.state.set('failed');
         return;
       }
       this.sprints.set(sprints.data.sprints);
