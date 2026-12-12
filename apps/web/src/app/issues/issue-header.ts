@@ -124,6 +124,9 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
           [appEnter]="'wl-fade-in'"
           [appLeave]="'wl-fade-out'"
         />
+      } @else if (idea()) {
+        <!-- An idea's key line keeps the faces' room while nobody is there: its stage control gives way to them as much with them as without, so its label never folds onto a second line when someone arrives (review 2026-12-12). An issue's epic tag gives way sideways only. -->
+        <span class="presence-room" aria-hidden="true"></span>
       }
       @if (canDelete()) {
         <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 32 px square is centred on the line's 20, so nothing under it moves. -->
@@ -319,12 +322,22 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       border-radius: var(--radius-md);
       color: var(--text);
     }
-    /* Presence takes the line's free room from its end; where the line is short its words go first (it gives way a hundred times faster than the epic's tag), then the tag is cut. */
-    app-presence-line {
-      flex: 0 100 auto;
+    /* Presence starts from its floor (three faces' box) and grows into the line's free room up to its words, so it never takes room a neighbour needs: only below its floor are the epic's tag or an idea's stage squeezed. The words go first (clipped away whole), then the tag is cut. */
+    app-presence-line,
+    .presence-room {
+      flex: 1 1 calc(2 * var(--space-24) + var(--space-16));
+      max-inline-size: max-content;
       margin-inline-start: auto;
     }
-    app-presence-line + .more {
+    .presence-room {
+      min-inline-size: calc(2 * var(--space-24) + var(--space-16));
+    }
+    /* A leaving line still fading holds the room itself. */
+    .keyline:has(> app-presence-line) > .presence-room {
+      display: none;
+    }
+    app-presence-line + .more,
+    .presence-room + .more {
       margin-inline-start: 0;
     }
     /* The tag is cut with an ellipsis where the line runs out (390). */

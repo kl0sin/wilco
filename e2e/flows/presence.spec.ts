@@ -9,7 +9,7 @@ import {
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
-// Presence (live updates design, "Presence"; next-020 set 2, option C): people each signed in on their own browser see who else has the same issue open, in a quiet line under its title, never themselves, and see them go when they leave or close the tab. The flows share one database: this one makes its own project and archives it at the end.
+// Presence (live updates design, "Presence"; presence-steady option B): people each signed in on their own browser see who else has the same issue open, at its key line's end, with nothing on the page moving, never themselves, and see them go when they leave or close the tab. The flows share one database: this one makes its own project and archives it at the end.
 const run = stampNow().toString(36);
 const KEY = `P${run.toUpperCase().slice(-7)}`;
 const HELA = { email: `hela.p.${run}@example.com`, name: `Hela ${run}` };
@@ -27,6 +27,18 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 const line = (where: Page | Locator) => where.locator('app-issue-header app-presence-line');
+/** The words beside the faces stand whole in the line's box or are clipped away whole, never cut (review 2026-12-12). */
+const wordsWholeOrGone = (where: Page | Locator) =>
+  line(where).evaluate((host) => {
+    const box = host.getBoundingClientRect();
+    const words = host.querySelector('.words')!.getBoundingClientRect();
+    const whole =
+      words.top >= box.top &&
+      words.bottom <= box.bottom &&
+      words.left >= box.left - 0.5 &&
+      words.right <= box.right + 0.5;
+    return whole || words.top >= box.bottom;
+  });
 
 /** With WILCO_E2E_SHOTS set to a folder, a picture of the page there for the delivery's review; nothing otherwise. */
 async function shot(page: Page, name: string): Promise<void> {
@@ -61,7 +73,7 @@ async function person(
   return { context, page };
 }
 
-test('people on the same issue see each other under its title, never themselves, and see them go', async ({
+test('people on the same issue see each other at its key line, never themselves, and see them go', async ({
   page,
   browser,
 }) => {
@@ -160,6 +172,7 @@ test('people on the same issue see each other under its title, never themselves,
     await ilka.page.goto(address);
     await expect(line(calm)).toHaveText(`${ILKA.name} is here`, LIVE);
     expect(((await calmRow.boundingBox())?.y ?? 0) - calmBefore).toBe(0);
+    expect(await wordsWholeOrGone(calm)).toBe(true);
     expect(
       await calm.evaluate(
         () =>
@@ -181,6 +194,7 @@ test('people on the same issue see each other under its title, never themselves,
     await page.goto(`/projects/${KEY}/issues?peek=${issue.key}`);
     const pane = page.getByRole('region', { name: /^Preview of / });
     await expect(line(pane)).toHaveText(`${ILKA.name} is here`, LIVE);
+    expect(await wordsWholeOrGone(pane)).toBe(true);
     await line(pane).getByRole('button').click();
     await expect(page.locator('.names li')).toHaveText([ILKA.name]);
     await shot(page, 'pane');
@@ -188,6 +202,36 @@ test('people on the same issue see each other under its title, never themselves,
     await expect(page.locator('.names')).toHaveCount(0);
     await expect(pane).toBeVisible();
     await expect(line(pane).getByRole('button')).toBeFocused();
+
+    // 6b. A new idea at 390: its key line holds the stage control ("New, waiting to be looked at"), which keeps its form when Ilka arrives, so the title does not move (review 2026-12-12).
+    // The project's own Ideas (its people are the project's, so Ilka reads it); archived with the project.
+    const ideas = await page.request.post(`/api/v1/projects/${KEY}/ideas`, {
+      data: {},
+      headers: origin(page),
+    });
+    expect(ideas.ok()).toBe(true);
+    const ideasKey = ((await ideas.json()) as { key: string }).key;
+    const idea = (await (
+      await page.request.post(`/api/v1/projects/${ideasKey}/issues`, {
+        data: { title: 'Show drivers the depot’s gate times' },
+        headers: origin(page),
+      })
+    ).json()) as { key: string };
+    await calm.goto(`/issues/${idea.key}`);
+    const ideaTitle = calm.getByRole('heading', { level: 1 });
+    await expect(ideaTitle).toBeVisible();
+    await expect(calm.locator('app-issue-header .keyline .stage')).toBeVisible();
+    const ideaBefore = await ideaTitle.boundingBox();
+    await ilka.page.goto(`/issues/${idea.key}`);
+    await expect(line(calm)).toHaveText(`${ILKA.name} is here`, LIVE);
+    expect(await ideaTitle.boundingBox()).toEqual(ideaBefore);
+    expect(await calm.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await ilka.page.goto('/projects');
+    await expect(line(calm)).toHaveCount(0, LIVE);
+    expect(await ideaTitle.boundingBox()).toEqual(ideaBefore);
+    await ilka.page.goto(address);
 
     // 7. At 1920, for the review's pictures.
     if (process.env['WILCO_E2E_SHOTS']) {
