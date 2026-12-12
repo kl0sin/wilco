@@ -48,6 +48,43 @@ async function render(
 }
 
 describe('IssueHeader', () => {
+  describe('who else is looking (live updates design, "Presence"; review 2026-12-12)', () => {
+    const MAJA = { id: '019aa0c0-0000-7000-8000-000000000005', name: 'Maja W.', image: null };
+    async function looking() {
+      const shown = await render(fleetIssue());
+      document.body.append(shown.el);
+      shown.fixture.componentRef.setInput('here', [MAJA]);
+      await shown.fixture.whenStable();
+      const faces = shown.el.querySelector<HTMLButtonElement>('app-presence-line button.faces');
+      const title = shown.el.querySelector<HTMLElement>('app-issue-title h1');
+      const focus = vi.spyOn(title as HTMLElement, 'focus');
+      const leave = async () => {
+        shown.fixture.componentRef.setInput('here', []);
+        await shown.fixture.whenStable();
+      };
+      return { ...shown, faces, title, focus, leave };
+    }
+    afterEach(() => document.querySelectorAll('app-issue-header').forEach((el) => el.remove()));
+
+    it('moves focus to the title, without scrolling, when the last person leaves while their faces hold it', async () => {
+      const { el, faces, title, focus, leave } = await looking();
+      faces?.focus();
+      await leave();
+      expect(el.querySelector('app-presence-line button')).toBeNull();
+      expect(document.activeElement).toBe(title);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it('leaves focus where it is when it was not on the faces: on the body, the page does not jump to the title', async () => {
+      const { focus, leave } = await looking();
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement).toBe(document.body);
+      await leave();
+      expect(document.activeElement).toBe(document.body);
+      expect(focus).not.toHaveBeenCalled();
+    });
+  });
+
   it('held (issue preview plan, task 2b.1): every control in its live box, unavailable, and nothing sent', async () => {
     const issue = fleetIssue();
     const next = FLEET.statuses[1]!;

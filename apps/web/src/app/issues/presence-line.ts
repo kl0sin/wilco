@@ -26,7 +26,7 @@ const POSITIONS: ConnectedPosition[] = [
 
 let lines = 0;
 
-/** Who else has this issue open (live updates design, "Presence"; next-020 set 2, option C): a quiet line under the title, the faces and the words. The words name one to three people; from four on the first two to arrive and "and others". At most three faces, as the face stack draws them, never a count. The faces are a button listing everyone ("Looking at this issue now"); Escape or a press elsewhere closes the list and focus stays on the button; an open list takes that Escape before a preview does (`data-takes-escape`). A face fades in as its person arrives. Draws nothing for nobody. */
+/** Who else has this issue open (live updates design, "Presence"; next-020 set 2, option C): a quiet line under the title, the faces and the words ("idea" on an idea's page). The words name one to three people; from four on the first two to arrive and "and others". At most three faces, as the face stack draws them, never a count. The faces are a button listing everyone ("Looking at this issue now"); Escape or a press elsewhere closes the list and focus stays on the button; an open list takes that Escape before a preview does (`data-takes-escape`). A face fades in as its person arrives. Draws nothing for nobody. */
 @Component({
   selector: 'app-presence-line',
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, Face, FaceStack],
@@ -49,29 +49,57 @@ let lines = 0;
         <app-face-stack class="arrive" [people]="all" [size]="20" decorative />
       </button>
       <span class="words">
-        @switch (all.length) {
-          @case (1) {
-            <ng-container i18n
-              ><b>{{ all[0]?.name }}</b> is looking at this issue.</ng-container
-            >
+        @if (idea()) {
+          @switch (all.length) {
+            @case (1) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}</b> is looking at this idea.</ng-container
+              >
+            }
+            @case (2) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are looking at this
+                idea.</ng-container
+              >
+            }
+            @case (3) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are looking at
+                this idea.</ng-container
+              >
+            }
+            @default {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are looking at this
+                idea.</ng-container
+              >
+            }
           }
-          @case (2) {
-            <ng-container i18n
-              ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are looking at this
-              issue.</ng-container
-            >
-          }
-          @case (3) {
-            <ng-container i18n
-              ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are looking at
-              this issue.</ng-container
-            >
-          }
-          @default {
-            <ng-container i18n
-              ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are looking at this
-              issue.</ng-container
-            >
+        } @else {
+          @switch (all.length) {
+            @case (1) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}</b> is looking at this issue.</ng-container
+              >
+            }
+            @case (2) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are looking at this
+                issue.</ng-container
+              >
+            }
+            @case (3) {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are looking at
+                this issue.</ng-container
+              >
+            }
+            @default {
+              <ng-container i18n
+                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are looking at this
+                issue.</ng-container
+              >
+            }
           }
         }
       </span>
@@ -87,7 +115,11 @@ let lines = 0;
         (overlayKeydown)="key($event)"
       >
         <div class="wl-menu-panel names" [id]="listId">
-          <p class="head" [id]="listId + '-head'" i18n>Looking at this issue now</p>
+          @if (idea()) {
+            <p class="head" [id]="listId + '-head'" i18n>Looking at this idea now</p>
+          } @else {
+            <p class="head" [id]="listId + '-head'" i18n>Looking at this issue now</p>
+          }
           <ul [attr.aria-labelledby]="listId + '-head'">
             @for (person of all; track person.id) {
               <li><app-face [person]="person" [size]="20" decorative />{{ person.name }}</li>
@@ -164,6 +196,9 @@ let lines = 0;
 export class PresenceLine {
   /** Who else has the issue open, by first arrival; never the reader. */
   readonly people = input.required<readonly PersonRef[]>();
+  /** On an idea's page: the words say "idea". */
+  readonly idea = input(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly positions = POSITIONS;
   protected readonly listId = `wl-presence-${++lines}`;
   protected readonly open = signal(false);
@@ -173,16 +208,27 @@ export class PresenceLine {
     type: 'conjunction',
   });
   /** Everyone, as the list behind the faces names them. */
-  protected readonly label = computed(
-    () =>
-      $localize`Looking at this issue: ${this.list.format(this.people().map((p) => p.name))}:names:`,
-  );
+  protected readonly label = computed(() => {
+    const names = this.list.format(this.people().map((p) => p.name));
+    return this.idea()
+      ? $localize`Looking at this idea: ${names}:names:`
+      : $localize`Looking at this issue: ${names}:names:`;
+  });
 
   constructor() {
     // The last person left: the list has nobody to name.
     effect(() => {
       if (this.people().length === 0) this.open.set(false);
     });
+  }
+
+  /** Whether the button or its list holds focus: the header asks before the line goes, so only that focus moves to the title. */
+  holdsFocus(): boolean {
+    const now = document.activeElement;
+    return (
+      now !== null &&
+      (this.host.contains(now) || !!document.getElementById(this.listId)?.contains(now))
+    );
   }
 
   /** A press on the faces themselves toggles the list by its click. */

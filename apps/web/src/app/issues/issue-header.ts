@@ -4,8 +4,10 @@ import {
   Component,
   ElementRef,
   Injector,
+  type OnChanges,
+  type SimpleChanges,
+  afterNextRender,
   computed,
-  effect,
   inject,
   input,
   linkedSignal,
@@ -49,7 +51,6 @@ import { StatusControl } from './status-control';
 import { LIVE_TAGS, NEWEST_CHANGE } from '../live/live-tags';
 import { WhoTag } from '../ui/atoms/who-tag';
 import { PresenceLine } from './presence-line';
-import { refocusAfterRender } from '../ui/atoms/refocus';
 
 /** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
@@ -167,7 +168,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
     }
     <!-- Who else has the issue open (live updates design, "Presence"): under the title, under "Delivers the idea" when both stand. -->
     @if (here().length) {
-      <app-presence-line [people]="here()" />
+      <app-presence-line [people]="here()" [idea]="idea()" />
     }
     @if (idea()) {
       <!-- The follow line (For you design, "Following"); while a seed stands for the issue, its room, so nothing under it moves when the issue lands. -->
@@ -449,7 +450,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
     }
   `,
 })
-export class IssueHeader {
+export class IssueHeader implements OnChanges {
   readonly issue = input.required<HeaderIssue>();
   private readonly tags = inject(LIVE_TAGS, { optional: true });
   /** The newest change someone else made, while its tag stands (the page sets it only under 640); a list of one, so a tag shown again is drawn anew. */
@@ -517,17 +518,26 @@ export class IssueHeader {
     computation: () => 0,
   });
   private readonly title = viewChild.required(IssueTitle);
+  private readonly presence = viewChild(PresenceLine);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
-  constructor() {
-    // The last person left while their faces held focus: it goes to the title, not the body.
-    const injector = inject(Injector);
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    let had = false;
-    effect(() => {
-      const some = this.here().length > 0;
-      if (had && !some) refocusAfterRender(injector, host);
-      had = some;
-    });
+  /** Before this view drops the presence line, while its button is still there: only focus on the button (or in its list) moves, after the render, to the title, without scrolling. A reader scrolled far down with focus on the body stays put (review 2026-12-12). */
+  ngOnChanges(changes: SimpleChanges): void {
+    const was = changes['here']?.previousValue as readonly PersonRef[] | undefined;
+    if (!was?.length || this.here().length || !this.presence()?.holdsFocus()) return;
+    afterNextRender(
+      () => {
+        const now = document.activeElement;
+        // The person put focus somewhere else meanwhile: it stays.
+        if (now !== null && now !== document.body && now.isConnected) return;
+        const heading = this.host.querySelector<HTMLElement>('app-issue-title .title');
+        if (!heading) return;
+        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
   private readonly status = viewChild.required(StatusControl);
 

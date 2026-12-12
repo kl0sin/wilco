@@ -9,9 +9,10 @@ const PEOPLE: PersonRef[] = [
   { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Tom R.', image: null },
 ];
 
-async function render(people: readonly PersonRef[]) {
+async function render(people: readonly PersonRef[], idea = false) {
   const fixture = TestBed.createComponent(PresenceLine);
   fixture.componentRef.setInput('people', people);
+  fixture.componentRef.setInput('idea', idea);
   await fixture.whenStable();
   const host = fixture.nativeElement as HTMLElement;
   document.body.append(host);
@@ -67,6 +68,22 @@ describe('PresenceLine (live updates design, "Presence")', () => {
     expect(list()).toBeNull();
     expect(faces.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(faces);
+  });
+
+  it('says idea on an idea’s page, in the words, the button’s name and the list (review 2026-12-12)', async () => {
+    const said: (string | undefined)[] = [];
+    for (const n of [1, 2, 3, 4]) said.push((await render(PEOPLE.slice(0, n), true)).words());
+    expect(said).toEqual([
+      'Maja W. is looking at this idea.',
+      'Maja W. and Piotr are looking at this idea.',
+      'Maja W., Piotr and Jan S. are looking at this idea.',
+      'Maja W., Piotr and others are looking at this idea.',
+    ]);
+    const { fixture, button, list } = await render(PEOPLE.slice(0, 1), true);
+    expect(button()?.getAttribute('aria-label')).toBe('Looking at this idea: Maja W.');
+    button()?.click();
+    await fixture.whenStable();
+    expect(list()?.querySelector('.head')?.textContent?.trim()).toBe('Looking at this idea now');
   });
 
   it('closes the list when the last person leaves', async () => {

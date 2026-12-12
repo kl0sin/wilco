@@ -131,6 +131,22 @@ test('people on the same issue see each other under its title, never themselves,
     // The faces held focus when the last one went: it is on the title now, not lost.
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
+    // 4b. A reader scrolled down, focus on the page itself: when the last person goes, the page stays where it is and focus stays on the body (review 2026-12-12).
+    await page.setViewportSize({ width: 1440, height: 420 });
+    await ilka.page.goto(address);
+    await expect(line(page)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const scrolled = await page.evaluate(() => Math.round(scrollY));
+    expect(scrolled).toBeGreaterThan(0);
+    await ilka.page.goto('/projects');
+    await expect(line(page)).toHaveCount(0, LIVE);
+    expect(await page.evaluate(() => Math.round(scrollY))).toBe(scrolled);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // 5. At 390, reduced motion: the line wraps whole, nothing scrolls sideways, the list stays on the screen, and the arriving face does not move.
     const still = await browser.newContext({
       viewport: { width: 390, height: 844 },
