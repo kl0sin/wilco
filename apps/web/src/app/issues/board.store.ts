@@ -165,6 +165,8 @@ export class BoardStore {
   private newest: Promise<boolean | null> | null = null;
   /** A page of Show more on its way, which a live read waits for. */
   private moreRun: Promise<void> | null = null;
+  /** The page entry's first load on its way, which a live read waits for. */
+  private loading: Promise<void> | null = null;
   /** This entry's visit was stamped. */
   private stamped = false;
   /** When this entry's first board was read: the stamp's time, however late it is sent (plan decision 18). */
@@ -192,7 +194,7 @@ export class BoardStore {
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
     this.stateValue.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, query, 1);
       if (loaded === null) return;
       if (typeof loaded === 'string') {
@@ -206,6 +208,8 @@ export class BoardStore {
       this.readAt = loaded.board.readAt;
       this.show(loaded);
     });
+    this.loading = loading;
+    return loading;
   }
 
   /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a new load took over or the project can no longer be read (the state says missing). A newer reload that took over answers for it. */
@@ -261,8 +265,12 @@ export class BoardStore {
     return reading;
   }
 
-  /** A live read (live updates design, decision 9): quiet (no "Updating…"), after a page of Show more on its way, every page on screen; held like any reload (a drag, the move panel) and read once when let go. `beforeShow` runs just before the answer is painted, so the page can measure where the cards stood. */
+  /** A live read (live updates design, decision 9): quiet (no "Updating…"), after the first load and a page of Show more on their way (a nudge during the first load is read once it answered, as the load may have begun before the change), every page on screen; held like any reload (a drag, the move panel) and read once when let go. `beforeShow` runs just before the answer is painted, so the page can measure where the cards stood. */
   async live(beforeShow: () => void = () => undefined): Promise<boolean | null> {
+    for (let first = this.loading; first && this.stateValue() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
     while (this.moreRun) await this.moreRun;
     if (this.stateValue() !== 'ready') return null;
     return this.reload(undefined, { beforeShow });

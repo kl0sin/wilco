@@ -548,6 +548,8 @@ export class BacklogPage {
       const key = this.key();
       cleanup(
         live.watch({ project: key }, async () => {
+          // A nudge during the page's load is read once it answered.
+          await this.store.loaded();
           await unlifted(document);
           if (this.left || this.store.state() !== 'ready') return;
           await this.store.reread(liveDraw(this.host, this.injector));

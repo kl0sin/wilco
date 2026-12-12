@@ -1411,9 +1411,13 @@ export class BoardPage {
   /** Keeps `top` at the board's distance from the top of the document: the top bar's height, which grows when the project nav takes its own line (under 900 px) or arrives after the page. Whatever above the board grows makes the body taller, so the page watches the body, not the shell's parts by name. */
   /** A live read (live updates design): the board read again quietly; where it changed, the cards slide from where they stood, and a card someone else changed just now wears their who-tag. A catch-up (`ready`, `reread`) marks nobody. A failure says nothing; an answer clears a failed change it caught up with. */
   private async liveRead(read: LiveRead): Promise<void> {
-    const before = [...(this.store.board()?.cards ?? []), ...(this.store.board()?.done ?? [])];
+    // The cards as they stood just before the paint: after a first load the read waited for, those it showed.
+    let before: BoardCard[] = [];
     let stood: Stood | null = null;
-    const done = await this.store.live(() => (stood = measure(this.host)));
+    const done = await this.store.live(() => {
+      before = [...(this.store.board()?.cards ?? []), ...(this.store.board()?.done ?? [])];
+      stood = measure(this.host);
+    });
     if (!done) return;
     this.updateFailed.set(false);
     afterNextRender(() => stood && slide(this.host, stood), { injector: this.injector });

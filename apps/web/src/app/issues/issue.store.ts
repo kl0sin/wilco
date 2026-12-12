@@ -222,6 +222,8 @@ export class IssueStore {
   readonly pending = signal<ReadonlySet<string>>(new Set());
   /** Every write on its way (a save, an order, an Undo, a link or a comment call, each with the reads that follow it), until it has its answer, failures included (issue preview design, call 29). */
   private readonly writes = new Set<Promise<unknown>>();
+  /** The page's load on its way, which a live read waits for. */
+  private loading: Promise<void> | null = null;
   /** Told every issue the server confirmed for a write (a save, an order, an Undo) or a read again after one, with the issue as answered, even when another key has been loaded since: a frame patches its view's row from it (issue preview plan, task 2a.1). Never told by a first load. */
   onConfirmed: ((issue: Issue) => void) | null = null;
 
@@ -272,7 +274,7 @@ export class IssueStore {
     }
     this.held = null;
     if (!quiet) this.state.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(key)}`;
       const issue = await this.api.get(path, issueSchema);
       if (this.run !== run) return;
@@ -329,6 +331,8 @@ export class IssueStore {
       if (epics) this.epicChoices.use(project.data.key);
       await Promise.all([this.readSprints(run), epics ? this.epicChoices.loadEpics() : null]);
     });
+    this.loading = loading;
+    return loading;
   }
 
   /** F and the follow line's toggle (For you design, "Following"): the new state shown once the server answered, with the choice that puts the old one back; `failed`, nothing changed; `dropped`, answered for an issue no longer shown. */
@@ -1118,6 +1122,11 @@ export class IssueStore {
 
   /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. */
   async live(): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
+    // A nudge during the page's load is read once it answered: the load may have begun before the change.
+    for (let first = this.loading; first && this.state() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
     await this.drain();
     if (this.state() === 'deleted') {
       await this.load(this.key, true);

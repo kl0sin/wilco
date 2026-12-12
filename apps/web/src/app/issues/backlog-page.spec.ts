@@ -223,6 +223,24 @@ describe('BacklogPage', () => {
     expect(el.querySelector('[role="status"].wl-updating, .updating')).toBeNull();
   });
 
+  it('reads the lists once the first load has answered, when a nudge came while it was on its way (review 2026-12-12)', async () => {
+    const first = gate();
+    const { keys, fixture } = await render(
+      {
+        [BACKLOG]: [
+          page([backlogItem('FLT-529')]),
+          page([backlogItem('FLT-531'), backlogItem('FLT-529')]),
+        ],
+      },
+      { held: { 'GET /projects/FLT/sprints': first.promise }, settle: false },
+    );
+    const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-531'] });
+    first.open();
+    await told;
+    await fixture.whenStable();
+    expect(keys('Backlog')).toEqual(['FLT-531', 'FLT-529']);
+  });
+
   it('names each pane and each list by its heading, and skips to the sprints from the first link', async () => {
     const { el, text, list } = await render();
     for (const heading of ['Backlog', 'Sprint 14', 'Sprint 15']) {

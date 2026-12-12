@@ -48,10 +48,17 @@ async function render(
     me = (): Me => ON_BOARD,
     more = {} as Record<string, Reply | readonly Reply[]>,
     url = '/',
+    /** Holds the first read of the board until it resolves; the page is then not waited for. */
+    first = null as Promise<void> | null,
   } = {},
 ) {
   const server = fakeServer({ 'GET /ideas': ideas, ...more });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  let boardReads = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (first && url.endsWith('/ideas') && boardReads++ === 0) await first;
+    return server.fetch(input, init);
+  });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -66,7 +73,8 @@ async function render(
   const fixture = TestBed.createComponent(IdeasPage);
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
-  await fixture.whenStable();
+  if (first) fixture.detectChanges();
+  else await fixture.whenStable();
   const words = (selector: string) =>
     el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
   return { fixture, el, words, server };
@@ -97,6 +105,18 @@ describe('IdeasPage', () => {
     expect(reads()).toBe(2);
     expect(words('h1')).toBe('Ideas');
     expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('reads the board again once its first read has answered, when a nudge came while it was on its way (review 2026-12-12)', async () => {
+    let open = () => undefined as void;
+    const first = new Promise<void>((resolve) => (open = resolve));
+    const { fixture, server } = await render([board(), board()], { first });
+    const own = ideasBoard().project.key;
+    const told = fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    open();
+    await told;
+    await fixture.whenStable();
+    expect(server.calls.filter((call) => call.path === '/ideas')).toHaveLength(2);
   });
 
   it('watches its project once across reads, so a nudge owed during a read is not dropped by watching anew (night CI 2026-12-11)', async () => {

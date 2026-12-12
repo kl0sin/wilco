@@ -152,6 +152,26 @@ describe('IssueStore', () => {
     expect(store.issue()?.title).toBe('Mine');
   });
 
+  it('reads live once the page’s load has answered, when asked while it was on its way (review 2026-12-12)', async () => {
+    const { store, server } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), ok(fleetIssue()), ok(fresh)],
+    });
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).endsWith('/issues/FLT-449'))
+        await gate;
+      return server.fetch(input, init);
+    });
+    const loading = store.load('FLT-449');
+    const live = store.live();
+    open();
+    await loading;
+    expect((await live)?.before.version).toBe(fleetIssue().version);
+    expect(store.issue()).toEqual(fresh);
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449')).toHaveLength(3);
+  });
+
   it('shows what a reload would when the issue is gone on a live read', async () => {
     const { store } = await setup({
       'GET /issues/FLT-449': [ok(fleetIssue()), refused(404, 'issue_not_found')],

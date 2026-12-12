@@ -274,6 +274,39 @@ describe('IssueListStore with filters', () => {
     }
   });
 
+  it('reads live once the first load has answered, when asked while it was on its way (review 2026-12-12)', async () => {
+    const first = gate();
+    const { store, gets, keys } = await setup(
+      { 'GET /projects/FLT/issues': [page([bug]), page([task, bug])] },
+      { 'GET /projects/FLT/issues': first.promise },
+    );
+    const loading = store.load('FLT');
+    const live = store.reload();
+    first.open();
+    await loading;
+    expect(await live).toBe(true);
+    expect(keys()).toEqual(['FLT-450', 'FLT-449']);
+    expect(gets().filter((path) => path.includes('/issues'))).toHaveLength(2);
+  });
+
+  it('reads live once a filter change has answered, when asked while it was on its way (review 2026-12-12)', async () => {
+    const changing = gate();
+    const { store, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': page([task]),
+        'GET /projects/FLT/issues?type=Bug': [page([bug]), page([bug, done])],
+      },
+      { 'GET /projects/FLT/issues?type=Bug': changing.promise },
+    );
+    await store.load('FLT');
+    const refreshed = store.refresh(filters({ type: ['Bug'] }));
+    const live = store.reload();
+    changing.open();
+    expect(await refreshed).toBe(true);
+    expect(await live).toBe(true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-451']);
+  });
+
   it('keeps the rows and says nothing when a live read fails', async () => {
     const { store, keys } = await setup({
       'GET /projects/FLT/issues': [page([bug]), { status: 500, body: {} }],

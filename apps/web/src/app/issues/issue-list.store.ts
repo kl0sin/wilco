@@ -73,6 +73,8 @@ export class IssueListStore {
   private loadingMore = false;
   /** A page of Show more on its way, which a live read waits for, and the pages on screen. */
   private moreRun: Promise<unknown> | null = null;
+  /** The list's load or refresh on its way, which a live read waits for: one that began before a change may not hold it. */
+  private reading: Promise<unknown> | null = null;
   private pages = 1;
   /** The last attempt that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
@@ -86,7 +88,7 @@ export class IssueListStore {
     this.loadingMore = false;
     this.refreshing.set(false);
     this.state.set('loading');
-    return trackPending(this.tasks, async () => {
+    return this.read(async () => {
       const [project, page, lines] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(this.issues(key, filters), issueListSchema),
@@ -123,7 +125,7 @@ export class IssueListStore {
     const list = ++this.listRun;
     this.loadingMore = false;
     this.refreshing.set(true);
-    return trackPending(this.tasks, async () => {
+    return this.read(async () => {
       const [page, lines] = await Promise.all([
         this.api.get(this.issues(key, filters), issueListSchema),
         this.forYou.forProject(key),
@@ -193,12 +195,12 @@ export class IssueListStore {
     return asked;
   }
 
-  /** A live read (live updates design, decision 9): every page on screen read again with the filters shown, quietly (no "Updating…", no error), after a page of Show more on its way; nothing while a filter change is on its way, whose answer is newer. `apply` paints it. True when it replaced the rows, false when it could not be read (the rows stay), null when nothing was read or the list moved on. */
+  /** A live read (live updates design, decision 9): every page on screen read again with the filters shown, quietly (no "Updating…", no error), after the load, the filter change or the page of Show more on its way (each may have begun before the change). `apply` paints it. True when it replaced the rows, false when it could not be read (the rows stay), null when nothing was read or the list moved on. */
   async reload(
     apply: (change: () => void) => unknown = (change) => change(),
   ): Promise<boolean | null> {
-    while (this.moreRun) await this.moreRun;
-    if (this.state() !== 'ready' || this.refreshing()) return null;
+    while (this.moreRun || this.reading) await (this.moreRun ?? this.reading);
+    if (this.state() !== 'ready') return null;
     const { key, run, pages } = this;
     const list = ++this.listRun;
     const filters = this.shown();
@@ -229,6 +231,17 @@ export class IssueListStore {
       });
       return true;
     });
+  }
+
+  /** A load or a refresh, kept in `reading` until it settles. */
+  private read<T>(work: () => Promise<T>): Promise<T> {
+    const reading = trackPending(this.tasks, work);
+    this.reading = reading;
+    const settled = () => {
+      if (this.reading === reading) this.reading = null;
+    };
+    reading.then(settled, settled);
+    return reading;
   }
 
   /** Inserts the new issue only while the same project is shown, and only when `show` says it belongs in the list as filtered (asked when the answer comes, so it reads the filters of that moment). */

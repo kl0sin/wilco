@@ -516,6 +516,40 @@ describe('BoardPage', () => {
     expect(el.querySelector('[role="status"]')).toBeNull();
   });
 
+  it('reads once the first load has answered when a nudge came while it was on its way, and tags nothing that load showed (review 2026-12-12)', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: 'In progress',
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const first = gate();
+    const { el, fixture, boardGets } = await render(
+      { [BOARD_GET]: ok(changed), [`${BOARD_GET}?${SINCE}`]: ok(changed) },
+      { held: { [BOARD_GET]: first.promise }, settle: false },
+    );
+    const told = fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    first.open();
+    await told;
+    await fixture.whenStable();
+    expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+    expect(el.querySelector('app-who-tag')).toBeNull();
+  });
+
   it('tags nobody on a catch-up read', async () => {
     const [theirs] = BOARD.cards as [BoardCard];
     const changed: Board = {

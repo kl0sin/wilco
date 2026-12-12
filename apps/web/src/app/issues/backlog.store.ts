@@ -213,6 +213,8 @@ export class BacklogStore {
   private loadingEpics = false;
   /** Counts loads: an answer that arrives after the next load began is for a page no longer shown. */
   private run = 0;
+  /** The page's load on its way (`loaded`). */
+  private loading: Promise<void> | null = null;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
   /** Reloads on their way. */
@@ -260,13 +262,23 @@ export class BacklogStore {
     this.pending = [];
     this.away.clear();
     this.stateValue.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const loaded = await this.read(key, run);
       // A filter change asked meanwhile read the page after this load began, and answered first: its lists stay.
       if (loaded === null || this.stateValue() === 'ready') return;
       if (typeof loaded === 'string') this.stateValue.set(loaded);
       else this.show(loaded);
     });
+    this.loading = loading;
+    return loading;
+  }
+
+  /** Resolves once the page's load on its way has answered (and any load that took its place): a live read waits for it, as the load may have begun before the change. */
+  async loaded(): Promise<void> {
+    for (let first = this.loading; first && this.stateValue() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
   }
 
   /** The next page of a list: true when it came, false when it could not be loaded (the rows stay), null when nothing was asked (no more, or one on its way) or the page moved on. */

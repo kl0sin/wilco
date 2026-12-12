@@ -846,18 +846,19 @@ export class IdeasPage {
 
   constructor() {
     // Another person's idea or change shows as it happens (live updates design: the Ideas board's ideas are issues of its Ideas project): a nudge for that project reads the board again, quietly. The stream's `ready` is the return-to-tab read.
-    const live = inject(LiveUpdates);
-    // Only the project's key: an effect on the whole board would watch anew on every read and patch, dropping the read a nudge owed (a save in the pane).
-    const project = computed(() => this.store.board()?.project.key ?? null);
-    effect((cleanup) => {
-      const own = project();
-      if (own === null) return;
-      cleanup(
-        live.watch({ project: own }, async () => {
-          if (this.store.board()?.project.key === own) await this.store.load(this.store.at(), true);
-        }),
-      );
-    });
+    // Watched once, from the start: watching anew drops the read a nudge owed, and a nudge during the first read is read once it answered (a quiet read waits for the one on its way). Until the board names its project (the address's key may be its parent's), every project's nudge asks; one with no board to read reads nothing.
+    const store = this.store;
+    const unwatch = inject(LiveUpdates).watch(
+      {
+        get project() {
+          return store.board()?.project.key ?? null;
+        },
+      },
+      async () => {
+        if (store.state() === 'loading' || store.board()) await store.load(store.at(), true);
+      },
+    );
+    inject(DestroyRef).onDestroy(unwatch);
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · Ideas – wilco` : null;
