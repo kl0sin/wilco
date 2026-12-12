@@ -5,7 +5,7 @@ import { ToastClear, liftToast } from './toast-clear';
 @Component({
   imports: [ToastClear],
   template: `@if (shown()) {
-    <div appToastClear>Save</div>
+    <div appToastClear></div>
   }`,
 })
 class Host {
