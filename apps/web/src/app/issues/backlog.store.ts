@@ -120,6 +120,22 @@ const sameEpic = (a: EpicRef | null | undefined, b: EpicRef | null): boolean =>
 /** The backlog's filter: the board's keys, never a status or a sprint (filters design, "The filters, and their order"). */
 const backlogFilters = (filters: Filters): Filters => ({ ...filters, status: [], sprint: [] });
 /** Filter pairs as more of a query that already has a key. */
+/** An epic moved among the epics (its group's head): to its place before or after another. */
+interface EpicMove {
+  key: string;
+  place: Pick<Place, 'before' | 'after'>;
+}
+
+/** The epics with `key` put at its place; as they were when either is not among them. */
+function epicMoved<E extends { key: string }>(items: readonly E[], { key, place }: EpicMove): E[] {
+  const moving = items.find((epic) => epic.key === key);
+  const others = items.filter((epic) => epic.key !== key);
+  const anchor = others.findIndex((epic) => epic.key === (place.before ?? place.after));
+  if (!moving || anchor < 0) return [...items];
+  const at = place.before !== undefined ? anchor : anchor + 1;
+  return [...others.slice(0, at), moving, ...others.slice(at)];
+}
+
 const andPairs = (pairs: readonly [string, string][]): string =>
   pairs.map(([name, value]) => `&${name}=${encodeURIComponent(value)}`).join('');
 
@@ -199,8 +215,8 @@ export class BacklogStore {
   private run = 0;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
-  /** The epics moved here (`moveEpic`): a read that began before one keeps the epics' order shown. */
-  private readonly epicMoves = new OwnChanges<object>();
+  /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
+  private epicMoves = new OwnChanges<EpicMove>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -235,6 +251,7 @@ export class BacklogStore {
     this.planning = false;
     this.loadingMore = new Set();
     this.extraPages.clear();
+    this.epicMoves = new OwnChanges();
     this.pending = [];
     this.away.clear();
     this.stateValue.set('loading');
@@ -783,15 +800,11 @@ export class BacklogStore {
   moveEpic(key: string, place: Pick<Place, 'before' | 'after'>): Promise<PlanOutcome> {
     const epics = this.epicsValue();
     const items = epics?.items ?? [];
-    const moving = items.find((epic) => epic.key === key);
-    const others = items.filter((epic) => epic.key !== key);
-    const anchor = others.findIndex((epic) => epic.key === (place.before ?? place.after));
-    if (!epics || !moving || anchor < 0) return Promise.resolve({ ok: true });
-    const at = place.before !== undefined ? anchor : anchor + 1;
-    const next = [...others.slice(0, at), moving, ...others.slice(at)];
-    if (next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
+    const next = epicMoved(items, { key, place });
+    if (!epics || next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
     this.epicsValue.set({ ...epics, items: next });
-    this.epicMoves.saved({});
+    const move = { key, place };
+    this.epicMoves.add(move);
     const { run } = this;
     const send = async (): Promise<PlanOutcome> => {
       if (this.run !== run) return DROPPED;
@@ -801,7 +814,12 @@ export class BacklogStore {
         orderPlacedSchema,
       );
       if (this.run !== run) return DROPPED;
-      if (result.ok) return result.data.move ? { ok: true, move: result.data.move } : { ok: true };
+      if (result.ok) {
+        this.epicMoves.saved(move);
+        return result.data.move ? { ok: true, move: result.data.move } : { ok: true };
+      }
+      // Refused: no read puts it back; those made since stay on top of what the read brings.
+      this.epicMoves.drop(move);
       const reason = orderRefusal(result);
       await this.reload(run);
       return { ok: false, reason };
@@ -841,7 +859,7 @@ export class BacklogStore {
     }
   }
 
-  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; an epic moved meanwhile keeps its place, which the move's own nudge reads again. */
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
   private kept(loaded: Loaded, epicMoves: number): Loaded {
     const { epics } = loaded;
     if (!epics || filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
@@ -859,10 +877,7 @@ export class BacklogStore {
         lists.set(id, [...rows]);
         cursors.set(id, this.cursorsValue().get(id) ?? null);
       }
-    if (this.epicMoves.since(epicMoves).length === 0) return { ...loaded, lists, cursors };
-    const order = (this.epicsValue()?.items ?? []).map((epic) => epic.key);
-    const at = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
-    const items = [...epics.items].sort((a, b) => at(a.key) - at(b.key));
+    const items = this.epicMoves.since(epicMoves).reduce(epicMoved, epics.items);
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 

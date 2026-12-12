@@ -988,6 +988,69 @@ describe('BacklogStore', () => {
       expect(await moved).toEqual({ ok: true });
     });
 
+    /** Three epics, FLT-180, FLT-212 and FLT-300, in that order, and the order another person left after them. */
+    const third = { ...EPICS.items[0]!, key: 'FLT-300' };
+    const THREE = { ...EPICS, items: [...EPICS.items, third] };
+    const keysOf = (store: BacklogStore) => store.epics()?.items.map((epic) => epic.key);
+    const order = (...keys: string[]) =>
+      ok({ ...THREE, items: keys.map((key) => THREE.items.find((epic) => epic.key === key)!) });
+
+    it('shows another person’s epic order under an epic moved while a live read was on its way, with only the own move on top (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: [
+          order('FLT-180', 'FLT-212', 'FLT-300'),
+          order('FLT-212', 'FLT-180', 'FLT-300'),
+        ],
+        [group('FLT-300')]: page([]),
+        [ORDER]: placed(),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const moved = store.moveEpic('FLT-300', { before: 'FLT-180' });
+      held.open();
+      await live;
+      expect(keysOf(store)).toEqual(['FLT-212', 'FLT-300', 'FLT-180']);
+      expect(await moved).toEqual({ ok: true });
+    });
+
+    it('does not keep a refused epic move in place when another was made during the read its refusal asked for (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: order('FLT-180', 'FLT-212', 'FLT-300'),
+        [group('FLT-300')]: page([]),
+        [ORDER]: [refused(409, 'status_changed'), placed()],
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const first = store.moveEpic('FLT-300', { before: 'FLT-180' });
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const second = store.moveEpic('FLT-212', { before: 'FLT-180' });
+      held.open();
+      expect((await first).ok).toBe(false);
+      expect(keysOf(store)).toEqual(['FLT-212', 'FLT-180', 'FLT-300']);
+      expect(await second).toEqual({ ok: true });
+    });
+
+    it('keeps an epic moved and saved while a read that does not wait for it was on its way (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: order('FLT-180', 'FLT-212', 'FLT-300'),
+        [group('FLT-300')]: page([]),
+        [ORDER]: placed(),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const read = store.refresh();
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      expect(await store.moveEpic('FLT-300', { before: 'FLT-180' })).toEqual({ ok: true });
+      held.open();
+      await read;
+      expect(keysOf(store)).toEqual(['FLT-300', 'FLT-180', 'FLT-212']);
+    });
+
     it("continues a group's own cursor fifty at a time", async () => {
       const { store, keys, sent } = setup({
         ...GROUPED,
