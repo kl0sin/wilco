@@ -23,6 +23,7 @@ import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
 import { PreviewGesture } from '../commands/preview-gesture';
 import { BoardPage } from './board-page';
+import { BoardStore } from './board.store';
 import { walkLanes } from './board';
 import type { BoardDrop } from './board-drag';
 import {
@@ -545,6 +546,42 @@ describe('BoardPage', () => {
     const told = fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
     first.open();
     await told;
+    await fixture.whenStable();
+    expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+    expect(el.querySelector('app-who-tag')).toBeNull();
+  });
+
+  it('tags nothing on release when a loud reload and a nudge met while the board was held and the board did not change', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: 'In progress',
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const { el, fixture, boardGets } = await render({
+      [BOARD_GET]: ok(changed),
+      [`${BOARD_GET}?${SINCE}`]: ok(changed),
+    });
+    const store = fixture.debugElement.injector.get(BoardStore);
+    const release = store.hold();
+    const reloaded = store.reload();
+    const told = fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    release();
+    await Promise.all([reloaded, told]);
     await fixture.whenStable();
     expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
     expect(el.querySelector('app-who-tag')).toBeNull();
