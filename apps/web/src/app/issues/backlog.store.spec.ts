@@ -1036,6 +1036,23 @@ describe('BacklogStore', () => {
       expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
     });
 
+    it('reads a fold closed and opened again while a live read was on its way, so it does not keep the rows it had before it closed (review 2026-12-12)', async () => {
+      const { store, server, keys } = setup({
+        ...GROUPED,
+        [G212]: [page(inHandover('FLT-3')), page(inHandover('FLT-3', 'FLT-7'))],
+      });
+      await store.load('FLT', { view: 'grouped' });
+      store.fold('epic:FLT-212');
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const opened = store.unfold('epic:FLT-212');
+      held.open();
+      await live;
+      expect(await opened).toBe(true);
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3', 'FLT-7']);
+    });
+
     it('keeps the place of an epic moved while a live read was on its way (night CI 2026-12-11)', async () => {
       const { store, server } = setup({ ...GROUPED, [ORDER]: placed() });
       await store.load('FLT', { view: 'grouped' });

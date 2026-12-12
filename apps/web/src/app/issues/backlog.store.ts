@@ -215,6 +215,8 @@ export class BacklogStore {
   private run = 0;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
+  /** Reloads on their way. */
+  private reloading = 0;
   /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
   private epicMoves = new OwnChanges<EpicMove>();
   private sprintReads = 0;
@@ -853,6 +855,15 @@ export class BacklogStore {
 
   /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
   private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
+    ++this.reloading;
+    try {
+      await this.readAll(run, draw);
+    } finally {
+      --this.reloading;
+    }
+  }
+
+  private async readAll(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
     const filters = this.asked;
     const epicMoves = this.epicMoves.mark();
@@ -1051,10 +1062,10 @@ export class BacklogStore {
     this.closed.add(id);
   }
 
-  /** A fold opened: its first page is read unless the group already has its rows (null). */
+  /** A fold opened: its first page is read unless the group already has its rows (null) and no reload is on its way, which began while it was closed: it reads nothing for it and keeps the rows it had, from before it closed. */
   unfold(id: GroupId): Promise<boolean | null> {
     this.closed.delete(id);
-    return this.base.has(id) ? Promise.resolve(null) : this.retry(id);
+    return this.base.has(id) && this.reloading === 0 ? Promise.resolve(null) : this.retry(id);
   }
 
   /** A group's first page again ("This group did not load." and Try again): true when it came. */
