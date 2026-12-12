@@ -103,7 +103,7 @@ export function statusRanks(statuses: readonly RankedStatus[]): Map<string, numb
   return new Map(sorted.map((status, rank) => [status.id, rank]));
 }
 
-/** What a run knows about one issue, read under its lock (or, for the dry run, now). `personMovedSince`: a person moved its status after the event's time (never for the dry run). `strong`: the event names it for real (decision 5.6). `otherOpen` / `mergedElsewhere`: another pull request naming it is open / merged (decision 5.7). `branchPullRequest`: a pull request from the deleted branch is open or merged (`branch_deleted`: its work was not given up). `reachable`: the workflow leads from its status to the rule's. `resolutionOk`: the rule's resolution is one the status offers, or the status asks none. */
+/** What a run knows about one issue, read under its lock (or, for the dry run, now). `personMovedSince`: a person moved its status after the event's time (never for the dry run). `strong`: the event names it for real (decision 5.6). `otherOpen` / `mergedElsewhere`: another pull request naming it is open / merged (decision 5.7; for a deleted branch, one not from that branch). `branchPullRequest`: a pull request from the deleted branch is open or merged (`branch_deleted`: its work was not given up). `reachable`: the workflow leads from its status to the rule's. `resolutionOk`: the rule's resolution is one the status offers, or the status asks none. */
 export type Facts = {
   deleted: boolean;
   archived: boolean;
@@ -138,10 +138,11 @@ export function judge(
     if (to <= from) return 'not_forward';
   }
   if (!facts.strong) return 'weak_reference';
-  if ((rule.trigger === 'pr_merged' || rule.trigger === 'pr_closed') && facts.otherOpen)
-    return 'other_pr_open';
-  if (rule.trigger === 'pr_closed' && facts.mergedElsewhere) return 'merged_elsewhere';
+  // A deleted branch's own pull request first: it says why this branch was not given up; then the issue's other pull requests, as for a close.
   if (rule.trigger === 'branch_deleted' && facts.branchPullRequest) return 'has_pull_request';
+  const deletedOrClosed = rule.trigger === 'pr_closed' || rule.trigger === 'branch_deleted';
+  if ((rule.trigger === 'pr_merged' || deletedOrClosed) && facts.otherOpen) return 'other_pr_open';
+  if (deletedOrClosed && facts.mergedElsewhere) return 'merged_elsewhere';
   if (!facts.reachable) return 'workflow';
   if (!facts.resolutionOk) return 'resolution';
   return null;

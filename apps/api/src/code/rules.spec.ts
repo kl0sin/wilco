@@ -221,6 +221,13 @@ describe('judging one issue', () => {
     // Done stays Done; the pull request fact means nothing to another trigger.
     expect(judge(deleted, facts({ statusId: 'done', statusCategory: 'done' }))).toBe('in_done');
     expect(judge(rule('review'), facts({ branchPullRequest: true }))).toBeNull();
+    // Another pull request for the issue open, or its code merged through another one: the work goes on, or is done.
+    expect(judge(deleted, facts({ otherOpen: true }))).toBe('other_pr_open');
+    expect(judge(deleted, facts({ mergedElsewhere: true }))).toBe('merged_elsewhere');
+    // Its own pull request says why first.
+    expect(judge(deleted, facts({ branchPullRequest: true, otherOpen: true }))).toBe(
+      'has_pull_request',
+    );
   });
 
   it('moves only where the workflow leads, with a resolution its status offers', () => {

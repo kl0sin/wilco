@@ -510,6 +510,8 @@ async function trialsOf(
         .select(['l.issue_id', 'b.id as branch_id', 'b.name', 'r.full_name', 'b.deleted_at'])
         .where('l.source', '=', 'branch_name')
         .where('b.deleted_at', 'is not', null)
+        // As the webhook: only a branch wilco knew before its deletion.
+        .whereRef('l.first_seen_at', '<', 'b.deleted_at')
         .where('i.project_id', '=', projectId)
         .where('i.deleted_at', 'is', null)
         .orderBy('b.deleted_at', 'desc')

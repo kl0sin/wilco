@@ -196,6 +196,37 @@ export async function reopenWaitingMerges(
     .execute();
 }
 
+/** A pull request closed without merging (decision 5.7's twin for "Branch deleted"): deleting a branch closes its open pull request, and GitHub may send the deletion first. A `branch_deleted` run of its head branch (same repository) that stayed for it (`has_pull_request`) goes back to `pending` and is judged again after the delivery is answered, with its own time, so a person's move since still wins. A run the runner holds right now is waited for and taken as it commits, as `reopenWaitingMerges` does. */
+export async function reopenGivenUp(
+  trx: Kysely<DB>,
+  repositoryId: string,
+  headBranch: string,
+): Promise<void> {
+  await trx
+    .updateTable('code_rule_run as run')
+    .set({ state: 'pending', reason: null, worked_at: null })
+    .where((eb) =>
+      eb.or([
+        eb('state', '=', 'pending'),
+        eb.and([eb('state', '=', 'skipped'), eb('reason', '=', 'has_pull_request')]),
+      ]),
+    )
+    .where(
+      'run.subject',
+      'in',
+      trx
+        .selectFrom('code_branch')
+        .select(sql<string>`'branch:' || id`.as('subject'))
+        .where('repository_id', '=', repositoryId)
+        .where('name', '=', headBranch)
+        .where('deleted_at', 'is not', null),
+    )
+    .where('run.rule_id', 'in', (eb) =>
+      eb.selectFrom('code_rule').select('id').where('trigger', '=', 'branch_deleted'),
+    )
+    .execute();
+}
+
 /** A rule as a run and the dry run read it. */
 export type RuleRow = {
   id: string;
@@ -305,15 +336,20 @@ export async function factsOf(
               ]),
             )
             .executeTakeFirst()) !== undefined;
+  // The issue's other pull requests (decision 5.7): named by title or head branch, in a repository the project ticks; for a pull request, any but itself; for a deleted branch, any not from it (its own is `branchPullRequest`).
   let otherOpen = false;
   let mergedElsewhere = false;
-  if (kind === 'pr') {
+  if (kind === 'pr' || rule.trigger === 'branch_deleted') {
+    const other =
+      kind === 'pr'
+        ? sql`p.id <> ${subjectId}`
+        : sql`not exists (select 1 from code_branch b where b.id = ${subjectId} and b.repository_id = p.repository_id and b.name = p.head_branch)`;
     const { rows } = await sql<{ open: boolean | null; merged: boolean | null }>`
       select bool_or(p.state = 'open' and p.merged_at is null) as open, bool_or(p.merged_at is not null) as merged
       from code_issue_link l
       join code_pull_request p on p.id = l.pull_request_id
       join project_repository pr on pr.repository_id = p.repository_id and pr.project_id = ${issue.project_id}
-      where l.issue_id = ${issue.id} and l.source in ('title', 'head_branch') and p.id <> ${subjectId}`.execute(
+      where l.issue_id = ${issue.id} and l.source in ('title', 'head_branch') and ${other}`.execute(
       db,
     );
     otherOpen = rows[0]?.open === true;

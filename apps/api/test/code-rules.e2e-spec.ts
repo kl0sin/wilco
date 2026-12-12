@@ -999,19 +999,29 @@ describe('code rules', () => {
     await runner.idle();
     expect(await statusOf(person.key)).toBe('Code review');
 
-    // A branch first heard at its deletion was never pushed for the rules.
+    // A branch first heard at its deletion (an old one cleaned up after wilco was connected, its pull request merged before) is neither pushed nor deleted for the rules: wilco never knew its work.
     const unseen = await issue('Yard map shows old bays');
-    await send('push', deletion(unseen));
-    const triggers = await rows(
-      sql<{
-        trigger: string;
-        state: string;
-        reason: string | null;
-      }>`select cause->>'trigger' as trigger, state, reason from code_rule_run where issue_id = ${unseen.id}`,
-    );
-    expect(triggers).toEqual([
-      { trigger: 'branch_deleted', state: 'skipped', reason: 'already_there' },
-    ]);
+    await put(unseen.key, 'Ready for QA');
+    const cleaned = deletion(unseen);
+    await send('push', cleaned);
+    // GitHub sending it again: its links are older than that delivery now, but not than the deletion.
+    await send('push', cleaned);
+    expect(await statusOf(unseen.key)).toBe('Ready for QA');
+    expect(await rows(sql`select id from code_rule_run where issue_id = ${unseen.id}`)).toEqual([]);
+    // The dry run leaves it out too.
+    expect(
+      codeRuleTrialsSchema
+        .parse(
+          (
+            await as(f.anna)
+              .post('/projects/DSP/code/rules/preview', {
+                rule: draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }),
+              })
+              .expect(200)
+          ).body,
+        )
+        .trials.some((t) => t.issue.key === unseen.key),
+    ).toBe(false);
 
     const deleted = (await runs()).filter((r) =>
       [given, open, merged, closed, person].some((i) => i.key === r.key),
@@ -1041,6 +1051,99 @@ describe('code rules', () => {
       outcome: 'move',
       from: 'In progress',
     });
+  });
+
+  it('leaves a deleted branch’s issue while another pull request for it is open or merged, and hears its own pull request closed before or after the deletion', async () => {
+    await add(draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }));
+    const branchOf = (item: { key: string }, word: string) =>
+      `feature/${item.key.toLowerCase()}-${word}`;
+    const pushed = (item: { key: string }, word: string) =>
+      send(
+        'push',
+        pushEvent(DISPATCH_WEB, branchOf(item, word), [{ message: `Work on ${item.key}` }], {
+          pushedAt: later(),
+        }),
+      );
+    const deleted = (item: { key: string }, word: string) =>
+      send(
+        'push',
+        pushEvent(DISPATCH_WEB, branchOf(item, word), [], { deleted: true, pushedAt: later() }),
+      );
+    const moves = async (item: { id: string }) =>
+      (
+        await rows(
+          sql`select id from issue_event where issue_id = ${item.id} and kind = 'transitioned' and actor_kind = 'automation'`,
+        )
+      ).length;
+
+    // The work moved to a new branch, its pull request open: the old branch deleted gives nothing up.
+    const open = await issue('Route sheet prints twice');
+    await put(open.key, 'Code review');
+    await pushed(open, 'old');
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, pr({ title: 'Route sheet', head: branchOf(open, 'new') })),
+    );
+    await deleted(open, 'old');
+    expect(await statusOf(open.key)).toBe('Code review');
+    // Its code merged through another branch: done, not given up.
+    const merged = await issue('Driver app loses the stop list');
+    await put(merged.key, 'Code review');
+    await pushed(merged, 'old');
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_API,
+        pr({
+          title: `${merged.key} Keep the stop list`,
+          merged: { at: later(), by: 'maja-w', sha: sha('stop-list') },
+        }),
+        'closed',
+      ),
+    );
+    await deleted(merged, 'old');
+    expect(await statusOf(merged.key)).toBe('Code review');
+
+    // Deleting a branch closes its open pull request: the deletion and the close arrive in either order, and the issue moves once.
+    const pushFirst = await issue('Seal printer jams on labels');
+    const closeFirst = await issue('Weighbridge total rounds down');
+    const prs = new Map<string, PullArg>();
+    for (const item of [pushFirst, closeFirst]) {
+      await put(item.key, 'Code review');
+      await pushed(item, 'work');
+      const arg = pr({ title: 'Printer and scale', head: branchOf(item, 'work') });
+      prs.set(item.key, arg);
+      await send('pull_request', pullRequestEvent(DISPATCH_WEB, arg));
+    }
+    const close = (item: { key: string }) =>
+      send(
+        'pull_request',
+        pullRequestEvent(
+          DISPATCH_WEB,
+          { ...prs.get(item.key)!, state: 'closed', closedAt: later(2) },
+          'closed',
+        ),
+      );
+    await deleted(pushFirst, 'work');
+    expect(await statusOf(pushFirst.key)).toBe('Code review');
+    await close(pushFirst);
+    expect(await statusOf(pushFirst.key)).toBe('To do');
+    await close(closeFirst);
+    await deleted(closeFirst, 'work');
+    expect(await statusOf(closeFirst.key)).toBe('To do');
+    // GitHub sending the close again moves nothing more.
+    await put(pushFirst.key, 'Code review');
+    await close(pushFirst);
+    expect(await statusOf(pushFirst.key)).toBe('Code review');
+    expect([await moves(pushFirst), await moves(closeFirst)]).toEqual([1, 1]);
+
+    const keys = [open, merged, pushFirst, closeFirst].map((i) => i.key);
+    expect((await runs()).filter((r) => keys.includes(r.key))).toEqual([
+      { key: open.key, state: 'skipped', reason: 'other_pr_open' },
+      { key: merged.key, state: 'skipped', reason: 'merged_elsewhere' },
+      { key: pushFirst.key, state: 'moved', reason: null },
+      { key: closeFirst.key, state: 'moved', reason: null },
+    ]);
   });
 
   it('moves with the first rule that fits, moves eighty issues of one pull request in batches, and never a repository the project does not tick', async () => {

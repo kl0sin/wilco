@@ -25,6 +25,7 @@ import {
   enqueueRuns,
   type Reached,
   reachedEdges,
+  reopenGivenUp,
   reopenWaitingMerges,
   type RuleEdge,
   RuleRunner,
@@ -315,6 +316,10 @@ export class WebhookHandler {
         deleted_at: payload.deleted ? sql<Date>`now()` : null,
         forced_at: payload.forced ? sql<Date>`now()` : undefined,
       };
+      // A deletion heard again (GitHub sending it again) keeps the time it was first heard: its run's time, and the line between the links known before it and those it made.
+      const deletedAgain = payload.deleted
+        ? sql<Date>`coalesce(code_branch.deleted_at, now())`
+        : null;
       let branchId: string | null = null;
       let deletedAt: Date | null = null;
       if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0) {
@@ -330,7 +335,7 @@ export class WebhookHandler {
           .onConflict((oc) =>
             oc.columns(['repository_id', 'name']).doUpdateSet({
               head_sha: head === null ? sql`code_branch.head_sha` : head,
-              deleted_at: marks.deleted_at,
+              deleted_at: deletedAgain,
               ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
             }),
           )
@@ -344,7 +349,7 @@ export class WebhookHandler {
           .updateTable('code_branch')
           .set({
             ...(head === null ? {} : { head_sha: head }),
-            deleted_at: marks.deleted_at,
+            deleted_at: deletedAgain,
             ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
           })
           .where('repository_id', '=', repositoryId)
@@ -411,6 +416,21 @@ export class WebhookHandler {
       const named = payload.deleted
         ? []
         : linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id);
+      // A deletion gives up only the work wilco knew before it: a branch first heard at its deletion (an old one cleaned up after GitHub was connected, its pull request merged long before) moves nothing. Its links are stamped in this transaction, as its deletion is, so none is older than the deletion; a deletion heard again keeps its first stamp.
+      const givenUp =
+        payload.deleted && branchIssues.length > 0
+          ? (
+              await trx
+                .selectFrom('code_issue_link as l')
+                .innerJoin('code_branch as b', 'b.id', 'l.branch_id')
+                .select('l.issue_id')
+                .where('l.branch_id', '=', branchId)
+                .where('l.source', '=', 'branch_name')
+                .whereRef('l.first_seen_at', '<', 'b.deleted_at')
+                .where('l.issue_id', 'in', branchIssues)
+                .execute()
+            ).map((l) => l.issue_id)
+          : [];
       const branchEdge = (trigger: 'branch_pushed' | 'branch_deleted', issueIds: string[]) =>
         issueIds.length === 0
           ? []
@@ -431,7 +451,7 @@ export class WebhookHandler {
             ];
       await enqueueRuns(trx, [
         ...branchEdge('branch_pushed', named),
-        ...branchEdge('branch_deleted', payload.deleted ? branchIssues : []),
+        ...branchEdge('branch_deleted', givenUp),
         ...(await reachedEdges(trx, reached, payload.repository.full_name)),
       ]);
       // A new branch naming an issue may ask a kept suggestion again; after the arrivals, which hold environment rows first.
@@ -569,6 +589,8 @@ export class WebhookHandler {
           links.filter((l) => l.source !== 'body').map((l) => l.issue_id),
           `pr:${id}`,
         );
+      // Closed without merging, as deleting its head branch does: a deletion of that branch heard first, which stayed for it, is judged again.
+      if (trigger === 'pr_closed') await reopenGivenUp(trx, repositoryId, pr.head.ref);
       // A new pull request naming an issue may ask a kept suggestion again.
       await suggestFor(trx, [...named.values()]);
     };
