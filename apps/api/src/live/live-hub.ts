@@ -143,7 +143,8 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
       projects,
       chain: Promise.resolve(),
       life: setTimeout(
-        () => this.close(stream),
+        // The browser comes back on a new stream within seconds: its presence is not said to end, or everyone would see the person leave and arrive again every ten minutes. The new stream's PUT keeps the first arrival; without one the entries go stale.
+        () => this.close(stream, false),
         LIFE_MS - LIFE_SPREAD_MS + Math.random() * 2 * LIFE_SPREAD_MS,
       ).unref(),
     };
@@ -205,16 +206,17 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     stream.chain = stream.chain.then(() => (this.streams.has(stream) ? step() : undefined));
   }
 
-  private close(stream: Stream): void {
-    this.drop(stream);
+  private close(stream: Stream, leave = true): void {
+    this.drop(stream, leave);
     stream.sink.end();
   }
 
-  private drop(stream: Stream): void {
+  private drop(stream: Stream, leave = true): void {
     if (!this.streams.delete(stream)) return;
     clearTimeout(stream.life);
     // On shutdown the pool is going: the others let these entries go stale.
-    if (!this.closed) for (const entry of this.held(stream)) this.say({ ...entry, on: false });
+    if (leave && !this.closed)
+      for (const entry of this.held(stream)) this.say({ ...entry, on: false });
     if (this.streams.size === 0) {
       clearInterval(this.beat);
       this.beat = undefined;
@@ -247,6 +249,11 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     if (typeof entry.key !== 'string' || typeof entry.stream !== 'string') return;
     const id = `${entry.stream}|${entry.user}|${entry.key}`;
     const was = this.roster.get(id);
+    // The person's earliest arrival on the issue, on any of their streams: a new stream (after the old one's life, a reconnect) keeps their place.
+    let since = entry.since;
+    for (const other of this.roster.values())
+      if (other.user === entry.user && other.key === entry.key)
+        since = Math.min(since, other.since);
     // The same entry said again (a beat, a page's PUT after `ready`) keeps its first arrival.
     if (entry.on)
       this.roster.set(id, {
@@ -254,7 +261,7 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
         user: entry.user,
         key: entry.key,
         project: entry.project,
-        since: Math.min(was?.since ?? Infinity, entry.since),
+        since,
         heard: Date.now(),
       });
     else this.roster.delete(id);

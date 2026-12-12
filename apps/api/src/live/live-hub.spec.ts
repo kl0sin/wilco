@@ -65,6 +65,7 @@ describe('LiveHub', () => {
   });
   afterEach(async () => {
     await hub.onModuleDestroy();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -277,6 +278,30 @@ describe('LiveHub', () => {
       await vi.advanceTimersByTimeAsync(50_000);
       expect(hub.here('DSP-16', 'anna')).toEqual(['maja']);
       expect(presence(anna).length).toBe(3);
+    });
+
+    it('keeps a person in place across the end of a stream’s life: no “off”, their first arrival kept on the new stream, and gone only if no new stream says it', async () => {
+      // Every stream lives the shortest life: 9 minutes.
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      await open('anna', ['p1']);
+      const maja = await open('maja', ['p1']);
+      await vi.advanceTimersByTimeAsync(5);
+      const piotr = await open('piotr', ['p1']);
+      await shows(maja, 'maja');
+      await vi.advanceTimersByTimeAsync(5);
+      await shows(piotr, 'piotr');
+      sent.length = 0;
+      // Past the streams' life; the beats said the entries again meanwhile.
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(maja.ended && piotr.ended).toBe(true);
+      expect(sent.filter((each) => !each.on)).toEqual([]);
+      // Maja's browser comes back on a new stream; Piotr's does not.
+      const again = await open('maja', ['p1']);
+      await vi.advanceTimersByTimeAsync(5);
+      await shows(again, 'maja');
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja', 'piotr']);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(hub.here('DSP-16', 'anna')).toEqual(['maja']);
     });
 
     it('never holds an entry for a stream of someone else', async () => {

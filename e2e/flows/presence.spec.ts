@@ -1,4 +1,11 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
@@ -19,7 +26,7 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
 }
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
-const line = (page: Page) => page.locator('app-issue-header app-presence-line');
+const line = (where: Page | Locator) => where.locator('app-issue-header app-presence-line');
 
 /** With WILCO_E2E_SHOTS set to a folder, a picture of the page there for the delivery's review; nothing otherwise. */
 async function shot(page: Page, name: string): Promise<void> {
@@ -79,9 +86,14 @@ test('people on the same issue see each other under its title, never themselves,
     // 1. Anna and Hela open the issue: each sees the other, by name, and never themselves.
     await page.goto(address);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const statusRow = page.locator('app-issue-header .row');
+    const before = (await statusRow.boundingBox())?.y ?? 0;
     const hela = await person(browser, HELA, opened);
     await hela.page.goto(address);
     await expect(line(page)).toHaveText(`${HELA.name} is looking at this issue.`, LIVE);
+    // The line takes its own room under the title, as option C draws it: the row under it moves down by the line's height once, when the first person arrives.
+    const moved = ((await statusRow.boundingBox())?.y ?? 0) - before;
+    if (process.env['WILCO_E2E_SHOTS']) console.log(`presence: the status row moved ${moved} px`);
     await expect(line(hela.page)).toHaveText('Anna K. is looking at this issue.', LIVE);
     await expect(line(page)).not.toContainText('Anna K.');
     await shot(page, 'one');
@@ -149,9 +161,22 @@ test('people on the same issue see each other under its title, never themselves,
     await checkAccessibility(calm, 'the issue page at 390 with the presence list open');
     await calm.keyboard.press('Escape');
 
-    // 6. At 1920, for the review's pictures.
+    // 6. In a preview over the issue list (the same header): the line stands there too, and Escape closes its list before the pane.
+    await page.goto(`/projects/${KEY}/issues?peek=${issue.key}`);
+    const pane = page.getByRole('region', { name: /^Preview of / });
+    await expect(line(pane)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+    await line(pane).getByRole('button').click();
+    await expect(page.locator('.names li')).toHaveText([ILKA.name]);
+    await shot(page, 'pane');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.names')).toHaveCount(0);
+    await expect(pane).toBeVisible();
+    await expect(line(pane).getByRole('button')).toBeFocused();
+
+    // 7. At 1920, for the review's pictures.
     if (process.env['WILCO_E2E_SHOTS']) {
       await page.setViewportSize({ width: 1920, height: 1080 });
+      await page.goto(address);
       await expect(line(page)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
       await shot(page, 'one');
     }
