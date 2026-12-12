@@ -18,7 +18,8 @@ import { CurrentAccess, signedIn } from '../access/auth.guard.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { uuidParam } from '../http/zod.pipe.js';
-import { IssueService } from '../issues/issue.service.js';
+import { parseIssueKey } from '../issues/issue-key.js';
+import { IssueService, issueNotFound } from '../issues/issue.service.js';
 import { LiveHub } from './live-hub.js';
 
 // `GET /api/v1/live` (live updates design, decisions 1 and 6): Server-Sent Events for a signed-in tab. /api/v1 takes sessions only, so an assistant's or the CLI's token gets 401 here; they read when they act. Presence ("Presence"): a page says which issue it shows on its stream, and reads who else does.
@@ -66,7 +67,7 @@ export class LiveController {
     );
   }
 
-  // The page left the issue. Not read again: a person who lost the issue may still say they left it.
+  // The page left the issue. Not read again: a person who lost the issue may still say they left it. A key that cannot exist is the issue read's 404 (and never reaches pg_notify, whose payload has a limit).
   @Delete('presence/:key')
   @HttpCode(204)
   async leave(
@@ -74,6 +75,7 @@ export class LiveController {
     @Param('key') key: string,
     @Query('stream', uuidParam) stream: string,
   ): Promise<void> {
+    if (!parseIssueKey(key)) throw issueNotFound();
     await this.hub.show({ stream, user: access.caller.userId, key, project: '' }, false);
   }
 

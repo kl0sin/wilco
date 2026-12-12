@@ -321,7 +321,56 @@ describe('LiveHub', () => {
     it('ignores a payload that is not an entry', () => {
       hub.presence('not json');
       hub.presence('{}');
+      hub.presence('null');
+      hub.presence('"DSP-16"');
       expect(hub.here('DSP-16', 'anna')).toEqual([]);
+    });
+
+    // Another process's PUT, as its NOTIFY reaches this one.
+    const heard = (stream: string, user: string, key: string) =>
+      hub.presence(
+        JSON.stringify({ stream, user, key, project: 'p1', since: Date.now(), on: true }),
+      );
+
+    it('holds at most four issues per stream and twenty streams per person, dropping the oldest heard, and tells the others (review 2026-12-12)', async () => {
+      const anna = await open('anna', ['p1']);
+      for (const n of [1, 2, 3, 4]) heard('s1', 'tom', `DSP-${n}`);
+      // Heard again: no longer the oldest.
+      heard('s1', 'tom', 'DSP-1');
+      await vi.advanceTimersByTimeAsync(1);
+      const told = presence(anna).length;
+      heard('s1', 'tom', 'DSP-5');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(['DSP-1', 'DSP-2', 'DSP-5'].map((key) => hub.here(key, 'anna'))).toEqual([
+        ['tom'],
+        [],
+        ['tom'],
+      ]);
+      expect(presence(anna).slice(told)).toEqual(['{"key":"DSP-2"}', '{"key":"DSP-5"}']);
+      // Someone else naming the stream counts on their own: Tom's entries stay.
+      heard('s1', 'piotr', 'DSP-6');
+      expect(hub.here('DSP-3', 'anna')).toEqual(['tom']);
+
+      for (let n = 2; n <= 20; n++) heard(`s${n}`, 'tom', 'DSP-7');
+      expect(hub.here('DSP-1', 'anna')).toEqual(['tom']);
+      heard('s21', 'tom', 'DSP-7');
+      // The 21st stream: every entry of the oldest stream goes.
+      expect(['DSP-1', 'DSP-3', 'DSP-4', 'DSP-5'].map((key) => hub.here(key, 'anna'))).toEqual([
+        [],
+        [],
+        [],
+        [],
+      ]);
+      expect(hub.here('DSP-7', 'anna')).toEqual(['tom']);
+      expect(hub.here('DSP-6', 'anna')).toEqual(['piotr']);
+    });
+
+    it('sweeps entries nobody said for a minute on its own, in a process with no streams', async () => {
+      heard('elsewhere', 'tom', 'DSP-16');
+      const roster = (hub as unknown as { roster: Map<string, unknown> }).roster;
+      expect(roster.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(roster.size).toBe(0);
     });
   });
 

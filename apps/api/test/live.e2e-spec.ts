@@ -422,6 +422,10 @@ describe('live updates', () => {
         .put(`/api/v1/live/presence/${issue.key}?stream=${anna.id}`)
         .set('Authorization', `Bearer ${token.secret}`)
         .expect(401);
+      await request(f.app.getHttpServer())
+        .delete(`/api/v1/live/presence/${issue.key}?stream=${anna.id}`)
+        .set('Authorization', `Bearer ${token.secret}`)
+        .expect(401);
 
       await client(f.app, f.anna)
         .patch('/projects/FLT', { version: await f.version(), visibility: 'private' })
@@ -443,6 +447,26 @@ describe('live updates', () => {
           .patch('/projects/FLT', { version: await f.version(), visibility: 'organisation' })
           .expect(200);
       }
+    });
+
+    it('lets nobody end someone else’s presence with their stream id, and answers 404 to a key that cannot exist (review 2026-12-12)', async () => {
+      const issue = await createIssue(f, { title: 'Loading bay rota' });
+      const piotr = await open(f.piotr);
+      await show(f.app, f.piotr, piotr, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']));
+      // Anna names Piotr's stream: nothing of his goes. Then her own PUT, heard after it on the same channel.
+      await leave(f.app, f.anna, piotr, issue.key);
+      await show(f.app, f.anna, anna, issue.key);
+      await vi.waitFor(async () =>
+        expect(await here(f.app, f.piotr, issue.key)).toEqual(['Anna K.']),
+      );
+      expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']);
+      await client(f.app, f.anna)
+        .delete(`/live/presence/${'X'.repeat(9000)}?stream=${anna.id}`)
+        .expect(404);
+      await client(f.app, f.anna).delete(`/live/presence/dsp-1?stream=${anna.id}`).expect(404);
+      await leave(f.app, f.anna, anna, issue.key);
+      await leave(f.app, f.piotr, piotr, issue.key);
     });
 
     it('lets go of a person whose project becomes private to them', async () => {

@@ -56,6 +56,8 @@ const BACKOFF_FIRST_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
 // Presence: an entry not heard for this long is gone (its process, a lost "off", a stream id that is no stream); its holder says it again every beat.
 const PRESENCE_STALE_MS = 60_000;
+// Presence caps (review 2026-12-12), as every process counts them: a stream shows at most a page, a pane and a modal (and one spare); a person's entries live on at most `PER_PERSON` streams.
+const PRESENCE_PER_STREAM = 4;
 // The listening connection's name in pg_stat_activity.
 export const LISTENER_NAME = 'wilco-live';
 
@@ -64,6 +66,8 @@ export const LISTENER_NAME = 'wilco-live';
 export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly streams = new Set<Stream>();
   private beat: NodeJS.Timeout | undefined;
+  // Presence: drops what nobody said for a minute, while the roster holds anything, streams or not.
+  private sweeper: NodeJS.Timeout | undefined;
   private listener: pg.Client | null = null;
   private retry: NodeJS.Timeout | undefined;
   private backoff = BACKOFF_FIRST_MS;
@@ -96,6 +100,7 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     this.closed = true;
     clearTimeout(this.retry);
+    clearInterval(this.sweeper);
     // Deleting the entry being visited is safe in a Set's iteration.
     for (const stream of this.streams) this.close(stream);
     const listener = this.listener;
@@ -240,12 +245,14 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
 
   // A `wilco_presence` NOTIFY: the roster changes, and the streams that may read the project hear the key (names only; the page reads who).
   presence(payload: string): void {
-    let entry: PresenceEntry & { on: boolean };
+    let parsed: unknown;
     try {
-      entry = JSON.parse(payload) as PresenceEntry & { on: boolean };
+      parsed = JSON.parse(payload);
     } catch {
       return;
     }
+    if (typeof parsed !== 'object' || parsed === null) return;
+    const entry = parsed as PresenceEntry & { on: boolean };
     if (typeof entry.key !== 'string' || typeof entry.stream !== 'string') return;
     const id = `${entry.stream}|${entry.user}|${entry.key}`;
     const was = this.roster.get(id);
@@ -254,8 +261,10 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
     for (const other of this.roster.values())
       if (other.user === entry.user && other.key === entry.key)
         since = Math.min(since, other.since);
-    // The same entry said again (a beat, a page's PUT after `ready`) keeps its first arrival.
-    if (entry.on)
+    // The same entry said again (a beat, a page's PUT after `ready`) keeps its first arrival, and moves to the end: the Map's order is the order last heard.
+    if (entry.on) {
+      this.roster.delete(id);
+      if (!was) this.cap(entry);
       this.roster.set(id, {
         stream: entry.stream,
         user: entry.user,
@@ -264,20 +273,41 @@ export class LiveHub implements OnApplicationBootstrap, OnModuleDestroy {
         since,
         heard: Date.now(),
       });
-    else this.roster.delete(id);
+      this.sweeper ??= setInterval(() => this.sweep(), BEAT_MS).unref();
+    } else this.roster.delete(id);
     // An "off" names no project: the entry it ends does.
     if (entry.on && !was) this.told(entry);
     else if (!entry.on && was) this.told(was);
   }
 
-  // Every beat: what this process's streams show is said again (with its first arrival), and what nobody said for a minute goes.
-  private presenceBeat(): void {
+  // Before a new entry joins: the person's stream holds `PRESENCE_PER_STREAM` at most and the person `PER_PERSON` streams; the least lately heard goes. Every process hears the same NOTIFYs in the same order, so all drop the same. Counted per person, so naming someone else's stream id never pushes their entries out.
+  private cap(entry: PresenceEntry): void {
+    const mine = [...this.roster].filter(([, each]) => each.user === entry.user);
+    const stream = mine.filter(([, each]) => each.stream === entry.stream);
+    if (stream.length >= PRESENCE_PER_STREAM && stream[0]) this.forget(...stream[0]);
+    const streams = new Set(mine.map(([, each]) => each.stream));
+    const oldest = mine[0]?.[1].stream;
+    if (!streams.has(entry.stream) && streams.size >= PER_PERSON)
+      for (const [id, each] of mine) if (each.stream === oldest) this.forget(id, each);
+  }
+
+  private forget(id: string, entry: PresenceEntry): void {
+    this.roster.delete(id);
+    this.told(entry);
+  }
+
+  // On its own interval: what nobody said for a minute goes (its process, a lost "off", a stream id that is no stream).
+  private sweep(): void {
     const stale = Date.now() - PRESENCE_STALE_MS;
-    for (const [id, entry] of this.roster)
-      if (entry.heard < stale) {
-        this.roster.delete(id);
-        this.told(entry);
-      }
+    for (const [id, entry] of this.roster) if (entry.heard < stale) this.forget(id, entry);
+    if (this.roster.size === 0) {
+      clearInterval(this.sweeper);
+      this.sweeper = undefined;
+    }
+  }
+
+  // Every beat: what this process's streams show is said again, with its first arrival.
+  private presenceBeat(): void {
     for (const stream of this.streams)
       for (const entry of this.held(stream)) this.say({ ...entry, on: true });
   }
