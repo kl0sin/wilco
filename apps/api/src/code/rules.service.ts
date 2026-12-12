@@ -500,6 +500,27 @@ async function trialsOf(
       at: row.first_seen_at,
       cause: causeOf(trigger, { repository: row.full_name, branch: row.name }),
     }));
+  else if (trigger === 'branch_deleted')
+    events = (
+      await db
+        .selectFrom('code_issue_link as l')
+        .innerJoin('code_branch as b', 'b.id', 'l.branch_id')
+        .innerJoin('code_repository as r', 'r.id', 'b.repository_id')
+        .innerJoin('issue as i', 'i.id', 'l.issue_id')
+        .select(['l.issue_id', 'b.id as branch_id', 'b.name', 'r.full_name', 'b.deleted_at'])
+        .where('l.source', '=', 'branch_name')
+        .where('b.deleted_at', 'is not', null)
+        .where('i.project_id', '=', projectId)
+        .where('i.deleted_at', 'is', null)
+        .orderBy('b.deleted_at', 'desc')
+        .limit(TRIALS)
+        .execute()
+    ).map((row) => ({
+      issueId: row.issue_id,
+      subject: `branch:${row.branch_id}`,
+      at: row.deleted_at,
+      cause: causeOf(trigger, { repository: row.full_name, branch: row.name }),
+    }));
   else if (trigger === 'reached')
     events =
       draft.environmentId === null

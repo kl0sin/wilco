@@ -34,6 +34,7 @@ import { issueEventActor } from './0034_issue_event_actor.js';
 import { live } from './0035_live.js';
 import { codeRules } from './0036_code_rules.js';
 import { codeRuleRuns } from './0037_code_rule_runs.js';
+import { branchDeleted } from './0038_branch_deleted.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -72,6 +73,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0035_live': live,
   '0036_code_rules': codeRules,
   '0037_code_rule_runs': codeRuleRuns,
+  '0038_branch_deleted': branchDeleted,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();

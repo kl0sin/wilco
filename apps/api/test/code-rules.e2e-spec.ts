@@ -887,6 +887,147 @@ describe('code rules', () => {
     }
   });
 
+  it('hears a branch named with the key deleted with no pull request open or merged from it, once, a person’s move first', async () => {
+    const [rule] = (
+      await add(
+        draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }),
+        draft({ trigger: 'branch_pushed', to: 'In progress' }),
+      )
+    ).rules;
+    expect(rule!.name).toBe('Branch deleted');
+    // Pushed (In progress by the other rule), then deleted with no pull request: work given up, back to To do.
+    const given = await issue('Depot scales read twice');
+    const branch = (item: { key: string }) => `feature/${item.key.toLowerCase()}-work`;
+    const pushed = (item: { key: string }) =>
+      send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch(item), [{ message: `Work on ${item.key}` }], {
+          pushedAt: later(),
+        }),
+      );
+    const deletion = (item: { key: string }, pushedAt = later()) =>
+      pushEvent(DISPATCH_WEB, branch(item), [], { deleted: true, pushedAt });
+    await pushed(given);
+    expect(await statusOf(given.key)).toBe('In progress');
+    const gone = deletion(given);
+    await send('push', gone);
+    expect(await statusOf(given.key)).toBe('To do');
+    const [moved] = await rows(
+      sql<{
+        meta: { rule: { name: string }; cause: { trigger: string; branch: string } };
+      }>`select meta from issue_event where issue_id = ${given.id} and kind = 'transitioned' and actor_kind = 'automation' order by occurred_at desc limit 1`,
+    );
+    expect(moved!.meta).toMatchObject({
+      rule: { name: 'Branch deleted' },
+      cause: { trigger: 'branch_deleted', branch: branch(given) },
+    });
+    // The same body again, and another deletion of the same branch, move nothing more.
+    await put(given.key, 'In progress');
+    await send('push', gone);
+    await send('push', deletion(given));
+    expect(await statusOf(given.key)).toBe('In progress');
+
+    // A pull request from the branch open, or merged: not given up.
+    const open = await issue('Gate camera misses plates');
+    const merged = await issue('Forklift log skips a shift');
+    const closed = await issue('Bay labels fade');
+    for (const item of [open, merged, closed]) await pushed(item);
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, pr({ title: 'Camera timing', head: branch(open) })),
+    );
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        pr({
+          title: 'Shift log',
+          head: branch(merged),
+          merged: { at: later(), by: 'jan-s', sha: sha('shift') },
+        }),
+        'closed',
+      ),
+    );
+    // Closed without merging: still given up.
+    await send(
+      'pull_request',
+      pullRequestEvent(
+        DISPATCH_WEB,
+        pr({ title: 'Label ink', head: branch(closed), state: 'closed', closedAt: later() }),
+        'closed',
+      ),
+    );
+    for (const item of [open, merged, closed]) await send('push', deletion(item));
+    expect([
+      await statusOf(open.key),
+      await statusOf(merged.key),
+      await statusOf(closed.key),
+    ]).toEqual(['In progress', 'In progress', 'To do']);
+
+    // A person's move after the deletion was heard, before its run is worked, wins.
+    const person = await issue('Dock door sensor sticks');
+    await pushed(person);
+    const runner = f.app.get(RuleRunner);
+    const kick = vi.spyOn(runner, 'kick').mockImplementation(() => {});
+    try {
+      await sendWebhook(f.app, 'push', deletion(person)).expect(200);
+    } finally {
+      kick.mockRestore();
+    }
+    const { version } = (await as(f.anna).get(`/issues/${person.key}`).expect(200)).body as {
+      version: number;
+    };
+    await as(f.anna)
+      .post(`/issues/${person.key}/transition`, { version, toStatusId: status.get('Code review') })
+      .expect(200);
+    runner.kick();
+    await runner.idle();
+    expect(await statusOf(person.key)).toBe('Code review');
+
+    // A branch first heard at its deletion was never pushed for the rules.
+    const unseen = await issue('Yard map shows old bays');
+    await send('push', deletion(unseen));
+    const triggers = await rows(
+      sql<{
+        trigger: string;
+        state: string;
+        reason: string | null;
+      }>`select cause->>'trigger' as trigger, state, reason from code_rule_run where issue_id = ${unseen.id}`,
+    );
+    expect(triggers).toEqual([
+      { trigger: 'branch_deleted', state: 'skipped', reason: 'already_there' },
+    ]);
+
+    const deleted = (await runs()).filter((r) =>
+      [given, open, merged, closed, person].some((i) => i.key === r.key),
+    );
+    expect(deleted.filter((r) => r.state === 'skipped')).toEqual([
+      { key: open.key, state: 'skipped', reason: 'has_pull_request' },
+      { key: merged.key, state: 'skipped', reason: 'has_pull_request' },
+      { key: person.key, state: 'skipped', reason: 'person_moved' },
+    ]);
+    // Recent says it; the dry run judges the deleted branches the same way, now.
+    expect((await rules()).rules[0]!.recent.map((r) => r.reason)).toContain('has_pull_request');
+    const tried = codeRuleTrialsSchema.parse(
+      (
+        await as(f.anna)
+          .post('/projects/DSP/code/rules/preview', {
+            rule: draft({ trigger: 'branch_deleted', direction: 'back', to: 'To do' }),
+          })
+          .expect(200)
+      ).body,
+    );
+    expect(tried.trials.find((t) => t.issue.key === open.key)).toMatchObject({
+      outcome: 'stay',
+      reason: 'has_pull_request',
+      cause: { trigger: 'branch_deleted', branch: branch(open) },
+    });
+    expect(tried.trials.find((t) => t.issue.key === given.key)).toMatchObject({
+      outcome: 'move',
+      from: 'In progress',
+    });
+  });
+
   it('moves with the first rule that fits, moves eighty issues of one pull request in batches, and never a repository the project does not tick', async () => {
     await add(draft({ basePattern: 'main', to: 'Code review' }), draft({ to: 'In progress' }));
     const many = [];

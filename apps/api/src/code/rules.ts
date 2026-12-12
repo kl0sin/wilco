@@ -42,6 +42,8 @@ export function ruleName(rule: {
   switch (rule.trigger) {
     case 'branch_pushed':
       return 'Branch';
+    case 'branch_deleted':
+      return 'Branch deleted';
     case 'pr_draft':
       return `Draft${into}`;
     case 'pr_ready':
@@ -76,6 +78,7 @@ export function ruleSentence(rule: {
   const into = rule.basePattern === null ? '' : ` into ${rule.basePattern}`;
   const when: Record<string, string> = {
     branch_pushed: 'a branch named with the key is pushed',
+    branch_deleted: 'a branch named with the key is deleted',
     pr_draft: `a pull request${into} is opened as a draft`,
     pr_ready: `a pull request${into} is ready for review`,
     pr_review: `someone is asked to review a pull request${into}`,
@@ -100,7 +103,7 @@ export function statusRanks(statuses: readonly RankedStatus[]): Map<string, numb
   return new Map(sorted.map((status, rank) => [status.id, rank]));
 }
 
-/** What a run knows about one issue, read under its lock (or, for the dry run, now). `personMovedSince`: a person moved its status after the event's time (never for the dry run). `strong`: the event names it for real (decision 5.6). `otherOpen` / `mergedElsewhere`: another pull request naming it is open / merged (decision 5.7). `reachable`: the workflow leads from its status to the rule's. `resolutionOk`: the rule's resolution is one the status offers, or the status asks none. */
+/** What a run knows about one issue, read under its lock (or, for the dry run, now). `personMovedSince`: a person moved its status after the event's time (never for the dry run). `strong`: the event names it for real (decision 5.6). `otherOpen` / `mergedElsewhere`: another pull request naming it is open / merged (decision 5.7). `branchPullRequest`: a pull request from the deleted branch is open or merged (`branch_deleted`: its work was not given up). `reachable`: the workflow leads from its status to the rule's. `resolutionOk`: the rule's resolution is one the status offers, or the status asks none. */
 export type Facts = {
   deleted: boolean;
   archived: boolean;
@@ -111,6 +114,7 @@ export type Facts = {
   strong: boolean;
   otherOpen: boolean;
   mergedElsewhere: boolean;
+  branchPullRequest: boolean;
   reachable: boolean;
   resolutionOk: boolean;
   ranks: ReadonlyMap<string, number>;
@@ -137,6 +141,7 @@ export function judge(
   if ((rule.trigger === 'pr_merged' || rule.trigger === 'pr_closed') && facts.otherOpen)
     return 'other_pr_open';
   if (rule.trigger === 'pr_closed' && facts.mergedElsewhere) return 'merged_elsewhere';
+  if (rule.trigger === 'branch_deleted' && facts.branchPullRequest) return 'has_pull_request';
   if (!facts.reachable) return 'workflow';
   if (!facts.resolutionOk) return 'resolution';
   return null;

@@ -319,6 +319,24 @@ export async function factsOf(
     otherOpen = rows[0]?.open === true;
     mergedElsewhere = rows[0]?.merged === true;
   }
+  // A deleted branch gave its work up only while no pull request from it (its repository, its name as the head) is open, a draft included, or merged.
+  const branchPullRequest =
+    rule.trigger === 'branch_deleted' &&
+    (await db
+      .selectFrom('code_branch as b')
+      .innerJoin('code_pull_request as p', (join) =>
+        join.onRef('p.repository_id', '=', 'b.repository_id').onRef('p.head_branch', '=', 'b.name'),
+      )
+      .select('p.id')
+      .where('b.id', '=', subjectId)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('p.state', '=', 'open'), eb('p.merged_at', 'is', null)]),
+          eb('p.merged_at', 'is not', null),
+        ]),
+      )
+      .limit(1)
+      .executeTakeFirst()) !== undefined;
   const reachable =
     (await db
       .selectFrom('status')
@@ -337,6 +355,7 @@ export async function factsOf(
     strong,
     otherOpen,
     mergedElsewhere,
+    branchPullRequest,
     reachable,
     resolutionOk:
       offered.length === 0 || (rule.resolution !== null && offered.includes(rule.resolution)),

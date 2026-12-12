@@ -118,6 +118,34 @@ export const codeGithubSchema = z.strictObject({
 });
 export type CodeGithub = z.infer<typeof codeGithubSchema>;
 
+/** One webhook delivery as GitHub saw it (`GET /app/hook/deliveries`). `id`: GitHub's delivery id; `guid`: the delivery's GUID, which GitHub's "Recent deliveries" lists and redelivers by. `statusCode`: the answer GitHub got from wilco (0 when it got none, a timeout or no connection), `status` GitHub's words for it ("OK", "Invalid HTTP Response: 401"). `ok`: `statusCode` is 2xx. `action` null for an event without one (`push`). */
+export const codeDeliverySchema = z.strictObject({
+  id: z.string(),
+  guid: z.string(),
+  deliveredAt: dbDateTime,
+  event: z.string(),
+  action: z.nullable(z.string()),
+  statusCode: z.int(),
+  status: z.string(),
+  redelivery: z.boolean(),
+  ok: z.boolean(),
+});
+export type CodeDelivery = z.infer<typeof codeDeliverySchema>;
+
+/** `none`: no GitHub App; `ok`: GitHub answered its delivery list; `unreachable`: GitHub did not answer in time or answered nonsense; `refused`: GitHub refused the App's token (401, 403, 404: the App was removed, or its key changed), or wilco cannot sign it (its key no longer opens). */
+export const codeGithubHealthStateSchema = z.enum(['none', 'ok', 'unreachable', 'refused']);
+export type CodeGithubHealthState = z.infer<typeof codeGithubHealthStateSchema>;
+
+/** `GET /code/github/health` (organisation Owner or Admin; anyone else 403): the connection's webhook deliveries as GitHub saw them, read from GitHub at each request, nothing kept. `deliveries`: the last 30 at most, newest first (empty unless `ok`). `lastHeardAt`: the last delivery wilco accepted (its own record, so also when GitHub is not reached). `lastFailed`: the newest of those 30 that is not 2xx, null when none is. `redeliverUrl`: the App's settings on GitHub where "Recent deliveries" lists each by its GUID with "Redeliver" (wilco never redelivers itself); null without an App. */
+export const codeGithubHealthSchema = z.strictObject({
+  state: codeGithubHealthStateSchema,
+  lastHeardAt: z.nullable(dbDateTime),
+  lastFailed: z.nullable(codeDeliverySchema),
+  deliveries: z.array(codeDeliverySchema),
+  redeliverUrl: z.nullable(url),
+});
+export type CodeGithubHealth = z.infer<typeof codeGithubHealthSchema>;
+
 /** One environment, in the order code moves. `headSha` and `lastArrivalAt`: its branch's last push wilco heard. */
 export const codeEnvironmentSchema = z.strictObject({
   id,
@@ -585,9 +613,10 @@ export type CodeRefusal = z.infer<typeof codeRefusalSchema>;
 
 /* ===== Rules that move issues with their code (design 2026-12-11-wilco-code-rules) ===== */
 
-/** What a rule hears (decision 3): a branch named with the key first pushed; a pull request opened as a draft, ready for review, asked to review, merged, closed without merging; the code reaching an environment. */
+/** What a rule hears (decision 3): a branch named with the key first pushed, or deleted while no pull request from it is open or merged (work given up); a pull request opened as a draft, ready for review, asked to review, merged, closed without merging; the code reaching an environment. */
 export const codeRuleTriggerSchema = z.enum([
   'branch_pushed',
+  'branch_deleted',
   'pr_draft',
   'pr_ready',
   'pr_review',
@@ -607,7 +636,7 @@ export const CODE_RULE_PULL_TRIGGERS: readonly CodeRuleTrigger[] = [
 /** `forward` "Only forward" (the default), `back` "Forward or back, never out of Done", `reopen` "Also out of Done" (decision 5). */
 export const codeRuleDirectionSchema = z.enum(['forward', 'back', 'reopen']);
 export type CodeRuleDirection = z.infer<typeof codeRuleDirectionSchema>;
-/** Why a rule left an issue where it was (decision 5's guards, in their order), or `failed`: wilco could not work the run after its tries (decision 10). */
+/** Why a rule left an issue where it was (decision 5's guards, in their order; `has_pull_request`: a deleted branch has a pull request open or merged, so its work was not given up), or `failed`: wilco could not work the run after its tries (decision 10). */
 export const codeRuleReasonSchema = z.enum([
   'person_moved',
   'not_forward',
@@ -623,6 +652,7 @@ export const codeRuleReasonSchema = z.enum([
   'merged_elsewhere',
   'already_there',
   'failed',
+  'has_pull_request',
 ]);
 export type CodeRuleReason = z.infer<typeof codeRuleReasonSchema>;
 /** At most this many rules a project (decision 9). */

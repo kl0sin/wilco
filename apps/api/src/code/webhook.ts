@@ -405,25 +405,31 @@ export class WebhookHandler {
           pusher: payload.pusher?.name ?? null,
           commits: kept,
         });
-      // The rules: a branch first linked by its name, and code newly at an environment.
-      const named = linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id);
-      await enqueueRuns(trx, [
-        ...(named.length === 0
+      // The rules: a branch first linked by its name (not by its deletion, which pushes nothing), a branch named with a key deleted, and code newly at an environment.
+      const named = payload.deleted
+        ? []
+        : linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id);
+      const branchEdge = (trigger: 'branch_pushed' | 'branch_deleted', issueIds: string[]) =>
+        issueIds.length === 0
           ? []
           : [
               {
-                trigger: 'branch_pushed' as const,
+                trigger,
                 subject: `branch:${branchId}`,
-                issueIds: named,
-                at: pushedAt,
-                cause: causeOf('branch_pushed', {
+                issueIds,
+                // A deletion's own time is when it is heard: `repository.pushed_at` may be the repository's last real push, older than a person's move since.
+                at: trigger === 'branch_deleted' ? new Date() : pushedAt,
+                cause: causeOf(trigger, {
                   repository: payload.repository.full_name,
                   branch: name,
                   login: payload.pusher?.name ?? null,
                   sha: head,
                 }),
               },
-            ]),
+            ];
+      await enqueueRuns(trx, [
+        ...branchEdge('branch_pushed', named),
+        ...branchEdge('branch_deleted', payload.deleted ? branchIssues : []),
         ...(await reachedEdges(trx, reached, payload.repository.full_name)),
       ]);
       // A new branch naming an issue may ask a kept suggestion again; after the arrivals, which hold environment rows first.

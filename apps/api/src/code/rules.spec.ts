@@ -80,6 +80,7 @@ describe('a rule’s words', () => {
       (
         [
           ['branch_pushed', null, null],
+          ['branch_deleted', null, null],
           ['pr_ready', null, null],
           ['pr_ready', 'release/*', null],
           ['pr_merged', 'main', null],
@@ -91,6 +92,7 @@ describe('a rule’s words', () => {
       ),
     ).toEqual([
       'Branch',
+      'Branch deleted',
       'Ready for review',
       'Ready for review into release/*',
       'Merged into main',
@@ -122,6 +124,19 @@ describe('a rule’s words', () => {
         enabled: false,
       }),
     ).toBe('When the code reaches production, move it to Closed (Fixed). Also out of Done. Off.');
+    expect(
+      ruleSentence({
+        trigger: 'branch_deleted',
+        basePattern: null,
+        environment: null,
+        toStatus: 'To do',
+        resolution: null,
+        direction: 'back',
+        enabled: true,
+      }),
+    ).toBe(
+      'When a branch named with the key is deleted, move it to To do. Forward or back, never out of Done. On.',
+    );
   });
 });
 
@@ -137,6 +152,7 @@ describe('judging one issue', () => {
     strong: true,
     otherOpen: false,
     mergedElsewhere: false,
+    branchPullRequest: false,
     reachable: true,
     resolutionOk: true,
     ranks,
@@ -196,6 +212,15 @@ describe('judging one issue', () => {
         facts({ statusId: 'review', mergedElsewhere: true }),
       ),
     ).toBe('merged_elsewhere');
+  });
+
+  it('moves on a deleted branch only while no pull request from it is open or merged', () => {
+    const deleted = rule('todo', 'back', 'branch_deleted');
+    expect(judge(deleted, facts())).toBeNull();
+    expect(judge(deleted, facts({ branchPullRequest: true }))).toBe('has_pull_request');
+    // Done stays Done; the pull request fact means nothing to another trigger.
+    expect(judge(deleted, facts({ statusId: 'done', statusCategory: 'done' }))).toBe('in_done');
+    expect(judge(rule('review'), facts({ branchPullRequest: true }))).toBeNull();
   });
 
   it('moves only where the workflow leads, with a resolution its status offers', () => {
