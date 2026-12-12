@@ -210,8 +210,13 @@ for (const width of [1440, 390]) {
         ),
       ).toBe(0);
 
-      // By keyboard: the epic's link, then the "⋯"; Enter opens the menu with Delete issue… focused; the confirm with Cancel focused and the new body.
+      // By keyboard: the epic's link, Piotr's face (he has the issue open: presence stands between them, and the key line and the title have not moved), then the "⋯"; Enter opens the menu with Delete issue… focused; the confirm with Cancel focused and the new body.
+      const faces = page.locator('app-issue-header .keyline app-presence-line button.faces');
+      await expect(faces).toBeVisible({ timeout: 15_000 });
+      expect(await measure(page)).toEqual(admin);
       await page.locator('app-issue-header .keyline a.epic').focus();
+      await page.keyboard.press('Tab');
+      await expect(faces).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(more).toBeFocused();
       const ask = async () => {
