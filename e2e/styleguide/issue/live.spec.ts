@@ -68,9 +68,9 @@ for (const width of [1280, 390]) {
       const lines = page.locator('app-issue-parts .presence app-presence-line');
       await expect(lines).toHaveCount(3, { timeout: 15_000 });
       await expect(lines.locator('.words')).toHaveText([
-        'Maja W. is looking at this issue.',
-        'Maja W. and Piotr are looking at this issue.',
-        'Maja W., Piotr and others are looking at this issue.',
+        'Maja W. is here',
+        'Maja W. and Piotr are here',
+        'Maja W., Piotr and others are here',
       ]);
       expect(
         await lines.evaluateAll((all) => all.map((l) => l.querySelectorAll('app-face').length)),

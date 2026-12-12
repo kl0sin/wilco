@@ -475,9 +475,11 @@ class MentionSample {
       --narrow-row: 120px;
       inline-size: var(--narrow-row);
     }
+    /* Each as it stands at a key line's end: its own size, and room for the 32 px box it centres on a 20 px line. */
     .presence {
       display: grid;
-      gap: var(--space-4);
+      justify-items: start;
+      gap: var(--space-16);
     }
     .live-notes {
       display: grid;

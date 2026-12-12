@@ -90,21 +90,17 @@ test('people on the same issue see each other under its title, never themselves,
     const before = (await statusRow.boundingBox())?.y ?? 0;
     const hela = await person(browser, HELA, opened);
     await hela.page.goto(address);
-    await expect(line(page)).toHaveText(`${HELA.name} is looking at this issue.`, LIVE);
-    // The line takes its own room under the title, as option C draws it: the row under it moves down by the line's height once, when the first person arrives.
-    const moved = ((await statusRow.boundingBox())?.y ?? 0) - before;
-    if (process.env['WILCO_E2E_SHOTS']) console.log(`presence: the status row moved ${moved} px`);
-    await expect(line(hela.page)).toHaveText('Anna K. is looking at this issue.', LIVE);
+    await expect(line(page)).toHaveText(`${HELA.name} is here`, LIVE);
+    // It stands at the key line's end (presence-steady option B, the owner's pick 2026-12-12): nothing under it moves when someone arrives.
+    expect(((await statusRow.boundingBox())?.y ?? 0) - before).toBe(0);
+    await expect(line(hela.page)).toHaveText('Anna K. is here', LIVE);
     await expect(line(page)).not.toContainText('Anna K.');
     await shot(page, 'one');
 
     // 2. A third person: the words name both, by arrival, and still no count anywhere.
     const ilka = await person(browser, ILKA, opened);
     await ilka.page.goto(address);
-    await expect(line(page)).toHaveText(
-      `${HELA.name} and ${ILKA.name} are looking at this issue.`,
-      LIVE,
-    );
+    await expect(line(page)).toHaveText(`${HELA.name} and ${ILKA.name} are here`, LIVE);
     await expect(line(page).locator('app-face')).toHaveCount(2);
     await shot(page, 'two');
 
@@ -125,16 +121,16 @@ test('people on the same issue see each other under its title, never themselves,
 
     // 4. Ilka leaves the issue, Hela closes her tab: each goes from Anna's line.
     await ilka.page.goto('/projects');
-    await expect(line(page)).toHaveText(`${HELA.name} is looking at this issue.`, LIVE);
+    await expect(line(page)).toHaveText(`${HELA.name} is here`, LIVE);
     await hela.context.close();
     await expect(line(page)).toHaveCount(0, LIVE);
     // The faces held focus when the last one went: it is on the title now, not lost.
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
-    // 4b. A reader scrolled down, focus on the page itself: when the last person goes, the page is not taken back to the title and focus stays on the body (review 2026-12-12). Only the line's own height may leave the page.
+    // 4b. A reader scrolled down, focus on the page itself: when the last person goes, the page is not taken back to the title and focus stays on the body (review 2026-12-12).
     await page.setViewportSize({ width: 1440, height: 420 });
     await ilka.page.goto(address);
-    await expect(line(page)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+    await expect(line(page)).toHaveText(`${ILKA.name} is here`, LIVE);
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur();
       scrollTo(0, document.documentElement.scrollHeight);
@@ -148,7 +144,7 @@ test('people on the same issue see each other under its title, never themselves,
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 5. At 390, reduced motion: the line wraps whole, nothing scrolls sideways, the list stays on the screen, and the arriving face does not move.
+    // 5. At 390, reduced motion: nothing under the key line moves, nothing scrolls sideways, the list stays on the screen, and the arriving face does not move.
     const still = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -159,8 +155,11 @@ test('people on the same issue see each other under its title, never themselves,
     await signIn(calm, 'anna@example.com', 'Anna K.');
     await calm.goto(address);
     await expect(calm.getByRole('heading', { level: 1 })).toBeVisible();
+    const calmRow = calm.locator('app-issue-header .row');
+    const calmBefore = (await calmRow.boundingBox())?.y ?? 0;
     await ilka.page.goto(address);
-    await expect(line(calm)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+    await expect(line(calm)).toHaveText(`${ILKA.name} is here`, LIVE);
+    expect(((await calmRow.boundingBox())?.y ?? 0) - calmBefore).toBe(0);
     expect(
       await calm.evaluate(
         () =>
@@ -181,7 +180,7 @@ test('people on the same issue see each other under its title, never themselves,
     // 6. In a preview over the issue list (the same header): the line stands there too, and Escape closes its list before the pane.
     await page.goto(`/projects/${KEY}/issues?peek=${issue.key}`);
     const pane = page.getByRole('region', { name: /^Preview of / });
-    await expect(line(pane)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+    await expect(line(pane)).toHaveText(`${ILKA.name} is here`, LIVE);
     await line(pane).getByRole('button').click();
     await expect(page.locator('.names li')).toHaveText([ILKA.name]);
     await shot(page, 'pane');
@@ -194,7 +193,7 @@ test('people on the same issue see each other under its title, never themselves,
     if (process.env['WILCO_E2E_SHOTS']) {
       await page.setViewportSize({ width: 1920, height: 1080 });
       await page.goto(address);
-      await expect(line(page)).toHaveText(`${ILKA.name} is looking at this issue.`, LIVE);
+      await expect(line(page)).toHaveText(`${ILKA.name} is here`, LIVE);
       await shot(page, 'one');
     }
   } finally {

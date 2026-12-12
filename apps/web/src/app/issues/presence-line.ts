@@ -18,15 +18,15 @@ import type { PersonRef } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { FaceStack } from '../ui/molecules/face-stack';
 
-/** Under the faces from their start, else above; pushed onto the screen when neither fits (390). */
+/** Under the faces, ending at their end (they stand at the key line's end), else above; pushed onto the screen when neither fits. */
 const POSITIONS: ConnectedPosition[] = [
-  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
-  { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -6 },
+  { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
+  { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -6 },
 ];
 
 let lines = 0;
 
-/** Who else has this issue open (live updates design, "Presence"; next-020 set 2, option C): a quiet line under the title, the faces and the words ("idea" on an idea's page). The words name one to three people; from four on the first two to arrive and "and others". At most three faces, as the face stack draws them, never a count. The faces are a button listing everyone ("Looking at this issue now"); Escape or a press elsewhere closes the list and focus stays on the button; an open list takes that Escape before a preview does (`data-takes-escape`). A face fades in as its person arrives. Draws nothing for nobody. */
+/** Who else has this issue open (live updates design, "Presence"; the owner's pick of presence-steady option B, 2026-12-12): at the key line's end, the faces and short words, "Maja W. is here". The words name one to three people; from four on the first two to arrive and "and others". At most three faces, as the face stack draws them, never a count. The faces are a button listing everyone ("Looking at this issue now", "idea" on an idea's page); Escape or a press elsewhere closes the list and focus stays on the button; an open list takes that Escape before a preview does (`data-takes-escape`). A face fades in as its person arrives. Draws nothing for nobody. It never changes the line's height, so nothing on the page moves: the words stand whole where the line has room and not at all where it has none (the button still names everyone). */
 @Component({
   selector: 'app-presence-line',
   imports: [CdkConnectedOverlay, CdkOverlayOrigin, Face, FaceStack],
@@ -49,57 +49,27 @@ let lines = 0;
         <app-face-stack class="arrive" [people]="all" [size]="20" decorative />
       </button>
       <span class="words">
-        @if (idea()) {
-          @switch (all.length) {
-            @case (1) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}</b> is looking at this idea.</ng-container
-              >
-            }
-            @case (2) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are looking at this
-                idea.</ng-container
-              >
-            }
-            @case (3) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are looking at
-                this idea.</ng-container
-              >
-            }
-            @default {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are looking at this
-                idea.</ng-container
-              >
-            }
+        @switch (all.length) {
+          @case (1) {
+            <ng-container i18n
+              ><b>{{ all[0]?.name }}</b> is here</ng-container
+            >
           }
-        } @else {
-          @switch (all.length) {
-            @case (1) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}</b> is looking at this issue.</ng-container
-              >
-            }
-            @case (2) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are looking at this
-                issue.</ng-container
-              >
-            }
-            @case (3) {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are looking at
-                this issue.</ng-container
-              >
-            }
-            @default {
-              <ng-container i18n
-                ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are looking at this
-                issue.</ng-container
-              >
-            }
+          @case (2) {
+            <ng-container i18n
+              ><b>{{ all[0]?.name }} and {{ all[1]?.name }}</b> are here</ng-container
+            >
+          }
+          @case (3) {
+            <ng-container i18n
+              ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and {{ all[2]?.name }}</b> are
+              here</ng-container
+            >
+          }
+          @default {
+            <ng-container i18n
+              ><b>{{ all[0]?.name }}, {{ all[1]?.name }} and others</b> are here</ng-container
+            >
           }
         }
       </span>
@@ -130,28 +100,36 @@ let lines = 0;
     }
   `,
   styles: `
-    /* The prototype's .here-line, 12 under the title, as "Delivers the idea" stands. */
+    /* A 32 px box centred on the key line's 20 by negative margins, so the 24 px faces button and its focus ring fit and the line keeps its height. Words that do not fit beside the faces wrap to a second row the box clips away: whole or not at all, never cut. The faces stay at the box's end, next to "More". */
     :host {
       display: none;
     }
     :host(.shown) {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--space-6);
-      margin-block-start: var(--space-12);
-      font-size: calc((var(--fs-small) + var(--fs-body)) / 2);
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: var(--space-16) var(--space-6);
+      box-sizing: border-box;
+      block-size: calc(var(--space-24) + 2 * var(--space-4));
+      min-inline-size: calc(2 * var(--space-24) + var(--space-16));
+      margin-block: calc(
+        (var(--keyline-height, var(--lh-small)) - var(--space-24)) / 2 - var(--space-4)
+      );
+      padding: var(--space-4);
+      overflow: clip;
+      font-size: var(--fs-small);
       line-height: var(--lh-small);
+      white-space: nowrap;
       color: var(--text2);
     }
-    /* A 24 px target around the 20 px faces, centred on the first line. */
+    /* A 24 px target around the 20 px faces. */
     .faces {
       flex: none;
       display: inline-flex;
       align-items: center;
       min-block-size: var(--space-24);
       min-inline-size: var(--space-24);
-      margin-block: calc((var(--lh-small) - var(--space-24)) / 2);
-      margin-inline-start: calc(-1 * var(--space-2));
       padding: var(--space-2);
       border: 0;
       border-radius: var(--radius-pill);

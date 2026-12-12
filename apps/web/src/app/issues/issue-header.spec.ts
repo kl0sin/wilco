@@ -75,13 +75,20 @@ describe('IssueHeader', () => {
       expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     });
 
+    it('stands at the key line’s end, before More: the line’s height never changes (presence-steady B, 2026-12-12)', async () => {
+      const { el } = await looking();
+      const line = el.querySelector('.keyline');
+      expect(line?.querySelector('app-presence-line')).not.toBeNull();
+      expect(el.querySelector(':scope app-issue-title ~ app-presence-line')).toBeNull();
+    });
+
     it('says idea on an idea’s header', async () => {
       const { el, fixture } = await looking();
       fixture.componentRef.setInput('idea', true);
       await fixture.whenStable();
-      expect(el.querySelector('app-presence-line .words')?.textContent?.trim()).toBe(
-        'Maja W. is looking at this idea.',
-      );
+      expect(
+        el.querySelector('.keyline app-presence-line .faces')?.getAttribute('aria-label'),
+      ).toBe('Looking at this idea: Maja W.');
     });
 
     it('leaves focus where it is when it was not on the faces: on the body, the page does not jump to the title', async () => {

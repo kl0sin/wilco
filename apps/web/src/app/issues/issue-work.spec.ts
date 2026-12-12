@@ -246,9 +246,7 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
     live.stream.set({ id: 's1' });
     await fixture.whenStable();
     await vi.waitFor(() =>
-      expect(page().querySelector('app-presence-line')?.textContent).toContain(
-        'Maja W. is looking at this issue.',
-      ),
+      expect(page().querySelector('app-presence-line')?.textContent).toContain('Maja W. is here'),
     );
     expect(pane().querySelector('app-presence-line')).toBeNull();
     const presence = () =>

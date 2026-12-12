@@ -40,10 +40,10 @@ describe('PresenceLine (live updates design, "Presence")', () => {
       expect(host.textContent).not.toMatch(/\d/);
     }
     expect(said).toEqual([
-      'Maja W. is looking at this issue.',
-      'Maja W. and Piotr are looking at this issue.',
-      'Maja W., Piotr and Jan S. are looking at this issue.',
-      'Maja W., Piotr and others are looking at this issue.',
+      'Maja W. is here',
+      'Maja W. and Piotr are here',
+      'Maja W., Piotr and Jan S. are here',
+      'Maja W., Piotr and others are here',
     ]);
   });
 
@@ -70,14 +70,14 @@ describe('PresenceLine (live updates design, "Presence")', () => {
     expect(document.activeElement).toBe(faces);
   });
 
-  it('says idea on an idea’s page, in the words, the button’s name and the list (review 2026-12-12)', async () => {
+  it('says idea on an idea’s page, in the button’s name and the list; the words are the same (review 2026-12-12)', async () => {
     const said: (string | undefined)[] = [];
     for (const n of [1, 2, 3, 4]) said.push((await render(PEOPLE.slice(0, n), true)).words());
     expect(said).toEqual([
-      'Maja W. is looking at this idea.',
-      'Maja W. and Piotr are looking at this idea.',
-      'Maja W., Piotr and Jan S. are looking at this idea.',
-      'Maja W., Piotr and others are looking at this idea.',
+      'Maja W. is here',
+      'Maja W. and Piotr are here',
+      'Maja W., Piotr and Jan S. are here',
+      'Maja W., Piotr and others are here',
     ]);
     const { fixture, button, list } = await render(PEOPLE.slice(0, 1), true);
     expect(button()?.getAttribute('aria-label')).toBe('Looking at this idea: Maja W.');

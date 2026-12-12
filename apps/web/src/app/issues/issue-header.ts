@@ -51,6 +51,7 @@ import { StatusControl } from './status-control';
 import { LIVE_TAGS, NEWEST_CHANGE } from '../live/live-tags';
 import { WhoTag } from '../ui/atoms/who-tag';
 import { PresenceLine } from './presence-line';
+import { Enter, Leave } from '../ui/atoms/enter-leave';
 
 /** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
@@ -78,6 +79,8 @@ import { PresenceLine } from './presence-line';
     FollowLine,
     WhoTag,
     PresenceLine,
+    Enter,
+    Leave,
   ],
   template: `
     <div class="keyline">
@@ -112,6 +115,15 @@ import { PresenceLine } from './presence-line';
         ><a class="epic" [routerLink]="['/issues', parent.key]" [attr.aria-label]="epicName()"
           ><app-epic-tag [epic]="parent"
         /></a>
+      }
+      @if (here().length) {
+        <!-- Who else has the issue open (live updates design, "Presence"; presence-steady option B, 2026-12-12): at the line's end, before "More". It fades in and out and never changes the line's height, so nothing under it moves. -->
+        <app-presence-line
+          [people]="here()"
+          [idea]="idea()"
+          [appEnter]="'wl-fade-in'"
+          [appLeave]="'wl-fade-out'"
+        />
       }
       @if (canDelete()) {
         <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 32 px square is centred on the line's 20, so nothing under it moves. -->
@@ -165,10 +177,6 @@ import { PresenceLine } from './presence-line';
           ><span class="cut">{{ delivers.title }}</span></a
         >
       </p>
-    }
-    <!-- Who else has the issue open (live updates design, "Presence"): under the title, under "Delivers the idea" when both stand. -->
-    @if (here().length) {
-      <app-presence-line [people]="here()" [idea]="idea()" />
     }
     @if (idea()) {
       <!-- The follow line (For you design, "Following"); while a seed stands for the issue, its room, so nothing under it moves when the issue lands. -->
@@ -310,6 +318,14 @@ import { PresenceLine } from './presence-line';
       margin-inline-start: auto;
       border-radius: var(--radius-md);
       color: var(--text);
+    }
+    /* Presence takes the line's free room from its end; where the line is short its words go first (it gives way a hundred times faster than the epic's tag), then the tag is cut. */
+    app-presence-line {
+      flex: 0 100 auto;
+      margin-inline-start: auto;
+    }
+    app-presence-line + .more {
+      margin-inline-start: 0;
     }
     /* The tag is cut with an ellipsis where the line runs out (390). */
     .epic {
