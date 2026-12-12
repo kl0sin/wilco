@@ -49,7 +49,8 @@ describe('completion', () => {
     ).toBe('_bash_complete -F _wilco\n');
     if (existsSync('/opt/homebrew/bin/fish'))
       execFileSync('/opt/homebrew/bin/fish', ['--no-execute'], { input: script('fish') });
-  });
+    // Real shells, and zsh runs compinit in an empty home: under 1 s on a quiet machine, 4 to 9 s beside a browser run (measured 2026-12-12), so the default 5 s is too tight.
+  }, 30_000);
 
   it('gives fish every command, each with what it does, and the options of each', () => {
     const fish = script('fish');
