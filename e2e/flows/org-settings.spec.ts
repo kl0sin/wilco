@@ -129,3 +129,213 @@ test('organisation settings: an Owner renames it and moves its days to another z
     });
   }
 });
+
+// Organisation › GitHub's health (code rules design, "As built": the screen as option B of next-020, set 1). The stack cannot reach GitHub and the development seed stores no key GitHub would take, so the connection and its health are GitHub's answers as the API passes them on, routed per state. Times are counted back from now, so "Today, …" holds whenever the flow runs. Invented data: dispatch-team, its App wilco-dispatch.
+type Delivery = {
+  id: string;
+  guid: string;
+  deliveredAt: string;
+  event: string;
+  action: string | null;
+  statusCode: number;
+  status: string;
+  redelivery: boolean;
+  ok: boolean;
+};
+const REDELIVER =
+  'https://github.com/organizations/dispatch-team/settings/apps/wilco-dispatch/advanced';
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const delivery = (n: number, minutes: number, more: Partial<Delivery> = {}): Delivery => ({
+  id: String(93847560000 + n),
+  guid: `0b6d2c10-d1a5-11ee-8000-${String(n).padStart(12, '0')}`,
+  deliveredAt: ago(minutes),
+  event: 'push',
+  action: null,
+  statusCode: 200,
+  status: 'OK',
+  redelivery: false,
+  ok: true,
+  ...more,
+});
+const failed = (n: number, minutes: number, more: Partial<Delivery> = {}) =>
+  delivery(n, minutes, {
+    event: 'pull_request',
+    action: 'closed',
+    statusCode: 502,
+    status: 'Invalid HTTP Response: 502',
+    ok: false,
+    ...more,
+  });
+// Fourteen, newest first, one failed (with GitHub's longest kind of words, which must wrap at 390), one redelivered.
+const fourteen = (withFailure: boolean): Delivery[] =>
+  Array.from({ length: 14 }, (_, i) =>
+    withFailure && i === 3
+      ? failed(14 - i, 2 + i * 3, {
+          status: 'We couldn’t deliver this payload: Couldn’t connect to server',
+          statusCode: 0,
+        })
+      : delivery(14 - i, 2 + i * 3, {
+          redelivery: i === 7,
+          ...(i % 3 === 1 ? { event: 'pull_request', action: 'ready_for_review' } : {}),
+        }),
+  );
+const HEALTH = {
+  failed: () => {
+    const deliveries = fourteen(true);
+    return { state: 'ok', lastFailed: deliveries[3], deliveries };
+  },
+  ok: () => ({ state: 'ok', lastFailed: null, deliveries: fourteen(false) }),
+  unreachable: () => ({ state: 'unreachable', lastFailed: null, deliveries: [] }),
+  refused: () => ({ state: 'refused', lastFailed: null, deliveries: [] }),
+  never: () => {
+    const deliveries = [0, 1, 2].map((i) =>
+      failed(3 - i, 30 + i * 60, {
+        statusCode: 0,
+        status: 'timed out',
+        event: 'push',
+        action: null,
+      }),
+    );
+    return { state: 'ok', lastFailed: deliveries[0], deliveries };
+  },
+} as const;
+
+async function routeGithub(page: Page, state: () => keyof typeof HEALTH): Promise<void> {
+  const heard = () => (state() === 'never' ? null : ago(2));
+  await page.route('**/api/v1/code/github', (route) =>
+    route.fulfill({
+      json: {
+        connection: {
+          state: 'installed',
+          app: {
+            slug: 'wilco-dispatch',
+            installUrl: 'http://localhost/api/v1/code/github/install',
+          },
+          account: 'dispatch-team',
+          since: ago(60 * 24 * 3),
+          lastHeardAt: heard(),
+          manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
+        },
+        repositories: [
+          {
+            id: '019aa0c0-0000-7000-8000-000000000001',
+            fullName: 'dispatch-team/dispatch-api',
+            url: 'https://github.com/dispatch-team/dispatch-api',
+            usedBy: ['Dispatch'],
+          },
+          {
+            id: '019aa0c0-0000-7000-8000-000000000002',
+            fullName: 'dispatch-team/dispatch-web',
+            url: 'https://github.com/dispatch-team/dispatch-web',
+            usedBy: ['Dispatch', 'Depot floor'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/code/github/health', (route) =>
+    route.fulfill({
+      json: { ...HEALTH[state()](), lastHeardAt: heard(), redeliverUrl: REDELIVER },
+    }),
+  );
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const)
+  test(`Organisation › GitHub: the connection's health and Recent deliveries in each state, light and dark, at ${viewport.width}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    try {
+      await signIn(page, 'anna@example.com', 'Anna K.');
+      let state: keyof typeof HEALTH = 'failed';
+      await routeGithub(page, () => state);
+      const open = async (next: keyof typeof HEALTH) => {
+        state = next;
+        await page.goto('/settings/github');
+        await expect(
+          page.getByRole('heading', { level: 3, name: 'Recent deliveries' }),
+        ).toBeVisible();
+      };
+      const fact = (term: string) =>
+        page.getByRole('term').filter({ hasText: term }).locator('xpath=following-sibling::dd');
+      const table = page.getByRole('table', { name: 'Recent deliveries' });
+      const rows = table.locator('tbody tr');
+
+      // One failed: Last failed names it in words; the table shows the newest 10, then the rest on Show older deliveries.
+      await open('failed');
+      await expect(fact('Last heard')).toHaveText('2 minutes ago');
+      await expect(fact('Last failed')).toContainText(
+        'We couldn’t deliver this payload: Couldn’t connect to server',
+      );
+      await expect(rows).toHaveCount(10);
+      await expect(rows.nth(3)).toContainText('pull_request closed');
+      await expect(
+        table.getByRole('link', { name: 'Delivery 93847560014 on GitHub' }),
+      ).toHaveAttribute('href', REDELIVER);
+      // Redeliver is GitHub's: a link there, never a button here.
+      await expect(page.getByRole('link', { name: 'Recent deliveries on GitHub' })).toHaveAttribute(
+        'href',
+        REDELIVER,
+      );
+      await expect(page.getByRole('button', { name: /redeliver/i })).toHaveCount(0);
+      if (viewport.width < 640) {
+        // Each row two lines: when and what GitHub got on the first, the event and the delivery under them.
+        const box = async (text: string) => (await rows.nth(0).getByText(text).boundingBox())!;
+        expect((await box('push')).y).toBeGreaterThan((await box('200 OK')).y + 8);
+      }
+      await noSideScroll(page, viewport.width);
+      await checkAccessibility(
+        page,
+        `Organisation › GitHub, a delivery failed, at ${viewport.width}`,
+      );
+      await page.getByRole('button', { name: 'Show older deliveries' }).click();
+      await expect(rows).toHaveCount(14);
+      await expect(rows.nth(10).getByRole('link')).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Show older deliveries' })).toHaveCount(0);
+
+      // Healthy.
+      await open('ok');
+      await expect(fact('Last failed')).toHaveText('None recently');
+      await expect(rows).toHaveCount(10);
+      await checkAccessibility(page, `Organisation › GitHub, healthy, at ${viewport.width}`);
+
+      // GitHub did not answer: one sentence and Try again, which reads again.
+      await open('unreachable');
+      await expect(fact('Last failed')).toHaveText('Not known now');
+      await expect(page.getByText('GitHub did not answer,')).toBeVisible();
+      await expect(table).toHaveCount(0);
+      await noSideScroll(page, viewport.width);
+      await checkAccessibility(
+        page,
+        `Organisation › GitHub, GitHub did not answer, at ${viewport.width}`,
+      );
+      state = 'ok';
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await expect(rows).toHaveCount(10);
+
+      // GitHub refused the App.
+      await open('refused');
+      await expect(page.getByText('GitHub refused wilco’s app,')).toBeVisible();
+      await checkAccessibility(page, `Organisation › GitHub, GitHub refused, at ${viewport.width}`);
+
+      // Never heard: every try timed out.
+      await open('never');
+      await expect(fact('Last heard')).toHaveText('Never');
+      await expect(fact('Last failed')).toContainText('Timed out');
+      await expect(rows).toHaveCount(3);
+      await noSideScroll(page, viewport.width);
+      await checkAccessibility(page, `Organisation › GitHub, never heard, at ${viewport.width}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+async function noSideScroll(page: Page, width: number): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    width,
+  );
+}
