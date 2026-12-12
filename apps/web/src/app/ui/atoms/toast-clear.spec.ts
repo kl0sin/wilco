@@ -12,16 +12,19 @@ class Host {
   readonly shown = signal(true);
 }
 
-/** The shell's toast host, with a toast 200 px wide in the middle of the window when `shown`. */
+/** The shell's toast host, with a toast 200 px wide and `height` tall in the middle of the window, 24 px above its bottom, when `shown`. */
 function toastHost() {
   const host = document.createElement('app-toasts');
   document.body.append(host);
-  const show = () => {
+  const show = (height = 48) => {
     const toast = document.createElement('div');
     toast.className = 'toast';
     vi.spyOn(toast, 'getBoundingClientRect').mockReturnValue({
       left: 100,
       right: 300,
+      top: innerHeight - 24 - height,
+      bottom: innerHeight - 24,
+      height,
     } as DOMRect);
     host.append(toast);
   };
@@ -61,6 +64,24 @@ describe('ToastClear', () => {
     fixture.componentInstance.shown.set(false);
     await fixture.whenStable();
     expect(lift()).toBe('');
+  });
+
+  it('lifts the toast only when its buttons reach where the toast stands, by the toast’s own height', async () => {
+    const { host, show } = toastHost();
+    show();
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const actions = (fixture.nativeElement as HTMLElement).querySelector('div')!;
+    // In the bottom 96 px, yet above a one-line toast, which starts 72 px up: it covers nothing.
+    at(actions, { left: 16, right: 374, top: innerHeight - 120, bottom: innerHeight - 80 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(lift()).toBe('0px');
+    // A two-line toast reaches them.
+    host.replaceChildren();
+    show(72);
+    await Promise.resolve();
+    expect(lift()).toBe('120px');
+    fixture.destroy();
   });
 
   it('asks nothing while no toast is shown, and lifts the toast that comes', async () => {

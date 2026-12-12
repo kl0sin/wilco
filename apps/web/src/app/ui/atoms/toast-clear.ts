@@ -14,14 +14,13 @@ const asked = new Map<object, number>();
 export function liftToast(root: HTMLElement, owner: object, px: number | null): void {
   if (px === null) asked.delete(owner);
   else asked.set(owner, px);
-  if (asked.size === 0) root.style.removeProperty('--toast-lift');
-  else root.style.setProperty('--toast-lift', `${Math.max(...asked.values())}px`);
+  const value = asked.size === 0 ? '' : `${Math.max(...asked.values())}px`;
+  if (root.style.getPropertyValue('--toast-lift') === value) return;
+  if (value) root.style.setProperty('--toast-lift', value);
+  else root.style.removeProperty('--toast-lift');
 }
 
-/** The height from the window's bottom where the toast is drawn when nothing lifts it: its 24 px gap and two lines of text. */
-const TOAST_BAND = 96;
-
-/** `appToastClear` on a form's actions (Save, Cancel): while a toast is shown where they sit, at the bottom of the window (the end of a page, a phone) and across one of its buttons, the toast sits above them, as it does above the save bar, so it never covers Save; anywhere else the toast stays where it is. The toast is read from the page (`app-toasts`), as ui/ does not import the toasts service (6.4). */
+/** `appToastClear` on a form's actions (Save, Cancel): while a shown toast, where it stands unlifted at the bottom of the window, would cover one of their buttons (the end of a page, a phone), the toast sits above them, as it does above the save bar, so it never covers Save; anywhere else the toast stays where it is. The toast is read from the page (`app-toasts`), as ui/ does not import the toasts service (6.4). */
 @Directive({ selector: '[appToastClear]' })
 export class ToastClear {
   constructor() {
@@ -32,17 +31,22 @@ export class ToastClear {
     if (!view) return;
     const place = () => {
       const toast = document.querySelector('app-toasts .toast')?.getBoundingClientRect();
-      const { top, bottom } = el.getBoundingClientRect();
-      // The buttons, not the row: a row as wide as the form holds its buttons at one end.
-      const under =
-        !!toast &&
-        top < view.innerHeight &&
-        bottom > view.innerHeight - TOAST_BAND &&
-        [...el.children].some((child) => {
-          const { left, right } = child.getBoundingClientRect();
-          return left < toast.right && right > toast.left;
-        });
-      liftToast(root, this, under ? Math.ceil(view.innerHeight - top) : 0);
+      if (!toast) return liftToast(root, this, 0);
+      // Where the toast stands when nothing lifts it: its own height above the toast's gap from the window's bottom (toasts.ts, `--space-24`).
+      const gap = parseFloat(view.getComputedStyle(root).getPropertyValue('--space-24')) || 24;
+      const natural = view.innerHeight - gap - toast.height;
+      // The buttons, not the row: a row as wide as the form holds its buttons at one end, and may hold a line beside them.
+      const under = [...el.children].some((child) => {
+        const { left, right, top, bottom } = child.getBoundingClientRect();
+        return (
+          top < view.innerHeight && bottom > natural && left < toast.right && right > toast.left
+        );
+      });
+      liftToast(
+        root,
+        this,
+        under ? Math.ceil(view.innerHeight - el.getBoundingClientRect().top) : 0,
+      );
     };
     afterNextRender(place);
     view.addEventListener('scroll', place, { passive: true, capture: true });

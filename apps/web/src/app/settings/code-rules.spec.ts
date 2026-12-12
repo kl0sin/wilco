@@ -363,11 +363,15 @@ describe('Settings › Code and environments: the rules', () => {
   });
 
   it('lifts the toast above the open form’s Save and Cancel while they sit at the window’s bottom, where the toast is drawn (night look 2026-12-12)', async () => {
-    // The shell's toast, shown across the window's middle.
+    // The shell's toast, one line, shown across the window's middle.
     const host = document.createElement('app-toasts');
     const toast = document.createElement('div');
     toast.className = 'toast';
-    vi.spyOn(toast, 'getBoundingClientRect').mockReturnValue({ left: 67, right: 323 } as DOMRect);
+    vi.spyOn(toast, 'getBoundingClientRect').mockReturnValue({
+      left: 67,
+      right: 323,
+      height: 48,
+    } as DOMRect);
     host.append(toast);
     document.body.append(host);
     const { el, button, fixture } = await render(CODE_RULES);
@@ -375,17 +379,26 @@ describe('Settings › Code and environments: the rules', () => {
     await fixture.whenStable();
     const actions = el().querySelector<HTMLElement>('.rule-form .actions')!;
     const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
-    const rect = vi.spyOn(actions, 'getBoundingClientRect');
-    rect.mockReturnValue({ top: innerHeight - 60, bottom: innerHeight - 20 } as DOMRect);
+    vi.spyOn(actions, 'getBoundingClientRect').mockReturnValue({
+      top: innerHeight - 60,
+    } as DOMRect);
     // Save, as wide as the form at 390.
-    vi.spyOn(button('Save'), 'getBoundingClientRect').mockReturnValue({
+    const save = vi.spyOn(button('Save'), 'getBoundingClientRect');
+    save.mockReturnValue({
       left: 40,
       right: 350,
+      top: innerHeight - 60,
+      bottom: innerHeight - 20,
     } as DOMRect);
     window.dispatchEvent(new Event('scroll'));
     expect(lift()).toBe('60px');
     // Higher up the window, the toast stays where it is.
-    rect.mockReturnValue({ top: innerHeight - 400, bottom: innerHeight - 360 } as DOMRect);
+    save.mockReturnValue({
+      left: 40,
+      right: 350,
+      top: innerHeight - 400,
+      bottom: innerHeight - 360,
+    } as DOMRect);
     window.dispatchEvent(new Event('scroll'));
     expect(lift()).toBe('0px');
     button('Cancel').click();
