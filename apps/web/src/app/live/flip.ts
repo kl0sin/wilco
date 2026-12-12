@@ -22,9 +22,13 @@ const within = (root: HTMLElement, element: HTMLElement): Place => {
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** A duration token in ms: the production build writes it in seconds (`.28s`), the source in ms. */
-export function tokenMs(name: string, fallback: number): number {
-  const token = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** A duration token in ms, as `from` (the page's root unless given) reads it: the production build writes it in seconds (`.28s`), the source in ms. */
+export function tokenMs(
+  name: string,
+  fallback: number,
+  from: Element = document.documentElement,
+): number {
+  const token = getComputedStyle(from).getPropertyValue(name).trim();
   return parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || fallback;
 }
 
@@ -55,7 +59,7 @@ export function slide(root: HTMLElement, stood: Stood): void {
     }
   }
   if (reduced()) return;
-  const duration = tokenMs('--dur-slow', 280);
+  const duration = tokenMs('--dur-slow', 280, root.ownerDocument.documentElement);
   const easing =
     getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--curve-move').trim() ||
     'ease';

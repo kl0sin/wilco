@@ -107,7 +107,7 @@ import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
 import { LIVE_TAGS, LiveTags, NEWEST_CHANGE, type Who, clientOf } from '../live/live-tags';
-import { measure, slide } from '../live/flip';
+import { measure, slide, tokenMs } from '../live/flip';
 import { editNote } from './edit-note';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
@@ -1499,9 +1499,7 @@ export class IssueWork {
     const again = row.classList.contains('wl-landed');
     this.landedRow?.classList.remove('wl-landed');
     this.landedRow = row;
-    // The production build writes the token in seconds (.7s), the source in ms.
-    const token = getComputedStyle(row).getPropertyValue('--dur-ring').trim();
-    const ms = Number.parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || RING_MS;
+    const ms = tokenMs('--dur-ring', RING_MS, row);
     const start = () => {
       row.classList.add('wl-landed');
       this.landedTimer = setTimeout(() => row.classList.remove('wl-landed'), ms);

@@ -304,14 +304,17 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     expect(document.activeElement).toBe(fieldOf(idea()));
   });
 
-  it('slides only what stands under the opened composer: nothing above it moves', async () => {
+  it('slides only what stands under the opened composer, for --dur-base as the production build writes it (.18s): nothing above it moves', async () => {
     // jsdom has no layout, no motion and no media queries: what stands after the composer is drawn 100 px lower once it is open, motion is allowed, and each animation is recorded with its element.
     const slid: Element[] = [];
+    const durations: unknown[] = [];
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    document.documentElement.style.setProperty('--dur-base', '.18s');
     Object.defineProperty(Element.prototype, 'animate', {
       configurable: true,
-      value: function (this: Element) {
+      value: function (this: Element, _: unknown, options: KeyframeAnimationOptions) {
         slid.push(this);
+        durations.push(options.duration);
         return {};
       },
     });
@@ -338,7 +341,9 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
             !!(row('IDEA-7').compareDocumentPosition(each) & Node.DOCUMENT_POSITION_PRECEDING),
         ),
       ).toEqual([]);
+      expect(new Set(durations)).toEqual(new Set([180]));
     } finally {
+      document.documentElement.style.removeProperty('--dur-base');
       delete (Element.prototype as { animate?: unknown }).animate;
       vi.unstubAllGlobals();
     }
