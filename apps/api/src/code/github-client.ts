@@ -2,7 +2,7 @@ import { createSign } from 'node:crypto';
 import { z } from 'zod';
 import { apiError } from '../http/api-error.js';
 
-// wilco's only calls to GitHub (design, "Security"): the manifest's conversion, an installation token from a JWT signed RS256 with the App's key, and the installation's repositories. Each with a 10 s timeout; a failure answers 502 and never quotes GitHub's answer or a secret.
+// wilco's only calls to GitHub (design, "Security"): the manifest's conversion, an installation token from a JWT signed RS256 with the App's key, the installation's repositories, and the App webhook's recent deliveries for Organisation › GitHub's health (`hookDeliveries`, which answers a state instead of throwing). Each with a 10 s timeout; any other failure answers 502 and never quotes GitHub's answer or a secret.
 const TIMEOUT_MS = 10_000;
 const HEADERS = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 const CODE = /^[A-Za-z0-9_-]{1,200}$/;
@@ -99,4 +99,37 @@ export async function installedRepositories(
     if (repositories.length < 100) break;
   }
   return found;
+}
+
+const deliveriesSchema = z.array(
+  z.object({
+    id: z.number().int(),
+    guid: z.string().max(100),
+    delivered_at: z.coerce.date(),
+    redelivery: z.boolean(),
+    status: z.string().max(500),
+    status_code: z.number().int(),
+    event: z.string().max(100),
+    action: z.string().max(100).nullish(),
+  }),
+);
+export type HookDelivery = z.infer<typeof deliveriesSchema>[number];
+
+/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, or a body that is not the list. Never throws. */
+export async function hookDeliveries(
+  apiUrl: string,
+  jwt: string,
+): Promise<HookDelivery[] | 'unreachable' | 'refused'> {
+  try {
+    const response = await fetch(`${apiUrl}/app/hook/deliveries?per_page=30`, {
+      headers: { ...HEADERS, 'User-Agent': 'wilco', Authorization: `Bearer ${jwt}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if ([401, 403, 404].includes(response.status)) return 'refused';
+    if (!response.ok) return 'unreachable';
+    const parsed = deliveriesSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
 }

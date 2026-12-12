@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, createVerify, generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { client, type Person } from './http.js';
@@ -9,6 +9,33 @@ export const APP_ID = 424242;
 export const INSTALLATION_ID = 7700101;
 export const WEBHOOK_SECRET = 'webhook-secret-for-tests-only-0001';
 export const ACCOUNT = 'dispatch-team';
+
+/** A stub of GitHub's API holds the App's key pair: GitHub's manifest conversion (`stubConversion`) hands the private key to wilco, and the stub checks the JWTs wilco signs with it (`signedByStubApp`). */
+const stubKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+export const STUB_APP = 990001;
+export const stubConversion = {
+  id: STUB_APP,
+  slug: 'wilco-dispatch',
+  client_id: 'Iv1.stub',
+  client_secret: 'client-secret-from-github',
+  webhook_secret: 'webhook-secret-from-github',
+  pem: stubKeys.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(),
+  owner: { login: ACCOUNT, type: 'Organization' },
+};
+
+/** Whether an `Authorization: Bearer <JWT>` is signed with the stub App's key and names it as the issuer. */
+export function signedByStubApp(authorization: string | undefined): boolean {
+  const [head, body, signature] = (authorization ?? '').replace('Bearer ', '').split('.');
+  return (
+    head !== undefined &&
+    body !== undefined &&
+    signature !== undefined &&
+    createVerify('RSA-SHA256')
+      .update(`${head}.${body}`)
+      .verify(stubKeys.publicKey, signature, 'base64url') &&
+    JSON.parse(Buffer.from(body, 'base64url').toString()).iss === String(STUB_APP)
+  );
+}
 
 export type Repo = { id: number; fullName: string };
 export const DISPATCH_WEB: Repo = { id: 5500101, fullName: 'dispatch-team/dispatch-web' };

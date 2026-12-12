@@ -7,7 +7,9 @@ import {
   type CodeBranch,
   type CodeCommit,
   type CodeConnection,
+  type CodeDelivery,
   type CodeGithub,
+  type CodeGithubHealth,
   type CodeDirectCommits,
   type CodeIssue,
   type CodeProject,
@@ -31,7 +33,7 @@ import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
 import { branchMatches } from './environments.service.js';
-import { convertManifest, installedRepositories } from './github-client.js';
+import { appJwt, convertManifest, hookDeliveries, installedRepositories } from './github-client.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
@@ -114,6 +116,67 @@ export class CodeService {
         url: `${r.github_url}/${r.full_name}`,
         usedBy: usedBy.get(r.id) ?? [],
       })),
+    };
+  }
+
+  /** `GET /code/github/health`, Organisation › GitHub (an organisation Owner or Admin only): the App webhook's last 30 deliveries as GitHub saw them, read with the App's JWT at the connection's API address, and wilco's own "last heard". A GitHub that does not answer, refuses, or a key that no longer opens or signs, is a state, never a 500. Nothing is kept, nothing is audited (a read). */
+  async health(access: Access): Promise<CodeGithubHealth> {
+    this.connector(access);
+    const row = await this.db
+      .selectFrom('code_connection')
+      .select([
+        'id',
+        'app_id',
+        'slug',
+        'account',
+        'account_type',
+        'github_url',
+        'api_url',
+        'private_key',
+        'last_heard_at',
+      ])
+      .where('org_id', '=', await organisationId(this.db))
+      .executeTakeFirst();
+    const none = { lastFailed: null, deliveries: [] };
+    if (!row) return { state: 'none', lastHeardAt: null, redeliverUrl: null, ...none };
+    // "Recent deliveries" with "Redeliver" are on the App's Advanced tab: an organisation's App under its settings, a person's under theirs; the App's public page while the owner's kind is not known.
+    const redeliverUrl =
+      row.account_type === 'Organization'
+        ? `${row.github_url}/organizations/${encodeURIComponent(row.account)}/settings/apps/${row.slug}/advanced`
+        : row.account_type === 'User'
+          ? `${row.github_url}/settings/apps/${row.slug}/advanced`
+          : `${row.github_url}/apps/${row.slug}`;
+    const known = { lastHeardAt: iso(row.last_heard_at), redeliverUrl };
+    let jwt: string;
+    try {
+      jwt = appJwt(
+        row.app_id,
+        openSealed(this.config.authSecret, row.private_key, sealedAt('private_key', row.id)),
+      );
+    } catch {
+      return { state: 'refused', ...known, ...none };
+    }
+    const listed = await hookDeliveries(row.api_url, jwt);
+    if (typeof listed === 'string') return { state: listed, ...known, ...none };
+    const deliveries: CodeDelivery[] = listed
+      .map((d) => ({
+        id: String(d.id),
+        guid: d.guid,
+        deliveredAt: d.delivered_at.toISOString(),
+        event: d.event,
+        action: d.action ?? null,
+        statusCode: d.status_code,
+        status: d.status,
+        redelivery: d.redelivery,
+        ok: d.status_code >= 200 && d.status_code < 300,
+      }))
+      .sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt))
+      .slice(0, 30);
+    return {
+      state: 'ok',
+      ...known,
+      lastFailed: deliveries.find((d) => !d.ok) ?? null,
+      deliveries,
     };
   }
 

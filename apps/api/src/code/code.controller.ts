@@ -26,6 +26,7 @@ import {
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
   type CodeGithub,
+  type CodeGithubHealth,
   type CodeIssue,
   type CodeProject,
   type CodeRepositoriesPut,
@@ -82,6 +83,11 @@ export class CodeController {
   @Get('code/github')
   github(@CurrentAccess() access: Access): Promise<CodeGithub> {
     return this.code.github(access);
+  }
+
+  @Get('code/github/health')
+  health(@CurrentAccess() access: Access): Promise<CodeGithubHealth> {
+    return this.code.health(access);
   }
 
   @Get('projects/:key/code')

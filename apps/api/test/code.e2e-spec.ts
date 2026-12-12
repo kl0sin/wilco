@@ -1,4 +1,4 @@
-import { createVerify, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { type ClientRequest, createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -31,6 +31,9 @@ import {
   INSTALLATION_ID,
   sendWebhook,
   sha,
+  signedByStubApp,
+  STUB_APP,
+  stubConversion,
 } from './support/github.js';
 import { signInAs } from './support/auth.js';
 import { client, type Person } from './support/http.js';
@@ -40,9 +43,6 @@ import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 // Code linked to issues, delivery 1 (code and releases plan): the webhook's order and refusals, keys matched by the issue's key anywhere, the issue's code read with its counts equal to its rows, the project's code settings, the connect flow against a stub of GitHub, and get_issue's code lines. Dispatch (DSP) uses dispatch-web and dispatch-api; Depot floor (DPF) uses neither.
 
 // GitHub's three calls, stubbed on the loopback address: the manifest conversion, the installation token (its JWT checked against the App's public key) and the installation's repositories.
-const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const PEM = keys.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
-const STUB_APP = 990001;
 const stubCalls: string[] = [];
 const stub: Server = createServer((req, res) => {
   stubCalls.push(`${req.method} ${req.url}`);
@@ -52,29 +52,11 @@ const stub: Server = createServer((req, res) => {
     res.end(JSON.stringify(body));
   };
   if (req.method === 'POST' && req.url === '/api/app-manifests/good-code/conversions')
-    return json(201, {
-      id: STUB_APP,
-      slug: 'wilco-dispatch',
-      client_id: 'Iv1.stub',
-      client_secret: 'client-secret-from-github',
-      webhook_secret: 'webhook-secret-from-github',
-      pem: PEM,
-      owner: { login: ACCOUNT, type: 'Organization' },
-    });
-  if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`) {
-    const [head, body, signature] = (req.headers.authorization ?? '')
-      .replace('Bearer ', '')
-      .split('.');
-    const valid =
-      head !== undefined &&
-      body !== undefined &&
-      signature !== undefined &&
-      createVerify('RSA-SHA256')
-        .update(`${head}.${body}`)
-        .verify(keys.publicKey, signature, 'base64url') &&
-      JSON.parse(Buffer.from(body, 'base64url').toString()).iss === String(STUB_APP);
-    return valid ? json(201, { token: 'ghs_stub' }) : json(401, { message: 'Bad credentials' });
-  }
+    return json(201, stubConversion);
+  if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`)
+    return signedByStubApp(req.headers.authorization)
+      ? json(201, { token: 'ghs_stub' })
+      : json(401, { message: 'Bad credentials' });
   if (req.method === 'GET' && req.url?.startsWith('/api/installation/repositories'))
     return req.headers.authorization === 'Bearer ghs_stub'
       ? json(200, {
