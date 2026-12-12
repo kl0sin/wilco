@@ -48,7 +48,7 @@ let lines = 0;
       >
         <app-face-stack class="arrive" [people]="all" [size]="20" decorative />
       </button>
-      <span class="words">
+      <span class="words" aria-hidden="true">
         @switch (all.length) {
           @case (1) {
             <ng-container i18n
