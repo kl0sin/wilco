@@ -446,6 +446,30 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect(el.innerHTML.includes(olek.id)).toBe(false);
   });
 
+  it('leaves a newer toast of the same words (a second post’s, with its Undo) when the take-back answers (review 2026-12-12)', async () => {
+    const posted = update(9, jan, 'at_risk', 'Car park two has no signal at all.', '2026-11-27');
+    const { toasts, field, fixture } = await render({
+      routes: {
+        'POST /issues/IDEA-3/updates': { status: 201, body: posted },
+        [`DELETE /comments/${uid(9)}`]: { status: 204 },
+      },
+    });
+    document
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    await fixture.whenStable();
+    await type(field()!, 'Car park two has no signal at all.');
+    press(field()!, 'Enter');
+    await vi.waitFor(() => expect(toasts.current()?.action?.label).toBe('Undo'));
+    const words = toasts.current()!.text;
+    toasts.current()!.action!.run();
+    const undo = { label: 'Undo', run: () => undefined };
+    toasts.show(words, 'done', undefined, undo);
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([words, undo]);
+  });
+
   it('deletes after the app’s question, leaving the line; the board and the header are read again', async () => {
     const { rows, server, fixture } = await render({
       routes: { [`DELETE /comments/${uid(1)}`]: { status: 204 } },

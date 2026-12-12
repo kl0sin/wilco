@@ -475,6 +475,28 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     ]);
   });
 
+  it('leaves a newer toast of the same words (a second post’s, with its Undo) when the take-back answers (review 2026-12-12)', async () => {
+    const id = '019aa0c0-0000-7000-8000-000000009004';
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': answer('at_risk', 'Photos pile up offline.', id),
+      [`DELETE /comments/${id}`]: { status: 204 },
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    row('IDEA-3')
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    const words = toasts.current()!.text;
+    toasts.current()!.action!.run();
+    const undo = { label: 'Undo', run: () => undefined };
+    toasts.show(words, 'done', undefined, undo);
+    await settle();
+    await settle();
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([words, undo]);
+  });
+
   it('keeps the text and says the refusal under the field; a retry of the same words sends the same id', async () => {
     const { row, settle, server } = await renderRows({
       'POST /issues/IDEA-3/updates': [
