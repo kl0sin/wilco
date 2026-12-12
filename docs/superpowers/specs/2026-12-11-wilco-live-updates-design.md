@@ -161,7 +161,7 @@ Where the build departs from the text above, or the text was silent:
   - An Ideas live answer is no longer dropped for a save: each idea shown at a newer version than the answer's is kept as shown (a save in place or in the pane, or the pane's read after a refused save), and the rest is painted. Only a reorder, which has no version, still drops the answer.
   - A board refusal whose reload a failing live read overtook shows its own read. A late "Taken back." compares the toast itself, not its words. The link picker's highlight goes back to the first option on typing, where a held Enter acts.
   - A nudge that lands while a page's first load (or the list's filter change) runs is read once it answers, on the board, the backlog, the list, the issue page and the Ideas page, which now watches from the start. A catch-up still marks nothing; the board compares cards for who-tags as they stood just before the paint.
-  - The owner's open choice on a comment within the catch-up after a page opens, default taken: "a nudge right after a catch-up marks nothing" stays, and the live flow waits for the catch-up before it comments.
+  - The owner's open choice on a comment within the catch-up after a page opens, default taken: "a nudge right after a catch-up marks nothing" stays, and the live flow comments once the issue page has gone quiet (the stream answered and no read of the page for 2.5 s): a freshly opened page gets no catch-up, since the shell opens the stream before the page watches.
 
 ## Not done
 
