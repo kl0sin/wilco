@@ -5,6 +5,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
+  type Response,
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
@@ -165,8 +166,20 @@ test('another person’s changes show on the board, the issue page, the list and
 
     // 3. A comment through /mcp with Piotr's token appears in Anna's Activity, said politely.
     expect(reloaded).toBe(false);
+    // The stream's catch-up read after the page opened (its read of the links, after the load's) comes first: a nudge gathered into a catch-up marks nothing, so the comment waits for it (the owner's default, 2026-12-12).
+    let linkReads = 0;
+    const countLinks = (response: Response) => {
+      if (
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === `/api/v1/issues/${export_.key}/links`
+      )
+        linkReads++;
+    };
+    page.on('response', countLinks);
     await page.goto(`/issues/${export_.key}`);
     await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+    await expect.poll(() => linkReads, LIVE).toBeGreaterThanOrEqual(2);
+    page.off('response', countLinks);
     reloaded = false;
     const made = await json<{ token: { id: string }; secret: string }>(
       piotr.request.post('/api/v1/tokens', {
