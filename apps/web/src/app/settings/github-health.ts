@@ -349,8 +349,6 @@ export class GithubFacts {
   styles: `
     :host {
       --dial: 14px;
-      /* The first page of deliveries' height under the lead: one-line rows; two-line rows below 600 px (set below). ponytail: measured, not derived; measure again if a row's spacing changes. */
-      --first-page: 478px;
       display: block;
       container: deliveries / inline-size;
     }
@@ -385,17 +383,6 @@ export class GithubFacts {
       margin: 0;
       color: var(--text2);
       animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
-    }
-    /* Where the page's aside follows the section (Split, under 900 px), the wait keeps the room of the first page of deliveries, the usual answer, so the aside does not drop when they come; a shorter answer lets it rise. Measured: 10 rows, Show older deliveries and the hint. */
-    @media (width < 900px) {
-      .wait {
-        min-block-size: var(--first-page);
-      }
-    }
-    @container sheet (width < 960px) {
-      .wait {
-        min-block-size: var(--first-page);
-      }
     }
     .sentence {
       display: flex;
@@ -488,9 +475,6 @@ export class GithubFacts {
     ${DIALS}
     /* Narrow, a row is two lines: when and what GitHub got, then the event and the delivery. The header row is kept for screen readers only. */
     @container deliveries (width < 600px) {
-      .wait {
-        --first-page: 745px;
-      }
       thead {
         position: absolute;
         clip-path: inset(50%);
