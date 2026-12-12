@@ -54,6 +54,7 @@ import {
   workflowWarning,
 } from './rule-words';
 import { SettingsStore } from './settings.store';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 const REFUSED: Readonly<Record<string, string>> = {
   rule_exists: $localize`Another rule already does this.`,
@@ -97,6 +98,7 @@ type Errors = Partial<
     SelectOptionTemplate,
     StatusGlyph,
     Switch,
+    ToastClear,
   ],
   templateUrl: './code-rules.html',
   styleUrl: './code-rules.css',

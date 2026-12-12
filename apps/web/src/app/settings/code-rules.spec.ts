@@ -362,6 +362,25 @@ describe('Settings › Code and environments: the rules', () => {
     expect(chosen()).toBe(was);
   });
 
+  it('lifts the toast above the open form’s Save and Cancel while they sit at the window’s bottom, where the toast is drawn (night look 2026-12-12)', async () => {
+    const { el, button, fixture } = await render(CODE_RULES);
+    button('Add a rule').click();
+    await fixture.whenStable();
+    const actions = el().querySelector<HTMLElement>('.rule-form .actions')!;
+    const lift = () => document.documentElement.style.getPropertyValue('--toast-lift');
+    const rect = vi.spyOn(actions, 'getBoundingClientRect');
+    rect.mockReturnValue({ top: innerHeight - 60, bottom: innerHeight - 20 } as DOMRect);
+    window.dispatchEvent(new Event('scroll'));
+    expect(lift()).toBe('60px');
+    // Higher up the window, the toast stays where it is.
+    rect.mockReturnValue({ top: innerHeight - 400, bottom: innerHeight - 360 } as DOMRect);
+    window.dispatchEvent(new Event('scroll'));
+    expect(lift()).toBe('0px');
+    button('Cancel').click();
+    await fixture.whenStable();
+    expect(lift()).toBe('');
+  });
+
   it('warns when the workflow leads to the status from only some statuses', () => {
     const statuses = FLEET_SETTINGS.project.statuses;
     expect(

@@ -31,6 +31,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import type { TokenProject } from './tokens.store';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 /** What a server said about the fields, one sentence per field. */
 export interface TokenErrors {
@@ -58,6 +59,7 @@ let forms = 0;
     RadioTiles,
     RadioTile,
     Select,
+    ToastClear,
   ],
   template: `
     <form
@@ -140,7 +142,7 @@ let forms = 0;
       <app-form-field label="Expires" i18n-label>
         <app-select [options]="expiries" [(value)]="expiresInDays" />
       </app-form-field>
-      <div class="actions">
+      <div class="actions" appToastClear>
         <button type="button" appButton [disabled]="busy()" (click)="cancelled.emit()">
           {{ cancelLabel() }}
         </button>

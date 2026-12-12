@@ -175,10 +175,10 @@ Z-index:
 --z-sticky: 10;    /* sticky column heads (board, later) */
 /* CDK's .cdk-overlay-container sits at 1000; it is not overridden and needs no token */
 --z-toast: 1100;   /* over menus: a failure is never hidden behind an open menu */
---toast-lift: 0px; /* milestone 7: set on the root by a save bar in sight, so the toast sits above it */
+--toast-lift: 0px; /* milestone 7: set on the root by a save bar in sight, or form actions where the toast is drawn, so the toast sits above them */
 ```
 
-`--toast-lift` is the one token a part writes at run time: while `app-save-bar` is in sight it sets it on the root to the distance from the window's bottom to its own top (a `ResizeObserver` plus scroll and resize, cleared when the bar goes), and the toast sits at `bottom: max(var(--space-24), calc(var(--toast-lift) + var(--space-8)))`, so a failure never covers Save (app-designed, milestone 7).
+`--toast-lift` is the one token a part writes at run time: while `app-save-bar` is in sight it asks for the distance from the window's bottom to its own top (a `ResizeObserver` plus scroll and resize, taken back when the bar goes), and the toast sits at `bottom: max(var(--space-24), calc(var(--toast-lift) + var(--space-8)))`, so a failure never covers Save (app-designed, milestone 7). A form's own actions (Save and Cancel in page flow, an editor's foot) carry `appToastClear` (`ui/atoms/toast-clear.ts`, 2026-12-12): while they sit in the bottom 96 px of the window, where the toast is drawn (a phone, the end of a page), they ask the same, and higher up they ask nothing, so the toast moves only when it would cover them. Every ask goes through `liftToast`, and the root takes the highest (unset while nobody asks).
 
 Layout:
 

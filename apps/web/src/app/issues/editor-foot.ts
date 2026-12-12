@@ -3,15 +3,16 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
 import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 const RESTORED = $localize`Restored what you were writing.`;
 
 /** The foot of the description editor (prototype.html, plan decision 15), one component for the description card and the comment form so the two cannot drift: the status line (a refusal's line, else the restored line with its clock) and the count in the last tenth before the limit at the start, Cancel and the action (with Ctrl/⌘+Enter's key cap) at the end, or Close alone when read-only. Draws and emits only: what is said aloud and what Ctrl/⌘+Enter does stay with the editor's owner. */
 @Component({
   selector: 'app-editor-foot',
-  imports: [ButtonDirective, Icon, KeyCap],
+  imports: [ButtonDirective, Icon, KeyCap, ToastClear],
   template: `
-    <div class="actions">
+    <div class="actions" appToastClear>
       @if (status(); as line) {
         <span class="status">{{ line }}</span>
       } @else if (restored()) {

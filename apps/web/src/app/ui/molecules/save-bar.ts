@@ -13,6 +13,7 @@ import { announcePolitely } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
 import { Enter, Leave } from '../atoms/enter-leave';
+import { liftToast } from '../atoms/toast-clear';
 
 /** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
 @Component({
@@ -150,7 +151,7 @@ export class SaveBar {
       const place = () => {
         const { top, bottom } = bar.getBoundingClientRect();
         const lift = top < view.innerHeight && bottom > 0 ? Math.ceil(view.innerHeight - top) : 0;
-        root.style.setProperty('--toast-lift', `${lift}px`);
+        liftToast(root, this, lift);
       };
       const observer = new ResizeObserver(place);
       observer.observe(bar);
@@ -160,7 +161,7 @@ export class SaveBar {
         observer.disconnect();
         view.removeEventListener('scroll', place, { capture: true });
         view.removeEventListener('resize', place);
-        root.style.removeProperty('--toast-lift');
+        liftToast(root, this, null);
       });
     });
     effect(() => {

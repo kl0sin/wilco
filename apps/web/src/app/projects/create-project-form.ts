@@ -25,6 +25,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 /** What a server said about the fields, one sentence per field. */
 export interface ProjectErrors {
@@ -55,6 +56,7 @@ const openTo = (template: TemplateName): Visibility =>
     RadioTile,
     StatusFlow,
     KeyPreview,
+    ToastClear,
   ],
   template: `
     <form class="wl-card" novalidate [attr.aria-busy]="busy() || null" (submit)="send($event)">
@@ -145,7 +147,7 @@ const openTo = (template: TemplateName): Visibility =>
           (input)="typeDescription($any($event.target).value)"
         />
       </app-form-field>
-      <div class="actions">
+      <div class="actions" appToastClear>
         <button
           type="submit"
           appButton="accent"

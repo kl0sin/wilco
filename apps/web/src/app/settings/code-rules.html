@@ -149,7 +149,7 @@
             </li>
           }
         </ul>
-        <div class="actions">
+        <div class="actions" appToastClear>
           <button
             type="button"
             appButton="ink"
@@ -472,7 +472,7 @@
         </ul>
       }
     </section>
-    <div class="actions">
+    <div class="actions" appToastClear>
       <button type="submit" appButton="ink" [busy]="busy()" busyLabel="Saving…" i18n-busyLabel i18n>
         Save
       </button>
