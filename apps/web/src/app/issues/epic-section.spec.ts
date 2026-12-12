@@ -149,6 +149,23 @@ describe('EpicSection: Issues in this epic', () => {
     ]);
   });
 
+  // A live read of the page (the stream's catch-up, or another person's change) can come while the section's first read is on its way: the quiet read that takes over reads the sprints too, so a running sprint is never called planned.
+  it('names the running sprint when the page reads again during its first read', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, sections, asked } = await render({}, { held: { [`GET ${LIST}`]: gate } });
+    await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
+    TestBed.inject(IssueStore).readsAgain.update((count) => count + 1);
+    fixture.detectChanges();
+    release();
+    await fixture.whenStable();
+    expect(sections().map((section) => section.head)).toEqual([
+      'Sprint 14, running',
+      'Sprint 15, next',
+      'Backlog, not planned yet',
+    ]);
+  });
+
   it('says "planned" of an open sprint after the next one', async () => {
     const later = { ...SPRINTS.sprints[1]!, number: 16, name: 'Winter readiness' };
     const { sections } = await render({
