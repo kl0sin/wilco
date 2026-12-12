@@ -476,7 +476,8 @@ export class GithubFacts {
       }
       tr {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        /* GitHub's words may be long ("We couldn't deliver this payload: …"): they wrap within at most half the row. */
+        grid-template-columns: minmax(0, 1fr) fit-content(50%);
         gap: var(--space-2) var(--space-12);
         align-items: center;
         padding: var(--space-8) var(--space-4);
