@@ -12,7 +12,7 @@ import {
 } from '../code/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
-import { ANNA } from '../session/testing';
+import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
 import { said } from './github-health';
 import { OrgGithubSection } from './org-github-section';
@@ -179,10 +179,75 @@ describe('OrgGithubSection', () => {
       'GitHub did not answer, so its deliveries cannot be shown now. Last heard from GitHub 2 minutes ago.',
     );
     expect(deliveries.querySelector('table')).toBeNull();
-    deliveries.querySelector('button')!.click();
+    const again = deliveries.querySelector('button')!;
+    again.focus();
+    again.click();
     await fixture.whenStable();
     expect(calls.filter((c) => c.path === '/code/github/health').length).toBe(2);
     expect(deliveries.querySelectorAll('tbody tr').length).toBe(10);
+    // The button went with the answer: focus goes to the deliveries' heading, not to the page.
+    expect(document.activeElement).toBe(deliveries.querySelector('h3'));
+  });
+
+  it('a Try again that fails clears what was shown: the deliveries could not be loaded, focus on the new Try again', async () => {
+    const { el, text, fact, fixture } = await render(CODE_GITHUB, ANNA as Me, [
+      ok(gone('unreachable')),
+      { status: 500, body: {} },
+    ]);
+    const deliveries = el.querySelector('app-github-deliveries')!;
+    const again = deliveries.querySelector('button')!;
+    again.focus();
+    again.click();
+    await fixture.whenStable();
+    expect(text(deliveries.querySelector('.says'))).toBe(
+      'The deliveries could not be loaded. Try again',
+    );
+    expect(fact(el.querySelector('app-github-facts dl > div:last-child'))).toBe(
+      'Last failed Not known now',
+    );
+    expect(document.activeElement).toBe(deliveries.querySelector('button'));
+  });
+
+  it('reads the health only for an organisation Owner or Admin, and only with a connection to read', async () => {
+    for (const [github, me] of [
+      [CODE_GITHUB, PIOTR],
+      [CODE_GITHUB_NONE, ANNA],
+      [CODE_GITHUB_CREATED, ANNA],
+    ] as const) {
+      const { calls } = await render(github, me as Me);
+      expect(calls.map((c) => c.path)).toEqual(['/code/github']);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('while the health is read, says so quietly in place of the deliveries; nothing is said once it answers', async () => {
+    let answer!: (reply: Response) => void;
+    const server = fakeServer({ 'GET /code/github': ok(CODE_GITHUB) });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) =>
+      String(input).endsWith('/code/github/health')
+        ? new Promise((resolve) => (answer = resolve))
+        : server.fetch(input, init),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA as Me) } },
+        { provide: NOW, useValue: () => CODE_NOW },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const fixture = TestBed.createComponent(OrgGithubSection);
+    const el = fixture.nativeElement as HTMLElement;
+    const wait = () => el.querySelector('app-github-deliveries [role="status"]');
+    await vi.waitFor(() =>
+      expect(wait()?.textContent?.trim()).toBe('Reading GitHub’s deliveries…'),
+    );
+    expect(el.querySelector('app-github-deliveries table')).toBeNull();
+    answer(Response.json(HEALTH));
+    await fixture.whenStable();
+    expect(wait()).toBeNull();
+    expect(el.querySelectorAll('app-github-deliveries tbody tr').length).toBe(10);
   });
 
   it('GitHub refused the app: says so, with when it was last heard', async () => {

@@ -1,4 +1,13 @@
-import { Component, LOCALE_ID, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  LOCALE_ID,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { CodeStore } from '../code/code.store';
 import { SessionStore } from '../session/session.store';
@@ -11,7 +20,7 @@ import { GithubDeliveries, GithubFacts } from './github-health';
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
 const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps, "GitHub organisation" and "Create the GitHub App"; created: "Install it on GitHub"; installed: who it is connected as, since when, Manage on GitHub, the connection's health (Last heard, Last failed: `github-health.ts`, next-020 option B, the owner's pick of 2026-12-12), then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor"); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Under the card, Recent deliveries as GitHub saw them. Reads the connection and its health fresh on entering, side by side (GitHub may take seconds to answer the health), never on a timer. */
+/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps, "GitHub organisation" and "Create the GitHub App"; created: "Install it on GitHub"; installed: who it is connected as, since when, Manage on GitHub, the connection's health (Last heard, Last failed: `github-health.ts`, next-020 option B, the owner's pick of 2026-12-12), then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor"); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Under the card, Recent deliveries as GitHub saw them. Reads the connection fresh on entering, then its health, for an organisation Owner or Admin with an App installed or suspended only (GitHub may take seconds to answer it: "Reading GitHub’s deliveries…" meanwhile); never on a timer. */
 @Component({
   selector: 'app-org-github-section',
   imports: [
@@ -178,6 +187,8 @@ export class OrgGithubSection {
   protected readonly code = inject(CodeStore);
   private readonly session = inject(SessionStore);
   private readonly locale = inject(LOCALE_ID);
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   /** "GitHub must reach this install over HTTPS, at …": the address this page is served from. */
   protected readonly host = location.host;
   protected readonly account = signal('');
@@ -206,16 +217,33 @@ export class OrgGithubSection {
   protected async load(): Promise<void> {
     this.fresh.set(false);
     this.healthFresh.set(false);
-    void this.code.loadGithubHealth().then(() => this.healthFresh.set(true));
     this.refused.set((await this.code.loadGithub()) === 403);
     this.fresh.set(this.session.person() !== null);
+    const state = this.code.github()?.connection.state;
+    const mayRead = ['Owner', 'Admin'].includes(this.session.role() ?? '');
+    if (!mayRead || (state !== 'installed' && state !== 'suspended')) return;
+    await this.code.loadGithubHealth();
+    this.healthFresh.set(true);
   }
 
+  /** Try again on the deliveries. Its button goes with an answer (a new one comes with another failure): focus, if it fell to the page, goes to the new Try again or to the deliveries' heading. */
   protected async readHealth(): Promise<void> {
     if (this.healthBusy()) return;
     this.healthBusy.set(true);
     await this.code.loadGithubHealth();
     this.healthBusy.set(false);
+    afterNextRender(
+      () => {
+        const at = document.activeElement;
+        if (at && at !== document.body && at.isConnected) return;
+        const deliveries = this.el.querySelector('app-github-deliveries');
+        (
+          deliveries?.querySelector<HTMLElement>('.says button') ??
+          deliveries?.querySelector<HTMLElement>('h3')
+        )?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected short(fullName: string): string {

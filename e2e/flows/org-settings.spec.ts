@@ -316,6 +316,10 @@ for (const viewport of [
       state = 'ok';
       await page.getByRole('button', { name: 'Try again' }).click();
       await expect(rows).toHaveCount(10);
+      // The button went with the answer: focus is on the deliveries' heading, not lost to the page.
+      await expect(
+        page.getByRole('heading', { level: 3, name: 'Recent deliveries' }),
+      ).toBeFocused();
 
       // GitHub refused the App.
       await open('refused');

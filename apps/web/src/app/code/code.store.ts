@@ -118,10 +118,13 @@ export class CodeStore {
     return this.mine(this.healths, '');
   }
 
-  /** Organisation › GitHub reads the connection's health beside the connection each time it opens (GitHub may take seconds to answer it), and again on Try again; never on a timer. */
+  /** Organisation › GitHub reads the connection's health once the connection answered, each time it opens (GitHub may take seconds to answer it), and again on Try again; never on a timer. A read that failed forgets the health read before, so older deliveries never show as current. */
   loadGithubHealth(): Promise<number> {
-    return this.read(this.healths, '', () =>
-      this.api.get('/code/github/health', codeGithubHealthSchema),
+    return this.read(
+      this.healths,
+      '',
+      () => this.api.get('/code/github/health', codeGithubHealthSchema),
+      true,
     );
   }
 
@@ -449,18 +452,23 @@ export class CodeStore {
     return read && read.personId === this.personId() ? read.value : undefined;
   }
 
-  /** An answer for someone who has since signed out is dropped. A refused read (403, 404: the person can no longer read it) puts null in place of what was shown; a failed one (offline, 5xx) keeps it. */
+  /** An answer for someone who has since signed out is dropped. A refused read (403, 404: the person can no longer read it) puts null in place of what was shown; a failed one (offline, 5xx) keeps it, unless `forget`. */
   private read<T>(
     map: WritableSignal<ReadonlyMap<string, Read<T>>>,
     key: string,
     ask: () => Promise<ApiResult<T>>,
+    forget = false,
   ): Promise<number> {
     const personId = this.personId();
     return trackPending(this.tasks, async () => {
       const answer = await ask();
       if (personId !== this.personId()) return answer.status;
       const refused = !answer.ok && (answer.status === 403 || answer.status === 404);
-      const value = answer.ok ? answer.data : refused ? null : (this.mine(map, key) ?? null);
+      const value = answer.ok
+        ? answer.data
+        : refused || forget
+          ? null
+          : (this.mine(map, key) ?? null);
       this.put(map, key, { personId, value });
       return answer.status;
     });

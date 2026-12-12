@@ -177,7 +177,7 @@ export class GithubFacts {
   selector: 'app-github-deliveries',
   imports: [ButtonDirective, Icon, LinkDirective, NgTemplateOutlet],
   template: `
-    <h3 id="github-deliveries-heading" i18n>Recent deliveries</h3>
+    <h3 id="github-deliveries-heading" tabindex="-1" i18n>Recent deliveries</h3>
     <p class="lead" i18n>
       What GitHub sent to wilco and what it got back, newest first. GitHub keeps these, not wilco.
     </p>
@@ -322,7 +322,9 @@ export class GithubFacts {
           <ng-container [ngTemplateOutlet]="again" />
         }
       </div>
-    } @else if (read === null) {
+    } @else if (read === undefined) {
+      <p class="wait" role="status" i18n>Reading GitHub’s deliveries…</p>
+    } @else {
       <div class="wl-card says">
         <p class="quiet" i18n>The deliveries could not be loaded.</p>
         <ng-container [ngTemplateOutlet]="again" />
@@ -374,6 +376,12 @@ export class GithubFacts {
     }
     .quiet {
       color: var(--text2);
+    }
+    /* Said at once, in sight once the wait has lasted, as the app's other busy lines. */
+    .wait {
+      margin: 0;
+      color: var(--text2);
+      animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
     }
     .sentence {
       display: flex;
