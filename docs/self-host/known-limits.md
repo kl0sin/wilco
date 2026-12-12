@@ -44,6 +44,10 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - Escape cancels a drag on the board or the backlog while the card is lifted, as letting go outside every column does: the card flies back and nothing moves.
 - `get_board` shows no "changed since" marks (a token has no visit), shows no Done column on a later page, and says nothing while a project is being imported. A board visit is recorded in an archived project too.
 
+## Code and GitHub
+
+- A rule's "Branch deleted" takes the deletion's time as when wilco hears it. A deletion whose first delivery failed and is sent again later from GitHub's Recent deliveries is timed then, so a person's move of the issue made in between does not win over it.
+
 ## Search and size
 
 - `search_issues` and `GET /api/v1/issues?text=` read every live issue of the projects you can see, without a text index. Measured on 100,000 invented issues in three projects, one search took 37 to 56 ms in the database (about 5 ms at 10,000), when it matched only the title and the key; it now also reads descriptions and live comments and was not measured again. A trigram index on the title alone would not help, because the same search also matches the start of a key.

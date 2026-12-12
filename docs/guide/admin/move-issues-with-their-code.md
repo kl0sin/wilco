@@ -22,7 +22,7 @@ A rule moves an issue only the way a person could:
 - never an epic, a deleted issue or an issue of an archived project;
 - only when the pull request names the issue in its title or branch, never only in its description or a commit message;
 - on a merge, only once the issue's other open pull requests are merged or closed;
-- on a deleted branch, only when no pull request from that branch is open or merged: the work was given up;
+- on a deleted branch, only when no pull request for the issue is open or merged, from that branch or another: the work was given up. A branch wilco first hears of at its deletion moves nothing, so cleaning up old branches after connecting GitHub leaves their issues where they are;
 - never when a person moved the issue after the event: a person's move always wins.
 
 GitHub sending the same event again never moves an issue twice. The issue's **Activity** says "wilco moved this from Code review to Ready for QA by the rule Merged into main · #128 by maja-w", and **Put back** there puts it back for anyone who may move the issue. The same event never moves it again; a later pull request may.
