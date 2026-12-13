@@ -56,10 +56,14 @@ const answered = (page: Page, method: string, path: string) =>
   page.waitForResponse(
     (response) => response.request().method() === method && response.url().includes(path),
   );
-const pageLinks = (page: Page) =>
-  page
-    .locator('app-issue-work:not([data-key-holder]) app-links-section a[data-peek]')
-    .evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset['peek']!));
+/** The page's linked issues, once the section has drawn them (it reads them after the issue, later on a busy machine). Every issue opened here has two. */
+async function pageLinks(page: Page): Promise<string[]> {
+  const links = page.locator(
+    'app-issue-work:not([data-key-holder]) app-links-section a[data-peek]',
+  );
+  await expect(links).toHaveCount(2);
+  return links.evaluateAll((each) => each.map((link) => (link as HTMLElement).dataset['peek']!));
+}
 
 async function openIssue(page: Page, key: string, title: string): Promise<void> {
   await page.goto(`/issues/${key}`);
