@@ -221,6 +221,8 @@ export class BacklogStore {
   private reloading = 0;
   /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
   private epicMoves = new OwnChanges<EpicMove>();
+  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. */
+  private adds = new OwnChanges<{ list: ListId; item: IssueListItem }>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
@@ -259,6 +261,7 @@ export class BacklogStore {
     this.loadingMore = new Set();
     this.extraPages.clear();
     this.epicMoves = new OwnChanges();
+    this.adds = new OwnChanges();
     this.pending = [];
     this.away.clear();
     this.stateValue.set('loading');
@@ -496,6 +499,7 @@ export class BacklogStore {
       // A repeated create answers with the issue it made first.
       if (!shown.some((existing) => existing.id === item.id))
         this.paint(new Map(this.base).set(list, [...shown, item]));
+      this.adds.saved({ list, item });
       return answer;
     });
   }
@@ -886,6 +890,7 @@ export class BacklogStore {
     const mine = ++this.reloads;
     const filters = this.asked;
     const epicMoves = this.epicMoves.mark();
+    const adds = this.adds.mark();
     const loaded = await this.read(this.key, run);
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
@@ -906,15 +911,17 @@ export class BacklogStore {
         this.updateFailedValue.set(true);
     } else {
       this.updateFailedValue.set(false);
-      if (draw) await draw(() => this.show(this.kept(loaded, epicMoves)));
-      else this.show(this.kept(loaded, epicMoves));
+      if (draw) await draw(() => this.show(this.kept(loaded, epicMoves, adds)));
+      else this.show(this.kept(loaded, epicMoves, adds));
     }
   }
 
-  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
-  private kept(loaded: Loaded, epicMoves: number): Loaded {
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a row added (`keepAdds`), a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
+  private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
     const { epics } = loaded;
-    if (!epics || filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
+    if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
+    this.keepAdds(loaded.lists, loaded.cursors, adds);
+    if (!epics) return loaded;
     const lists = new Map(loaded.lists);
     const cursors = new Map(loaded.cursors);
     const groups = new Set<ListId>([...epics.items.map(groupOf), NO_EPIC]);
@@ -931,6 +938,20 @@ export class BacklogStore {
       }
     const items = this.epicMoves.since(epicMoves).reduce(epicMoved, epics.items);
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
+  }
+
+  /** The rows added here since `mark` that `lists` (a read's answer) does not hold, put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  private keepAdds(
+    lists: Map<ListId, IssueListItem[]>,
+    cursors: ReadonlyMap<ListId, string | null>,
+    mark: number,
+  ): void {
+    const held = new Set([...lists.values()].flat().map((item) => item.id));
+    for (const { list, item } of this.adds.since(mark)) {
+      const rows = lists.get(list);
+      if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
+        lists.set(list, [...rows, item]);
+    }
   }
 
   /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. */
@@ -959,6 +980,7 @@ export class BacklogStore {
   /** Every list's first page again, for the sprints given (after an early end moved issues). */
   private async readLists(key: string, list: SprintList, run: number): Promise<void> {
     const { generation } = this;
+    const adds = this.adds.mark();
     const [backlog, pages] = await Promise.all([
       this.readBacklog(key, this.shownValue()),
       this.sprintPages(key, list, this.shownValue()),
@@ -969,7 +991,9 @@ export class BacklogStore {
     if (!backlog.ok || pages === null) return;
     // First pages only: a later read again reads none of the pages Show more brought before.
     this.extraPages.clear();
-    this.showBacklog(this.listsOf(backlog.data, list, pages));
+    const lists = this.listsOf(backlog.data, list, pages);
+    this.keepAdds(lists.lists, lists.cursors, adds);
+    this.showBacklog(lists);
   }
 
   /** The lists for the sprints given: those already shown kept, a new sprint's first page read, an ended sprint's dropped. */

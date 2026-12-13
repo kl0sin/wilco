@@ -391,6 +391,64 @@ describe('BacklogStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  describe('a row added while a read was on its way (flaky backlog:66, 2026-12-13)', () => {
+    const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+
+    it('keeps it over a live read that began before the add answered', async () => {
+      const held: Record<string, Promise<void>> = {};
+      const { store, keys } = setup(
+        { 'POST /projects/FLT/issues': { status: 201, body: created } },
+        held,
+      );
+      await store.load('FLT');
+      const read = gate();
+      held[BACKLOG] = read.promise;
+      const live = store.reread(async (change) => change());
+      await new Promise((resolve) => setTimeout(resolve));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      read.open();
+      await live;
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
+
+    it('keeps it over an early end’s read that began before the add answered', async () => {
+      const held: Record<string, Promise<void>> = {};
+      const ended: SprintList = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.filter((sprint) => sprint.number !== 14),
+      };
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          'POST /projects/FLT/sprints/14/end': ok(ended),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const read = gate();
+      held[BACKLOG] = read.promise;
+      const ending = store.endSprint(14);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
+
+    it('takes the server’s word from a read that began after the add answered', async () => {
+      const { store, keys } = setup({
+        'POST /projects/FLT/issues': { status: 201, body: created },
+        [BACKLOG]: [page(list('FLT-1', 'FLT-2', 'FLT-3')), page(list('FLT-1', 'FLT-2', 'FLT-3'))],
+      });
+      await store.load('FLT');
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      await store.reread(async (change) => change());
+      // Another person deleted it meanwhile: the read that began after the add holds that.
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+  });
+
   it('leaves a move to the bottom of a list with more pages out of sight until its page comes', async () => {
     const { store, keys, sent } = setup({
       [ORDER]: placed('FLT-4'),
