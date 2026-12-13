@@ -227,6 +227,28 @@ export async function reopenGivenUp(
     .execute();
 }
 
+/** Another pull request naming the issue closed without merging: a "Branch deleted" run that stayed for it (`other_pr_open`) is judged again after the delivery is answered, with its own time, as a merge that waited is (decision 5.7). A run the runner holds right now is waited for and taken as it commits. */
+export async function reopenWaitingDeletions(
+  trx: Kysely<DB>,
+  issueIds: readonly string[],
+): Promise<void> {
+  if (issueIds.length === 0) return;
+  await trx
+    .updateTable('code_rule_run as run')
+    .set({ state: 'pending', reason: null, worked_at: null })
+    .where((eb) =>
+      eb.or([
+        eb('state', '=', 'pending'),
+        eb.and([eb('state', '=', 'skipped'), eb('reason', '=', 'other_pr_open')]),
+      ]),
+    )
+    .where(sql<boolean>`run.issue_id = any(${[...issueIds]}::uuid[])`)
+    .where('run.rule_id', 'in', (eb) =>
+      eb.selectFrom('code_rule').select('id').where('trigger', '=', 'branch_deleted'),
+    )
+    .execute();
+}
+
 /** A rule as a run and the dry run read it. */
 export type RuleRow = {
   id: string;

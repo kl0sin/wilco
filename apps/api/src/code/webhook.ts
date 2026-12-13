@@ -26,6 +26,7 @@ import {
   type Reached,
   reachedEdges,
   reopenGivenUp,
+  reopenWaitingDeletions,
   reopenWaitingMerges,
   type RuleEdge,
   RuleRunner,
@@ -591,6 +592,12 @@ export class WebhookHandler {
         );
       // Closed without merging, as deleting its head branch does: a deletion of that branch heard first, which stayed for it, is judged again.
       if (trigger === 'pr_closed') await reopenGivenUp(trx, repositoryId, pr.head.ref);
+      // Closed without merging: a deletion of another branch that stayed for this pull request is judged again.
+      if (trigger === 'pr_closed')
+        await reopenWaitingDeletions(
+          trx,
+          links.filter((l) => l.source !== 'body').map((l) => l.issue_id),
+        );
       // A new pull request naming an issue may ask a kept suggestion again.
       await suggestFor(trx, [...named.values()]);
     };

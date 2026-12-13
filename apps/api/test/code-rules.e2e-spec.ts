@@ -1080,10 +1080,8 @@ describe('code rules', () => {
     const open = await issue('Route sheet prints twice');
     await put(open.key, 'Code review');
     await pushed(open, 'old');
-    await send(
-      'pull_request',
-      pullRequestEvent(DISPATCH_WEB, pr({ title: 'Route sheet', head: branchOf(open, 'new') })),
-    );
+    const moved = pr({ title: 'Route sheet', head: branchOf(open, 'new') });
+    await send('pull_request', pullRequestEvent(DISPATCH_WEB, moved));
     await deleted(open, 'old');
     expect(await statusOf(open.key)).toBe('Code review');
     // Its code merged through another branch: done, not given up.
@@ -1144,6 +1142,14 @@ describe('code rules', () => {
       { key: pushFirst.key, state: 'moved', reason: null },
       { key: closeFirst.key, state: 'moved', reason: null },
     ]);
+
+    // The new branch's pull request closed without merging too: the old branch's deletion, which stayed for it, is judged again and gives the work up.
+    await send(
+      'pull_request',
+      pullRequestEvent(DISPATCH_WEB, { ...moved, state: 'closed', closedAt: later(2) }, 'closed'),
+    );
+    expect(await statusOf(open.key)).toBe('To do');
+    expect(await moves(open)).toBe(1);
   });
 
   it('moves with the first rule that fits, moves eighty issues of one pull request in batches, and never a repository the project does not tick', async () => {
