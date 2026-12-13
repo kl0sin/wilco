@@ -12,6 +12,13 @@
     min-height: 100dvh;
   }
 
+  /* Under 900 px the slim top line sticks over the page's top (sidebar.css): whatever focus, a #fragment or scrollIntoView brings into view stops below it, not under it (WCAG 2.2 2.4.11). */
+  @media (width < 900px) {
+    html {
+      scroll-padding-block-start: var(--control-xxl);
+    }
+  }
+
   time {
     font-variant-numeric: tabular-nums;
   }

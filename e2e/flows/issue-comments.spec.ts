@@ -264,6 +264,25 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     );
     const narrowMore = row(narrow, edited.id).getByRole('button', { name: /^Actions for / });
     expect(await narrowMore.evaluate((node) => getComputedStyle(node).opacity)).toBe('1');
+    // Focus moving up stops below the sticky top line, not under it (WCAG 2.4.11): "⋯" half above the window's top (one wholly out of sight the browser centres), Shift+Tab from the control after it brings it back clear of the line.
+    const readFrom = await narrow.evaluate(() => window.scrollY);
+    await narrowMore.focus();
+    await narrow.keyboard.press('Tab');
+    await narrowMore.evaluate((node) =>
+      window.scrollBy({
+        top: node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2,
+        behavior: 'instant',
+      }),
+    );
+    await narrow.keyboard.press('Shift+Tab');
+    await expect(narrowMore).toBeFocused();
+    const topLine = await narrow.locator('.top-line').boundingBox();
+    if (!topLine) throw new Error('the top line has no box at 390 px');
+    expect(Math.round((await narrowMore.boundingBox())?.y ?? Number.NaN)).toBeGreaterThanOrEqual(
+      Math.round(topLine.y + topLine.height),
+    );
+    // axe reads the stream where it was before: a control left half under the top line counts as a target too small.
+    await narrow.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), readFrom);
     await checkAccessibility(narrow, 'the stream at 390 px, light');
     await narrow.emulateMedia({ colorScheme: 'dark' });
     await checkAccessibility(narrow, 'the stream at 390 px, dark');
