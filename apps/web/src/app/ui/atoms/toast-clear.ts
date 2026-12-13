@@ -51,13 +51,13 @@ export class ToastClear {
     afterNextRender(place);
     view.addEventListener('scroll', place, { passive: true, capture: true });
     view.addEventListener('resize', place, { passive: true });
-    // The form above the actions grows and shrinks as it is filled in, moving them.
+    // The form above the actions grows and shrinks as it is filled in, moving them. It may hold them in a part of their own that does not grow with it (app-editor-foot beside the composer's field), so every box around them is watched.
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
-    observer?.observe(el.parentElement ?? el);
-    // A toast that comes or goes.
+    for (let box = el.parentElement; box; box = box.parentElement) observer?.observe(box);
+    // A toast that comes or goes, or whose words change in place.
     const toasts = new MutationObserver(place);
     const host = document.querySelector('app-toasts');
-    if (host) toasts.observe(host, { childList: true });
+    if (host) toasts.observe(host, { childList: true, subtree: true, characterData: true });
     inject(DestroyRef).onDestroy(() => {
       observer?.disconnect();
       toasts.disconnect();

@@ -12,6 +12,18 @@ class Host {
   readonly shown = signal(true);
 }
 
+/** Actions in a part of their own beside the field that grows, as app-editor-foot holds them in the composer. */
+@Component({
+  imports: [ToastClear],
+  template: `<section>
+    <p></p>
+    <div class="foot">
+      <div appToastClear><span></span></div>
+    </div>
+  </section>`,
+})
+class Composer {}
+
 /** The shell's toast host, with a toast 200 px wide and `height` tall in the middle of the window, 24 px above its bottom, when `shown`. */
 function toastHost() {
   const host = document.createElement('app-toasts');
@@ -96,6 +108,61 @@ describe('ToastClear', () => {
     await Promise.resolve();
     expect(lift()).toBe('60px');
     fixture.destroy();
+  });
+
+  it('measures the toast again when its words change in place (live-guard review 2026-12-12)', async () => {
+    const { host } = toastHost();
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    const words = document.createTextNode('Saved.');
+    toast.append(words);
+    let height = 48;
+    vi.spyOn(toast, 'getBoundingClientRect').mockImplementation(
+      () =>
+        ({
+          left: 100,
+          right: 300,
+          top: innerHeight - 24 - height,
+          bottom: innerHeight - 24,
+          height,
+        }) as DOMRect,
+    );
+    host.append(toast);
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const actions = (fixture.nativeElement as HTMLElement).querySelector('div')!;
+    at(actions, { left: 16, right: 374, top: innerHeight - 120, bottom: innerHeight - 80 });
+    window.dispatchEvent(new Event('scroll'));
+    expect(lift()).toBe('0px');
+    // The same toast says more, on two lines: it now reaches the buttons.
+    height = 72;
+    words.data = 'The comment was not saved. Try again.';
+    await Promise.resolve();
+    expect(lift()).toBe('120px');
+    fixture.destroy();
+  });
+
+  it('measures again when the form around a part holding the actions grows (app-editor-foot in the composer)', async () => {
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(box: Element) {
+          watched.add(box);
+        }
+        disconnect() {
+          watched.clear();
+        }
+      },
+    );
+    try {
+      const fixture = TestBed.createComponent(Composer);
+      await fixture.whenStable();
+      expect(watched).toContain((fixture.nativeElement as HTMLElement).querySelector('section'));
+      fixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps the highest lift asked for while two parts ask', () => {
