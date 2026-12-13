@@ -95,6 +95,7 @@ import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
 import { FOOT_LINES } from '../session/for-you.client';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ideasRedirect } from '../session/ideas-places';
 import { opensOnKey } from '../commands/page-keys';
 import { SessionStore } from '../session/session.store';
@@ -238,6 +239,7 @@ export class BacklogPage {
   );
   protected readonly store = inject(BacklogStore);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
@@ -1621,6 +1623,8 @@ export class BacklogPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (!peek) {
       row.focus();
       return;

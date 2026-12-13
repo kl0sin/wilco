@@ -34,6 +34,7 @@ import { rowSeed } from './issue-row';
 import { ISSUES_MOTION } from './issue-list';
 import { FOOT_LINES } from '../session/for-you.client';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { Mark } from '../ui/atoms/mark';
@@ -226,6 +227,7 @@ export class IssueListPage {
   );
   protected readonly store = inject(IssueListStore);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly injector = inject(Injector);
   private readonly app = inject(ApplicationRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -594,6 +596,8 @@ export class IssueListPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (peek) await this.walkTo(next);
     else this.row(next)?.focus();
   }

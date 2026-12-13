@@ -25,6 +25,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { FOOT_LINES } from '../session/for-you.client';
 import { ToastService } from '../toasts/toast.service';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ADDER, IdeasStart, ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ProjectsStore } from '../projects/projects.store';
@@ -800,6 +801,7 @@ export class IdeasPage {
   private readonly groups = viewChild(IdeaGroups);
   private readonly dialogs = inject(Dialog);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly gesture = inject(PreviewGesture);
   private readonly app = inject(ApplicationRef);
   /** The idea the preview shows (`?peek`, issue preview design, "The address"). */
@@ -1172,6 +1174,8 @@ export class IdeasPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (peek && this.order().includes(next)) await this.walkTo(next);
     else this.titleOf(next)?.focus();
   }

@@ -5,6 +5,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
+import { ForYouClient } from '../session/for-you.client';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { fakeLive } from '../live/testing';
@@ -1522,5 +1523,21 @@ describe('IssueListPage: what needs the person, and N', () => {
     press(row(el, 'FLT-449'));
     await tick(0);
     expect(TestBed.inject(Router).url).toBe('/?peek=FLT-451');
+  });
+
+  it('takes the issue N leaves as opened even when the pane had not drawn it yet', async () => {
+    const { el, fixture } = await render(ROWS, { url: '/?peek=FLT-449' });
+    const seen = vi.spyOn(TestBed.inject(ForYouClient), 'seen');
+    const tick = fakeClock(fixture);
+    // The server here has no FLT-449, so the pane never draws it.
+    expect(seen).not.toHaveBeenCalledWith('FLT-449');
+    const foot = () =>
+      row(el, 'FLT-449').closest('li')?.querySelector('app-foot-line')?.textContent ?? '';
+    expect(foot()).toContain('Mentioned you');
+    row(el, 'FLT-449').focus();
+    press(row(el, 'FLT-449'));
+    await tick(0);
+    expect(seen).toHaveBeenCalledWith('FLT-449');
+    expect(foot()).not.toContain('Mentioned you');
   });
 });

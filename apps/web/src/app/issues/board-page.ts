@@ -38,6 +38,7 @@ import {
 } from '@wilco/contracts';
 import { FOOT_LINES } from '../session/for-you.client';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
@@ -289,6 +290,7 @@ export class BoardPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly appRef = inject(ApplicationRef);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly liveTags = inject(LiveTags);
   private readonly dialog = inject(Dialog);
   private readonly clipboard = inject(Clipboard);
@@ -1666,6 +1668,8 @@ export class BoardPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (peek) {
       const where = walkFrom(this.lanesToWalk(), next, null);
       if (where) this.walking.set({ key: next, at: where });
