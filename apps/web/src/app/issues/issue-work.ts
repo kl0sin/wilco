@@ -107,7 +107,7 @@ import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
 import { LIVE_TAGS, LiveTags, NEWEST_CHANGE, type Who, clientOf } from '../live/live-tags';
-import { measure, slide, tokenMs } from '../live/flip';
+import { type Stood, measure, slide, tokenMs } from '../live/flip';
 import { editNote } from './edit-note';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
@@ -806,9 +806,11 @@ export class IssueWork {
   /** A live read (live updates design, "What is live"): the issue, its links and Activity read again quietly once every write here has its answer; an epic's issues and an idea's Delivered by with them. New entries fade in and the rest slide down; a field someone else changed wears their who-tag beside its value; a title or description being written here gets the note under it (a catch-up too, which marks nobody); another person's comment is said politely. */
   private async liveRead(read: LiveRead): Promise<void> {
     const key = this.key();
-    const stood = measure(this.host);
-    const answer = await this.store.live();
-    if (!answer || key !== this.key()) return;
+    // Where the rows stand just before the answer is drawn, not when the read began: a read that waited out the page's first load (the stream's catch-up on a slow load) would find no rows yet and fade in every row the load had drawn meanwhile.
+    let measured = null as Stood | null;
+    const answer = await this.store.live(() => (measured = measure(this.host)));
+    const stood = measured;
+    if (!answer || !stood || key !== this.key()) return;
     const issue = this.store.issue();
     if (issue?.type.level === 'epic') this.store.readsAgain.update((reads) => reads + 1);
     if (this.isIdea()) void this.ideaPage.refresh(key);

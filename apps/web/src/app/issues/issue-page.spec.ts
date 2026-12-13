@@ -365,6 +365,45 @@ describe('IssuePage', () => {
         'Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.',
       );
     });
+
+    it('a catch-up that waited out a slow first load fades in none of the rows that load drew', async () => {
+      const load = gate();
+      const caughtUp = gate();
+      const { el, fixture } = await render(
+        {},
+        { held: { 'GET /issues/FLT-449/activity': load.promise }, settle: false },
+      );
+      // The catch-up's own read of the issue is held until the load's rows are on screen.
+      const serve = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      let armed = false;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (armed && url.endsWith('/issues/FLT-449')) {
+          armed = false;
+          await caughtUp.promise;
+        }
+        return serve(input, init);
+      });
+      const rows = () => el.querySelectorAll('ol[aria-label="Activity"] > li[data-key]');
+      // The stream opened while the page was loading: its catch-up waits for the load.
+      const told = fakeLive().tell();
+      armed = true;
+      load.open();
+      await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0));
+      const fades = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
+      (HTMLElement.prototype as { animate?: unknown }).animate = fades;
+      try {
+        caughtUp.open();
+        await told;
+        await fixture.whenStable();
+        // The rows were on screen before the catch-up drew: none of them fades in again.
+        expect(fades).not.toHaveBeenCalled();
+        expect(rows().length).toBeGreaterThan(0);
+      } finally {
+        delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      }
+    });
   });
 
   it('shows the key, the title, the status, the assignee and the description', async () => {

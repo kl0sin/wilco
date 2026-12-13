@@ -1120,8 +1120,8 @@ export class IssueStore {
     );
   }
 
-  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. */
-  async live(): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
+  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
+  async live(painting?: () => void): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
     // A nudge during the page's load is read once it answered: the load may have begun before the change.
     for (let first = this.loading; first && this.state() === 'loading'; first = this.loading) {
       await first;
@@ -1150,6 +1150,7 @@ export class IssueStore {
       // A write began meanwhile: its own read follows it. One that ended meanwhile confirmed a newer version than this answer holds.
       if (this.busy() || (this.confirmed && issue.data.version < this.confirmed.version))
         return null;
+      painting?.();
       this.confirmed = issue.data;
       this.issue.set(issue.data);
       if (links.ok) this.links.set(links.data.items);
