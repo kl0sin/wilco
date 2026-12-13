@@ -2,6 +2,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Blocker, Board, BoardMoved } from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -64,6 +65,18 @@ function gate(): { promise: Promise<void>; open: () => void } {
   let open = () => undefined as void;
   const promise = new Promise<void>((resolve) => (open = resolve));
   return { promise, open };
+}
+
+/** Counts the reads asked and not yet answered (parsed, not only sent): a spec waits until only the held ones are left, so whatever a store does with the others has run. */
+function inFlight(): () => number {
+  const api = TestBed.inject(ApiClient);
+  const get = api.get.bind(api);
+  let open = 0;
+  vi.spyOn(api, 'get').mockImplementation((path, parser) => {
+    ++open;
+    return get(path, parser).finally(() => --open);
+  });
+  return () => open;
 }
 
 async function setup(
@@ -380,12 +393,13 @@ describe('BoardStore', () => {
       },
       held,
     );
+    const open = inFlight();
     await store.load('FLT', LOAD);
     const reload = store.reload();
     const live = store.live();
     gates[0]!.open();
-    // The reload's read has answered and waits for the live read that took over.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The reload's read has answered and waits for the live read that took over: only that one's board is still held.
+    await vi.waitFor(() => expect(open()).toBe(1));
     const third = store.live();
     gates[1]!.open();
     gates[2]!.open();
@@ -394,6 +408,66 @@ describe('BoardStore', () => {
     // Neither newer read could read: the reload's own board, which came, is shown, and it answers that it did.
     expect(await reload).toBe(true);
     expect(store.state()).toBe('ready');
+  });
+
+  describe('an older reload’s board never paints over a newer one shown (fix review 2026-12-13)', () => {
+    /** The board a newer read brings: the first card gone. */
+    const NEWER = { ...BOARD, cards: BOARD.cards.slice(1) };
+    /** Each read of the board waits for its own gate, in the order the reads began. */
+    const reads = (gates: { promise: Promise<void> }[]) => {
+      let calls = 0;
+      return {
+        get [`${BOARD_PATH}${SINCE}`]() {
+          return gates[calls++]!.promise;
+        },
+      };
+    };
+
+    it('when it waited for a newer reload that showed its board after a live read failed', async () => {
+      const gates = [gate(), gate(), gate()];
+      const { store, keys } = await setup(
+        { [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), ok(NEWER), refused(500, 'internal')] },
+        reads(gates),
+      );
+      const open = inFlight();
+      await store.load('FLT', LOAD);
+      const older = store.reload();
+      const newer = store.reload();
+      gates[0]!.open();
+      // The older reload's read has answered and waits for the newer one.
+      await vi.waitFor(() => expect(open()).toBe(1));
+      const live = store.live();
+      gates[1]!.open();
+      // The newer reload's read has answered and waits for the live read.
+      await vi.waitFor(() => expect(open()).toBe(1));
+      gates[2]!.open();
+      expect(await live).toBe(false);
+      expect(await newer).toBe(true);
+      expect(await older).toBe(true);
+      expect(keys(store.board()?.cards)).toEqual(keys(NEWER.cards));
+      expect(store.refreshing()).toBe(false);
+    });
+
+    it('when a live read was shown while it read and a later live read failed', async () => {
+      const gates = [gate(), gate(), gate()];
+      const { store, keys } = await setup(
+        // In the order the reads answer: the first live read's, the second's, then the reload's.
+        { [`${BOARD_PATH}${SINCE}`]: [ok(NEWER), refused(500, 'internal'), ok(BOARD)] },
+        reads(gates),
+      );
+      await store.load('FLT', LOAD);
+      const reload = store.reload();
+      const first = store.live();
+      gates[1]!.open();
+      expect(await first).toBe(true);
+      const second = store.live();
+      gates[2]!.open();
+      expect(await second).toBe(false);
+      gates[0]!.open();
+      expect(await reload).toBe(true);
+      expect(keys(store.board()?.cards)).toEqual(keys(NEWER.cards));
+      expect(store.refreshing()).toBe(false);
+    });
   });
 
   it('drops a live read a scope or filter change took over, so the new query’s cards are never tagged as just changed (review 2026-12-12)', async () => {

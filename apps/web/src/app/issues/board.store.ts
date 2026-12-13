@@ -149,6 +149,8 @@ export class BoardStore {
   private run = 0;
   /** Counts the board's reads (a load or a reload): a page of `more` or a reload answering after a newer read began is dropped. */
   private list = 0;
+  /** The newest of those reads whose board was shown: a reload that waited for a newer read never paints its older board over that one's. */
+  private shownRead = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -253,6 +255,8 @@ export class BoardStore {
         // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile: that read's failure is the answer.
         if (theirs !== false || this.run !== run || this.query !== asked) return theirs;
         if (loaded === null) return theirs;
+        // A newer read's board was shown meanwhile (the one awaited, or a live read before it): this older one is not painted over it.
+        if (this.shownRead > mine) return true;
         overtaken = true;
       }
       if (loaded === null || (this.list !== mine && !overtaken)) return null;
@@ -264,6 +268,7 @@ export class BoardStore {
       if (loaded === 'failed') return false;
       quiet?.beforeShow();
       this.show(loaded);
+      this.shownRead = Math.max(this.shownRead, mine);
       return true;
     });
     this.newest = reading;
