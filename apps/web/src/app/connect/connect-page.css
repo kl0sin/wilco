@@ -13,8 +13,13 @@
 }
 .steps-area {
   grid-area: steps;
-  /* Brought into view by `?use=`: under 900 px clear of the sticky top line. */
+  /* Brought into view by `?use=`. Under 900 px the root's scroll padding already clears the sticky top line (base.css). */
   scroll-margin-block-start: calc(var(--control-xxl) + var(--space-12));
+}
+@media (width < 900px) {
+  .steps-area {
+    scroll-margin-block-start: var(--space-12);
+  }
 }
 .rail-area {
   grid-area: rail;
