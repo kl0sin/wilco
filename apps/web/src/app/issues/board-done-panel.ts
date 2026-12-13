@@ -16,7 +16,7 @@ import { EpicShortcut } from './epic-filter';
 
 let panels = 0;
 
-/** The open Done column's sections at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the epic's tag as on a card, the resolution for a status that has them, the assignee's face, the title, whole, wrapping; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle. Presentational: it emits the move picked. */
+/** The open Done column's sections at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the epic's tag as on a card, the resolution for a status that has them, the assignee's face, the title, whole, wrapping; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle at the end of its first line, as a card has it at the end of its last. Presentational: it emits the move picked. */
 @Component({
   selector: 'app-board-done-panel',
   imports: [
@@ -81,17 +81,6 @@ let panels = 0;
                 [attr.aria-hidden]="pending ? 'true' : null"
                 [style.view-transition-name]="sliding(section.status) ? 'card-' + card.id : null"
               >
-                @if (canMove() && !pending) {
-                  <app-board-handle
-                    [key]="card.key"
-                    [moves]="movesOf()(card)"
-                    [hintId]="hintId()"
-                    [held]="held()"
-                    [sheet]="sheet()"
-                    [shortcuts]="shortcuts"
-                    (picked)="picked.emit({ card, move: $event })"
-                  />
-                }
                 <span class="line" [id]="detailsOf(card)">
                   @if (card.parent; as epic) {
                     <span class="tw:sr-only" i18n>Epic: {{ epic.title }}.</span>&ngsp;
@@ -113,6 +102,18 @@ let panels = 0;
                     <app-face [person]="who" decorative />
                   }</span
                 >&ngsp;
+                <!-- At the end of the first line, outside the line the link's description reads, as on a card: no column kept for it (the owner, 2026-12-13). -->
+                @if (canMove() && !pending) {
+                  <app-board-handle
+                    [key]="card.key"
+                    [moves]="movesOf()(card)"
+                    [hintId]="hintId()"
+                    [held]="held()"
+                    [sheet]="sheet()"
+                    [shortcuts]="shortcuts"
+                    (picked)="picked.emit({ card, move: $event })"
+                  />
+                }
                 <a
                   class="title"
                   appListRow

@@ -1,6 +1,5 @@
 /* The open Done column's sections (board-c frame 01): the panel surface at the board's right, its own scroll; compact rows that change their background on hover, as rows do (design system 4.2), with the ring inside the row. --done-panel-width is public: the one-column board sets 100 %. */
 :host {
-  --row-handle: var(--handle);
   --row-rule: 1px;
   display: block;
   inline-size: var(--done-panel-width, var(--board-done-panel));
@@ -70,18 +69,6 @@ section {
   transition: var(--transition-colors);
 }
 
-.row.movable {
-  grid-template-columns: var(--row-handle) minmax(0, 1fr);
-  column-gap: var(--space-6);
-}
-
-/* Below the split the handle is a 44 px target (board-c frame 09): its column grows with it. */
-@media (width < 900px) {
-  :host {
-    --row-handle: var(--handle-hit);
-  }
-}
-
 .row:has(.title:hover) {
   background: var(--hover-veil);
 }
@@ -95,11 +82,57 @@ section {
   outline: none;
 }
 
+/* Move to at the end of the first line, as a card's at the end of its last, where the assignee's face stands: the face gives way while the handle shows (hover, keyboard focus, its menu open), so the row keeps no room for it at rest and its text runs the row's whole width (the owner, 2026-12-13). */
 app-board-handle {
-  grid-row: 1 / span 2;
-  position: relative;
+  position: absolute;
   z-index: var(--z-content);
-  align-self: center;
+  inset-block-start: calc(var(--space-6) + (var(--control-chip) - var(--handle)) / 2);
+  inset-inline-end: var(--space-8);
+}
+
+.line app-face {
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+.row.movable:hover .line app-face,
+.row.movable:focus-within .line app-face,
+.row.movable:has([aria-expanded='true']) .line app-face {
+  opacity: 0;
+}
+
+.row.movable:has(:focus-visible) .line app-face {
+  transition: none;
+}
+
+/* A line with no face keeps the handle's width free at its end, so a long epic tag stops short of where the handle shows. */
+.row.movable .line:not(:has(app-face))::after {
+  content: '';
+  flex: none;
+  inline-size: var(--handle);
+}
+
+/* Where the handle is always shown (no hover; below the split, a 44 px target, board-c frame 09) it stands at the row's end beside both lines, and the face stays. */
+@media (hover: none), (width < 900px) {
+  .row.movable {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-6);
+  }
+  app-board-handle {
+    position: relative;
+    inset: auto;
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .row.movable .title {
+    grid-column: 1;
+  }
+  .row.movable .line app-face {
+    opacity: 1;
+  }
+  .row.movable .line::after {
+    content: none;
+  }
 }
 
 .line {
@@ -127,7 +160,7 @@ app-board-handle {
 
 /* The title on its own line, wrapping in whole words as the lists' titles do (issue-row.ts). */
 .title {
-  grid-column: -2;
+  grid-column: 1 / -1;
   min-inline-size: 0;
   overflow-wrap: break-word;
   font-size: var(--fs-small);
