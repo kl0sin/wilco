@@ -120,6 +120,7 @@ import { WhoTag } from '../ui/atoms/who-tag';
       --rail-rule-box: 1px;
       display: block;
       min-inline-size: 0;
+      container: rail / inline-size;
     }
     /* With custom fields the term column is 112, so "Estimate hours" and "Needs design" keep to one line (the mockups report's ruling C1-I18); a longer name ends in an ellipsis, whole in its title and in its control's name. */
     .with-fields {
@@ -273,6 +274,32 @@ import { WhoTag } from '../ui/atoms/who-tag';
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
     }
+    /* A sheet 640 to 960 wide (option B, details-768 prototype): the card takes the column's width and its rows stand in two columns, each from the card's top, who and what on the left, the plan and the dates on the right (\`.column-start\` opens it). Only a card that is wide (a sample at the rail's own 380 keeps one column). A group that opens a column takes no hairline; the others keep the rail's spacing (the grid's 2 between rows, the group's 17 above it). */
+    @container sheet (640px <= width < 960px) {
+      @container rail (width >= 480px) {
+        dl {
+          display: block;
+          columns: 2;
+          column-gap: var(--space-2);
+        }
+        dl > div {
+          break-inside: avoid;
+        }
+        dl > div + div {
+          margin-block-start: var(--space-2);
+        }
+        dl > div + div.group {
+          margin-block-start: calc(2 * var(--space-6) + var(--rail-rule-box) + 2 * var(--space-2));
+        }
+        dl > div + div.column-start {
+          break-before: column;
+          margin-block-start: 0;
+        }
+        dl > div.column-start::before {
+          content: none;
+        }
+      }
+    }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
       :host {
@@ -323,6 +350,8 @@ export class DetailsRail {
   readonly labelsCancel = output();
   /** An idea's Details rows in their groups, as the idea's part orders them by role (ideas design, "Details"); on an idea's page the rail draws these instead of an issue's rows. Health's value is the content marked `health`. */
   readonly ideaGroups = input<readonly (readonly IdeaRailRow[])[]>([]);
+  /** How many of those groups stand in the left column on a sheet 640 to 960 wide (who and what); the rest open the right one. */
+  readonly ideaLeft = input(1);
   protected readonly idea = computed(() => this.issue().projectKind === 'ideas');
   protected readonly fieldOf = (row: IdeaRailRow) =>
     typeof row === 'object'

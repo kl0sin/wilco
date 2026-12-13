@@ -205,6 +205,12 @@ describe('DetailsRail', () => {
     expect(
       [...el.querySelectorAll('dl > div.group')].map((row) => row.querySelector('dt')?.textContent),
     ).toEqual(['Type', 'Created']);
+    // On a sheet 640 to 960 wide the plan and the dates open the right column, from Sprint.
+    expect(
+      [...el.querySelectorAll('dl > div.column-start')].map(
+        (row) => row.querySelector('dt')?.textContent,
+      ),
+    ).toEqual(['Sprint']);
   });
 
   it('names each control after its field and value', async () => {
@@ -828,6 +834,18 @@ describe('DetailsRail, on an idea', () => {
     // Integration 4, point (e): an idea's list is its own, so its long terms wrap ("Customer segments"); a delivery issue's rail has none (the frozen-page spec).
     expect([...el.querySelectorAll('aside dl')].map((list) => list.className)).toEqual(['idea']);
     expect(el.querySelector('.key')?.textContent?.trim()).toBe(issue.key);
+  });
+
+  it('opens the right column, on a sheet 640 to 960 wide, at the first group after who and what (`ideaLeft`)', async () => {
+    const { fixture, el } = await render(idea, { project });
+    fixture.componentRef.setInput('ideaGroups', groups);
+    await fixture.whenStable();
+    const opens = () =>
+      [...el.querySelectorAll('dl > div.column-start dt')].map((dt) => tidy(seen(dt)));
+    expect(opens()).toEqual(['Customer']);
+    fixture.componentRef.setInput('ideaLeft', 2);
+    await fixture.whenStable();
+    expect(opens()).toEqual(['Key']);
   });
 
   it('tells the people who edit an idea that options are added under Columns; a field shared with another project sends Owners and Admins to the organisation’s fields', async () => {

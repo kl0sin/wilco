@@ -350,6 +350,12 @@ let frames = 0;
         max-inline-size: var(--rail-width);
       }
     }
+    /* From 640 of sheet, Details takes the column's width with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`). */
+    @container sheet (640px <= width < 960px) {
+      app-details-rail {
+        max-inline-size: none;
+      }
+    }
     @media (width < 640px) {
       app-details-rail {
         max-inline-size: none;

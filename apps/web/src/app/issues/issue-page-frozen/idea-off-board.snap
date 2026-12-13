@@ -235,7 +235,7 @@
                 <span class="read value">
                   <span>
                     "High"
-          <div class="group">
+          <div class="column-start group">
             <dt title="Goal">
               <span class="term">
                 "Goal"

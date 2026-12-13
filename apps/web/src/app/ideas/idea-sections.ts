@@ -49,6 +49,8 @@ export interface IdeaParts {
   kicker: string | null;
   why: string;
   rail: IdeaRailRow[][];
+  /** How many of those groups stand in the left column when Details is two columns (a sheet 640 to 960 wide): who and what; the plan, the dates and Key stand on the right. */
+  railLeft: number;
   /** "Post an update…" in the command menu: the caret in the composer; null when this person may not post one. */
   compose: (() => void) | null;
   /** A move saved on the page, before its panel closes: the idea's state read again, so the panel's close and the done form are one change. */
@@ -568,7 +570,7 @@ export class IdeaHead {
         ready: true,
         kicker,
         why: this.split().why,
-        rail: this.rail(),
+        ...this.rail(),
         compose,
         settle: this.settle,
       });
@@ -594,7 +596,7 @@ export class IdeaHead {
   private readonly settle = (issue: Issue): Promise<void> => this.readAfter(issue);
 
   /** Details' rows (ideas design, "Details"): the role groups in their order, a role field left out when the project does not show it, any further board field after them in the board's view's order, Key last; for a reader, and for a row nobody may change (Horizon on a done idea), no empty field. Without the board's roles, the project's fields in its order. */
-  private rail(): IdeaRailRow[][] {
+  private rail(): { rail: IdeaRailRow[][]; railLeft: number } {
     const issue = this.issue();
     const board = this.page.board();
     // A scale (Impact, Effort) is drawn as its ticks with the word, as the list's rows draw it.
@@ -614,7 +616,7 @@ export class IdeaHead {
             },
           ]
         : [];
-    if (!board) return [['health', 'stage', 'owner', 'raised'], ['key']];
+    if (!board) return { rail: [['health', 'stage', 'owner', 'raised'], ['key']], railLeft: 1 };
     const used = new Set<string>();
     const groups = ROLE_GROUPS.map((group) =>
       group.flatMap((role): IdeaRailRow[] => {
@@ -633,7 +635,11 @@ export class IdeaHead {
       .filter((field) => !used.has(field.id))
       .sort((a, b) => rank(order, a.id) - rank(order, b.id))
       .flatMap((field) => shown(field.id));
-    return [...groups, further, ['key' as const]].filter((group) => group.length > 0);
+    return {
+      rail: [...groups, further, ['key' as const]].filter((group) => group.length > 0),
+      // Who (never empty: Health, Stage, Owner, Raised by) and what, when it shows a row.
+      railLeft: groups.slice(0, 2).filter((group) => group.length > 0).length,
+    };
   }
 }
 

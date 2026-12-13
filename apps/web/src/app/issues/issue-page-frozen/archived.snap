@@ -181,7 +181,7 @@
                     <app-size-chip>
                       <span aria-label="Size M" class="mono" role="img">
                         "M"
-          <div>
+          <div class="column-start">
             <dt>
               "Sprint"
             <dd>
