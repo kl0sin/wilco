@@ -212,6 +212,11 @@ export class NewIssueDialog {
   protected readonly parentHint = $localize`Only epics of ${this.project.name}:project: can be parents.`;
   protected readonly another = signal(false);
   protected readonly busy = signal(false);
+  /** The issue is made and its kept files are on their way to it: the button says so. */
+  protected readonly busyLabel = computed(() =>
+    this.sending() ? $localize`Adding the files…` : $localize`Creating the issue…`,
+  );
+  private readonly sending = signal(false);
   protected readonly closing = signal(false);
   protected readonly titleError = signal<string | null>(null);
   protected readonly labelsError = signal<string | null>(null);
@@ -361,7 +366,9 @@ export class NewIssueDialog {
       this.id = newId();
       this.files.footLine.set(null);
       // The files the text still links go to the new issue, which takes them as its description's; the rest end unsent.
+      this.sending.set(true);
       await this.files.sendKept(result.data.key, attachmentIdsIn(description));
+      this.sending.set(false);
       const sprint = this.sprint();
       const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
       const another = this.another();
@@ -383,6 +390,7 @@ export class NewIssueDialog {
     } finally {
       window.removeEventListener('beforeunload', stay);
       this.busy.set(false);
+      this.sending.set(false);
       if (this.gone) this.files.dropKept();
     }
   }
