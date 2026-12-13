@@ -135,6 +135,20 @@ describe('IssueSkeleton', () => {
     // A health-only update's "Set to At risk" never wraps: no second line for a narrow column.
     expect([await say('sentence'), await say('set')]).toEqual([2, 1]);
   });
+  it('draws the reader’s line last for a person not on the board, a second line under 640 on the page, as a phone’s column wraps it (a frame’s is wide enough for one)', async () => {
+    const reader = async (shape: IdeaShape) =>
+      [
+        ...(await render('all', false, shape)).querySelectorAll(
+          'app-idea-skeleton-head > .reader > .line',
+        ),
+      ].map((line) => line.className);
+    expect([await reader({ ...FULL, reader: true }), await reader(FULL)]).toEqual([
+      ['line', 'line small'],
+      [],
+    ]);
+    const el = await render('all', false, { share: null, last: null, reader: true });
+    expect(el.querySelector('app-idea-skeleton-head')!.lastElementChild?.className).toBe('reader');
+  });
   describe('reads an idea’s shape from its row on the Ideas list, as its header draws it', () => {
     const BEING_BUILT = { id: 'built', category: 'in_progress' };
     const SHIPPED = { id: 'shipped', name: 'Shipped', category: 'done' };
@@ -245,6 +259,19 @@ describe('IssueSkeleton', () => {
         [5, 2, 1, 1],
       ]);
       expect(ideaShapeOf(row({}, 'x'), null, off).details?.summary).toEqual([11, 10]);
+    });
+    it('the reader’s line for a person not on a live board, by the board’s answer or else the session’s place; none while unknown', () => {
+      const off = { onBoard: false, archived: false };
+      const reader = (shape: IdeaShape) => shape.reader;
+      expect([
+        reader(ideaShapeOf(undefined, null, off)),
+        reader(ideaShapeOf(row({}, 'x'), null, off)),
+        reader(ideaShapeOf(undefined, null, { onBoard: false, archived: true })),
+        reader(ideaShapeOf(undefined, null, { onBoard: true, archived: false })),
+        reader(ideaShapeOf(undefined, null, null)),
+        reader(ideaShapeOf(row({}, 'x'), ideasBoard({ you: { onBoard: false, admin: false } }))),
+        reader(ideaShapeOf(row({}, 'x'), ideasBoard(), off)),
+      ]).toEqual([true, true, false, false, false, true, false]);
     });
     it('the share with its line when some is moving or it grew in a week, else alone; "Not in delivery yet" when nothing is attached', () => {
       expect([
