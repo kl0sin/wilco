@@ -1,6 +1,24 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
+import type { IdeaRow } from '@wilco/contracts';
 
-/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line, and the latest update with its sentence (under 640 a line more for the title and the pitch, two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
+/** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`) or "Not in delivery yet" (`none`); and an update with its sentence, or the one line "No update yet." */
+export interface IdeaShape {
+  share: 'line' | 'bar' | 'none';
+  update: boolean;
+}
+
+/** An idea's shape from its row on the Ideas list (as `app-idea-head` draws it: the share when work is attached, its line when some of it is moving or it grew in a week; the sentence when the latest update has one); with no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
+export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
+  if (!row) return { share: 'line', update: true };
+  const { attached, done, inProgress, doneWeekAgo } = row.delivery;
+  const moving = (done < 100 && inProgress > 0) || (doneWeekAgo > 0 && doneWeekAgo < done);
+  return {
+    share: attached ? (moving ? 'line' : 'bar') : 'none',
+    update: !!row.latestUpdate?.body,
+  };
+}
+
+/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the latest update with its sentence or "No update yet" (`ideaShapeOf`; under 640 a line more for the title and the pitch, two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
 @Component({
   selector: 'app-idea-skeleton-head',
   template: `
@@ -19,24 +37,35 @@ import { Component } from '@angular/core';
       ><span class="line small"><span class="wl-skeleton" [style.--w]="'24%'"></span></span>
     </div>
     <div class="line raised"><span class="wl-skeleton" [style.--w]="'112px'"></span></div>
-    <div class="share">
-      <div class="line bar">
-        <span class="wl-skeleton track"></span
-        ><span class="wl-skeleton" [style.--w]="'64px'"></span>
+    @if (share() === 'none') {
+      <div class="not-yet">
+        <span class="line"><span class="wl-skeleton" [style.--w]="'86%'"></span></span
+        ><span class="line small"><span class="wl-skeleton" [style.--w]="'30%'"></span></span>
       </div>
-      <div class="line share-line">
-        <span class="wl-skeleton" [style.--w]="'120px'"></span>
+    } @else {
+      <div class="share">
+        <div class="line bar">
+          <span class="wl-skeleton track"></span
+          ><span class="wl-skeleton" [style.--w]="'64px'"></span>
+        </div>
+        @if (share() === 'line') {
+          <div class="line share-line">
+            <span class="wl-skeleton" [style.--w]="'120px'"></span>
+          </div>
+        }
       </div>
-    </div>
-    <div class="line now">
+    }
+    <div class="line now" [class.alone]="!update()">
       <span class="wl-skeleton health" [style.--w]="'64px'"></span
       ><span class="wl-skeleton face"></span><span class="wl-skeleton" [style.--w]="'96px'"></span
       ><span class="wl-skeleton post" [style.--w]="'88px'"></span>
     </div>
-    <div class="say">
-      <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span
-      ><span class="line narrow"><span class="wl-skeleton" [style.--w]="'36%'"></span></span>
-    </div>
+    @if (update()) {
+      <div class="say">
+        <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span
+        ><span class="line narrow"><span class="wl-skeleton" [style.--w]="'36%'"></span></span>
+      </div>
+    }
   `,
   styles: `
     /* The drawn header's lines (issue-header.ts, idea-sections.ts, 2026-12-13): the key line's 20 with the stage's 32 inside it, the title 12 under it at 48 a line, the follow line's 28 12 under the title, the pitch 12 under it at 28 a line, Raised by 10 under it, the share 22 under that over its hairline (18 in, its row and its line 6 apart), the latest update 16 under the share, its sentence 6 under its signed line. */
@@ -147,6 +176,19 @@ import { Component } from '@angular/core';
     .say {
       margin-block-start: var(--space-6);
     }
+    /* "No update yet." on the sentence's line, with "Post the first update". */
+    .now.alone {
+      min-block-size: var(--idea-skeleton-say);
+    }
+    /* "Not in delivery yet", 14 under Raised by on the body's 20. */
+    .not-yet {
+      display: flex;
+      flex-direction: column;
+      margin-block-start: var(--space-14);
+    }
+    .not-yet > .line {
+      min-block-size: var(--space-20);
+    }
     .say > .line {
       min-block-size: var(--idea-skeleton-say);
     }
@@ -182,4 +224,7 @@ import { Component } from '@angular/core';
     }
   `,
 })
-export class IdeaSkeletonHead {}
+export class IdeaSkeletonHead {
+  readonly share = input<IdeaShape['share']>('line');
+  readonly update = input(true);
+}

@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { IdeaSkeletonHead } from './idea-skeleton-head';
+import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
 
 /** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
@@ -12,8 +12,12 @@ import { IdeaSkeletonHead } from './idea-skeleton-head';
         <span class="wl-skeleton icon"></span><span class="wl-skeleton crumb-text"></span>
       </div>
     }
-    @if (idea()) {
-      <app-idea-skeleton-head [class.framed]="framed()" />
+    @if (idea(); as shape) {
+      <app-idea-skeleton-head
+        [class.framed]="framed()"
+        [share]="shape.share"
+        [update]="shape.update"
+      />
     } @else {
       <div class="key">
         <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
@@ -170,5 +174,5 @@ export class IssueSkeletonHead {
   /** In a preview's frame: no crumbs' line and no help beside the heading, as the frame's header has neither. */
   readonly framed = input(false);
   /** A key known to be an idea's: the idea's header under the crumbs (`app-idea-skeleton-head`) instead of an issue's. */
-  readonly idea = input(false);
+  readonly idea = input<IdeaShape | null>(null);
 }

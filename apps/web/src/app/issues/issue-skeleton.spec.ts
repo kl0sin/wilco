@@ -1,8 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
+import type { IdeaRow } from '@wilco/contracts';
+import { ideaShapeOf, type IdeaShape } from './idea-skeleton-head';
 import { IssueSkeleton } from './issue-skeleton';
 
-async function render(part: 'all' | 'body' = 'all', framed = false, idea = false) {
+const FULL: IdeaShape = { share: 'line', update: true };
+
+async function render(part: 'all' | 'body' = 'all', framed = false, idea: IdeaShape | null = null) {
   const fixture = TestBed.createComponent(IssueSkeleton);
   fixture.componentRef.setInput('part', part);
   fixture.componentRef.setInput('framed', framed);
@@ -65,8 +69,8 @@ describe('IssueSkeleton', () => {
     ]);
   });
   it('draws an idea’s header for a key known to be an idea’s: the crumbs, then the stage’s key line, a display title of two lines, the follow line, the pitch of two lines, Raised by, the share with its line, and the latest update with its sentence, no status row; under 640 a line more for the title and the pitch (not in a frame) and a second for the sentence; in a frame no crumbs', async () => {
-    const page = await render('all', false, true);
-    const frame = await render('all', true, true);
+    const page = await render('all', false, FULL);
+    const frame = await render('all', true, FULL);
     const head = (el: HTMLElement) =>
       [...el.querySelector('.head')!.children].map((part) =>
         part.localName.startsWith('app-') ? part.localName : part.classList[0],
@@ -102,6 +106,48 @@ describe('IssueSkeleton', () => {
       ['app-idea-skeleton-head'],
       [false, true],
       '',
+    ]);
+  });
+  it('draws the share alone, or "Not in delivery yet", and "No update yet" on one line, as the Ideas list’s row says the idea holds', async () => {
+    const parts = async (shape: IdeaShape) =>
+      [...(await render('all', false, shape)).querySelector('app-idea-skeleton-head')!.children]
+        .slice(5)
+        .map((part) => `${part.className}${part.querySelector('.share-line') ? '+line' : ''}`);
+    expect([
+      await parts(FULL),
+      await parts({ share: 'bar', update: true }),
+      await parts({ share: 'none', update: false }),
+    ]).toEqual([
+      ['share+line', 'line now', 'say'],
+      ['share', 'line now', 'say'],
+      ['not-yet', 'line now alone'],
+    ]);
+  });
+  it('reads an idea’s shape from its row: the share when work is attached, its line when some is moving or it grew in a week, the sentence when the latest update has one; with no row, the whole header', () => {
+    const row = (delivery: Partial<IdeaRow['delivery']>, body: string | null) =>
+      ({
+        delivery: {
+          attached: true,
+          empty: false,
+          done: 20,
+          inProgress: 0,
+          doneWeekAgo: 20,
+          ...delivery,
+        },
+        latestUpdate: body === null ? null : { body },
+      }) as IdeaRow;
+    expect([
+      ideaShapeOf(undefined),
+      ideaShapeOf(row({ inProgress: 10 }, 'Tunnel test passed.')),
+      ideaShapeOf(row({ doneWeekAgo: 10 }, '')),
+      ideaShapeOf(row({ done: 100, inProgress: 10, doneWeekAgo: 100 }, 'Shipped.')),
+      ideaShapeOf(row({ attached: false, done: 0, doneWeekAgo: 0 }, null)),
+    ]).toEqual([
+      { share: 'line', update: true },
+      { share: 'line', update: true },
+      { share: 'line', update: false },
+      { share: 'bar', update: true },
+      { share: 'none', update: false },
     ]);
   });
   it('keeps Details open in a frame, as the frame draws it at every width: all eleven rows of a plain issue with the rail’s group gap, never the page’s closed Details under 640', async () => {

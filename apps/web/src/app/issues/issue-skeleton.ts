@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import type { IdeaShape } from './idea-skeleton-head';
 import { IssueSkeletonHead } from './issue-skeleton-head';
 
 /** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
@@ -288,8 +289,8 @@ export class IssueSkeleton {
   readonly part = input<'all' | 'body'>('all');
   /** In a preview's frame: the header without the page's crumbs and help (`app-issue-skeleton-head`), and Details open with a plain issue's eleven rows at every width, as a frame draws it. */
   readonly framed = input(false);
-  /** A key known to be an idea's before the read (`isIdeaKey`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
-  readonly idea = input(false);
+  /** A key known to be an idea's before the read (`isIdeaKey`), with its shape as the Ideas list's row says it (`ideaShapeOf`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
+  readonly idea = input<IdeaShape | null>(null);
   /** The rail's rows, the description's lines and the two activity rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). */
   protected readonly rows: readonly { w: string; group?: true; start?: true; twoOnly?: true }[] = [
     { w: '40%' },
