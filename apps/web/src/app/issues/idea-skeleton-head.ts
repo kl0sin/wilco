@@ -1,24 +1,44 @@
 import { Component, input } from '@angular/core';
-import type { IdeaRow } from '@wilco/contracts';
+import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 
-/** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`) or "Not in delivery yet" (`none`); and an update with its sentence, or the one line "No update yet." */
+/** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`), "Not in delivery yet" (`not-yet`) or neither (a done idea with nothing attached); and its last line signed with a sentence under it (`sentence`), signed alone (`signed`), "No update yet" on one line (`alone`) or none (Not doing without its words). */
 export interface IdeaShape {
-  share: 'line' | 'bar' | 'none';
-  update: boolean;
+  share: 'line' | 'bar' | 'not-yet' | null;
+  last: 'sentence' | 'signed' | 'alone' | null;
 }
 
-/** An idea's shape from its row on the Ideas list (as `app-idea-head` draws it: the share when work is attached, its line when some of it is moving or it grew in a week; the sentence under any update, a health-only one's "Set to At risk" too); with no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
-export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
-  if (!row) return { share: 'line', update: true };
-  const { attached, done, inProgress, doneWeekAgo } = row.delivery;
-  const moving = (done < 100 && inProgress > 0) || (doneWeekAgo > 0 && doneWeekAgo < done);
+/** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
+export function ideaShapeOf(
+  row: IdeaRow | undefined,
+  board: Pick<IdeasBoard, 'statuses' | 'fields'> | null | undefined,
+): IdeaShape {
+  if (!row) return { share: 'line', last: 'sentence' };
+  const done = row.status.category === 'done';
+  const first = board?.statuses.find((status) => status.category === 'done');
+  const shipped = done && (first ? first.id === row.status.id : true);
+  const { attached, done: share, inProgress, doneWeekAgo } = row.delivery;
+  const field = board?.fields.find((each) => each.role === 'target');
+  const target = field ? row.customValues[field.id] : undefined;
+  const line =
+    (share < 100 && inProgress > 0) ||
+    (doneWeekAgo > 0 && doneWeekAgo < share) ||
+    (target !== undefined && target !== '' && !(Array.isArray(target) && !target.length));
+  const words = row.doneWords;
   return {
-    share: attached ? (moving ? 'line' : 'bar') : 'none',
-    update: row.latestUpdate !== null,
+    share: attached ? (line ? 'line' : 'bar') : done ? null : 'not-yet',
+    last: !done
+      ? row.latestUpdate
+        ? 'sentence'
+        : 'alone'
+      : shipped || words
+        ? words?.note
+          ? 'sentence'
+          : 'signed'
+        : null,
   };
 }
 
-/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the latest update with its sentence or "No update yet" (`ideaShapeOf`; under 640 a line more for the title and the pitch, two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
+/** The skeleton of an idea's header (ideas design, "The web: the idea's page"), drawn under the crumbs by `app-issue-skeleton-head` when the key is known to be an idea's: the key line with the stage, a display title of two lines, the follow line, the pitch of two lines, the Raised-by line, the share over its hairline with its line or "Not in delivery yet", and the last line (the latest update, or a done idea's words) with its sentence (`ideaShapeOf`; under 640 a line more for the title and the pitch, two for the sentence, as a phone's column wraps them), each on the drawn part's own line, so nothing under it jumps when a typical idea arrives. Its own part only to keep each part's style under its budget. */
 @Component({
   selector: 'app-idea-skeleton-head',
   template: `
@@ -37,12 +57,12 @@ export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
       ><span class="line small"><span class="wl-skeleton" [style.--w]="'24%'"></span></span>
     </div>
     <div class="line raised"><span class="wl-skeleton" [style.--w]="'112px'"></span></div>
-    @if (share() === 'none') {
+    @if (share() === 'not-yet') {
       <div class="not-yet">
         <span class="line"><span class="wl-skeleton" [style.--w]="'86%'"></span></span
         ><span class="line small"><span class="wl-skeleton" [style.--w]="'30%'"></span></span>
       </div>
-    } @else {
+    } @else if (share()) {
       <div class="share">
         <div class="line bar">
           <span class="wl-skeleton track"></span
@@ -55,12 +75,14 @@ export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
         }
       </div>
     }
-    <div class="line now" [class.alone]="!update()">
-      <span class="wl-skeleton health" [style.--w]="'64px'"></span
-      ><span class="wl-skeleton face"></span><span class="wl-skeleton" [style.--w]="'96px'"></span
-      ><span class="wl-skeleton post" [style.--w]="'88px'"></span>
-    </div>
-    @if (update()) {
+    @if (last()) {
+      <div class="line now" [class.alone]="last() === 'alone'">
+        <span class="wl-skeleton health" [style.--w]="'64px'"></span
+        ><span class="wl-skeleton face"></span><span class="wl-skeleton" [style.--w]="'96px'"></span
+        ><span class="wl-skeleton post" [style.--w]="'88px'"></span>
+      </div>
+    }
+    @if (last() === 'sentence') {
       <div class="say">
         <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span
         ><span class="line narrow"><span class="wl-skeleton" [style.--w]="'36%'"></span></span>
@@ -226,5 +248,5 @@ export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
 })
 export class IdeaSkeletonHead {
   readonly share = input<IdeaShape['share']>('line');
-  readonly update = input(true);
+  readonly last = input<IdeaShape['last']>('sentence');
 }

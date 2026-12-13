@@ -668,9 +668,12 @@ export class IssueWork {
   /** An idea's key before the issue is read (the session's Ideas, `isIdeaKey`), with what its header will hold as the Ideas list's row says it, when the list was read (`ideaShapeOf`): the loading skeleton then draws the idea's header, so nothing under it jumps when the idea arrives. Null for any other key. */
   protected readonly ideaShape = computed(() => {
     const key = this.key();
-    return isIdeaKey(this.session, key)
-      ? ideaShapeOf(this.ideaPage.board()?.items.find((idea) => idea.key === key))
-      : null;
+    if (!isIdeaKey(this.session, key)) return null;
+    const board = this.ideaPage.board();
+    return ideaShapeOf(
+      board?.items.find((idea) => idea.key === key),
+      board,
+    );
   });
   protected readonly code = inject(CodeStore);
   private readonly releaseMoves = inject(ReleaseMoves);

@@ -13,11 +13,7 @@ import { IdeaSkeletonHead, type IdeaShape } from './idea-skeleton-head';
       </div>
     }
     @if (idea(); as shape) {
-      <app-idea-skeleton-head
-        [class.framed]="framed()"
-        [share]="shape.share"
-        [update]="shape.update"
-      />
+      <app-idea-skeleton-head [class.framed]="framed()" [share]="shape.share" [last]="shape.last" />
     } @else {
       <div class="key">
         <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>

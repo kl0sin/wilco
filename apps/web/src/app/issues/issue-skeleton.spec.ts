@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
-import type { IdeaRow } from '@wilco/contracts';
+import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 import { ideaShapeOf, type IdeaShape } from './idea-skeleton-head';
 import { IssueSkeleton } from './issue-skeleton';
 
-const FULL: IdeaShape = { share: 'line', update: true };
+const FULL: IdeaShape = { share: 'line', last: 'sentence' };
 
 async function render(part: 'all' | 'body' = 'all', framed = false, idea: IdeaShape | null = null) {
   const fixture = TestBed.createComponent(IssueSkeleton);
@@ -108,24 +108,40 @@ describe('IssueSkeleton', () => {
       '',
     ]);
   });
-  it('draws the share alone, or "Not in delivery yet", and "No update yet" on one line, as the Ideas list’s row says the idea holds', async () => {
+  it('draws the share alone, "Not in delivery yet" or neither, and the last line signed with its sentence, signed alone, "No update yet" or none, as the Ideas list’s row says the idea holds', async () => {
     const parts = async (shape: IdeaShape) =>
       [...(await render('all', false, shape)).querySelector('app-idea-skeleton-head')!.children]
         .slice(5)
         .map((part) => `${part.className}${part.querySelector('.share-line') ? '+line' : ''}`);
     expect([
       await parts(FULL),
-      await parts({ share: 'bar', update: true }),
-      await parts({ share: 'none', update: false }),
+      await parts({ share: 'bar', last: 'signed' }),
+      await parts({ share: 'not-yet', last: 'alone' }),
+      await parts({ share: null, last: null }),
     ]).toEqual([
       ['share+line', 'line now', 'say'],
-      ['share', 'line now', 'say'],
+      ['share', 'line now'],
       ['not-yet', 'line now alone'],
+      [],
     ]);
   });
-  it('reads an idea’s shape from its row: the share when work is attached, its line when some is moving or it grew in a week, the sentence under any update, a health-only one too ("Set to At risk"); with no row, the whole header', () => {
-    const row = (delivery: Partial<IdeaRow['delivery']>, body: string | null) =>
+  describe('reads an idea’s shape from its row on the Ideas list, as its header draws it', () => {
+    const BEING_BUILT = { id: 'built', category: 'in_progress' };
+    const SHIPPED = { id: 'shipped', category: 'done' };
+    const NOT_DOING = { id: 'not-doing', category: 'done' };
+    const board = {
+      statuses: [BEING_BUILT, SHIPPED, NOT_DOING],
+      fields: [{ id: 'target-field', role: 'target' }],
+    } as unknown as IdeasBoard;
+    const row = (
+      delivery: Partial<IdeaRow['delivery']>,
+      body: string | null,
+      more: Partial<Omit<IdeaRow, 'delivery'>> = {},
+    ) =>
       ({
+        status: BEING_BUILT,
+        customValues: {},
+        doneWords: null,
         delivery: {
           attached: true,
           empty: false,
@@ -135,20 +151,64 @@ describe('IssueSkeleton', () => {
           ...delivery,
         },
         latestUpdate: body === null ? null : { body },
+        ...more,
       }) as IdeaRow;
-    expect([
-      ideaShapeOf(undefined),
-      ideaShapeOf(row({ inProgress: 10 }, 'Tunnel test passed.')),
-      ideaShapeOf(row({ doneWeekAgo: 10 }, '')),
-      ideaShapeOf(row({ done: 100, inProgress: 10, doneWeekAgo: 100 }, 'Shipped.')),
-      ideaShapeOf(row({ attached: false, done: 0, doneWeekAgo: 0 }, null)),
-    ]).toEqual([
-      { share: 'line', update: true },
-      { share: 'line', update: true },
-      { share: 'line', update: true },
-      { share: 'bar', update: true },
-      { share: 'none', update: false },
-    ]);
+    const words = (note: string | null) => ({
+      note,
+      by: { id: 'p', name: 'Olek B.', image: null },
+      at: '2026-12-01T10:00:00Z',
+    });
+    it('with no row, the whole header', () => {
+      expect(ideaShapeOf(undefined, board)).toEqual(FULL);
+    });
+    it('the share with its line when some is moving or it grew in a week, else alone; "Not in delivery yet" when nothing is attached', () => {
+      expect([
+        ideaShapeOf(row({ inProgress: 10 }, 'Tunnel test passed.'), board).share,
+        ideaShapeOf(row({ doneWeekAgo: 10 }, 'x'), board).share,
+        ideaShapeOf(row({ done: 100, inProgress: 10, doneWeekAgo: 100 }, 'x'), board).share,
+        ideaShapeOf(row({ attached: false, done: 0, doneWeekAgo: 0 }, 'x'), board).share,
+      ]).toEqual(['line', 'line', 'bar', 'not-yet']);
+    });
+    it('the share’s line for a Target alone, even with nothing moving', () => {
+      const target = (value: string | null) =>
+        ideaShapeOf(
+          row({}, 'x', { customValues: value === null ? {} : { 'target-field': value } }),
+          board,
+        ).share;
+      expect([target('2027-01-31'), target(null), target('')]).toEqual(['line', 'bar', 'bar']);
+    });
+    it('the sentence under any update of an open idea, a health-only one’s "Set to At risk" too, and "No update yet" without one', () => {
+      expect([
+        ideaShapeOf(row({}, 'Tunnel test passed.'), board).last,
+        ideaShapeOf(row({}, ''), board).last,
+        ideaShapeOf(row({}, null), board).last,
+      ]).toEqual(['sentence', 'sentence', 'alone']);
+    });
+    it('a done idea: never "Not in delivery yet", and its last line from its done words, not its updates', () => {
+      const done = (status: object, note: string | null | undefined, attached = false) =>
+        ideaShapeOf(
+          row({ attached }, 'An old update.', {
+            status: status as IdeaRow['status'],
+            doneWords: note === undefined ? null : words(note),
+          }),
+          board,
+        );
+      expect([
+        done(SHIPPED, 'Live in every depot.'),
+        done(SHIPPED, null),
+        done(SHIPPED, undefined),
+        done(NOT_DOING, 'Carriers do it already.', true),
+        done(NOT_DOING, null),
+        done(NOT_DOING, undefined),
+      ]).toEqual([
+        { share: null, last: 'sentence' },
+        { share: null, last: 'signed' },
+        { share: null, last: 'signed' },
+        { share: 'bar', last: 'sentence' },
+        { share: null, last: 'signed' },
+        { share: null, last: null },
+      ]);
+    });
   });
   it('keeps Details open in a frame, as the frame draws it at every width: all eleven rows of a plain issue with the rail’s group gap, never the page’s closed Details under 640', async () => {
     const page = await render('body');
