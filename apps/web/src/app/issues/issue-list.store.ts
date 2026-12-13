@@ -68,6 +68,8 @@ export class IssueListStore {
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
   private run = 0;
+  /** Counts the issues made here that were drawn into the list: a live read that began before one reads again, so the new row never leaves. */
+  private added = 0;
   /** Counts the list's requests (a load or a refresh): a page or a refresh answering after a newer one began is dropped. */
   private listRun = 0;
   private loadingMore = false;
@@ -201,7 +203,7 @@ export class IssueListStore {
   ): Promise<boolean | null> {
     while (this.moreRun || this.reading) await (this.moreRun ?? this.reading);
     if (this.state() !== 'ready') return null;
-    const { key, run, pages } = this;
+    const { key, run, pages, added } = this;
     const list = ++this.listRun;
     const filters = this.shown();
     return trackPending(this.tasks, async () => {
@@ -222,8 +224,8 @@ export class IssueListStore {
       }
       const found = await lines;
       if (this.run !== run || this.listRun !== list) return null;
-      // Show more was pressed meanwhile: its page is not in this answer, so every page on screen is read again once it came.
-      if (this.pages !== pages || this.moreRun) return this.reload(apply);
+      // Show more was pressed meanwhile, or an issue made here was drawn: neither is in this answer for sure, so every page on screen is read again.
+      if (this.pages !== pages || this.moreRun || this.added !== added) return this.reload(apply);
       await apply(() => {
         this.items.set(items);
         this.linesValue.set(found);
@@ -270,6 +272,7 @@ export class IssueListStore {
       const item = listItemOf(result.data);
       const answer = { ok: true, status: result.status, data: item } as const;
       if (this.run !== run || !show(item)) return answer;
+      this.added++;
       this.items.update((items) => {
         // A repeated create answers with the issue it made first, which a later page may have brought.
         if (items.some((existing) => existing.id === item.id)) return items;

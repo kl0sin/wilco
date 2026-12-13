@@ -5,7 +5,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { NO_FILTERS, type Filters } from './filters';
-import { IssueListStore } from './issue-list.store';
+import { IssueListStore, listItemOf } from './issue-list.store';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { ForYouClient } from '../session/for-you.client';
 import { nextFor } from '../session/for-you-words';
@@ -386,6 +386,37 @@ describe('IssueListStore with filters', () => {
     const hidden = await store.add({ title: 'Crew switcher' }, () => false);
     expect([hidden.ok, keys()]).toEqual([true, ['FLT-449', 'FLT-451']]);
     await store.add({ title: 'Crew switcher' }, () => true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
+  });
+
+  it('reads live again when an issue made here answered while the read was on its way, so the new row never leaves (night 2026-12-13)', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000520',
+      key: 'FLT-452',
+      title: 'Crew switcher',
+      type: type('Task'),
+    });
+    const held: Record<string, Promise<void>> = {};
+    const { store, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': [
+          page([bug, done]),
+          page([bug, done]),
+          page([bug, listItemOf(created), done]),
+        ],
+        'POST /projects/FLT/issues': { status: 201, body: created },
+      },
+      held,
+    );
+    await store.load('FLT');
+    const reading = gate();
+    held['GET /projects/FLT/issues'] = reading.promise;
+    const live = store.reload();
+    await new Promise((resolve) => setTimeout(resolve));
+    await store.add({ title: 'Crew switcher' });
+    expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
+    reading.open();
+    expect(await live).toBe(true);
     expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
   });
 
