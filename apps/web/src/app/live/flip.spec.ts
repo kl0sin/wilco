@@ -55,8 +55,9 @@ describe('flip (live updates design, "How a change looks")', () => {
     // DSP-1 slides out to the right and fades, held at its end (`fill: forwards`), as the board's leaving card at 390.
     row('DSP-1').getAnimations = () =>
       [{ effect: { getTiming: () => ({ fill: 'forwards' }) } }] as unknown as Animation[];
+    // DSP-2 came in with a fade that fills both ways (entries, a deleted row), long done: it still slides.
     row('DSP-2').getAnimations = () =>
-      [{ effect: { getTiming: () => ({ fill: 'auto' }) } }] as unknown as Animation[];
+      [{ effect: { getTiming: () => ({ fill: 'both' }) } }] as unknown as Animation[];
     slide(after, stood);
     expect(row('DSP-1').animate).not.toHaveBeenCalled();
     expect(row('DSP-2').animate).toHaveBeenCalledTimes(1);

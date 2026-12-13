@@ -22,13 +22,10 @@ const within = (root: HTMLElement, element: HTMLElement): Place => {
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** An element an exit holds at its end (`fill: forwards`: the board's card sliding out at 390, a row fading out) is leaving: a slide would pull it back into its place. */
+/** An element an exit holds at its end (`fill: forwards`: the board's card sliding out at 390, a row fading out) is leaving: a slide would pull it back into its place. An entrance fills both ways (it holds its start through its delay) and stays in effect when done, so it is not one. */
 const leaving = (element: HTMLElement): boolean =>
   typeof element.getAnimations === 'function' &&
-  element.getAnimations().some((each) => {
-    const fill = each.effect?.getTiming().fill;
-    return fill === 'forwards' || fill === 'both';
-  });
+  element.getAnimations().some((each) => each.effect?.getTiming().fill === 'forwards');
 
 /** A duration token in ms, as `from` (the page's root unless given) reads it: the production build writes it in seconds (`.28s`), the source in ms. */
 export function tokenMs(
