@@ -24,7 +24,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationSkipped, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import {
   issueSchema,
@@ -691,6 +691,14 @@ export class BoardPage {
       inject(DestroyRef),
     );
     const destroy = inject(DestroyRef);
+    // The sidebar's Board link again, on the board: no address changes, so the router skips it, and the page itself does not scroll from 600 px (it is bounded): the strip and the open Done column go back to their top, as the window does on other pages (`Sidebar`).
+    const again = this.router.events.subscribe((event) => {
+      if (!(event instanceof NavigationSkipped) || event.url.includes('#')) return;
+      for (const scroller of this.host.querySelectorAll('.strip, app-board-done-panel')) {
+        scroller.scrollTop = 0;
+      }
+    });
+    destroy.onDestroy(() => again.unsubscribe());
     destroy.onDestroy(() => {
       this.gone = true;
       for (const timer of this.leaveTimers) clearTimeout(timer);

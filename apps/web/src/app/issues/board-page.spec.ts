@@ -178,6 +178,19 @@ describe('BoardPage', () => {
     expect(words(el.querySelector('.days'))).toBe('4 working days left');
   });
 
+  it('takes the strip and the open Done column back to their top when the board’s own address is followed again (the sidebar’s Board link: the router skips it)', async () => {
+    const { el, router, fixture } = await render({}, { url: '/projects/FLT/board' });
+    const scrolled = [el.querySelector('.strip'), el.querySelector('app-board-done-panel')].map(
+      (scroller) => {
+        Object.defineProperty(scroller, 'scrollTop', { value: 480, writable: true });
+        return scroller as HTMLElement;
+      },
+    );
+    await router.navigateByUrl('/projects/FLT/board');
+    await fixture.whenStable();
+    expect(scrolled.map((scroller) => scroller.scrollTop)).toEqual([0, 0]);
+  });
+
   it('shows one column per open status in order and the done statuses in the panel, with no counts', async () => {
     const { el } = await render();
     const columns = [...el.querySelectorAll('app-board-column h2')].map(words);
