@@ -178,7 +178,7 @@ class ToggleItem {
           }
         </div>
         @if (!any()) {
-          <p class="none">{{ none() }}</p>
+          <p class="none" role="status">{{ none() }}</p>
         }
       </div>
     </ng-template>

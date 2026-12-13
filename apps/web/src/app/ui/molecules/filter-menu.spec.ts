@@ -195,7 +195,7 @@ describe('FilterMenu', () => {
     expect(first).not.toBe(menu()?.id);
   });
 
-  it('hides the menu role while the search leaves no item, and says "No match" beside it, politely', async () => {
+  it('hides the menu role while the search leaves no item, and says "No match" beside it, politely, as a status like the select\'s', async () => {
     const { label, settle } = await render();
     label?.click();
     await settle();
@@ -204,11 +204,12 @@ describe('FilterMenu', () => {
     input?.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     const none = document.querySelector('.cdk-overlay-container .none');
-    expect([menu()?.hidden, none?.textContent?.trim(), none?.closest('[role="menu"]')]).toEqual([
-      true,
-      'No match for “zz”.',
-      null,
-    ]);
+    expect([
+      menu()?.hidden,
+      none?.textContent?.trim(),
+      none?.closest('[role="menu"]'),
+      none?.getAttribute('role'),
+    ]).toEqual([true, 'No match for “zz”.', null, 'status']);
     await vi.waitFor(() =>
       expect(document.getElementById('wl-announcer')?.textContent).toBe('No match for “zz”.'),
     );
