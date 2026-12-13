@@ -198,6 +198,15 @@ describe('custom values and delete over MCP', () => {
       expect(await said({ fields: { customer: 'Contoso', Customer: 'Northwind' } })).toBe(
         'Customer is named twice.',
       );
+      // A built-in field refused with a custom one: both are said.
+      expect(
+        await said({
+          assignee: '019aa0c0-0000-7000-8000-0000000000ff',
+          fields: { Due: '2026-02-30' },
+        }),
+      ).toBe(
+        'Some fields are not valid. Due takes a date as YYYY-MM-DD. Check these fields: assignee, fields.Due.',
+      );
       expect(await said({ fields: { Reviewer: 'Nobody Here' } })).toMatch(
         /^No one named "Nobody Here" can be chosen here\./,
       );

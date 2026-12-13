@@ -1836,16 +1836,21 @@ async function customValuesOf(
   return { values, names, fields, project: oneLine(schema.name), people };
 }
 
-// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name; any other error as it is.
+// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, after the service's own sentence when a built-in field is refused too; any other error as it is.
 function customRefusal(custom: CustomSent | undefined) {
   return (error: unknown): never => {
     if (custom === undefined || !isApiError(error, 'validation_failed')) throw error;
-    const { fields } = error.getResponse() as { fields: Record<string, string> };
+    const { fields, message } = error.getResponse() as {
+      fields: Record<string, string>;
+      message: string;
+    };
     const said: string[] = [];
     const named: Record<string, string> = {};
+    let builtIn = false;
     for (const [key, code] of Object.entries(fields)) {
       const field = custom.fields.find((f) => key === `customValues.${f.id}`);
       if (!field) {
+        builtIn = true;
         named[key] = code;
         continue;
       }
@@ -1861,6 +1866,7 @@ function customRefusal(custom: CustomSent | undefined) {
       );
     }
     if (said.length === 0) throw error;
+    if (builtIn) said.unshift(message);
     throw apiError(422, 'validation_failed', said.join(' '), { fields: named });
   };
 }
