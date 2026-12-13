@@ -516,6 +516,76 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
       expect(sent('GET', NEXT)).toHaveLength(2);
     });
+
+    it.each(['refresh', 'again'] as const)(
+      'keeps a page of Show more pressed while %s() reads the lists on, and reads on by it next time (live-guard review 2026-12-12)',
+      async (how) => {
+        const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
+        const on = gate();
+        let reads = 0;
+        // Show more's read of the second page answers at once; the read again's, reading the list on by it, waits.
+        const held = {
+          get [`GET ${NEXT}`]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+        };
+        const { store, keys } = setup(
+          {
+            ...PAGED,
+            [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
+            [`GET ${LAST}`]: page(list('FLT-7')),
+          },
+          held,
+        );
+        await store.load('FLT');
+        expect(await store.more('backlog')).toBe(true);
+        const read = how === 'refresh' ? store.refresh() : store.again();
+        await vi.waitFor(() => expect(reads).toBe(2));
+        const more = store.more('backlog');
+        await new Promise((resolve) => setTimeout(resolve));
+        on.open();
+        await read;
+        expect(await more).toBe(true);
+        const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
+        expect(keys('backlog')).toEqual(all);
+        await store.reread(async (change) => change());
+        expect(keys('backlog')).toEqual(all);
+      },
+    );
+
+    it('reads again by a page of Show more on its way when refresh() begins (live-guard review 2026-12-12)', async () => {
+      const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
+      const [on, last] = [gate(), gate()];
+      let reads = 0;
+      // Show more's first page answers at once, a read on by it waits for `on`; the next page, pressed before refresh(), waits for `last`.
+      const held = {
+        get [`GET ${NEXT}`]() {
+          return reads++ === 0 ? Promise.resolve() : on.promise;
+        },
+        [`GET ${LAST}`]: last.promise,
+      };
+      const { store, keys } = setup(
+        {
+          ...PAGED,
+          [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
+          [`GET ${LAST}`]: page(list('FLT-7')),
+        },
+        held,
+      );
+      await store.load('FLT');
+      expect(await store.more('backlog')).toBe(true);
+      const more = store.more('backlog');
+      const read = store.refresh();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      last.open();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      on.open();
+      await Promise.all([more, read]);
+      const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
+      expect(keys('backlog')).toEqual(all);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(all);
+    });
   });
 
   it('never shows a row of the next page that another list already shows', async () => {
@@ -1712,25 +1782,24 @@ describe('BacklogStore', () => {
       expect(sent('GET', `${F_BACKLOG.slice(4)}&cursor=f1`)).toHaveLength(1);
     });
 
-    it('drops a page of Show more sent after a filter change but before its answer, which reads with the filter shown', async () => {
+    it('drops a page of Show more pressed after a filter change but before its answer: it waits for the filter’s read and never reads with the old filter (live-guard review 2026-12-12)', async () => {
       const read = gate();
-      const old = gate();
       const { store, keys } = setup(
         {
           [BACKLOG]: page(list('FLT-1'), 'c1'),
           [`${BACKLOG}&cursor=c1`]: page(list('FLT-9')),
           ...FILTERED,
         },
-        { [F_BACKLOG]: read.promise, [`${BACKLOG}&cursor=c1`]: old.promise },
+        { [F_BACKLOG]: read.promise },
       );
       await store.load('FLT');
       const changed = store.filter(BUGS);
       const between = store.more('backlog');
-      await vi.waitFor(() => expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
       read.open();
       await changed;
-      old.open();
       expect(await between).toBeNull();
+      expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(0);
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 

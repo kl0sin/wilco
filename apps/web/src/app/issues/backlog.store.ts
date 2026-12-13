@@ -523,7 +523,13 @@ export class BacklogStore {
 
   /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
   refresh(): Promise<void> {
-    return trackPending(this.tasks, () => this.reload(this.run));
+    // After the pages of Show more on their way, and before those pressed meanwhile, as `reread`.
+    const { run } = this;
+    const mores = [...this.mores];
+    return this.during(this.rereads, async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run);
+    });
   }
 
   /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped. */
@@ -534,7 +540,8 @@ export class BacklogStore {
     const { run } = this;
     const done = this.queue.then(() => this.reload(run));
     this.queue = done;
-    return trackPending(this.tasks, () => done);
+    // A page of Show more on its way was dropped by `stale`; one pressed meanwhile is read after this, as after `reread`.
+    return this.during(this.rereads, () => done);
   }
 
   /** A change made in the preview (issue preview design, "Walking"), or a live read: every list read again quietly after the moves and the pages of Show more on their way, its answer drawn through `draw` (the page's reorder motion). */
