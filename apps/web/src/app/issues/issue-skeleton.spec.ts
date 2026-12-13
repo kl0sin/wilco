@@ -124,6 +124,10 @@ describe('IssueSkeleton', () => {
       ['not-yet', 'line now alone'],
       [],
     ]);
+    const say = async (last: IdeaShape['last']) =>
+      (await render('all', false, { share: 'bar', last })).querySelectorAll('.say > .line').length;
+    // A health-only update's "Set to At risk" never wraps: no second line for a narrow column.
+    expect([await say('sentence'), await say('set')]).toEqual([2, 1]);
   });
   describe('reads an idea’s shape from its row on the Ideas list, as its header draws it', () => {
     const BEING_BUILT = { id: 'built', category: 'in_progress' };
@@ -177,12 +181,12 @@ describe('IssueSkeleton', () => {
         ).share;
       expect([target('2027-01-31'), target(null), target('')]).toEqual(['line', 'bar', 'bar']);
     });
-    it('the sentence under any update of an open idea, a health-only one’s "Set to At risk" too, and "No update yet" without one', () => {
+    it('the sentence under any update of an open idea, a health-only one’s short "Set to At risk" too, and "No update yet" without one', () => {
       expect([
         ideaShapeOf(row({}, 'Tunnel test passed.'), board).last,
         ideaShapeOf(row({}, ''), board).last,
         ideaShapeOf(row({}, null), board).last,
-      ]).toEqual(['sentence', 'sentence', 'alone']);
+      ]).toEqual(['sentence', 'set', 'alone']);
     });
     it('a done idea: never "Not in delivery yet", and its last line from its done words, not its updates', () => {
       const done = (status: object, note: string | null | undefined, attached = false) =>

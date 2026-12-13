@@ -1,10 +1,10 @@
 import { Component, input } from '@angular/core';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 
-/** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`), "Not in delivery yet" (`not-yet`) or neither (a done idea with nothing attached); and its last line signed with a sentence under it (`sentence`), signed alone (`signed`), "No update yet" on one line (`alone`) or none (Not doing without its words). */
+/** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`), "Not in delivery yet" (`not-yet`) or neither (a done idea with nothing attached); and its last line signed with a sentence under it (`sentence`), or with a health-only update's short "Set to At risk", which never wraps (`set`), signed alone (`signed`), "No update yet" on one line (`alone`) or none (Not doing without its words). */
 export interface IdeaShape {
   share: 'line' | 'bar' | 'not-yet' | null;
-  last: 'sentence' | 'signed' | 'alone' | null;
+  last: 'sentence' | 'set' | 'signed' | 'alone' | null;
 }
 
 /** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
@@ -28,7 +28,9 @@ export function ideaShapeOf(
     share: attached ? (line ? 'line' : 'bar') : done ? null : 'not-yet',
     last: !done
       ? row.latestUpdate
-        ? 'sentence'
+        ? row.latestUpdate.body
+          ? 'sentence'
+          : 'set'
         : 'alone'
       : shipped || words
         ? words?.note
@@ -82,10 +84,12 @@ export function ideaShapeOf(
         ><span class="wl-skeleton post" [style.--w]="'88px'"></span>
       </div>
     }
-    @if (last() === 'sentence') {
+    @if (last() === 'sentence' || last() === 'set') {
       <div class="say">
-        <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span
-        ><span class="line narrow"><span class="wl-skeleton" [style.--w]="'36%'"></span></span>
+        <span class="line"><span class="wl-skeleton" [style.--w]="'64%'"></span></span>
+        @if (last() === 'sentence') {
+          <span class="line narrow"><span class="wl-skeleton" [style.--w]="'36%'"></span></span>
+        }
       </div>
     }
   `,
