@@ -4,7 +4,8 @@ import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Epics plan task 3.5, delivery 3: the backlog grouped by epic, at 1440 and at 390 x 844 with touch, light and dark. Every gesture of the design's table by pointer (from 900 px), by Alt+Arrow and by Move to, each request read off the wire, each Undo; folds and the view remembered across a reload; a group that fails and its Try again; reduced motion. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics.
-const stamp = stampNow().toString(36).toUpperCase().slice(-6);
+/** Taken by each test as it starts, so a repeat (`--repeat-each`) in the same worker makes a project of its own. */
+const stamp = () => stampNow().toString(36).toUpperCase().slice(-6);
 const DRIVER = 'Driver app works offline in tunnels and car parks';
 const HANDOVER = 'Depot handover';
 const BILLING = 'Billing export';
@@ -104,6 +105,15 @@ const answered = (page: Page, key: string, what: 'order' | 'undo') =>
       response.url().endsWith(`/api/v1/projects/${key}/${what}`),
   );
 
+/** The next read of one group's rows: a keep-place join reads its group again after its answer and slides the rows in, and `lift`'s stillness check cannot see a read still on its way, so the next lift waits for it. */
+const readBack = (page: Page, key: string, epic: string) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      response.url().includes(`/api/v1/projects/${key}/issues?`) &&
+      response.url().includes(`epic=${epic}&`),
+  );
+
 /** After a goto or a reload: the view switch is drawn only once the project, its sprints and every list's first page are read. Those reads go one after another, and on a loaded machine they took over the usual five seconds (2026-12-09: four in a row at 0.5 to 2 s each, the page still loading at 5 s), so this one wait has the ceiling the styleguide's waits after a goto have. */
 const loaded = (page: Page) =>
   expect(page.getByRole('group', { name: 'Backlog view' })).toBeVisible({ timeout: 15_000 });
@@ -192,7 +202,7 @@ for (const viewport of [
         colorScheme,
       });
       const page = await context.newPage();
-      const key = `G${stamp}${viewport.width === 390 ? 'N' : 'W'}${colorScheme === 'dark' ? 'D' : 'L'}`;
+      const key = `G${stamp()}${viewport.width === 390 ? 'N' : 'W'}${colorScheme === 'dark' ? 'D' : 'L'}`;
       try {
         await signIn(page);
         const seeded = await seed(page, key);
@@ -509,12 +519,7 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
   // Into the empty epic: its share replaces "No issues yet" without a reload.
   move = answered(page, s.key, 'order');
   // A join that keeps its place reads the group again and slides the answer in: the next lift waits for that read, then for the slide (`lift`).
-  const readBack = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'GET' &&
-      response.url().includes(`/api/v1/projects/${s.key}/issues?`) &&
-      response.url().includes(`epic=${s.stop}&`),
-  );
+  let back = readBack(page, s.key, s.stop);
   await lift(page, d6!, onHead(page, STOP));
   await expect(words(page)).toHaveText(`Joins ${STOP}, keeps its place`);
   await page.mouse.up();
@@ -523,17 +528,21 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
     sprint: null,
     parent: s.stop,
   });
-  expect((await readBack).ok()).toBe(true);
+  expect((await back).ok()).toBe(true);
   await expect(group(page, STOP)).not.toContainText('No issues yet');
   await expect(group(page, STOP)).toContainText('0% done');
 
-  // Into "No epic": it leaves its epic.
+  // Into "No epic": it leaves its epic, keeping its place, so "No epic" is read again once the move answers and slides it in. The next lift waits for that read and the row: a press made during that slide is held until it ends, past the lift's two steps, and nothing lifted (2026-11-28 to 12-13).
   move = answered(page, s.key, 'order');
   await lift(page, d7!, onHead(page, 'No epic'));
   await expect(words(page)).toHaveText('Leaves its epic');
   await page.mouse.up();
   expect((await move).request().postDataJSON()).toEqual({ keys: [d7], sprint: null, parent: null });
+  // Registered once the move answered: the read of an earlier live update is not this one.
+  back = readBack(page, s.key, 'none');
   await expect(toast(page)).toContainText(`${d7} left its epic.`);
+  expect((await back).ok()).toBe(true);
+  await expect.poll(() => keysOf(group(page, 'No epic'))).toContain(d7);
 
   // Into the planned sprint: as today, the epic kept.
   move = answered(page, s.key, 'order');
@@ -584,7 +593,7 @@ test('the grouped backlog under reduced motion: a fold, a reorder and the switch
     reducedMotion: 'reduce',
   });
   const page = await context.newPage();
-  const key = `G${stamp}R`;
+  const key = `G${stamp()}R`;
   try {
     await signIn(page);
     const s = await seed(page, key);
