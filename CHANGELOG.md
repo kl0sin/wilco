@@ -28,6 +28,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 - Assistants may write `me` in any case for a person field too (`"Reviewer": "Me"`), as they already could for an assignee, instead of hearing "No one named Me".
 - When an assistant's create or update is refused for a built-in field and a custom one together, the answer says both, not only the custom field's sentence.
+- Creating or changing an issue with a type the project does not have is refused for the type alone, instead of also refusing custom values checked against another type.
 
 ## [0.1.1] - 2026-12-11
 

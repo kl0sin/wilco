@@ -288,6 +288,8 @@ export class IssueService {
             .limit(1)
             .executeTakeFirstOrThrow(),
         ]);
+        // An unknown type is refused before its values are checked: against the default type they would be refused oddly.
+        if (fields.typeId === 'unknown') throw validationFailed(fields);
         // Checked as an update's against the type it is made with, nothing stored yet, and refused with the built-in fields in one answer. A required field is not asked for here (known limits). The values are part of the `created` row, as the title is: no `field_changed` rows.
         const custom = await customChanges(
           trx,
@@ -493,6 +495,8 @@ export class IssueService {
         if (toStandard && (await hasLiveChild(trx, current.project_id, current.id)))
           fields.typeId = 'has_children';
         if (newColor !== undefined && levelAfter !== 'epic') fields.epicColor = 'not_epic';
+        // An unknown type is refused before its values are checked: against the issue's own type they would be refused oddly.
+        if (fields.typeId === 'unknown') throw validationFailed(fields);
         // Checked against the type the issue has after this save; refused with the built-in fields in one answer.
         const custom = await customChanges(
           trx,
