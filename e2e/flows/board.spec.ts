@@ -1679,3 +1679,65 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await archive(page, KEY);
   }
 });
+
+test('the open Done column: a row’s text starts at its section’s edge, and the column widens by its grip with the mouse and the keys, kept after a reload', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, [
+      'Driver app keeps the route when the depot Wi-Fi drops',
+      'Pallet label prints the bay number in large type',
+    ]);
+    const todo = await statusOf(page, KEY, 'To do');
+    const done = await statusOf(page, KEY, 'Done');
+    await ok(
+      page.request.post(`/api/v1/projects/${KEY}/board/move`, {
+        data: { key: `${KEY}-1`, fromStatusId: todo.id, toStatusId: done.id },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY, '?scope=open');
+    const panel = page.locator('app-board-done-panel');
+    // No column kept for Move to: the row's key stands where the section's glyph does (read together, once the column's opening has ended).
+    await expect
+      .poll(() =>
+        panel.evaluate((el, key) => {
+          const left = (selector: string) =>
+            el.querySelector(selector)!.getBoundingClientRect().left;
+          return left(`li[data-key="${key}"] app-issue-key`) - left('h2 app-status-glyph');
+        }, `${KEY}-1`),
+      )
+      .toBe(0);
+    await expect(handle(page, `${KEY}-1`)).toBeAttached();
+
+    const grip = page.getByRole('separator', { name: 'Width of the Done column' });
+    await expect(grip).toHaveAttribute('aria-valuenow', '320');
+    await expect(grip).toHaveAttribute('aria-valuemin', '320');
+    await expect(grip).toHaveAttribute('aria-valuemax', '560');
+    const width = () => panel.evaluate((el) => el.getBoundingClientRect().width);
+    const box = (await grip.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(grip).toHaveAttribute('aria-valuenow', '420');
+    expect(await width()).toBe(420);
+    await grip.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(grip).toHaveAttribute('aria-valuenow', '436');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(grip).toHaveAttribute('aria-valuenow', '404');
+    expect(await width()).toBe(404);
+    await page.reload();
+    await expect(panel).toBeVisible();
+    await expect(grip).toHaveAttribute('aria-valuenow', '404');
+    expect(await width()).toBe(404);
+  } finally {
+    await archive(page, KEY);
+  }
+});

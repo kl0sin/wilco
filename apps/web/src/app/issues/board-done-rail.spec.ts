@@ -4,10 +4,13 @@ import type { BoardCard, Status } from '@wilco/contracts';
 import {
   BoardDoneRail,
   type DoneRoom,
+  fitDoneWidth,
   foldedFor,
   lanesFit,
   readDoneChoice,
+  readDoneWidth,
   storeDoneFolded,
+  storeDoneWidth,
 } from './board-done-rail';
 import { declared } from '../ui/atoms/testing';
 import { boardCard, status } from './testing';
@@ -177,10 +180,60 @@ describe('BoardDoneRail', () => {
     expect(foldedFor(readDoneChoice(), 'all')).toBe(true);
   });
 
-  it('takes blocked storage for no choice', () => {
+  it('fits the width a person gives the open column: 320 to 560, a lane and a half left beside it, kept per person in this browser', () => {
+    // A board of 1000 leaves 449 beside a lane and a half (1000 − 1.5 × 330 − 2 × 28); one of 860 not even 320.
+    expect(
+      [
+        [200, 2400],
+        [400, 2400],
+        [900, 2400],
+        [900, 1000],
+        [900, 860],
+        [900, 0],
+      ].map(([wanted, board]) => fitDoneWidth(wanted!, board!)),
+    ).toEqual([320, 400, 560, 449, 320, 560]);
+    expect(
+      lanesFit(1000, 1.5, { lane: 314, gap: 16, done: fitDoneWidth(900, 1000), side: 28 }),
+    ).toBe(true);
+    expect(readDoneWidth('anna')).toBe(320);
+    storeDoneWidth('anna', 480);
+    storeDoneWidth(null, 400);
+    expect([readDoneWidth('anna'), readDoneWidth('piotr'), readDoneWidth(null)]).toEqual([
+      480, 320, 320,
+    ]);
+    localStorage.setItem('wilco.board-done-width:anna', '900');
+    expect(readDoneWidth('anna')).toBe(320);
+  });
+
+  it('draws the preview pane’s grip on the open column only, where the board lets it widen', async () => {
+    const fixture = TestBed.createComponent(BoardDoneRail);
+    fixture.componentRef.setInput('width', 400);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const narrow = el.querySelector('app-width-grip');
+    fixture.componentRef.setInput('most', 560);
+    await fixture.whenStable();
+    const grip = el.querySelector('app-width-grip');
+    const at = [
+      grip?.getAttribute('role'),
+      grip?.getAttribute('aria-label'),
+      grip?.getAttribute('aria-valuenow'),
+      declared(grip!, 'inline-size'),
+    ];
+    fixture.componentRef.setInput('folded', true);
+    await fixture.whenStable();
+    expect([narrow, at, el.querySelector('app-width-grip')]).toEqual([
+      null,
+      ['separator', 'Width of the Done column', '400', 'var(--space-24)'],
+      null,
+    ]);
+  });
+
+  it('takes blocked storage for no choice and the least width', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');
     });
     expect(readDoneChoice()).toBeNull();
+    expect(readDoneWidth('anna')).toBe(320);
   });
 });

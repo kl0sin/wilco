@@ -37,6 +37,7 @@ import { ANNOUNCER_ID, announcePolitely } from '../ui/atoms/announce';
 import { PAGE_HELP } from '../ui/atoms/page-help';
 import { focusHeading } from '../ui/atoms/retry';
 import { openDialog } from '../ui/molecules/confirm-dialog';
+import { WidthGrip } from '../ui/atoms/width-grip';
 import { Toasts } from '../toasts/toasts';
 import { IssueWork } from './issue-work';
 import { PreviewHead } from './preview-head';
@@ -103,7 +104,7 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
  */
 @Component({
   selector: 'app-issue-preview',
-  imports: [IssueWork, PreviewHead, Toasts],
+  imports: [IssueWork, PreviewHead, Toasts, WidthGrip],
   // The screen's help is the view's (help prototype, recommendation 8): the issue's header in the preview draws no help button of its own.
   providers: [{ provide: PAGE_HELP, useValue: null }],
   host: {
@@ -162,23 +163,17 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
       }
       @if (!narrow() && frame() === 'pane' && fitted() === null) {
         <!-- The pane's width (design, "The pane"): last in the frame's order, as the prototype's; its handle shows on hover and keyboard focus. -->
-        <div
+        <app-width-grip
           class="grip"
-          role="separator"
-          tabindex="0"
-          [attr.aria-orientation]="'vertical'"
           aria-label="Width of the preview"
           i18n-aria-label
-          [attr.aria-valuemin]="limits.min"
-          [attr.aria-valuemax]="most()"
-          [attr.aria-valuenow]="width()"
-          [class.drag]="dragging()"
-          (pointerdown)="grab($event)"
-          (pointermove)="drag($event)"
-          (pointerup)="drop()"
-          (pointercancel)="drop()"
-          (keydown)="step($event)"
-        ></div>
+          [value]="width()"
+          [min]="limits.min"
+          [max]="most()"
+          [step]="limits.step"
+          (wanted)="resize($event)"
+          (settled)="keepWidth()"
+        />
       }
     </section>
     <!-- The board's modal (design, "The modal on the board"): the same head and the same container in a CDK dialog over the veil; the dialog element itself takes focus and holds the keys. -->
@@ -270,37 +265,15 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
     .pane.out.still {
       transition: none;
     }
-    /* The grip (the prototype's .grip): 10 wide on the left edge under the head, its 4 × 36 handle shown on hover, keyboard focus and while dragged; the width changes at once, never animated. */
+    /* The grip (the prototype's .grip, ui/atoms/width-grip.ts): 10 wide on the left edge under the head, its handle shown on hover, keyboard focus and while dragged. */
     .grip {
       position: absolute;
       inset-block: var(--grip-head) var(--space-14);
       inset-inline-start: 0;
       inline-size: var(--space-10);
-      cursor: col-resize;
-      touch-action: none;
     }
-    .grip::after {
-      content: '';
-      position: absolute;
-      inset-block-start: calc(50% - var(--space-18));
-      inset-inline-start: calc((var(--space-10) - var(--space-4)) / 2);
-      inline-size: var(--space-4);
-      block-size: var(--space-36);
-      border-radius: var(--space-2);
-      background: var(--hairline2);
-      opacity: 0;
-      transition: opacity var(--dur-fast);
-    }
-    .pane:hover .grip::after,
-    .grip.drag::after,
-    .grip:focus-visible::after {
-      opacity: 1;
-    }
-    .grip:focus-visible {
-      outline: none;
-    }
-    .grip:focus-visible::after {
-      background: var(--text);
+    .pane:hover {
+      --grip-shown: 1;
     }
     @keyframes wl-pane-in {
       from {
@@ -431,7 +404,6 @@ export class IssuePreview {
   protected readonly width = signal<number>(PANE_WIDTH.start);
   /** The widest this sheet allows (760, or the sheet less 300). */
   protected readonly most = signal<number>(PANE_WIDTH.max);
-  protected readonly dragging = signal(false);
   private sheetWidth = 0;
   protected readonly dock = signal({ top: 0, bottom: 0, right: 0, round: false });
   protected readonly label = signal('');
@@ -750,43 +722,12 @@ export class IssuePreview {
       : [];
   }
 
-  protected grab(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-    this.dragging.set(true);
-  }
-
-  protected drag(event: PointerEvent): void {
-    const pane = this.pane()?.nativeElement;
-    if (this.dragging() && pane) this.resize(pane.getBoundingClientRect().right - event.clientX);
-  }
-
-  protected drop(): void {
-    if (!this.dragging()) return;
-    this.dragging.set(false);
+  /** The grip let go or stepped: the width is kept for the person. */
+  protected keepWidth(): void {
     storeWidth(this.session.person()?.id, this.width());
   }
 
-  /** ← and → move the edge by 16 (← widens: the edge goes left), Home to the narrowest, End to the widest. */
-  protected step(event: KeyboardEvent): void {
-    const to =
-      event.key === 'ArrowLeft'
-        ? this.width() + PANE_WIDTH.step
-        : event.key === 'ArrowRight'
-          ? this.width() - PANE_WIDTH.step
-          : event.key === 'Home'
-            ? PANE_WIDTH.min
-            : event.key === 'End'
-              ? PANE_WIDTH.max
-              : null;
-    if (to === null) return;
-    event.preventDefault();
-    this.resize(to);
-    storeWidth(this.session.person()?.id, this.width());
-  }
-
-  private resize(wanted: number): void {
+  protected resize(wanted: number): void {
     const width = fitWidth(wanted, this.sheetWidth);
     this.wanted = width;
     if (width === this.width()) return;

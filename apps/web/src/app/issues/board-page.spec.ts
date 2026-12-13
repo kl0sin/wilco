@@ -589,6 +589,87 @@ describe('BoardPage', () => {
 
   /** The move's answer (`moved` below is the narrow board's read). */
   const answered = moved;
+  describe('the open Done column’s width (the owner, 2026-12-13)', () => {
+    /** A board `width` px wide, measured as the page's observer measures it (jsdom lays nothing out). */
+    function wide(width: number) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private readonly changed: () => void) {}
+          observe() {
+            this.changed();
+          }
+          disconnect() {
+            return undefined;
+          }
+        },
+      );
+    }
+    const key = `wilco.board-done-width:${ANNA.user.id}`;
+    afterEach(() => localStorage.clear());
+
+    // Six lanes beside 320 need 2356 px, beside 560 2596: at 2400 the width decides.
+    it('decides the fold by the width the person gave it: without a choice, open only where every lane fits beside that width', async () => {
+      wide(2400);
+      const open = await render();
+      const at320 = open.el.querySelector('app-board-done-panel') !== null;
+      TestBed.resetTestingModule();
+      localStorage.setItem(key, '560');
+      const { el } = await render();
+      expect([at320, el.querySelector('app-board-done-panel'), el.querySelector('.rail')]).toEqual([
+        true,
+        null,
+        expect.anything(),
+      ]);
+    });
+
+    it('widens by its grip within 320 and the most a lane and a half beside it leave, kept for the person, and a widened column is chosen open so it never folds under the pointer', async () => {
+      wide(2400);
+      const { el, fixture } = await render();
+      const grip = () => el.querySelector<HTMLElement>('[role="separator"]')!;
+      const rail = el.querySelector<HTMLElement>('app-board-done-rail')!;
+      const press = async (name: string) => {
+        grip().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+        await fixture.whenStable();
+      };
+      const now = () => [
+        grip().getAttribute('aria-valuenow'),
+        rail.style.getPropertyValue('--board-done-panel'),
+      ];
+      const at = [
+        grip().getAttribute('aria-label'),
+        grip().getAttribute('aria-valuemin'),
+        grip().getAttribute('aria-valuemax'),
+        ...now(),
+      ];
+      await press('ArrowLeft');
+      const wider = now();
+      await press('End');
+      expect([at, wider, now(), el.querySelector('app-board-done-panel') !== null]).toEqual([
+        ['Width of the Done column', '320', '560', '320', '320px'],
+        ['336', '336px'],
+        ['560', '560px'],
+        true,
+      ]);
+      expect([localStorage.getItem(key), localStorage.getItem('wilco.board-done')]).toEqual([
+        '560',
+        'open',
+      ]);
+    });
+
+    it('has no grip where the board leaves no room to widen it', async () => {
+      // 871 px: a lane and a half beside 320 is all the board holds, so the column opened by the person is open at its least.
+      localStorage.setItem('wilco.board-done', 'open');
+      wide(871);
+      const { el } = await render();
+      expect([
+        el.querySelector('app-board-done-panel') !== null,
+        el.querySelector('[role="separator"]'),
+      ]).toEqual([true, null]);
+    });
+  });
+
   describe('below 600 px, a card someone else moves out of the column on screen (next-020 set 3, option A)', () => {
     /** Anna's board with `moves` written by `actor`: each card key to the status named, at 09:05 (or `at`). FLT-501 stands in To do between FLT-527 and FLT-508. */
     const movedBy = (

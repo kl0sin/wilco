@@ -12,8 +12,48 @@ import {
 import type { BoardCard, Status } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { WidthGrip } from '../ui/atoms/width-grip';
 
 const FOLDED_KEY = 'wilco.board-done';
+const WIDTH_KEY = 'wilco.board-done-width:';
+
+/** The open Done column's width (the owner, 2026-12-13): 320 at first and at the least, a person's own up to 560 by its grip, in steps of 16 from the keys, never so wide that less than a lane and a half fit beside it. */
+export const DONE_WIDTH = { min: 320, max: 560, step: 16 } as const;
+
+/** What the board is made of, in px: a lane, the gap after it, the open Done column, each side of the sheet. */
+export interface BoardSizes {
+  lane: number;
+  gap: number;
+  done: number;
+  side: number;
+}
+const SIZES: BoardSizes = { lane: 314, gap: 16, done: DONE_WIDTH.min, side: 28 };
+
+/** The open column's width for `wanted` on a board `width` px wide: within `DONE_WIDTH`, and leaving a lane and a half beside it (`lanesFit`); at its least where even that is too wide. Nothing laid out (tests): only `DONE_WIDTH`. */
+export function fitDoneWidth(wanted: number, width: number, size: BoardSizes = SIZES): number {
+  const room = width ? width - 1.5 * (size.lane + size.gap) - 2 * size.side : DONE_WIDTH.max;
+  const most = Math.max(DONE_WIDTH.min, Math.min(DONE_WIDTH.max, room));
+  return Math.round(Math.min(most, Math.max(DONE_WIDTH.min, wanted)));
+}
+
+/** The width this person last gave the open column in this browser (`wilco.board-done-width:<person id>`), else the least; blocked storage reads the least. */
+export function readDoneWidth(person: string | null | undefined): number {
+  try {
+    const kept = person ? Number(localStorage.getItem(WIDTH_KEY + person)) : 0;
+    return kept >= DONE_WIDTH.min && kept <= DONE_WIDTH.max ? kept : DONE_WIDTH.min;
+  } catch {
+    return DONE_WIDTH.min;
+  }
+}
+
+export function storeDoneWidth(person: string | null | undefined, width: number): void {
+  if (!person) return;
+  try {
+    localStorage.setItem(WIDTH_KEY + person, String(width));
+  } catch {
+    // Blocked storage: the width lasts for this visit.
+  }
+}
 
 /** What the person chose for the board's Done column in this browser: folded, open, or nothing yet (also when storage is blocked). */
 export function readDoneChoice(): 'folded' | 'open' | null {
@@ -26,11 +66,7 @@ export function readDoneChoice(): 'folded' | 'open' | null {
 }
 
 /** Whether every one of `lanes` fits beside the open Done column on a board `width` px wide: the lanes, a gap after each (between them, and to the column), the column and the sheet's two sides. True where nothing is laid out (tests) or no lane is known yet. */
-export function lanesFit(
-  width: number,
-  lanes: number,
-  size = { lane: 314, gap: 16, done: 320, side: 28 },
-): boolean {
+export function lanesFit(width: number, lanes: number, size: BoardSizes = SIZES): boolean {
   if (!width || !lanes) return true;
   return width >= lanes * (size.lane + size.gap) + size.done + 2 * size.side;
 }
@@ -55,7 +91,7 @@ export function storeDoneFolded(folded: boolean): void {
 /** The board's Done column, open (`app-board-done-panel` inside it, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail shows the glyph and name of the first done status (`statuses`; Done without any) and is a lane of the board's drag for it: it lights in that status's colour while a card is over it and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
 @Component({
   selector: 'app-board-done-rail',
-  imports: [Icon, StatusGlyph],
+  imports: [Icon, StatusGlyph, WidthGrip],
   host: {
     '[attr.data-lane]': "folded() ? '' : null",
     '[class.refused]': 'folded() && refused()',
@@ -95,6 +131,19 @@ export function storeDoneFolded(folded: boolean): void {
       </button>
     } @else {
       <ng-content />
+      @if (most() > least) {
+        <app-width-grip
+          class="grip"
+          aria-label="Width of the Done column"
+          i18n-aria-label
+          [value]="width()"
+          [min]="least"
+          [max]="most()"
+          [step]="step"
+          (wanted)="wanted.emit($event)"
+          (settled)="settled.emit()"
+        />
+      }
       <button
         type="button"
         class="fold wl-icon-button"
@@ -191,6 +240,16 @@ export function storeDoneFolded(folded: boolean): void {
         transform: translateX(calc(var(--shift-md) * -1));
       }
     }
+    /* The preview pane's grip (ui/atoms/width-grip.ts) on the open column's left edge: 24 wide over the gap before it and the column's own edge, clear of the strip's scroll bar and of the rows; its handle stands in the gap. */
+    .grip {
+      position: absolute;
+      inset-block: var(--space-14) calc(var(--board-foot) + var(--space-14));
+      inset-inline-start: calc(var(--board-gap) * -1);
+      inline-size: var(--space-24);
+    }
+    :host(:hover) {
+      --grip-shown: 1;
+    }
     .fold {
       position: absolute;
       inset-block-start: var(--space-6);
@@ -239,6 +298,14 @@ export class BoardDoneRail {
     return !!card && !!to && card.status.id !== to.id && !this.accepts()(card, to);
   });
   readonly fold = output<boolean>();
+  /** Open: its width, and the widest the board allows (the page's `fitDoneWidth`); no grip where that is the least. */
+  readonly width = input<number>(DONE_WIDTH.min);
+  readonly most = input<number>(DONE_WIDTH.min);
+  /** The grip asks for a width, and is done (a drag let go, a key). */
+  readonly wanted = output<number>();
+  readonly settled = output<void>();
+  protected readonly least = DONE_WIDTH.min;
+  protected readonly step = DONE_WIDTH.step;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
   /** A press folded or opened it: from then on a change of `folded` plays the motion. */

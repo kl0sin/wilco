@@ -107,11 +107,15 @@ import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import {
   BoardDoneRail,
+  DONE_WIDTH,
   type DoneRoom,
+  fitDoneWidth,
   foldedFor,
   lanesFit,
   readDoneChoice,
+  readDoneWidth,
   storeDoneFolded,
+  storeDoneWidth,
 } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
 import { CommandRegistry } from '../commands/command-registry';
@@ -371,26 +375,47 @@ export class BoardPage {
   protected readonly doneFolded = signal(readDoneChoice() === 'folded');
   /** The board's width, measured on the host as it changes. */
   private readonly width = signal(0);
-  /** The room beside the open Done column (`DoneRoom`); null while it cannot be measured. */
+  /** The width the person gave the open Done column by its grip (kept per person in this browser), and what the board's width makes of it: the width it takes, and the widest it may take (`fitDoneWidth`). */
+  private readonly doneWanted = linkedSignal(() => readDoneWidth(this.session.person()?.id));
+  /** The board's lane, gap and sides as its tokens say, measured with its width. */
+  private readonly sizes = computed(() => {
+    this.width();
+    const style = getComputedStyle(this.host);
+    const px = (name: string, fallback: number) =>
+      parseFloat(style.getPropertyValue(name)) || fallback;
+    return {
+      lane: px('--board-column', 314),
+      gap: px('--board-gap', 16),
+      done: DONE_WIDTH.min,
+      side: px('--sheet-pad', 28),
+    };
+  });
+  protected readonly doneWidth = computed(() =>
+    fitDoneWidth(this.doneWanted(), this.width(), this.sizes()),
+  );
+  protected readonly doneMost = computed(() =>
+    fitDoneWidth(DONE_WIDTH.max, this.width(), this.sizes()),
+  );
+  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. */
   private readonly room = computed((): DoneRoom | null => {
     const width = this.width();
     const lanes = this.lanes().open.length;
     // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
     if (!width || !lanes) return null;
-    const style = getComputedStyle(this.host);
-    const px = (name: string, fallback: number) =>
-      parseFloat(style.getPropertyValue(name)) || fallback;
-    const size = {
-      lane: px('--board-column', 314),
-      gap: px('--board-gap', 16),
-      done: px('--done-open', 320),
-      side: px('--sheet-pad', 28),
-    };
+    const size = { ...this.sizes(), done: this.doneWidth() };
     return lanesFit(width, lanes, size) ? 'all' : lanesFit(width, 1.5, size) ? 'some' : 'none';
   });
   protected foldDone(folded: boolean): void {
     this.doneFolded.set(folded);
     storeDoneFolded(folded);
+  }
+  /** The grip asks for a width: widening the column is choosing it open, so it never folds under the pointer where the lanes no longer all fit beside it (it never leaves less than a lane and a half). */
+  protected resizeDone(wanted: number): void {
+    if (readDoneChoice() !== 'open') storeDoneFolded(false);
+    this.doneWanted.set(fitDoneWidth(wanted, this.width(), this.sizes()));
+  }
+  protected keepDoneWidth(): void {
+    storeDoneWidth(this.session.person()?.id, this.doneWidth());
   }
   /** The skeleton came into sight: the board fades in after it (plan decision 27). */
   protected readonly waited = signal(false);
