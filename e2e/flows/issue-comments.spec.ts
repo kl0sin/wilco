@@ -1,7 +1,7 @@
 import { expect, test, type APIResponse, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Comments on an issue (comments plan Tasks 2.9 and 3.10): comments arrive through the API and MCP, and the issue's Activity shows them among the changes, newest first, with the filter, the deleted line, the link to one comment and Copy link; then people write, edit and delete them on the page. The flows share one database during a run: the projects and the people are new on every run.
@@ -226,7 +226,7 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await expect(page.getByText('There is no such comment on this issue.')).toBeVisible();
 
     // Reduced motion: a link lands with focus and nothing moves. What the toast above started finishes first: a transition begun before the switch keeps its old duration.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await expect.poll(() => moving(page)).toEqual([]);
     await open(page, `#comment-${edited.id}`);
     await expect(editedRow).toBeFocused();
@@ -683,7 +683,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await expect(rows(narrow).first()).toContainText('Written on a phone.');
 
     // Reduced motion: a send moves nothing.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await sendFromComposer(page, 'Reduced motion.');
     await expect(rows(page).first()).toContainText('Reduced motion.');
     expect(await moving(page)).toEqual([]);
@@ -835,7 +835,7 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
   await expect(editorOf(mine)).toHaveCount(0);
 
   // Reduced motion: Escape moves nothing.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await writeButton(page).click();
   await expect(editorOf(composer(page))).toBeFocused();
   await page.keyboard.type('Quiet.');
