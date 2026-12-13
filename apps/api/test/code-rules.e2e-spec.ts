@@ -1023,9 +1023,38 @@ describe('code rules', () => {
         .trials.some((t) => t.issue.key === unseen.key),
     ).toBe(false);
     // Made and pushed again, it is heard pushed: the first push wilco hears of it.
+    const made = (item: { key: string }, created: boolean) =>
+      send(
+        'push',
+        pushEvent(DISPATCH_WEB, branch(item), [{ message: `Work on ${item.key}` }], {
+          pushedAt: later(),
+          created,
+        }),
+      );
     await put(unseen.key, 'To do');
-    await pushed(unseen);
+    await made(unseen, true);
     expect(await statusOf(unseen.key)).toBe('In progress');
+    // A push that did not make the branch (one sent late, after the deletion) brings nothing back.
+    const late = await issue('Gate camera clock drifts');
+    await send('push', deletion(late));
+    await made(late, false);
+    expect(await statusOf(late.key)).toBe('To do');
+    expect(await rows(sql`select id from code_rule_run where issue_id = ${late.id}`)).toEqual([]);
+    // A branch pushed before its deletion is not heard pushed again when made again, also without its first run in the ledger.
+    const known = await issue('Dock door log skips a day');
+    await pushed(known);
+    await send('push', deletion(known));
+    expect(await statusOf(known.key)).toBe('To do');
+    await rows(
+      sql`delete from code_rule_run where issue_id = ${known.id} and cause->>'trigger' = 'branch_pushed'`,
+    );
+    await made(known, true);
+    expect(await statusOf(known.key)).toBe('To do');
+    expect(
+      await rows(
+        sql`select id from code_rule_run where issue_id = ${known.id} and cause->>'trigger' = 'branch_pushed'`,
+      ),
+    ).toEqual([]);
 
     const deleted = (await runs()).filter((r) =>
       [given, open, merged, closed, person].some((i) => i.key === r.key),

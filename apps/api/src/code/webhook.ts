@@ -415,9 +415,9 @@ export class WebhookHandler {
           pusher: payload.pusher?.name ?? null,
           commits: kept,
         });
-      // A branch first heard at its deletion and made again: its links by name were stamped by the deletion, so this push is the first wilco hears of it.
+      // A branch first heard at its deletion and made again: its links by name were stamped by the deletion, so this push is the first wilco hears of it. Only a push that made the branch: one sent late, after the deletion, brings nothing back.
       const revived =
-        !payload.deleted && wasDeletedAt !== null && branchIssues.length > 0
+        payload.created && !payload.deleted && wasDeletedAt !== null && branchIssues.length > 0
           ? (
               await trx
                 .selectFrom('code_issue_link')
