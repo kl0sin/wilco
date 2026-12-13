@@ -266,6 +266,8 @@ for (const width of [1440, 390]) {
       expect((await deleted).ok()).toBe(true);
       await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
       await expect(toast).toContainText(`${route} deleted.`);
+      // The list's rows first: drawn after axe began, the epic's row was read mid-fade and failed color-contrast (a run under load, 2026-12-13).
+      await expect(page.getByRole('link', { name: EPIC })).toBeVisible();
       await checkAccessibility(page, 'the deleted toast with Undo');
       await page.emulateMedia({ colorScheme });
       await hold();
