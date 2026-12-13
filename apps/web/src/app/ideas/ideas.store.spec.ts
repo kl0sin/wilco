@@ -194,6 +194,24 @@ describe('IdeasStore', () => {
     ).toEqual([second, first]);
   });
 
+  it('keeps the view the page shows when a live answer left before it was made the board’s default (night CI 2026-12-13)', async () => {
+    const { store, server } = await start({ 'GET /ideas': { status: 200, body: ideasBoard() } });
+    await store.load();
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input).includes('/ideas')) await gate;
+      return server.fetch(input, init);
+    });
+    const live = store.load(store.at(), true);
+    await new Promise((resolve) => setTimeout(resolve));
+    const made = { ...store.board()!.boardView, sort: 'title' };
+    store.patchBoard({ boardView: made });
+    open();
+    await live;
+    expect(store.board()!.boardView).toEqual(made);
+  });
+
   it('drops a live answer that left before a save in the pane, so the row keeps the saved owner (night CI 2026-12-11)', async () => {
     const { store, server } = await start({ 'GET /ideas': { status: 200, body: ideasBoard() } });
     await store.load();

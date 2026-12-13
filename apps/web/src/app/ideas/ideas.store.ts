@@ -122,6 +122,8 @@ export class IdeasStore {
   private reading: Promise<void> | null = null;
   /** One’s own reorders, which carry no version: a live read that began before one, or answered while it was on its way, drops its answer, which the move's own nudge reads again, so the row never flickers back. (A save carries one: `newest`.) */
   private readonly own = new OwnChanges<object>();
+  /** Counts the views the page drew or a view command answered (`patchBoard`): a read that began before one keeps the view shown, never the older one it read (night CI 2026-12-13). */
+  private views = 0;
 
   /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
   async load(at: string | null = this.at(), quiet = false): Promise<void> {
@@ -131,6 +133,7 @@ export class IdeasStore {
     const reading = trackPending(this.tasks, async () => {
       const run = ++this.run;
       const mark = this.own.mark();
+      const views = this.views;
       const personId = this.personId();
       // The foot lines are read beside the board by the Ideas' own key: the place's, else the organisation's as the session names it. The address's key may be the parent project's, so an answer for another key than the board's own is dropped and read again by the board's.
       const asked = at ?? this.session.ideasBoard()?.key ?? null;
@@ -147,7 +150,10 @@ export class IdeasStore {
         const own = result.data.project.key;
         const lines = own === asked && early ? early : await this.forYou.forProject(own);
         if (run !== this.run) return;
-        const board = quiet ? this.newest(result.data) : result.data;
+        let board = quiet ? this.newest(result.data) : result.data;
+        const shown = this.answer();
+        if (views !== this.views && shown.board && shown.personId === personId && shown.at === at)
+          board = { ...board, view: shown.board.view, boardView: shown.board.boardView };
         this.answer.set({ personId, at, board, state: 'ready', lines });
       } else if (result.error.code === 'ideas_board_not_found')
         this.answer.set({ personId, at, board: null, state: 'none', lines: NO_LINES });
@@ -357,6 +363,7 @@ export class IdeasStore {
 
   /** The person's view or the board's default as drawn or as a view command answered it (`IdeaViews`). */
   patchBoard(change: Partial<Pick<IdeasBoard, 'view' | 'boardView'>>): void {
+    this.views++;
     this.answer.update((answer) =>
       answer.board ? { ...answer, board: { ...answer.board, ...change } } : answer,
     );
