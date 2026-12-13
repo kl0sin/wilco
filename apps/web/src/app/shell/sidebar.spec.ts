@@ -399,6 +399,25 @@ describe('Sidebar', () => {
     ]).toEqual(['false', false, 1, '/people']);
   });
 
+  it('takes the page back to its top when a link to the page shown is clicked again (the router skips it); another page, a part of a page or a click for a new tab moves nothing', async () => {
+    const { el, settle } = await render(ANNA.user, '/people');
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    // The browser's own click for a new tab is not followed here.
+    el.addEventListener('click', (event) => event.preventDefault());
+    const click = (href: string, init: MouseEventInit = {}) =>
+      el
+        .querySelector(`aside a[href="${href}"]`)
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+    click('/people', { metaKey: true });
+    click('/people');
+    await settle();
+    expect(scroll.mock.calls).toEqual([[{ top: 0, behavior: 'instant' }]]);
+    click('/for-you');
+    await settle();
+    expect([scroll.mock.calls.length, TestBed.inject(Router).url]).toEqual([1, '/for-you']);
+    scroll.mockRestore();
+  });
+
   it('closes the slide-over when the window grows past 900 px, and lifts the inert page', async () => {
     const listeners: ((event: MediaQueryListEvent) => void)[] = [];
     vi.stubGlobal(
