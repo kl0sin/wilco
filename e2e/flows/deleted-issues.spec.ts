@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page, type BrowserContext } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
@@ -41,8 +41,15 @@ function api(page: Page) {
   };
 }
 
+/** The contexts this file's tests open, closed after each test: a worker's browser would otherwise carry and trace them through a night run (issue-delete hang, 2026-12-13). */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
+
 async function piotrIn(browser: Browser): Promise<{ page: Page; id: string }> {
   const context = await browser.newContext();
+  opened.push(context);
   const page = await context.newPage();
   await signIn(page, `piotr.${run}@example.com`, PIOTR);
   const me = (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } };

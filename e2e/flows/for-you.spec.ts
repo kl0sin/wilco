@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
@@ -17,8 +17,16 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
+/** The contexts this file's tests open, closed after each test: a worker's browser would otherwise carry and trace them through a night run (issue-delete hang, 2026-12-13). */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
+
 async function person(browser: Browser, slug: string, name: string, options = {}): Promise<Person> {
-  const page = await (await browser.newContext(options)).newPage();
+  const context = await browser.newContext(options);
+  opened.push(context);
+  const page = await context.newPage();
   await signIn(page, `${slug}.${run}@example.com`, name);
   const me = (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } };
   return { page, id: me.user.id, name };

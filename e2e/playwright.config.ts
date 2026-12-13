@@ -83,6 +83,8 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'retain-on-failure',
+    // A click or fill that waits longer fails with its own line, not as a bare test timeout (issue-delete hang, 2026-12-13).
+    actionTimeout: 30_000,
   },
   projects: [
     // The flows write wilco_e2e side by side, each file on one worker in its order.
