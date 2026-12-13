@@ -22,12 +22,19 @@ import { Component, input } from '@angular/core';
         <span class="wl-skeleton" [style.--w]="'82%'"></span
         ><span class="wl-skeleton" [style.--w]="'46%'"></span>
       </div>
-      @for (width of rows; track $index) {
-        <div class="row">
-          <span class="wl-skeleton term"></span
-          ><span class="wl-skeleton value" [style.--w]="width"></span>
-        </div>
-      }
+      <div class="rows">
+        @for (row of rows; track $index) {
+          <div
+            class="row"
+            [class.group]="row.group"
+            [class.column-start]="row.start"
+            [class.two-only]="row.twoOnly"
+          >
+            <span class="wl-skeleton term"></span
+            ><span class="wl-skeleton value" [style.--w]="row.w"></span>
+          </div>
+        }
+      </div>
     </div>
     <div class="body">
       <div class="wl-card description">
@@ -199,8 +206,35 @@ import { Component, input } from '@angular/core';
       block-size: var(--space-10);
       margin-inline-start: auto;
     }
-    .summary {
+    .summary,
+    .two-only {
       display: none;
+    }
+    /* A sheet 640 to 960 wide, as the rail draws it there (\`details-rail.ts\`, option B): its rows in two columns from one top, who and what on the left (two groups of three), the plan and the date on the right from Sprint, so the card is as tall as the drawn one. Only a wide card: the rail's 480, less this card's own 16 a side (a container measures inside its padding). */
+    .rail {
+      container-type: inline-size;
+    }
+    @container sheet (640px <= width < 960px) {
+      @container (width >= 448px) {
+        .rail-heading {
+          margin-block-end: var(--space-10);
+        }
+        .rows {
+          columns: 2;
+          gap: var(--space-2);
+        }
+        .two-only {
+          display: flex;
+        }
+        /* The rail's 17 above a group (two 6s, its 1 px rule and the grid's two 2s), to a pixel: the part's style budget holds no more. */
+        .row + .row.group {
+          margin-block-start: var(--space-16);
+        }
+        .row + .row.column-start {
+          break-before: column;
+          margin-block-start: 0;
+        }
+      }
     }
     /* Under 640, as the page: Assigned to on its own line, Details closed (its 32 toggle and the summary's two 20 lines, padded 6 and 10), the time under the sentence. */
     @media (width < 640px) {
@@ -287,8 +321,20 @@ import { Component, input } from '@angular/core';
 export class IssueSkeleton {
   /** The whole page, or only what stands under the header (`'body'`): Details, the description and Activity, under a header drawn from a seed (issue preview design, call 34). */
   readonly part = input<'all' | 'body'>('all');
-  /** The widths of the values in the rail's eight rows, the description's lines and the two activity rows, as frame 01 draws them. */
-  protected readonly rows = ['40%', '46%', '38%', '30%', '38%', '17%', '50%', '30%'];
+  /** The rail's rows, the description's lines and the two activity rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). */
+  protected readonly rows: readonly { w: string; group?: true; start?: true; twoOnly?: true }[] = [
+    { w: '40%' },
+    { w: '46%' },
+    { w: '38%' },
+    { w: '30%', group: true },
+    { w: '38%' },
+    { w: '17%' },
+    { w: '50%', start: true },
+    { w: '30%' },
+    { w: '34%', twoOnly: true },
+    { w: '28%', twoOnly: true },
+    { w: '42%', group: true, twoOnly: true },
+  ];
   protected readonly lines = ['92%', '84%', '60%'];
   protected readonly entries = ['50%', '35%'];
 }

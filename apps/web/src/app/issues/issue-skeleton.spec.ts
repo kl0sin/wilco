@@ -21,11 +21,23 @@ describe('IssueSkeleton', () => {
     const el = await render();
     expect([
       [...el.children].map((part) => part.classList[0]),
-      el.querySelectorAll('.rail .row').length,
+      el.querySelectorAll('.rail .row:not(.two-only)').length,
       el.querySelectorAll('.description .line').length,
       el.querySelectorAll('.entry').length,
       el.textContent?.trim(),
     ]).toEqual([['head', 'rail', 'body'], 8, 3, 2, '']);
+  });
+  it('draws the rail as tall as the drawn one on a sheet 640 to 960 wide: three rows more, two groups of three on the left and the plan from Sprint on the right', async () => {
+    const el = await render();
+    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    const marked = (name: string) =>
+      rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
+    expect([rows.length, marked('two-only'), marked('group'), marked('column-start')]).toEqual([
+      11,
+      [8, 9, 10],
+      [3, 10],
+      [6],
+    ]);
   });
   it('draws what the page shows under 640 too: the closed Details with its two summary lines, and each entry’s time with its sentence', async () => {
     const el = await render();
