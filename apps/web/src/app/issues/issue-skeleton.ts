@@ -5,7 +5,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
 @Component({
   selector: 'app-issue-skeleton',
   imports: [IssueSkeletonHead],
-  host: { '[class.body-only]': "part() === 'body'" },
+  host: { '[class.body-only]': "part() === 'body'", '[class.framed]': 'framed()' },
   template: `
     @if (part() === 'all') {
       <app-issue-skeleton-head class="head" [framed]="framed()" />
@@ -168,6 +168,13 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
     .two-only {
       display: none;
     }
+    /* In a frame, Details as a plain issue's: all eleven rows (who, what, Created) and the rail's 17 above a group. */
+    :host(.framed) .two-only {
+      display: flex;
+    }
+    :host(.framed) .row + .row.group {
+      margin-block-start: var(--issue-skeleton-group);
+    }
     /* A sheet 640 to 960 wide, as the rail draws it there (\`details-rail.ts\`, option B): its rows in two columns from one top, who and what on the left (two groups of three), the plan and the date on the right from Sprint, so the card is as tall as the drawn one. Only a wide card: the rail's 480, less this card's own 16 a side (a container measures inside its padding). */
     .rail {
       container-type: inline-size;
@@ -194,7 +201,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
         }
       }
     }
-    /* Under 640, as the page: Details closed (its 32 toggle and the summary's two 20 lines, padded 6 and 10), the time under the sentence. */
+    /* Under 640, as the page: Details closed on the page (its 32 toggle and the summary's two 20 lines, padded 6 and 10) and open in a frame, the time under the sentence. */
     @media (width < 640px) {
       .text,
       .summary {
@@ -205,14 +212,18 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
       .rail {
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
-      .rail-heading {
+      :host(:not(.framed)) .rail-heading {
         margin-block: var(--space-10) var(--space-8);
         margin-inline: var(--space-6) 0;
       }
-      .row {
+      :host(:not(.framed)) .rows {
         display: none;
       }
-      .summary {
+      /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
+      :host(.framed) .row {
+        min-block-size: var(--control-lg);
+      }
+      :host(:not(.framed)) .summary {
         display: flex;
         gap: var(--space-6);
         padding: var(--space-4) 0 var(--space-4) var(--space-20);
@@ -241,14 +252,18 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
       .rail {
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
-      .rail-heading {
+      :host(:not(.framed)) .rail-heading {
         margin-block: var(--space-10) var(--space-8);
         margin-inline: var(--space-6) 0;
       }
-      .row {
+      :host(:not(.framed)) .rows {
         display: none;
       }
-      .summary {
+      /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
+      :host(.framed) .row {
+        min-block-size: var(--control-lg);
+      }
+      :host(:not(.framed)) .summary {
         display: flex;
         gap: var(--space-6);
         padding: var(--space-4) 0 var(--space-4) var(--space-20);
@@ -271,7 +286,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
 export class IssueSkeleton {
   /** The whole page, or only what stands under the header (`'body'`): Details, the description and Activity, under a header drawn from a seed (issue preview design, call 34). */
   readonly part = input<'all' | 'body'>('all');
-  /** In a preview's frame: the header without the page's crumbs and help (`app-issue-skeleton-head`). */
+  /** In a preview's frame: the header without the page's crumbs and help (`app-issue-skeleton-head`), and Details open with a plain issue's eleven rows at every width, as a frame draws it. */
   readonly framed = input(false);
   /** The rail's rows, the description's lines and the two activity rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). */
   protected readonly rows: readonly { w: string; group?: true; start?: true; twoOnly?: true }[] = [

@@ -63,6 +63,30 @@ describe('IssueSkeleton', () => {
       true,
     ]);
   });
+  it('keeps Details open in a frame, as the frame draws it at every width: all eleven rows of a plain issue with the rail’s group gap, never the page’s closed Details under 640', async () => {
+    const page = await render('body');
+    const frame = await render('body', true);
+    const narrow = 'width < 640px';
+    expect([
+      frame.classList.contains('framed'),
+      declared(frame.querySelector('.two-only')!, 'display'),
+      declared(frame.querySelector('.row.group')!, 'margin-block-start'),
+      declared(frame.querySelector('.rows')!, 'display', narrow),
+      declared(frame.querySelector('.summary')!, 'display', narrow),
+      declared(frame.querySelector('.row')!, 'min-block-size', narrow),
+      declared(page.querySelector('.rows')!, 'display', narrow),
+      declared(page.querySelector('.summary')!, 'display', narrow),
+    ]).toEqual([
+      true,
+      'flex | none | flex',
+      'var(--space-2) | var(--issue-skeleton-group)',
+      '',
+      '',
+      'var(--control-lg) | var(--control-lg)',
+      'none | none',
+      'flex | flex',
+    ]);
+  });
   it('draws what the page shows under 640 too: the closed Details with its two summary lines, and each entry’s time with its sentence', async () => {
     const el = await render();
     expect([

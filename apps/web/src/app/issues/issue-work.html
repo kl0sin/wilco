@@ -168,6 +168,7 @@
           <p role="status" class="tw:sr-only" i18n>Loading the issue…</p>
           <app-issue-skeleton
             [part]="'body'"
+            [framed]="holder() !== 'page'"
             aria-hidden="true"
             (animationstart)="sawSkeleton($event)"
           />

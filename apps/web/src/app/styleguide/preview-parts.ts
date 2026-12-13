@@ -67,7 +67,7 @@ const branch = branchName(CODE_BRANCH_PREFIX_DEFAULT, live.key, live.title);
           />
         </div>
         <div class="state skeleton" [attr.data-state]="'skeleton'" aria-hidden="true">
-          <app-issue-skeleton [part]="'body'" />
+          <app-issue-skeleton [part]="'body'" [framed]="true" />
         </div>
         <app-page-state
           [attr.data-state]="'missing'"
