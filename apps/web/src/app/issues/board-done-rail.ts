@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import type { BoardCard, Status } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
@@ -58,6 +59,8 @@ export function storeDoneFolded(folded: boolean): void {
   host: {
     '[attr.data-lane]': "folded() ? '' : null",
     '[class.refused]': 'folded() && refused()',
+    '[class.wl-opens]': 'turned() && !folded()',
+    '[class.wl-folds]': 'turned() && folded()',
     '[style.--st]': "target() ? 'var(--' + target()?.color + ', var(--st-done))' : null",
   },
   template: `
@@ -169,6 +172,25 @@ export function storeDoneFolded(folded: boolean): void {
         opacity: 0;
       }
     }
+    /* Open and fold (the owner, 2026-12-13): after a press, what arrives comes a small step from where the column went and fades in, the open column from the right, the rail from the left; the lanes beside it take their new width at once. Never as the board first draws it. */
+    :host(.wl-opens) {
+      animation: wl-done-open var(--dur-base) var(--curve-out);
+    }
+    :host(.wl-folds) {
+      animation: wl-done-fold var(--dur-base) var(--curve-out);
+    }
+    @keyframes wl-done-open {
+      from {
+        opacity: 0;
+        transform: translateX(var(--shift-md));
+      }
+    }
+    @keyframes wl-done-fold {
+      from {
+        opacity: 0;
+        transform: translateX(calc(var(--shift-md) * -1));
+      }
+    }
     .fold {
       position: absolute;
       inset-block-start: var(--space-6);
@@ -219,9 +241,12 @@ export class BoardDoneRail {
   readonly fold = output<boolean>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  /** A press folded or opened it: from then on a change of `folded` plays the motion. */
+  protected readonly turned = signal(false);
 
   /** Folds or opens; the button that replaces the one pressed takes the focus, so it never drops to the page. */
   protected toggle(folded: boolean): void {
+    this.turned.set(true);
     this.fold.emit(folded);
     afterNextRender(
       () => this.host.querySelector<HTMLElement>(folded ? '.rail' : '.fold')?.focus(),

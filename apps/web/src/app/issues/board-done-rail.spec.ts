@@ -9,6 +9,7 @@ import {
   readDoneChoice,
   storeDoneFolded,
 } from './board-done-rail';
+import { declared } from '../ui/atoms/testing';
 import { boardCard, status } from './testing';
 
 @Component({
@@ -56,6 +57,36 @@ describe('BoardDoneRail', () => {
     expect(el.querySelector('p')).not.toBeNull();
     expect(document.activeElement).toBe(el.querySelector('.fold'));
     el.remove();
+  });
+
+  it('moves a little as it opens and folds after a press, by transform and opacity, and never as the board first draws it', async () => {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const rail = el.querySelector('app-board-done-rail') as HTMLElement;
+    const motion = () => [rail.className.trim(), declared(rail, 'animation')];
+    const first = motion();
+    (el.querySelector('.fold') as HTMLElement).click();
+    await fixture.whenStable();
+    const folding = motion();
+    (el.querySelector('.rail') as HTMLElement).click();
+    await fixture.whenStable();
+    expect([first, folding, motion()]).toEqual([
+      ['', ''],
+      ['wl-folds', expect.stringMatching(/wl-done-fold\S* var\(--dur-base\) var\(--curve-out\)/)],
+      ['wl-opens', expect.stringMatching(/wl-done-open\S* var\(--dur-base\) var\(--curve-out\)/)],
+    ]);
+    // Only transform and opacity, a step of --shift-md: the reduced-motion tokens make it still.
+    const frames = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule): rule is CSSKeyframesRule => rule instanceof CSSKeyframesRule)
+      .filter((rule) => /wl-done-(open|fold)/.test(rule.name))
+      .map((rule) => rule.cssRules[0] as CSSKeyframeRule);
+    expect(frames.map((frame) => [frame.style.opacity, frame.style.transform])).toEqual([
+      ['0', 'translateX(var(--shift-md))'],
+      ['0', 'translateX(calc(var(--shift-md) * -1))'],
+    ]);
+    expect(frames.every((frame) => frame.style.length === 2)).toBe(true);
   });
 
   it("is a lane of the board's drag only while folded: its zone stands for the first done status and its rail takes the focus a drop gives", async () => {
