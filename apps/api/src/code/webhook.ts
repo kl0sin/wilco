@@ -323,6 +323,7 @@ export class WebhookHandler {
         : null;
       let branchId: string | null = null;
       let deletedAt: Date | null = null;
+      let wasDeletedAt: Date | null = null;
       if (branchIssues.length > 0 || kept.length > 0 || environments.length > 0) {
         const branch = await trx
           .insertInto('code_branch')
@@ -340,10 +341,11 @@ export class WebhookHandler {
               ...(marks.forced_at === undefined ? {} : { forced_at: marks.forced_at }),
             }),
           )
-          .returning(['id', 'deleted_at'])
+          .returning(['id', 'deleted_at', sql<Date | null>`old.deleted_at`.as('was_deleted_at')])
           .executeTakeFirstOrThrow();
         branchId = branch.id;
         deletedAt = branch.deleted_at;
+        wasDeletedAt = branch.was_deleted_at;
       } else {
         // A branch wilco keeps hears of its deletion, its forced push and its new head too.
         await trx
@@ -413,10 +415,29 @@ export class WebhookHandler {
           pusher: payload.pusher?.name ?? null,
           commits: kept,
         });
+      // A branch first heard at its deletion and made again: its links by name were stamped by the deletion, so this push is the first wilco hears of it.
+      const revived =
+        !payload.deleted && wasDeletedAt !== null && branchIssues.length > 0
+          ? (
+              await trx
+                .selectFrom('code_issue_link')
+                .select('issue_id')
+                .where('branch_id', '=', branchId)
+                .where('source', '=', 'branch_name')
+                .where('first_seen_at', '>=', wasDeletedAt)
+                .where('issue_id', 'in', branchIssues)
+                .execute()
+            ).map((l) => l.issue_id)
+          : [];
       // The rules: a branch first linked by its name (not by its deletion, which pushes nothing), a branch named with a key deleted, and code newly at an environment.
       const named = payload.deleted
         ? []
-        : linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id);
+        : [
+            ...new Set([
+              ...linked.filter((l) => l.source === 'branch_name').map((l) => l.issue_id),
+              ...revived,
+            ]),
+          ];
       // A deletion gives up only the work wilco knew before it: a branch first heard at its deletion (an old one cleaned up after GitHub was connected, its pull request merged long before) moves nothing. Its links are stamped in this transaction, as its deletion is, so none is older than the deletion; a deletion heard again keeps its first stamp.
       const givenUp =
         payload.deleted && branchIssues.length > 0

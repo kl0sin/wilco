@@ -1022,6 +1022,10 @@ describe('code rules', () => {
         )
         .trials.some((t) => t.issue.key === unseen.key),
     ).toBe(false);
+    // Made and pushed again, it is heard pushed: the first push wilco hears of it.
+    await put(unseen.key, 'To do');
+    await pushed(unseen);
+    expect(await statusOf(unseen.key)).toBe('In progress');
 
     const deleted = (await runs()).filter((r) =>
       [given, open, merged, closed, person].some((i) => i.key === r.key),
