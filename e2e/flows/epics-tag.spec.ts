@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Epics plan task 2.10, delivery 2: the tag everywhere, the Parent row and the Epic filter, at 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics and people.
@@ -302,7 +302,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   expect(((await made.json()) as { items: unknown[] }).items).toHaveLength(1);
 
   // 9. Reduced motion: nothing runs longer than 1 ms on the issue page after a parent change.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await page.goto(`/issues/${keys.map}`);
   if (narrow) await page.getByRole('button', { name: 'Details', exact: true }).click();
   await page.getByRole('button', { name: 'Parent: None' }).click();

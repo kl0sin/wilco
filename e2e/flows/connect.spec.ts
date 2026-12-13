@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
+import { reduceMotion } from '../motion.js';
 
 /** The JSON-RPC answer of a /mcp POST, whether the server sent it as JSON or as one server-sent event. */
 async function rpc(response: APIResponse): Promise<{ result?: { tools?: { name: string }[] } }> {
@@ -203,7 +204,7 @@ test('Connect is the ink button for a person who never connected, and goes when 
   await expect(waves.nth(1)).toHaveCSS('animation-name', 'wl-send');
   await expect(waves.nth(2)).toHaveCSS('animation-delay', '0.3s');
   await checkAccessibility(page, 'the sidebar with the Connect button');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await expect(waves.nth(1)).toHaveCSS('animation-name', 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 

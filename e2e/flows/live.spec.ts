@@ -10,6 +10,7 @@ import {
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { stampNow } from '../stamp.js';
+import { reduceMotion } from '../motion.js';
 
 // Live updates (design 2026-12-11-wilco-live-updates, "Testing"): two people each signed in on their own, Anna watching and Piotr (or his assistant) changing things, with nothing reloaded on Anna's side. The flows share one database: this one makes its own project, writes only inside it, and archives it at the end.
 test.beforeEach(({ page }) => oneList(page));
@@ -316,7 +317,7 @@ test('another person’s changes show on the board, the issue page, the list and
     expect(await leaves(fresh.key)).toEqual({ gone: true, wide: false, moving: true });
     await expect(card(phone, later.key)).toBeVisible();
     await checkAccessibility(phone, 'the board at 390 after a card left the column');
-    await phone.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(phone);
     await move(later.key, 'To do', 'In progress');
     await expect(
       column(phone, 'To do').locator(`li[data-key="${later.key}"] app-who-tag`),

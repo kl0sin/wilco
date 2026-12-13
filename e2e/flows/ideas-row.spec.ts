@@ -9,7 +9,7 @@ import {
   type Response,
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 
 // Ideas plan task 3.6: the row at work, the filters and Briefing, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on the board: a status update on IDEA-3 by pointer (a tap at 390), At risk and a sentence, Enter, the row from the answer (marked on its way, so it cannot be the typed words), the toast and Undo, the deleted update confirmed by GET /issues/:key/updates; the roving keyboard (one tab stop per row, ↓ and ↑), by keyboard (the title, → to Update, U), a health alone and its Undo; Esc giving focus back to Update; nothing above the composer moving; the filters by keyboard and in the address; Briefing's Now equal to the list's Now under the same filter. Then, once, at 1440: the owner and Impact changed in place with nothing said, kept after a reload, a 409 from a second page, Alt+↓ kept after a reload; Ewa N. off the board with nothing to change. Every assertion on what an act changed waits for the server's answer first. Each act is taken back (Undo, the value before, the move back), so the board ends as the seed left it apart from the deleted updates' lines, which history keeps, and the flow is safe to run twice. Ideas are found by title through the board's answer, never by key.
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -370,7 +370,7 @@ for (const width of [1440, 390] as const)
         await expect(row.locator('app-idea-state .cell app-health')).toHaveText(before);
 
         // Esc closes the composer and gives focus back to Update; under reduced motion it opens with nothing running.
-        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await reduceMotion(page);
         // What began before the switch (the toast's leave, the colours under the pointer) runs on at its old length: let it end first, so the sample below sees only what the opening starts.
         await page.evaluate(() =>
           Promise.all(

@@ -8,7 +8,7 @@ import {
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
@@ -1165,7 +1165,7 @@ test('copies the line for an assistant and changes nothing, opens the board from
     expect(sent).toEqual([]);
 
     // 3. Reduced motion: a keyboard move slides nothing, and a lifted card is not tilted.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     // What began before the switch (the menu's close, the handle's colours) runs on at its old length: let it end first, so the sample below sees only what the move starts.
     await page.evaluate(() =>
       Promise.all(
@@ -1564,7 +1564,7 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await checkAccessibility(page, 'the board with blocked cards and the blockers popover open');
     await page.keyboard.press('Escape');
     await expect(pop).toHaveCount(0);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await chip(3).locator('button').click();
     await expect(pop).toBeVisible();
     expect(await moving(page)).toEqual([]);

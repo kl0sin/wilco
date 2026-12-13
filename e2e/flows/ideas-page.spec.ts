@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Ideas plan task 4.6: the idea's page and the way back, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on IDEA-3: the header (stage, kicker, title, pitch, share, the latest update with "Post an update"), an update posted from the page, edited in place, deleted (the stream's line), a post taken back by the toast's Undo, and the list's row showing the header's health after Back. Then at 1440 and 390 with touch, light and dark: an epic of Depot floor (the flow's own, made each pass with one child) attached by search and Enter with the share moving, Undo, attached again, detached with Undo, its child moved to done through the API and the share moving on reload, then detached; delivers_another on an epic already attached; DSP-180's page with its "Delivers the idea" line and back, a child of it with no line. Once, at 1440 dark: an idea of this run moved to Being worked out and then to Not doing through the move panel with the note required, its reason on the list's row; the seeded Shipped and declined ideas' pages. At both widths and in both themes: Ewa N. off the board with nothing to post or attach and no menu on the updates or the comments; a reader without Dispatch (the flow attaches a Dispatch task of its own, makes Dispatch private, then puts both back) seeing a hidden epic's title alone and "and other work you cannot open". Once: Olek B. adding Ewa N. as a Member from the Members page (taken off again). Every assertion on what an act changed waits for the server's answer first. What the flow changes on seeded ideas it takes back (Undo, a delete, a detach, the visibility and the binding put back), its own ideas and epics carry the run's mark, and nothing asserts what an earlier run left, so it is safe when retried on the same database. Ideas are found by title through the board's answer, never by key.
@@ -835,7 +835,7 @@ test('reduced motion: the idea’s page runs nothing that moves', async ({ brows
   const ctx = await context(browser, 1440, 'light');
   const page = await ctx.newPage();
   try {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await signIn(page, 'jan@example.com', 'Jan S.');
     const shift = ideaOf(await board(page), SHIFT);
     await openIdea(page, shift.key);

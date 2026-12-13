@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 
 declare global {
   interface Window {
@@ -48,7 +48,7 @@ test('a page change is a view transition, skipped before it starts under reduced
   page,
 }) => {
   await countTransitions(page);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await signIn(page);
   await page.locator('app-page-header').getByRole('link', { name: 'New project' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeFocused();

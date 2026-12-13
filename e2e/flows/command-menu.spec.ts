@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
@@ -856,7 +856,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
             .filter((ms) => ms > 0.011),
         ),
       );
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await page.goto(`/issues/${DSP}-1`);
   await expect(arrivalHeading).toBeVisible();
   await page.evaluate(() =>
