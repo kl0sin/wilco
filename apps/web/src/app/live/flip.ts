@@ -22,7 +22,7 @@ const within = (root: HTMLElement, element: HTMLElement): Place => {
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** An element an exit holds at its end (`fill: forwards`: the board's card sliding out at 390, a row fading out) is leaving: a slide would pull it back into its place. An entrance fills both ways (it holds its start through its delay) and stays in effect when done, so it is not one. */
+/** An element a script's exit holds at its end with `fill: forwards` is leaving: a slide would pull it back into its place. That catches the board's card sliding out at 390 (board-page.ts `leave`), `fadeOut` (attachments/glide.ts) and the drag's flight (pointer-drag.ts). The CSS exits (`wl-exit`, `wl-fade-out`) and the entrances fill `both` and are not caught: a finished one stays in effect, so `both` cannot tell leaving from done. */
 const leaving = (element: HTMLElement): boolean =>
   typeof element.getAnimations === 'function' &&
   element.getAnimations().some((each) => each.effect?.getTiming().fill === 'forwards');
