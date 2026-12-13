@@ -12,13 +12,11 @@ import {
   Component,
   DestroyRef,
   Directive,
-  Injector,
   ElementRef,
   type TemplateRef,
   afterNextRender,
   booleanAttribute,
   computed,
-  effect,
   inject,
   input,
   model,
@@ -26,7 +24,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { announcePolitely } from '../atoms/announce';
 import { Icon } from '../atoms/icon';
 import { MenuItem, MenuPanel } from '../atoms/menu';
 import { SearchField } from '../atoms/search-field';
@@ -290,14 +287,6 @@ export class FilterMenu {
       ? $localize`No match for “${query}:query:”.`
       : (this.emptyLabel() ?? $localize`Nothing to choose from.`);
   });
-
-  constructor() {
-    const injector = inject(Injector);
-    // Said politely: the line is put in place beside the menu, and a freshly inserted status is not reliably read.
-    effect(() => {
-      if (!this.any() && this.query().trim()) announcePolitely(injector, this.none());
-    });
-  }
 
   protected toggle(value: string): void {
     const values = this.values();
