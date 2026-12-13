@@ -92,6 +92,62 @@ describe('BoardDoneRail', () => {
     expect(frames.every((frame) => frame.style.length === 2)).toBe(true);
   });
 
+  it('plays the motion only for a press: once it has played, a fold or an open the window causes changes the column at once', async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const rail = el.querySelector('app-board-done-rail') as HTMLElement;
+    const played = () => {
+      rail.dispatchEvent(new Event('animationend', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    const window = async (folded: boolean) => {
+      host.folded.set(folded);
+      await fixture.whenStable();
+      return rail.className.trim();
+    };
+    (el.querySelector('.fold') as HTMLElement).click();
+    await fixture.whenStable();
+    const pressed = rail.className.trim();
+    // A child's own motion (the refusal's fade) ending says nothing about the column's.
+    el.querySelector('p')?.dispatchEvent(new Event('animationend', { bubbles: true }));
+    fixture.detectChanges();
+    const child = rail.className.trim();
+    played();
+    // Opened by the window, folded by it again (the pressed state back): neither plays.
+    expect([pressed, child, await window(false), await window(true)]).toEqual([
+      'wl-folds',
+      'wl-folds',
+      '',
+      '',
+    ]);
+    (el.querySelector('.rail') as HTMLElement).click();
+    await fixture.whenStable();
+    expect(rail.className.trim()).toBe('wl-opens');
+  });
+
+  it('plays nothing for a window change after a press the page did not follow', async () => {
+    @Component({
+      imports: [BoardDoneRail],
+      template: `<app-board-done-rail [folded]="folded()"
+        ><p i18n>Done issues</p></app-board-done-rail
+      >`,
+    })
+    class Deaf {
+      readonly folded = signal(false);
+    }
+    const fixture = TestBed.createComponent(Deaf);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const rail = el.querySelector('app-board-done-rail') as HTMLElement;
+    (el.querySelector('.fold') as HTMLElement).click();
+    await fixture.whenStable();
+    fixture.componentInstance.folded.set(true);
+    await fixture.whenStable();
+    expect(rail.className.trim()).toBe('');
+  });
+
   it("is a lane of the board's drag only while folded: its zone stands for the first done status and its rail takes the focus a drop gives", async () => {
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
