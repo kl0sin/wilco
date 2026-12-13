@@ -215,8 +215,18 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
         };
       }),
     );
+  // The pane stamps an issue opened once it has drawn it, not when it shows the row's seed (design, "Opened"): the walk waits for each stamp, or under load N passes the issue before it was ever opened (flaky :238, 2026-12-13).
+  const stamped = (key: string) =>
+    you.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/issues/${key}/seen`) &&
+        response.ok(),
+    );
+  let opened = stamped(listOrder[0]!);
   await you.locator(`a[data-peek="${listOrder[0]}"]`).click();
   await expect(you.getByRole('region', { name: `Preview of ${listOrder[0]}` })).toBeVisible();
+  await opened;
   // Its opening motion ended (loops such as a skeleton's shimmer are left alone).
   await you.evaluate(() =>
     Promise.all(
@@ -230,8 +240,10 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   expect(lines.length).toBeGreaterThan(0);
   expect(lines).toEqual(lines.map(() => ({ cut: false, inside: true })));
   await you.locator(`a[data-peek="${listOrder[0]}"]`).focus();
+  opened = stamped(listOrder[1]!);
   await press(you, 'n');
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
+  await opened;
   await press(you, 'n');
   await expect(nothingElse(you)).toBeVisible();
   // Opened in the pane, each row's line changes in place, with no new read: the mention still waits on her, the assignment says nothing more.
