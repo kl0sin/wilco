@@ -46,6 +46,22 @@ describe('flip (live updates design, "How a change looks")', () => {
     expect((still.firstElementChild as HTMLElement).animate).not.toHaveBeenCalled();
   });
 
+  it('leaves a row an exit holds at its end where it is, so a live read inside its slide-out never pulls it back (board-card-390 review)', () => {
+    motion(false);
+    const stood = measure(rows({ 'DSP-1': 0, 'DSP-2': 40 }));
+    document.body.innerHTML = '';
+    const after = rows({ 'DSP-2': 0, 'DSP-1': 40 });
+    const row = (key: string) => after.querySelector(`[data-key="${key}"]`) as HTMLElement;
+    // DSP-1 slides out to the right and fades, held at its end (`fill: forwards`), as the board's leaving card at 390.
+    row('DSP-1').getAnimations = () =>
+      [{ effect: { getTiming: () => ({ fill: 'forwards' }) } }] as unknown as Animation[];
+    row('DSP-2').getAnimations = () =>
+      [{ effect: { getTiming: () => ({ fill: 'auto' }) } }] as unknown as Animation[];
+    slide(after, stood);
+    expect(row('DSP-1').animate).not.toHaveBeenCalled();
+    expect(row('DSP-2').animate).toHaveBeenCalledTimes(1);
+  });
+
   it('moves nothing under reduced motion', () => {
     motion(true);
     const stood = measure(rows({ 'DSP-1': 0, 'DSP-2': 40 }));

@@ -22,6 +22,14 @@ const within = (root: HTMLElement, element: HTMLElement): Place => {
 const reduced = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** An element an exit holds at its end (`fill: forwards`: the board's card sliding out at 390, a row fading out) is leaving: a slide would pull it back into its place. */
+const leaving = (element: HTMLElement): boolean =>
+  typeof element.getAnimations === 'function' &&
+  element.getAnimations().some((each) => {
+    const fill = each.effect?.getTiming().fill;
+    return fill === 'forwards' || fill === 'both';
+  });
+
 /** A duration token in ms, as `from` (the page's root unless given) reads it: the production build writes it in seconds (`.28s`), the source in ms. */
 export function tokenMs(
   name: string,
@@ -65,7 +73,7 @@ export function slide(root: HTMLElement, stood: Stood): void {
     getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--curve-move').trim() ||
     'ease';
   for (const element of elements) {
-    if (typeof element.animate !== 'function') continue;
+    if (typeof element.animate !== 'function' || leaving(element)) continue;
     const key = element.dataset['key'] ?? '';
     const was = stood.rects.get(key);
     if (!was) {
