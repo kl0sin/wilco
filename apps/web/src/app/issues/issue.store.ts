@@ -1138,9 +1138,12 @@ export class IssueStore {
     const seen = new Set(this.activity().map(entryKey));
     return trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(this.key)}`;
+      // Activity's first page beside the issue, so a change shows in Details and Activity in one paint.
+      const activity = this.readActivity();
       const [issue, links] = await Promise.all([
         this.api.get(path, issueSchema),
         this.api.get(`${path}/links`, issueLinksSchema),
+        activity.page,
       ]);
       if (this.run !== run) return null;
       if (!issue.ok) {
@@ -1154,7 +1157,7 @@ export class IssueStore {
       this.confirmed = issue.data;
       this.issue.set(issue.data);
       if (links.ok) this.links.set(links.data.items);
-      await this.reloadActivity(run);
+      await this.reloadActivity(run, activity);
       if (this.run !== run) return null;
       return { before, fresh: this.activity().filter((item) => !seen.has(entryKey(item))) };
     });
@@ -1180,11 +1183,20 @@ export class IssueStore {
     if (this.run === run && project.ok) this.project.set(project.data);
   }
 
-  /** Reads the first page under the current filter again (plan Task 2.2, "States"). When the loaded list reaches the new page's oldest entry, the new page replaces the entries from the top down to it and the earlier entries and their cursor stay; when it does not, or only the first page was loaded, the new page and its cursor replace the list. Dropped when a filter change or a link read began meanwhile. */
-  private async reloadActivity(run: number): Promise<void> {
+  /** Asks for Activity's first page under the current filter, with what `reloadActivity` checks its answer against. */
+  private readActivity() {
     const show = this.show();
-    const loads = this.activityLoads;
-    const page = await this.api.get(this.activityPath(show), streamPage);
+    return {
+      show,
+      loads: this.activityLoads,
+      page: this.api.get(this.activityPath(show), streamPage),
+    };
+  }
+
+  /** Reads the first page under the current filter again (plan Task 2.2, "States"), or takes `read`, asked for earlier. When the loaded list reaches the new page's oldest entry, the new page replaces the entries from the top down to it and the earlier entries and their cursor stay; when it does not, or only the first page was loaded, the new page and its cursor replace the list. Dropped when a filter change or a link read began meanwhile. */
+  private async reloadActivity(run: number, read = this.readActivity()): Promise<void> {
+    const { show, loads } = read;
+    const page = await read.page;
     if (this.run !== run || this.activityLoads !== loads || !page.ok) return;
     this.activityLoads++;
     const oldest = page.data.items.at(-1);

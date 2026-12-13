@@ -172,6 +172,42 @@ describe('IssueStore', () => {
     expect(server.calls.filter((call) => call.path === '/issues/FLT-449')).toHaveLength(3);
   });
 
+  it('draws a live change in Details and its Activity entry together (flaky-axe minor)', async () => {
+    const entry = {
+      type: 'change' as const,
+      requestId: '019aa0c0-0000-7000-8000-000000000612',
+      occurredAt: '2026-11-23T09:02:00.000Z',
+      actor: PEOPLE[1] ?? null,
+      via: 'web' as const,
+      clientName: null,
+      changes: [],
+    };
+    const { store, server } = await setup({
+      'GET /issues/FLT-449/activity': [
+        ok({ items: [], nextCursor: null }),
+        ok({ items: [entry], nextCursor: null }),
+      ],
+    });
+    let open = () => undefined as void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let asked = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/issues/FLT-449/activity')) {
+        asked = true;
+        await gate;
+      }
+      return server.fetch(input, init);
+    });
+    const live = store.live();
+    await vi.waitFor(() => expect(asked).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The issue's answer is in, its Activity's not yet: Details waits for it.
+    expect(store.issue()?.version).toBe(fleetIssue().version);
+    open();
+    expect((await live)?.fresh).toHaveLength(1);
+    expect(store.issue()).toEqual(fresh);
+  });
+
   it('shows what a reload would when the issue is gone on a live read', async () => {
     const { store } = await setup({
       'GET /issues/FLT-449': [ok(fleetIssue()), refused(404, 'issue_not_found')],
