@@ -1639,7 +1639,8 @@ const UPDATE_FIELDS = Object.keys(updateIssueInput.shape).filter(
   (field): field is keyof typeof updateIssueInput.shape => field !== 'key' && field !== 'version',
 );
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// In any case, as the contracts' z.uuid() takes it; handed on in lower case, as ids are stored and compared.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // An assignee as create_issue and update_issue take it (MCP connect, delivery A1): "me", an id, or a person's whole name (any case) or email address that matches exactly one person find_users would find for this token; anything else is refused naming the people it could be, so the assistant asks instead of guessing.
 async function assigneeOf(
@@ -1650,7 +1651,8 @@ async function assigneeOf(
 ): Promise<string | null | undefined> {
   // "me" in any case: a person field's value comes as sent (assignee's contract already lower-cases it).
   if (value?.toLowerCase() === 'me') return resolveMe(access, 'me');
-  if (value === undefined || value === null || UUID.test(value)) return value;
+  if (value === undefined || value === null) return value;
+  if (UUID.test(value)) return value.toLowerCase();
   const exact = await people.find(access, value, 10, true);
   const [only] = exact;
   if (only && exact.length === 1) return only.id;

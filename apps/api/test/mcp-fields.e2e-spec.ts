@@ -135,6 +135,35 @@ describe('custom values and delete over MCP', () => {
       expect(rest.customValues[platforms.id]).toHaveLength(2);
     });
 
+    it('takes an id from find_users in upper case as that person, for a person field and an assignee', async () => {
+      const upper = f.piotr.userId.toUpperCase();
+      const made = await callTool(anna, 'create_issue', {
+        project: 'FLT',
+        title: 'Dock door sensor drops out',
+        type: 'Task',
+        assignee: upper,
+        fields: { Reviewer: upper },
+      });
+      expect(made.isError).toBe(false);
+      expect(issueOf(made).customValues).toEqual({ Reviewer: 'Piotr' });
+      expect(issueOf(made).assignee).toEqual({ id: f.piotr.userId, name: 'Piotr' });
+      const changed = await callTool(anna, 'update_issue', {
+        key: issueOf(made).key,
+        version: issueOf(made).version,
+        fields: { Reviewer: f.anna.userId.toUpperCase() },
+      });
+      expect(changed.isError).toBe(false);
+      const rest = (
+        await as()
+          .get(`/issues/${issueOf(made).key}`)
+          .expect(200)
+      ).body;
+      expect(rest.customValues[reviewer.id]).toBe(f.anna.userId);
+      const found = await callTool(anna, 'search_issues', { project: 'FLT', assignee: upper });
+      expect(found.isError).toBe(false);
+      expect(found.text).toContain(issueOf(made).key);
+    });
+
     it('changes and clears on update, one history row each, and names the fields it changed', async () => {
       const issue = issueOf(
         await callTool(anna, 'create_issue', {
