@@ -1711,6 +1711,21 @@ describe('BacklogStore', () => {
         expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
       });
 
+      it('leaves it where the person moved it during a group’s Try again, not in the group as well', async () => {
+        const held: Record<string, Promise<void>> = {};
+        const { store, keys } = setup({ ...GROUPED, ...ADD, [ORDER]: placed('FLT-7') }, held);
+        await store.load('FLT', { view: 'grouped' });
+        const read = gate();
+        held[NONE] = read.promise;
+        const retried = store.retry('epic:none');
+        await new Promise((resolve) => setTimeout(resolve));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(await store.place(['FLT-7'], 15, { at: 'top' })).toEqual({ ok: true });
+        read.open();
+        expect(await retried).toBe(true);
+        expect([keys('epic:none'), keys(15)]).toEqual([['FLT-6'], ['FLT-7']]);
+      });
+
       it('keeps it over a joined group read back that began before the add answered', async () => {
         const back = gate();
         let reached = false;

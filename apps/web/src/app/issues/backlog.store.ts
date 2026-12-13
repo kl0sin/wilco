@@ -953,13 +953,14 @@ export class BacklogStore {
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not, put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not (nor `elsewhere`, the rows of the lists it leaves as they are), put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
     adds: readonly { list: ListId; item: IssueListItem }[],
+    elsewhere: readonly IssueListItem[] = [],
   ): void {
-    const held = new Set([...lists.values()].flat().map((item) => item.id));
+    const held = new Set([...lists.values(), elsewhere].flat().map((item) => item.id));
     for (const { list, item } of adds) {
       const rows = lists.get(list);
       if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
@@ -1166,7 +1167,9 @@ export class BacklogStore {
     { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
     adds: number,
   ): void {
-    this.keepAdds(lists, cursors, this.adds.after(adds));
+    // A row the lists not read hold (moved there meanwhile) is not put back here too.
+    const elsewhere = [...this.base].flatMap(([id, rows]) => (lists.has(id) ? [] : rows));
+    this.keepAdds(lists, cursors, this.adds.after(adds), elsewhere);
     this.failedValue.update((now) => {
       const next = new Set([...now].filter((id) => !lists.has(id)));
       failed.forEach((id) => next.add(id));
