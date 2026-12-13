@@ -10,7 +10,9 @@
       message="Loading the issue…"
       i18n-message
     >
-      <div class="layout" (animationstart)="sawSkeleton($event)"><app-issue-skeleton /></div>
+      <div class="layout" (animationstart)="sawSkeleton($event)">
+        <app-issue-skeleton [framed]="holder() !== 'page'" />
+      </div>
     </app-page-state>
   }
   @case ('missing') {

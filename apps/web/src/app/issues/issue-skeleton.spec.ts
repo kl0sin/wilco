@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
 import { IssueSkeleton } from './issue-skeleton';
 
-async function render(part: 'all' | 'body' = 'all') {
+async function render(part: 'all' | 'body' = 'all', framed = false) {
   const fixture = TestBed.createComponent(IssueSkeleton);
   fixture.componentRef.setInput('part', part);
+  fixture.componentRef.setInput('framed', framed);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -37,6 +38,29 @@ describe('IssueSkeleton', () => {
       [8, 9, 10],
       [3, 10],
       [6],
+    ]);
+  });
+  it('draws a header as tall as the page’s: the crumbs, the key line, a title of two lines, the status row with Send to, the two copies and Assigned to, and the follow line; in a frame no crumbs and no help’s room', async () => {
+    const parts = (el: HTMLElement) =>
+      [...el.querySelector('.head')!.children].map((part) => part.classList[0]);
+    const page = await render();
+    const frame = await render('all', true);
+    expect([
+      parts(page),
+      page.querySelectorAll('.title > .wl-skeleton').length,
+      [...page.querySelector('.status')!.children].map((part) => part.classList[0]),
+      page.querySelectorAll('.copies .copy > .wl-skeleton').length,
+      declared(page.querySelector('.head')!, 'padding-inline-end'),
+      parts(frame),
+      frame.querySelector('.head')!.classList.contains('framed'),
+    ]).toEqual([
+      ['crumbs', 'key', 'title', 'status', 'wl-skeleton'],
+      2,
+      ['wl-skeleton', 'wl-skeleton', 'copies', 'wl-skeleton'],
+      2,
+      'var(--issue-skeleton-help)',
+      ['key', 'title', 'status', 'wl-skeleton'],
+      true,
     ]);
   });
   it('draws what the page shows under 640 too: the closed Details with its two summary lines, and each entry’s time with its sentence', async () => {
