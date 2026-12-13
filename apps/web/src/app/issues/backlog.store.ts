@@ -538,15 +538,20 @@ export class BacklogStore {
     });
   }
 
-  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped. */
+  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped, unless the filter asked for is the one shown (Try again of it, or a change back to it): then the pages of Show more on their way are kept and read on by, as `reread` does. */
   filter(next: Filters): Promise<void> {
     this.asked = backlogFilters(next);
-    this.stale();
+    const same = filtersKey(this.asked) === filtersKey(this.shownValue());
+    if (!same) this.stale();
     this.refreshingValue.set(true);
     const { run } = this;
-    const done = this.queue.then(() => this.reload(run));
+    const mores = same ? [...this.mores] : [];
+    const done = this.queue.then(async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run);
+    });
     this.queue = done;
-    // A page of Show more on its way was dropped by `stale`; one pressed meanwhile is read after this, as after `reread`.
+    // A page of Show more pressed meanwhile is read after this, as after `reread`.
     return this.during(this.rereads, () => done);
   }
 

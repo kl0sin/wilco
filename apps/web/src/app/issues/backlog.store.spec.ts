@@ -611,39 +611,42 @@ describe('BacklogStore', () => {
       },
     );
 
-    it('reads again by a page of Show more on its way when refresh() begins (live-guard review 2026-12-12)', async () => {
-      const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
-      const [on, last] = [gate(), gate()];
-      let reads = 0;
-      // Show more's first page answers at once, a read on by it waits for `on`; the next page, pressed before refresh(), waits for `last`.
-      const held = {
-        get [`GET ${NEXT}`]() {
-          return reads++ === 0 ? Promise.resolve() : on.promise;
-        },
-        [`GET ${LAST}`]: last.promise,
-      };
-      const { store, keys } = setup(
-        {
-          ...PAGED,
-          [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
-          [`GET ${LAST}`]: page(list('FLT-7')),
-        },
-        held,
-      );
-      await store.load('FLT');
-      expect(await store.more('backlog')).toBe(true);
-      const more = store.more('backlog');
-      const read = store.refresh();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      last.open();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      on.open();
-      await Promise.all([more, read]);
-      const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
-      expect(keys('backlog')).toEqual(all);
-      await store.reread(async (change) => change());
-      expect(keys('backlog')).toEqual(all);
-    });
+    it.each(['refresh', 'again'] as const)(
+      'reads again by a page of Show more on its way when %s() begins (live-guard review 2026-12-12; live-races review: Try again)',
+      async (how) => {
+        const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
+        const [on, last] = [gate(), gate()];
+        let reads = 0;
+        // Show more's first page answers at once, a read on by it waits for `on`; the next page, pressed before refresh(), waits for `last`.
+        const held = {
+          get [`GET ${NEXT}`]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+          [`GET ${LAST}`]: last.promise,
+        };
+        const { store, keys } = setup(
+          {
+            ...PAGED,
+            [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
+            [`GET ${LAST}`]: page(list('FLT-7')),
+          },
+          held,
+        );
+        await store.load('FLT');
+        expect(await store.more('backlog')).toBe(true);
+        const more = store.more('backlog');
+        const read = how === 'refresh' ? store.refresh() : store.again();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        last.open();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        on.open();
+        await Promise.all([more, read]);
+        const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
+        expect(keys('backlog')).toEqual(all);
+        await store.reread(async (change) => change());
+        expect(keys('backlog')).toEqual(all);
+      },
+    );
   });
 
   describe('a page of Show more beside a read again that does not wait for it (fix review 2026-12-13)', () => {
