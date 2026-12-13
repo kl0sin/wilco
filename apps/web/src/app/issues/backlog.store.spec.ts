@@ -646,6 +646,196 @@ describe('BacklogStore', () => {
     });
   });
 
+  describe('a page of Show more beside a read again that does not wait for it (fix review 2026-12-13)', () => {
+    /** Sprint 14 in three pages: its first, the one Show more brought, the one on its way. */
+    const S14_NEXT = `${SPRINT_14}&cursor=s1`;
+    const S14_LAST = `${SPRINT_14}&cursor=s2`;
+    const PAGES = {
+      [SPRINT_14]: page(list('FLT-4', 'FLT-5'), 's1'),
+      [S14_NEXT]: page(list('FLT-10', 'FLT-11'), 's2'),
+      [S14_LAST]: page(list('FLT-12')),
+    };
+    const ALL = ['FLT-4', 'FLT-5', 'FLT-10', 'FLT-11', 'FLT-12'];
+    const GROUPS = {
+      'GET /projects/FLT/epics?limit=20': ok(EPICS),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page(list('FLT-1')),
+    };
+    /** What reads every list again without waiting for Show more: a refused move, a refused sprint change, a refused epic move (each inside or beside the move queue). */
+    const REFUSALS = {
+      move: {
+        routes: { [ORDER]: refused(409, 'sprint_ended') },
+        view: 'one' as const,
+        act: (store: BacklogStore) => store.place(['FLT-1'], 15, { at: 'top' }),
+      },
+      'sprint change': {
+        routes: { 'PATCH /projects/FLT/sprints/15': refused(409, 'version_conflict') },
+        view: 'one' as const,
+        act: (store: BacklogStore) => store.changeSprint(15, { name: 'Pilot' }),
+      },
+      'epic move': {
+        routes: { ...GROUPS, [ORDER]: refused(409, 'status_changed') },
+        view: 'grouped' as const,
+        act: (store: BacklogStore) => store.moveEpic('FLT-212', { before: 'FLT-180' }),
+      },
+    };
+    const asked = (path: string) =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(([input]) => input === `/api/v1${path.slice(4)}`).length;
+
+    it.each(Object.keys(REFUSALS) as (keyof typeof REFUSALS)[])(
+      'keeps a page on its way that answers while a refused %s’s read reads the list on by the pages it counted, and counts it',
+      async (name) => {
+        const { routes, view, act } = REFUSALS[name];
+        const [on, last] = [gate(), gate()];
+        let reads = 0;
+        // Show more's first read of the second page answers at once; the read again's, reading the list on by it, waits.
+        const held = {
+          get [S14_NEXT]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+          [S14_LAST]: last.promise,
+        };
+        const { store, keys } = setup({ ...routes, ...PAGES }, held);
+        await store.load('FLT', { view });
+        expect(await store.more(14)).toBe(true);
+        const more = store.more(14);
+        const done = act(store);
+        await vi.waitFor(() => expect(reads).toBe(2));
+        last.open();
+        expect(await more).toBe(true);
+        expect(keys(14)).toEqual(ALL);
+        on.open();
+        expect((await done).ok).toBe(false);
+        expect(keys(14)).toEqual(ALL);
+        await store.reread(async (change) => change());
+        expect(keys(14)).toEqual(ALL);
+      },
+    );
+
+    it('leaves out of a list it keeps a row the read found in another list (moved meanwhile)', async () => {
+      const [on, last] = [gate(), gate()];
+      let reads = 0;
+      const held = {
+        get [S14_NEXT]() {
+          return reads++ === 0 ? Promise.resolve() : on.promise;
+        },
+        [S14_LAST]: last.promise,
+      };
+      const { store, keys } = setup(
+        {
+          ...REFUSALS.move.routes,
+          ...PAGES,
+          // Another person moved FLT-10 to the backlog: the refusal's read finds it there.
+          [BACKLOG]: [
+            page(list('FLT-1', 'FLT-2', 'FLT-3')),
+            page(list('FLT-1', 'FLT-2', 'FLT-3', 'FLT-10')),
+          ],
+        },
+        held,
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const done = REFUSALS.move.act(store);
+      await vi.waitFor(() => expect(reads).toBe(2));
+      last.open();
+      expect(await more).toBe(true);
+      on.open();
+      expect((await done).ok).toBe(false);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-10']);
+      expect(keys(14)).toEqual(['FLT-4', 'FLT-5', 'FLT-11', 'FLT-12']);
+    });
+
+    it.each([...(Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]), 'early end' as const])(
+      'reads a page pressed while a %s’s read is on its way after it, on from the lists it shows',
+      async (name) => {
+        const early = name === 'early end';
+        const { routes, view, act } = early
+          ? {
+              routes: { 'POST /projects/FLT/sprints/15/end': ok(SPRINTS) },
+              view: 'one' as const,
+              act: (store: BacklogStore) => store.endSprint(15),
+            }
+          : REFUSALS[name];
+        const read = gate();
+        let reads = 0;
+        // The read again's read of sprint 14 waits: on by the page Show more brought (a refusal's), or its first page (an early end's, which reads first pages only).
+        const path = early ? SPRINT_14 : S14_NEXT;
+        const held = {
+          get [path]() {
+            return reads++ === 0 ? Promise.resolve() : read.promise;
+          },
+        };
+        const { store, keys } = setup({ ...routes, ...PAGES }, held);
+        await store.load('FLT', { view });
+        expect(await store.more(14)).toBe(true);
+        const done = act(store);
+        await vi.waitFor(() => expect(reads).toBe(2));
+        const more = store.more(14);
+        await new Promise((resolve) => setTimeout(resolve));
+        // It waits for the read again: nothing is asked by the lists that read replaces.
+        expect(asked(S14_LAST)).toBe(0);
+        read.open();
+        await done;
+        expect(await more).toBe(true);
+        expect(keys(14)).toEqual(early ? ['FLT-4', 'FLT-5', 'FLT-10', 'FLT-11'] : ALL);
+      },
+    );
+
+    it('drops a page on its way when an early end began, once the end showed every list’s first page', async () => {
+      const [read, last] = [gate(), gate()];
+      let reads = 0;
+      const held = {
+        get [SPRINT_14]() {
+          return reads++ === 0 ? Promise.resolve() : read.promise;
+        },
+        [S14_LAST]: last.promise,
+      };
+      const { store, keys } = setup(
+        { 'POST /projects/FLT/sprints/15/end': ok(SPRINTS), ...PAGES },
+        held,
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const ending = store.endSprint(15);
+      await vi.waitFor(() => expect(reads).toBe(2));
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      last.open();
+      // Its page follows a list no longer shown: put under the first page, it would leave a gap.
+      expect(await more).toBeNull();
+      expect(keys(14)).toEqual(['FLT-4', 'FLT-5']);
+      expect(store.cursors().get(14)).toBe('s1');
+    });
+
+    it('keeps a page that answers while a sprint change reads a new sprint’s first page (that read keeps every list shown)', async () => {
+      const added = {
+        ...SPRINTS,
+        sprints: [...SPRINTS.sprints, { ...SPRINTS.sprints[1]!, number: 16, name: 'Sprint 16' }],
+      };
+      const [fresh, last] = [gate(), gate()];
+      const S16 = 'GET /projects/FLT/issues?sprint=16&limit=100';
+      const { store, keys } = setup(
+        { 'PATCH /projects/FLT/sprints/15': ok(added), [S16]: page([]), ...PAGES },
+        { [S16]: fresh.promise, [S14_LAST]: last.promise },
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const changed = store.changeSprint(15, { name: 'Pilot' });
+      await vi.waitFor(() => expect(asked(S16)).toBe(1));
+      last.open();
+      expect(await more).toBe(true);
+      fresh.open();
+      expect(await changed).toEqual({ ok: true });
+      expect(keys(14)).toEqual(ALL);
+    });
+  });
+
   it('never shows a row of the next page that another list already shows', async () => {
     const { store, keys } = setup({
       [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
@@ -1847,17 +2037,20 @@ describe('BacklogStore', () => {
           [BACKLOG]: page(list('FLT-1'), 'c1'),
           [`${BACKLOG}&cursor=c1`]: page(list('FLT-9')),
           ...FILTERED,
+          // The filter's backlog has a next page: once the filter's read is shown, the page pressed before it still has a cursor to read, which it must not.
+          [F_BACKLOG]: page(list('FLT-2'), 'f1'),
+          [`${F_BACKLOG}&cursor=f1`]: page(list('FLT-8')),
         },
         { [F_BACKLOG]: read.promise },
       );
       await store.load('FLT');
       const changed = store.filter(BUGS);
       const between = store.more('backlog');
-      await new Promise((resolve) => setTimeout(resolve, 20));
       read.open();
       await changed;
       expect(await between).toBeNull();
       expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(0);
+      expect(asked(`${F_BACKLOG.slice(4)}&cursor=f1`)).toBe(0);
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 

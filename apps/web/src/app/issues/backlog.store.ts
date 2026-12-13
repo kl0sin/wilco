@@ -301,6 +301,8 @@ export class BacklogStore {
           issueListSchema,
         );
         if (this.run !== run || this.generation !== generation) return null;
+        // The list was read again meanwhile from its first page (an early end's read): this page does not follow the rows it shows.
+        if ((this.cursorsValue().get(id) ?? null) !== from) return null;
         if (!page.ok) return false;
         // A row any list already shows is not repeated: one moved meanwhile, or a page that overlaps the last.
         const ids = new Set([...this.base.values()].flat().map((item) => item.id));
@@ -876,14 +878,16 @@ export class BacklogStore {
     return done;
   }
 
-  /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
-  private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
-    ++this.reloading;
-    try {
-      await this.readAll(run, draw);
-    } finally {
-      --this.reloading;
-    }
+  /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. A page of Show more pressed meanwhile waits for it (`rereads`), so it reads on from the lists this shows; it never waits for one itself, as it may run inside the move queue, which a page pressed during a queued read again waits on (`keepGrown` keeps a page that answers while it reads on). */
+  private reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
+    return this.during(this.rereads, async () => {
+      ++this.reloading;
+      try {
+        await this.readAll(run, draw);
+      } finally {
+        --this.reloading;
+      }
+    });
   }
 
   private async readAll(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
@@ -900,8 +904,10 @@ export class BacklogStore {
       typeof loaded !== 'string' &&
       filtersKey(loaded.filters) === filtersKey(this.shownValue())
     ) {
-      await this.readOn(loaded, run);
+      const counted = await this.readOn(loaded, run);
       if (this.run !== run || this.reloads !== mine) return;
+      // With nothing awaited before the paint below (a read again with `draw` waited for Show more), so no page answers in between.
+      this.keepGrown(loaded, counted);
     }
     this.refreshingValue.set(false);
     if (loaded === 'missing') this.stateValue.set('missing');
@@ -954,11 +960,13 @@ export class BacklogStore {
     }
   }
 
-  /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. */
-  private async readOn(loaded: Loaded, run: number): Promise<void> {
+  /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. Answers the pages it counted for each list. */
+  private async readOn(loaded: Loaded, run: number): Promise<Map<ListId, number>> {
+    const counted = new Map<ListId, number>();
     await Promise.all(
       [...loaded.lists].map(async ([id, first]) => {
         const pages = this.extraPages.get(id) ?? 0;
+        counted.set(id, pages);
         let rows = first;
         let cursor = loaded.cursors.get(id) ?? null;
         for (let read = 0; cursor !== null && read < pages; read++) {
@@ -975,25 +983,46 @@ export class BacklogStore {
         loaded.cursors.set(id, cursor);
       }),
     );
+    return counted;
   }
 
-  /** Every list's first page again, for the sprints given (after an early end moved issues). */
-  private async readLists(key: string, list: SprintList, run: number): Promise<void> {
-    const { generation } = this;
-    const adds = this.adds.mark();
-    const [backlog, pages] = await Promise.all([
-      this.readBacklog(key, this.shownValue()),
-      this.sprintPages(key, list, this.shownValue()),
-    ]);
-    if (this.run !== run) return;
-    // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
-    if (this.generation !== generation) return this.reload(run);
-    if (!backlog.ok || pages === null) return;
-    // First pages only: a later read again reads none of the pages Show more brought before.
-    this.extraPages.clear();
-    const lists = this.listsOf(backlog.data, list, pages);
-    this.keepAdds(lists.lists, lists.cursors, adds);
-    this.showBacklog(lists);
+  /** A list a page of Show more grew while `readOn` read (one on its way when the read began) keeps what it shows, that page with it, so the pages counted are the pages shown; a row another list of `loaded` holds leaves it (moved meanwhile). */
+  private keepGrown(loaded: Loaded, counted: ReadonlyMap<ListId, number>): void {
+    for (const [id, pages] of counted) {
+      const shown = this.base.get(id);
+      if (!shown || (this.extraPages.get(id) ?? 0) === pages) continue;
+      const elsewhere = new Set(
+        [...loaded.lists].flatMap(([other, rows]) =>
+          other === id ? [] : rows.map((row) => row.id),
+        ),
+      );
+      loaded.lists.set(
+        id,
+        shown.filter((row) => !elsewhere.has(row.id)),
+      );
+      loaded.cursors.set(id, this.cursorsValue().get(id) ?? null);
+    }
+  }
+
+  /** Every list's first page again, for the sprints given (after an early end moved issues). A page of Show more pressed meanwhile waits for it, as for `reload`; one already on its way is dropped once these show (`more`). */
+  private readLists(key: string, list: SprintList, run: number): Promise<void> {
+    return this.during(this.rereads, async () => {
+      const { generation } = this;
+      const adds = this.adds.mark();
+      const [backlog, pages] = await Promise.all([
+        this.readBacklog(key, this.shownValue()),
+        this.sprintPages(key, list, this.shownValue()),
+      ]);
+      if (this.run !== run) return;
+      // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
+      if (this.generation !== generation) return this.reload(run);
+      if (!backlog.ok || pages === null) return;
+      // First pages only: a later read again reads none of the pages Show more brought before.
+      this.extraPages.clear();
+      const lists = this.listsOf(backlog.data, list, pages);
+      this.keepAdds(lists.lists, lists.cursors, adds);
+      this.showBacklog(lists);
+    });
   }
 
   /** The lists for the sprints given: those already shown kept, a new sprint's first page read, an ended sprint's dropped. */
