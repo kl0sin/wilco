@@ -326,8 +326,9 @@ export class BoardDoneRail {
     );
   }
 
-  /** The column's own motion ended (a child's, the refusal's fade, says nothing). */
-  protected played(event: Event): void {
-    if (event.target === this.host) this.pressed.set(null);
+  /** The motion of the press ended, or was cut. A child's (the refusal's fade) says nothing, nor does the last press's motion, cut by a press made before it had played. */
+  protected played(event: AnimationEvent): void {
+    const motion = this.pressed() ? 'wl-done-fold' : 'wl-done-open';
+    if (event.target === this.host && event.animationName.endsWith(motion)) this.pressed.set(null);
   }
 }

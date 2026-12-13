@@ -98,10 +98,13 @@ describe('BoardDoneRail', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const rail = el.querySelector('app-board-done-rail') as HTMLElement;
-    const played = () => {
-      rail.dispatchEvent(new Event('animationend', { bubbles: true }));
+    const ended = (name: string, type = 'animationend', on: Element = rail) => {
+      const event = new Event(type, { bubbles: true });
+      Object.defineProperty(event, 'animationName', { value: `_ngcontent-x_${name}` });
+      on.dispatchEvent(event);
       fixture.detectChanges();
     };
+    const played = () => ended('wl-done-fold');
     const window = async (folded: boolean) => {
       host.folded.set(folded);
       await fixture.whenStable();
@@ -111,8 +114,7 @@ describe('BoardDoneRail', () => {
     await fixture.whenStable();
     const pressed = rail.className.trim();
     // A child's own motion (the refusal's fade) ending says nothing about the column's.
-    el.querySelector('p')?.dispatchEvent(new Event('animationend', { bubbles: true }));
-    fixture.detectChanges();
+    ended('wl-done-fold', 'animationend', el.querySelector('.rail')!);
     const child = rail.className.trim();
     played();
     // Opened by the window, folded by it again (the pressed state back): neither plays.
@@ -124,7 +126,12 @@ describe('BoardDoneRail', () => {
     ]);
     (el.querySelector('.rail') as HTMLElement).click();
     await fixture.whenStable();
-    expect(rail.className.trim()).toBe('wl-opens');
+    const opening = rail.className.trim();
+    // Pressed again before the open has played: the open's motion, cut by the class that replaces it, does not cut the fold's.
+    (el.querySelector('.fold') as HTMLElement).click();
+    await fixture.whenStable();
+    ended('wl-done-open', 'animationcancel');
+    expect([opening, rail.className.trim()]).toEqual(['wl-opens', 'wl-folds']);
   });
 
   it('plays nothing for a window change after a press the page did not follow', async () => {
