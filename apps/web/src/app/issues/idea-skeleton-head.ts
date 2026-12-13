@@ -1,16 +1,35 @@
 import { Component, input } from '@angular/core';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
+import { ROLE_GROUPS, ideaRail } from '../ideas/idea-rail';
 
 /** What the header of an idea will hold, as far as the Ideas list's row says it before the read: the share with its line (`line`), the share alone (`bar`), "Not in delivery yet" (`not-yet`) or neither (a done idea with nothing attached); and its last line signed with a sentence under it (`sentence`), or with a health-only update's short "Set to At risk", which never wraps (`set`), signed alone (`signed`), "No update yet" on one line (`alone`) or none (Not doing without its words). */
 export interface IdeaShape {
   share: 'line' | 'bar' | 'not-yet' | null;
   last: 'sentence' | 'set' | 'signed' | 'alone' | null;
+  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row true when its term takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out with no row read: the template board's (`TEMPLATE_DETAILS`). */
+  details?: IdeaDetailsShape;
 }
+
+export interface IdeaDetailsShape {
+  groups: readonly (readonly boolean[])[];
+  left: number;
+  summary: readonly [stage: number, owner: number];
+}
+
+/** The template board's Details for a person on it (16 rows in five groups, "Customer segments" on two lines), and a short stage and owner: what a pasted link's skeleton draws before any row is read. */
+export const TEMPLATE_DETAILS: IdeaDetailsShape = {
+  groups: [...ROLE_GROUPS.map((group) => group.map((role) => role === 'segments')), [false]],
+  left: 2,
+  summary: [12, 6],
+};
+
+// ponytail: a term wraps in the rail's 112 column (104 of text at 13 px) past about 16 characters; measure the words if a board's names ever miss it.
+const wraps = (name: string | undefined) => (name?.length ?? 0) > 16;
 
 /** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
 export function ideaShapeOf(
   row: IdeaRow | undefined,
-  board: Pick<IdeasBoard, 'statuses' | 'fields'> | null | undefined,
+  board: Pick<IdeasBoard, 'statuses' | 'fields' | 'view' | 'you' | 'project'> | null | undefined,
 ): IdeaShape {
   if (!row) return { share: 'line', last: 'sentence' };
   const done = row.status.category === 'done';
@@ -24,6 +43,9 @@ export function ideaShapeOf(
     (doneWeekAgo > 0 && doneWeekAgo < share) ||
     (target !== undefined && target !== '' && !(Array.isArray(target) && !target.length));
   const words = row.doneWords;
+  const rail = board
+    ? ideaRail(board, row.customValues, board.you.onBoard && !board.project.archived, done)
+    : null;
   return {
     share: attached ? (line ? 'line' : 'bar') : done ? null : 'not-yet',
     last: !done
@@ -37,6 +59,19 @@ export function ideaShapeOf(
           ? 'sentence'
           : 'signed'
         : null,
+    ...(rail && {
+      details: {
+        groups: rail.rail.map((group) =>
+          group.map(
+            (each) =>
+              typeof each === 'object' &&
+              wraps(board?.fields.find((field) => field.id === each.field)?.name),
+          ),
+        ),
+        left: rail.railLeft,
+        summary: [row.status.name.length, row.owner?.name.length ?? 'Unassigned'.length],
+      },
+    }),
   };
 }
 

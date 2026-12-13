@@ -12,13 +12,7 @@ import {
   output,
   untracked,
 } from '@angular/core';
-import {
-  type BoardField,
-  type CustomValue,
-  type FieldRole,
-  type IdeaState,
-  type Issue,
-} from '@wilco/contracts';
+import { type BoardField, type FieldRole, type IdeaState, type Issue } from '@wilco/contracts';
 import { Lexer, type Token } from 'marked';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
@@ -30,18 +24,12 @@ import { dayWords, updateWords } from './idea-words';
 import { ID_PREFIX } from '../issues/id-prefix';
 import { DeliveredBy } from './delivered-by';
 import { IdeaPageState } from './idea-page-state';
+import { empty, ideaRail, type IdeaRailRow } from './idea-rail';
 
 export { IdeaPageState };
 import { HEALTH_WORDS, UpdateStream } from './update-stream';
 
-/** One row of an idea's Details, in the design's order by role (ideas design, "The web: the idea's page", Details). The issue page's rail draws them; a field row names a field the project shows. */
-export type IdeaRailRow =
-  | 'health'
-  | 'stage'
-  | 'owner'
-  | 'raised'
-  | 'key'
-  | { field: string; readOnly: boolean; scale?: boolean; shared?: boolean };
+export type { IdeaRailRow };
 
 /** What the idea's part tells the issue page once it is read: the kicker after the stage, the description after its pitch ("Why it matters, and for whom"), Details' rows in their groups. Until `ready` the page keeps the body and the rail out of sight, so nothing moves when they come. */
 export interface IdeaParts {
@@ -77,17 +65,6 @@ export function splitPitch(description: string): { pitch: string; why: string } 
     why: description.slice(used).trim(),
   };
 }
-
-/** Details' role groups, hairline to hairline, Health, Stage, Owner and Raised by in their places; Key closes. */
-const ROLE_GROUPS: readonly (readonly (FieldRole | 'health' | 'stage' | 'owner' | 'raised')[])[] = [
-  ['health', 'stage', 'horizon', 'owner', 'raised'],
-  ['impact', 'effort', 'category', 'confidence'],
-  ['goal', 'area', 'segments', 'customers'],
-  ['start', 'target'],
-];
-
-const empty = (value: CustomValue | null | undefined) =>
-  value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length);
 
 /** "By the end of January, in two months" (the prototype's target words): early, mid or by the end of the month, and how far off it is, in weeks up to eight, then months up to six. */
 export function targetWords(day: string, now: Date, locale = 'en-US'): string {
@@ -595,58 +572,11 @@ export class IdeaHead {
   /** A move saved on this page: the page waits for the idea's state read with the new stage before the move panel closes, so the panel's close and the done form are one change. */
   private readonly settle = (issue: Issue): Promise<void> => this.readAfter(issue);
 
-  /** Details' rows (ideas design, "Details"): the role groups in their order, a role field left out when the project does not show it, any further board field after them in the board's view's order, Key last; for a reader, and for a row nobody may change (Horizon on a done idea), no empty field. Without the board's roles, the project's fields in its order. */
+  /** Details' rows (ideas design, "Details"), counted outside the idea's chunk (`ideaRail`) so the loading skeleton draws the same rows. */
   private rail(): { rail: IdeaRailRow[][]; railLeft: number } {
-    const issue = this.issue();
-    const board = this.page.board();
-    // A scale (Impact, Effort) is drawn as its ticks with the word, as the list's rows draw it.
-    const scale = (id: string) =>
-      board?.fields.some((field) => field.id === id && field.look === 'scale') === true;
-    // A field set up in another project too: its options are changed there, not in Columns › Options.
-    const shared = (id: string) =>
-      board?.fields.some((field) => field.id === id && field.shared) === true;
-    const shown = (id: string, readOnly = false) =>
-      (this.onBoard() && !readOnly) || !empty(issue.customValues[id])
-        ? [
-            {
-              field: id,
-              readOnly,
-              ...(scale(id) ? { scale: true } : {}),
-              ...(shared(id) ? { shared: true } : {}),
-            },
-          ]
-        : [];
-    if (!board) return { rail: [['health', 'stage', 'owner', 'raised'], ['key']], railLeft: 1 };
-    const used = new Set<string>();
-    const groups = ROLE_GROUPS.map((group) =>
-      group.flatMap((role): IdeaRailRow[] => {
-        if (role === 'health' || role === 'stage' || role === 'owner' || role === 'raised')
-          return [role];
-        const field = this.roles().get(role);
-        if (!field) return [];
-        used.add(field.id);
-        return shown(field.id, role === 'horizon' && this.done());
-      }),
-    );
-    const order = board.view.columns
-      .filter((column) => column.startsWith('field:'))
-      .map((column) => column.slice('field:'.length));
-    const further = board.fields
-      .filter((field) => !used.has(field.id))
-      .sort((a, b) => rank(order, a.id) - rank(order, b.id))
-      .flatMap((field) => shown(field.id));
-    return {
-      rail: [...groups, further, ['key' as const]].filter((group) => group.length > 0),
-      // Who (never empty: Health, Stage, Owner, Raised by) and what, when it shows a row.
-      railLeft: groups.slice(0, 2).filter((group) => group.length > 0).length,
-    };
+    return ideaRail(this.page.board(), this.issue().customValues, this.onBoard(), this.done());
   }
 }
-
-const rank = (order: readonly string[], id: string) => {
-  const at = order.indexOf(id);
-  return at < 0 ? order.length : at;
-};
 
 /** Details' Health on an idea (ideas design, "Details"): the health part, read-only, a click putting the caret in the composer for people on the board (`onBoard`, the page's `canUpdate()`); a Shipped or Not doing idea shows its end, as the list does. */
 @Component({

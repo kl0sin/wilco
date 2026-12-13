@@ -1,12 +1,39 @@
-import { Component, input } from '@angular/core';
-import type { IdeaShape } from './idea-skeleton-head';
+import { Component, computed, input } from '@angular/core';
+import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
 import { IssueSkeletonHead } from './issue-skeleton-head';
+
+interface SkeletonRow {
+  w: string;
+  group?: true;
+  start?: true;
+  twoOnly?: true;
+  hairline?: true;
+  wrap?: true;
+}
+
+const ISSUE_ROWS: readonly SkeletonRow[] = [
+  { w: '40%' },
+  { w: '46%' },
+  { w: '38%' },
+  { w: '30%', group: true },
+  { w: '38%' },
+  { w: '17%' },
+  { w: '50%', start: true },
+  { w: '30%' },
+  { w: '34%', twoOnly: true },
+  { w: '28%', twoOnly: true },
+  { w: '42%', group: true, twoOnly: true },
+];
 
 /** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
   selector: 'app-issue-skeleton',
   imports: [IssueSkeletonHead],
-  host: { '[class.body-only]': "part() === 'body'", '[class.framed]': 'framed()' },
+  host: {
+    '[class.body-only]': "part() === 'body'",
+    '[class.framed]': 'framed()',
+    '[class.idea]': '!!idea()',
+  },
   template: `
     @if (part() === 'all') {
       <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" />
@@ -14,16 +41,19 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
       <div class="summary">
-        <span class="wl-skeleton" [style.--w]="'82%'"></span
-        ><span class="wl-skeleton" [style.--w]="'46%'"></span>
+        @for (width of summary(); track $index) {
+          <span class="wl-skeleton" [style.--w]="width"></span>
+        }
       </div>
       <div class="rows">
-        @for (row of rows; track $index) {
+        @for (row of rows(); track $index) {
           <div
             class="row"
             [class.group]="row.group"
             [class.column-start]="row.start"
             [class.two-only]="row.twoOnly"
+            [class.hairline]="row.hairline"
+            [class.wrap]="row.wrap"
           >
             <span class="wl-skeleton term"></span
             ><span class="wl-skeleton value" [style.--w]="row.w"></span>
@@ -64,6 +94,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
       --issue-skeleton-activity: 80px;
       --issue-skeleton-time: 90px;
       --issue-skeleton-group: 17px;
+      --issue-skeleton-row: var(--control-sm);
     }
     .head {
       grid-area: head;
@@ -103,11 +134,18 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
     /* The values start where the rail's own do: its 96 term column, 64 drawn and 32 to the value. */
     .row {
       gap: var(--space-32);
-      min-block-size: var(--control-sm);
+      min-block-size: var(--issue-skeleton-row);
       padding: 0 var(--space-8);
     }
     .row + .row {
       margin-block-start: var(--space-2);
+    }
+    /* An idea's groups keep the rail's 17 at every width, and a term on two lines makes its row a line taller. */
+    .row + .row.hairline {
+      margin-block-start: var(--issue-skeleton-group);
+    }
+    .wrap {
+      min-block-size: calc(var(--issue-skeleton-row) + var(--lh-small));
     }
     .term {
       inline-size: var(--issue-skeleton-term);
@@ -221,8 +259,8 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
         display: none;
       }
       /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
-      :host(.framed) .row {
-        min-block-size: var(--control-lg);
+      :host(.framed) {
+        --issue-skeleton-row: var(--control-lg);
       }
       :host(:not(.framed)) .summary {
         display: flex;
@@ -261,8 +299,8 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
         display: none;
       }
       /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
-      :host(.framed) .row {
-        min-block-size: var(--control-lg);
+      :host(.framed) {
+        --issue-skeleton-row: var(--control-lg);
       }
       :host(:not(.framed)) .summary {
         display: flex;
@@ -282,6 +320,11 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
         margin-inline-start: 0;
       }
     }
+    /* An idea's summary: the stage and the owner side by side, wrapping as the rail's do. */
+    :host(.idea) .summary {
+      flex-flow: row wrap;
+      column-gap: var(--space-14);
+    }
   `,
 })
 export class IssueSkeleton {
@@ -291,20 +334,29 @@ export class IssueSkeleton {
   readonly framed = input(false);
   /** A key known to be an idea's before the read (`isIdeaKey`), with its shape as the Ideas list's row says it (`ideaShapeOf`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
   readonly idea = input<IdeaShape | null>(null);
-  /** The rail's rows, the description's lines and the two activity rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). */
-  protected readonly rows: readonly { w: string; group?: true; start?: true; twoOnly?: true }[] = [
-    { w: '40%' },
-    { w: '46%' },
-    { w: '38%' },
-    { w: '30%', group: true },
-    { w: '38%' },
-    { w: '17%' },
-    { w: '50%', start: true },
-    { w: '30%' },
-    { w: '34%', twoOnly: true },
-    { w: '28%', twoOnly: true },
-    { w: '42%', group: true, twoOnly: true },
-  ];
+  /** The rail's rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
+  protected readonly rows = computed<readonly SkeletonRow[]>(() => {
+    const idea = this.idea();
+    if (!idea) return ISSUE_ROWS;
+    const { groups, left } = idea.details ?? TEMPLATE_DETAILS;
+    return groups
+      .flatMap((group, g) =>
+        group.map((wrap, n) => ({
+          ...(n === 0 && g > 0 && { hairline: true as const }),
+          ...(n === 0 && g === left && { start: true as const }),
+          ...(wrap && { wrap: true as const }),
+        })),
+      )
+      .map((row, at) => ({ w: ISSUE_ROWS[at % 8]!.w, ...row }));
+  });
+  /** The closed Details' summary under 640: an issue's two lines; an idea's stage and owner, each about as wide as its words, on one line unless the two do not fit beside each other (`IdeaShape.details`). */
+  protected readonly summary = computed(() => {
+    const idea = this.idea();
+    if (!idea) return ['82%', '46%'];
+    // ponytail: about 6.5 px a character of the 13 px labels, with the glyph's 20 and the face's 26; measure the words if a label is ever cut short.
+    const [stage, owner] = (idea.details ?? TEMPLATE_DETAILS).summary;
+    return [`${20 + Math.round(stage * 6.5)}px`, `${26 + Math.round(owner * 6.5)}px`];
+  });
   protected readonly lines = ['92%', '84%', '60%'];
   protected readonly entries = ['50%', '35%'];
 }

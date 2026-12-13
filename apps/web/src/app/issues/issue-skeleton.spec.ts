@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
-import { ideaShapeOf, type IdeaShape } from './idea-skeleton-head';
+import { IDEA_FIELDS, IDEA_PEOPLE, ideasBoard } from '../ideas/testing';
+import { TEMPLATE_DETAILS, ideaShapeOf, type IdeaShape } from './idea-skeleton-head';
 import { IssueSkeleton } from './issue-skeleton';
 
 const FULL: IdeaShape = { share: 'line', last: 'sentence' };
@@ -131,11 +132,14 @@ describe('IssueSkeleton', () => {
   });
   describe('reads an idea’s shape from its row on the Ideas list, as its header draws it', () => {
     const BEING_BUILT = { id: 'built', category: 'in_progress' };
-    const SHIPPED = { id: 'shipped', category: 'done' };
-    const NOT_DOING = { id: 'not-doing', category: 'done' };
+    const SHIPPED = { id: 'shipped', name: 'Shipped', category: 'done' };
+    const NOT_DOING = { id: 'not-doing', name: 'Not doing', category: 'done' };
     const board = {
       statuses: [BEING_BUILT, SHIPPED, NOT_DOING],
-      fields: [{ id: 'target-field', role: 'target' }],
+      fields: [{ id: 'target-field', role: 'target', name: 'Target' }],
+      view: { columns: [] },
+      you: { onBoard: true },
+      project: { archived: false },
     } as unknown as IdeasBoard;
     const row = (
       delivery: Partial<IdeaRow['delivery']>,
@@ -143,7 +147,8 @@ describe('IssueSkeleton', () => {
       more: Partial<Omit<IdeaRow, 'delivery'>> = {},
     ) =>
       ({
-        status: BEING_BUILT,
+        status: { ...BEING_BUILT, name: 'Being built' },
+        owner: null,
         customValues: {},
         doneWords: null,
         delivery: {
@@ -162,8 +167,47 @@ describe('IssueSkeleton', () => {
       by: { id: 'p', name: 'Olek B.', image: null },
       at: '2026-12-01T10:00:00Z',
     });
-    it('with no row, the whole header', () => {
+    it('with no row, the whole header, and Details as the template board draws them (16 rows in five groups, Customer segments on two lines)', () => {
       expect(ideaShapeOf(undefined, board)).toEqual(FULL);
+      expect([
+        TEMPLATE_DETAILS.groups.map((group) => group.length),
+        TEMPLATE_DETAILS.groups.flat().indexOf(true),
+        TEMPLATE_DETAILS.left,
+      ]).toEqual([[5, 4, 4, 2, 1], 11, 2]);
+    });
+    it('Details as the idea’s part will count them: every field the board shows for a person on it, only those with a value for a reader, a long term on two lines; the stage and owner the summary says', () => {
+      const values = { [IDEA_FIELDS.goal.id]: 'Fewer calls to the depot' };
+      const idea = row({}, 'x', {
+        customValues: values,
+        owner: IDEA_PEOPLE.jan,
+        status: { ...BEING_BUILT, name: 'Being worked out' } as IdeaRow['status'],
+      });
+      const shape = (onBoard: boolean, archived = false) =>
+        ideaShapeOf(
+          idea,
+          ideasBoard({
+            statuses: board.statuses,
+            you: { onBoard, admin: false },
+            project: { key: 'IDEA', name: 'Ideas', archived },
+          }),
+        ).details;
+      expect(shape(true)).toEqual({
+        groups: [
+          [false, false, false, false, false],
+          [false, false, false, false],
+          [false, false, true, false],
+          [false, false],
+          [false],
+        ],
+        left: 2,
+        summary: ['Being worked out'.length, IDEA_PEOPLE.jan.name.length],
+      });
+      const reader = { groups: [[false, false, false, false], [false], [false]], left: 1 };
+      expect([shape(false), shape(true, true)]).toEqual([
+        { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
+        { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
+      ]);
+      expect(ideaShapeOf(row({}, 'x'), null).details).toBeUndefined();
     });
     it('the share with its line when some is moving or it grew in a week, else alone; "Not in delivery yet" when nothing is attached', () => {
       expect([
@@ -190,12 +234,14 @@ describe('IssueSkeleton', () => {
     });
     it('a done idea: never "Not in delivery yet", and its last line from its done words, not its updates', () => {
       const done = (status: object, note: string | null | undefined, attached = false) =>
-        ideaShapeOf(
-          row({ attached }, 'An old update.', {
-            status: status as IdeaRow['status'],
-            doneWords: note === undefined ? null : words(note),
-          }),
-          board,
+        (({ share, last }) => ({ share, last }))(
+          ideaShapeOf(
+            row({ attached }, 'An old update.', {
+              status: status as IdeaRow['status'],
+              doneWords: note === undefined ? null : words(note),
+            }),
+            board,
+          ),
         );
       expect([
         done(SHIPPED, 'Live in every depot.'),
@@ -224,7 +270,7 @@ describe('IssueSkeleton', () => {
       declared(frame.querySelector('.row.group')!, 'margin-block-start'),
       declared(frame.querySelector('.rows')!, 'display', narrow),
       declared(frame.querySelector('.summary')!, 'display', narrow),
-      declared(frame.querySelector('.row')!, 'min-block-size', narrow),
+      declared(frame, '--issue-skeleton-row', narrow),
       declared(page.querySelector('.rows')!, 'display', narrow),
       declared(page.querySelector('.summary')!, 'display', narrow),
     ]).toEqual([
@@ -252,6 +298,39 @@ describe('IssueSkeleton', () => {
         ['sentence', 'time'],
       ],
     ]);
+  });
+  it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term’s row a line taller, and one summary line for the stage and the owner', async () => {
+    const el = await render('all', false, FULL);
+    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    const marked = (name: string) =>
+      rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
+    const summary = [...el.querySelectorAll<HTMLElement>('.summary > .wl-skeleton')];
+    expect([
+      rows.length,
+      marked('hairline'),
+      marked('column-start'),
+      marked('wrap'),
+      marked('group'),
+      declared(rows[5]!, 'margin-block-start'),
+      declared(rows[11]!, 'min-block-size'),
+      summary.map((bar) => bar.style.getPropertyValue('--w')),
+      declared(el.querySelector('.summary')!, 'flex-flow'),
+    ]).toEqual([
+      16,
+      [5, 9, 13, 15],
+      [9],
+      [11],
+      [],
+      'var(--space-2) | var(--issue-skeleton-group)',
+      'var(--issue-skeleton-row) | calc(var(--issue-skeleton-row) + var(--lh-small))',
+      ['98px', '65px'],
+      'wrap',
+    ]);
+    const reader = await render('all', false, {
+      ...FULL,
+      details: { groups: [[false, false, false, false], [false]], left: 1, summary: [30, 10] },
+    });
+    expect(reader.querySelectorAll('.rail .rows > .row').length).toBe(5);
   });
   it('starts the rail’s values where the rail’s own values start, and draws the time as wide as frame 01', async () => {
     const el = await render();

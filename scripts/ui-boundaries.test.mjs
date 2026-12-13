@@ -143,6 +143,8 @@ const FEATURE_DOORS = [
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
+  // The loading skeleton counts an idea's Details with the idea's own function, outside its chunk, so its rows are the ones the idea draws (design system, the issue skeleton).
+  { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-rail.ts' },
   // An idea's two fixed ids take the container's prefix, as the issue's parts do (call 35).
   { from: 'ideas/delivered-by.ts', to: 'issues/id-prefix.ts' },
   { from: 'ideas/idea-sections.ts', to: 'issues/id-prefix.ts' },
