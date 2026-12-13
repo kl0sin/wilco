@@ -865,7 +865,7 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
     expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
-    // axe from the top of the page: resting at the page's end (where a short page may be after Escape), the Details toggle stands half under the sticky top line, which axe counts as a target too small (2026-12-13; any scroll position can put a control under it).
+    // axe from the top of the page. When the stamped key wraps the title to two lines, Write a comment starts below the fold and the tap above scrolls it to the window's middle, which this short page clamps at its end: there the Details toggle stands half under the sticky top line, and axe counts Menu and the wilco link over it as a target too small (target-size, partially obscured; issue-comments:714, 2026-12-13). Any scroll position can put a control under that line; at the top none is.
     await narrow.getByRole('heading', { level: 1 }).evaluate((heading) => {
       let page: Element | null = heading.parentElement;
       while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY))
