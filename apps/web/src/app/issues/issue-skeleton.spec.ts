@@ -123,7 +123,7 @@ describe('IssueSkeleton', () => {
       ['not-yet', 'line now alone'],
     ]);
   });
-  it('reads an idea’s shape from its row: the share when work is attached, its line when some is moving or it grew in a week, the sentence when the latest update has one; with no row, the whole header', () => {
+  it('reads an idea’s shape from its row: the share when work is attached, its line when some is moving or it grew in a week, the sentence under any update, a health-only one too ("Set to At risk"); with no row, the whole header', () => {
     const row = (delivery: Partial<IdeaRow['delivery']>, body: string | null) =>
       ({
         delivery: {
@@ -145,7 +145,7 @@ describe('IssueSkeleton', () => {
     ]).toEqual([
       { share: 'line', update: true },
       { share: 'line', update: true },
-      { share: 'line', update: false },
+      { share: 'line', update: true },
       { share: 'bar', update: true },
       { share: 'none', update: false },
     ]);

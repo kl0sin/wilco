@@ -7,14 +7,14 @@ export interface IdeaShape {
   update: boolean;
 }
 
-/** An idea's shape from its row on the Ideas list (as `app-idea-head` draws it: the share when work is attached, its line when some of it is moving or it grew in a week; the sentence when the latest update has one); with no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
+/** An idea's shape from its row on the Ideas list (as `app-idea-head` draws it: the share when work is attached, its line when some of it is moving or it grew in a week; the sentence under any update, a health-only one's "Set to At risk" too); with no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
 export function ideaShapeOf(row: IdeaRow | undefined): IdeaShape {
   if (!row) return { share: 'line', update: true };
   const { attached, done, inProgress, doneWeekAgo } = row.delivery;
   const moving = (done < 100 && inProgress > 0) || (doneWeekAgo > 0 && doneWeekAgo < done);
   return {
     share: attached ? (moving ? 'line' : 'bar') : 'none',
-    update: !!row.latestUpdate?.body,
+    update: row.latestUpdate !== null,
   };
 }
 
