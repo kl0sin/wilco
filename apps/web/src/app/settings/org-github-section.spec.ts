@@ -149,7 +149,7 @@ describe('OrgGithubSection', () => {
     const link = rows()[0]!.querySelector('a')!;
     expect(link.getAttribute('href')).toBe(REDELIVER);
     expect(link.getAttribute('target')).toBe('_blank');
-    expect(link.getAttribute('aria-label')).toBe('Delivery 93847560012 on GitHub');
+    expect(link.getAttribute('aria-label')).toBe('Find delivery 93847560012 on GitHub');
     // Redeliver is GitHub's: a hint and a link, no button that acts.
     const hint = deliveries.querySelector('.hint')!;
     expect(text(hint)).toBe(
@@ -286,6 +286,8 @@ describe('OrgGithubSection', () => {
       'Invalid HTTP Response: 502',
     );
     expect(said({ statusCode: 0, status: 'timed out' })).toBe('Timed out');
+    expect(said({ statusCode: 0, status: '' })).toBe('No answer');
+    expect(said({ statusCode: 502, status: ' ' })).toBe('502');
   });
 
   it('suspended: says GitHub suspended it in place of when it was last heard', async () => {

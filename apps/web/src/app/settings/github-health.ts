@@ -29,11 +29,13 @@ const FIRST = 10;
 /** A first letter in capitals, for words that stand alone ("Timed out", "Just now"). */
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
-/** What GitHub got, in GitHub's own words: "200 OK"; "Invalid HTTP Response: 502", which says its code already; "Timed out" when it got no answer (code 0). */
+/** What GitHub got, in GitHub's own words: "200 OK"; "Invalid HTTP Response: 502", which says its code already; "Timed out" when it got no answer (code 0). With no words, the code alone, or "No answer" without one either. */
 export function said(d: Pick<CodeDelivery, 'statusCode' | 'status'>): string {
-  return d.statusCode && !d.status.includes(String(d.statusCode))
-    ? `${d.statusCode} ${d.status}`
-    : capital(d.status);
+  const status = d.status.trim();
+  if (!status) return d.statusCode ? String(d.statusCode) : $localize`No answer`;
+  return d.statusCode && !status.includes(String(d.statusCode))
+    ? `${d.statusCode} ${status}`
+    : capital(status);
 }
 
 /** When, in the viewer's zone: "Today, 11:58", else "Fri 11 Dec, 16:12". */
@@ -550,7 +552,7 @@ export class GithubDeliveries {
   }
 
   protected deliveryLabel(id: string): string {
-    return $localize`Delivery ${id}:id: on GitHub`;
+    return $localize`Find delivery ${id}:id: on GitHub`;
   }
 
   /** The button goes with the click: focus moves to the first older delivery's link. */

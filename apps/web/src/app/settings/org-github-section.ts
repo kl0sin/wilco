@@ -214,16 +214,22 @@ export class OrgGithubSection {
     void this.load();
   }
 
+  /** The newest load(): an older one's answers are left (Try again while a read is on its way). */
+  private loadRun = 0;
+
   protected async load(): Promise<void> {
+    const run = ++this.loadRun;
     this.fresh.set(false);
     this.healthFresh.set(false);
-    this.refused.set((await this.code.loadGithub()) === 403);
+    const answer = await this.code.loadGithub();
+    if (run !== this.loadRun) return;
+    this.refused.set(answer === 403);
     this.fresh.set(this.session.person() !== null);
     const state = this.code.github()?.connection.state;
     const mayRead = ['Owner', 'Admin'].includes(this.session.role() ?? '');
     if (!mayRead || (state !== 'installed' && state !== 'suspended')) return;
     await this.code.loadGithubHealth();
-    this.healthFresh.set(true);
+    if (run === this.loadRun) this.healthFresh.set(true);
   }
 
   /** Try again on the deliveries. Its button goes with an answer (a new one comes with another failure): focus, if it fell to the page, goes to the new Try again or to the deliveries' heading. */

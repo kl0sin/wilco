@@ -274,7 +274,7 @@ for (const viewport of [
       await expect(rows).toHaveCount(10);
       await expect(rows.nth(3)).toContainText('pull_request closed');
       await expect(
-        table.getByRole('link', { name: 'Delivery 93847560014 on GitHub' }),
+        table.getByRole('link', { name: 'Find delivery 93847560014 on GitHub' }),
       ).toHaveAttribute('href', REDELIVER);
       // Redeliver is GitHub's: a link there, never a button here.
       await expect(page.getByRole('link', { name: 'Recent deliveries on GitHub' })).toHaveAttribute(
