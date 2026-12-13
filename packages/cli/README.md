@@ -2,7 +2,7 @@
 
 `wilco` does your wilco work from a terminal, as `gh` does for GitHub: issues, comments, files, links and epics, sprints, releases, ideas, projects and people. It is a thin client of wilco's MCP server at `/mcp`, so it can do exactly what an assistant signed in as you can, and nothing the server does not already offer.
 
-How to use it is in the guide: [Install wilco in the terminal and sign in](../../docs/guide/assistants/use-wilco-from-the-terminal.md), [Everyday commands](../../docs/guide/assistants/terminal-everyday-commands.md) and [Scripts and CI](../../docs/guide/assistants/terminal-scripts-and-ci.md). Why it is built this way is in its design: [docs/superpowers/specs/2026-12-10-wilco-cli-design.md](../../docs/superpowers/specs/2026-12-10-wilco-cli-design.md).
+How to use it is in the guide: [Install wilco in the terminal and sign in](https://github.com/kl0sin/wilco/blob/main/docs/guide/assistants/use-wilco-from-the-terminal.md), [Everyday commands](https://github.com/kl0sin/wilco/blob/main/docs/guide/assistants/terminal-everyday-commands.md) and [Scripts and CI](https://github.com/kl0sin/wilco/blob/main/docs/guide/assistants/terminal-scripts-and-ci.md). Why it is built this way is in its design: [docs/superpowers/specs/2026-12-10-wilco-cli-design.md](https://github.com/kl0sin/wilco/blob/main/docs/superpowers/specs/2026-12-10-wilco-cli-design.md).
 
 ## Install
 
