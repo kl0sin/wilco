@@ -5,10 +5,12 @@ type Table = {
   commands: Record<string, Command>;
   aliases: Record<string, string>;
   global: string[];
+  /** The short forms with a key after the group: "wilco issue KEY" is "wilco issue view KEY". */
+  defaults?: Record<string, string>;
 };
 
 // The first words, the second words of each group, and the options of every command and short form.
-function words({ commands, aliases, global }: Table) {
+function words({ commands, aliases, global, defaults = {} }: Table) {
   const names = [...Object.keys(commands), ...Object.keys(aliases)];
   const first = [...new Set(names.map((name) => name.split(' ')[0] ?? ''))].sort();
   const second: Record<string, string[]> = {};
@@ -16,14 +18,15 @@ function words({ commands, aliases, global }: Table) {
     const [group, sub] = name.split(' ');
     if (group !== undefined && sub !== undefined) (second[group] ??= []).push(sub);
   }
-  const options = Object.fromEntries(
-    names.map((name) => [
-      name,
-      [...global, ...Object.keys(commands[aliases[name] ?? name]?.options ?? {})].map(
-        (option) => `--${option}`,
-      ),
-    ]),
-  );
+  const of = (name: string) =>
+    [...global, 'help', ...Object.keys(commands[name]?.options ?? {})].map(
+      (option) => `--${option}`,
+    );
+  const options: Record<string, string[]> = Object.fromEntries([
+    ...names.map((name) => [name, of(aliases[name] ?? name)]),
+    // A group's short form: its words come after a key, so they are the group's own.
+    ...Object.entries(defaults).map(([group, name]) => [group, of(name)]),
+  ]);
   return { first, second, options };
 }
 
@@ -79,9 +82,11 @@ const fish = (table: Table) => {
     ...Object.entries(options).flatMap(([name, list]) => {
       const [group, sub] = name.split(' ');
       const when =
-        sub === undefined
-          ? `__fish_seen_subcommand_from ${group}`
-          : `__fish_seen_subcommand_from ${group}; and __fish_seen_subcommand_from ${sub}`;
+        sub !== undefined
+          ? `__fish_seen_subcommand_from ${group}; and __fish_seen_subcommand_from ${sub}`
+          : second[group ?? '']
+            ? `__fish_seen_subcommand_from ${group}; and not __fish_seen_subcommand_from ${second[group ?? '']!.join(' ')}`
+            : `__fish_seen_subcommand_from ${group}`;
       return list.map((option) => `complete -c wilco -n '${when}' -l ${option.slice(2)}`);
     }),
     "complete -c wilco -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish'",

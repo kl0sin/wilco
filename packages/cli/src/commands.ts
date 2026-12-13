@@ -58,6 +58,7 @@ export const COMMANDS: Record<string, Command> = {
         commands: COMMANDS,
         aliases: ALIASES,
         global: Object.keys(GLOBAL),
+        defaults: DEFAULTS,
       });
       if (script === null) throw usage('wilco completion takes bash, zsh or fish.');
       return { lines: [script.trimEnd()] };
@@ -885,7 +886,10 @@ export const ALIASES: Record<string, string> = {
   'auth logout': 'logout',
 };
 // A group word followed by something that is not one of its commands: `wilco issue DSP-12` is issue view, `wilco comment DSP-12 TEXT` is issue comment.
-const DEFAULTS: Record<string, string> = { issue: 'issue view', comment: 'issue comment' };
+export const DEFAULTS: Record<string, string> = {
+  issue: 'issue view',
+  comment: 'issue comment',
+};
 
 // `wilco help`, a group's commands, or a command's own help.
 export function helpText(name?: string): string {
