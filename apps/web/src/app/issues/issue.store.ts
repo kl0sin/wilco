@@ -222,6 +222,8 @@ export class IssueStore {
   readonly pending = signal<ReadonlySet<string>>(new Set());
   /** Every write on its way (a save, an order, an Undo, a link or a comment call, each with the reads that follow it), until it has its answer, failures included (issue preview design, call 29). */
   private readonly writes = new Set<Promise<unknown>>();
+  /** Counts the writes begun: a live read during which one began and ended (a comment call patches Activity from its answer) paints nothing. */
+  private begun = 0;
   /** The page's load on its way, which a live read waits for. */
   private loading: Promise<void> | null = null;
   /** Told every issue the server confirmed for a write (a save, an order, an Undo) or a read again after one, with the issue as answered, even when another key has been loaded since: a frame patches its view's row from it (issue preview plan, task 2a.1). Never told by a first load. */
@@ -243,6 +245,7 @@ export class IssueStore {
   }
 
   private track<T>(write: Promise<T>): Promise<T> {
+    this.begun++;
     this.writes.add(write);
     const done = () => this.writes.delete(write);
     write.then(done, done);
@@ -1140,6 +1143,7 @@ export class IssueStore {
       const path = `/issues/${encodeURIComponent(this.key)}`;
       // Activity's first page beside the issue, so a change shows in Details and Activity in one paint.
       const activity = this.readActivity();
+      const { begun } = this;
       const [issue, links] = await Promise.all([
         this.api.get(path, issueSchema),
         this.api.get(`${path}/links`, issueLinksSchema),
@@ -1150,8 +1154,12 @@ export class IssueStore {
         if (issue.status === 404) await this.load(this.key, true);
         return null;
       }
-      // A write began meanwhile: its own read follows it. One that ended meanwhile confirmed a newer version than this answer holds.
-      if (this.busy() || (this.confirmed && issue.data.version < this.confirmed.version))
+      // A write began meanwhile, even one that has ended: these answers may have left before it, and its own read or answer shows it. One that ended meanwhile confirmed a newer version than this answer holds.
+      if (
+        this.busy() ||
+        this.begun !== begun ||
+        (this.confirmed && issue.data.version < this.confirmed.version)
+      )
         return null;
       painting?.();
       this.confirmed = issue.data;
