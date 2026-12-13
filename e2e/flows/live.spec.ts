@@ -278,6 +278,11 @@ test('another person’s changes show on the board, the issue page, the list and
     await expect(phone.getByRole('heading', { level: 1 })).toBeVisible();
     await move(window.key, 'In progress', 'Code review');
     await expect(phone.locator('app-details-rail')).toContainText('Code review', LIVE);
+    // The read shows the issue first and Activity after its own answer, which brings his tag beside the status: axe reads the page once both are there.
+    await expect(phone.getByRole('list', { name: 'Activity' })).toContainText(
+      'moved this from In progress to Code review',
+      LIVE,
+    );
     await checkAccessibility(phone, 'the issue page at 390 after a live change');
 
     // 8. The board at 390 shows one column (next-020 set 3, option A): a card Piotr moves out of it stays in its place with his tag and "moved this to In progress", then leaves and the card below takes its place. Nothing scrolls sideways meanwhile; under reduced motion nothing moves and the end is the same.
