@@ -24,6 +24,28 @@ class Host {
 })
 class Composer {}
 
+/** The actions as app-editor-foot draws them: its own template's root. */
+@Component({
+  selector: 'app-test-foot',
+  imports: [ToastClear],
+  template: `<div appToastClear><span></span></div>`,
+})
+class Foot {}
+
+/** The description card: its foot is a root of `@if (editing())`, drawn once the editor opens. */
+@Component({
+  imports: [Foot],
+  template: `<section>
+    <p></p>
+    @if (editing()) {
+      <app-test-foot />
+    }
+  </section>`,
+})
+class Card {
+  readonly editing = signal(false);
+}
+
 /** The shell's toast host, with a toast 200 px wide and `height` tall in the middle of the window, 24 px above its bottom, when `shown`. */
 function toastHost() {
   const host = document.createElement('app-toasts');
@@ -157,6 +179,31 @@ describe('ToastClear', () => {
     );
     try {
       const fixture = TestBed.createComponent(Composer);
+      await fixture.whenStable();
+      expect(watched).toContain((fixture.nativeElement as HTMLElement).querySelector('section'));
+      fixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('watches the form around a foot drawn when an editor opens (the description card’s @if)', async () => {
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(box: Element) {
+          watched.add(box);
+        }
+        disconnect() {
+          watched.clear();
+        }
+      },
+    );
+    try {
+      const fixture = TestBed.createComponent(Card);
+      await fixture.whenStable();
+      fixture.componentInstance.editing.set(true);
       await fixture.whenStable();
       expect(watched).toContain((fixture.nativeElement as HTMLElement).querySelector('section'));
       fixture.destroy();
