@@ -29,7 +29,8 @@ export function tokenMs(
   from: Element = document.documentElement,
 ): number {
   const token = getComputedStyle(from).getPropertyValue(name).trim();
-  return parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || fallback;
+  const ms = parseFloat(token) * (token.endsWith('ms') ? 1 : 1000);
+  return Number.isNaN(ms) ? fallback : ms;
 }
 
 /** Where the keyed cards or rows under `root` stand now. */

@@ -98,12 +98,14 @@ describe('flip (live updates design, "How a change looks")', () => {
 describe('tokenMs', () => {
   afterEach(() => document.documentElement.style.removeProperty('--dur-slow'));
 
-  it('reads a duration token in ms as the source writes it and in seconds as the build does, else the fallback', () => {
+  it('reads a duration token in ms as the source writes it and in seconds as the build does, a zero as zero, else the fallback', () => {
     const style = document.documentElement.style;
     style.setProperty('--dur-slow', '280ms');
     expect(tokenMs('--dur-slow', 1)).toBe(280);
     style.setProperty('--dur-slow', '.28s');
     expect(tokenMs('--dur-slow', 1)).toBe(280);
+    style.setProperty('--dur-slow', '0ms');
+    expect(tokenMs('--dur-slow', 1)).toBe(0);
     style.removeProperty('--dur-slow');
     expect(tokenMs('--dur-slow', 1)).toBe(1);
   });
