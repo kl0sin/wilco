@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 import { IDEA_FIELDS, IDEA_PEOPLE, ideasBoard } from '../ideas/testing';
-import { TEMPLATE_DETAILS, ideaShapeOf, type IdeaShape } from './idea-skeleton-head';
+import {
+  READER_DETAILS,
+  TEMPLATE_DETAILS,
+  ideaShapeOf,
+  type IdeaShape,
+} from './idea-skeleton-head';
 import { IssueSkeleton } from './issue-skeleton';
 
 const FULL: IdeaShape = { share: 'line', last: 'sentence' };
@@ -168,7 +173,7 @@ describe('IssueSkeleton', () => {
       at: '2026-12-01T10:00:00Z',
     });
     it('with no row, the whole header, and Details as the template board draws them (16 rows in five groups, Customer segments on two lines)', () => {
-      expect(ideaShapeOf(undefined, board)).toEqual(FULL);
+      expect(ideaShapeOf(undefined, board)).toMatchObject(FULL);
       expect([
         TEMPLATE_DETAILS.groups.map((group) => group.length),
         TEMPLATE_DETAILS.groups.flat().indexOf(true),
@@ -207,7 +212,39 @@ describe('IssueSkeleton', () => {
         { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
         { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
       ]);
-      expect(ideaShapeOf(row({}, 'x'), null).details).toBeUndefined();
+      expect(ideaShapeOf(row({}, 'x'), null).details?.groups).toEqual(TEMPLATE_DETAILS.groups);
+    });
+    it('with no row: the board’s own fields when it was read, else the template board’s for a person on it and the usual reader’s (who, Impact, Effort, Area, Key) for one who only reads, by the session’s place', () => {
+      const on = { onBoard: true, archived: false };
+      const off = { onBoard: false, archived: false };
+      const sizes = (shape: IdeaShape) => shape.details?.groups.map((group) => group.length);
+      expect([
+        ideaShapeOf(undefined, null, on).details,
+        ideaShapeOf(undefined, null, null).details,
+        ideaShapeOf(undefined, null, off).details,
+        ideaShapeOf(undefined, null, { onBoard: true, archived: true }).details,
+      ]).toEqual([TEMPLATE_DETAILS, TEMPLATE_DETAILS, READER_DETAILS, READER_DETAILS]);
+      expect([READER_DETAILS.groups.map((group) => group.length), READER_DETAILS.left]).toEqual([
+        [5, 2, 1, 1],
+        2,
+      ]);
+      const extra = { ...IDEA_FIELDS.goal, id: 'extra', name: 'Cost', role: null };
+      expect([
+        sizes(
+          ideaShapeOf(
+            undefined,
+            ideasBoard({ fields: [...Object.values(IDEA_FIELDS), extra] }),
+            off,
+          ),
+        ),
+        sizes(ideaShapeOf(undefined, ideasBoard({ you: { onBoard: false, admin: false } }), on)),
+        sizes(ideaShapeOf(row({}, 'x'), null, off)),
+      ]).toEqual([
+        [5, 4, 4, 2, 1, 1],
+        [5, 2, 1, 1],
+        [5, 2, 1, 1],
+      ]);
+      expect(ideaShapeOf(row({}, 'x'), null, off).details?.summary).toEqual([11, 10]);
     });
     it('the share with its line when some is moving or it grew in a week, else alone; "Not in delivery yet" when nothing is attached', () => {
       expect([

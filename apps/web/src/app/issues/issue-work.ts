@@ -75,7 +75,7 @@ import { undoMessage, undoNotSaved } from './backlog-messages';
 import { doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
-import { isIdeaKey } from '../session/ideas-places';
+import { ideasPlaces, isIdeaKey } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
@@ -665,14 +665,16 @@ export class IssueWork {
   protected readonly linksSliding = computed(() => reordering().has('links'));
   /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
   protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
-  /** An idea's key before the issue is read (the session's Ideas, `isIdeaKey`), with what its header will hold as the Ideas list's row says it, when the list was read (`ideaShapeOf`): the loading skeleton then draws the idea's header, so nothing under it jumps when the idea arrives. Null for any other key. */
+  /** An idea's key before the issue is read (the session's Ideas, `isIdeaKey`), with what its header and Details will hold as the Ideas list's row and board say it, else as the session's place for its Ideas says (`ideaShapeOf`): the loading skeleton then draws the idea's header, so nothing under it jumps when the idea arrives. Null for any other key. */
   protected readonly ideaShape = computed(() => {
     const key = this.key();
     if (!isIdeaKey(this.session, key)) return null;
     const board = this.ideaPage.board();
+    const project = key.replace(/-[0-9]+$/, '');
     return ideaShapeOf(
       board?.items.find((idea) => idea.key === key),
-      board,
+      board?.project.key === project ? board : null,
+      ideasPlaces(this.session).find((place) => place.key === project),
     );
   });
   protected readonly code = inject(CodeStore);

@@ -6,7 +6,7 @@ import { ROLE_GROUPS, ideaRail } from '../ideas/idea-rail';
 export interface IdeaShape {
   share: 'line' | 'bar' | 'not-yet' | null;
   last: 'sentence' | 'set' | 'signed' | 'alone' | null;
-  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row true when its term takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out with no row read: the template board's (`TEMPLATE_DETAILS`). */
+  /** Details, as the idea's part will count it (`ideaRail`): its groups, each row true when its term takes a second line; how many groups stand on the left on a sheet 640 to 960 wide; and the closed Details' summary under 640, the stage's and the owner's words, in characters. Left out, the template board's (`TEMPLATE_DETAILS`). */
   details?: IdeaDetailsShape;
 }
 
@@ -23,15 +23,52 @@ export const TEMPLATE_DETAILS: IdeaDetailsShape = {
   summary: [12, 6],
 };
 
+/** A reader's Details when no row says the idea's values: the fields an idea usually has (Horizon, Impact and Effort, the list's default columns, and Area, its kicker), each in its group, then Key, as the seeded ideas draw for a reader. */
+export const READER_DETAILS: IdeaDetailsShape = {
+  groups: [[false, false, false, false, false], [false, false], [false], [false]],
+  left: 2,
+  summary: [12, 6],
+};
+
+/** Whether the person is on an Ideas board and whether it is archived: the board's own answer once read, else the session's place for it (`Me.ideasBoards`). */
+export interface IdeaPlace {
+  onBoard: boolean;
+  archived: boolean;
+}
+
 // ponytail: a term wraps in the rail's 112 column (104 of text at 13 px) past about 16 characters; measure the words if a board's names ever miss it.
 const wraps = (name: string | undefined) => (name?.length ?? 0) > 16;
 
-/** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, For you), an idea with work attached and an update, as the design draws one. */
+/** An idea's shape from its row on the Ideas list and its board, by the rules `app-idea-head` draws by: the share when work is attached, its line when some of it is moving, it grew in a week or a Target is set; "Not in delivery yet" only for an open idea. An open idea's last line is its latest update with the sentence under it, a health-only one's "Set to At risk" too, else "No update yet"; a done one's is its done words: Shipped (the board's first done stage) always signs a line, its note under it, Not doing only with its words. With no row (a pasted link, a reload, For you, an idea the list did not read), an idea with work attached and an update, as the design draws one. Details are counted as the idea's part counts them (`ideaRail`), with the row's values, or with none when the board was read without the row for a person on it; with no board, the template's for a person on it and the usual reader's (`READER_DETAILS`) for one who may not change it, by the board's answer or the session's `place`. */
 export function ideaShapeOf(
   row: IdeaRow | undefined,
   board: Pick<IdeasBoard, 'statuses' | 'fields' | 'view' | 'you' | 'project'> | null | undefined,
+  place?: IdeaPlace | null,
 ): IdeaShape {
-  if (!row) return { share: 'line', last: 'sentence' };
+  const you = board ? { onBoard: board.you.onBoard, archived: board.project.archived } : place;
+  // Unknown is on the board, as the page was drawn before the session said.
+  const may = !you || (you.onBoard && !you.archived);
+  const rail =
+    board && (row || may)
+      ? ideaRail(board, row?.customValues ?? {}, may, row?.status.category === 'done')
+      : null;
+  const template = may ? TEMPLATE_DETAILS : READER_DETAILS;
+  const details: IdeaDetailsShape = {
+    groups: rail
+      ? rail.rail.map((group) =>
+          group.map(
+            (each) =>
+              typeof each === 'object' &&
+              wraps(board?.fields.find((field) => field.id === each.field)?.name),
+          ),
+        )
+      : template.groups,
+    left: rail ? rail.railLeft : template.left,
+    summary: row
+      ? [row.status.name.length, row.owner?.name.length ?? 'Unassigned'.length]
+      : template.summary,
+  };
+  if (!row) return { share: 'line', last: 'sentence', details };
   const done = row.status.category === 'done';
   const first = board?.statuses.find((status) => status.category === 'done');
   const shipped = done && (first ? first.id === row.status.id : true);
@@ -43,9 +80,6 @@ export function ideaShapeOf(
     (doneWeekAgo > 0 && doneWeekAgo < share) ||
     (target !== undefined && target !== '' && !(Array.isArray(target) && !target.length));
   const words = row.doneWords;
-  const rail = board
-    ? ideaRail(board, row.customValues, board.you.onBoard && !board.project.archived, done)
-    : null;
   return {
     share: attached ? (line ? 'line' : 'bar') : done ? null : 'not-yet',
     last: !done
@@ -59,19 +93,7 @@ export function ideaShapeOf(
           ? 'sentence'
           : 'signed'
         : null,
-    ...(rail && {
-      details: {
-        groups: rail.rail.map((group) =>
-          group.map(
-            (each) =>
-              typeof each === 'object' &&
-              wraps(board?.fields.find((field) => field.id === each.field)?.name),
-          ),
-        ),
-        left: rail.railLeft,
-        summary: [row.status.name.length, row.owner?.name.length ?? 'Unassigned'.length],
-      },
-    }),
+    details,
   };
 }
 
