@@ -411,6 +411,34 @@ describe('live updates', () => {
       expect((await auditRows()).length).toBe(audited);
     });
 
+    it('lets the old stream’s entry go when the page says the issue on its new stream (review 2026-12-12)', async () => {
+      const issue = await createIssue(f, { title: 'Ferry times on the route sheet' });
+      const renewed = await open(f.anna);
+      await show(f.app, f.anna, anna, issue.key);
+      await vi.waitFor(async () =>
+        expect(await here(f.app, f.piotr, issue.key)).toEqual(['Anna K.']),
+      );
+      await client(f.app, f.anna)
+        .put(`/live/presence/${issue.key}?stream=${renewed.id}&was=${anna.id}`)
+        .expect(204);
+      expect(await here(f.app, f.piotr, issue.key)).toEqual(['Anna K.']);
+      await leave(f.app, f.anna, renewed, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.piotr, issue.key)).toEqual([]));
+      // Someone else's stream id as `was` ends nothing of theirs.
+      const piotr = await open(f.piotr);
+      await show(f.app, f.piotr, piotr, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']));
+      await client(f.app, f.anna)
+        .put(`/live/presence/${issue.key}?stream=${renewed.id}&was=${piotr.id}`)
+        .expect(204);
+      // NOTIFYs arrive in order: once Anna's leaving is heard, so was that "off".
+      await leave(f.app, f.anna, renewed, issue.key);
+      await vi.waitFor(async () => expect(await here(f.app, f.piotr, issue.key)).toEqual([]));
+      expect(await here(f.app, f.anna, issue.key)).toEqual(['Piotr']);
+      renewed.close();
+      piotr.close();
+    });
+
     it('refuses a token, and a key the reader may not read, which is never told nor seen', async () => {
       const issue = await createIssue(f, { title: 'Depot gate opening hours' });
       const token = await tokenFor(f.app, f.anna, { scope: 'issues:read' });

@@ -34,3 +34,9 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
 
 // A path id that must be a uuid (400 otherwise), lower-cased as the database answers ids and as the contracts take them in bodies, so a service compares it with either as it is.
 export const uuidParam = new ZodPipe(z.uuid().transform((id) => id.toLowerCase()));
+export const optionalUuidParam = new ZodPipe(
+  z
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .optional(),
+);

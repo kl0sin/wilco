@@ -17,7 +17,7 @@ import type { Access } from '../access/access.js';
 import { CurrentAccess, signedIn } from '../access/auth.guard.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
-import { uuidParam } from '../http/zod.pipe.js';
+import { optionalUuidParam, uuidParam } from '../http/zod.pipe.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import { IssueService, issueNotFound } from '../issues/issue.service.js';
 import { LiveHub } from './live-hub.js';
@@ -54,6 +54,7 @@ export class LiveController {
     @CurrentAccess() access: Access,
     @Param('key') key: string,
     @Query('stream', uuidParam) stream: string,
+    @Query('was', optionalUuidParam) was: string | undefined,
   ): Promise<void> {
     const issue = await this.issues.get(access, key);
     const project = await this.db
@@ -65,6 +66,12 @@ export class LiveController {
       { stream, user: access.caller.userId, key: issue.key, project: project.id },
       true,
     );
+    // Said on a new stream after the old one's life: the old stream's entry goes now, not a minute later, so a person who leaves soon after is not seen for a minute more. After the new entry, which keeps the first arrival. Only the caller's own entry can go.
+    if (was && was !== stream)
+      await this.hub.show(
+        { stream: was, user: access.caller.userId, key: issue.key, project: '' },
+        false,
+      );
   }
 
   // The page left the issue. Not read again: a person who lost the issue may still say they left it. A key that cannot exist is the issue read's 404 (and never reaches pg_notify, whose payload has a limit).

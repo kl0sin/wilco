@@ -69,10 +69,13 @@ export class Presence {
   }
 
   private say(key: string, shown: Shown, stream: { id: string }): void {
+    // On a new stream (the old one's life ended, or it dropped), the old one's entry is let go with it.
+    const was = shown.on && shown.on.id !== stream.id ? shown.on.id : null;
     shown.on = stream;
     this.write(async () => {
       if (this.shown.get(key) !== shown) return;
-      const said = await this.api.put(this.path(key, stream.id), {}, NOTHING);
+      const path = this.path(key, stream.id) + (was ? `&was=${encodeURIComponent(was)}` : '');
+      const said = await this.api.put(path, {}, NOTHING);
       if (said.ok) void this.read(key);
     });
   }

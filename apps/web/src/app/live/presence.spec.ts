@@ -9,7 +9,7 @@ const PIOTR = { id: '00000000-0000-4000-8000-000000000002', name: 'Piotr', image
 function setUp(people: readonly (typeof MAJA)[][] = [[MAJA]]) {
   const server = fakeServer({
     'PUT /live/presence/DSP-16?stream=s1': { status: 204 },
-    'PUT /live/presence/DSP-16?stream=s2': { status: 204 },
+    'PUT /live/presence/DSP-16?stream=s2&was=s1': { status: 204 },
     'PUT /live/presence/DSP-17?stream=s1': { status: 204 },
     'DELETE /live/presence/DSP-16?stream=s1': { status: 204 },
     'GET /live/presence/DSP-16': people.map((list) => ({ status: 200, body: { people: list } })),
@@ -63,7 +63,8 @@ describe('Presence (live updates design, "Presence")', () => {
     expect(shown.people()).toEqual([]);
     live.stream.set({ id: 's2' });
     await settle();
-    expect(calls()).toContain('PUT /live/presence/DSP-16?stream=s2');
+    // The old stream's entry goes with the new one's, not a minute later.
+    expect(calls()).toContain('PUT /live/presence/DSP-16?stream=s2&was=s1');
     expect(shown.people()).toEqual([MAJA]);
   });
 
