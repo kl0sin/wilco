@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import type { IdeaHealth } from '@wilco/contracts';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
 import { declared } from '../ui/atoms/testing';
 import { renderRows } from './row-testing';
 import { IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
@@ -500,6 +503,36 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     await settle();
     await settle();
     expect([toasts.current()?.text, toasts.current()?.action]).toEqual([words, undo]);
+  });
+
+  it('still says “Taken back.” when the session was read again while the take-back was on its way (live-guard review 2026-12-12)', async () => {
+    const id = '019aa0c0-0000-7000-8000-000000009005';
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': answer('at_risk', 'Photos pile up offline.', id),
+      [`DELETE /comments/${id}`]: { status: 204 },
+    });
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    const served = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await held;
+      return served(input, init);
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    row('IDEA-3')
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    toasts.current()!.action!.run();
+    // A read of /me (the window's focus) builds the same person again as a new object.
+    vi.spyOn(TestBed.inject(SessionClient), 'me').mockResolvedValue(structuredClone(ANNA));
+    await TestBed.inject(SessionStore).refresh();
+    release();
+    await settle();
+    await settle();
+    expect(toasts.current()?.text).toBe('Taken back.');
   });
 
   it('keeps the text and says the refusal under the field; a retry of the same words sends the same id', async () => {

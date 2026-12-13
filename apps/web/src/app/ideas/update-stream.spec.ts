@@ -470,6 +470,35 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect([toasts.current()?.text, toasts.current()?.action]).toEqual([words, undo]);
   });
 
+  it('still says “Taken back.” when the session was read again while the take-back was on its way (live-guard review 2026-12-12)', async () => {
+    const posted = update(9, jan, 'at_risk', 'Car park two has no signal at all.', '2026-11-27');
+    const { toasts, field, fixture } = await render({
+      routes: {
+        'POST /issues/IDEA-3/updates': { status: 201, body: posted },
+        [`DELETE /comments/${uid(9)}`]: { status: 204 },
+      },
+    });
+    let answer = () => undefined as void;
+    const held = new Promise<void>((done) => (answer = done));
+    const served = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await held;
+      return served(input, init);
+    });
+    document
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    await fixture.whenStable();
+    await type(field()!, 'Car park two has no signal at all.');
+    press(field()!, 'Enter');
+    await vi.waitFor(() => expect(toasts.current()?.action?.label).toBe('Undo'));
+    toasts.current()!.action!.run();
+    // A read of /me (the window's focus) builds the same person again as a new object.
+    await TestBed.inject(SessionStore).refresh();
+    answer();
+    await vi.waitFor(() => expect(toasts.current()?.text).toBe('Taken back.'));
+  });
+
   it('deletes after the app’s question, leaving the line; the board and the header are read again', async () => {
     const { rows, server, fixture } = await render({
       routes: { [`DELETE /comments/${uid(1)}`]: { status: 204 } },
