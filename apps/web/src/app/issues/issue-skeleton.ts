@@ -62,6 +62,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
       --issue-skeleton-heading: 90px;
       --issue-skeleton-activity: 80px;
       --issue-skeleton-time: 90px;
+      --issue-skeleton-group: 17px;
     }
     .head {
       grid-area: head;
@@ -183,9 +184,9 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
         .two-only {
           display: flex;
         }
-        /* The rail's 17 above a group (two 6s, its 1 px rule and the grid's two 2s), to a pixel: the part's style budget holds no more. */
+        /* The rail's 17 above a group: two 6s, its 1 px rule and the grid's two 2s. */
         .row + .row.group {
-          margin-block-start: var(--space-16);
+          margin-block-start: var(--issue-skeleton-group);
         }
         .row + .row.column-start {
           break-before: column;
