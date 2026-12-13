@@ -538,11 +538,13 @@ export class BacklogStore {
     });
   }
 
-  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped, unless the filter asked for is the one shown (Try again of it, or a change back to it): then the pages of Show more on their way are kept and read on by, as `reread` does. */
+  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before a change is dropped. The same filter again (Try again, or a change back to the filter shown) is no change: those reads go on, dropped only if lists with another filter are painted (`show`), and with the filter shown the read waits for the pages of Show more on their way and reads on by them, as `reread` does. */
   filter(next: Filters): Promise<void> {
-    this.asked = backlogFilters(next);
+    const asked = backlogFilters(next);
+    const changed = filtersKey(asked) !== filtersKey(this.asked);
+    this.asked = asked;
     const same = filtersKey(this.asked) === filtersKey(this.shownValue());
-    if (!same) this.stale();
+    if (changed && !same) this.stale();
     this.refreshingValue.set(true);
     const { run } = this;
     const mores = same ? [...this.mores] : [];

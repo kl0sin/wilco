@@ -2066,6 +2066,30 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 
+    it('keeps a page of Show more on its way when Try again of a filter fails again (live-races review)', async () => {
+      const next = gate();
+      const NEXT = `${BACKLOG}&cursor=c1`;
+      const { store, keys } = setup(
+        {
+          ...FILTERED,
+          [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+          [NEXT]: page(list('FLT-3')),
+          [F_BACKLOG]: [refused(500, 'internal'), refused(500, 'internal')],
+        },
+        { [NEXT]: next.promise },
+      );
+      await store.load('FLT');
+      await store.filter(BUGS);
+      expect(store.updateFailed()).toBe(true);
+      const more = store.more('backlog');
+      const again = store.again();
+      next.open();
+      await again;
+      expect(store.updateFailed()).toBe(true);
+      expect(await more).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
     it('keeps the grouped view when the epics list fails for a filter change, and says the update failed', async () => {
       const { store, keys } = setup({
         [EPICS_PAGE_PATH]: ok(EPICS),
