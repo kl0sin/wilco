@@ -66,8 +66,16 @@ function release(card: HTMLElement, shrunk: number): void {
   while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
     scroller = scroller.parentElement;
   const page = scroller ?? document.scrollingElement;
-  const end = page ? page.scrollHeight - shrunk - page.clientHeight : 0;
-  if (!page || shrunk < 0.5 || page.scrollTop <= end + 0.5) {
+  if (!page || shrunk < 0.5) {
+    card.style.minHeight = '';
+    return;
+  }
+  // Where the page's end will be once the height goes, measured, not reckoned from `shrunk`: the page may have shrunk already for another reason, and a guess would glide it for nothing (132 px at 390, 2026-12-13).
+  const held = card.style.minHeight;
+  card.style.minHeight = '';
+  const end = page.scrollHeight - page.clientHeight;
+  card.style.minHeight = held;
+  if (page.scrollTop <= end + 0.5) {
     card.style.minHeight = '';
     return;
   }

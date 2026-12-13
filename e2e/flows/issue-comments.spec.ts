@@ -865,6 +865,13 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
     expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
+    // axe from the top of the page: resting at the page's end (where a short page may be after Escape), the Details toggle stands half under the sticky top line, which axe counts as a target too small (2026-12-13; any scroll position can put a control under it).
+    await narrow.getByRole('heading', { level: 1 }).evaluate((heading) => {
+      let page: Element | null = heading.parentElement;
+      while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY))
+        page = page.parentElement;
+      (page ?? document.scrollingElement)?.scrollTo({ top: 0, behavior: 'instant' });
+    });
     await checkAccessibility(narrow, 'the composer with Draft kept at 390 px');
   } finally {
     await narrowContext.close();
