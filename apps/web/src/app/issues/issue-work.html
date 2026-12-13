@@ -11,7 +11,7 @@
       i18n-message
     >
       <div class="layout" (animationstart)="sawSkeleton($event)">
-        <app-issue-skeleton [framed]="holder() !== 'page'" />
+        <app-issue-skeleton [framed]="holder() !== 'page'" [idea]="ideaKey()" />
       </div>
     </app-page-state>
   }

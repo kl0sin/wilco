@@ -2,10 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
 import { IssueSkeleton } from './issue-skeleton';
 
-async function render(part: 'all' | 'body' = 'all', framed = false) {
+async function render(part: 'all' | 'body' = 'all', framed = false, idea = false) {
   const fixture = TestBed.createComponent(IssueSkeleton);
   fixture.componentRef.setInput('part', part);
   fixture.componentRef.setInput('framed', framed);
+  fixture.componentRef.setInput('idea', idea);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -61,6 +62,46 @@ describe('IssueSkeleton', () => {
       'var(--issue-skeleton-help)',
       ['key', 'title', 'status', 'wl-skeleton'],
       true,
+    ]);
+  });
+  it('draws an idea’s header for a key known to be an idea’s: the crumbs, then the stage’s key line, a display title of two lines, the follow line, the pitch of two lines, Raised by, the share with its line, and the latest update with its sentence, no status row; under 640 a line more for the title and the pitch (not in a frame) and a second for the sentence; in a frame no crumbs', async () => {
+    const page = await render('all', false, true);
+    const frame = await render('all', true, true);
+    const head = (el: HTMLElement) =>
+      [...el.querySelector('.head')!.children].map((part) =>
+        part.localName.startsWith('app-') ? part.localName : part.classList[0],
+      );
+    const idea = page.querySelector('app-idea-skeleton-head')!;
+    expect([
+      head(page),
+      [...idea.children].map((part) => part.className),
+      idea.querySelectorAll('.title > .wl-skeleton:not(.small)').length,
+      idea.querySelectorAll('.pitch > .line:not(.small)').length,
+      [
+        idea.querySelector('.title > .small')!,
+        idea.querySelector('.pitch > .small')!,
+        idea.querySelector('.say > .narrow')!,
+      ].map((line) => [declared(line, 'display'), declared(line, 'display', 'width < 640px')]),
+      page.querySelector('.status'),
+      head(frame),
+      [idea, frame.querySelector('app-idea-skeleton-head')!].map((part) =>
+        part.classList.contains('framed'),
+      ),
+      page.textContent?.trim(),
+    ]).toEqual([
+      ['crumbs', 'app-idea-skeleton-head'],
+      ['key', 'title', 'line follow', 'pitch', 'line raised', 'share', 'line now', 'say'],
+      2,
+      2,
+      [
+        ['block | none', 'flex | flex'],
+        ['flex | none', 'flex | flex'],
+        ['flex | none', 'flex | flex'],
+      ],
+      null,
+      ['app-idea-skeleton-head'],
+      [false, true],
+      '',
     ]);
   });
   it('keeps Details open in a frame, as the frame draws it at every width: all eleven rows of a plain issue with the rail’s group gap, never the page’s closed Details under 640', async () => {

@@ -10,6 +10,7 @@ import {
   ideasOfProject,
   ideasPlaceWords,
   ideasRedirect,
+  isIdeaKey,
   parentOf,
   placesFirst,
 } from './ideas-places';
@@ -42,6 +43,25 @@ describe('the Ideas a person reads (Ideas per project design)', () => {
       parentOf([IDEA, DSPI], 'IDEA'),
       parentOf([], 'DSP'),
     ]).toEqual(['DSP', null, null]);
+  });
+
+  it('knows an idea’s key before the issue is read by its project’s exact key, never by its letters', () => {
+    const session = (board: string | null, places: readonly IdeasPlace[]) =>
+      ({
+        ideasBoard: () => (board ? { key: board } : null),
+        me: () => ({ ideasBoards: places }),
+      }) as unknown as SessionStore;
+    const reads = session('IDEA', [IDEA, DSPI]);
+    expect([
+      isIdeaKey(reads, 'IDEA-3'),
+      isIdeaKey(reads, 'DSPI-1'),
+      isIdeaKey(reads, 'DSP-12'),
+      isIdeaKey(reads, 'IDEAS-1'),
+      isIdeaKey(reads, 'DSPIX-1'),
+      isIdeaKey(session('IDEA', []), 'IDEA-3'),
+      isIdeaKey(session(null, [DSPI]), 'IDEA-3'),
+      isIdeaKey(session(null, []), 'DSPI-1'),
+    ]).toEqual([true, true, false, false, false, true, false, false]);
   });
 
   it('names an idea’s place only when there is more than one', () => {

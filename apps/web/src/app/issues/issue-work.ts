@@ -75,7 +75,7 @@ import { undoMessage, undoNotSaved } from './backlog-messages';
 import { doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
-import { ideasPlaces, parentOf } from '../session/ideas-places';
+import { isIdeaKey } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
@@ -664,6 +664,8 @@ export class IssueWork {
   protected readonly linksSliding = computed(() => reordering().has('links'));
   /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
   protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
+  /** Whether the key is an idea's before the issue is read (the session's Ideas, `isIdeaKey`): the loading skeleton then draws the idea's header, so nothing under it jumps when the idea arrives. */
+  protected readonly ideaKey = computed(() => isIdeaKey(this.session, this.key()));
   protected readonly code = inject(CodeStore);
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
@@ -1102,12 +1104,10 @@ export class IssueWork {
       if (key !== this.key()) return;
     }
     // Every issue opens on Everything, before the stream is read with the issue: a filter chosen on one issue is not carried to the next (the owner, 2026-12-04; comments design, "Open for the owner" 9). An idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
-    const board = this.session.ideasBoard()?.key;
-    const project = key.replace(/-[0-9]+$/, '');
-    const ideas = project === board || parentOf(ideasPlaces(this.session), project) !== null;
+    const ideas = isIdeaKey(this.session, key);
     this.store.show.set(ideas ? 'comments' : 'everything');
     // The project's code settings are read beside the issue, not after it (code-and-releases design, "The issue page"): the Code section's room is known when the page draws, so Activity does not move when the section comes. The issue's own code waits for the issue (a deleted issue's is read by nobody).
-    if (!ideas) void this.code.loadProject(project);
+    if (!ideas) void this.code.loadProject(projectOf(key));
     await this.editor.open(key, () => this.canUpdate());
     if (key !== this.key()) return;
     if (this.store.state() === 'ready') await this.reopenEdit();

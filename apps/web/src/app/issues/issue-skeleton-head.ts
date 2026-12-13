@@ -1,8 +1,10 @@
 import { Component, input } from '@angular/core';
+import { IdeaSkeletonHead } from './idea-skeleton-head';
 
-/** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither), the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
+/** The issue skeleton's header, as tall as the drawn header so nothing under it jumps when the issue arrives: on the page the crumbs' line and the help's room beside the heading (a frame has neither); for an idea's key the idea's header (`idea`); otherwise the key line, a title of two lines, the status row wrapping as the page's does (the pill, Send to, the two copies, Assigned to), and the follow line. Its own part only to keep each part's style under its budget; drawn by `app-issue-skeleton` alone. */
 @Component({
   selector: 'app-issue-skeleton-head',
+  imports: [IdeaSkeletonHead],
   host: { '[class.framed]': 'framed()' },
   template: `
     @if (!framed()) {
@@ -10,22 +12,26 @@ import { Component, input } from '@angular/core';
         <span class="wl-skeleton icon"></span><span class="wl-skeleton crumb-text"></span>
       </div>
     }
-    <div class="key">
-      <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
-    </div>
-    <div class="title">
-      <span class="wl-skeleton" [style.--w]="'88%'"></span
-      ><span class="wl-skeleton" [style.--w]="'46%'"></span>
-    </div>
-    <div class="status">
-      <span class="wl-skeleton pill"></span><span class="wl-skeleton send"></span>
-      <span class="copies"
-        ><span class="copy"><span class="wl-skeleton"></span></span
-        ><span class="copy branch"><span class="wl-skeleton"></span></span
-      ></span>
-      <span class="wl-skeleton assignee"></span>
-    </div>
-    <span class="wl-skeleton follow"></span>
+    @if (idea()) {
+      <app-idea-skeleton-head [class.framed]="framed()" />
+    } @else {
+      <div class="key">
+        <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
+      </div>
+      <div class="title">
+        <span class="wl-skeleton" [style.--w]="'88%'"></span
+        ><span class="wl-skeleton" [style.--w]="'46%'"></span>
+      </div>
+      <div class="status">
+        <span class="wl-skeleton pill"></span><span class="wl-skeleton send"></span>
+        <span class="copies"
+          ><span class="copy"><span class="wl-skeleton"></span></span
+          ><span class="copy branch"><span class="wl-skeleton"></span></span
+        ></span>
+        <span class="wl-skeleton assignee"></span>
+      </div>
+      <span class="wl-skeleton follow"></span>
+    }
   `,
   styles: `
     /* The sizes are the drawn header's for an open issue (2026-12-13), the pill frame 01's: the pill, Send to and the copies as wide together as a To do issue's (645), so the row wraps where its row does (the copies beside Send to at 1440, under it at 768). */
@@ -163,4 +169,6 @@ import { Component, input } from '@angular/core';
 export class IssueSkeletonHead {
   /** In a preview's frame: no crumbs' line and no help beside the heading, as the frame's header has neither. */
   readonly framed = input(false);
+  /** A key known to be an idea's: the idea's header under the crumbs (`app-idea-skeleton-head`) instead of an issue's. */
+  readonly idea = input(false);
 }

@@ -8,7 +8,7 @@ import { IssueSkeletonHead } from './issue-skeleton-head';
   host: { '[class.body-only]': "part() === 'body'", '[class.framed]': 'framed()' },
   template: `
     @if (part() === 'all') {
-      <app-issue-skeleton-head class="head" [framed]="framed()" />
+      <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" />
     }
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
@@ -288,6 +288,8 @@ export class IssueSkeleton {
   readonly part = input<'all' | 'body'>('all');
   /** In a preview's frame: the header without the page's crumbs and help (`app-issue-skeleton-head`), and Details open with a plain issue's eleven rows at every width, as a frame draws it. */
   readonly framed = input(false);
+  /** A key known to be an idea's before the read (`isIdeaKey`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
+  readonly idea = input(false);
   /** The rail's rows, the description's lines and the two activity rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). */
   protected readonly rows: readonly { w: string; group?: true; start?: true; twoOnly?: true }[] = [
     { w: '40%' },
