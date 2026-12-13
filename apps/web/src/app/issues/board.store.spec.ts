@@ -365,6 +365,37 @@ describe('BoardStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  it('answers a reload the newest read’s way when a third read began while it waited for a live one (live-guard review 2026-12-12)', async () => {
+    const gates = [gate(), gate(), gate()];
+    let calls = 0;
+    // Each read of the board waits for its own gate: the reload's, the live read's, then the third's.
+    const held = {
+      get [`${BOARD_PATH}${SINCE}`]() {
+        return gates[calls++]!.promise;
+      },
+    };
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), refused(500, 'internal'), refused(500, 'internal')],
+      },
+      held,
+    );
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const live = store.live();
+    gates[0]!.open();
+    // The reload's read has answered and waits for the live read that took over.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const third = store.live();
+    gates[1]!.open();
+    gates[2]!.open();
+    expect(await live).toBeNull();
+    expect(await third).toBe(false);
+    // Neither newer read could read: the reload's own board, which came, is shown, and it answers that it did.
+    expect(await reload).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
   it('drops a live read a scope or filter change took over, so the new query’s cards are never tagged as just changed (review 2026-12-12)', async () => {
     const held = gate();
     const open = { ...BOARD, scope: 'open' as const };
@@ -383,6 +414,24 @@ describe('BoardStore', () => {
     expect(await live).toBeNull();
     expect(painted).toBe(false);
     expect(await reload).toBe(true);
+  });
+
+  it('answers a reload with the failure of a scope change that took over, not with its own board of the old scope (live-guard review 2026-12-12)', async () => {
+    const held = gate();
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}?scope=open`]: refused(500, 'internal'),
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: refused(500, 'internal'),
+      },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const scoped = store.reload({ ...LOAD, scope: 'open' });
+    held.open();
+    expect(await scoped).toBe(false);
+    // The page says the scope change could not be read: the older reload does not take that back.
+    expect(await reload).toBe(false);
   });
 
   it('reads an owed read out loud when an ordinary reload asked for it too', async () => {

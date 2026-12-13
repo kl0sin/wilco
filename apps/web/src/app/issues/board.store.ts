@@ -243,10 +243,15 @@ export class BoardStore {
         this.newest &&
         this.newest !== reading
       ) {
-        const newest = this.newest;
-        const theirs = await newest;
-        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did.
-        if (theirs !== false || this.newest !== newest || this.run !== run) return theirs;
+        let newest = this.newest;
+        let theirs = await newest;
+        // A third read began meanwhile: the read awaited answers null for it (a quiet one taken over) or its own failure, so the newest is awaited in turn.
+        while (this.newest !== newest && this.run === run) {
+          newest = this.newest;
+          theirs = await newest;
+        }
+        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile: that read's failure is the answer.
+        if (theirs !== false || this.run !== run || this.query !== asked) return theirs;
         if (loaded === null) return theirs;
         overtaken = true;
       }
