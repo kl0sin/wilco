@@ -1689,6 +1689,85 @@ describe('BacklogStore', () => {
       expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
     });
 
+    describe('a row added while one group was read (flaky-lists, 2026-12-13)', () => {
+      const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+      const ADD = { 'POST /projects/FLT/issues': { status: 201, body: created } };
+
+      it('keeps it over a group’s Try again that began before the add answered', async () => {
+        const held: Record<string, Promise<void>> = {};
+        const { store, keys } = setup({ ...GROUPED, ...ADD }, held);
+        await store.load('FLT', { view: 'grouped' });
+        const read = gate();
+        held[NONE] = read.promise;
+        const retried = store.retry('epic:none');
+        await new Promise((resolve) => setTimeout(resolve));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+        read.open();
+        expect(await retried).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it over a joined group read back that began before the add answered', async () => {
+        const back = gate();
+        let reached = false;
+        const readBack = group('none', 2);
+        const held = {
+          get [readBack]() {
+            reached = true;
+            return back.promise;
+          },
+        };
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            ...ADD,
+            [ORDER]: ok({ issues: [], move: MOVE_ID }),
+            [readBack]: page([backlogItem('FLT-1'), ...list('FLT-6')]),
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        const moving = store.place(['FLT-1'], 'epic:none', {});
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        back.open();
+        expect(await moving).toEqual({ ok: true, move: MOVE_ID });
+        expect(keys('epic:none')).toEqual(['FLT-1', 'FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it over a live read that began before the add, when a Try again began and answered after it', async () => {
+        const read = gate();
+        let live: Promise<void> | null = null;
+        let reached = false;
+        const held = {
+          get [G180]() {
+            if (!live) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        // The live read's answer, which began before the add, does not hold the row; the Try again's, after it, does.
+        const added = backlogItem('FLT-7', { id: created.id });
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            ...ADD,
+            [NONE]: [page(list('FLT-6')), page(list('FLT-6')), page([...list('FLT-6'), added])],
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        live = store.reread(async (change) => change());
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(await store.retry('epic:none')).toBe(true);
+        read.open();
+        await live;
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+    });
+
     it('reads the groups again, not One list, after a refused move', async () => {
       const { store, sent } = setup({ ...GROUPED, [ORDER]: refused(409, 'sprint_ended') });
       await store.load('FLT', { view: 'grouped' });

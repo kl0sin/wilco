@@ -19,6 +19,14 @@ describe('OwnChanges', () => {
     expect(own.since(own.mark())).toEqual([]);
   });
 
+  it('names to a read of a part what it cannot hold yet, forgetting nothing for the other reads', () => {
+    const own = new OwnChanges<string>();
+    const older = own.mark();
+    own.saved('added');
+    expect(own.after(own.mark())).toEqual([]);
+    expect(own.since(older)).toEqual(['added']);
+  });
+
   it('drops a refused change', () => {
     const own = new OwnChanges<string>();
     const mark = own.mark();

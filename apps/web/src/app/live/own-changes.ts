@@ -31,4 +31,11 @@ export class OwnChanges<T> {
     this.held = this.held.filter((each) => each.at === null || each.at > mark);
     return this.held.map((each) => each.change);
   }
+
+  /** As `since`, forgetting nothing: for a read of a part (one group), which says nothing of what the other reads on their way hold. */
+  after(mark: number): T[] {
+    return this.held
+      .filter((each) => each.at === null || each.at > mark)
+      .map((each) => each.change);
+  }
 }

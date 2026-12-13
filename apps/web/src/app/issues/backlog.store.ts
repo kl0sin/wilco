@@ -926,7 +926,7 @@ export class BacklogStore {
   private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
     const { epics } = loaded;
     if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
-    this.keepAdds(loaded.lists, loaded.cursors, adds);
+    this.keepAdds(loaded.lists, loaded.cursors, this.adds.since(adds));
     if (!epics) return loaded;
     const lists = new Map(loaded.lists);
     const cursors = new Map(loaded.cursors);
@@ -946,14 +946,14 @@ export class BacklogStore {
     return { ...loaded, lists, cursors, epics: { ...epics, items } };
   }
 
-  /** The rows added here since `mark` that `lists` (a read's answer) does not hold, put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not, put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
   private keepAdds(
     lists: Map<ListId, IssueListItem[]>,
     cursors: ReadonlyMap<ListId, string | null>,
-    mark: number,
+    adds: readonly { list: ListId; item: IssueListItem }[],
   ): void {
     const held = new Set([...lists.values()].flat().map((item) => item.id));
-    for (const { list, item } of this.adds.since(mark)) {
+    for (const { list, item } of adds) {
       const rows = lists.get(list);
       if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
         lists.set(list, [...rows, item]);
@@ -1020,7 +1020,7 @@ export class BacklogStore {
       // First pages only: a later read again reads none of the pages Show more brought before.
       this.extraPages.clear();
       const lists = this.listsOf(backlog.data, list, pages);
-      this.keepAdds(lists.lists, lists.cursors, adds);
+      this.keepAdds(lists.lists, lists.cursors, this.adds.since(adds));
       this.showBacklog(lists);
     });
   }
@@ -1119,9 +1119,10 @@ export class BacklogStore {
           items: [...(epics?.items ?? []), ...fresh],
           nextCursor: page.data.nextCursor,
         }));
+        const adds = this.adds.mark();
         const groups = await this.readGroups(key, fresh.map(groupOf), filters);
         if (this.run !== run || this.generation !== generation) return null;
-        this.merge(groups);
+        this.merge(groups, adds);
         return true;
       } finally {
         if (this.run === run && this.generation === generation) this.loadingEpics = false;
@@ -1143,17 +1144,22 @@ export class BacklogStore {
   /** A group's first page again ("This group did not load." and Try again): true when it came. */
   retry(id: GroupId): Promise<boolean> {
     const { key, run, generation } = this;
+    const adds = this.adds.mark();
     return trackPending(this.tasks, async () => {
       const groups = await this.readGroups(key, [id], this.shownValue());
       if (this.run !== run || this.generation !== generation) return false;
       this.extraPages.delete(id);
-      this.merge(groups);
+      this.merge(groups, adds);
       return !groups.failed.has(id);
     });
   }
 
-  /** Groups read on their own put beside the lists shown. */
-  private merge({ lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>): void {
+  /** Groups read on their own put beside the lists shown, with the rows added here since `adds` (the read's mark) that they cannot hold yet. */
+  private merge(
+    { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
+    adds: number,
+  ): void {
+    this.keepAdds(lists, cursors, this.adds.after(adds));
     this.failedValue.update((now) => {
       const next = new Set([...now].filter((id) => !lists.has(id)));
       failed.forEach((id) => next.add(id));
@@ -1183,17 +1189,21 @@ export class BacklogStore {
     const complete = (this.cursorsValue().get(to) ?? null) === null;
     const limit = Math.min(READ_BACK_MAX, Math.max(1, shown + (complete ? joined : 0)));
     const { generation } = this;
+    const adds = this.adds.mark();
     const page = await this.api.get(
       this.listPath(this.key, to, this.shownValue(), limit),
       issueListSchema,
     );
     if (this.run !== run || this.generation !== generation || !page.ok) return;
     const show = () =>
-      this.merge({
-        lists: new Map([[to, page.data.items]]),
-        cursors: new Map([[to, page.data.nextCursor]]),
-        failed: new Set(),
-      });
+      this.merge(
+        {
+          lists: new Map([[to, page.data.items]]),
+          cursors: new Map([[to, page.data.nextCursor]]),
+          failed: new Set(),
+        },
+        adds,
+      );
     if (this.slide) await this.slide(show, [to]);
     else show();
   }
