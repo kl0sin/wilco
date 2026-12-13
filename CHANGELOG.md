@@ -24,6 +24,10 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 - GitHub is connected in **Organisation › GitHub** now, once for the whole organisation, by an organisation Owner or Admin: creating and installing the GitHub App, **Manage on GitHub**, and the repositories wilco hears with the projects that use each. A project's **Settings › Code and environments** keeps its own repository ticks, branch prefix and environments, and says in one line when GitHub is not connected yet. Old connect and install links still work and come back to Organisation › GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md)).
 
+### Fixed
+
+- Assistants may write `me` in any case for a person field too (`"Reviewer": "Me"`), as they already could for an assignee, instead of hearing "No one named Me".
+
 ## [0.1.1] - 2026-12-11
 
 An install on `ghcr.io/kl0sin/wilco:0.1` takes only 0.1 patch releases: for a new minor version, change the tag in `WILCO_IMAGE` in `.env` to the new line before `docker compose pull` ([Upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). 0.1.0 has no update notice to tell you.

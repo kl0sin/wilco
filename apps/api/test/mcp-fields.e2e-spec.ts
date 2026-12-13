@@ -140,9 +140,11 @@ describe('custom values and delete over MCP', () => {
         await callTool(anna, 'create_issue', {
           project: 'FLT',
           title: 'Depot gate camera',
-          fields: { Platforms: 'iOS', Reviewer: 'me' },
+          fields: { Platforms: 'iOS', Reviewer: 'Me' },
         }),
       );
+      // "me" in any case, as assignee takes it.
+      expect(issue.customValues.Reviewer).toBe('Anna K.');
       const updated = await callTool(anna, 'update_issue', {
         key: issue.key,
         version: issue.version,

@@ -1648,8 +1648,9 @@ async function assigneeOf(
   value: string | null | undefined,
   said = 'can be assigned here',
 ): Promise<string | null | undefined> {
-  if (value === undefined || value === null || value === 'me' || UUID.test(value))
-    return resolveMe(access, value);
+  // "me" in any case: a person field's value comes as sent (assignee's contract already lower-cases it).
+  if (value?.toLowerCase() === 'me') return resolveMe(access, 'me');
+  if (value === undefined || value === null || UUID.test(value)) return value;
   const exact = await people.find(access, value, 10, true);
   const [only] = exact;
   if (only && exact.length === 1) return only.id;
