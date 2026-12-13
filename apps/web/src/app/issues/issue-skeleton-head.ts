@@ -62,6 +62,8 @@ import { Component, input } from '@angular/core';
     .crumbs,
     .key {
       gap: var(--space-8);
+    }
+    .key {
       min-block-size: var(--space-20);
     }
     .crumbs {
