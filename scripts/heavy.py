@@ -48,6 +48,12 @@ else:
             fcntl.flock(slots[0], fcntl.LOCK_EX | fcntl.LOCK_NB); break
         except OSError: time.sleep(5)
 if out: out.write('STARTED %s\n' % time.strftime('%H:%M:%S')); out.flush()
-code = subprocess.call(cmd, stdout=out, stderr=subprocess.STDOUT if out else None)
+# On a Mac the run holds the machine awake (caffeinate -s, on AC power): on the night of 2026-12-14 the lid was shut, the machine slept 5 to 34 s every 50 s, and every stack, browser and timer stopped with it. A sleep that still came is said at the end of the log.
+mac = sys.platform == 'darwin'
+began = time.strftime('%Y-%m-%d %H:%M:%S')
+code = subprocess.call((['caffeinate', '-s'] if mac else []) + cmd, stdout=out, stderr=subprocess.STDOUT if out else None)
+if out and mac:
+    slept = [l for l in subprocess.run(['pmset', '-g', 'log'], capture_output=True, text=True).stdout.splitlines() if l[:19] >= began and 'Entering Sleep' in l]
+    if slept: out.write('\nSLEPT %d times during the run, first at %s (pmset -g log): a failure then is the machine, not the code\n' % (len(slept), slept[0][11:19]))
 if out: out.write('\nEXIT %d\n' % code); out.flush()
 sys.exit(code)
