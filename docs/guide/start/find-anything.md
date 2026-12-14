@@ -33,7 +33,7 @@ The menu shows what you are most likely to want, in this order. The picture show
 - Words, at least 2 characters: issues whose title or key holds them, from every project you can see, the project you are in first. The menu says this at its foot: "Issues in every project, Dispatch first".
 - A page or a project: "board", "backlog", "people", or a project's name or key. From Issues, Backlog, Board, Members or Settings a project opens on the same page, so from Dispatch's Board you land on Depot floor's Board. From anywhere else, it opens on the page you used last in it.
 - A saved view by its name, such as Map work, shown with "Board view in Dispatch".
-- An act by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out".
+- An act by its name or a common word: "assign", "status", "sprint", "new", "dark", "sign out". "terminal", "CLI" or "command line" finds **Use wilco from the terminal**, which opens **Connect your assistant** with the **wilco CLI** chosen.
 - Words also find the pages of this guide, under **Help**. **Search help for “…”** opens the help with your words.
 
 When there are more matching issues than the menu shows, **All matches in Dispatch** opens the issue list filtered by your words. When nothing matches, and you may create issues in the project you are in, the menu offers **New issue “…”** with your words as the title.

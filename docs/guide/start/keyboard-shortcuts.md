@@ -61,6 +61,7 @@ See [See what needs you](see-what-needs-you.md).
 | Alt+←, Alt+→         | On a card: moves it to the next column the workflow allows on that side.          |
 | J, K                 | With a card open: the next and the previous card in its column.                  |
 | ←, →                 | With a card open: the card beside it in the next column.                         |
+| ←, →, Home, End      | On the open Done column's left edge: wider, narrower, the narrowest, the widest.  |
 
 See [Work on the board](../views/work-on-the-board.md).
 
@@ -75,6 +76,7 @@ See [Work on the board](../views/work-on-the-board.md).
 | @      | In a comment or the description: mention someone.                                    |
 | ⌘Enter | Saves the description, or posts the comment.                                         |
 | Escape | Closes a field or a picker; in the preview, then closes the preview.                 |
+| ←, →, Home, End | On the edge of the preview pane: wider, narrower, the narrowest, the widest.    |
 | ←, →   | In the file viewer: the previous and the next file.                                  |
 
 ## Writing a description

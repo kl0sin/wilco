@@ -15,7 +15,7 @@ Open **Settings** in the project's sidebar. Members and Viewers see the same pag
 
 A status is where an issue stands, such as In QA. Each belongs to one of three categories: **To do**, **In progress** or **Done**. The board shows them as columns, in this order, and new issues start in the first to-do status.
 
-![Statuses of Yard checks, grouped To do, In progress and Done, with resolutions on Closed, and Add status at the foot with Name, Category and Colour.](../images/workflow-statuses.png)
+![Statuses of Yard checks, grouped To do, In progress and Done, with resolutions on Closed, and Add status beside the list with Name, Category and Colour.](../images/workflow-statuses.png)
 
 - **Add a status**: in **Add status**, type a **Name**, choose its **Category** and a **Colour**, and click **Add**.
 - **Rename, recolour or recategorise**: open the status's **⋯** menu (**More for In QA**). **Rename** edits the name in place: Enter keeps it, Escape leaves it. The menu also offers, for example, **Make In QA a done status**.
@@ -44,7 +44,7 @@ An issue type is what an issue is, such as Bug. A type is **Standard** or an **E
 
 The workflow says which moves people are offered. For each status, it lists where issues may come from.
 
-![Workflow of Yard checks: the statuses in order, then Can reach … from for each one, with Can reach Done from opened to show Any status checked.](../images/workflow-reach.png)
+![Workflow of Yard checks: the line Rules in Code and environments can move issues too, Allow every move, the statuses in order, then Can reach … from for each one in two columns, with Can reach Done from opened to show Any status checked.](../images/workflow-reach.png)
 
 1. On **Workflow**, click a status's line, such as **Can reach Done from**.
 2. **Any status** lets every other status move here. Uncheck it to choose: every other status shows with a box, all checked at first. Uncheck the ones that may not move here.

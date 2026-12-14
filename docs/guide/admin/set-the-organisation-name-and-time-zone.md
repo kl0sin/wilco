@@ -17,7 +17,7 @@ Only Owners change these settings. Others read "Only an Owner can change the nam
 4. Read **Before you save**: it says how the change moves the end of the day, and whether "today" becomes another day.
 5. Click **Save** in the bar at the foot.
 
-![Organisation settings, General: the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence that says the day it is in the organisation, and Use your time zone.](../images/org-general.png)
+![Organisation settings: General with the Name Saltmarsh Haulage, the Time zone UTC with its offset and time, the sentence that says the day it is in the organisation, and Use your time zone; beside it wilco version, "This is wilco 0.1.1, the newest." and when it was checked.](../images/org-general.png)
 
 wilco says "Saved" and the line under **Time zone** says what today is in the organisation.
 
@@ -31,7 +31,7 @@ wilco says "Saved" and the line under **Time zone** says what today is in the or
 
 ## See when a newer wilco is out
 
-Under **General**, Owners and Admins see **wilco version**. It says which wilco this is, such as "This is wilco 0.1.1, the newest.", and when it last checked, such as "Checked today at 09:12". Until a check has answered, or when the check is off, it says only "This is wilco 0.1.1." and no time. A build of your own, made without a version, says "This is a development build of wilco." and never checks.
+In **General**, Owners and Admins see **wilco version**. It says which wilco this is, such as "This is wilco 0.1.1, the newest.", and when it last checked, such as "Checked today at 09:12". Until a check has answered, or when the check is off, it says only "This is wilco 0.1.1." and no time. A build of your own, made without a version, says "This is a development build of wilco." and never checks.
 
 wilco asks GitHub once a day whether a newer release is out. When one is, Owners and Admins see a quiet line in the sidebar, above **Help**, such as **wilco 0.1.2 is out**. It leads to **wilco version**, which says what to do:
 

@@ -23,13 +23,15 @@ GitHub is connected once, for the whole organisation, in **Organisation › GitH
 
 ## Connect GitHub
 
-An organisation Owner or Admin does this once, in **Organisation › GitHub** (the sidebar's **Organisation**, then **GitHub**). In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
+An organisation Owner or Admin does this once, in **Organisation › GitHub**. In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
 
 1. Under **Create wilco’s app on GitHub**, type the **GitHub organisation** that owns your repositories, such as `dispatch-team`. Leave it empty for your own GitHub account.
-2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If GitHub takes a while, click **Continue to GitHub**.
+2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
 
 Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, since when. **Last heard** says when wilco last heard from GitHub, and **Last failed** the newest delivery GitHub could not get through to wilco, unless it went through since. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
+
+![Organisation › GitHub connected: Last heard, Last failed in red, the repositories, then Recent deliveries with one failed.](../images/github-health.png)
 
 ## Read Recent deliveries
 

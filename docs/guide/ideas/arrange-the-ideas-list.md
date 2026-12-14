@@ -19,6 +19,8 @@ The Ideas list shows every open idea in groups, by default by horizon: **Now**, 
 
 On a phone, **Group:** and **Sort:** are under **View**.
 
+The list follows other people's changes to the ideas as they happen, without a reload.
+
 ## Filter
 
 - **Find an idea** finds words in the title or the pitch.

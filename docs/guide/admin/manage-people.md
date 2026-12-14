@@ -17,7 +17,7 @@ Everyone in wilco has an organisation role:
 
 Open **People** in the sidebar, under **Workspace**.
 
-![People: the sign-in address with Copy link, Find by name or email, the chips, and the table of everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
+![People: "People from example.com join by signing in at" the sign-in address, Copy link and Invite; Find by name or email and the chips, Invited last; the table, first kasia.m@example.org marked Invited, "Invited today by Anna K.", Member, Never signed in, then everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
 
 ## See who is here and who has an assistant
 
@@ -51,7 +51,9 @@ Anyone else, such as a person with a Gmail account, joins by invitation. An invi
 2. Type their **Google address** and choose their **Role**.
 3. Click **Invite**.
 
-wilco says it, such as "tom.r@gmail.com invited as Admin.", and they show at the top of the table with **Invited** and "Invited today by Anna K.", until they sign in. The **Invited** chip shows only them. To cancel an invitation, click **⋯** (**More for tom.r@gmail.com**) on its row and choose **Cancel invitation**.
+![The Invite line under the People header: Google address with zofia.l@example.org typed, Role set to Member, Invite and Cancel, and under them "They sign in with Google on this address and join with this role. wilco sends no email: tell them yourself."](../images/people-invite.png)
+
+wilco says it, such as "zofia.l@example.org invited as Member.", and they show at the top of the table with **Invited** and "Invited today by Anna K.", until they sign in. The **Invited** chip shows only them. To cancel an invitation, click **⋯** (**More for zofia.l@example.org**) on its row and choose **Cancel invitation**.
 
 - wilco sends no email and makes no link. Tell the person to sign in with Google, with the account of that address.
 - At their first sign-in they join with the invited role, and the invitation is used. After that they keep getting in, until someone disables them.

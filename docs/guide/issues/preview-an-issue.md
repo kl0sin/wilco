@@ -23,7 +23,9 @@ At the top of the pane:
 - **⋯** (**More for the preview**) holds what a click does, below. For a project's Admins it also holds **Delete issue…**. See [Delete and restore an issue](delete-and-restore-an-issue.md).
 - **×** (**Close the preview**), or Escape, closes it. Escape first closes an open menu or field.
 
-Drag the edge of the pane to make it wider.
+Drag the edge of the pane to make it wider, or focus the edge and press ← or → (Home and End for the narrowest and the widest).
+
+When someone else has the same issue open, its faces and "Maja W. is here" show at the end of the line with its key. See [See who changed what](see-who-changed-what.md#who-else-is-looking).
 
 The issue is in the page's address, so a reload or a link you send opens the same preview. Back closes it.
 

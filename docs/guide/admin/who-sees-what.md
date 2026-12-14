@@ -26,6 +26,8 @@ Where several roles reach a project, the highest one counts.
 | See people's email addresses on **People**                 | Yes   | Yes   |        |
 | See when people were last here, their assistant, projects and the day they joined, on **People** | Yes | Yes |  |
 | Change the roles of Members and Admins, disable and enable them | Yes | Yes |      |
+| Invite people as Members or Admins, and cancel their invitations | Yes | Yes |      |
+| Invite an Owner, or cancel an Owner's invitation           | Yes   |       |        |
 | Name Owners, and change or disable an Owner                | Yes   |       |        |
 | Change the organisation's name and time zone               | Yes   |       |        |
 | See wilco's version, and hear when a newer one is out       | Yes   | Yes   |        |
@@ -37,7 +39,8 @@ Where several roles reach a project, the highest one counts.
 | Read issues, comments, history and settings                      | Yes   | Yes    | Yes    |
 | Create, edit, move and comment on issues; attach files           | Yes   | Yes    |        |
 | Plan sprints, the backlog, epics and releases                    | Yes   | Yes    |        |
-| Change settings: statuses, types, workflow, fields, code         | Yes   |        |        |
+| Change settings: statuses, types, workflow, fields, code, rules  | Yes   |        |        |
+| Put back a rule's move                                           | Yes   | Yes    |        |
 | Give, change and take away roles on **Members**                  | Yes   |        |        |
 | Delete issues, and anyone's comments and files                   | Yes   |        |        |
 | See and restore deleted issues                                   | Yes   |        |        |

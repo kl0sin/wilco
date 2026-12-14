@@ -1,7 +1,7 @@
 ---
 title: See the code of an issue
 summary: See the pull requests, branches and commits that name an issue, where its code has got to, and copy a branch name that links new work to it.
-for: Everyone who can open the issue, once an Admin has connected the project to GitHub. Copy branch name works on every issue.
+for: Everyone who can open the issue, once an organisation Admin has connected GitHub and a project Admin has picked the project's repositories. Copy branch name works on every issue.
 also: GitHub, pull request, PR, branch, commit, development panel, deployment, environment, staging, production, git integration
 ---
 

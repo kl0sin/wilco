@@ -9,14 +9,14 @@ also: notifications, inbox, my work, dashboard, watch, watcher, unwatch, mention
 
 **For you** is your own page. It lists the issues where someone needs you, and what moved on the issues you follow, since you last looked. wilco sends no email: this page is where news arrives.
 
-Open **For you** in the sidebar, under **Search or jump to**. When something new arrives for you, an orange mark shows at the end of its row.
+Open **For you** in the sidebar, under **Search or jump to**. When something new arrives for you, an orange mark lights at the end of its row, without a reload. The page itself stays as you opened it until you open it again.
 
 ![For you: the lead "What needs you, and what moved on what you follow", the line "This is your first look.", Needs you with ideas and issues assigned to Maja W., then On what you follow.](../images/for-you-page.png)
 
 1. **Needs you**: issues and ideas where someone is waiting for you.
 2. **On what you follow**: what other people did on the issues you follow.
 
-Each row shows the issue, who did what, such as "Jan S. assigned it to you", and when. A row in bold is one you have not opened since it arrived.
+Each row shows the issue, who did what, such as "Jan S. assigned it to you", and when. A move made by a rule names wilco, with its mark in place of a face, such as "wilco moved it to Ready for QA". A row in bold is one you have not opened since it arrived.
 
 ## What needs you
 

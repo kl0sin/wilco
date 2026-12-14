@@ -43,6 +43,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Next release   | The release that ships next. Every project that has releases always has one.                       | Unreleased version        |
 | Ship           | Mark a release as gone out.                                                                         | Release a version         |
 | Environment    | A place the code runs, such as staging or production, followed from GitHub.                        | Deployment environment    |
+| Rule           | Moves an issue when its code moves, such as a merged pull request to Ready for QA.                 | Automation rule           |
 
 ## Finding and following
 
@@ -76,10 +77,11 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Organisation       | Everyone who uses this wilco, with its name and time zone.                                     | Site                        |
 | Owner              | An organisation role that can do everything, including naming other Owners and changing the organisation's settings.                                 | Site admin                  |
 | Admin              | In the organisation: manages people, creates projects and is an Admin of every project. In a project: manages its members and settings, and deletes issues. | Administrator, project admin |
-| Member             | In a project: works on its issues and plans. In the organisation: everyone who signs in.        | User, project member        |
+| Member             | In a project: works on its issues and plans. In the organisation: the role most people have.   | User, project member        |
 | Viewer             | In a project: reads everything, changes nothing.                                               | Browse-only user            |
 | Connection         | An assistant allowed to work in wilco as you.                                                  | API token, app access       |
 | Token              | A secret for a script or an assistant that cannot sign in with a browser.                      | API token                   |
+| Invitation         | An Owner's or Admin's leave for one email address to sign in, with a role.                     | Invite user                 |
 
 ## Related
 

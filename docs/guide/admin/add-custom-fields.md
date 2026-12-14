@@ -31,7 +31,7 @@ The field is defined, and no project shows it yet.
 
 Each switch saves at once.
 
-![Fields of Dispatch: Customer and Due shown for all types and not required, Horizon off.](../images/fields-project.png)
+![Fields of Dispatch in two columns: Customer and Due shown for all types and not required; Horizon, Area, Goal and the other fields off, each saying "Off. Values on issues are kept."](../images/fields-project.png)
 
 A required field is asked for when someone clears it. Issues that have no value yet are not blocked, and nobody is asked to fill it on old issues.
 

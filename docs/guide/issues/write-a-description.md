@@ -66,7 +66,8 @@ Type @ and a few letters of a name, and pick the person. See [Comment and mentio
 ## If you lose your place
 
 - A draft survives a reload and a sign-in. When you open the editor again, wilco says "Restored what you were writing."
-- If someone else changed the issue while you wrote, wilco does not save over their change. It says "This issue changed while you were editing. Your change was not saved." What you typed stays in the editor to copy.
+- If someone else changes the description while you write, a note under it says so, such as "Piotr changed the description while you were writing. Save puts yours in its place; Cancel shows theirs." Your text stays as you typed it.
+- If their change came without a note, such as after a reload, wilco does not save over it. It says "This issue changed while you were editing. Your change was not saved." What you typed stays in the editor to copy.
 
 ## Limits
 

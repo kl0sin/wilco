@@ -21,6 +21,7 @@ The newest change is at the top. Each line says:
 - Who: the person's name.
 - What: such as "moved this from Done to Reopened", "set Customer to Oakline Haulage" or "changed the description". A note written with a move shows under it.
 - How: "web" for a change in the app, "over MCP · Claude Code" for a change an assistant made for that person, "imported" for an issue brought from Jira.
+- A move made by a rule shows wilco's mark and says which rule and what made it move, such as "wilco moved this from Code review to Ready for QA by the rule Merged into main · #128 by maja-w", with **Put back**. See [Move issues with their code](../admin/move-issues-with-their-code.md).
 - When: the day and time.
 
 Every issue opens on **Everything**; **Comments** or **Changes** holds while you stay on that issue. Older entries load with **Show earlier changes**.
@@ -43,7 +44,7 @@ An assistant works as the person who connected it, so its changes carry that per
 
 ## Who else is looking
 
-While someone else has the same issue open, a line under its title says so, such as "Maja W. is looking at this issue." From four people on it names the first two and "and others"; choose the faces to see everyone. You never see yourself, and only people who can read the project are shown. Nothing about it is kept.
+While someone else has the same issue open, its page and its preview say so at the end of the line with the issue's key: their faces and "Maja W. is here", or "Maja W. and Piotr are here". From four people on it names the first two and "and others". Click the faces to see everyone under "Looking at this issue now". An idea's page shows the same. You never see yourself, and only people who can read the project are shown. Nothing about it is kept.
 
 ## Changes to a project's settings
 
