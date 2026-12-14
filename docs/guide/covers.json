@@ -1,7 +1,8 @@
 {
   "//": "Which docs show or describe a source path (docs drift design 2026-12-14): the longest key that starts the path decides, as in apps/web/src/app/styleguide/covers.json, so a narrower key repeats what its folder's key names. Values are relative to docs/guide/: guide pages (admin/manage-people.md), guide pictures (images/people-list.png), README pictures (../readme/board-light.png) and self-host pages (../self-host/sign-in.md). A picture is keyed by the files that draw what it shows (a file-name prefix such as apps/web/src/app/issues/board), not by a whole folder, so a commit elsewhere in the folder does not call it stale. ui/ is left out on purpose (every screen uses it; only the mark, which the README's banner draws, is named). scripts/affected.mjs prints the docs of a branch's changed files as its DOCS line, scripts/docs-drift.mjs reads it for its Pictures and Pages, and scripts/guide.test.mjs fails when a guide or README picture is named by no key, or a web folder with a screen's help maps to nothing.",
-
-  "apps/web/src/app/issues/": ["issues/change-an-issues-details.md"],
+  "apps/web/src/app/issues/": [
+    "issues/change-an-issues-details.md"
+  ],
   "apps/web/src/app/issues/activity-": [
     "issues/see-who-changed-what.md",
     "images/history-changes.png",
@@ -21,14 +22,19 @@
     "images/backlog-move-to.png",
     "images/sprint-sprints-pane.png"
   ],
-  "apps/web/src/app/issues/placement.ts": ["plan/order-the-backlog.md", "images/backlog-grouped.png"],
+  "apps/web/src/app/issues/placement.ts": [
+    "plan/order-the-backlog.md",
+    "images/backlog-grouped.png"
+  ],
   "apps/web/src/app/issues/sprint-": [
     "plan/plan-a-sprint.md",
     "images/sprint-plan-dialog.png",
     "images/sprint-end-dialog.png",
     "images/sprint-sprints-pane.png"
   ],
-  "apps/web/src/app/issues/quiet-meter.ts": ["plan/plan-a-sprint.md"],
+  "apps/web/src/app/issues/quiet-meter.ts": [
+    "plan/plan-a-sprint.md"
+  ],
   "apps/web/src/app/issues/board": [
     "views/work-on-the-board.md",
     "images/board-overview.png",
@@ -64,8 +70,14 @@
     "images/filter-bar.png",
     "images/filter-menu.png"
   ],
-  "apps/web/src/app/issues/view-": ["views/save-a-view.md", "images/views-save.png"],
-  "apps/web/src/app/issues/views.store.ts": ["views/save-a-view.md", "images/views-save.png"],
+  "apps/web/src/app/issues/view-": [
+    "views/save-a-view.md",
+    "images/views-save.png"
+  ],
+  "apps/web/src/app/issues/views.store.ts": [
+    "views/save-a-view.md",
+    "images/views-save.png"
+  ],
   "apps/web/src/app/issues/issue-page.ts": [
     "issues/change-an-issues-details.md",
     "images/details-issue-page.png",
@@ -94,13 +106,21 @@
     "images/details-priority.png",
     "images/release-issue-picker.png"
   ],
-  "apps/web/src/app/issues/custom-": ["admin/add-custom-fields.md", "issues/change-an-issues-details.md"],
-  "apps/web/src/app/issues/label": ["issues/change-an-issues-details.md"],
+  "apps/web/src/app/issues/custom-": [
+    "admin/add-custom-fields.md",
+    "issues/change-an-issues-details.md"
+  ],
+  "apps/web/src/app/issues/label": [
+    "issues/change-an-issues-details.md"
+  ],
   "apps/web/src/app/issues/parent-property.ts": [
     "plan/group-work-into-epics.md",
     "images/epics-parent-row.png"
   ],
-  "apps/web/src/app/issues/epic-": ["plan/group-work-into-epics.md", "images/epics-epic-page.png"],
+  "apps/web/src/app/issues/epic-": [
+    "plan/group-work-into-epics.md",
+    "images/epics-epic-page.png"
+  ],
   "apps/web/src/app/issues/description-": [
     "issues/write-a-description.md",
     "images/description-editor.png",
@@ -140,18 +160,32 @@
     "issues/create-an-issue.md",
     "images/create-new-issue.png"
   ],
-  "apps/web/src/app/issues/issue-preview.ts": ["issues/preview-an-issue.md", "images/preview-pane.png"],
-  "apps/web/src/app/issues/preview-head.ts": ["issues/preview-an-issue.md", "images/preview-pane.png"],
+  "apps/web/src/app/issues/issue-preview.ts": [
+    "issues/preview-an-issue.md",
+    "images/preview-pane.png"
+  ],
+  "apps/web/src/app/issues/preview-head.ts": [
+    "issues/preview-an-issue.md",
+    "images/preview-pane.png"
+  ],
   "apps/web/src/app/issues/presence-line.ts": [
     "issues/see-who-changed-what.md",
     "issues/preview-an-issue.md",
     "../self-host/known-limits.md"
   ],
-  "apps/web/src/app/issues/follow-line.ts": ["start/see-what-needs-you.md", "images/for-you-follow.png"],
-  "apps/web/src/app/issues/foot-line.ts": ["start/see-what-needs-you.md"],
-  "apps/web/src/app/issues/start-ways.ts": ["issues/create-an-issue.md"],
-
-  "apps/web/src/app/settings/": ["admin/change-statuses-types-and-workflow.md"],
+  "apps/web/src/app/issues/follow-line.ts": [
+    "start/see-what-needs-you.md",
+    "images/for-you-follow.png"
+  ],
+  "apps/web/src/app/issues/foot-line.ts": [
+    "start/see-what-needs-you.md"
+  ],
+  "apps/web/src/app/issues/start-ways.ts": [
+    "issues/create-an-issue.md"
+  ],
+  "apps/web/src/app/settings/": [
+    "admin/change-statuses-types-and-workflow.md"
+  ],
   "apps/web/src/app/settings/settings-page": [
     "admin/change-statuses-types-and-workflow.md",
     "images/workflow-statuses.png",
@@ -189,9 +223,18 @@
     "admin/change-statuses-types-and-workflow.md",
     "images/workflow-reach.png"
   ],
-  "apps/web/src/app/settings/fields-": ["admin/add-custom-fields.md", "images/fields-project.png"],
-  "apps/web/src/app/settings/field-": ["admin/add-custom-fields.md", "images/fields-create.png"],
-  "apps/web/src/app/settings/org-fields-section": ["admin/add-custom-fields.md", "images/fields-create.png"],
+  "apps/web/src/app/settings/fields-": [
+    "admin/add-custom-fields.md",
+    "images/fields-project.png"
+  ],
+  "apps/web/src/app/settings/field-": [
+    "admin/add-custom-fields.md",
+    "images/fields-create.png"
+  ],
+  "apps/web/src/app/settings/org-fields-section": [
+    "admin/add-custom-fields.md",
+    "images/fields-create.png"
+  ],
   "apps/web/src/app/settings/org-settings-page.ts": [
     "admin/set-the-organisation-name-and-time-zone.md",
     "images/org-general.png",
@@ -210,19 +253,31 @@
     "admin/set-the-organisation-name-and-time-zone.md",
     "images/org-general.png"
   ],
-  "apps/web/src/app/settings/time-zones.ts": ["admin/set-the-organisation-name-and-time-zone.md"],
+  "apps/web/src/app/settings/time-zones.ts": [
+    "admin/set-the-organisation-name-and-time-zone.md"
+  ],
   "apps/web/src/app/settings/org-github-section": [
     "admin/connect-github-and-environments.md",
     "images/github-connect.png",
-    "../self-host/proxy-and-internet.md"
+    "../self-host/proxy-and-internet.md",
+    "images/github-health.png"
   ],
   "apps/web/src/app/settings/github-health.ts": [
     "admin/connect-github-and-environments.md",
-    "../self-host/proxy-and-internet.md"
+    "../self-host/proxy-and-internet.md",
+    "images/github-health.png"
   ],
-  "apps/web/src/app/settings/code-": ["admin/connect-github-and-environments.md"],
-  "apps/web/src/app/settings/code-rules": ["admin/move-issues-with-their-code.md"],
-  "apps/web/src/app/settings/rule-words.ts": ["admin/move-issues-with-their-code.md"],
+  "apps/web/src/app/settings/code-": [
+    "admin/connect-github-and-environments.md"
+  ],
+  "apps/web/src/app/settings/code-rules": [
+    "admin/move-issues-with-their-code.md",
+    "images/rules-suggested.png"
+  ],
+  "apps/web/src/app/settings/rule-words.ts": [
+    "admin/move-issues-with-their-code.md",
+    "images/rules-suggested.png"
+  ],
   "apps/web/src/app/settings/deleted-": [
     "issues/delete-and-restore-an-issue.md",
     "images/delete-deleted-issues.png"
@@ -232,23 +287,32 @@
     "admin/who-sees-what.md",
     "images/archive-ask.png"
   ],
-  "apps/web/src/app/settings/ideas-part.ts": ["ideas/give-a-project-its-own-ideas.md"],
-
-  "apps/web/src/app/people/": ["admin/manage-people.md", "images/people-list.png"],
+  "apps/web/src/app/settings/ideas-part.ts": [
+    "ideas/give-a-project-its-own-ideas.md"
+  ],
+  "apps/web/src/app/people/": [
+    "admin/manage-people.md",
+    "images/people-list.png"
+  ],
   "apps/web/src/app/people/invit": [
     "admin/manage-people.md",
     "images/people-list.png",
-    "../self-host/sign-in.md"
+    "../self-host/sign-in.md",
+    "images/people-invite.png"
   ],
-  "apps/web/src/app/people/member": ["admin/give-people-a-role.md", "images/roles-members.png"],
+  "apps/web/src/app/people/member": [
+    "admin/give-people-a-role.md",
+    "images/roles-members.png"
+  ],
   "apps/web/src/app/people/role-names.ts": [
     "admin/manage-people.md",
     "admin/give-people-a-role.md",
     "images/people-list.png",
     "images/roles-members.png"
   ],
-
-  "apps/web/src/app/ideas/": ["ideas/put-in-an-idea.md"],
+  "apps/web/src/app/ideas/": [
+    "ideas/put-in-an-idea.md"
+  ],
   "apps/web/src/app/ideas/idea-list.ts": [
     "ideas/arrange-the-ideas-list.md",
     "images/ideas-list-overview.png",
@@ -259,20 +323,60 @@
     "images/ideas-list-overview.png",
     "images/project-ideas-list.png"
   ],
-  "apps/web/src/app/ideas/idea-groups.ts": ["ideas/arrange-the-ideas-list.md", "images/ideas-list-overview.png"],
-  "apps/web/src/app/ideas/idea-filters.ts": ["ideas/arrange-the-ideas-list.md"],
-  "apps/web/src/app/ideas/idea-views.ts": ["ideas/arrange-the-ideas-list.md"],
-  "apps/web/src/app/ideas/ideas-filter-bar.ts": ["ideas/arrange-the-ideas-list.md", "images/ideas-list-overview.png"],
-  "apps/web/src/app/ideas/ideas-showing.ts": ["ideas/arrange-the-ideas-list.md", "images/ideas-list-overview.png"],
-  "apps/web/src/app/ideas/view-menus.ts": ["ideas/arrange-the-ideas-list.md", "images/ideas-list-columns.png"],
-  "apps/web/src/app/ideas/columns-panel.ts": ["ideas/arrange-the-ideas-list.md", "images/ideas-list-columns.png"],
-  "apps/web/src/app/ideas/idea-adder.ts": ["ideas/put-in-an-idea.md", "images/idea-adder.png"],
-  "apps/web/src/app/ideas/update-": ["ideas/follow-an-idea-to-delivery.md", "images/idea-update-composer.png"],
-  "apps/web/src/app/ideas/briefing": ["ideas/read-the-briefing.md", "images/briefing-page.png"],
-  "apps/web/src/app/ideas/idea-rail.ts": ["ideas/follow-an-idea-to-delivery.md", "images/idea-page.png"],
-  "apps/web/src/app/ideas/idea-sections.ts": ["ideas/follow-an-idea-to-delivery.md", "images/idea-page.png"],
-  "apps/web/src/app/ideas/idea-acts.ts": ["ideas/follow-an-idea-to-delivery.md", "images/idea-page.png"],
-  "apps/web/src/app/ideas/delivered-by.ts": ["ideas/follow-an-idea-to-delivery.md", "images/idea-delivered-by.png"],
+  "apps/web/src/app/ideas/idea-groups.ts": [
+    "ideas/arrange-the-ideas-list.md",
+    "images/ideas-list-overview.png"
+  ],
+  "apps/web/src/app/ideas/idea-filters.ts": [
+    "ideas/arrange-the-ideas-list.md"
+  ],
+  "apps/web/src/app/ideas/idea-views.ts": [
+    "ideas/arrange-the-ideas-list.md"
+  ],
+  "apps/web/src/app/ideas/ideas-filter-bar.ts": [
+    "ideas/arrange-the-ideas-list.md",
+    "images/ideas-list-overview.png"
+  ],
+  "apps/web/src/app/ideas/ideas-showing.ts": [
+    "ideas/arrange-the-ideas-list.md",
+    "images/ideas-list-overview.png"
+  ],
+  "apps/web/src/app/ideas/view-menus.ts": [
+    "ideas/arrange-the-ideas-list.md",
+    "images/ideas-list-columns.png"
+  ],
+  "apps/web/src/app/ideas/columns-panel.ts": [
+    "ideas/arrange-the-ideas-list.md",
+    "images/ideas-list-columns.png"
+  ],
+  "apps/web/src/app/ideas/idea-adder.ts": [
+    "ideas/put-in-an-idea.md",
+    "images/idea-adder.png"
+  ],
+  "apps/web/src/app/ideas/update-": [
+    "ideas/follow-an-idea-to-delivery.md",
+    "images/idea-update-composer.png"
+  ],
+  "apps/web/src/app/ideas/briefing": [
+    "ideas/read-the-briefing.md",
+    "images/briefing-page.png"
+  ],
+  "apps/web/src/app/ideas/idea-rail.ts": [
+    "ideas/follow-an-idea-to-delivery.md",
+    "images/idea-page.png"
+  ],
+  "apps/web/src/app/ideas/idea-sections.ts": [
+    "ideas/follow-an-idea-to-delivery.md",
+    "images/idea-page.png"
+  ],
+  "apps/web/src/app/ideas/idea-acts.ts": [
+    "ideas/follow-an-idea-to-delivery.md",
+    "images/idea-page.png"
+  ],
+  "apps/web/src/app/ideas/delivered-by.ts": [
+    "ideas/follow-an-idea-to-delivery.md",
+    "images/idea-delivered-by.png"
+  ],
   "apps/web/src/app/ideas/ideas-places-page.ts": [
     "ideas/give-a-project-its-own-ideas.md",
     "images/project-ideas-places.png"
@@ -284,8 +388,9 @@
     "images/project-ideas-list.png",
     "images/project-ideas-start.png"
   ],
-
-  "apps/web/src/app/connect/": ["assistants/connect-an-assistant.md"],
+  "apps/web/src/app/connect/": [
+    "assistants/connect-an-assistant.md"
+  ],
   "apps/web/src/app/connect/connect-": [
     "assistants/connect-an-assistant.md",
     "images/connect-claude-desktop.png",
@@ -307,9 +412,18 @@
     "images/connect-claude-code.png",
     "images/connect-connections.png"
   ],
-  "apps/web/src/app/connect/connection-list.ts": ["assistants/connect-an-assistant.md", "images/connect-connections.png"],
-  "apps/web/src/app/connect/connected-card.ts": ["assistants/connect-an-assistant.md", "images/connect-connections.png"],
-  "apps/web/src/app/connect/connected-page.ts": ["assistants/what-to-ask.md", "images/ask-connected.png"],
+  "apps/web/src/app/connect/connection-list.ts": [
+    "assistants/connect-an-assistant.md",
+    "images/connect-connections.png"
+  ],
+  "apps/web/src/app/connect/connected-card.ts": [
+    "assistants/connect-an-assistant.md",
+    "images/connect-connections.png"
+  ],
+  "apps/web/src/app/connect/connected-page.ts": [
+    "assistants/what-to-ask.md",
+    "images/ask-connected.png"
+  ],
   "apps/web/src/app/connect/authorize-page.ts": [
     "assistants/connect-an-assistant.md",
     "images/connect-consent.png",
@@ -322,28 +436,62 @@
     "../readme/consent-light.png",
     "../readme/consent-dark.png"
   ],
-
-  "apps/web/src/app/code/": ["plan/plan-and-ship-a-release.md"],
-  "apps/web/src/app/code/code-": ["plan/see-the-code-of-an-issue.md"],
-  "apps/web/src/app/code/releases-page": ["plan/plan-and-ship-a-release.md", "images/release-releases-page.png"],
-  "apps/web/src/app/code/release-rows.css": ["plan/plan-and-ship-a-release.md", "images/release-releases-page.png"],
-  "apps/web/src/app/code/release-page": ["plan/plan-and-ship-a-release.md", "images/release-release-page.png"],
-  "apps/web/src/app/code/release-issues": ["plan/plan-and-ship-a-release.md", "images/release-release-page.png"],
-  "apps/web/src/app/code/ship-": ["plan/plan-and-ship-a-release.md", "images/release-ship-dialog.png"],
-
-  "apps/web/src/app/projects/": ["start/sign-in-and-find-your-way.md"],
-  "apps/web/src/app/projects/new-project-page": ["admin/create-a-project.md", "images/project-new-form.png"],
-  "apps/web/src/app/projects/create-project-form.ts": ["admin/create-a-project.md", "images/project-new-form.png"],
-  "apps/web/src/app/projects/key-preview.ts": ["admin/create-a-project.md", "images/project-new-form.png"],
-  "apps/web/src/app/projects/templates.ts": ["admin/create-a-project.md"],
-
-  "apps/web/src/app/for-you/": ["start/see-what-needs-you.md", "images/for-you-page.png"],
+  "apps/web/src/app/code/": [
+    "plan/plan-and-ship-a-release.md"
+  ],
+  "apps/web/src/app/code/code-": [
+    "plan/see-the-code-of-an-issue.md"
+  ],
+  "apps/web/src/app/code/releases-page": [
+    "plan/plan-and-ship-a-release.md",
+    "images/release-releases-page.png"
+  ],
+  "apps/web/src/app/code/release-rows.css": [
+    "plan/plan-and-ship-a-release.md",
+    "images/release-releases-page.png"
+  ],
+  "apps/web/src/app/code/release-page": [
+    "plan/plan-and-ship-a-release.md",
+    "images/release-release-page.png"
+  ],
+  "apps/web/src/app/code/release-issues": [
+    "plan/plan-and-ship-a-release.md",
+    "images/release-release-page.png"
+  ],
+  "apps/web/src/app/code/ship-": [
+    "plan/plan-and-ship-a-release.md",
+    "images/release-ship-dialog.png"
+  ],
+  "apps/web/src/app/projects/": [
+    "start/sign-in-and-find-your-way.md"
+  ],
+  "apps/web/src/app/projects/new-project-page": [
+    "admin/create-a-project.md",
+    "images/project-new-form.png"
+  ],
+  "apps/web/src/app/projects/create-project-form.ts": [
+    "admin/create-a-project.md",
+    "images/project-new-form.png"
+  ],
+  "apps/web/src/app/projects/key-preview.ts": [
+    "admin/create-a-project.md",
+    "images/project-new-form.png"
+  ],
+  "apps/web/src/app/projects/templates.ts": [
+    "admin/create-a-project.md"
+  ],
+  "apps/web/src/app/for-you/": [
+    "start/see-what-needs-you.md",
+    "images/for-you-page.png"
+  ],
   "apps/web/src/app/session/for-you-words.ts": [
     "start/see-what-needs-you.md",
     "images/for-you-page.png",
     "images/for-you-follow.png"
   ],
-  "apps/web/src/app/shell/": ["start/sign-in-and-find-your-way.md"],
+  "apps/web/src/app/shell/": [
+    "start/sign-in-and-find-your-way.md"
+  ],
   "apps/web/src/app/shell/sidebar": [
     "start/sign-in-and-find-your-way.md",
     "images/start-shell.png",
@@ -362,53 +510,145 @@
     "images/views-sidebar.png",
     "images/project-ideas-sidebar.png"
   ],
-  "apps/web/src/app/shell/view-rows.ts": ["views/save-a-view.md", "images/views-sidebar.png"],
-  "apps/web/src/app/shell/org-views.ts": ["views/save-a-view.md", "images/views-sidebar.png"],
-  "apps/web/src/app/shell/user-menu": ["start/sign-in-and-find-your-way.md", "images/start-account-menu.png"],
-  "apps/web/src/app/shell/command-": ["start/find-anything.md", "images/find-menu.png", "images/find-typed.png"],
-  "apps/web/src/app/shell/update-line.ts": ["admin/set-the-organisation-name-and-time-zone.md"],
-  "apps/web/src/app/commands/": ["start/find-anything.md"],
-  "apps/web/src/app/commands/page-keys.ts": ["start/keyboard-shortcuts.md"],
-  "apps/web/src/app/attachments/": ["issues/attach-files.md"],
-  "apps/web/src/app/attachments/file-strip": ["issues/attach-files.md", "images/files-description-card.png"],
-  "apps/web/src/app/attachments/file-viewer": ["issues/attach-files.md", "images/files-viewer.png"],
-  "apps/web/src/app/toasts/": ["issues/undo-a-change.md", "images/undo-toast.png"],
-  "apps/web/src/app/live/": ["views/work-on-the-board.md", "../self-host/proxy-and-internet.md"],
-  "apps/web/src/app/live/presence.ts": ["issues/see-who-changed-what.md", "../self-host/known-limits.md"],
-  "apps/web/src/app/sign-in/": ["start/sign-in-and-find-your-way.md", "../self-host/sign-in.md"],
-  "apps/web/src/app/ui/atoms/mark.ts": ["../readme/banner-light.png", "../readme/banner-dark.png"],
-  "scripts/logo.mjs": ["../readme/banner-light.png", "../readme/banner-dark.png"],
-
-  "apps/api/src/access/": ["admin/who-sees-what.md"],
-  "apps/api/src/audit/": ["../self-host/audit-log.md"],
-  "apps/api/src/auth/": ["../self-host/sign-in.md", "../self-host/settings.md"],
-  "apps/api/src/config/": ["../self-host/settings.md"],
+  "apps/web/src/app/shell/view-rows.ts": [
+    "views/save-a-view.md",
+    "images/views-sidebar.png"
+  ],
+  "apps/web/src/app/shell/org-views.ts": [
+    "views/save-a-view.md",
+    "images/views-sidebar.png"
+  ],
+  "apps/web/src/app/shell/user-menu": [
+    "start/sign-in-and-find-your-way.md",
+    "images/start-account-menu.png"
+  ],
+  "apps/web/src/app/shell/command-": [
+    "start/find-anything.md",
+    "images/find-menu.png",
+    "images/find-typed.png"
+  ],
+  "apps/web/src/app/shell/update-line.ts": [
+    "admin/set-the-organisation-name-and-time-zone.md"
+  ],
+  "apps/web/src/app/commands/": [
+    "start/find-anything.md"
+  ],
+  "apps/web/src/app/commands/page-keys.ts": [
+    "start/keyboard-shortcuts.md"
+  ],
+  "apps/web/src/app/attachments/": [
+    "issues/attach-files.md"
+  ],
+  "apps/web/src/app/attachments/file-strip": [
+    "issues/attach-files.md",
+    "images/files-description-card.png"
+  ],
+  "apps/web/src/app/attachments/file-viewer": [
+    "issues/attach-files.md",
+    "images/files-viewer.png"
+  ],
+  "apps/web/src/app/toasts/": [
+    "issues/undo-a-change.md",
+    "images/undo-toast.png"
+  ],
+  "apps/web/src/app/live/": [
+    "views/work-on-the-board.md",
+    "../self-host/proxy-and-internet.md"
+  ],
+  "apps/web/src/app/live/presence.ts": [
+    "issues/see-who-changed-what.md",
+    "../self-host/known-limits.md"
+  ],
+  "apps/web/src/app/sign-in/": [
+    "start/sign-in-and-find-your-way.md",
+    "../self-host/sign-in.md"
+  ],
+  "apps/web/src/app/ui/atoms/mark.ts": [
+    "../readme/banner-light.png",
+    "../readme/banner-dark.png"
+  ],
+  "scripts/logo.mjs": [
+    "../readme/banner-light.png",
+    "../readme/banner-dark.png"
+  ],
+  "apps/api/src/access/": [
+    "admin/who-sees-what.md"
+  ],
+  "apps/api/src/audit/": [
+    "../self-host/audit-log.md"
+  ],
+  "apps/api/src/auth/": [
+    "../self-host/sign-in.md",
+    "../self-host/settings.md"
+  ],
+  "apps/api/src/config/": [
+    "../self-host/settings.md"
+  ],
   "apps/api/src/code/": [
     "admin/connect-github-and-environments.md",
     "plan/see-the-code-of-an-issue.md",
     "../self-host/proxy-and-internet.md"
   ],
-  "apps/api/src/code/rule": ["admin/move-issues-with-their-code.md"],
-  "apps/api/src/db/migrations/": ["../self-host/backups-and-upgrades.md"],
-  "apps/api/src/fields/": ["admin/add-custom-fields.md"],
-  "apps/api/src/for-you/": ["start/see-what-needs-you.md"],
-  "apps/api/src/ideas/": ["ideas/put-in-an-idea.md"],
-  "apps/api/src/import/": ["../self-host/import-from-jira.md"],
-  "apps/api/src/live/": ["../self-host/proxy-and-internet.md", "../self-host/known-limits.md"],
-  "apps/api/src/mcp/": ["assistants/tools-and-prompts.md"],
-  "apps/api/src/oauth/": ["assistants/connect-an-assistant.md"],
-  "apps/api/src/organisation/": ["admin/set-the-organisation-name-and-time-zone.md"],
-  "apps/api/src/people/": ["admin/manage-people.md", "../self-host/sign-in.md"],
-  "apps/api/src/projects/": ["admin/create-a-project.md"],
-  "apps/api/src/tokens/": ["assistants/connect-an-assistant.md"],
-  "apps/api/src/views/": ["views/save-a-view.md"],
+  "apps/api/src/code/rule": [
+    "admin/move-issues-with-their-code.md"
+  ],
+  "apps/api/src/db/migrations/": [
+    "../self-host/backups-and-upgrades.md"
+  ],
+  "apps/api/src/fields/": [
+    "admin/add-custom-fields.md"
+  ],
+  "apps/api/src/for-you/": [
+    "start/see-what-needs-you.md"
+  ],
+  "apps/api/src/ideas/": [
+    "ideas/put-in-an-idea.md"
+  ],
+  "apps/api/src/import/": [
+    "../self-host/import-from-jira.md"
+  ],
+  "apps/api/src/live/": [
+    "../self-host/proxy-and-internet.md",
+    "../self-host/known-limits.md"
+  ],
+  "apps/api/src/mcp/": [
+    "assistants/tools-and-prompts.md"
+  ],
+  "apps/api/src/oauth/": [
+    "assistants/connect-an-assistant.md"
+  ],
+  "apps/api/src/organisation/": [
+    "admin/set-the-organisation-name-and-time-zone.md"
+  ],
+  "apps/api/src/people/": [
+    "admin/manage-people.md",
+    "../self-host/sign-in.md"
+  ],
+  "apps/api/src/projects/": [
+    "admin/create-a-project.md"
+  ],
+  "apps/api/src/tokens/": [
+    "assistants/connect-an-assistant.md"
+  ],
+  "apps/api/src/views/": [
+    "views/save-a-view.md"
+  ],
   "packages/cli/": [
     "assistants/use-wilco-from-the-terminal.md",
     "assistants/terminal-everyday-commands.md",
     "assistants/terminal-scripts-and-ci.md"
   ],
-  "deploy/": ["../self-host/install-on-a-server.md"],
-  "docker-compose.yml": ["../self-host/install.md"],
-  "Dockerfile": ["../self-host/install.md", "../self-host/install-on-a-server.md"],
-  ".env.example": ["../self-host/settings.md"]
+  "deploy/": [
+    "../self-host/install-on-a-server.md"
+  ],
+  "docker-compose.yml": [
+    "../self-host/install.md"
+  ],
+  "Dockerfile": [
+    "../self-host/install.md",
+    "../self-host/install-on-a-server.md"
+  ],
+  ".env.example": [
+    "../self-host/settings.md"
+  ]
 }

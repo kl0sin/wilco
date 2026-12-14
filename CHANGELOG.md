@@ -6,7 +6,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
-When you upgrade, `migrate` adds triggers that tell each API process, through PostgreSQL's `LISTEN` and `NOTIFY`, which projects and issues a write changed (live updates), and the tables named below. Live updates need `DATABASE_URL` to reach PostgreSQL directly or through a pooler in session mode: with PgBouncer in transaction mode, pages change only when they are read again ([Live updates](docs/self-host/proxy-and-internet.md#live-updates)).
+When you upgrade, `migrate` adds triggers that tell each API process, through PostgreSQL's `LISTEN` and `NOTIFY`, which projects and issues a write changed (live updates, migration `0035_live`), and the tables named below. Live updates need `DATABASE_URL` to reach PostgreSQL directly or through a pooler in session mode: with PgBouncer in transaction mode, pages change only when they are read again ([Live updates](docs/self-host/proxy-and-internet.md#live-updates)).
 
 ### Added
 
