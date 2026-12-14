@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { AUTH, CliError, REFUSED } from './errors.js';
 import { callTool, connect, type ToolClient } from './wilco.js';
@@ -101,7 +103,60 @@ describe('callTool', () => {
   });
 });
 
+// A wilco that shakes hands, then drops the connection on every tool call, as a network that breaks mid-send.
+async function dropping(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+    req.on('end', () => {
+      if (req.method !== 'POST') return res.writeHead(405).end();
+      const message = JSON.parse(body) as {
+        id?: number;
+        method: string;
+        params?: { protocolVersion?: string };
+      };
+      if (message.id === undefined) return res.writeHead(202).end();
+      if (message.method !== 'initialize') return req.socket.destroy();
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: message.params?.protocolVersion,
+            capabilities: { tools: {} },
+            serverInfo: { name: 'wilco', version: '0.0.1' },
+          },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => new Promise((done) => server.close(() => done())),
+  };
+}
+
 describe('connect', () => {
+  it('says a change may have been made when the connection breaks after a call that writes is sent', async () => {
+    const wilco = await dropping();
+    try {
+      const writing = await connect({ url: wilco.url, token: 'wl_test' }, '0.0.0');
+      await expect(writing.call('create_issue', {})).rejects.toMatchObject({
+        message: expect.stringMatching(
+          /broke before it answered\. The change may have been made: look before you run this again\.$/,
+        ),
+        exitCode: AUTH,
+      });
+      const reading = await connect({ url: wilco.url, token: 'wl_test' }, '0.0.0');
+      await expect(reading.call('get_issue', {})).rejects.toMatchObject({
+        message: expect.stringMatching(/^Cannot reach wilco at /),
+      });
+    } finally {
+      await wilco.close();
+    }
+  });
+
   it('says a token with a control character is not valid, before it sends anything', async () => {
     for (const token of ['wl_ab\ncd', 'wl_ab\u0007cd', 'wl ab'])
       await expect(connect({ url: 'http://127.0.0.1:9', token }, '0.0.0')).rejects.toMatchObject({
