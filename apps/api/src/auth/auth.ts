@@ -9,7 +9,7 @@ import type { DB } from '../db/db.types.js';
 import { originOf } from '../http/request-context.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
-import { type Admission, addressKey, admit } from './domain-rule.js';
+import { type Admission, addressKey, admit, hostedDomainAllowed } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
 
@@ -106,6 +106,9 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
 
   // Who gets in (sign-in invitations design), read before any row of this sign-in is written, so a refusal leaves nothing behind. `userId` is the stored person, if any: one with no organisation binding counts as new.
   const admission: SignInRules['admission'] = async (claims, userId) => {
+    // Nobody stored, so nobody disabled or bound: a domain person's first sign-in needs no query. It runs inside Better Auth's open create transaction, and a second pool connection taken there by many first sign-ins at once could wait out the pool.
+    if (userId === undefined && hostedDomainAllowed({ hd: claims.hd }, config.allowedEmailDomains))
+      return 'domain';
     const person =
       userId === undefined
         ? undefined
@@ -132,14 +135,15 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
         ...claims,
         bound: person?.bound === true,
         disabled: person?.disabled_at != null,
-        openInvitation: key !== null && (await invitations.openFor(db, key)) !== undefined,
+        openInvitation:
+          key !== null && (await invitations.openFor(db, key, { lock: false })) !== undefined,
         acceptedInvitation: userId !== undefined && (await invitations.acceptedBy(userId)),
       },
       config,
     );
   };
 
-  // A sign-in let in by an allowed domain, by request id, until the session hook of the same request takes it: the session carries no `hd`, and `ensure` gives a first binding only to someone admitted in this sign-in. No mark means no domain admission. ponytail: a mark whose request never reaches the session hook (a database failure in between) stays until the process restarts, a few bytes each; prune by age if that ever shows.
+  // A sign-in let in by an allowed domain, by request id, until the session hook of the same request takes it: the session carries no `hd`, and `ensure` gives a first binding only to someone admitted in this sign-in. No mark means no domain admission. ponytail: a mark whose request never reaches the session hook (a database failure in between, a failed parallel create) stays until the process restarts, a few bytes each; prune by age if that ever shows.
   const viaDomain = new Set<string>();
   const markDomain: SignInRules['markDomain'] = (context) => {
     const id = requestIdOf(context);
@@ -292,6 +296,8 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
         create: {
           // Every sign-in path creates its session through here. The row has no id yet.
           before: async (session, context) => {
+            // Taken first, so a refusal below leaves no mark behind.
+            const byDomain = takeDomain(context);
             const origin = originFrom(context);
             const user = await userRow(session.userId);
             if (!user || user.disabled_at) {
@@ -306,7 +312,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
               });
             }
             try {
-              await beforeSession({ id: user.id, email: user.email }, origin, takeDomain(context));
+              await beforeSession({ id: user.id, email: user.email }, origin, byDomain);
             } catch (error) {
               // `ensure` found the person not admitted now (an invitation cancelled since the check above, say). Written here, after its transaction rolled back.
               if (error instanceof APIError && error.body?.code === 'not_invited')

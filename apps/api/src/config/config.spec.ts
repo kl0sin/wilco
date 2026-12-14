@@ -152,6 +152,11 @@ describe('loadConfig', () => {
       failure({ ...valid, ALLOWED_EMAIL_DOMAINS: 'example.com', OWNER_EMAIL: 'anna@gmail.com' }),
     ).toContain('OWNER_EMAIL: must have a domain listed in ALLOWED_EMAIL_DOMAINS');
   });
+  it('wants OWNER_EMAIL in plain ASCII, which the address key can match', () => {
+    expect(
+      failure({ ...valid, ALLOWED_EMAIL_DOMAINS: undefined, OWNER_EMAIL: 'jań@gmail.com' }),
+    ).toContain('OWNER_EMAIL: must be a plain ASCII address');
+  });
   it.each<[name: string, values: string[]]>([
     [
       'WILCO_BASE_URL',

@@ -186,7 +186,9 @@ export class MembershipService {
           )?.email_verified === true;
         const key = addressKey(user.email);
         invitation =
-          verified && key !== null ? await this.invitations.openFor(trx, key) : undefined;
+          verified && key !== null
+            ? await this.invitations.openFor(trx, key, { lock: true })
+            : undefined;
         const namedOwner = verified && owner && this.config.allowedEmailDomains.length === 0;
         if (!viaDomain && !invitation && !namedOwner)
           throw new APIError('FORBIDDEN', {

@@ -167,17 +167,18 @@ export class InvitationsService {
     );
   }
 
-  // The open invitation for an address key, locked until the transaction ends, so a cancel waits for the sign-in that takes it.
+  // The open invitation for an address key. With `lock`, inside a transaction, the row is locked until it ends, so a cancel waits for the sign-in that takes it; the check before a session is made (`admission`) runs outside one and only reads.
   async openFor(
     executor: Kysely<DB>,
     emailKey: string,
+    { lock }: { lock: boolean },
   ): Promise<{ id: string; role: OrganisationRole } | undefined> {
     const row = await executor
       .selectFrom('invitation')
       .select(['id', 'role'])
       .where('email_key', '=', emailKey)
       .where('accepted_at', 'is', null)
-      .forUpdate()
+      .$if(lock, (query) => query.forUpdate())
       .executeTakeFirst();
     return row && { id: row.id, role: organisationRoleSchema.parse(row.role) };
   }

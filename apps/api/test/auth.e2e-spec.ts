@@ -7,12 +7,20 @@ import { AppModule } from '../src/app.module.js';
 import { AuditLogService } from '../src/audit/audit-log.service.js';
 import { AUTH, createAuth, type Auth } from '../src/auth/auth.js';
 import { loadConfig } from '../src/config/config.js';
+import { createDb } from '../src/db/create-db.js';
 import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
 import { InvitationsService } from '../src/people/invitations.service.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { cookieOf, googleSignIn, signInAs } from './support/auth.js';
-import { auditRows, freshDatabase, one, rows } from './support/db.js';
+import {
+  TEST_MIGRATION_URL,
+  auditRows,
+  freshDatabase,
+  one,
+  rows,
+  untilWaiting,
+} from './support/db.js';
 import { TEST_ORIGIN, startApp, testEnv } from './support/env.js';
 import { rawPost } from './support/http.js';
 
@@ -316,6 +324,68 @@ describe('Google sign-in by invitation', () => {
     expect(
       await rows(sql`select accepted_by from invitation where email = 'JanS@gmail.com'`),
     ).toEqual([{ accepted_by: jan.id }]);
+    // `ensure` checks the stored address is verified too, behind the gate in `admit`.
+    const [tom] = await rows(
+      sql<{
+        id: string;
+        email: string;
+      }>`insert into "user" (name, email, email_verified) values ('Tom R.', 'tom.r@gmail.com', false) returning id, email`,
+    );
+    if (tom === undefined) throw new Error('no Tom');
+    await invite('tomr@gmail.com', 'Member');
+    await expect(membership.ensure(tom, origin, false)).rejects.toMatchObject({
+      body: { code: 'not_invited' },
+    });
+    expect(await roleOf(tom.email)).toEqual([]);
+    expect(
+      await rows(
+        sql`select 1 from invitation where email = 'tomr@gmail.com' and accepted_at is null`,
+      ),
+    ).toHaveLength(1);
+  });
+  it('gives no session when the invitation is cancelled between the check and the session, and lets a new one in', async () => {
+    const EWA = { sub: 'g-ewa2', email: 'ewan@gmail.com', name: 'Ewa N.' };
+    // The unverified case above left Ewa's Member invitation open.
+    await rows(sql`delete from invitation where email = 'ewa.n@gmail.com'`);
+    await invite('ewa.n@gmail.com', 'Admin');
+    const sessions = (await rows(sql`select 1 from session`)).length;
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    let response: request.Response | undefined;
+    try {
+      // The organisation lock is held, so the sign-in passes validateUserInfo and then waits in `ensure`; the invitation goes meanwhile.
+      await db
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom('organisation').select('id').forNoKeyUpdate().execute();
+          const pending = googleSignIn(app, EWA).then((answer) => {
+            response = answer;
+          });
+          await untilWaiting(1);
+          await trx.deleteFrom('invitation').where('email', '=', 'ewa.n@gmail.com').execute();
+          return { pending };
+        })
+        .then(({ pending }) => pending);
+    } finally {
+      await db.destroy();
+    }
+    expect(response?.headers.location).toMatch(/^\/sign-in\?error=not_invited/);
+    expect(await rows(sql`select 1 from session`)).toHaveLength(sessions);
+    const [ewa] = await userOf(EWA.email);
+    expect(ewa).toBeDefined();
+    expect(await roleOf(EWA.email)).toEqual([]);
+    expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
+      target_id: ewa?.id,
+      details: { reason: 'not_invited', method: 'google' },
+    });
+    // Stored but never bound: a new invitation lets the same Google account in.
+    await invite('ewa.n@gmail.com', 'Admin');
+    expect((await googleSignIn(app, EWA)).headers.location).toBe('/');
+    expect(await roleOf(EWA.email)).toEqual([{ role: 'Admin' }]);
+    expect(
+      await rows(
+        sql`select accepted_by from invitation where email = 'ewa.n@gmail.com' and accepted_at is not null`,
+      ),
+    ).toEqual([{ accepted_by: ewa?.id }]);
   });
 });
 
@@ -348,6 +418,27 @@ describe('the named owner with no domains set', () => {
         email_verified: false,
       };
       expect((await googleSignIn(app, anna)).headers.location).toMatch(/error=not_invited/);
+      // `ensure` refuses a stored, unverified named owner too, behind the gate in `admit`.
+      const [stored] = await rows(
+        sql<{
+          id: string;
+          email: string;
+        }>`insert into "user" (name, email, email_verified) values ('Anna K.', 'annak@gmail.com', false) returning id, email`,
+      );
+      if (stored === undefined) throw new Error('no Anna');
+      const origin = {
+        via: 'web',
+        ip: null,
+        userAgent: null,
+        requestId: crypto.randomUUID(),
+        clientName: null,
+      } as const;
+      await expect(app.get(MembershipService).ensure(stored, origin, false)).rejects.toMatchObject({
+        body: { code: 'not_invited' },
+      });
+      expect(await rows(sql`select 1 from role_binding where principal_id = ${stored.id}`)).toEqual(
+        [],
+      );
     } finally {
       await app.close();
     }

@@ -188,8 +188,10 @@ const schema = z.object({
       'must be a comma-separated list of domains, such as example.com',
     )
     .transform((value) => domainList(value ?? '')),
+  // Plain ASCII first: the address key (auth/domain-rule.ts) matches nothing else, and with no domains set an owner nobody can match would leave nobody to invite anyone.
   OWNER_EMAIL: z
     .string(required)
+    .refine((value) => /^[\x21-\x7e]+$/.test(value.trim()), 'must be a plain ASCII address')
     .pipe(z.email('must be an email address'))
     .transform((value) => value.toLowerCase()),
   GOOGLE_CLIENT_ID: z.string().optional(),
