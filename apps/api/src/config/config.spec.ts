@@ -134,13 +134,23 @@ describe('loadConfig', () => {
   });
   it('names every missing sign-in setting at once', () => {
     const message = failure({ DATABASE_URL: valid.DATABASE_URL });
-    for (const name of [
-      'WILCO_BASE_URL',
-      'BETTER_AUTH_SECRET',
-      'ALLOWED_EMAIL_DOMAINS',
-      'OWNER_EMAIL',
-    ])
+    for (const name of ['WILCO_BASE_URL', 'BETTER_AUTH_SECRET', 'OWNER_EMAIL'])
       expect(message).toContain(name);
+  });
+  it('lets ALLOWED_EMAIL_DOMAINS be left out or blank', () => {
+    const { ALLOWED_EMAIL_DOMAINS: _domains, ...withoutDomains } = valid;
+    expect(loadConfig(withoutDomains).allowedEmailDomains).toEqual([]);
+    expect(loadConfig({ ...valid, ALLOWED_EMAIL_DOMAINS: '' }).allowedEmailDomains).toEqual([]);
+    expect(loadConfig({ ...valid, ALLOWED_EMAIL_DOMAINS: '  ' }).allowedEmailDomains).toEqual([]);
+  });
+  it('wants OWNER_EMAIL in a listed domain only when domains are set', () => {
+    expect(
+      loadConfig({ ...valid, ALLOWED_EMAIL_DOMAINS: undefined, OWNER_EMAIL: 'anna@gmail.com' })
+        .ownerEmail,
+    ).toBe('anna@gmail.com');
+    expect(
+      failure({ ...valid, ALLOWED_EMAIL_DOMAINS: 'example.com', OWNER_EMAIL: 'anna@gmail.com' }),
+    ).toContain('OWNER_EMAIL: must have a domain listed in ALLOWED_EMAIL_DOMAINS');
   });
   it.each<[name: string, values: string[]]>([
     [
