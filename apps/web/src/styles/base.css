@@ -12,6 +12,11 @@
     min-height: 100dvh;
   }
 
+  /* A save bar stuck at the window's bottom covers what it stands over: whatever focus, a #fragment or scrollIntoView brings into view stops above it (save-bar.ts, WCAG 2.2 2.4.11). Nothing while no bar is stuck. */
+  html {
+    scroll-padding-block-end: var(--save-bar-cover);
+  }
+
   /* Under 900 px the slim top line sticks over the page's top (sidebar.css): whatever focus, a #fragment or scrollIntoView brings into view stops below it, not under it (WCAG 2.2 2.4.11). */
   @media (width < 900px) {
     html {

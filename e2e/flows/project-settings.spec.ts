@@ -259,6 +259,19 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
     await sources.getByRole('checkbox', { name, exact: true }).uncheck();
   await expect(sources.getByRole('checkbox', { name: 'Ready for QA', exact: true })).toBeChecked();
   const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  // Tab never leaves focus under the bar stuck at the window's bottom (WCAG 2.2 2.4.11): with Closed scrolled to just below the bar's top, Tab from Done brings it into view above the bar.
+  const closed = sources.getByRole('checkbox', { name: 'Closed', exact: true });
+  const top = (part: typeof bar) => part.evaluate((el) => el.getBoundingClientRect().top);
+  await expect(bar).toBeVisible();
+  await page.evaluate((by) => window.scrollBy(0, by), (await top(closed)) - (await top(bar)) - 4);
+  await sources
+    .getByRole('checkbox', { name: 'Done', exact: true })
+    .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Tab');
+  await expect(closed).toBeFocused();
+  expect(await closed.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await top(bar),
+  );
   await checkAccessibility(page, 'Workflow with a target narrowed');
   const saved = command(page, KEY);
   await bar.getByRole('button', { name: 'Save' }).click();

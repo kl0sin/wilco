@@ -434,6 +434,7 @@
   /* CDK's .cdk-overlay-container sits at 1000 and needs no token. */
   --z-toast: 1100; /* over menus: a failure is never hidden behind an open menu */
   --toast-lift: 0px; /* set on the root by a save bar in sight: the distance from the window's bottom to its top, so the toast sits above it */
+  --save-bar-cover: 0px; /* set on the root by a save bar stuck at the window's bottom: what it covers there and its gap, the root's scroll padding (base.css) */
 
   /* The shell and the two page widths (design 2026-11-23, the owner's corrections). */
   --sidebar-width: 248px;

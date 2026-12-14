@@ -245,6 +245,7 @@ const SCALE = [
   '--focus-offset-inset',
   ...['backdrop', 'content', 'bar', 'sticky', 'toast'].map((layer) => `--z-${layer}`),
   '--toast-lift',
+  '--save-bar-cover',
   ...[
     'sidebar-width',
     'sidebar-collapsed',

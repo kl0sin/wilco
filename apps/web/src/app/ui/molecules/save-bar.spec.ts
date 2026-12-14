@@ -156,4 +156,51 @@ describe('SaveBar', () => {
     expect(lift()).toBe('');
     vi.unstubAllGlobals();
   });
+  it('publishes the room it covers only while it is stuck at the bottom, so focus scrolling stops above it', async () => {
+    const measures: (() => void)[] = [];
+    const watched: Element[] = [];
+    class Observer {
+      constructor(callback: () => void) {
+        measures.push(callback);
+      }
+      observe(target: Element) {
+        watched.push(target);
+      }
+      disconnect() {
+        watched.length = 0;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', Observer);
+    vi.stubGlobal('IntersectionObserver', Observer);
+    const cover = () => document.documentElement.style.getPropertyValue('--save-bar-cover');
+    const measure = () => measures.forEach((each) => each());
+    const { fixture, el, host } = await render();
+    const part = el.querySelector<HTMLElement>('app-save-bar') as HTMLElement;
+    // The sticky offset, as the part's own style sets it in the app.
+    part.style.bottom = '16px';
+    host.dirty.set(true);
+    await fixture.whenStable();
+    // Watched where it stands, not only for its size: a group opening above it can push it to the window's bottom.
+    expect(watched).toContain(part);
+    const rect = vi.spyOn(part, 'getBoundingClientRect');
+    // Stuck at the bottom: held 16 px above it, 86 px tall; it asks for its gap again above its top.
+    rect.mockReturnValue({ top: innerHeight - 102.4, bottom: innerHeight - 16 } as DOMRect);
+    measure();
+    expect(cover()).toBe('119px');
+    // Resting in the page at the end of its form, in sight: it covers nothing the browser should scroll from.
+    rect.mockReturnValue({ top: 200, bottom: 286 } as DOMRect);
+    measure();
+    expect(cover()).toBe('');
+    // Out of sight below the window.
+    rect.mockReturnValue({ top: innerHeight + 40, bottom: innerHeight + 126 } as DOMRect);
+    measure();
+    expect(cover()).toBe('');
+    rect.mockReturnValue({ top: innerHeight - 102.4, bottom: innerHeight - 16 } as DOMRect);
+    measure();
+    expect(cover()).toBe('119px');
+    host.dirty.set(false);
+    await fixture.whenStable();
+    expect(cover()).toBe('');
+    vi.unstubAllGlobals();
+  });
 });
