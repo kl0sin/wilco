@@ -19,6 +19,7 @@ export async function lockedAbility(
     .innerJoin('role_binding', 'role_binding.principal_id', 'user.id')
     .select(['role_binding.role'])
     .where('user.id', '=', caller.userId)
+    .where('user.kind', '=', 'internal')
     .where('user.disabled_at', 'is', null)
     .where('role_binding.principal_type', '=', 'user')
     .where('role_binding.scope_type', '=', 'organisation')

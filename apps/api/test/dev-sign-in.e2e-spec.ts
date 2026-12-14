@@ -7,7 +7,14 @@ import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { cookieOf, googleSignIn } from './support/auth.js';
-import { TEST_MIGRATION_URL, auditRows, freshDatabase, one, rows } from './support/db.js';
+import {
+  TEST_MIGRATION_URL,
+  auditRows,
+  freshDatabase,
+  one,
+  rows,
+  untilWaiting,
+} from './support/db.js';
 import { TEST_ORIGIN, startApp } from './support/env.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
@@ -157,6 +164,51 @@ describe('development sign-in', () => {
     await signIn('ewa@example.net', 'Ewa N.').expect(200);
     expect(await roleOf('ewa@example.net')).toEqual([{ role: 'Admin' }]);
     expect(await rows(sql`select 1 from invitation where accepted_at is null`)).toEqual([]);
+  });
+  it('gives no session when the invitation is cancelled between the check and the session, and lets a new one in', async () => {
+    const owner = await signIn('anna@example.com', 'Anna K.').expect(200);
+    const invite = () =>
+      request(app.getHttpServer())
+        .post('/api/v1/invitations')
+        .set({ Cookie: cookieOf(owner), Origin: TEST_ORIGIN })
+        .send({ email: 'olek@example.net', role: 'Admin' })
+        .expect(201);
+    await invite();
+    const sessions = (await rows(sql`select 1 from session`)).length;
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    let response: request.Response | undefined;
+    try {
+      // The organisation lock is held, so the sign-in passes the rules and then waits in `ensure`; the invitation goes meanwhile.
+      await db
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom('organisation').select('id').forNoKeyUpdate().execute();
+          const pending = signIn('olek@example.net', 'Olek B.').then((answer) => {
+            response = answer;
+          });
+          await untilWaiting(1);
+          await trx.deleteFrom('invitation').execute();
+          return { pending };
+        })
+        .then(({ pending }) => pending);
+    } finally {
+      await db.destroy();
+    }
+    expect(response?.status).toBe(403);
+    expect(response?.body.code).toBe('not_invited');
+    expect(await rows(sql`select 1 from session`)).toHaveLength(sessions);
+    expect(await roleOf('olek@example.net')).toEqual([]);
+    const [olek] = await rows(
+      sql<{ id: string }>`select id from "user" where email = 'olek@example.net'`,
+    );
+    expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
+      target_id: olek?.id,
+      details: { reason: 'not_invited', method: 'dev' },
+    });
+    // Stored but never bound: a new invitation lets them in.
+    await invite();
+    await signIn('olek@example.net', 'Olek B.').expect(200);
+    expect(await roleOf('olek@example.net')).toEqual([{ role: 'Admin' }]);
   });
   it('turns away a disabled person', async () => {
     await rows(sql`update "user" set disabled_at = now() where email = 'piotr@example.org'`);
