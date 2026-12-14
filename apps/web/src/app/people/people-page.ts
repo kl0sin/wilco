@@ -6,9 +6,11 @@ import {
   LOCALE_ID,
   afterNextRender,
   computed,
+  effect,
   inject,
   linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -273,7 +275,10 @@ export class PeoplePage {
 
   constructor() {
     void this.store.load();
-    if (this.manages()) void this.invitations.load();
+    // Read whenever the viewer becomes an Owner or Admin, the first time included; a Member never asks.
+    effect(() => {
+      if (this.manages()) untracked(() => void this.invitations.load());
+    });
   }
 
   protected readonly actionsFor = (person: UserListItem) => {

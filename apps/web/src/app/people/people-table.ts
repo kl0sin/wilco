@@ -126,7 +126,8 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
                 <span class="invitee" aria-hidden="true">@</span>
                 <div class="names">
                   <span class="line">
-                    <b class="name email">
+                    <!-- The address breaks before "@" or "." first, and inside a part only when the part alone is wider than the cell. -->
+                    <b class="name">
                       @for (part of emailParts(invitation.email); track $index) {
                         @if (!$first) {
                           <wbr />
