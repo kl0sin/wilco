@@ -85,10 +85,14 @@ export class OrgFieldsSection {
     this.store.fields().filter((field) => field.retiredAt !== null),
   );
   /** The active fields, without the one whose form is open (frame 05). */
-  protected readonly halves = halves;
   protected readonly listed = computed(() => {
     const open = this.form();
     return this.active().filter((field) => typeof open !== 'object' || field.id !== open?.id);
+  });
+  /** The listed fields in their two fixed columns, halved before the open form's field leaves its column, so no other row changes column while one is edited. */
+  protected readonly columns = computed(() => {
+    const listed = new Set(this.listed());
+    return halves(this.active()).map((half) => half.filter((field) => listed.has(field)));
   });
 
   constructor() {
