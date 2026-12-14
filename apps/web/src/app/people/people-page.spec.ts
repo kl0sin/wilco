@@ -1,7 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import type { Me, UserListItem } from '@wilco/contracts';
+import type { Invitation, Me, UserListItem } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -64,6 +64,26 @@ const TWO_OWNERS: readonly UserListItem[] = PEOPLE.map((person) =>
   person.id === JAN_ROW.id ? { ...person, organisationRole: 'Owner' } : person,
 );
 
+/** Open invitations, invented: Tom R.'s Gmail as Member, made today by Anna K.; Maja W.'s as Owner, three days ago. */
+const TOM_INVITED: Invitation = {
+  id: '019aa0c0-0000-7000-8000-000000000301',
+  email: 'tom.r@gmail.com',
+  role: 'Member',
+  createdAt: daysAgo(0),
+  invitedBy: 'Anna K.',
+};
+const MAJA_INVITED: Invitation = {
+  id: '019aa0c0-0000-7000-8000-000000000302',
+  email: 'maja.w@gmail.com',
+  role: 'Owner',
+  createdAt: daysAgo(3),
+  invitedBy: 'Anna K.',
+};
+const invitations = (list: readonly Invitation[], domains = ['example.com']): Reply => ({
+  status: 200,
+  body: { invitations: list, domains },
+});
+
 interface Options {
   me?: Me;
   query?: string | string[];
@@ -72,7 +92,7 @@ interface Options {
 }
 
 async function render(routes: Record<string, Reply | readonly Reply[]>, options: Options = {}) {
-  const server = fakeServer(routes);
+  const server = fakeServer({ 'GET /invitations': invitations([]), ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   const me = vi.fn(() => Promise.resolve(options.me ?? ANNA));
   const asked: ConfirmRequest[] = [];
@@ -186,7 +206,7 @@ describe('PeoplePage', () => {
     expect(el.querySelectorAll('h1').length).toBe(1);
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('People');
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
-      `People from your allowed domains join by signing in at ${location.host}/sign-in`,
+      `People from example.com join by signing in at ${location.host}/sign-in. Invite anyone else.`,
     );
     expect(button('Copy link to the sign-in page')?.textContent?.trim()).toBe('Copy link');
     expect(names()).toEqual(['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']);
@@ -204,13 +224,15 @@ describe('PeoplePage', () => {
     expect(el.textContent).toContain('Copied');
   });
 
-  it('shows Members the list without lead, emails or controls', async () => {
-    const { el, names, roleSelect } = await render(
+  it('shows Members the list without lead, emails, controls or invitations', async () => {
+    const { el, names, roleSelect, button, server } = await render(
       { 'GET /users': ok(PEOPLE_FOR_MEMBERS) },
       { me: PIOTR },
     );
     expect(names()).toEqual(['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']);
-    expect(el.textContent).not.toContain('allowed domains');
+    expect(el.textContent).not.toContain('join by signing in');
+    expect(button('Invite')).toBeUndefined();
+    expect(server.calls.some((call) => call.path === '/invitations')).toBe(false);
     expect(el.textContent).not.toContain('@example.com');
     expect(roleSelect('Jan S.')).toBeUndefined();
     expect(el.querySelector('button[aria-label^="More for"]')).toBeNull();
@@ -350,7 +372,10 @@ describe('PeoplePage', () => {
       { confirm: false },
     );
     await choose('Piotr', 'Owner');
-    expect(server.calls.map((call) => call.method)).toEqual(['GET']);
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /users',
+      'GET /invitations',
+    ]);
     expect(roleSelect('Piotr')?.textContent?.trim()).toBe('Member');
   });
 
@@ -613,5 +638,239 @@ describe('PeoplePage', () => {
       false,
       'tw:sr-only',
     ]);
+  });
+
+  describe('invitations', () => {
+    const cells = (row: HTMLElement | undefined) =>
+      [...(row?.querySelectorAll('td') ?? [])].map((cell) =>
+        cell.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    const form = (el: HTMLElement) => el.querySelector<HTMLElement>('app-invite-form');
+    const address = (el: HTMLElement) =>
+      el.querySelector<HTMLInputElement>('app-invite-form input[type="email"]');
+    const write = (el: HTMLElement, text: string) => {
+      const field = address(el);
+      if (field) field.value = text;
+      field?.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const submit = (el: HTMLElement) =>
+      el
+        .querySelector('app-invite-form form')
+        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const roleOptions = async (el: HTMLElement, settle: () => Promise<void>) => {
+      el.querySelector<HTMLElement>('app-invite-form [aria-haspopup="listbox"]')?.click();
+      await settle();
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      return options;
+    };
+
+    it('says how people join, with domains and without', async () => {
+      const { el } = await render({
+        'GET /users': ok(PEOPLE),
+        'GET /invitations': invitations([], ['example.com', 'example.org']),
+      });
+      expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
+        `People from example.com and example.org join by signing in at ${location.host}/sign-in. Invite anyone else.`,
+      );
+      TestBed.resetTestingModule();
+      const without = await render({
+        'GET /users': ok(PEOPLE),
+        'GET /invitations': invitations([], []),
+      });
+      expect(without.el.textContent?.replace(/\s+/g, ' ')).toContain(
+        `People you invite join by signing in with Google at ${location.host}/sign-in`,
+      );
+    });
+
+    it('draws invited people first whatever the sort: the address, Invited, who and when, the role in words, Never signed in', async () => {
+      const { el, rows, button, settle } = await render({
+        'GET /users': ok(WITH_FACTS),
+        'GET /invitations': invitations([TOM_INVITED, MAJA_INVITED]),
+      });
+      const words = (row: HTMLElement | undefined, selector: string) =>
+        row?.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+      expect([
+        words(rows()[0], '.name')?.replace(/\s/g, ''),
+        words(rows()[0], 'app-chip'),
+        words(rows()[0], '.sub'),
+      ]).toEqual(['tom.r@gmail.com', 'Invited', 'Invited today by Anna K.']);
+      expect(cells(rows()[0]).slice(1)).toEqual(['Member', 'Never signed in', '–', '–', '–', '']);
+      expect(words(rows()[1], '.sub')).toBe('Invited 3 days ago by Anna K.');
+      // No role menu on an invitation: the role is plain words.
+      expect(rows()[0]?.querySelector('[aria-haspopup="listbox"]')).toBeNull();
+      expect(button('More for tom.r@gmail.com')).toBeDefined();
+      button('Person')?.click();
+      await settle();
+      expect(
+        rows().map((row) => row.querySelector('.name')?.textContent?.replace(/\s+/g, '')),
+      ).toEqual(['tom.r@gmail.com', 'maja.w@gmail.com', 'AnnaK.', 'JanS.', 'Piotr', 'TomR.']);
+      // A search finds an invitation by its address.
+      const field = el.querySelector<HTMLInputElement>('input[type="search"]');
+      if (field) field.value = 'maja';
+      field?.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      expect(
+        rows().map((row) => row.querySelector('.name')?.textContent?.replace(/\s+/g, '')),
+      ).toEqual(['maja.w@gmail.com']);
+    });
+
+    it('gives an Admin no Cancel on an Owner invitation, and no Owner to invite', async () => {
+      const { el, button, settle } = await render(
+        {
+          'GET /users': ok(PEOPLE),
+          'GET /invitations': invitations([TOM_INVITED, MAJA_INVITED]),
+        },
+        { me: JAN_ME },
+      );
+      expect(button('More for tom.r@gmail.com')).toBeDefined();
+      expect(button('More for maja.w@gmail.com')).toBeUndefined();
+      button('Invite')?.click();
+      await settle();
+      expect((await roleOptions(el, settle)).map((option) => option.textContent?.trim())).toEqual([
+        'Member',
+        'Admin',
+      ]);
+    });
+
+    it('keeps only invited people under Invited, and says "Nobody is invited." with Show everyone', async () => {
+      const { el, names, button, settle } = await render({
+        'GET /users': ok(PEOPLE),
+        'GET /invitations': invitations([TOM_INVITED]),
+      });
+      const chips = [...el.querySelectorAll('.chips button')].map((chip) =>
+        chip.textContent?.trim(),
+      );
+      expect(chips.at(-1)).toBe('Invited');
+      // The other chips are about people in wilco: no invitation there.
+      button('No assistant yet')?.click();
+      await settle();
+      expect(el.textContent).not.toContain('tom.r@gmail.com');
+      button('Invited')?.click();
+      await settle();
+      expect(names().map((name) => name?.replace(/\s+/g, ''))).toEqual(['tom.r@gmail.com']);
+      TestBed.resetTestingModule();
+      const again = await render({ 'GET /users': ok(PEOPLE) });
+      button('Invited', again.el)?.click();
+      await again.settle();
+      expect(again.el.querySelector('.nobody p')?.textContent?.trim()).toBe('Nobody is invited.');
+      button('Show everyone', again.el)?.click();
+      await again.settle();
+      expect(again.names()).toHaveLength(4);
+    });
+
+    it('opens the Invite line with focus on the address; Cancel and Escape close it and focus goes back to Invite', async () => {
+      const { el, button, settle } = await render({ 'GET /users': ok(PEOPLE) });
+      const invite = button('Invite');
+      expect(invite?.getAttribute('aria-expanded')).toBe('false');
+      invite?.click();
+      await settle();
+      expect(invite?.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(address(el));
+      expect(el.querySelector('app-invite-form label')?.textContent?.trim()).toBe('Google address');
+      expect(form(el)?.textContent?.replace(/\s+/g, ' ')).toContain(
+        'They sign in with Google on this address and join with this role. wilco sends no email: tell them yourself.',
+      );
+      expect((await roleOptions(el, settle)).map((option) => option.textContent?.trim())).toEqual([
+        'Member',
+        'Admin',
+        'Owner',
+      ]);
+      document.body.click();
+      await settle();
+      button('Cancel', form(el) ?? el)?.click();
+      await settle();
+      expect(form(el)).toBeNull();
+      expect(document.activeElement).toBe(invite);
+      invite?.click();
+      await settle();
+      address(el)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(form(el)).toBeNull();
+      expect(document.activeElement).toBe(invite);
+    });
+
+    it('invites: the row appears once the server answers, the line closes and a toast says it', async () => {
+      const { el, button, settle, server, toast, names } = await render({
+        'GET /users': ok(PEOPLE),
+        'POST /invitations': {
+          status: 201,
+          body: { ...TOM_INVITED, role: 'Admin', email: 'Tom.R@gmail.com' },
+        },
+      });
+      button('Invite')?.click();
+      await settle();
+      write(el, '  Tom.R@gmail.com ');
+      const options = await roleOptions(el, settle);
+      options.find((option) => option.textContent?.trim() === 'Admin')?.click();
+      await settle();
+      submit(el);
+      await settle();
+      expect(server.calls.at(-1)).toEqual({
+        method: 'POST',
+        path: '/invitations',
+        body: { email: 'Tom.R@gmail.com', role: 'Admin' },
+      });
+      expect(form(el)).toBeNull();
+      expect(document.activeElement).toBe(button('Invite'));
+      expect(names()[0]?.replace(/\s+/g, '')).toBe('Tom.R@gmail.com');
+      expect(toast()).toContain('Tom.R@gmail.com invited as Admin.');
+    });
+
+    it('says a refusal under the line and keeps what was typed', async () => {
+      const { el, button, settle, server } = await render({
+        'GET /users': ok(PEOPLE),
+        'POST /invitations': [
+          refused(409, 'already_invited'),
+          refused(409, 'already_member'),
+          refused(409, 'disabled_member'),
+        ],
+      });
+      button('Invite')?.click();
+      await settle();
+      const said: (string | undefined)[] = [];
+      for (const email of ['tom.r@gmail.com', 'jan@example.com', 'tom@example.com']) {
+        write(el, email);
+        submit(el);
+        await settle();
+        said.push(form(el)?.querySelector('.wl-error')?.textContent?.trim());
+        expect(address(el)?.value).toBe(email);
+        expect(address(el)?.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(address(el));
+      }
+      expect(said).toEqual([
+        'tom.r@gmail.com is already invited.',
+        'jan@example.com is already in wilco.',
+        'tom@example.com is disabled. Enable them instead.',
+      ]);
+      // Not an address: said here, nothing sent.
+      const sent = server.calls.length;
+      write(el, 'tom.r');
+      submit(el);
+      await settle();
+      expect(form(el)?.querySelector('.wl-error')?.textContent?.trim()).toBe(
+        'Enter an address such as name@gmail.com.',
+      );
+      expect(server.calls.length).toBe(sent);
+    });
+
+    it('cancels an invitation from More, once the server answers', async () => {
+      const { button, settle, server, toast, names } = await render({
+        'GET /users': ok(PEOPLE),
+        'GET /invitations': invitations([TOM_INVITED]),
+        [`DELETE /invitations/${TOM_INVITED.id}`]: { status: 204 },
+      });
+      button('More for tom.r@gmail.com')?.click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((node) => node.textContent?.trim() === 'Cancel invitation')
+        ?.click();
+      await settle();
+      expect(server.calls.at(-1)).toMatchObject({
+        method: 'DELETE',
+        path: `/invitations/${TOM_INVITED.id}`,
+      });
+      expect(names()).toEqual(['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']);
+      expect(toast()).toContain('The invitation of tom.r@gmail.com is cancelled.');
+    });
   });
 });

@@ -212,3 +212,117 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await others.close();
   }
 });
+
+test('people: an Owner invites a Gmail address as Admin, the person joins with that role; a cancelled invitation goes; a Member sees none', async ({
+  page,
+  browser,
+}) => {
+  const GUEST = { email: `guest.${run}@gmail.com`, name: `Guest ${run}` };
+  const OTHER = `other.${run}@gmail.com`;
+  const MEMBER = { email: `member.${run}@example.com`, name: `Member ${run}` };
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const origin = new URL(page.url()).origin;
+  const others = await browser.newContext();
+  try {
+    await page.getByRole('link', { name: 'People', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
+    await expect(page.getByText('join by signing in at')).toBeVisible();
+
+    // Invite opens one line under the header with the caret in the address.
+    const invite = page.getByRole('button', { name: 'Invite', exact: true });
+    const line = page.getByRole('form', { name: 'Invite someone' });
+    const address = line.getByRole('textbox', { name: 'Google address' });
+    const send = async (email: string, role: string) => {
+      await address.fill(email);
+      await line.getByRole('button', { name: /^Role/ }).click();
+      await page.getByRole('option', { name: role, exact: true }).click();
+      await line.getByRole('button', { name: 'Invite', exact: true }).click();
+    };
+    await invite.click();
+    await expect(address).toBeFocused();
+    await checkAccessibility(page, 'the Invite line open');
+    await send(GUEST.email, 'Admin');
+    await expect(page.getByText(`${GUEST.email} invited as Admin.`)).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await expect(invite).toBeFocused();
+    const guestRow = page.getByRole('row').filter({ hasText: GUEST.email });
+    await expect(guestRow).toContainText('Invited today by Anna K.');
+    await expect(guestRow.getByRole('cell').nth(1)).toHaveText('Admin');
+    await expect(guestRow.getByRole('cell').nth(2)).toHaveText('Never signed in');
+    // Invited people stand first, whatever the sort.
+    await expect(page.getByRole('row').nth(1)).toContainText(GUEST.email);
+    await checkAccessibility(page, 'People with an invited row');
+
+    // A refusal says so under the line, which keeps the address; Escape closes it.
+    await invite.click();
+    await send(GUEST.email, 'Member');
+    await expect(line).toContainText(`${GUEST.email} is already invited.`);
+    await expect(address).toHaveValue(GUEST.email);
+    await expect(address).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(line).toHaveCount(0);
+    await expect(invite).toBeFocused();
+
+    // A second invitation is cancelled from its More.
+    await invite.click();
+    await send(OTHER, 'Member');
+    await expect(page.getByText(`${OTHER} invited as Member.`)).toBeVisible();
+    await page.getByRole('button', { name: `More for ${OTHER}` }).click();
+    await page.getByRole('menuitem', { name: 'Cancel invitation' }).click();
+    await expect(page.getByText(`The invitation of ${OTHER} is cancelled.`)).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: OTHER })).toHaveCount(0);
+
+    // The Invited chip keeps the invited rows only.
+    await page.getByRole('button', { name: 'Invited', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'anna@example.com' })).toHaveCount(0);
+    await expect(guestRow).toBeVisible();
+    await page.getByRole('button', { name: 'Everyone', exact: true }).click();
+
+    // The invited address signs in (the development sign-in stands in for Google) and joins as Admin; the invitation leaves the list.
+    const guest = await others.newPage();
+    await signIn(guest, GUEST.email, GUEST.name);
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
+    const joined = page.getByRole('row').filter({ hasText: GUEST.name });
+    await expect(joined).toBeVisible();
+    await expect(joined).not.toContainText('Invited');
+    await expect(
+      joined.getByRole('button', { name: new RegExp(`^Role of ${GUEST.name}`) }),
+    ).toContainText('Admin');
+
+    // A Member sees no Invite and no invitations.
+    await page.request.post('/api/v1/invitations', {
+      headers: { origin },
+      data: { email: OTHER, role: 'Member' },
+    });
+    const member = await others.newPage();
+    await member.context().clearCookies();
+    await signIn(member, MEMBER.email, MEMBER.name);
+    await member.getByRole('link', { name: 'People', exact: true }).click();
+    await expect(member.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
+    await expect(member.getByText('Anna K.')).toBeVisible();
+    await expect(member.getByRole('button', { name: 'Invite', exact: true })).toHaveCount(0);
+    await expect(member.getByText(OTHER)).toHaveCount(0);
+    await expect(member.getByText('Invited')).toHaveCount(0);
+  } finally {
+    // Leave no Admin and no open invitation of this run behind, whatever failed above.
+    const headers = { origin };
+    const list = (await (await page.request.get('/api/v1/invitations', { headers })).json()) as {
+      invitations?: { id: string; email: string }[];
+    };
+    for (const open of list.invitations ?? [])
+      if (open.email.includes(run))
+        await page.request.delete(`/api/v1/invitations/${open.id}`, { headers });
+    const users = (await (await page.request.get('/api/v1/users', { headers })).json()) as {
+      id: string;
+      email?: string;
+    }[];
+    const guestId = users.find((user) => user.email === GUEST.email)?.id;
+    if (guestId)
+      await page.request.patch(`/api/v1/users/${guestId}/role`, {
+        data: { role: 'Member' },
+        headers,
+      });
+    await others.close();
+  }
+});

@@ -1,11 +1,19 @@
 <app-page>
   <app-page-header heading="People" i18n-heading>
-    @if (manages()) {
-      <div lead class="invite">
-        <p i18n>
-          People from your allowed domains join by signing in at
-          <span class="address">{{ signInAddress }}</span>
-        </p>
+    @if (manages() && state() === 'ready') {
+      <!-- The lead follows the setup (sign-in invitations design, "The People page"). -->
+      <div lead class="join">
+        @if (invitations.domains().length) {
+          <p i18n>
+            People from <span class="address">{{ domains() }}</span> join by signing in at
+            <span class="address">{{ signInAddress }}</span>. Invite anyone else.
+          </p>
+        } @else {
+          <p i18n>
+            People you invite join by signing in with Google at
+            <span class="address">{{ signInAddress }}</span>
+          </p>
+        }
         <app-copy-button
           kind="link"
           size="sm"
@@ -15,10 +23,33 @@
         />
       </div>
     }
-    @if (store.state() !== 'failed' && store.state() !== 'loading') {
+    @if (manages() && state() === 'ready') {
+      <button
+        #inviteButton
+        actions
+        type="button"
+        appButton="ink"
+        [attr.aria-expanded]="inviting()"
+        (click)="toggleInvite()"
+        i18n
+      >
+        Invite
+      </button>
+    }
+    @if (state() === 'ready') {
       <!-- The search on the header's filter line, as Issues and Board have theirs (design 2026-11-23, rule 4). -->
       <div filters class="find">
         @if (manages()) {
+          @if (inviting()) {
+            <!-- The Invite line, under the header's line and over the filters (option A). -->
+            <app-invite-form
+              [roles]="inviteRoles()"
+              [refusal]="refusal()"
+              [busy]="invitations.inviting()"
+              (invite)="invite($event)"
+              (dismiss)="closeInvite()"
+            />
+          }
           <app-search-field
             label="Find by name or email"
             i18n-label
@@ -50,7 +81,7 @@
       </div>
     }
   </app-page-header>
-  @switch (store.state()) {
+  @switch (state()) {
     @case ('failed') {
       <app-page-state
         kind="failed"
@@ -72,16 +103,19 @@
     @default {
       <span class="tw:sr-only"><app-result-summary [text]="summary()" /></span>
       <h2 class="tw:sr-only" id="people-list" i18n>Everyone in the organisation</h2>
-      @if (shown().length && manages()) {
+      @if ((shown().length || invited().length) && manages()) {
         <app-people-table
           [people]="shown()"
+          [invitations]="invited()"
+          [cancellable]="cancellable"
           [actionsFor]="actionsFor"
           [me]="me()?.id"
-          [busy]="store.busy()"
+          [busy]="busy()"
           [projectsOf]="store.projectsOf"
           (role)="changeRole($event.person, $event.role)"
           (disable)="disable($event)"
           (enable)="enable($event)"
+          (cancelInvitation)="cancelInvitation($event)"
         />
       } @else if (shown().length) {
         <ul class="wl-list" aria-labelledby="people-list">

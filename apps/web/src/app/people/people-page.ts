@@ -3,6 +3,8 @@ import {
   Component,
   ElementRef,
   Injector,
+  LOCALE_ID,
+  afterNextRender,
   computed,
   inject,
   linkedSignal,
@@ -12,7 +14,12 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
-import type { OrganisationRole, UserListItem } from '@wilco/contracts';
+import type {
+  CreateInvitation,
+  Invitation,
+  OrganisationRole,
+  UserListItem,
+} from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -32,15 +39,24 @@ import { NOW } from '../ui/format/now';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { rowActions } from './row-actions';
 import { Enter } from '../ui/atoms/enter-leave';
+import { InvitationsStore, type InviteOutcome } from './invitations.store';
+import { InviteForm } from './invite-form';
 
 /** The filter chips over People's table: who may need an Owner or Admin. */
-type PeopleFilter = 'all' | 'no-assistant' | 'away' | 'disabled';
+type PeopleFilter = 'all' | 'no-assistant' | 'away' | 'disabled' | 'invited';
 
 /** "Piotr is now an Admin.": one whole sentence per role, for translation. */
 const NOW_A: Record<OrganisationRole, (name: string) => string> = {
   Owner: (name) => $localize`${name}:name: is now an Owner.`,
   Admin: (name) => $localize`${name}:name: is now an Admin.`,
   Member: (name) => $localize`${name}:name: is now a Member.`,
+};
+
+/** "tom.r@gmail.com invited as Admin.": one whole sentence per role, for translation. */
+const INVITED_AS: Record<OrganisationRole, (email: string) => string> = {
+  Owner: (email) => $localize`${email}:email: invited as Owner.`,
+  Admin: (email) => $localize`${email}:email: invited as Admin.`,
+  Member: (email) => $localize`${email}:email: invited as Member.`,
 };
 
 /** The people screen (people mockup; milestone 6 decisions 36 to 39): everyone in the organisation, found by name (and by email for Owners and Admins, who see emails), with `?q=` in the address. A container: it loads through `PeopleStore`, asks the confirm dialog where decision 39 says, toasts the outcome and reloads after a refusal; the rows are `PersonRow`s and only hide what the server would refuse (`rowActions`). */
@@ -51,6 +67,7 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
     ButtonDirective,
     CopyButton,
     Face,
+    InviteForm,
     Page,
     PageHeader,
     PageState,
@@ -59,16 +76,16 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
     ResultSummary,
     SearchField,
   ],
-  providers: [PeopleStore],
+  providers: [PeopleStore, InvitationsStore],
   templateUrl: './people-page.html',
   styles: `
-    .invite {
+    .join {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
       gap: var(--space-8) var(--space-12);
     }
-    .invite p {
+    .join p {
       margin: 0;
     }
     .address {
@@ -128,6 +145,7 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
 })
 export class PeoplePage {
   protected readonly store = inject(PeopleStore);
+  protected readonly invitations = inject(InvitationsStore);
   private readonly session = inject(SessionStore);
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
@@ -165,11 +183,23 @@ export class PeoplePage {
         .length,
   );
   private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  /** People and, for an Owner or Admin, the invitations: the page waits for both and says it once when either fails. */
+  protected readonly state = computed<'loading' | 'ready' | 'failed'>(() => {
+    const states = [this.store.state(), ...(this.manages() ? [this.invitations.state()] : [])];
+    if (states.includes('failed')) return 'failed';
+    return states.includes('loading') ? 'loading' : 'ready';
+  });
+  /** The allowed domains, as one phrase: "example.com and example.org". */
+  protected readonly domains = computed(() =>
+    new Intl.ListFormat(this.locale, { type: 'conjunction' }).format(this.invitations.domains()),
+  );
   protected readonly chips: readonly { key: PeopleFilter; label: string }[] = [
     { key: 'all', label: $localize`Everyone` },
     { key: 'no-assistant', label: $localize`No assistant yet` },
     { key: 'away', label: $localize`Not seen for 2 weeks` },
     { key: 'disabled', label: $localize`Disabled` },
+    { key: 'invited', label: $localize`Invited` },
   ];
   protected readonly filter = signal<PeopleFilter>('all');
   private readonly kept = computed(() => {
@@ -179,6 +209,7 @@ export class PeoplePage {
       'no-assistant': (person) => !person.assistant && person.disabledAt === null,
       away: (person) => away(person, now) && person.disabledAt === null,
       disabled: (person) => person.disabledAt !== null,
+      invited: () => false,
     };
     return this.manages() ? tests[this.filter()] : tests.all;
   });
@@ -190,28 +221,59 @@ export class PeoplePage {
       [person.name, person.email ?? ''].some((text) => text.toLocaleLowerCase().includes(query)),
     );
   });
+  /** The open invitations an Owner or Admin sees, under Everyone and Invited only (they are nobody yet who could lack an assistant or be away), found by address. */
+  protected readonly invited = computed(() => {
+    if (!this.manages() || !['all', 'invited'].includes(this.filter())) return [];
+    const query = this.query().trim().toLocaleLowerCase();
+    return this.invitations
+      .invitations()
+      .filter((invitation) => invitation.email.toLocaleLowerCase().includes(query));
+  });
   /** A chip that keeps nobody, search or not, says so in a whole sentence; empty while the chip keeps someone, so a search that matches none of them says that instead. */
-  protected readonly nobodyIn = computed(() =>
-    this.store.people().some(this.kept())
+  protected readonly nobodyIn = computed(() => {
+    const filter = this.manages() ? this.filter() : 'all';
+    const anyone =
+      filter === 'invited'
+        ? this.invitations.invitations().length > 0
+        : this.store.people().some(this.kept());
+    return anyone
       ? ''
       : {
           all: '',
           'no-assistant': $localize`Everyone has connected an assistant.`,
           away: $localize`Everyone was here in the last two weeks.`,
           disabled: $localize`Nobody is disabled.`,
-        }[this.filter()],
-  );
+          invited: $localize`Nobody is invited.`,
+        }[filter];
+  });
   /** For screen readers only (people mockup frame 08): what the list shows now, never how many. */
   protected readonly summary = computed(() => {
     const query = this.query().trim();
-    if (!query || this.store.state() !== 'ready') return null;
-    return this.shown().length
+    if (!query || this.state() !== 'ready') return null;
+    return this.shown().length || this.invited().length
       ? $localize`Showing people matching ${query}:query:`
       : $localize`Nobody matches “${query}:query:”.`;
   });
 
+  /** The roles an Owner or Admin may invite with, as People's role menu gives them. */
+  protected readonly inviteRoles = computed<readonly OrganisationRole[]>(() =>
+    this.session.role() === 'Owner' ? ['Member', 'Admin', 'Owner'] : ['Member', 'Admin'],
+  );
+  protected readonly inviting = signal(false);
+  protected readonly refusal = signal<string | null>(null);
+  private readonly inviteButton = viewChild<ElementRef<HTMLButtonElement>>('inviteButton');
+  private readonly inviteForm = viewChild(InviteForm);
+  /** Only an Owner cancels an Owner's invitation, as only an Owner changes an Owner. */
+  protected readonly cancellable = (invitation: Invitation) =>
+    invitation.role !== 'Owner' || this.session.role() === 'Owner';
+  /** Every id a change is on its way for: people and invitations. */
+  protected readonly busy = computed(
+    () => new Set([...this.store.busy(), ...this.invitations.busy()]) as ReadonlySet<string>,
+  );
+
   constructor() {
     void this.store.load();
+    if (this.manages()) void this.invitations.load();
   }
 
   protected readonly actionsFor = (person: UserListItem) => {
@@ -236,7 +298,65 @@ export class PeoplePage {
   }
 
   protected tryAgain(): void {
-    void this.retry.again(() => this.store.load());
+    void this.retry.again(() =>
+      Promise.all([this.store.load(), ...(this.manages() ? [this.invitations.load()] : [])]),
+    );
+  }
+
+  protected toggleInvite(): void {
+    if (this.inviting()) this.closeInvite();
+    else {
+      this.refusal.set(null);
+      this.inviting.set(true);
+      afterNextRender(() => this.inviteForm()?.focus(), { injector: this.injector });
+    }
+  }
+
+  /** Cancel, Escape or a sent invitation: the line closes and focus goes back to Invite. */
+  protected closeInvite(): void {
+    this.inviting.set(false);
+    afterNextRender(() => this.inviteButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected async invite(body: CreateInvitation): Promise<void> {
+    this.refusal.set(null);
+    const outcome = await this.invitations.invite(body);
+    if (outcome.ok) {
+      this.closeInvite();
+      this.toasts.show(INVITED_AS[body.role](body.email), 'done');
+      return;
+    }
+    this.refusal.set(this.inviteRefusal(outcome, body.email));
+    this.inviteForm()?.refused();
+  }
+
+  protected async cancelInvitation(invitation: Invitation): Promise<void> {
+    const email = invitation.email;
+    const outcome = await this.invitations.cancel(invitation.id);
+    if (outcome.ok) {
+      this.toasts.show($localize`The invitation of ${email}:email: is cancelled.`, 'done');
+      refocusAfterRender(this.injector, this.host);
+      return;
+    }
+    const messages: Record<typeof outcome.reason, string> = {
+      forbidden: $localize`You can no longer do this. Your role may have changed.`,
+      gone: $localize`This invitation is no longer open.`,
+      failed: $localize`Could not cancel the invitation of ${email}:email:. Try again.`,
+    };
+    this.toasts.show(messages[outcome.reason]);
+    // Gone: the person may have signed in meanwhile, so the people are read again too.
+    if (outcome.reason !== 'failed')
+      await Promise.all([this.invitations.load(), this.store.load()]);
+  }
+
+  private inviteRefusal(outcome: Extract<InviteOutcome, { ok: false }>, email: string): string {
+    return {
+      already_invited: $localize`${email}:email: is already invited.`,
+      already_member: $localize`${email}:email: is already in wilco.`,
+      disabled_member: $localize`${email}:email: is disabled. Enable them instead.`,
+      forbidden: $localize`You can no longer do this. Your role may have changed.`,
+      failed: $localize`Could not invite ${email}:email:. Try again.`,
+    }[outcome.reason];
   }
 
   protected async changeRole(person: UserListItem, role: OrganisationRole): Promise<void> {

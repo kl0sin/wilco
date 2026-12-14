@@ -28,6 +28,8 @@ const STYLEGUIDE_SHOWS = [
   // People's table for Owners and Admins and the rule for its controls (connect and people design, round 3).
   'people/people-table.ts',
   'people/row-actions.ts',
+  // People's Invite line (sign-in invitations design, option A).
+  'people/invite-form.ts',
   // Help's presentational parts (help prototype).
   'help/guide-blocks.ts',
   'help/help-article.ts',

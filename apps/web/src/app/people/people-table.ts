@@ -1,6 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, LOCALE_ID, computed, inject, input, output, signal } from '@angular/core';
-import type { OrganisationRole, PersonAssistant, UserListItem } from '@wilco/contracts';
+import type { Invitation, OrganisationRole, PersonAssistant, UserListItem } from '@wilco/contracts';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
@@ -29,6 +29,23 @@ export function seenWords(iso: string | null | undefined, now: Date, locale = 'e
 /** The assistant's name as the server worked it out (the name its client gave itself, else the one it registered under), or "An assistant" when it gave none. */
 export const assistantName = (assistant: PersonAssistant): string =>
   assistant.name ?? $localize`An assistant`;
+
+/** "Invited today by Anna K.", the day as Last seen words it: today, yesterday, "3 days ago", "2 weeks ago", then the day. */
+export function invitedWords(invitation: Invitation, now: Date, locale = 'en-US'): string {
+  const by = invitation.invitedBy;
+  const at = new Date(invitation.createdAt);
+  const days = Math.max(0, calendarDays(at, now));
+  if (days === 0) return $localize`Invited today by ${by}:name:`;
+  if (days === 1) return $localize`Invited yesterday by ${by}:name:`;
+  const say = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
+  const when =
+    days < 7
+      ? say.format(-days, 'day')
+      : days < 28
+        ? say.format(-Math.floor(days / 7), 'week')
+        : lastChange(at, now, locale);
+  return $localize`Invited ${when}:when: by ${by}:name:`;
+}
 
 const DAY = 86_400_000;
 /** "Not seen for 2 weeks": no visit in the last 14 days, or never one. */
@@ -101,6 +118,52 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
         </tr>
       </thead>
       <tbody>
+        <!-- Invited people first, whatever the sort: they wait for someone (sign-in invitations design, "The People page", option A). -->
+        @for (invitation of invitations(); track invitation.id) {
+          <tr class="invited">
+            <td class="who">
+              <div class="person">
+                <span class="invitee" aria-hidden="true">@</span>
+                <div class="names">
+                  <span class="line">
+                    <b class="name email">
+                      @for (part of emailParts(invitation.email); track $index) {
+                        @if (!$first) {
+                          <wbr />
+                        }
+                        <span>{{ part }}</span>
+                      }
+                    </b>
+                    <app-chip i18n>Invited</app-chip>
+                  </span>
+                  <span class="sub">{{ invited(invitation) }}</span>
+                </div>
+              </div>
+            </td>
+            <td class="role" [attr.data-label]="labels.role">{{ roleNames[invitation.role] }}</td>
+            <td [attr.data-label]="labels.seen">
+              <span class="none">{{ seen(null) }}</span>
+            </td>
+            <td class="blank"><span aria-hidden="true">–</span></td>
+            <td class="blank"><span aria-hidden="true">–</span></td>
+            <td class="blank"><span aria-hidden="true">–</span></td>
+            <td class="more">
+              @if (cancellable()(invitation)) {
+                <button
+                  type="button"
+                  [cdkMenuTriggerFor]="invitationMore"
+                  [cdkMenuTriggerData]="{ $implicit: invitation }"
+                  [appMenuHeld]="busy().has(invitation.id)"
+                  [cdkMenuPosition]="positions"
+                  [attr.aria-label]="moreLabel(invitation.email)"
+                  [attr.aria-disabled]="busy().has(invitation.id) ? 'true' : null"
+                >
+                  <app-icon name="more" />
+                </button>
+              }
+            </td>
+          </tr>
+        }
         @for (person of sorted(); track person.id) {
           @let actions = actionsFor()(person);
           @let off = person.disabledAt !== null;
@@ -195,7 +258,7 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
                   [cdkMenuTriggerData]="{ $implicit: person, actions }"
                   [appMenuHeld]="busy().has(person.id)"
                   [cdkMenuPosition]="positions"
-                  [attr.aria-label]="moreLabel(person)"
+                  [attr.aria-label]="moreLabel(person.name)"
                   [attr.aria-disabled]="busy().has(person.id) ? 'true' : null"
                 >
                   <app-icon name="more" />
@@ -206,6 +269,19 @@ const KEYS: Record<PeopleSort, (person: UserListItem) => string | number | null>
         }
       </tbody>
     </table>
+    <ng-template #invitationMore let-invitation>
+      <div cdkMenu appMenuPanel class="row-menu">
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          (cdkMenuItemTriggered)="later(cancelInvitation, invitation)"
+          i18n
+        >
+          Cancel invitation
+        </button>
+      </div>
+    </ng-template>
     <ng-template #more let-person let-actions="actions">
       <div cdkMenu appMenuPanel class="row-menu">
         @if (actions.disable) {
@@ -243,9 +319,14 @@ export class PeopleTable {
   readonly me = input<string>();
   /** Every project of a person, asked when their Projects list opens. */
   readonly projectsOf = input.required<ProjectsLoader>();
-  /** The people a change is on its way for. */
+  /** The people and invitations a change is on its way for, by id. */
   readonly busy = input<ReadonlySet<string>>(new Set());
+  /** Open invitations, drawn first as rows of their own. */
+  readonly invitations = input<readonly Invitation[]>([]);
+  /** Whether the viewer may cancel an invitation: an Admin may not cancel an Owner's. */
+  readonly cancellable = input<(invitation: Invitation) => boolean>(() => false);
   readonly role = output<{ person: UserListItem; role: OrganisationRole }>();
+  readonly cancelInvitation = output<Invitation>();
   readonly disable = output<UserListItem>();
   readonly enable = output<UserListItem>();
 
@@ -340,8 +421,12 @@ export class PeopleTable {
     return $localize`Role of ${person.name}:name:`;
   }
 
-  protected moreLabel(person: UserListItem): string {
-    return $localize`More for ${person.name}:name:`;
+  protected moreLabel(name: string): string {
+    return $localize`More for ${name}:name:`;
+  }
+
+  protected invited(invitation: Invitation): string {
+    return invitedWords(invitation, this.now(), this.locale);
   }
 
   protected pick(person: UserListItem, role: OrganisationRole): void {
