@@ -13,6 +13,7 @@ import { announcePolitely } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
 import { Enter, Leave } from '../atoms/enter-leave';
+import { reducedMotion } from '../atoms/reduced-motion';
 import { liftToast } from '../atoms/toast-clear';
 
 /** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). While it is stuck at the window's bottom it also sets `--save-bar-cover`, the root's scroll padding, so what focus brings into view stops above it (WCAG 2.2 2.4.11). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
@@ -158,6 +159,7 @@ export class SaveBar {
       if (!bar || !view || typeof ResizeObserver !== 'function') return;
       // The sticky offset from the window's bottom: held there, the part is stuck.
       const inset = parseFloat(view.getComputedStyle(host).bottom) || 0;
+      let entered = false;
       // How far the bar's top is from the bottom of the window while it is in sight: sticky at the bottom, or still in the page above it.
       const place = () => {
         const { top, bottom } = bar.getBoundingClientRect();
@@ -167,6 +169,20 @@ export class SaveBar {
         const at = host.getBoundingClientRect();
         const stuck = at.top < view.innerHeight && at.bottom > view.innerHeight - inset - 1;
         cover(stuck ? Math.ceil(view.innerHeight - at.top + inset) : 0);
+        // Entering stuck over the control just changed (a box ticked with Space near the window's bottom), it moves the page up just enough that the control stays above it (save-bar-space prototype, owner 2026-12-14). A control already in sight above it does not move.
+        if (entered) return;
+        entered = true;
+        const focused = host.ownerDocument.activeElement;
+        if (
+          stuck &&
+          focused instanceof HTMLElement &&
+          focused !== focused.ownerDocument.body &&
+          !host.contains(focused)
+        )
+          focused.scrollIntoView({
+            block: 'nearest',
+            behavior: reducedMotion() ? 'instant' : 'smooth',
+          });
       };
       const observer = new ResizeObserver(place);
       observer.observe(bar);

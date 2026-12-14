@@ -253,15 +253,31 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
   await expect(toggle).toHaveAccessibleDescription('From any status');
   await toggle.click();
   const sources = page.getByRole('group', { name: 'Can reach In QA from' });
-  await sources.getByRole('checkbox', { name: 'Any status' }).uncheck();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  const top = (part: typeof bar) => part.evaluate((el) => el.getBoundingClientRect().top);
+  // The first change of a clean form, a box ticked with Space just above the window's bottom: the bar entering there moves the page up so the box stays in sight above it (WCAG 2.2 2.4.11).
+  const any = sources.getByRole('checkbox', { name: 'Any status' });
+  await page.evaluate(
+    (by) => window.scrollBy(0, by),
+    (await any.evaluate((el) => el.getBoundingClientRect().bottom)) -
+      (await page.evaluate(() => innerHeight)) +
+      8,
+  );
+  await any.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Space');
+  await expect(any).not.toBeChecked();
+  await expect
+    .poll(
+      async () =>
+        (await top(bar)) - (await any.evaluate((el) => el.getBoundingClientRect().bottom)),
+    )
+    .toBeGreaterThanOrEqual(0);
   // Unchecking Any status starts from every other status: keep Ready for QA alone.
   for (const name of ['To do', 'Reopened', 'In progress', 'Code review', 'Done', 'Closed'])
     await sources.getByRole('checkbox', { name, exact: true }).uncheck();
   await expect(sources.getByRole('checkbox', { name: 'Ready for QA', exact: true })).toBeChecked();
-  const bar = page.getByRole('region', { name: 'Unsaved changes' });
   // Tab never leaves focus under the bar stuck at the window's bottom (WCAG 2.2 2.4.11): with Closed scrolled to just below the bar's top, Tab from Done brings it into view above the bar.
   const closed = sources.getByRole('checkbox', { name: 'Closed', exact: true });
-  const top = (part: typeof bar) => part.evaluate((el) => el.getBoundingClientRect().top);
   await expect(bar).toBeVisible();
   await page.evaluate((by) => window.scrollBy(0, by), (await top(closed)) - (await top(bar)) - 4);
   await sources

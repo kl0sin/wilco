@@ -178,6 +178,11 @@ describe('SaveBar', () => {
     const part = el.querySelector<HTMLElement>('app-save-bar') as HTMLElement;
     // The sticky offset, as the part's own style sets it in the app.
     part.style.bottom = '16px';
+    // The box just ticked, focused, that the bar enters over.
+    const ticked = document.body.appendChild(document.createElement('input'));
+    ticked.focus();
+    const brought = vi.fn();
+    ticked.scrollIntoView = brought;
     host.dirty.set(true);
     await fixture.whenStable();
     // Watched where it stands, not only for its size: a group opening above it can push it to the window's bottom.
@@ -187,6 +192,8 @@ describe('SaveBar', () => {
     rect.mockReturnValue({ top: innerHeight - 102.4, bottom: innerHeight - 16 } as DOMRect);
     measure();
     expect(cover()).toBe('119px');
+    // Entering stuck, it brings the focused control up above itself, once.
+    expect(brought).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'smooth' });
     // Resting in the page at the end of its form, in sight: it covers nothing the browser should scroll from.
     rect.mockReturnValue({ top: 200, bottom: 286 } as DOMRect);
     measure();
@@ -201,6 +208,8 @@ describe('SaveBar', () => {
     host.dirty.set(false);
     await fixture.whenStable();
     expect(cover()).toBe('');
+    expect(brought).toHaveBeenCalledOnce();
+    ticked.remove();
     vi.unstubAllGlobals();
   });
 });
