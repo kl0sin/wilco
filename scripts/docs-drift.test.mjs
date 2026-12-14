@@ -61,6 +61,7 @@ commit('feat(web): People say who is looking', {
     '# Changelog\n\n## [Unreleased]\n\n- Who was last seen (`person`).\n\n## [0.1.0]\n',
 });
 commit('fix(web): The members list wraps', { 'apps/web/src/app/people/members-page.ts': 'x\n' });
+commit('feat(scripts): A tool of the repository', { 'scripts/tool.mjs': 'x\n' });
 commit('docs: Retake the members picture', { 'docs/guide/images/roles-members.png': 'b' });
 commit('test(web): Not a change of the screen', {
   'apps/web/src/app/people/people-page.spec.ts': 'x',
@@ -73,6 +74,7 @@ test('commits are read newest first with their files', () => {
     [
       'test(web): Not a change of the screen',
       'docs: Retake the members picture',
+      'feat(scripts): A tool of the repository',
       'fix(web): The members list wraps',
       'feat(web): People say who is looking',
     ],
@@ -137,6 +139,7 @@ test('the app says words with its holes filled by names, values, times and keys'
       'const b = $localize`More for ${status.name}:name:`;',
       '// "Maja W. is looking at this issue." in a comment does not count',
       "const c = 'You do not follow it.';",
+      "const d = 'Only Admins see this page.';",
     ].join('\n'),
     'apps/web/src/app/x/b.html':
       '<p i18n>Changed since your last visit, <time>{{ when }}</time>.</p>\n<span i18n>{count, plural, =1 {one issue} other {# issues}} moved</span>',
@@ -151,11 +154,13 @@ test('the app says words with its holes filled by names, values, times and keys'
     'Changed since your last visit, 4 hours ago.',
     'You do not follow it',
     '3 issues moved',
+    'Maja W. is here. Only Admins see this page.',
   ])
     assert.ok(said(words, text), words);
   for (const words of [
     'Maja W. is looking at this issue.',
     'More for the people in the room today',
+    'Maja W. is here. Nobody else sees this page.',
   ])
     assert.ok(!said(words, text), words);
 });
@@ -217,5 +222,6 @@ test('the report on the fixture names each kind of drift', () => {
   assert.match(text, /does not name the migration 0002_live\.ts/);
   assert.doesNotMatch(text, /0003_seen/);
   assert.match(text, /after its last change: \S+ fix\(web\): The members list wraps/);
+  assert.doesNotMatch(text, /A tool of the repository/);
   assert.match(text, /install\.md:1 {2}0\.0\.9\n {2}docs\/self-host\/install\.md:1 {2}0\.0\.9/);
 });

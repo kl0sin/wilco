@@ -153,9 +153,19 @@ export function corpus(root) {
   return { text: source.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').toLowerCase(), lines };
 }
 
-/** Whether the app says these words, in any case: one of its lines with holes says the whole of them, or every piece between the stand-ins is in its text, as it is or without its last full stop. */
-export function said(words, { text, lines }) {
-  const plain = words.replace(/[‘’]/g, "'").trim();
+/** Whether the app says these words, in any case, sentence by sentence: one of its lines with holes says the whole of them, or every piece between the stand-ins is in its text, as it is or without its last full stop. */
+export function said(words, corpus) {
+  // Sentences the app writes in strings of their own ("GitHub is not connected yet." then "An organisation admin connects GitHub.") are each looked up.
+  const sentences = words
+    .replace(/[‘’]/g, "'")
+    .trim()
+    .split(/(?<=[.?!])\s+(?=[A-Z])/);
+  return sentences.length > 1
+    ? sentences.every((each) => said(each, corpus))
+    : saidWhole(sentences[0], corpus);
+}
+
+function saidWhole(plain, { text, lines }) {
   const lower = plain.toLowerCase();
   if (lines.some(({ literal, pattern }) => lower.includes(literal) && pattern.test(lower)))
     return true;
@@ -303,7 +313,8 @@ export function report(root, since) {
   const logged = list.findIndex((commit) => commit.files.includes('CHANGELOG.md'));
   const after = list
     .slice(0, logged < 0 ? list.length : logged)
-    .filter((c) => changesWork(c.subject));
+    // Only a change of the product: the docs tooling's own commits change nothing a reader sees.
+    .filter((c) => changesWork(c.subject) && c.files.some((f) => /^(apps|packages)\//.test(f)));
   section('CHANGELOG', [
     ...migrations
       .filter((file) => !named(read(file), file.split('/').pop(), notes))

@@ -1,6 +1,6 @@
 ---
 name: docs-pass
-description: Use before a wilco release, after a large feature lands, or when the owner asks for the documentation to be brought up to date: the guide's pages and pictures, the README, docs/self-host and the CHANGELOG.
+description: Use before a wilco release, after a large feature lands, or when the owner asks to bring the documentation up to date (the guide's pages and pictures, the README, docs/self-host and the CHANGELOG).
 ---
 
 # Bring wilco's documentation up to date
