@@ -30,7 +30,7 @@ Owners and Admins see everyone in a table:
 
 An assistant working on its own does not count as a visit: it shows as their assistant.
 
-Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks** and **Disabled**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
 
 Members see only the names and roles.
 
@@ -47,14 +47,18 @@ They appear in the list after their first sign-in. Which domains are allowed is 
 
 Anyone else, such as a person with a Gmail account, joins by invitation. An invitation names their email address and the organisation role they get: **Member** or **Admin**, or **Owner** when an Owner invites.
 
+1. On **People**, click **Invite**.
+2. Type their **Google address** and choose their **Role**.
+3. Click **Invite**.
+
+wilco says it, such as "tom.r@gmail.com invited as Admin.", and they show at the top of the table with **Invited** and "Invited today by Anna K.", until they sign in. The **Invited** chip shows only them. To cancel an invitation, click **⋯** (**More for tom.r@gmail.com**) on its row and choose **Cancel invitation**.
+
 - wilco sends no email and makes no link. Tell the person to sign in with Google, with the account of that address.
 - At their first sign-in they join with the invited role, and the invitation is used. After that they keep getting in, until someone disables them.
 - An invitation matches the address whatever its letter case, and for Gmail whatever dots it has before the `@`: an invitation for `Jan.Kowalski@gmail.com` lets `jankowalski@gmail.com` in.
 - An address that already belongs to someone in wilco cannot be invited. If they are disabled, enable them instead.
 - An Owner or Admin can cancel an open invitation. Only an Owner can invite an Owner or cancel an Owner's invitation.
 - An invitation gives no project. Give them their projects on each project's **Members** page after their first sign-in.
-
-Inviting from **People** comes in a later version. Until then, whoever runs your wilco invites people through its API (`/api/v1/invitations`).
 
 ## Change someone's role
 
