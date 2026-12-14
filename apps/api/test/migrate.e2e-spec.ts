@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the rule trigger “Branch deleted” (0038)', () => {
-    expect(migrationNames().at(-1)).toBe('0038_branch_deleted');
+  it('ends with the invitations (0039)', () => {
+    expect(migrationNames().at(-1)).toBe('0039_invitations');
   });
 
   it('applies nothing the second time', async () => {
@@ -138,6 +138,7 @@ describe('the next release of projects made before 0029', () => {
       '0036_code_rules',
       '0037_code_rule_runs',
       '0038_branch_deleted',
+      '0039_invitations',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -206,6 +207,7 @@ describe('last seen of people made before 0033', () => {
       '0036_code_rules',
       '0037_code_rule_runs',
       '0038_branch_deleted',
+      '0039_invitations',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -295,6 +297,7 @@ describe('the code rules ledger of a database made before 0037', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0037_code_rule_runs',
       '0038_branch_deleted',
+      '0039_invitations',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {

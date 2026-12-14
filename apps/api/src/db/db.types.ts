@@ -346,6 +346,18 @@ export interface ForYouLook {
   user_id: string;
 }
 
+export interface Invitation {
+  accepted_at: Timestamp | null;
+  accepted_by: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  email: string;
+  email_key: string;
+  id: Generated<string>;
+  org_id: string;
+  role: string;
+}
+
 export interface Issue {
   assignee_id: string | null;
   created_at: Generated<Timestamp>;
@@ -650,6 +662,7 @@ export interface DB {
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   for_you_look: ForYouLook;
+  invitation: Invitation;
   issue: Issue;
   issue_comment: IssueComment;
   issue_environment: IssueEnvironment;
