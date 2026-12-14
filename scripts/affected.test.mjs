@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { choose, htmlCategories, pick, references, root } from './affected.mjs';
+import { choose, docsOf, htmlCategories, pick, references, root } from './affected.mjs';
 
 const looks = JSON.parse(
   readFileSync(join(root, 'apps/web/src/app/styleguide/covers.json'), 'utf8'),
@@ -119,7 +119,13 @@ test('docs, unit tests and a flow file run only what they are', () => {
     'apps/web/src/app/issues/board.spec.ts',
     'e2e/flows/board.spec.ts',
   ]);
-  assert.deepEqual(choice, { look: [], flows: ['flows/board.spec.ts'], api: [], why: choice.why });
+  assert.deepEqual(choice, {
+    look: [],
+    flows: ['flows/board.spec.ts'],
+    api: [],
+    docs: [],
+    why: choice.why,
+  });
   assert.deepEqual(choose(['e2e/styleguide/board/epics.spec.ts']).look, ['board', 'ideas']);
   assert.equal(choose(['docs/x.md'], { all: true }).flows, '*');
   // The guide ships in the image: a page of it runs Help's flow and API spec.
@@ -163,4 +169,16 @@ test('a category another category reads a reference style from runs that one too
     'issue',
   ]);
   assert.deepEqual(choose(['e2e/styleguide/for-you/row.spec.ts']).look, ['for-you']);
+});
+
+test('a screen change names the docs that show it, less those the branch changes', () => {
+  const docs = choose(['apps/web/src/app/people/people-page.ts']).docs;
+  assert.ok(docs.includes('docs/guide/admin/manage-people.md'), docs.join(' '));
+  assert.ok(docs.includes('docs/guide/images/people-list.png'), docs.join(' '));
+  const map = { 'apps/web/src/app/people/': ['admin/manage-people.md', '../self-host/sign-in.md'] };
+  assert.deepEqual(
+    docsOf(['apps/web/src/app/people/x.ts', 'docs/guide/admin/manage-people.md'], map),
+    ['docs/self-host/sign-in.md'],
+  );
+  assert.deepEqual(docsOf(['apps/web/src/app/ui/atoms/button.ts'], map), []);
 });

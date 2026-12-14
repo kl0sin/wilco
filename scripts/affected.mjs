@@ -1,6 +1,6 @@
-// Chooses what a branch's change needs beyond the quick checks and the unit suites, from the files it changes: the styleguide categories that show them (apps/web/src/app/styleguide/covers.json), the flow files about them (e2e/flows/covers.json) and the API e2e-spec files of the API folders it changes. scripts/land.sh runs only those. It is a daytime choice, not a proof: the night's full CI runs everything.
+// Chooses what a branch's change needs beyond the quick checks and the unit suites, from the files it changes: the styleguide categories that show them (apps/web/src/app/styleguide/covers.json), the flow files about them (e2e/flows/covers.json) and the API e2e-spec files of the API folders it changes. scripts/land.sh runs only those. It is a daytime choice, not a proof: the night's full CI runs everything. It also names the docs that show the changed files (docs/guide/covers.json) and that the branch does not change itself, for land.sh to warn about.
 // Usage: node scripts/affected.mjs [--all] [base]   (base: main; the files are `git diff --name-only <base>...HEAD`)
-// Prints why on stderr and three lines on stdout, each a list or *: LOOK <category ...>, FLOWS <flows/x.spec.ts ...>, API <test/x.e2e-spec.ts ...>.
+// Prints why on stderr and four lines on stdout: LOOK <category ...>, FLOWS <flows/x.spec.ts ...>, API <test/x.e2e-spec.ts ...>, each a list or *, and DOCS <doc ...>, a list.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
@@ -116,6 +116,16 @@ export function apiSpecs(path, specs) {
   return found.length ? found.map((file) => `test/${file}`) : '*';
 }
 
+/** The docs (repository paths) docs/guide/covers.json names for the changed files, less the ones the change itself touches. A unit test shows nothing. */
+export function docsOf(files, map = json('docs/guide/covers.json')) {
+  const docs = new Set(
+    files
+      .filter((file) => !file.endsWith('.spec.ts'))
+      .flatMap((file) => (pick(map, file) ?? []).map((doc) => normalize(join('docs/guide', doc)))),
+  );
+  return [...docs].filter((doc) => !files.includes(doc)).sort();
+}
+
 /** What the changed files need, and a line of why per file. */
 export function choose(files, { all = false, base = 'main' } = {}) {
   const looks = json('apps/web/src/app/styleguide/covers.json');
@@ -132,7 +142,8 @@ export function choose(files, { all = false, base = 'main' } = {}) {
             ? flowNames.filter((each) => each.startsWith(name.slice(0, -1)))
             : [name],
         );
-  if (all) return { look: '*', flows: '*', api: '*', why: ['--all: everything'] };
+  const docs = docsOf(files);
+  if (all) return { look: '*', flows: '*', api: '*', docs, why: ['--all: everything'] };
   let look = new Set();
   let flows = new Set();
   let api = new Set();
@@ -178,6 +189,7 @@ export function choose(files, { all = false, base = 'main' } = {}) {
     look: look === '*' ? '*' : [...look].sort(),
     flows: flows === '*' ? '*' : [...flows].sort().map((name) => `flows/${name}.spec.ts`),
     api: api === '*' ? '*' : [...api].sort(),
+    docs,
     why,
   };
 }
@@ -199,5 +211,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.error(
     `Chosen: styleguide ${line(choice.look) || 'none'}; flows ${line(choice.flows) || 'none'}; api e2e ${line(choice.api) || 'none'}`,
   );
-  console.log(`LOOK ${line(choice.look)}\nFLOWS ${line(choice.flows)}\nAPI ${line(choice.api)}`);
+  console.log(
+    `LOOK ${line(choice.look)}\nFLOWS ${line(choice.flows)}\nAPI ${line(choice.api)}\nDOCS ${choice.docs.join(' ')}`,
+  );
 }
