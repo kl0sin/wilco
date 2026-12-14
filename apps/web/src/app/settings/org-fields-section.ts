@@ -29,6 +29,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { EmptyState } from '../ui/molecules/empty-state';
+import { halves } from '../ui/molecules/halves';
 import { PageState } from '../ui/molecules/page-state';
 import { FieldForm } from './field-form';
 import { FIELD_KINDS } from './field-kinds';
@@ -37,7 +38,7 @@ import { FieldsStore, type FieldOutcome } from './fields.store';
 /** The form shown: creating a field, editing one, or none. */
 type Form = 'create' | CustomField | null;
 
-/** `/settings/fields`, the organisation's custom fields, a section of the organisation's settings (org-settings prototype, variant B: today's page under its own h2, Create field the section's action; settings-org-fields frames 01 to 19; plan M7 Task 22, decisions 18, 19, 29): a container that loads the list and maps outcomes to words and focus. Owners and Admins (`defineFields`) create a field (the section's accent Create field opens the form above the list, focused, and hides while a form is open), edit one (its More: the form above the list, the row out of the list meanwhile), retire one after a confirm (it moves under the closed "Retired fields" disclosure) and restore it there. Everyone else reads the same list. Never optimistic: a row is busy (its spinner, its More held) while its command runs and the others stay usable. */
+/** `/settings/fields`, the organisation's custom fields, a section of the organisation's settings (org-settings prototype, variant B: today's page under its own h2, Create field the section's action; settings-org-fields frames 01 to 19; plan M7 Task 22, decisions 18, 19, 29): a container that loads the list and maps outcomes to words and focus. Owners and Admins (`defineFields`) create a field (the section's accent Create field opens the form above the list, focused, and hides while a form is open), edit one (its More: the form above the list, the row out of the list meanwhile), retire one after a confirm (it moves under the closed "Retired fields" disclosure) and restore it there. Everyone else reads the same list. Never optimistic: a row is busy (its spinner, its More held) while its command runs and the others stay usable. The rows stand in two fixed columns from 1184 px of sheet (they need more room than the project's lists), in order down the first, then the second (`.wl-pair-wide`, settings-width option 3). */
 @Component({
   selector: 'app-org-fields-section',
   imports: [
@@ -84,6 +85,7 @@ export class OrgFieldsSection {
     this.store.fields().filter((field) => field.retiredAt !== null),
   );
   /** The active fields, without the one whose form is open (frame 05). */
+  protected readonly halves = halves;
   protected readonly listed = computed(() => {
     const open = this.form();
     return this.active().filter((field) => typeof open !== 'object' || field.id !== open?.id);

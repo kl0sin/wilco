@@ -72,6 +72,22 @@ h2 {
 .add-name {
   flex: 1 1 var(--add-name-basis);
 }
+/* Issue types and Statuses from 844 px of sheet (settings-width option 3, the owner's choice of 2026-12-14): the list and Add beside it, two stacks under the heading and the lead. The list stays one column: its order is what it says, and a row moves within it. */
+@container sheet (width >= 844px) {
+  section.beside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-40);
+    align-items: start;
+  }
+  .beside > h2,
+  .beside > .lead {
+    grid-column: 1 / -1;
+  }
+  .beside > .add {
+    margin-block-start: 0;
+  }
+}
 @media (width < 640px) {
   .add {
     padding: var(--space-16);

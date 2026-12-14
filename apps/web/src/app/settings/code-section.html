@@ -1,189 +1,198 @@
+<!-- Two stacks from 844 px of sheet (settings-width option 3): GitHub and Branch names, then Environments and Rules; one under the other below it. -->
 <section aria-labelledby="settings-code-heading">
-  <h2 id="settings-code-heading" class="wl-heading-section" i18n>GitHub</h2>
   @let project = store.project();
   @let code = fresh() === key() ? this.code.project(key()) : undefined;
-  @if (project && code) {
-    @let connection = code.connection;
-    @if (connection.state === 'none' || connection.state === 'created') {
-      <p class="lead not-connected">
-        <ng-container i18n>GitHub is not connected yet.</ng-container>&ngsp;
-        @if (orgAdmin()) {
-          <a appLink routerLink="/settings/github" i18n>Connect it in Organisation › GitHub</a>
-        } @else {
-          <span i18n>An organisation admin connects GitHub.</span>
-        }
-      </p>
-    } @else {
-      <p class="lead" i18n>
-        Pull requests, branches and commits that name a {{ project.name }} key show on the issue.
-      </p>
-      <div class="wl-card card">
-        <div class="connected">
-          <p class="quiet">
-            <ng-container i18n
-              >Connected on <b>{{ connection.account }}</b>.</ng-container
-            >
-            @if (connection.state === 'suspended') {
-              &ngsp;<ng-container i18n
-                >GitHub has suspended the app there. Nothing is heard until it is
-                unsuspended.</ng-container
+  <div class="half">
+    <h2 id="settings-code-heading" class="wl-heading-section" i18n>GitHub</h2>
+    @if (project && code) {
+      @let connection = code.connection;
+      @if (connection.state === 'none' || connection.state === 'created') {
+        <p class="lead not-connected">
+          <ng-container i18n>GitHub is not connected yet.</ng-container>&ngsp;
+          @if (orgAdmin()) {
+            <a appLink routerLink="/settings/github" i18n>Connect it in Organisation › GitHub</a>
+          } @else {
+            <span i18n>An organisation admin connects GitHub.</span>
+          }
+        </p>
+      } @else {
+        <p class="lead" i18n>
+          Pull requests, branches and commits that name a {{ project.name }} key show on the issue.
+        </p>
+        <div class="wl-card card">
+          <div class="connected">
+            <p class="quiet">
+              <ng-container i18n
+                >Connected on <b>{{ connection.account }}</b>.</ng-container
               >
-            }
-            @if (orgAdmin()) {
-              &ngsp;<a appLink routerLink="/settings/github" i18n>Organisation › GitHub</a>
-            }
-          </p>
-        </div>
-        <h3 i18n>Repositories for {{ project.name }}</h3>
-        @let repos = lists();
-        @if (repos.used.length) {
-          <ul class="repos">
-            @for (repo of repos.used; track repo.id) {
-              <li>
-                @if (store.editable()) {
-                  <label>
-                    <input
-                      type="checkbox"
-                      appCheckbox
-                      [checked]="repo.used"
-                      [unavailable]="saving()"
-                      (change)="tick(repo.id, $any($event.target))"
-                    />
+              @if (connection.state === 'suspended') {
+                &ngsp;<ng-container i18n
+                  >GitHub has suspended the app there. Nothing is heard until it is
+                  unsuspended.</ng-container
+                >
+              }
+              @if (orgAdmin()) {
+                &ngsp;<a appLink routerLink="/settings/github" i18n>Organisation › GitHub</a>
+              }
+            </p>
+          </div>
+          <h3 i18n>Repositories for {{ project.name }}</h3>
+          @let repos = lists();
+          @if (repos.used.length) {
+            <ul class="repos">
+              @for (repo of repos.used; track repo.id) {
+                <li>
+                  @if (store.editable()) {
+                    <label>
+                      <input
+                        type="checkbox"
+                        appCheckbox
+                        [checked]="repo.used"
+                        [unavailable]="saving()"
+                        (change)="tick(repo.id, $any($event.target))"
+                      />
+                      <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
+                      <small>{{ repoWords(repo, project.name) }}</small>
+                    </label>
+                  } @else {
                     <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
                     <small>{{ repoWords(repo, project.name) }}</small>
-                  </label>
-                } @else {
-                  <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
-                  <small>{{ repoWords(repo, project.name) }}</small>
-                }
-              </li>
-            }
-          </ul>
-        } @else if (store.editable()) {
-          @if (!repos.ticked) {
-            <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
-          }
-        } @else {
-          <p class="quiet" i18n>None yet.</p>
-        }
-        @if (store.editable()) {
-          @if (!repos.others.length) {
-            <p class="quiet" i18n>
-              Every repository on {{ connection.account }} is here. Add more to the app on GitHub.
-            </p>
-          } @else if (repos.folds) {
-            <app-disclosure
-              [level]="3"
-              heading="Other repositories on {{ connection.account }}"
-              i18n-heading
-              [(open)]="othersOpen"
-            >
-              <ng-container [ngTemplateOutlet]="others" />
-            </app-disclosure>
-          } @else {
-            @if (repos.used.length) {
-              <h3 class="others-h" i18n>Other repositories on {{ connection.account }}</h3>
-            }
-            <ng-container [ngTemplateOutlet]="others" />
-          }
-          <ng-template #others>
-            <div class="others">
-              @if (repos.filters) {
-                <app-search-field
-                  class="filter"
-                  label="Find a repository"
-                  i18n-label
-                  [(value)]="filter"
-                />
-              }
-              @if (repos.matching.length) {
-                <ul class="cells">
-                  @for (repo of repos.matching; track repo.id) {
-                    @let name = parts(repo.fullName);
-                    <li>
-                      <label>
-                        <input
-                          type="checkbox"
-                          appCheckbox
-                          [checked]="repo.used"
-                          [unavailable]="saving()"
-                          (change)="tick(repo.id, $any($event.target))"
-                        />
-                        <span class="mono">
-                          <span>{{ name[0] }}</span>
-                          @if (name[1]) {
-                            <mark>{{ name[1] }}</mark>
-                          }
-                          <span>{{ name[2] }}</span>
-                        </span>
-                      </label>
-                      @if (usedBy(repo); as words) {
-                        &ngsp;<small>{{ words }}</small>
-                      }
-                    </li>
                   }
-                </ul>
-              } @else {
-                <p class="quiet" i18n>No repository matches “{{ filter().trim() }}”.</p>
+                </li>
               }
-            </div>
-          </ng-template>
-        }
-      </div>
-    }
-    <h3 class="wl-heading-section part" i18n>Branch names</h3>
-    <p class="lead" i18n>“Copy branch name” on an issue starts with this prefix.</p>
-    <div class="wl-card card">
-      @if (store.editable()) {
-        <app-form-field label="Branch prefix" i18n-label [error]="prefixError()">
-          <div class="prefix">
-            <input
-              appInput
-              mono
-              name="branchPrefix"
-              autocomplete="off"
-              spellcheck="false"
-              maxlength="40"
-              [value]="code.branchPrefix"
-              (input)="prefixError.set(null); typedPrefix.set($any($event.target).value.trim())"
-              (keydown.enter)="savePrefix($any($event.target))"
-              (blur)="savePrefix($any($event.target))"
-            />
-            @for (save of saves(); track save) {
-              <span class="saved" [appEnter]="'wl-enter'"
-                ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
-              >
+            </ul>
+          } @else if (store.editable()) {
+            @if (!repos.ticked) {
+              <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
             }
-          </div>
-        </app-form-field>
-      } @else {
-        <div class="read-field">
-          <span class="wl-label" i18n>Branch prefix</span>
-          <p class="mono read">{{ code.branchPrefix || '—' }}</p>
+          } @else {
+            <p class="quiet" i18n>None yet.</p>
+          }
+          @if (store.editable()) {
+            @if (!repos.others.length) {
+              <p class="quiet" i18n>
+                Every repository on {{ connection.account }} is here. Add more to the app on GitHub.
+              </p>
+            } @else if (repos.folds) {
+              <app-disclosure
+                [level]="3"
+                heading="Other repositories on {{ connection.account }}"
+                i18n-heading
+                [(open)]="othersOpen"
+              >
+                <ng-container [ngTemplateOutlet]="others" />
+              </app-disclosure>
+            } @else {
+              @if (repos.used.length) {
+                <h3 class="others-h" i18n>Other repositories on {{ connection.account }}</h3>
+              }
+              <ng-container [ngTemplateOutlet]="others" />
+            }
+            <ng-template #others>
+              <div class="others">
+                @if (repos.filters) {
+                  <app-search-field
+                    class="filter"
+                    label="Find a repository"
+                    i18n-label
+                    [(value)]="filter"
+                  />
+                }
+                @if (repos.matching.length) {
+                  <ul class="cells">
+                    @for (repo of repos.matching; track repo.id) {
+                      @let name = parts(repo.fullName);
+                      <li>
+                        <label>
+                          <input
+                            type="checkbox"
+                            appCheckbox
+                            [checked]="repo.used"
+                            [unavailable]="saving()"
+                            (change)="tick(repo.id, $any($event.target))"
+                          />
+                          <span class="mono">
+                            <span>{{ name[0] }}</span>
+                            @if (name[1]) {
+                              <mark>{{ name[1] }}</mark>
+                            }
+                            <span>{{ name[2] }}</span>
+                          </span>
+                        </label>
+                        @if (usedBy(repo); as words) {
+                          &ngsp;<small>{{ words }}</small>
+                        }
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="quiet" i18n>No repository matches “{{ filter().trim() }}”.</p>
+                }
+              </div>
+            </ng-template>
+          }
         </div>
       }
-      <p class="wl-hint example">
-        <ng-container i18n>For example</ng-container>&ngsp;<span class="mono">{{
-          branchExample()
-        }}</span>
-      </p>
+      <h3 class="wl-heading-section part" i18n>Branch names</h3>
+      <p class="lead" i18n>“Copy branch name” on an issue starts with this prefix.</p>
+      <div class="wl-card card">
+        @if (store.editable()) {
+          <app-form-field label="Branch prefix" i18n-label [error]="prefixError()">
+            <div class="prefix">
+              <input
+                appInput
+                mono
+                name="branchPrefix"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="40"
+                [value]="code.branchPrefix"
+                (input)="prefixError.set(null); typedPrefix.set($any($event.target).value.trim())"
+                (keydown.enter)="savePrefix($any($event.target))"
+                (blur)="savePrefix($any($event.target))"
+              />
+              @for (save of saves(); track save) {
+                <span class="saved" [appEnter]="'wl-enter'"
+                  ><app-icon name="check" [size]="12" /><ng-container i18n
+                    >Saved</ng-container
+                  ></span
+                >
+              }
+            </div>
+          </app-form-field>
+        } @else {
+          <div class="read-field">
+            <span class="wl-label" i18n>Branch prefix</span>
+            <p class="mono read">{{ code.branchPrefix || '—' }}</p>
+          </div>
+        }
+        <p class="wl-hint example">
+          <ng-container i18n>For example</ng-container>&ngsp;<span class="mono">{{
+            branchExample()
+          }}</span>
+        </p>
+      </div>
+    } @else if (code === null) {
+      <p class="quiet" i18n>The code settings could not be loaded.</p>
+      <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
+    } @else {
+      <p class="tw:sr-only" role="status" i18n>Loading the code settings…</p>
+    }
+  </div>
+  @if (project && code) {
+    <div class="half">
+      <app-code-environments
+        [project]="key()"
+        [projectName]="project.name"
+        [code]="code"
+        [editable]="store.editable()"
+      />
+      <app-code-rules
+        [project]="key()"
+        [projectName]="project.name"
+        [code]="code"
+        [editable]="store.editable()"
+      />
     </div>
-    <app-code-environments
-      [project]="key()"
-      [projectName]="project.name"
-      [code]="code"
-      [editable]="store.editable()"
-    />
-    <app-code-rules
-      [project]="key()"
-      [projectName]="project.name"
-      [code]="code"
-      [editable]="store.editable()"
-    />
-  } @else if (code === null) {
-    <p class="quiet" i18n>The code settings could not be loaded.</p>
-    <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
-  } @else {
-    <p class="tw:sr-only" role="status" i18n>Loading the code settings…</p>
   }
 </section>

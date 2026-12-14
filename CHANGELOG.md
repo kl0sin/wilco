@@ -22,6 +22,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Changed
 
+- **Settings use the width of the screen.** On a wide window (from 1100 px beside the open sidebar) a project's **Settings** and **Organisation › Settings** take the whole page: Workflow's statuses and the fields stand in two columns, Code and environments puts GitHub and Branch names beside Environments and Rules, Issue types and Statuses show **Add** beside the list, and the note on what settings change sits under the section. On a narrower window nothing changes.
 - GitHub is connected in **Organisation › GitHub** now, once for the whole organisation, by an organisation Owner or Admin: creating and installing the GitHub App, **Manage on GitHub**, and the repositories wilco hears with the projects that use each. A project's **Settings › Code and environments** keeps its own repository ticks, branch prefix and environments, and says in one line when GitHub is not connected yet. Old connect and install links still work and come back to Organisation › GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md)).
 
 ### Fixed

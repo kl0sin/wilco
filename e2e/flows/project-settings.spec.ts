@@ -304,6 +304,35 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
   await page.keyboard.press('Escape');
 });
 
+test('Workflow uses the width: two fixed columns of targets at 1440, one at 390 without sideways scroll', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSettings(page, KEY, 'Dispatch');
+  await section(page, 'Workflow');
+  // Reading order: the first half of the targets in the left column, the rest in the right (settings-width option 3, 2026-12-14).
+  const rows = page.locator('app-transition-list li');
+  const count = await rows.count();
+  const right = rows.nth(Math.ceil(count / 2));
+  const box = (row: typeof right) => row.evaluate((el) => el.getBoundingClientRect().toJSON());
+  expect((await box(right)).left).toBeGreaterThan((await box(rows.first())).left);
+  // A target opened grows its own column only: the right column's rows stay where they are.
+  const before = await box(right);
+  await page.getByRole('button', { name: 'Can reach To do from' }).click();
+  await expect(page.getByRole('group', { name: 'Can reach To do from' })).toBeVisible();
+  expect(await box(right)).toEqual(before);
+  // Tab runs down the first column, then the second: from the first column's last target to the second's first.
+  await page.getByRole('button', { name: 'Can reach Code review from' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Can reach Ready for QA from' })).toBeFocused();
+  await checkAccessibility(page, 'Workflow at 1440 px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await box(right)).left).toBe((await box(rows.first())).left);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test('every settings section fits 390 px without sideways scroll and passes axe there', async ({
   page,
 }) => {

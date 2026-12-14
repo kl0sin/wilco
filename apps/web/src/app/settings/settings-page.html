@@ -1,4 +1,4 @@
-<app-page width="reading">
+<app-page width="settings">
   <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
   @let state = retry.busy() ? 'failed' : store.state();
   @let project = state === 'ready' ? store.project() : null;
@@ -76,7 +76,8 @@
       }
       <div class="grid">
         <app-settings-nav label="Project settings" i18n-label [items]="sections()" />
-        <app-split>
+        <!-- From 844 px of sheet the aside's words stand under the section, as under 900, and the section takes the width; General keeps its preview beside it (settings-width option 3, 2026-12-14). -->
+        <app-split [class.under]="!store.preview()">
           <div main><router-outlet /></div>
           <!-- Under 900 the aside stands under the section: it slides with a Deleted issues row that leaves or returns. -->
           <aside aside [style.view-transition-name]="asideSliding() ? 'settings-aside' : null">

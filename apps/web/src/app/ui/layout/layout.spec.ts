@@ -30,12 +30,15 @@ describe('layout primitives', () => {
     await fixture.whenStable();
     const page = (fixture.nativeElement as HTMLElement).querySelector('app-page');
     const widths: (string | null | undefined)[] = [page?.getAttribute('data-width')];
-    for (const width of ['reading'] as const) {
+    for (const width of ['reading', 'settings'] as const) {
       fixture.componentInstance.width.set(width);
       await fixture.whenStable();
       widths.push(page?.getAttribute('data-width'));
     }
-    expect([widths, page?.getAttribute('role')]).toEqual([['workspace', 'reading'], null]);
+    expect([widths, page?.getAttribute('role')]).toEqual([
+      ['workspace', 'reading', 'settings'],
+      null,
+    ]);
   });
 
   it('Split keeps the main column before the aside, in the DOM and so in reading order', async () => {

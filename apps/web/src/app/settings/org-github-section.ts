@@ -163,6 +163,22 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     app-github-deliveries {
       margin-block-start: var(--space-32);
     }
+    /* Connected, from 844 px of sheet (settings-width option 3, the owner's choice of 2026-12-14): the connection's card and Recent deliveries beside it, two stacks under the heading and the lead. */
+    @container sheet (width >= 844px) {
+      section:has(> app-github-deliveries) {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: var(--space-40);
+        align-items: start;
+      }
+      section > h2,
+      section > .lead {
+        grid-column: 1 / -1;
+      }
+      app-github-deliveries {
+        margin-block-start: 0;
+      }
+    }
     /* A repository's projects sit under its name: no tick to line up with here. */
     .repos small {
       padding: 0;

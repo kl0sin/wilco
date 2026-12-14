@@ -1,4 +1,4 @@
-<section aria-labelledby="settings-types-heading">
+<section aria-labelledby="settings-types-heading" [class.beside]="store.editable()">
   <h2 id="settings-types-heading" class="wl-heading-section" i18n>Issue types</h2>
   @if (store.project(); as project) {
     <p class="lead">{{ lead() }}</p>
