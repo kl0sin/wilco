@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mentionAt, mentionForm, mentionsIn, withMentions } from './mentions.js';
+import { lowerMentionIds, mentionAt, mentionForm, mentionsIn, withMentions } from './mentions.js';
+import { createCommentSchema, editCommentSchema } from './comments.js';
+import { descriptionSchema } from './issues.js';
 
 const ANNA = '019aa0c0-0000-7000-8000-00000000a001';
 const PIOTR = '019aa0c0-0000-7000-8000-00000000b002';
@@ -18,6 +20,29 @@ describe('mentionForm', () => {
         id: ANNA,
         label,
       });
+  });
+});
+
+describe('lowerMentionIds', () => {
+  const upper = ANNA.toUpperCase();
+  it('stores a mention written with an upper-case id as the lower-case one, in prose only', () => {
+    expect(
+      lowerMentionIds(
+        `Ask [@Anna K.](mention:user/${upper}) and \`[@Anna K.](mention:user/${upper})\``,
+      ),
+    ).toBe(`Ask [@Anna K.](mention:user/${ANNA}) and \`[@Anna K.](mention:user/${upper})\``);
+    expect(mentionsIn(lowerMentionIds(`[@Anna K.](mention:user/${upper})`))).toEqual([ANNA]);
+  });
+  it('leaves every other text as it is', () => {
+    const text = `[@Anna K.](mention:user/${ANNA}) and [Docs](https://example.com/${upper})`;
+    expect(lowerMentionIds(text)).toBe(text);
+  });
+  it('is what a description, a new comment and an edit store', () => {
+    const body = `[@Anna K.](mention:user/${upper})`;
+    const stored = `[@Anna K.](mention:user/${ANNA})`;
+    expect(descriptionSchema.parse(body)).toBe(stored);
+    expect(createCommentSchema.parse({ body }).body).toBe(stored);
+    expect(editCommentSchema.parse({ body, version: 1 }).body).toBe(stored);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   transitionSchema,
 } from './projects.js';
 import { personRefSchema } from './access.js';
+import { lowerMentionIds } from './mentions.js';
 
 // A project key, a dash and a number without leading zeros.
 export const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
@@ -22,7 +23,10 @@ export type Via = z.infer<typeof viaSchema>;
 // Ids in a body are compared with the lower-case ids the database answers.
 const idSchema = z.uuid().check(z.toLowerCase());
 export const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255), storable());
-export const descriptionSchema = z.string().check(z.maxLength(50_000), storable());
+// A mention's id is stored in lower case, as every reader looks for it (mentions.ts).
+export const descriptionSchema = z
+  .string()
+  .check(z.maxLength(50_000), storable(), z.overwrite(lowerMentionIds));
 export const labelsSchema = z
   .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable()))
   .check(z.maxLength(20));
