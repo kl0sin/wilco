@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving, reduceMotion } from '../motion.js';
+import { gotoAnswered } from '../navigate.js';
 import { stampNow } from '../stamp.js';
 
 // Ideas plan task 5.5: views and fields, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark: as Anna K., grouped by Area, sorted by Effort lowest first, Impact hidden and Owner moved first in Columns, kept after a reload with "Your view."; made the board's default; as Piotr, the list opens on it, then his own change and Reset bring the default back. Once, at 1440: Piotr adds the field Region (one of a list), sets it on the first row from the menu that opens there and filters by it from More; Anna adds "Urgent" to Horizon in Options and moves it first, and with an idea placed in it Urgent leads the list's groups and Briefing; Anna, an organisation Owner, retires Region while Piotr's page is open, and Piotr's next change is saved (200) with his view falling back. Ewa N., off the board, keeps a view of her own with no Make default, no Add a field and no Options. Every reload waits for the PUT that holds the change, matched by its body (the view is sent once changes rest, so only the last PUT holds them all). Fields and options are never deleted, only retired, so the board is put back by retiring: before and after the run (also when an earlier run stopped half way) any active Region is cleared from its ideas and retired, any active Urgent is taken off its ideas, retired and moved last in Horizon, the three people's own views are reset and the board's default is the template's again, built by field role. Each run leaves one retired Region field and one retired Urgent option behind; Horizon holds at most 50 options, retired ones included, so about 45 runs fit one database. Ideas are found through the board's answer, never by key.
@@ -99,10 +100,14 @@ const VIEW = /^\/api\/v1\/ideas\/view$/;
 
 /** The list, once the board's answer has drawn it. */
 async function openList(page: Page, query = ''): Promise<Board> {
-  const answer = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
   // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
-  await page.goto(`/projects/IDEA/ideas${query}`);
-  const board = (await (await answer).json()) as Board;
+  const answer = await gotoAnswered(
+    page,
+    `/projects/IDEA/ideas${query}`,
+    'GET',
+    /^\/api\/v1\/ideas$/,
+  );
+  const board = (await answer.json()) as Board;
   await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
   await expect(
     page.locator(query.includes('tab=brief') ? 'app-briefing' : 'app-idea-row').first(),

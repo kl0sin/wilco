@@ -10,6 +10,7 @@ import {
 } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving, reduceMotion } from '../motion.js';
+import { gotoAnswered } from '../navigate.js';
 
 // Ideas plan task 3.6: the row at work, the filters and Briefing, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on the board: a status update on IDEA-3 by pointer (a tap at 390), At risk and a sentence, Enter, the row from the answer (marked on its way, so it cannot be the typed words), the toast and Undo, the deleted update confirmed by GET /issues/:key/updates; the roving keyboard (one tab stop per row, ↓ and ↑), by keyboard (the title, → to Update, U), a health alone and its Undo; Esc giving focus back to Update; nothing above the composer moving; the filters by keyboard and in the address; Briefing's Now equal to the list's Now under the same filter. Then, once, at 1440: the owner and Impact changed in place with nothing said, kept after a reload, a 409 from a second page, Alt+↓ kept after a reload; Ewa N. off the board with nothing to change. Every assertion on what an act changed waits for the server's answer first. Each act is taken back (Undo, the value before, the move back), so the board ends as the seed left it apart from the deleted updates' lines, which history keeps, and the flow is safe to run twice. Ideas are found by title through the board's answer, never by key.
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -72,10 +73,14 @@ const answerTo = (page: Page, method: string, path: RegExp): Promise<Response> =
 
 /** The list (or Briefing, by `query`), once the board's answer has drawn it. */
 async function openList(page: Page, query = ''): Promise<Board> {
-  const answer = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
   // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
-  await page.goto(`/projects/IDEA/ideas${query}`);
-  const board = (await (await answer).json()) as Board;
+  const answer = await gotoAnswered(
+    page,
+    `/projects/IDEA/ideas${query}`,
+    'GET',
+    /^\/api\/v1\/ideas$/,
+  );
+  const board = (await answer.json()) as Board;
   await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
   await expect(
     page.locator(query.includes('tab=brief') ? 'app-briefing' : 'app-idea-row').first(),

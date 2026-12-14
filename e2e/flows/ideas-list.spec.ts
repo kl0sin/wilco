@@ -4,6 +4,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 import { reduceMotion } from '../motion.js';
+import { gotoAnswered } from '../navigate.js';
 
 // Ideas plan task 2.7: the list one can show. The demo seed fills this stack (Dispatch, Depot floor and the Ideas board with the prototype's twenty-one ideas; a second run skips what is there), then, at 1440 and at 390 × 844 with touch, light and dark: Olek B. on the board reads the seeded rows in Horizon groups with Shipped and Not doing closed, IDEA-3's state zone, an idea with no update and one being built with nothing attached, puts an idea in with two sentences and Enter; Ewa N., in the organisation and off the board, reads with no adder; the switcher leaves the board out and the board's backlog lands on the list. Then "from … a week ago" after the flow's own fixture sets a resolved_at back through the owner role (the seed never does), sixty ideas with Later's Show more, and reduced motion. Every assertion on rows waits for the board's answer; "Just put in" waits for the create's. Ideas are found by title through the board's answer, not by key: another flow may have made the board first.
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -60,12 +61,10 @@ const ideaOf = (board: Board, title: string, owner?: string) =>
 
 /** The list, once the board's answer has drawn its rows. */
 async function openList(page: Page): Promise<Board> {
-  const answer = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/api/v1/ideas' && response.ok(),
-  );
   // The organisation's list under its own key: the seed gives Dispatch its own Ideas, and `/ideas` is then the places (Ideas per project design, "Workspace › Ideas").
-  await page.goto('/projects/IDEA/ideas');
-  const board = (await (await answer).json()) as Board;
+  const answer = await gotoAnswered(page, '/projects/IDEA/ideas', 'GET', /^\/api\/v1\/ideas$/);
+  expect(answer.ok()).toBe(true);
+  const board = (await answer.json()) as Board;
   await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
   await expect(page.locator('app-idea-row').first()).toBeVisible();
   return board;
