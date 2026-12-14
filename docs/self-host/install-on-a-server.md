@@ -9,7 +9,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 - A Linux server with Docker Engine and its Compose plugin, version 2 (`docker compose version`), installed as [Docker's own guide](https://docs.docker.com/engine/install/) says. The `docker.io` package of Ubuntu's own repository has no `docker compose`.
 - An Intel or AMD processor: the image is for `linux/amd64`. On an ARM server `docker compose pull` stops with `no matching manifest`. There, build the image from the release instead (`git clone --branch v0.1.1 https://github.com/kl0sin/wilco.git`, then `docker build --build-arg WILCO_VERSION=0.1.1 -t wilco:0.1.1 .` in it), set `WILCO_IMAGE=wilco:0.1.1` in `.env`, and leave out `docker compose pull`: an upgrade builds the new release the same way.
 - A domain, such as `wilco.example.com`, pointing at the server, with ports 80 and 443 open to it. Caddy gets the certificate for it.
-- A Google Workspace and a Google OAuth client. Google Workspace sign-in is the only way into a real install. See [Set up sign-in](sign-in.md#google): the client's redirect URI is `https://<your domain>/api/auth/callback/google`.
+- A Google OAuth client, and a Google Workspace if your people should join by their domain. Everyone signs in with a Google account; without a Workspace, people join by invitation. See [Set up sign-in](sign-in.md#google): the client's redirect URI is `https://<your domain>/api/auth/callback/google`. To let in accounts outside your Workspace, such as Gmail ones, the OAuth consent screen must be **External** and published.
 
 ## Install
 
@@ -40,7 +40,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
 
    This sets up the database, runs the migrations, starts wilco and Caddy, and returns once wilco is ready. If a value is missing, Compose stops with a line that names it.
 
-6. Open `https://<your domain>`. The person in `OWNER_EMAIL` signs in first and becomes the Owner. Everyone else from the allowed domains then signs in as a Member.
+6. Open `https://<your domain>`. The person in `OWNER_EMAIL` signs in first and becomes the Owner. Everyone else from the allowed domains then signs in as a Member. Anyone else joins by invitation: the Owner invites them on **People**.
 
 The database passwords are read only the first time, when the database volume is empty. Changing them in `.env` later does not change them in the database.
 

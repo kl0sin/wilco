@@ -58,14 +58,16 @@ claude.ai, and Claude Desktop's own connectors, connect from Anthropic's servers
 
 ## Let GitHub send webhooks
 
-When a project connects GitHub, GitHub sends its events to `<WILCO_BASE_URL>/api/v1/code/github/webhook`. That address must be reachable by GitHub over `https`.
+Once the organisation connects GitHub (**Organisation › GitHub**), GitHub sends its events to `<WILCO_BASE_URL>/api/v1/code/github/webhook`. That address must be reachable by GitHub over `https`.
+
+wilco also calls GitHub's API (`GITHUB_API_URL`) with the App's own credentials: to finish creating the App, for the installation's tokens and its repositories, and, each time an Owner or Admin opens **Organisation › GitHub**, for the App's recent webhook deliveries. A server that cannot reach it says there "GitHub did not answer, so its deliveries cannot be shown now."
 
 - Only github.com is supported (`GITHUB_URL`, `GITHUB_API_URL`). GitLab and Bitbucket are not.
 - One organisation connects one GitHub App.
 - A webhook missed while wilco was unreachable is not fetched again. GitHub keeps deliveries three days for a manual redelivery.
 - Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
 
-How an Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
+How an organisation Owner or Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
 
 ## Updates
 

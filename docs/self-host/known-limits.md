@@ -21,7 +21,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 ## Sessions and unsaved work
 
 - A session ends after seven days without use, and 30 days after its sign-in however often it is used (see [Sign-in](sign-in.md#sessions)).
-- A description or a comment being written is kept in the browser tab until it is saved or cancelled, with the version it was written against, so a change somebody else saved meanwhile meets the conflict banner instead of being overwritten. Other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost when a session ends.
+- A description or a comment being written is kept in the browser tab until it is saved or cancelled, with the version it was written against, so a change somebody else saved meanwhile meets the conflict banner instead of being overwritten, unless the open editor showed who changed it while you wrote: then Save puts yours in its place. Other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost when a session ends.
 
 ## Projects, fields and deleted issues
 
@@ -37,7 +37,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - A sprint ends when somebody next reads or plans in its project after its last day (the backlog, the board, the issue list's sprint filter, `get_project_schema`, `search_issues` with a sprint, `get_board`), not at midnight: there is no job runner. The history and the audit log record it at that moment, written by wilco.
 - Changing the organisation's time zone moves "today" at once, and nothing else: sprint days stay the dates they were, a sprint whose last day has now passed ends on the next read, and one that already ended stays ended when the zone moves back. A board or backlog already open in another tab keeps the old "today" until it is opened again.
 - Live updates reach a tab only while it is visible: a tab hidden for 30 seconds closes its stream and reads again when you come back. Releases, the For you page itself (only its mark in the sidebar), Projects, People, Members, Settings and Deleted issues are not live; they read again on a return to the tab as before. Assistants and the CLI do not listen: they read when they act.
-- Presence ("Maja W. is looking at this issue.") shows only people with the issue open in a visible tab, on its page or in a preview, and only on that issue, never on boards or lists. It goes within a few seconds of their leaving, 30 seconds after their tab is hidden, or within about a minute and a half if a server process stops; nothing about it is stored.
+- Presence ("Maja W. is here", at the end of the issue's key line) shows only people with the issue or the idea open in a visible tab, on its page or in a preview, and only on that issue, never on boards or lists. It goes within a few seconds of their leaving, 30 seconds after their tab is hidden, or within about a minute and a half if a server process stops; nothing about it is stored.
 - "Since your last visit" lasts until the app is loaded again. A visit is stamped only once the whole board has been shown without filters, so a visit that never showed every card marks more next time, never less. A change saved in the moment between the board's read and its stamp can be left unmarked.
 - The board reads 200 cards a page with one "Show more" for the whole board, the Done column shows at most 30 issues (then links to the issue list filtered to the done statuses), and "Changed since my last visit" filters the cards already loaded.
 - The "stuck" chip is worked out on every board read from the project's last eight weeks of moves, without a cache; with 200,000 history rows in one project it was measured at about 55 ms.
@@ -47,6 +47,10 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 ## Code and GitHub
 
+- A project has at most 20 rules, each moving to one status. A rule has no condition on the repository, the issue's type or the author, and hears only GitHub: there are no rules on time.
+- A key added to a pull request's title later moves its issue only at the pull request's next event.
+- **On recent code** tries "ready for review" and "review asked" only on pull requests open now, not on past events.
+- A rule that keeps failing on an issue gives up after 5 tries; its Recent says "the rule kept failing on it".
 - A rule's "Branch deleted" takes the deletion's time as when wilco hears it. A deletion whose first delivery failed and is sent again later from GitHub's Recent deliveries is timed then, so a person's move of the issue made in between does not win over it.
 
 ## Search and size

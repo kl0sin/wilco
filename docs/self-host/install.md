@@ -57,7 +57,7 @@ The compose file is a development setup:
 5. Set `NODE_ENV=production`. The image's default is `production`; the compose file overrides it for the app and the migrate command.
 6. Set `WILCO_BASE_URL` to the `https` address people open.
 7. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
-8. Set your own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`.
+8. Set your own `OWNER_EMAIL`, and `ALLOWED_EMAIL_DOMAINS` if your people join by their Workspace domain (leave it empty to let people in by invitation only).
 9. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
 10. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
 11. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
