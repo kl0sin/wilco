@@ -1,8 +1,8 @@
 ---
 title: Manage people and organisation roles
-summary: Let people in, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
+summary: Let people in or invite them, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
 for: Organisation Owners and Admins. Members see the list of people, without email addresses.
-also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected, projects
+also: users, people, invite, invitation, Gmail, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected, projects
 ---
 
 # Manage people and organisation roles
@@ -36,12 +36,25 @@ Members see only the names and roles.
 
 ## Let someone in
 
-There is no invitation. People from your organisation's allowed email domains join by signing in, and become Members.
+People from your organisation's allowed email domains join by signing in, and become Members.
 
 1. On **People**, click **Copy link**. It copies the address of the sign-in page.
 2. Send it to them.
 
-They appear in the list after their first sign-in. Which domains are allowed is set by whoever runs your wilco.
+They appear in the list after their first sign-in. Which domains are allowed is set by whoever runs your wilco; a wilco may have none.
+
+## Invite someone
+
+Anyone else, such as a person with a Gmail account, joins by invitation. An invitation names their email address and the organisation role they get: **Member** or **Admin**, or **Owner** when an Owner invites.
+
+- wilco sends no email and makes no link. Tell the person to sign in with Google, with the account of that address.
+- At their first sign-in they join with the invited role, and the invitation is used. After that they keep getting in, until someone disables them.
+- An invitation matches the address whatever its letter case, and for Gmail whatever dots it has before the `@`: an invitation for `Jan.Kowalski@gmail.com` lets `jankowalski@gmail.com` in.
+- An address that already belongs to someone in wilco cannot be invited. If they are disabled, enable them instead.
+- An Owner or Admin can cancel an open invitation. Only an Owner can invite an Owner or cancel an Owner's invitation.
+- An invitation gives no project. Give them their projects on each project's **Members** page after their first sign-in.
+
+Inviting from **People** comes in a later version. Until then, whoever runs your wilco invites people through its API (`/api/v1/invitations`).
 
 ## Change someone's role
 

@@ -31,7 +31,7 @@ A real install runs the published image `ghcr.io/kl0sin/wilco` with the files in
    ```
 
 3. Make the secrets. Run `openssl rand -hex 32` three times and put one result in each of `POSTGRES_PASSWORD`, `WILCO_MIGRATOR_PASSWORD` and `WILCO_APP_PASSWORD`. Use hex, not a password of your own: the two role passwords go into a `postgres://` address, where characters such as `@`, `/`, `:`, `#` or `+` break it. Run `openssl rand -base64 32` once for `BETTER_AUTH_SECRET`.
-4. Fill in the rest of `.env`: `WILCO_DOMAIN` (the name alone, such as `wilco.example.com`, with no `https://`), `ALLOWED_EMAIL_DOMAINS`, `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
+4. Fill in the rest of `.env`: `WILCO_DOMAIN` (the name alone, such as `wilco.example.com`, with no `https://`), `ALLOWED_EMAIL_DOMAINS` (optional: leave it empty to let people in by invitation only), `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Each line of `.env.example` says what it is, and [Settings](settings.md) has the details.
 5. Start it:
 
    ```sh

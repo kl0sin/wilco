@@ -8,6 +8,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Added
 
+- **Sign in by invitation.** An Owner or Admin invites a person by their email address with an organisation role, and that person signs in with any Google account of that address, a Gmail one too, and joins with the role. No email is sent and no link is made. Allowed domains work as before beside it. `ALLOWED_EMAIL_DOMAINS` may now be left empty, for a team with no Google Workspace: then `OWNER_EMAIL` may be any address and becomes the first Owner, and everyone else comes by invitation. Invitations are made through the API for now (`/api/v1/invitations`); People gets an Invite action in a later version. To let in accounts outside your Workspace, the Google consent screen must be External and published. When you upgrade, `migrate` adds the table `invitation` ([Set up sign-in](docs/self-host/sign-in.md#invitations)).
 - wilco gives assistants and browsers its own icon: over MCP it names its icons and its address (`icons` and `websiteUrl`, on the install's own address) for an assistant app that shows a connector's icon, and it serves `/favicon.ico` to anything that asks a site for its icon.
 - Live updates: the board, the backlog, the issue list and views, and an issue's page and preview show another person's or an assistant's change as it happens, with their face and name on the card or field for a few seconds, and the sidebar's For you mark lights without a reload.
 - Live updates on a phone: with an issue's Details folded, its header shows who changed it just now beside the status.
@@ -22,6 +23,7 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ### Changed
 
+- The sign-in page says "Sign in with your Google account.", and a refused account reads "This Google account has no access to this wilco. Ask an Owner or Admin to invite it." A refusal is logged as `not_invited` now, where it was `domain_not_allowed`.
 - **Settings use the width of the screen.** On a wide window (from 1100 px beside the open sidebar) a project's **Settings** and **Organisation › Settings** take the whole page: Workflow's statuses and the fields stand in two columns, Code and environments puts GitHub and Branch names beside Environments and Rules, Issue types and Statuses show **Add** beside the list, and the note on what settings change sits under the section. On a narrower window nothing changes.
 - GitHub is connected in **Organisation › GitHub** now, once for the whole organisation, by an organisation Owner or Admin: creating and installing the GitHub App, **Manage on GitHub**, and the repositories wilco hears with the projects that use each. A project's **Settings › Code and environments** keeps its own repository ticks, branch prefix and environments, and says in one line when GitHub is not connected yet. Old connect and install links still work and come back to Organisation › GitHub ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md)).
 

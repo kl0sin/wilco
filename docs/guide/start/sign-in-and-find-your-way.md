@@ -12,13 +12,13 @@ wilco keeps your team's work as issues, in projects. This page shows where every
 ## Sign in
 
 1. Open your wilco's address, such as `https://wilco.example.com`.
-2. Click **Continue with Google** and choose the account your organisation gave you.
+2. Click **Continue with Google** and choose your Google account.
 
 The first time you sign in, wilco makes your account. You see the projects you are a member of, and the projects your organisation lets everyone read.
 
 | You see                                          | It means                                                                                             |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| "This account is not from an allowed domain."    | Your wilco takes only some email domains. Sign in with your work account.                            |
+| "This Google account has no access to this wilco. Ask an Owner or Admin to invite it." | Use your work account, or ask to be invited. |
 | "This account has been disabled."                | An Owner or Admin of your organisation has turned your account off. Ask them to turn it on again.    |
 | "Your session ended. Sign in to continue."       | Your sign-in ended, as below. Sign in again: wilco takes you back to the page you were on.           |
 | "Sign-in failed. Try again."                     | The sign-in did not go through. Click **Continue with Google** again.                                |

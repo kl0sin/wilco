@@ -113,7 +113,7 @@ The first run builds the image, a few minutes, and starts with a `pull access de
 
 ## Run it for your team
 
-One container image and PostgreSQL 18. Sign-in with Google Workspace, no passwords. Your data stays in your database.
+One container image and PostgreSQL 18. Sign-in with Google, for your Workspace domains or the accounts you invite, no passwords. Your data stays in your database.
 
 [Install on a server](docs/self-host/install-on-a-server.md) · [Install](docs/self-host/install.md) · [Settings](docs/self-host/settings.md) · [Sign-in](docs/self-host/sign-in.md) · [Proxy and internet](docs/self-host/proxy-and-internet.md) · [Backups and upgrades](docs/self-host/backups-and-upgrades.md) · [Known limits](docs/self-host/known-limits.md)
 
