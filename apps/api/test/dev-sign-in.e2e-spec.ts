@@ -115,14 +115,14 @@ describe('development sign-in', () => {
     'turns away %s and logs the domain only',
     async (email) => {
       const response = await signIn(email, 'Tom R.').expect(403);
-      expect(response.body.code).toBe('domain_not_allowed');
+      expect(response.body.code).toBe('not_invited');
       expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
       expect(await rows(sql`select 1 from "user" where email = ${email}`)).toEqual([]);
       const entry = (await auditRows('sign_in_rejected')).at(-1);
       expect(entry).toMatchObject({
         outcome: 'denied',
         actor_id: null,
-        details: { reason: 'domain_not_allowed', method: 'dev', hostedDomain: email.split('@')[1] },
+        details: { reason: 'not_invited', method: 'dev', hostedDomain: email.split('@')[1] },
       });
       expect(JSON.stringify(entry)).not.toContain('tom@');
     },
@@ -139,12 +139,24 @@ describe('development sign-in', () => {
         .post('/api/auth/dev/sign-in')
         .send({ email: 'piotr@example.org', name: 'Piotr' })
         .expect(403);
-      expect(response.body.code).toBe('domain_not_allowed');
+      expect(response.body.code).toBe('not_invited');
       expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
       expect(await snapshot()).toEqual(before);
     } finally {
       await narrower.close();
     }
+  });
+  it('refuses an address outside the domains without an invitation, and admits it with one', async () => {
+    const owner = await signIn('anna@example.com', 'Anna K.').expect(200);
+    expect((await signIn('ewa@example.net', 'Ewa N.').expect(403)).body.code).toBe('not_invited');
+    await request(app.getHttpServer())
+      .post('/api/v1/invitations')
+      .set({ Cookie: cookieOf(owner), Origin: TEST_ORIGIN })
+      .send({ email: 'Ewa@Example.net', role: 'Admin' })
+      .expect(201);
+    await signIn('ewa@example.net', 'Ewa N.').expect(200);
+    expect(await roleOf('ewa@example.net')).toEqual([{ role: 'Admin' }]);
+    expect(await rows(sql`select 1 from invitation where accepted_at is null`)).toEqual([]);
   });
   it('turns away a disabled person', async () => {
     await rows(sql`update "user" set disabled_at = now() where email = 'piotr@example.org'`);
@@ -212,7 +224,7 @@ describe('membership under concurrency', () => {
     const people = await addPeople();
     const membership = app.get(MembershipService);
     const roles = await Promise.all(
-      [...people, ...people, ...people].map((person) => membership.ensure(person, ORIGIN)),
+      [...people, ...people, ...people].map((person) => membership.ensure(person, ORIGIN, true)),
     );
     expect(roles.sort()).toEqual(['Member', 'Member', 'Member', 'Owner', 'Owner', 'Owner']);
     expect(
@@ -228,7 +240,7 @@ describe('membership under concurrency', () => {
     await rows(sql`update role_binding set role = 'Member' where role = 'Owner'`);
     const anna = people.find((person) => person.email === 'anna@example.com');
     if (anna === undefined) throw new Error('no Anna');
-    await Promise.all([anna, anna, anna].map((person) => membership.ensure(person, ORIGIN)));
+    await Promise.all([anna, anna, anna].map((person) => membership.ensure(person, ORIGIN, true)));
     expect((await auditRows('user_role_changed')).slice(2)).toMatchObject([
       { target_id: anna.id, details: { from: 'Member', to: 'Owner' } },
     ]);
@@ -237,9 +249,9 @@ describe('membership under concurrency', () => {
     const piotr = (await addPeople()).find((person) => person.email === 'piotr@example.org');
     if (piotr === undefined) throw new Error('no Piotr');
     const membership = app.get(MembershipService);
-    await membership.ensure(piotr, ORIGIN);
+    await membership.ensure(piotr, ORIGIN, true);
     await rows(sql`update role_binding set role = ${role} where principal_id = ${piotr.id}`);
-    expect(await membership.ensure(piotr, ORIGIN)).toBe(role);
+    expect(await membership.ensure(piotr, ORIGIN, true)).toBe(role);
     expect(await rows(sql`select role from role_binding where principal_id = ${piotr.id}`)).toEqual(
       [{ role }],
     );
@@ -251,15 +263,15 @@ describe('membership under concurrency', () => {
     const piotr = people.find((person) => person.email === 'piotr@example.org');
     if (anna === undefined || piotr === undefined) throw new Error('no people');
     const membership = app.get(MembershipService);
-    await membership.ensure(piotr, ORIGIN);
+    await membership.ensure(piotr, ORIGIN, true);
     await rows(sql`update role_binding set role = 'Owner' where principal_id = ${piotr.id}`);
-    expect(await membership.ensure(anna, ORIGIN)).toBe('Member');
+    expect(await membership.ensure(anna, ORIGIN, true)).toBe('Member');
   });
   it('does not raise the named person while they are disabled', async () => {
     const anna = (await addPeople()).find((person) => person.email === 'anna@example.com');
     if (anna === undefined) throw new Error('no Anna');
     await rows(sql`update "user" set disabled_at = now() where id = ${anna.id}`);
-    expect(await app.get(MembershipService).ensure(anna, ORIGIN)).toBe('Member');
+    expect(await app.get(MembershipService).ensure(anna, ORIGIN, true)).toBe('Member');
     expect((await auditRows('user_role_changed')).map((entry) => entry.details)).toEqual([
       { from: null, to: 'Member' },
     ]);

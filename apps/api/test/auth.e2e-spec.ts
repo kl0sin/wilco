@@ -9,7 +9,9 @@ import { AUTH, createAuth, type Auth } from '../src/auth/auth.js';
 import { loadConfig } from '../src/config/config.js';
 import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
-import { cookieOf, googleSignIn } from './support/auth.js';
+import { InvitationsService } from '../src/people/invitations.service.js';
+import { MembershipService } from '../src/people/membership.service.js';
+import { cookieOf, googleSignIn, signInAs } from './support/auth.js';
 import { auditRows, freshDatabase, one, rows } from './support/db.js';
 import { TEST_ORIGIN, startApp, testEnv } from './support/env.js';
 import { rawPost } from './support/http.js';
@@ -113,7 +115,7 @@ describe('Google sign-in', () => {
     'turns away %s, and logs it without the address',
     async (_label, claims, hostedDomain) => {
       const response = await googleSignIn(app, claims);
-      expect(response.headers.location).toMatch(/^\/sign-in\?error=domain_not_allowed/);
+      expect(response.headers.location).toMatch(/^\/sign-in\?error=not_invited/);
       expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
       expect(await rows(sql`select 1 from "user" where email = ${claims.email}`)).toEqual([]);
       const entry = (await auditRows('sign_in_rejected')).at(-1);
@@ -121,7 +123,7 @@ describe('Google sign-in', () => {
         outcome: 'denied',
         actor_kind: 'user',
         actor_id: null,
-        details: { reason: 'domain_not_allowed', method: 'google', hostedDomain },
+        details: { reason: 'not_invited', method: 'google', hostedDomain },
       });
       expect(JSON.stringify(entry)).not.toContain(claims.email);
     },
@@ -165,6 +167,200 @@ describe('Google sign-in', () => {
       .set('Origin', TEST_ORIGIN)
       .send({ provider: 'google', idToken: { token: 'a.b.c' } })
       .expect(404);
+  });
+});
+
+// Sign in by invitation (sign-in invitations design, "Who gets in"): any Google account whose verified address is invited, beside the domain rule.
+describe('Google sign-in by invitation', () => {
+  let app: INestApplication;
+  let anna: { cookie: string; userId: string };
+  const MAJA = { sub: 'g-maja', email: 'majaw@gmail.com', name: 'Maja W.' };
+  const invite = (email: string, role: string) =>
+    request(app.getHttpServer())
+      .post('/api/v1/invitations')
+      .set({ Cookie: anna.cookie, Origin: TEST_ORIGIN })
+      .send({ email, role })
+      .expect(201);
+  const userOf = (email: string) =>
+    rows(sql<{ id: string }>`select id from "user" where email = ${email}`);
+  const roleOf = (email: string) =>
+    rows(
+      sql<{
+        role: string;
+      }>`select b.role from role_binding b join "user" u on u.id = b.principal_id where u.email = ${email} and b.scope_type = 'organisation'`,
+    );
+  beforeAll(async () => {
+    await freshDatabase();
+    app = await startApp();
+    anna = await signInAs(app, 'anna@example.com', 'Anna K.');
+  });
+  afterAll(() => app?.close());
+
+  it('turns away a Gmail account that is not invited, and leaves no row behind', async () => {
+    const response = await googleSignIn(app, MAJA);
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=not_invited/);
+    expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
+    expect(await userOf(MAJA.email)).toEqual([]);
+    const entry = (await auditRows('sign_in_rejected')).at(-1);
+    expect(entry).toMatchObject({
+      outcome: 'denied',
+      actor_id: null,
+      target_id: null,
+      details: { reason: 'not_invited', method: 'google', hostedDomain: null },
+    });
+    expect(JSON.stringify(entry)).not.toContain('@');
+  });
+  it('lets the same account in once invited, in another spelling, with the invited role', async () => {
+    await invite('Maja.W@Gmail.com', 'Admin');
+    const response = await googleSignIn(app, MAJA);
+    expect(response.headers.location).toBe('/');
+    expect(await roleOf(MAJA.email)).toEqual([{ role: 'Admin' }]);
+    const [maja] = await userOf(MAJA.email);
+    expect(
+      await rows(sql`select accepted_by from invitation where email = 'Maja.W@Gmail.com'`),
+    ).toEqual([{ accepted_by: maja?.id }]);
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/invitations')
+      .set('Cookie', anna.cookie)
+      .expect(200);
+    expect(list.body.invitations).toEqual([]);
+  });
+  it('turns away an invited address that Google has not verified', async () => {
+    await invite('ewa.n@gmail.com', 'Member');
+    const response = await googleSignIn(app, {
+      sub: 'g-ewa',
+      email: 'ewan@gmail.com',
+      name: 'Ewa N.',
+      email_verified: false,
+    });
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=not_invited/);
+    expect(await userOf('ewan@gmail.com')).toEqual([]);
+    expect(
+      await rows(
+        sql`select 1 from invitation where email = 'ewa.n@gmail.com' and accepted_at is null`,
+      ),
+    ).toHaveLength(1);
+  });
+  it('gives the invited person to no other Google account with the address', async () => {
+    const response = await googleSignIn(app, { ...MAJA, sub: 'g-maja-other' });
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=account_not_linked/);
+  });
+  it('keeps letting a person who joined by invitation in with no domains set, until disabled', async () => {
+    const without = await startApp({ ALLOWED_EMAIL_DOMAINS: '' });
+    try {
+      expect((await googleSignIn(without, MAJA)).headers.location).toBe('/');
+      // A domain person with no invitation is out once the domains are gone.
+      await googleSignIn(app, JAN);
+      expect((await googleSignIn(without, JAN)).headers.location).toMatch(
+        /^\/sign-in\?error=not_invited/,
+      );
+      const [maja] = await userOf(MAJA.email);
+      await rows(sql`update "user" set disabled_at = now() where id = ${maja?.id}`);
+      expect((await googleSignIn(without, MAJA)).headers.location).toMatch(
+        /^\/sign-in\?error=user_disabled/,
+      );
+      expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
+        target_id: maja?.id,
+        details: { reason: 'user_disabled', method: 'google' },
+      });
+    } finally {
+      await without.close();
+    }
+  });
+  it('makes a domain person a Member as today, and an invited one the invited role', async () => {
+    const piotr = { sub: 'g-piotr', email: 'piotr@example.org', name: 'Piotr', hd: 'example.org' };
+    expect((await googleSignIn(app, piotr)).headers.location).toBe('/');
+    expect(await roleOf(piotr.email)).toEqual([{ role: 'Member' }]);
+    await invite('Tom@example.com', 'Admin');
+    const tom = { sub: 'g-tom', email: 'tom@example.com', name: 'Tom R.', hd: 'example.com' };
+    expect((await googleSignIn(app, tom)).headers.location).toBe('/');
+    expect(await roleOf(tom.email)).toEqual([{ role: 'Admin' }]);
+    expect(
+      await rows(
+        sql`select 1 from invitation where email = 'Tom@example.com' and accepted_at is not null`,
+      ),
+    ).toHaveLength(1);
+  });
+  it('binds a stored domain person whose first session never came, at their next sign-in', async () => {
+    const olek = { sub: 'g-olek', email: 'olek@example.com', name: 'Olek B.', hd: 'example.com' };
+    expect((await googleSignIn(app, olek)).headers.location).toBe('/');
+    await rows(
+      sql`delete from role_binding where principal_id = (select id from "user" where email = ${olek.email})`,
+    );
+    expect((await googleSignIn(app, olek)).headers.location).toBe('/');
+    expect(await roleOf(olek.email)).toEqual([{ role: 'Member' }]);
+  });
+  it('gives a stored person with no binding a first one only when admitted now', async () => {
+    const [jan] = await rows(
+      sql<{
+        id: string;
+        email: string;
+      }>`insert into "user" (name, email, email_verified) values ('Jan S.', 'jan.s@gmail.com', true) returning id, email`,
+    );
+    if (jan === undefined) throw new Error('no Jan');
+    const membership = app.get(MembershipService);
+    const origin = {
+      via: 'web',
+      ip: null,
+      userAgent: null,
+      requestId: crypto.randomUUID(),
+      clientName: null,
+    } as const;
+    await expect(membership.ensure(jan, origin, false)).rejects.toMatchObject({
+      body: { code: 'not_invited' },
+    });
+    expect(await roleOf(jan.email)).toEqual([]);
+    await invite('JanS@gmail.com', 'Admin');
+    expect(await membership.ensure(jan, origin, false)).toBe('Admin');
+    expect(await roleOf(jan.email)).toEqual([{ role: 'Admin' }]);
+    expect(
+      await rows(sql`select accepted_by from invitation where email = 'JanS@gmail.com'`),
+    ).toEqual([{ accepted_by: jan.id }]);
+  });
+});
+
+describe('the named owner with no domains set', () => {
+  beforeEach(freshDatabase);
+  it('becomes Owner on a Gmail address', async () => {
+    const app = await startApp({ ALLOWED_EMAIL_DOMAINS: '', OWNER_EMAIL: 'Anna.K@gmail.com' });
+    try {
+      const anna = { sub: 'g-anna', email: 'annak@gmail.com', name: 'Anna K.' };
+      expect((await googleSignIn(app, anna)).headers.location).toBe('/');
+      expect(
+        await rows(
+          sql`select b.role from role_binding b join "user" u on u.id = b.principal_id where u.email = 'annak@gmail.com'`,
+        ),
+      ).toEqual([{ role: 'Owner' }]);
+      // Not unverified, and nobody else.
+      const other = { sub: 'g-maja', email: 'majaw@gmail.com', name: 'Maja W.' };
+      expect((await googleSignIn(app, other)).headers.location).toMatch(/error=not_invited/);
+    } finally {
+      await app.close();
+    }
+  });
+  it('is refused unverified', async () => {
+    const app = await startApp({ ALLOWED_EMAIL_DOMAINS: '', OWNER_EMAIL: 'annak@gmail.com' });
+    try {
+      const anna = {
+        sub: 'g-anna',
+        email: 'annak@gmail.com',
+        name: 'Anna K.',
+        email_verified: false,
+      };
+      expect((await googleSignIn(app, anna)).headers.location).toMatch(/error=not_invited/);
+    } finally {
+      await app.close();
+    }
+  });
+  it('gets in by the domain only when domains are set', async () => {
+    const app = await startApp();
+    try {
+      const anna = { sub: 'g-anna', email: 'anna@example.com', name: 'Anna K.' };
+      expect((await googleSignIn(app, anna)).headers.location).toMatch(/error=not_invited/);
+      expect((await googleSignIn(app, { ...anna, hd: 'example.com' })).headers.location).toBe('/');
+    } finally {
+      await app.close();
+    }
   });
 });
 
@@ -345,14 +541,15 @@ describe('settings that change how Better Auth behaves', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
       .overrideProvider(AUTH)
       .useFactory({
-        factory: (db: Kysely<DB>, audit: AuditLogService) =>
+        factory: (db: Kysely<DB>, audit: AuditLogService, invitations: InvitationsService) =>
           createAuth({
             db,
             config: { ...config, nodeEnv: 'development' },
             audit,
+            invitations,
             beforeSession: async () => {},
           }),
-        inject: [KYSELY, AuditLogService],
+        inject: [KYSELY, AuditLogService, InvitationsService],
       })
       .compile();
     const app = moduleRef.createNestApplication({ logger: false });
@@ -412,11 +609,11 @@ describe('settings that change how Better Auth behaves', () => {
 
     const app = await startApp({ ALLOWED_EMAIL_DOMAINS: 'example.com' });
     const response = await googleSignIn(app, piotr);
-    expect(response.headers.location).toMatch(/^\/sign-in\?error=domain_not_allowed/);
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=not_invited/);
     expect(await rows(account)).toEqual(before);
     expect(await rows(sql`select 1 from session`)).toHaveLength(1);
     expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
-      details: { reason: 'domain_not_allowed', method: 'google', hostedDomain: 'example.org' },
+      details: { reason: 'not_invited', method: 'google', hostedDomain: 'example.org' },
     });
     await app.close();
   });

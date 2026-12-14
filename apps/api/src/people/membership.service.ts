@@ -1,5 +1,6 @@
 import { subject } from '@casl/ability';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { APIError } from 'better-auth/api';
 import {
   organisationRoleSchema,
   type OrganisationRole,
@@ -15,13 +16,14 @@ import { bindingsWithIdeas } from '../access/still-active.js';
 import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
-import { isOwnerEmail } from '../auth/domain-rule.js';
+import { addressKey, isOwnerEmail } from '../auth/domain-rule.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
 import { forbidden } from '../http/api-error.js';
 import { assistantsOf } from './assistants.js';
+import { InvitationsService } from './invitations.service.js';
 import { lockedAbility, lockOrganisation } from './organisation-lock.js';
 import { httpsImage } from './https-image.js';
 
@@ -142,6 +144,7 @@ export class MembershipService {
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
     private readonly audit: AuditLogService,
+    private readonly invitations: InvitationsService,
   ) {}
 
   // The person's organisation and project bindings, each project's repeated on its own Ideas (`bindingsWithIdeas`). A role the contract does not know throws, so the guard never builds an ability from it.
@@ -149,10 +152,13 @@ export class MembershipService {
     return bindingsWithIdeas(this.db, userId);
   }
 
-  // Gives a person their organisation role when a session is about to be created: Member at their first sign-in, and nothing changes for a person who already has a role, with one exception: the named owner becomes Owner whenever the organisation has no active Owner. That makes them Owner on a new organisation, lets a deliberate demotion stand while another Owner exists, and lets a locked-out organisation recover.
+  // Gives a person their organisation role when a session is about to be created, and nothing changes for a person who already has a role, with one exception: the named owner becomes Owner whenever the organisation has no active Owner. That makes them Owner on a new organisation, lets a deliberate demotion stand while another Owner exists, and lets a locked-out organisation recover.
+  //
+  // A person with no organisation binding yet (new, or stored by a sign-in that never got its session) gets one only if admitted now (sign-in invitations design, "A half-finished first sign-in"): `viaDomain` (this sign-in came by an allowed domain), an open invitation for their address key, whose role they get and which is accepted in the same transaction, or, with no domains set, being the named owner. The last two want an address Google verified. Anyone else is refused with `not_invited` and nothing is written; the session hook logs it.
   async ensure(
     user: { id: string; email: string },
     origin: RequestOrigin,
+    viaDomain: boolean,
   ): Promise<OrganisationRole> {
     const owner = isOwnerEmail(user.email, this.config.ownerEmail);
     return this.db.transaction().execute(async (trx) => {
@@ -168,6 +174,26 @@ export class MembershipService {
           .executeTakeFirst();
       const binding = await bindingOf();
       const current = binding?.role as OrganisationRole | undefined;
+      let invitation: { id: string; role: OrganisationRole } | undefined;
+      if (!binding) {
+        const verified =
+          (
+            await trx
+              .selectFrom('user')
+              .select('email_verified')
+              .where('id', '=', user.id)
+              .executeTakeFirst()
+          )?.email_verified === true;
+        const key = addressKey(user.email);
+        invitation =
+          verified && key !== null ? await this.invitations.openFor(trx, key) : undefined;
+        const namedOwner = verified && owner && this.config.allowedEmailDomains.length === 0;
+        if (!viaDomain && !invitation && !namedOwner)
+          throw new APIError('FORBIDDEN', {
+            code: 'not_invited',
+            message: 'This Google account has no access to this wilco.',
+          });
+      }
       // Read under the lock, so overlapping sign-ins and role changes agree on it. A disabled person is raised to nothing, even when they are the named owner.
       const raise =
         owner &&
@@ -182,7 +208,7 @@ export class MembershipService {
           .where('role_binding.role', '=', 'Owner')
           .where('user.disabled_at', 'is', null)
           .executeTakeFirst()) === undefined;
-      const wanted: OrganisationRole = raise ? 'Owner' : (current ?? 'Member');
+      const wanted: OrganisationRole = raise ? 'Owner' : (current ?? invitation?.role ?? 'Member');
       if (current === wanted) return current;
 
       if (binding) {
@@ -209,6 +235,7 @@ export class MembershipService {
         // Defensive only: every writer of an organisation binding takes the organisation lock first, so no conflict is expected here. If one comes anyway, the stored binding stands and was logged by its writer.
         if (!inserted) return (await bindingOf())?.role as OrganisationRole;
       }
+      if (invitation) await this.invitations.accept(trx, invitation.id, user.id);
       await this.audit.record(
         {
           action: 'user_role_changed',

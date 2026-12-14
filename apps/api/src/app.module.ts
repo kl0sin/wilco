@@ -142,14 +142,20 @@ export class AppModule {
         { provide: CONFIG, useValue: config },
         {
           provide: AUTH,
-          inject: [KYSELY, AuditLogService, MembershipService],
-          useFactory: (db: Kysely<DB>, audit: AuditLogService, membership: MembershipService) =>
+          inject: [KYSELY, AuditLogService, MembershipService, InvitationsService],
+          useFactory: (
+            db: Kysely<DB>,
+            audit: AuditLogService,
+            membership: MembershipService,
+            invitations: InvitationsService,
+          ) =>
             createAuth({
               db,
               config,
               audit,
-              beforeSession: (user, origin) =>
-                membership.ensure(user, origin).then(() => undefined),
+              invitations,
+              beforeSession: (user, origin, viaDomain) =>
+                membership.ensure(user, origin, viaDomain).then(() => undefined),
             }),
         },
       ],

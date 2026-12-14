@@ -77,7 +77,7 @@ describe('invitations', () => {
       invite(anna, 'ewa@example.net', 'Member'),
       invite(jan, 'Ewa@example.net', 'Member'),
     ]);
-    expect([first?.status, second?.status].sort()).toEqual([201, 409]);
+    expect([first?.status ?? 0, second?.status ?? 0].sort((a, b) => a - b)).toEqual([201, 409]);
     expect([first, second].find((r) => r?.status === 409)?.body.code).toBe('already_invited');
     expect(await openInvitations()).toHaveLength(1);
   });

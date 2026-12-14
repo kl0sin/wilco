@@ -8,7 +8,8 @@ import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
 import { originOf } from '../http/request-context.js';
 import { devSignIn } from './dev-sign-in.js';
-import { hostedDomainAllowed } from './domain-rule.js';
+import type { InvitationsService } from '../people/invitations.service.js';
+import { type Admission, addressKey, admit } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
 
@@ -18,8 +19,22 @@ export type AuthDeps = {
   db: Kysely<DB>;
   config: Config;
   audit: AuditLogService;
-  // Runs just before a session is inserted, after the disabled check. A throw stops the sign-in.
-  beforeSession: (user: { id: string; email: string }, origin: RequestOrigin) => Promise<void>;
+  invitations: Pick<InvitationsService, 'openFor' | 'acceptedBy'>;
+  // Runs just before a session is inserted, after the disabled check. `viaDomain`: this very sign-in was let in by an allowed hosted domain. A throw stops the sign-in.
+  beforeSession: (
+    user: { id: string; email: string },
+    origin: RequestOrigin,
+    viaDomain: boolean,
+  ) => Promise<void>;
+};
+
+// What the development sign-in shares with Google's: the four rules, and the mark a domain admission leaves for the session hook of the same request.
+export type SignInRules = {
+  admission: (
+    claims: { hd: unknown; emailVerified: boolean; email: string },
+    userId: string | undefined,
+  ) => Promise<Admission | 'not_invited' | 'user_disabled'>;
+  markDomain: (context: EndpointContext) => void;
 };
 
 type EndpointContext = GenericEndpointContext | null;
@@ -41,8 +56,11 @@ const originFrom = (context: EndpointContext): RequestOrigin =>
   originOf(context?.headers ?? context?.request?.headers);
 const methodOf = (context: EndpointContext): 'dev' | 'google' =>
   context?.path === '/dev/sign-in' ? 'dev' : 'google';
+// The request id requestContext set (http/request-context.ts): the same in every context Better Auth builds for one request. None outside a request.
+const requestIdOf = (context: EndpointContext): string | null =>
+  (context?.headers ?? context?.request?.headers)?.get('x-request-id') ?? null;
 
-export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
+export function createAuth({ db, config, audit, invitations, beforeSession }: AuthDeps) {
   const open = new Set([
     'POST /sign-out',
     'GET /error',
@@ -85,6 +103,52 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       .select(['id', 'email', 'disabled_at'])
       .where('id', '=', userId)
       .executeTakeFirst();
+
+  // Who gets in (sign-in invitations design), read before any row of this sign-in is written, so a refusal leaves nothing behind. `userId` is the stored person, if any: one with no organisation binding counts as new.
+  const admission: SignInRules['admission'] = async (claims, userId) => {
+    const person =
+      userId === undefined
+        ? undefined
+        : await db
+            .selectFrom('user')
+            .select((eb) => [
+              'disabled_at',
+              eb
+                .exists(
+                  eb
+                    .selectFrom('role_binding')
+                    .select('id')
+                    .whereRef('principal_id', '=', 'user.id')
+                    .where('principal_type', '=', 'user')
+                    .where('scope_type', '=', 'organisation'),
+                )
+                .as('bound'),
+            ])
+            .where('id', '=', userId)
+            .executeTakeFirst();
+    const key = addressKey(claims.email);
+    return admit(
+      {
+        ...claims,
+        bound: person?.bound === true,
+        disabled: person?.disabled_at != null,
+        openInvitation: key !== null && (await invitations.openFor(db, key)) !== undefined,
+        acceptedInvitation: userId !== undefined && (await invitations.acceptedBy(userId)),
+      },
+      config,
+    );
+  };
+
+  // A sign-in let in by an allowed domain, by request id, until the session hook of the same request takes it: the session carries no `hd`, and `ensure` gives a first binding only to someone admitted in this sign-in. No mark means no domain admission. ponytail: a mark whose request never reaches the session hook (a database failure in between) stays until the process restarts, a few bytes each; prune by age if that ever shows.
+  const viaDomain = new Set<string>();
+  const markDomain: SignInRules['markDomain'] = (context) => {
+    const id = requestIdOf(context);
+    if (id !== null) viaDomain.add(id);
+  };
+  const takeDomain = (context: EndpointContext): boolean => {
+    const id = requestIdOf(context);
+    return id !== null && viaDomain.delete(id);
+  };
 
   // wilco never uses Google's tokens after sign-in, so none is written.
   const withoutTokens = async <T extends object>(account: T) => ({
@@ -145,21 +209,13 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
       validateUserInfo: async ({ user, source }, context) => {
         if (source.method !== 'oauth') return;
-        const profile = source.oauth?.profile;
-        if (!hostedDomainAllowed(profile, config.allowedEmailDomains)) {
-          const hd = profile?.hd;
-          await rejected(originFrom(context), {
-            reason: 'domain_not_allowed',
-            method: 'google',
-            hostedDomain: typeof hd === 'string' ? hd.toLowerCase().slice(0, 255) : null,
-          });
-          return {
-            error: 'domain_not_allowed',
-            errorDescription: 'This account is not from an allowed domain.',
-          };
-        }
-        // sign-in and link-account pass the stored id; create-user passes none.
-        if (user.id !== undefined && (await userRow(user.id))?.disabled_at) {
+        const hd = source.oauth?.profile?.hd;
+        // sign-in and link-account pass the stored id; create-user passes none. `emailVerified` is Google's email_verified.
+        const verdict = await admission(
+          { hd, emailVerified: user.emailVerified === true, email: user.email ?? '' },
+          user.id,
+        );
+        if (verdict === 'user_disabled') {
           await rejected(
             originFrom(context),
             { reason: 'user_disabled', method: 'google' },
@@ -167,6 +223,18 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
           );
           return { error: 'user_disabled', errorDescription: 'This account has been disabled.' };
         }
+        if (verdict === 'not_invited') {
+          await rejected(originFrom(context), {
+            reason: 'not_invited',
+            method: 'google',
+            hostedDomain: typeof hd === 'string' ? hd.toLowerCase().slice(0, 255) : null,
+          });
+          return {
+            error: 'not_invited',
+            errorDescription: 'This Google account has no access to this wilco.',
+          };
+        }
+        if (verdict === 'domain') markDomain(context);
         return;
       },
     },
@@ -237,7 +305,18 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
                 message: 'This account has been disabled.',
               });
             }
-            await beforeSession({ id: user.id, email: user.email }, origin);
+            try {
+              await beforeSession({ id: user.id, email: user.email }, origin, takeDomain(context));
+            } catch (error) {
+              // `ensure` found the person not admitted now (an invitation cancelled since the check above, say). Written here, after its transaction rolled back.
+              if (error instanceof APIError && error.body?.code === 'not_invited')
+                await rejected(
+                  origin,
+                  { reason: 'not_invited', method: methodOf(context) },
+                  user.id,
+                );
+              throw error;
+            }
           },
           after: (session, context) =>
             audit.record({
@@ -267,7 +346,7 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
     plugins: [
       allowlist(open),
       refusedLink,
-      ...(config.devSignIn ? [devSignIn({ config, audit })] : []),
+      ...(config.devSignIn ? [devSignIn({ audit, admission, markDomain })] : []),
     ],
   });
 }
