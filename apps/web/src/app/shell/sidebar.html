@@ -175,6 +175,9 @@
         <a
           class="wl-nav-link"
           [routerLink]="link.path"
+          [queryParamsHandling]="
+            link.current === 'page' && link.path === path() ? 'preserve' : null
+          "
           [attr.aria-current]="link.current"
           [attr.data-tip]="link.label"
           ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span

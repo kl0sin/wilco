@@ -128,7 +128,7 @@ export class Sidebar {
   /** The sidebar itself, its keys with it: signed in, on a page of the shell. */
   protected readonly shown = computed(() => this.person() !== null && !this.bare());
   private readonly url = currentUrl();
-  private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
+  protected readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
   private readonly fragment = computed(() => this.url().split('#')[1] ?? '');
   /** Connect your assistant is the ink button under Search until one of the person's own assistants has connected (connect and people design, round 3, option B); its plain row comes back after. */
   protected readonly sending = computed(() => !this.session.assistantConnected());

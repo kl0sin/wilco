@@ -420,6 +420,23 @@ describe('Sidebar', () => {
     scroll.mockRestore();
   });
 
+  it("keeps the page's filters on its own link, so a second click takes it to its top and keeps them; another page's link has none", async () => {
+    const { el, settle } = await render(ANNA.user, '/people?role=admin');
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const people = el.querySelector<HTMLAnchorElement>('aside a[aria-current="page"]');
+    expect([
+      people?.getAttribute('href'),
+      el.querySelector('aside a[href^="/settings"]')?.getAttribute('href'),
+    ]).toEqual(['/people?role=admin', '/settings']);
+    people?.click();
+    await settle();
+    expect([scroll.mock.calls.length, TestBed.inject(Router).url]).toEqual([
+      1,
+      '/people?role=admin',
+    ]);
+    scroll.mockRestore();
+  });
+
   it('leaves a part of the page shown to its section: the update line again on /settings#version moves the window nothing', async () => {
     const version = signal<WilcoVersion | null>({
       current: '0.1.1',
