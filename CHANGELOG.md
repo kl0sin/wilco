@@ -31,6 +31,8 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 - When an assistant's create or update is refused for a built-in field and a custom one together, the answer says both, not only the custom field's sentence.
 - Creating or changing an issue with a type the project does not have is refused for the type alone, instead of also refusing custom values checked against another type.
 - A rule on **A branch named with the key is pushed** hears a branch that wilco first heard of when it was deleted and that is then made and pushed again.
+- A mention an assistant writes with the person's id in upper case (`[@Anna K.](mention:user/019AA0C0-…)`) is a mention: it is saved in lower case, so the person is told and the text shows their name.
+- When the connection breaks after the wilco CLI sent a change, it says the change may have been made and to look before running the command again, instead of only "Cannot reach wilco".
 
 ## [0.1.1] - 2026-12-11
 
