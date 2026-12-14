@@ -1,4 +1,20 @@
-// Admin: projects, roles, settings, people and the organisation. Saved changes are made only in a project of the guide's own, Yard checks (YRD, private, made by Anna K. with Ewa N. as a Member and Olek B. as a Viewer, each only if missing); Dispatch, Depot floor and the Ideas board are only read, and dialogs are shot and closed unsaved.
+// Admin: projects, roles, settings, people and the organisation. Saved changes are made only in a project of the guide's own, Yard checks (YRD, private, made by Anna K. with Ewa N. as a Member and Olek B. as a Viewer, each only if missing), and one invitation of an invented address (only if missing); Dispatch, Depot floor and the Ideas board are only read, and dialogs are shot and closed unsaved. The stack has no GitHub: the connected screens (Rules, the connection's health) are GitHub's answers routed in the browser, as e2e/flows/org-settings.spec.ts does, so nothing is connected and Organisation › GitHub stays unconnected for the next run.
+const INVITED = 'kasia.m@example.org';
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+/** One webhook delivery as GitHub reports it (invented ids; the GitHub organisation dispatch-team and its App wilco-dispatch). */
+const delivery = (n, minutes, more = {}) => ({
+  id: String(93847560000 + n),
+  guid: `0b6d2c10-d1a5-11ee-8000-${String(n).padStart(12, '0')}`,
+  deliveredAt: ago(minutes),
+  event: n % 3 ? 'push' : 'pull_request',
+  action: n % 3 ? null : 'ready_for_review',
+  statusCode: 200,
+  status: 'OK',
+  redelivery: false,
+  ok: true,
+  ...more,
+});
+
 export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   const anna = await as('anna');
   const projects = await anna('GET', '/api/v1/projects');
@@ -23,6 +39,10 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     );
     if (!listed) await anna('PUT', `/api/v1/projects/YRD/members/${user.id}`, { role });
   }
+  // An open invitation, so People shows an Invited row. example.org is reserved: no real mailbox.
+  const { invitations } = await anna('GET', '/api/v1/invitations');
+  if (!invitations.some((each) => each.email === INVITED))
+    await anna('POST', '/api/v1/invitations', { email: INVITED, role: 'Member' });
 
   const page = await open('anna', { width: 1440, height: 1500 });
 
@@ -52,6 +72,31 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     add,
   ]);
   await unmark(page);
+
+  // Rules of Yard checks: the suggested set with two ticked, not turned on. The project's code answer says GitHub is connected (routed); the suggestions are the server's own.
+  await page.route('**/api/v1/projects/YRD/code', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const answer = await route.fetch();
+    const body = await answer.json();
+    await route.fulfill({
+      response: answer,
+      json: { ...body, connection: { ...body.connection, state: 'installed' } },
+    });
+  });
+  await page.goto('/projects/YRD/settings/code');
+  await settle(page);
+  const turnOn = page.getByRole('button', { name: 'Turn on the ticked rules' });
+  await turnOn.waitFor();
+  const ticks = page.locator('app-code-rules .suggested input[type=checkbox]');
+  await ticks.nth(0).check();
+  await ticks.nth(1).check();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.getByRole('heading', { name: 'Rules', level: 3 }).scrollIntoViewIfNeeded();
+  await area(page, 'rules-suggested', [
+    page.getByRole('heading', { name: 'Rules', level: 3 }),
+    page.locator('app-code-rules .suggested'),
+  ]);
+  await page.unroute('**/api/v1/projects/YRD/code');
 
   // Statuses and the workflow of Yard checks, read only.
   await page.goto('/projects/YRD/settings/statuses');
@@ -84,8 +129,8 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     [
       page.getByRole('heading', { name: 'Fields', level: 2 }),
       page.getByText('Customer', { exact: true }).first(),
-      // The first field that is off, whole: the shot ends on its row's edge, before the next row.
-      page.locator('li.field').filter({ hasText: 'Off. Values on issues are kept.' }).first(),
+      // The fields stand in two columns whose rows do not line up: the whole list, so no row is cut through.
+      page.locator('li.field').first().locator('xpath=..'),
     ],
     16,
     { bottom: 0 },
@@ -136,19 +181,96 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
     menu,
   ]);
   await page.keyboard.press('Escape');
+  // The Invite line open, filled, not sent.
+  const invite = page.getByRole('button', { name: 'Invite', exact: true });
+  await invite.click();
+  const line = page.getByRole('form', { name: 'Invite someone' });
+  await line.getByRole('textbox', { name: 'Google address' }).fill('zofia.l@example.org');
+  await page.evaluate(() => document.activeElement?.blur());
+  await area(page, 'people-invite', [page.getByRole('heading', { level: 1 }), line]);
+  await line.getByRole('button', { name: 'Cancel' }).click();
 
   // The organisation's name and time zone.
+  // The stack's image is a development build: wilco version shows a release's answer instead (routed), as the guide's text describes it.
+  await page.route('**/api/v1/organisation/version', (route) =>
+    route.fulfill({ json: { current: '0.1.1', checkedAt: ago(30), newest: null } }),
+  );
   await page.goto('/settings');
   await settle(page);
+  await page.getByText('This is wilco 0.1.1, the newest.').waitFor();
   await area(page, 'org-general', [
     page.getByRole('region', { name: 'General' }),
-    page.getByRole('complementary').filter({ hasText: 'What settings change' }),
+    page.getByRole('region', { name: 'wilco version' }),
   ]);
+  await page.unroute('**/api/v1/organisation/version');
 
   // GitHub: Organisation › GitHub before anything is connected.
   await page.goto('/settings/github');
   await settle(page);
   await area(page, 'github-connect', [page.getByRole('region', { name: 'GitHub' })]);
+
+  // GitHub connected, its health: one delivery failed (routed GitHub answers, as the org-settings flow has them).
+  const deliveries = Array.from({ length: 14 }, (_, i) =>
+    i === 3
+      ? delivery(14 - i, 2 + i * 3, {
+          event: 'pull_request',
+          action: 'closed',
+          statusCode: 502,
+          status: 'Invalid HTTP Response: 502',
+          ok: false,
+        })
+      : delivery(14 - i, 2 + i * 3),
+  );
+  await page.route('**/api/v1/code/github', (route) =>
+    route.fulfill({
+      json: {
+        connection: {
+          state: 'installed',
+          app: { slug: 'wilco-dispatch', installUrl: `${BASE}/api/v1/code/github/install` },
+          account: 'dispatch-team',
+          since: ago(60 * 24 * 3),
+          lastHeardAt: ago(2),
+          manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
+        },
+        repositories: [
+          {
+            id: '019aa0c0-0000-7000-8000-000000000001',
+            fullName: 'dispatch-team/dispatch-api',
+            url: 'https://github.com/dispatch-team/dispatch-api',
+            usedBy: ['Dispatch'],
+          },
+          {
+            id: '019aa0c0-0000-7000-8000-000000000002',
+            fullName: 'dispatch-team/dispatch-web',
+            url: 'https://github.com/dispatch-team/dispatch-web',
+            usedBy: ['Dispatch', 'Depot floor'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/code/github/health', (route) =>
+    route.fulfill({
+      json: {
+        state: 'ok',
+        lastHeardAt: ago(2),
+        lastFailed: deliveries[3],
+        deliveries,
+        redeliverUrl:
+          'https://github.com/organizations/dispatch-team/settings/apps/wilco-dispatch/advanced',
+      },
+    }),
+  );
+  await page.goto('/settings/github');
+  await settle(page);
+  const recent = page.getByRole('heading', { level: 3, name: 'Recent deliveries' });
+  await recent.waitFor();
+  await area(page, 'github-health', [
+    page.getByRole('region', { name: 'GitHub' }),
+    page.getByRole('table', { name: 'Recent deliveries' }),
+  ]);
+  await page.unroute('**/api/v1/code/github');
+  await page.unroute('**/api/v1/code/github/health');
 
   // Archive: the question, answered with Cancel.
   await page.goto('/projects/YRD/settings');
