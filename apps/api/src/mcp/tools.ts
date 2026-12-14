@@ -357,7 +357,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Get a project's schema",
       description:
-        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields: each with its kind, its options, whether it is required and the types it is for, which create_issue and update_issue take in fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
+        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields: each with its kind, its options, whether it is required and the types it is for, which create_issue and update_issue take in fields; and the rules that move its issues with their code. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
       inputSchema: withJsonSchema(getProjectSchemaInput),
       outputSchema: withJsonSchema(getProjectSchemaOutput),
       annotations: READ,
