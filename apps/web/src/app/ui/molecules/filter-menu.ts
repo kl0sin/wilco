@@ -238,7 +238,6 @@ class ToggleItem {
       padding: var(--space-6) var(--space-10);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
-      color: var(--text2);
       overflow-wrap: anywhere;
     }
   `,
