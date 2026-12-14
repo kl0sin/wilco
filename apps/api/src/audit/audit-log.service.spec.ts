@@ -31,6 +31,8 @@ describe('audit details', () => {
       user_role_changed: ['from', 'to'],
       user_disabled: ['tokensRevoked'],
       user_enabled: [],
+      invitation_created: ['role'],
+      invitation_cancelled: ['role'],
       project_created: ['key', 'template', 'visibility'],
       issue_created: ['key'],
       issue_updated: ['key'],

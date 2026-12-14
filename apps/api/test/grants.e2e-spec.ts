@@ -325,6 +325,11 @@ describe('the rights of the application role', () => {
         INSERT: ['seen_at', 'user_id'],
         UPDATE: ['seen_at'],
       },
+      invitation: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['created_by', 'email', 'email_key', 'org_id', 'role'],
+        UPDATE: ['accepted_at', 'accepted_by'],
+      },
       issue: ['INSERT', 'SELECT', 'UPDATE'],
       issue_comment: {
         table: ['SELECT'],

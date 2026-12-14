@@ -34,6 +34,8 @@ import { LiveHub } from './live/live-hub.js';
 import { LiveController } from './live/live.controller.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
+import { InvitationsController } from './people/invitations.controller.js';
+import { InvitationsService } from './people/invitations.service.js';
 import { UsersController } from './people/users.controller.js';
 import { AttachmentService } from './issues/attachment.service.js';
 import { AttachmentsController } from './issues/attachments.controller.js';
@@ -68,6 +70,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     HealthController,
     SessionController,
     UsersController,
+    InvitationsController,
     ProjectsController,
     IssuesController,
     CommentsController,
@@ -91,6 +94,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ReadinessService,
     AuditLogService,
     MembershipService,
+    InvitationsService,
     ProjectService,
     ProjectMembersService,
     ProjectSettingsService,

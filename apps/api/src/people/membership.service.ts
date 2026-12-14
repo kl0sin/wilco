@@ -9,13 +9,7 @@ import {
   type UserListItem,
 } from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
-import {
-  administersAll,
-  allowed,
-  type AppAbility,
-  type CallerBinding,
-  defineAbilityFor,
-} from '../access/ability.js';
+import { administersAll, allowed, type AppAbility, type CallerBinding } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { bindingsWithIdeas } from '../access/still-active.js';
 import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
@@ -28,6 +22,7 @@ import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
 import { forbidden } from '../http/api-error.js';
 import { assistantsOf } from './assistants.js';
+import { lockedAbility, lockOrganisation } from './organisation-lock.js';
 import { httpsImage } from './https-image.js';
 
 // Internal people with their organisation role, and only the columns the contract lists.
@@ -138,10 +133,6 @@ const refuse = {
       message: 'The organisation must keep at least one active Owner.',
     }),
 };
-
-// Takes the lock every role or disable change starts with, so these changes run one after another. `no key update` does not block the organisation foreign-key check of an audit insert on another connection.
-const lockOrganisation = (trx: Transaction<DB>) =>
-  trx.selectFrom('organisation').select('id').forNoKeyUpdate().executeTakeFirstOrThrow();
 
 @Injectable()
 export class MembershipService {
@@ -406,7 +397,7 @@ export class MembershipService {
 
   // Runs one change in a transaction that first takes the organisation lock, then reads the caller's rights and the person, so every check reads what the change will write over. Answers the person as they are afterwards.
   //
-  // The caller's ability is built here, under the lock, never taken from the guard: a request that passed the guard and then waited on the lock must not use rights its caller lost meanwhile. A caller who is disabled or has no role by now gets an ability with no rules, so the action's own check refuses and logs it.
+  // The caller's ability is built here, under the lock, never taken from the guard (`lockedAbility`).
   private async change(
     caller: Caller,
     userId: string,
@@ -420,21 +411,10 @@ export class MembershipService {
     // A refusal is written after the rollback has released the organisation lock, so no second connection writes while it is held.
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
-        const { id: orgId } = await lockOrganisation(trx);
-        const self = await people(trx).where('user.id', '=', caller.userId).executeTakeFirst();
-        const bindings: CallerBinding[] =
-          self && !self.disabled_at
-            ? [
-                {
-                  scopeType: 'organisation',
-                  scopeId: orgId,
-                  role: organisationRoleSchema.parse(self.role),
-                },
-              ]
-            : [];
+        const { orgId, ability } = await lockedAbility(trx, caller);
         const person = await people(trx).where('user.id', '=', userId).executeTakeFirst();
         if (!person) throw refuse.notFound();
-        await work(trx, orgId, person, defineAbilityFor(caller, bindings));
+        await work(trx, orgId, person, ability);
         return toItem(
           await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
           await factsOf(trx, [userId]), // `work` refused everyone but an Owner or Admin

@@ -24,7 +24,8 @@ type ChangedFields = (
 export type AuditDetails = {
   sign_in: { method: 'google' | 'dev' };
   sign_in_rejected: {
-    reason: 'domain_not_allowed' | 'user_disabled' | 'account_not_linked';
+    // `domain_not_allowed` stays in entries written before invitations (sign-in invitations design, "API").
+    reason: 'domain_not_allowed' | 'not_invited' | 'user_disabled' | 'account_not_linked';
     method: 'google' | 'dev';
     hostedDomain?: string | null;
   };
@@ -32,6 +33,9 @@ export type AuditDetails = {
   user_role_changed: { from: OrganisationRole | null; to: OrganisationRole };
   user_disabled: { tokensRevoked: number };
   user_enabled: Record<string, never>;
+  // An invitation by its id (the target) and its role, never its address. `role` is absent on a refusal made before the invitation was read.
+  invitation_created: { role: OrganisationRole };
+  invitation_cancelled: { role?: OrganisationRole };
   project_created: { key: string; template?: TemplateName; visibility?: Visibility };
   // Refusals of issue commands for lack of a role (decision 31); successes are in issue_event.
   issue_created: { key: string };
@@ -156,7 +160,15 @@ type AuditEntryOf<A extends AuditAction> = {
   // `automation` is the system's channel: only the settle of sprints writes it (decision 17).
   origin: Omit<RequestOrigin, 'via'> & { via: Via | 'automation' };
   target?: {
-    type: 'user' | 'project' | 'token' | 'issue' | 'custom_field' | 'sprint' | 'organisation';
+    type:
+      | 'user'
+      | 'project'
+      | 'token'
+      | 'issue'
+      | 'custom_field'
+      | 'sprint'
+      | 'organisation'
+      | 'invitation';
     id: string;
   };
   details?: AuditDetails[A];
@@ -175,6 +187,8 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   user_role_changed: ['from', 'to'],
   user_disabled: ['tokensRevoked'],
   user_enabled: [],
+  invitation_created: ['role'],
+  invitation_cancelled: ['role'],
   project_created: ['key', 'template', 'visibility'],
   issue_created: ['key'],
   issue_updated: ['key'],
