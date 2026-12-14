@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { AuthMethods, Me } from '@wilco/contracts/access';
 
-export type DevSignInResult = 'ok' | 'domain_not_allowed' | 'user_disabled' | 'failed';
+export type DevSignInResult = 'ok' | 'not_invited' | 'user_disabled' | 'failed';
 
 const TIMEOUT_MS = 5000;
 
@@ -47,7 +47,8 @@ export class SessionClient {
       if (response.status !== 403) return 'failed';
       const body: unknown = await response.json();
       const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;
-      return code === 'domain_not_allowed' || code === 'user_disabled' ? code : 'failed';
+      if (code === 'not_invited' || code === 'domain_not_allowed') return 'not_invited';
+      return code === 'user_disabled' ? code : 'failed';
     } catch {
       return 'failed';
     }

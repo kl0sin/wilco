@@ -16,7 +16,7 @@ const NO_WAYS: AuthMethods = { google: false, dev: false };
 export type SignInAttempt = 'google' | 'retry' | 'dev';
 
 const SENTENCES: Record<Problem, string> = {
-  domain_not_allowed: $localize`This account is not from an allowed domain.`,
+  not_invited: $localize`This Google account has no access to this wilco. Ask an Owner or Admin to invite it.`,
   user_disabled: $localize`This account has been disabled.`,
   failed: $localize`Sign-in failed. Try again.`,
   server_error: $localize`Something went wrong on our side. Try again in a moment.`,
@@ -24,9 +24,9 @@ const SENTENCES: Record<Problem, string> = {
 
 function problemOf(error: string | null): Problem | null {
   if (error === null) return null;
-  return error === 'domain_not_allowed' || error === 'user_disabled' || error === 'server_error'
-    ? error
-    : 'failed';
+  // `domain_not_allowed` is what a server before invitations sends for the same refusal.
+  if (error === 'not_invited' || error === 'domain_not_allowed') return 'not_invited';
+  return error === 'user_disabled' || error === 'server_error' ? error : 'failed';
 }
 
 /** A path of this app to go back to after signing in: one `/`, no other site, not the sign-in page itself; anything else is `/`. */
