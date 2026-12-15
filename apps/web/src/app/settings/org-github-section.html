@@ -51,14 +51,14 @@
                     @if (connection.state === 'created') {
                       <ng-container i18n
                         >This replaces the app on <b>{{ connection.account }}</b>.</ng-container
-                      >
+                      >&ngsp;
                     } @else {
                       <ng-container i18n
                         >wilco stays on <b>{{ connection.account }}</b> until GitHub creates the new
                         app.</ng-container
-                      >
+                      >&ngsp;
                     }
-                    &ngsp;<button type="button" appLink (click)="keep()" i18n>
+                    <button type="button" appLink (click)="keep()" i18n>
                       Keep the app on {{ connection.account }}
                     </button>
                   </p>
