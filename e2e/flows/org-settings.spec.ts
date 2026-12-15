@@ -212,6 +212,7 @@ async function routeGithub(page: Page, state: () => keyof typeof HEALTH): Promis
             installUrl: 'http://localhost/api/v1/code/github/install',
           },
           account: 'dispatch-team',
+          accountType: 'Organization',
           since: ago(60 * 24 * 3),
           lastHeardAt: heard(),
           manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',

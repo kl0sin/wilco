@@ -797,6 +797,7 @@ describe('code linked to issues', () => {
           installUrl: 'http://localhost:3000/api/v1/code/github/install',
         },
         account: ACCOUNT,
+        accountType: 'Organization',
         // The installation's settings on the organisation (the seed's default kind of account).
         manageUrl: `${stubUrl}/organizations/${ACCOUNT}/settings/installations/${INSTALLATION_ID}`,
       });
@@ -1083,7 +1084,12 @@ describe('code linked to issues', () => {
       const read = await project();
       expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
       // The new App is not installed yet: the old App's installation ended with it.
-      expect(read.connection).toMatchObject({ state: 'created', app: { slug: 'wilco-dispatch' } });
+      // The stub's owner names no type: the account's kind is not known.
+      expect(read.connection).toMatchObject({
+        state: 'created',
+        app: { slug: 'wilco-dispatch' },
+        accountType: null,
+      });
       expect(read.repositories).toEqual([]);
     });
 
@@ -1134,7 +1140,9 @@ describe('code linked to issues', () => {
         `${stubUrl}/organizations/${ACCOUNT}/settings/installations/8800101`,
       );
       expect(await manage('User')).toBe(`${stubUrl}/settings/installations/8800101`);
+      expect((await project()).connection.accountType).toBe('User');
       expect(await manage(null)).toBe(`${stubUrl}/apps/wilco-dispatch`);
+      expect((await project()).connection.accountType).toBeNull();
       await manage('Organization');
       expect(installed.repositories.map((r) => r.fullName)).toEqual(['dispatch-team/dispatch-ops']);
       expect(
