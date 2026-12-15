@@ -294,14 +294,38 @@ for (const viewport of [
         await expect(page.getByRole('heading', { level: 2, name: 'GitHub' })).toBeVisible();
         await expect(page.getByText('Connected on')).toBeVisible();
         const tick = page.getByRole('checkbox', { name: 'dispatch-web', exact: true });
+        // A tick only marks the row; the save bar sends the set (github-setup, option A).
+        await tick.check();
+        await expect(page.getByText('Added when you save')).toBeVisible();
+        const bar = page.getByRole('region', { name: 'Unsaved changes' });
+        await expect(bar).toBeVisible();
         const ticked = page.waitForResponse(
           (r) =>
             r.url().endsWith(`/projects/${key}/code/repositories`) &&
             r.request().method() === 'PUT',
         );
-        await tick.check();
+        await bar.getByRole('button', { name: 'Save' }).click();
         expect((await ticked).ok()).toBe(true);
-        await expect(tick).toBeChecked();
+        await expect(page.getByRole('region', { name: 'Changes saved' })).toContainText('Saved');
+        // Saved, dispatch-web stands under the project's repositories, its words in its name.
+        await expect(page.locator('app-code-settings .repos li')).toHaveText([
+          /^dispatch-web\s+Branches and pull requests( · Also used by .+)?$/,
+        ]);
+        const used = page.locator('app-code-settings .repos').getByRole('checkbox');
+        await expect(used).toBeChecked();
+        // Leaving with an unsaved tick asks first; Stay keeps it, and Discard puts the tick back.
+        await used.uncheck();
+        await expect(page.getByText('Removed when you save')).toBeVisible();
+        await page.getByRole('link', { name: 'Organisation › GitHub' }).click();
+        const leave = page.getByRole('dialog', { name: 'Leave without saving?' });
+        await leave.getByRole('button', { name: 'Stay' }).click();
+        await expect(leave).toHaveCount(0);
+        await expect(used).not.toBeChecked();
+        await page
+          .getByRole('region', { name: 'Unsaved changes' })
+          .getByRole('button', { name: 'Discard' })
+          .click();
+        await expect(used).toBeChecked();
         // dispatch-web is the last of 85 rows: at 390 the tick scrolled it far down, where axe counts the rows half under the sticky top line as too small. Read the page from its top.
         await page.evaluate(() => window.scrollTo(0, 0));
         await checkAccessibility(page, `Settings › Code and environments at ${viewport.width}`);
