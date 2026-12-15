@@ -167,6 +167,27 @@ describe('CodeStore', () => {
     expect(store.project('DSP')?.version).toBe(10);
   });
 
+  it('a command behind a refused one keeps the version shown when it was asked: the set read again is not saved over', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/code': [ok(CODE_PROJECT), ok({ ...CODE_PROJECT, version: 8 })],
+      'PATCH /projects/DSP/code': {
+        status: 409,
+        body: { statusCode: 409, code: 'version_conflict', message: 'Stale' },
+      },
+      'PUT /projects/DSP/code/repositories': {
+        status: 409,
+        body: { statusCode: 409, code: 'version_conflict', message: 'Stale' },
+      },
+    });
+    await store.loadProject('DSP');
+    await Promise.all([store.savePrefix('DSP', 'fix/'), store.saveRepositories('DSP', [])]);
+    expect(
+      calls
+        .filter((call) => call.method === 'PUT')
+        .map((call) => (call.body as { version: number }).version),
+    ).toEqual([7]);
+  });
+
   it('reads where an issue is each time the page asks, and once for a list’s hover card; a release and its draft', async () => {
     const { store, calls } = setup({
       'GET /issues/DSP-221/environments': ok(DSP_221_WHERE),

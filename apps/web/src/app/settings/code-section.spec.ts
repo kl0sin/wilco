@@ -281,6 +281,9 @@ describe('CodeSettingsSection', () => {
       more: { 'PUT /projects/FLT/code/repositories': ok({ ...theirs, version: 9 }) },
     });
     el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    // A tick undone by hand is no longer the person's: someone else's add of it stands.
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
     await fixture.whenStable();
     await TestBed.inject(CodeStore).loadProject('FLT', true);
     await fixture.whenStable();

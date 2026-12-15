@@ -100,8 +100,8 @@ export class CodeStore {
   private readonly healths = signal<ReadonlyMap<string, Read<CodeGithubHealth>>>(new Map());
   /** Projects asked for, per person. */
   private readonly asked = new Set<string>();
-  /** Each project's last code command, which the next one waits for (`command`). */
-  private readonly queues = new Map<string, Promise<CodeOutcome>>();
+  /** Each project's code command still on its way, answering the version it saved (null when it did not): the next one waits for it (`command`). */
+  private readonly queues = new Map<string, Promise<number | null>>();
 
   project(key: string): CodeProject | null | undefined {
     return this.mine(this.projects, key);
@@ -494,28 +494,34 @@ export class CodeStore {
     );
   }
 
-  /** A project's code commands run one after another, each with the version the one before answered: a prefix saved on blur and the repositories' Save in the same click are not each other's conflict. */
+  /** A project's code commands run one after another: one asked while another is on its way sends the version that one saved (a prefix saved on blur and the repositories' Save in the same click are not each other's conflict), or, when that one did not save, the version shown when it was asked, so a set read again after a refusal is never saved over. */
   private command(
     key: string,
     send: (version: number) => Promise<ApiResult<CodeProject>>,
   ): Promise<CodeOutcome> {
-    if (!this.project(key)) return Promise.resolve({ ok: false, reason: 'failed' });
+    const shown = this.project(key);
+    if (!shown) return Promise.resolve({ ok: false, reason: 'failed' });
     const personId = this.personId();
-    const turn = async (): Promise<CodeOutcome> => {
-      const shown = this.project(key);
-      if (!shown || personId !== this.personId()) return { ok: false, reason: 'failed' };
-      const answer = await send(shown.version);
+    const ahead = this.queues.get(key) ?? Promise.resolve(null);
+    const done = ahead.then(async (saved): Promise<[CodeOutcome, number | null]> => {
+      const answer = await send(saved ?? shown.version);
       if (answer.ok) {
         if (personId === this.personId())
           this.put(this.projects, key, { personId, value: answer.data });
-        return { ok: true };
+        return [{ ok: true }, answer.data.version];
       }
       if ([403, 404, 409].includes(answer.status)) await this.loadProject(key, true);
-      return outcomeOf(answer);
-    };
-    const done = (this.queues.get(key) ?? Promise.resolve()).then(turn, turn);
-    this.queues.set(key, done);
-    return trackPending(this.tasks, () => done);
+      return [outcomeOf(answer), null];
+    });
+    const tail = done.then(
+      ([, saved]) => saved,
+      () => null,
+    );
+    this.queues.set(key, tail);
+    void tail.then(() => {
+      if (this.queues.get(key) === tail) this.queues.delete(key);
+    });
+    return trackPending(this.tasks, () => done.then(([outcome]) => outcome));
   }
 
   private put<T>(map: WritableSignal<ReadonlyMap<string, T>>, key: string, value: T): void {

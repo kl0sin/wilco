@@ -311,9 +311,13 @@ export class CodeSettingsSection implements HasDraft {
       : [name.slice(0, at), name.slice(at, at + typed.length), name.slice(at + typed.length)];
   }
 
-  /** Marks a tick: nothing is saved until Save. */
+  /** Marks a tick: nothing is saved until Save. A tick undone by hand is dropped, so it never undoes another person's change read later. */
   protected tick(id: string, on: boolean): void {
-    this.draft.set(new Map(this.draft()).set(id, on));
+    const draft = new Map(this.draft());
+    const stored = this.code.project(this.key())?.repositories.find((repo) => repo.id === id);
+    if (on === stored?.used) draft.delete(id);
+    else draft.set(id, on);
+    this.draft.set(draft);
     this.saved.set(false);
   }
 
