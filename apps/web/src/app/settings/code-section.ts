@@ -196,8 +196,8 @@ export class CodeSettingsSection implements HasDraft {
 
   /** The project whose fresh read has answered for the person signed in: nothing is drawn before it, so an older read of the store (another page's, another person's) never shows here. */
   protected readonly fresh = signal<string | null>(null);
-  /** The ticks not saved yet: null while they are what is stored. */
-  private readonly draft = signal<ReadonlySet<string> | null>(null);
+  /** The person's own ticks not saved yet, by repository (ticked or not), laid over whatever is stored now: a set read again (a conflict, a saved rule) keeps another person's change. Null while there are none. */
+  private readonly draft = signal<ReadonlyMap<string, boolean> | null>(null);
   /** The last save worked and nothing was ticked since: the save bar stays with "Saved". */
   protected readonly saved = signal(false);
   /** The other repositories' fold, and the filter's words. */
@@ -208,16 +208,19 @@ export class CodeSettingsSection implements HasDraft {
     const repos = this.code.project(this.key())?.repositories ?? [];
     const used = repos.filter((repo) => repo.used);
     const others = repos.filter((repo) => !repo.used);
-    const typed = this.filter().trim().toLowerCase();
+    const filters = others.length >= FILTER_FROM;
+    // The filter applies only while its field shows: a Save that leaves eight others takes both away.
+    const typed = filters ? this.filter().trim().toLowerCase() : '';
     return {
       used,
       others,
+      typed,
       matching: typed
         ? others.filter((repo) => this.short(repo.fullName).toLowerCase().includes(typed))
         : others,
       /** Folded behind one line only when the project uses something and the others need the filter. */
       folds: used.length > 0 && others.length >= FILTER_FROM,
-      filters: others.length >= FILTER_FROM,
+      filters,
     };
   });
   /** A tick differs from what is stored. */
@@ -226,7 +229,7 @@ export class CodeSettingsSection implements HasDraft {
     return (
       draft !== null &&
       (this.code.project(this.key())?.repositories ?? []).some(
-        (repo) => draft.has(repo.id) !== repo.used,
+        (repo) => (draft.get(repo.id) ?? repo.used) !== repo.used,
       )
     );
   });
@@ -263,7 +266,7 @@ export class CodeSettingsSection implements HasDraft {
 
   /** The box as ticked now, saved or not. */
   protected ticked(repo: CodeRepository): boolean {
-    return this.draft()?.has(repo.id) ?? repo.used;
+    return this.draft()?.get(repo.id) ?? repo.used;
   }
 
   /** A used row's words: "Removed when you save" once unticked, else what wilco reads there; then who else uses it, for an Admin. */
@@ -301,7 +304,7 @@ export class CodeSettingsSection implements HasDraft {
   /** The name split around the filter's words, which the template marks. */
   protected parts(fullName: string): readonly [string, string, string] {
     const name = this.short(fullName);
-    const typed = this.filter().trim().toLowerCase();
+    const typed = this.lists().typed;
     const at = typed ? name.toLowerCase().indexOf(typed) : -1;
     return at < 0
       ? [name, '', '']
@@ -310,25 +313,20 @@ export class CodeSettingsSection implements HasDraft {
 
   /** Marks a tick: nothing is saved until Save. */
   protected tick(id: string, on: boolean): void {
-    const repos = this.code.project(this.key())?.repositories ?? [];
-    const ticks = new Set(this.draft() ?? repos.filter((repo) => repo.used).map((repo) => repo.id));
-    if (on) ticks.add(id);
-    else ticks.delete(id);
-    this.draft.set(ticks);
+    this.draft.set(new Map(this.draft()).set(id, on));
     this.saved.set(false);
   }
 
-  /** Sends the whole set once, with the version shown; the rows then move to where they now belong. A refused or failed save keeps the ticks. */
+  /** Sends the whole set once (what is stored with the person's ticks over it), with the version shown; the rows then move to where they now belong. A refused or failed save keeps the ticks. */
   protected async save(): Promise<void> {
     const key = this.key();
-    const draft = this.draft();
-    if (!this.dirty() || !draft || this.saving()) return;
+    if (!this.dirty() || this.saving()) return;
     const repos = this.code.project(key)?.repositories ?? [];
     this.saving.set(true);
     const stood = measure(this.host);
     const outcome = await this.code.saveRepositories(
       key,
-      repos.filter((repo) => draft.has(repo.id)).map((repo) => repo.id),
+      repos.filter((repo) => this.ticked(repo)).map((repo) => repo.id),
     );
     this.saving.set(false);
     if (outcome.ok) {
@@ -340,18 +338,18 @@ export class CodeSettingsSection implements HasDraft {
     }
     const words = refusalText(outcome, {
       failed: $localize`The repositories were not saved. Try again.`,
-      rules: { ...CODE_RULES, repository_in_use: this.inUse(draft) },
+      rules: { ...CODE_RULES, repository_in_use: this.inUse() },
     });
     if (words) this.toasts.show(words);
   }
 
   /** "Not saved. An environment reads dispatch-api.": the unticked repository an environment reads, by name. */
-  private inUse(draft: ReadonlySet<string>): string {
+  private inUse(): string {
     const code = this.code.project(this.key());
     const read = code?.repositories.find(
       (repo) =>
         repo.used &&
-        !draft.has(repo.id) &&
+        !this.ticked(repo) &&
         code.environments.some((env) => env.repositoryId === repo.id),
     );
     return read

@@ -10,6 +10,7 @@ import {
   CODE_PROJECT_SUSPENDED,
   REPOSITORIES,
 } from '../code/testing';
+import { CodeStore } from '../code/code.store';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -198,6 +199,101 @@ describe('CodeSettingsSection', () => {
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
     expect(text(el.querySelector('.others .quiet'))).toBe('No repository matches “nothing”.');
+  });
+
+  it('a Save that leaves eight others takes the filter away with its field: every other shows', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      ...REPOSITORIES[2]!,
+      id: `5a1e0c0d-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+      fullName: `dispatch-team/route-tool-${i}`,
+    }));
+    const { el, fixture, text } = await render(
+      { ...CODE_PROJECT, repositories: [...REPOSITORIES.slice(0, 2), ...many] },
+      {
+        more: {
+          'PUT /projects/FLT/code/repositories': ok({
+            ...CODE_PROJECT,
+            version: 8,
+            repositories: [
+              ...REPOSITORIES.slice(0, 2),
+              ...many.map((repo, i) => ({ ...repo, used: i === 3 })),
+            ],
+          }),
+        },
+      },
+    );
+    el.querySelector<HTMLButtonElement>('app-disclosure button')!.click();
+    await fixture.whenStable();
+    const field = el.querySelector<HTMLInputElement>('app-search-field input')!;
+    field.value = 'tool-3';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-search-field, mark, [data-key="no-match"]')).toBeNull();
+    expect(el.querySelectorAll('.cells li')).toHaveLength(8);
+    expect(text(el.querySelector('.cells li'))).toBe('route-tool-0');
+  });
+
+  it('after a conflict, the ticks stay the person’s own over the set read again: another person’s repository stays, and the next Save keeps it', async () => {
+    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const theirs = {
+      ...CODE_PROJECT,
+      version: 8,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: true })),
+    };
+    const { el, fixture, text, calls } = await render([ok(CODE_PROJECT), ok(theirs)], {
+      more: {
+        'PUT /projects/FLT/code/repositories': [
+          { status: 409, body: { statusCode: 409, code: 'version_conflict', message: 'Stale' } },
+          ok({ ...theirs, version: 9 }),
+        ],
+      },
+    });
+    el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+      'dispatch-api Removed when you save',
+      'depot-kiosk Branches and pull requests',
+    ]);
+    expect(fixture.componentInstance.dirty()).toBe(true);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { version: 7, repositoryIds: [web] },
+      { version: 8, repositoryIds: [web, kiosk] },
+    ]);
+  });
+
+  it('a read again while ticks are unsaved (a saved rule reads the code settings) keeps only the person’s own ticks over what is stored now', async () => {
+    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const theirs = {
+      ...CODE_PROJECT,
+      version: 8,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: true })),
+    };
+    const { el, fixture, text, calls } = await render([ok(CODE_PROJECT), ok(theirs)], {
+      more: { 'PUT /projects/FLT/code/repositories': ok({ ...theirs, version: 9 }) },
+    });
+    el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    await fixture.whenStable();
+    await TestBed.inject(CodeStore).loadProject('FLT', true);
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+      'dispatch-api Removed when you save',
+      'depot-kiosk Branches and pull requests',
+    ]);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { version: 8, repositoryIds: [web, kiosk] },
+    ]);
   });
 
   it('shows every repository open while the project uses none, with no heading over the others', async () => {
