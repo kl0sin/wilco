@@ -6,7 +6,9 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
-When you upgrade, `migrate` adds triggers that tell each API process, through PostgreSQL's `LISTEN` and `NOTIFY`, which projects and issues a write changed (live updates, migration `0035_live`), and the tables named below. Live updates need `DATABASE_URL` to reach PostgreSQL directly or through a pooler in session mode: with PgBouncer in transaction mode, pages change only when they are read again ([Live updates](docs/self-host/proxy-and-internet.md#live-updates)).
+## [0.2.0] - 2026-12-15
+
+When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` from `ghcr.io/kl0sin/wilco:0.1` to `ghcr.io/kl0sin/wilco:0.2` (a pull on `:0.1` never takes 0.2), and take `deploy/compose.yml` from v0.2.0 if you want `ALLOWED_EMAIL_DOMAINS` to be optional ([Back up, restore and upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). Then `migrate` adds triggers that tell each API process, through PostgreSQL's `LISTEN` and `NOTIFY`, which projects and issues a write changed (live updates, migration `0035_live`), and the tables named below. Live updates need `DATABASE_URL` to reach PostgreSQL directly or through a pooler in session mode: with PgBouncer in transaction mode, pages change only when they are read again ([Live updates](docs/self-host/proxy-and-internet.md#live-updates)).
 
 ### Added
 

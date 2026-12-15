@@ -1,7 +1,7 @@
 {
   "//": "The npm name (the owner's choice, 2026-12-11) is also in README.md, docs/guide and apps/web's CLI_PACKAGE. A release tag stages it on npm through trusted publishing, and the owner approves it on npmjs.com (.github/workflows/cli-publish.yml).",
   "name": "@kl0sin/wilco",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "wilco from the terminal: every issue, release, idea and file, with sign-in through the browser.",
   "keywords": [
     "wilco",

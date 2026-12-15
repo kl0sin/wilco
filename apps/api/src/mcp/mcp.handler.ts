@@ -50,7 +50,7 @@ export type McpRequest = IncomingMessage & {
 // The largest body the SDK reads, on both of its layers; it answers 413 past it. Read only after the bearer is checked.
 const BODY_LIMIT = 512 * 1024; // add_attachment's inline file, 256 KB at most, as base64 (attachments design, "Over MCP")
 // The version is apps/api's package version; the instructions are built per token (serverInstructions).
-const INFO = { name: 'wilco', title: 'wilco', version: '0.1.1' };
+const INFO = { name: 'wilco', title: 'wilco', version: '0.2.0' };
 
 /** The server's name with wilco's icons (MCP 2025-11-25 `icons`: PNGs, which clients must support, and the SVG) and its address, all on the install's own origin, as the spec asks of icon URLs. Whether a client shows them is its own choice. */
 export function serverInfo(baseUrl: string): Implementation {
