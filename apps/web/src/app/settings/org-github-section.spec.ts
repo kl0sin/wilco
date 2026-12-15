@@ -367,6 +367,28 @@ describe('OrgGithubSection', () => {
     expect(click()).toBe(false);
   });
 
+  it('Enter in the login field creates the app as the button does', async () => {
+    const { el, text, fixture } = await render(CODE_GITHUB_NONE);
+    const create = el.querySelector<HTMLAnchorElement>('.act a')!;
+    const followed: boolean[] = [];
+    create.addEventListener('click', (event) => {
+      followed.push(!event.defaultPrevented);
+      event.preventDefault();
+    });
+    const field = el.querySelector<HTMLInputElement>('input[name="account"]')!;
+    const enter = () => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    enter();
+    await fixture.whenStable();
+    expect(text(el.querySelector('app-form-field.account'))).toContain(
+      'Type the organisation’s GitHub login.',
+    );
+    field.value = 'dispatch-team';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    enter();
+    expect(followed).toEqual([false, true]);
+  });
+
   it('created: on which account and its kind, Install it on GitHub through wilco’s install route, and another account with what it replaces', async () => {
     const own = {
       ...CODE_GITHUB_CREATED,

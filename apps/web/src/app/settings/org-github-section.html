@@ -96,6 +96,7 @@
                         (input)="
                           account.set($any($event.target).value.trim()); accountError.set(null)
                         "
+                        (keydown.enter)="create.click()"
                       />
                     </app-form-field>
                   }
@@ -113,9 +114,14 @@
                 </fieldset>
                 <p class="why" i18n>Only repositories on that account can use the app.</p>
                 <div class="act">
-                  <a appButton="ink" size="xl" [href]="connectUrl()" (click)="connect($event)">{{
-                    createWords()
-                  }}</a>
+                  <a
+                    #create
+                    appButton="ink"
+                    size="xl"
+                    [href]="connectUrl()"
+                    (click)="connect($event)"
+                    >{{ createWords() }}</a
+                  >
                 </div>
               }
             </div>
