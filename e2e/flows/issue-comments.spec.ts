@@ -1,7 +1,7 @@
 import { expect, test, type APIResponse, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Comments on an issue (comments plan Tasks 2.9 and 3.10): comments arrive through the API and MCP, and the issue's Activity shows them among the changes, newest first, with the filter, the deleted line, the link to one comment and Copy link; then people write, edit and delete them on the page. The flows share one database during a run: the projects and the people are new on every run.
@@ -226,7 +226,7 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await expect(page.getByText('There is no such comment on this issue.')).toBeVisible();
 
     // Reduced motion: a link lands with focus and nothing moves. What the toast above started finishes first: a transition begun before the switch keeps its old duration.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await expect.poll(() => moving(page)).toEqual([]);
     await open(page, `#comment-${edited.id}`);
     await expect(editedRow).toBeFocused();
@@ -264,6 +264,25 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     );
     const narrowMore = row(narrow, edited.id).getByRole('button', { name: /^Actions for / });
     expect(await narrowMore.evaluate((node) => getComputedStyle(node).opacity)).toBe('1');
+    // Focus moving up stops below the sticky top line, not under it (WCAG 2.4.11): "⋯" half above the window's top (one wholly out of sight the browser centres), Shift+Tab from the control after it brings it back clear of the line.
+    const readFrom = await narrow.evaluate(() => window.scrollY);
+    await narrowMore.focus();
+    await narrow.keyboard.press('Tab');
+    await narrowMore.evaluate((node) =>
+      window.scrollBy({
+        top: node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2,
+        behavior: 'instant',
+      }),
+    );
+    await narrow.keyboard.press('Shift+Tab');
+    await expect(narrowMore).toBeFocused();
+    const topLine = await narrow.locator('.top-line').boundingBox();
+    if (!topLine) throw new Error('the top line has no box at 390 px');
+    expect(Math.round((await narrowMore.boundingBox())?.y ?? Number.NaN)).toBeGreaterThanOrEqual(
+      Math.round(topLine.y + topLine.height),
+    );
+    // axe reads the stream where it was before: a control left half under the top line counts as a target too small.
+    await narrow.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), readFrom);
     await checkAccessibility(narrow, 'the stream at 390 px, light');
     await narrow.emulateMedia({ colorScheme: 'dark' });
     await checkAccessibility(narrow, 'the stream at 390 px, dark');
@@ -683,7 +702,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await expect(rows(narrow).first()).toContainText('Written on a phone.');
 
     // Reduced motion: a send moves nothing.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await sendFromComposer(page, 'Reduced motion.');
     await expect(rows(page).first()).toContainText('Reduced motion.');
     expect(await moving(page)).toEqual([]);
@@ -835,7 +854,7 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
   await expect(editorOf(mine)).toHaveCount(0);
 
   // Reduced motion: Escape moves nothing.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await writeButton(page).click();
   await expect(editorOf(composer(page))).toBeFocused();
   await page.keyboard.type('Quiet.');
@@ -865,6 +884,13 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
     expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
+    // axe from the top of the page. When the stamped key wraps the title to two lines, Write a comment starts below the fold and the tap above scrolls it to the window's middle, which this short page clamps at its end: there the Details toggle stands half under the sticky top line, and axe counts Menu and the wilco link over it as a target too small (target-size, partially obscured; issue-comments:714, 2026-12-13). Any scroll position can put a control under that line; at the top none is.
+    await narrow.getByRole('heading', { level: 1 }).evaluate((heading) => {
+      let page: Element | null = heading.parentElement;
+      while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY))
+        page = page.parentElement;
+      (page ?? document.scrollingElement)?.scrollTo({ top: 0, behavior: 'instant' });
+    });
     await checkAccessibility(narrow, 'the composer with Draft kept at 390 px');
   } finally {
     await narrowContext.close();

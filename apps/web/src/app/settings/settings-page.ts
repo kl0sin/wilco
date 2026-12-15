@@ -26,7 +26,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { SettingsNav } from './settings-nav';
 import { SettingsStore } from './settings.store';
 
-/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the nav column and the section in a split with an aside: beside General the preview of the project as others see it, which General's draft feeds through the store as one types; beside the other sections the "What settings change" note. A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section but Deleted issues, which the nav offers to Admins only; the lead tells them why nothing can be changed (decision 36). */
+/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the section tabs and the section in a split with an aside: beside General the preview of the project as others see it, which General's draft feeds through the store as one types; under the other sections the "What settings change" note; from 844 px of sheet the page takes the whole sheet (settings-width option 3). A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section but Deleted issues, which the nav offers to Admins only; the lead tells them why nothing can be changed (decision 36). */
 @Component({
   selector: 'app-settings-page',
   imports: [
@@ -154,6 +154,18 @@ import { SettingsStore } from './settings.store';
       border-radius: var(--radius-field);
     }
     @media (width < 900px) {
+      .form-wait {
+        max-inline-size: none;
+      }
+    }
+    /* The whole sheet from 844 px of it (settings-width option 3, the owner's choice of 2026-12-14): the aside's words under the section, at a reading measure; no aside beside the waiting form. */
+    @container sheet (width >= 844px) {
+      app-split.under {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .under > aside {
+        max-inline-size: var(--measure-reading);
+      }
       .form-wait {
         max-inline-size: none;
       }

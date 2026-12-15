@@ -5,6 +5,7 @@ import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
+import { FakeLive, fakeLive } from '../live/testing';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { CommandRegistry } from '../commands/command-registry';
@@ -47,10 +48,17 @@ async function render(
     me = (): Me => ON_BOARD,
     more = {} as Record<string, Reply | readonly Reply[]>,
     url = '/',
+    /** Holds the first read of the board until it resolves; the page is then not waited for. */
+    first = null as Promise<void> | null,
   } = {},
 ) {
   const server = fakeServer({ 'GET /ideas': ideas, ...more });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  let boardReads = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (first && url.endsWith('/ideas') && boardReads++ === 0) await first;
+    return server.fetch(input, init);
+  });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -65,7 +73,8 @@ async function render(
   const fixture = TestBed.createComponent(IdeasPage);
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
-  await fixture.whenStable();
+  if (first) fixture.detectChanges();
+  else await fixture.whenStable();
   const words = (selector: string) =>
     el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
   return { fixture, el, words, server };
@@ -84,6 +93,39 @@ describe('IdeasPage', () => {
       words('h1'),
       words('app-page-header p'),
     ]).toEqual([true, 'Ideas', 'What the business asked for, and how far each thing has come.']);
+  });
+
+  it('reads the board again, quietly, when a nudge names its Ideas project, and keeps it when that read fails (live updates design)', async () => {
+    const { el, server, words } = await render([board(), { status: 500, body: {} }]);
+    const own = ideasBoard().project.key;
+    const reads = () => server.calls.filter((call) => call.path === '/ideas').length;
+    await fakeLive().tell({ project: 'DSP', keys: ['DSP-1'] });
+    expect(reads()).toBe(1);
+    await fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    expect(reads()).toBe(2);
+    expect(words('h1')).toBe('Ideas');
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('reads the board again once its first read has answered, when a nudge came while it was on its way (review 2026-12-12)', async () => {
+    let open = () => undefined as void;
+    const first = new Promise<void>((resolve) => (open = resolve));
+    const { fixture, server } = await render([board(), board()], { first });
+    const own = ideasBoard().project.key;
+    const told = fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    open();
+    await told;
+    await fixture.whenStable();
+    expect(server.calls.filter((call) => call.path === '/ideas')).toHaveLength(2);
+  });
+
+  it('watches its project once across reads, so a nudge owed during a read is not dropped by watching anew (night CI 2026-12-11)', async () => {
+    const watch = vi.spyOn(FakeLive.prototype, 'watch');
+    const { fixture } = await render([board(), board()]);
+    const own = ideasBoard().project.key;
+    await fakeLive().tell({ project: own, keys: [`${own}-3`] });
+    await fixture.whenStable();
+    expect(watch).toHaveBeenCalledTimes(1);
   });
 
   /** The page while `GET /ideas` is on its way, for the person the session names; `answer` lets the read through. */

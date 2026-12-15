@@ -94,13 +94,15 @@ describe('ProjectNav', () => {
       const { el, links } = await at(url);
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Project');
       const mark = (name: string) => (current === name ? 'page' : null);
+      // The page shown keeps its address's filters on its own link.
+      const href = (path: string) => (url.split('?')[0] === path ? url : path);
       expect(links()).toEqual([
-        ['Issues', '/projects/FLT/issues', mark('Issues')],
-        ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
-        ['Board', '/projects/FLT/board', mark('Board')],
+        ['Issues', href('/projects/FLT/issues'), mark('Issues')],
+        ['Backlog', href('/projects/FLT/backlog'), mark('Backlog')],
+        ['Board', href('/projects/FLT/board'), mark('Board')],
         ['Releases', '/projects/FLT/releases', null],
-        ['Members', '/projects/FLT/members', mark('Members')],
-        ['Settings', '/projects/FLT/settings', mark('Settings')],
+        ['Members', href('/projects/FLT/members'), mark('Members')],
+        ['Settings', href('/projects/FLT/settings'), mark('Settings')],
       ]);
     },
   );
@@ -119,14 +121,16 @@ describe('ProjectNav', () => {
     async (url, current) => {
       const { links } = await at(url, LIST, 'IDEA', [FLTI]);
       const mark = (name: string) => (current === name ? 'page' : null);
+      // The page shown keeps its address's filters on its own link.
+      const href = (path: string) => (url.split('?')[0] === path ? url : path);
       expect(links()).toEqual([
-        ['Issues', '/projects/FLT/issues', mark('Issues')],
-        ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
-        ['Board', '/projects/FLT/board', mark('Board')],
+        ['Issues', href('/projects/FLT/issues'), mark('Issues')],
+        ['Backlog', href('/projects/FLT/backlog'), mark('Backlog')],
+        ['Board', href('/projects/FLT/board'), mark('Board')],
         ['Releases', '/projects/FLT/releases', null],
-        ['Ideas', '/projects/FLT/ideas', mark('Ideas')],
-        ['Members', '/projects/FLT/members', mark('Members')],
-        ['Settings', '/projects/FLT/settings', mark('Settings')],
+        ['Ideas', href('/projects/FLT/ideas'), mark('Ideas')],
+        ['Members', href('/projects/FLT/members'), mark('Members')],
+        ['Settings', href('/projects/FLT/settings'), mark('Settings')],
       ]);
     },
   );

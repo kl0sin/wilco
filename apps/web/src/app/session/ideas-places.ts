@@ -21,6 +21,12 @@ export function parentOf(places: readonly IdeasPlace[], key: string | null): str
   return places.find((place) => place.key === key)?.parentKey ?? null;
 }
 
+/** Whether a key is an idea's, known before the issue is read: its project is exactly the organisation's Ideas or a project's Ideas the person reads, never a guess from the key's letters (`DSPI-1` is an idea where DSPI is Dispatch's Ideas, `IDEAS-1` is not beside the board IDEA). */
+export function isIdeaKey(session: SessionStore, key: string): boolean {
+  const project = key.replace(/-[0-9]+$/, '');
+  return project === session.ideasBoard()?.key || parentOf(ideasPlaces(session), project) !== null;
+}
+
 /** The start's answer: the Ideas' key and the version its Undo archives at. */
 interface Started {
   key: string;

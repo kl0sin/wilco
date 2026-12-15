@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
+import { heldAtMost } from '../issues.js';
 
 // Issue preview plan, task 4a.3: the pane on the backlog. A plain click on a row (the backlog grouped by epic, One list, a sprint's) opens the docked pane over the sprints, J and K walk the list the issue is in across its epic groups, and any pick-up (a row's real drag, a fast drop, an epic group's head, Alt+Arrow) closes the pane at once, the drop keeping its toast and Undo; Escape and Back close it; below 900 px a tap goes to the page. Its own project (keys new on every run), so a run on the same database never meets another's. Invented data only.
 const run = stampNow().toString(36).toUpperCase().slice(-6);
@@ -351,7 +352,7 @@ test.describe('the pane on the backlog', () => {
         let release = () => undefined as void;
         const held = new Promise<void>((done) => (release = done));
         await page.route(`**/api/v1/issues/${k['b1']}`, async (route) => {
-          await held;
+          await heldAtMost(held);
           await route.continue();
         });
         await row(page, k['b1']!).click();

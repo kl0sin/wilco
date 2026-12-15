@@ -43,6 +43,8 @@ The change is saved at once and shows in **Activity**.
 
 An epic has a **Colour** row instead of **Parent**. Which rows your project shows depends on its settings. See [Add custom fields](../admin/add-custom-fields.md).
 
+When someone else changes a value while you read the issue, it changes in place, and for a few seconds a tag beside it says who, such as "Maja W. · Claude Code". On a phone with **Details** folded, the tag stands beside the status at the top.
+
 ## Your project's own fields
 
 - A **Select**, **Multi-select** or **Person** field opens a menu. While the field has a value, **Clear** at the end of the menu takes it away.
@@ -56,6 +58,8 @@ If a list field has no options yet, its menu says "Nothing to choose from." The 
 
 1. Click the title.
 2. Change it. Enter saves, Escape leaves it as it was.
+
+If someone else changes the title while you write, a note under it says so, such as "Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs."
 
 ## Change the labels
 
@@ -77,7 +81,7 @@ Press ⌘K (Ctrl+K on Windows and Linux) on an issue and type what you want: **A
 
 - Up to 20 labels on an issue, each at most 50 characters. A title has at most 255 characters.
 - An issue takes at most 20 of a **Multi-select** field's options, and up to 2,000 characters in a text field.
-- If someone else changed the issue a moment before you, wilco says "This issue changed while you were editing. Your change was not saved." Look at the issue again and make your change.
+- If someone else changed the issue a moment before you and no note told you, wilco says "This issue changed while you were editing. Your change was not saved." Look at the issue again and make your change.
 - In an archived project every issue is read-only.
 
 ## With an assistant

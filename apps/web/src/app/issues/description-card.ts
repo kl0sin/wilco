@@ -117,6 +117,8 @@ const SAVING = $localize`Saving the description…`;
           (commit)="commit()"
           (escaped)="escape()"
         />
+        <!-- Someone changed the description while it is written here (live updates design, "Conflicts"): a polite status above Save, there before it speaks. -->
+        <p class="note" role="status">{{ note() }}</p>
         <app-editor-foot
           [length]="draft().length"
           [restored]="restored()"
@@ -140,6 +142,16 @@ const SAVING = $localize`Saving the description…`;
     </section>
   `,
   styles: `
+    .note {
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    /* Empty, it takes no room but stays in the page, so what comes into it is spoken. */
+    .note:empty {
+      margin: 0;
+    }
     :host {
       display: block;
       min-inline-size: 0;
@@ -300,6 +312,8 @@ export class DescriptionCard {
   readonly kept = input(false);
   /** The draft's save is on its way: Save is busy (it keeps focus, swallows presses and says "Saving the description…" once the wait lasts). */
   readonly saving = input(false);
+  /** Who changed the description while it is written here, in words; null says nothing. */
+  readonly note = input<string | null>(null);
   readonly edit = output();
   readonly typed = output<string>();
   readonly save = output();

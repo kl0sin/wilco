@@ -13,7 +13,8 @@ import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SearchField } from '../ui/atoms/search-field';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Select, type SelectOption } from '../ui/molecules/select';
-import type { PersonProject, UserListItem } from '@wilco/contracts';
+import type { Invitation, PersonProject, UserListItem } from '@wilco/contracts';
+import { InviteForm } from '../people/invite-form';
 import { PeopleTable } from '../people/people-table';
 import { rowActions } from '../people/row-actions';
 import { NOW } from '../ui/format/now';
@@ -66,6 +67,7 @@ const person = (id: string, name: string): PersonRef => ({
     ResultSummary,
     StatusGlyph,
     PeopleTable,
+    InviteForm,
   ],
   providers: [{ provide: NOW, useValue: () => PEOPLE_NOW }],
   template: `
@@ -169,15 +171,28 @@ const person = (id: string, name: string): PersonRef => ({
     </ul>
 
     <h3 i18n>
-      People's table, as an Owner sees it: sorted by Last seen; a header sorts, again turns it round
+      People's table, as an Owner sees it: two open invitations first, then everyone sorted by Last
+      seen; a header sorts, again turns it round
     </h3>
     <div class="sheet">
       <app-people-table
         [people]="table"
+        [invitations]="invited"
+        [cancellable]="everyInvitation"
         [actionsFor]="tableActions"
         [projectsOf]="projectsOf"
         [me]="table[0]?.id"
         (role)="answer.set($event.person.name + ': ' + $event.role)"
+      />
+    </div>
+
+    <h3 i18n>People's Invite line, as an Owner opens it, and with a refusal under the address</h3>
+    <div class="invite-samples">
+      <app-invite-form [roles]="inviteRoles" />
+      <app-invite-form
+        [roles]="inviteRoles"
+        refusal="tom.r@gmail.com is already invited."
+        i18n-refusal
       />
     </div>
 
@@ -323,6 +338,10 @@ const person = (id: string, name: string): PersonRef => ({
     .sheet {
       container: sheet / inline-size;
     }
+    .invite-samples {
+      display: grid;
+      gap: var(--space-24);
+    }
     h3 {
       margin: var(--space-16) 0 var(--space-8);
       font-size: var(--fs-small);
@@ -415,6 +434,25 @@ export class PeopleControls {
     }),
     row('6', 'Jan S.', 'Member', { lastSeenAt: null, joinedAt: ago(2) }),
   ];
+  /** Open invitations, as an Owner sees them: she may cancel both. */
+  protected readonly invited: readonly Invitation[] = [
+    {
+      id: '019aa0c0-0000-7000-8000-000000000301',
+      email: 'tom.r@gmail.com',
+      role: 'Member',
+      createdAt: ago(0),
+      invitedBy: 'Anna K.',
+    },
+    {
+      id: '019aa0c0-0000-7000-8000-000000000302',
+      email: 'olek.b.long.address.for.the.depot.floor@gmail.com',
+      role: 'Owner',
+      createdAt: ago(9),
+      invitedBy: 'Ewa N.',
+    },
+  ];
+  protected readonly everyInvitation = () => true;
+  protected readonly inviteRoles = ['Member', 'Admin', 'Owner'] as const;
   /** Every project of a person, as GET /users/:id/projects answers: Maja W. is in thirty, so her list has Find a project. */
   protected readonly projectsOf = (id: string): Promise<readonly PersonProject[]> => {
     const first: PersonProject[] = [

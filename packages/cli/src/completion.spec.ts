@@ -3,10 +3,15 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALIASES, COMMANDS, GLOBAL } from './commands.js';
+import { ALIASES, COMMANDS, DEFAULTS, GLOBAL } from './commands.js';
 import { completion } from './completion.js';
 
-const table = { commands: COMMANDS, aliases: ALIASES, global: Object.keys(GLOBAL) };
+const table = {
+  commands: COMMANDS,
+  aliases: ALIASES,
+  global: Object.keys(GLOBAL),
+  defaults: DEFAULTS,
+};
 const script = (shell: string) => completion(shell, table) ?? '';
 
 // What bash completes for a command line, the word under the cursor last, through the script itself.
@@ -33,6 +38,10 @@ describe('completion', () => {
     expect(complete(['login', '--with'])).toEqual(['--with-token']);
     expect(complete(['board', '--j'])).toEqual(['--json']);
     expect(complete(['completion', 'f'])).toEqual(['fish']);
+    // The short forms after a key, and --help everywhere.
+    expect(complete(['issue', 'DSP-7', '--c'])).toEqual(['--comments']);
+    expect(complete(['comment', 'DSP-7', '--b'])).toEqual(['--body-file']);
+    expect(complete(['issue', 'list', '--he'])).toEqual(['--help']);
   });
 
   it('prints scripts each shell reads without an error', () => {
@@ -49,7 +58,8 @@ describe('completion', () => {
     ).toBe('_bash_complete -F _wilco\n');
     if (existsSync('/opt/homebrew/bin/fish'))
       execFileSync('/opt/homebrew/bin/fish', ['--no-execute'], { input: script('fish') });
-  });
+    // Real shells, and zsh runs compinit in an empty home: under 1 s on a quiet machine, 4 to 9 s beside a browser run (measured 2026-12-12), so the default 5 s is too tight.
+  }, 30_000);
 
   it('gives fish every command, each with what it does, and the options of each', () => {
     const fish = script('fish');
@@ -62,6 +72,9 @@ describe('completion', () => {
     );
     expect(fish).toContain(
       "complete -c wilco -n '__fish_seen_subcommand_from login' -l with-token",
+    );
+    expect(fish).toMatch(
+      /complete -c wilco -n '__fish_seen_subcommand_from issue; and not __fish_seen_subcommand_from [a-z ]+' -l comments/,
     );
   });
 

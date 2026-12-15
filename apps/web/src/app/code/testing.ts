@@ -3,6 +3,7 @@ import type {
   CodeBranch,
   CodeCommit,
   CodeEnvironment,
+  CodeGithub,
   CodeIssue,
   CodeIssueEnvironments,
   CodeProject,
@@ -12,6 +13,10 @@ import type {
   CodeReleaseIssue,
   CodeReleaseSuggestion,
   CodeReleases,
+  CodeRepository,
+  CodeRuleCause,
+  CodeRuleDraft,
+  CodeRules,
 } from '@wilco/contracts';
 
 /** For specs and the styleguide: the Code section's invented data (round 2 of the code-and-releases prototype), typed by the contracts. Dispatch's GitHub organisation dispatch-team with dispatch-web and dispatch-api; Thu 3 Dec 2026 at 11:40, so two days back is a Tuesday. */
@@ -217,7 +222,7 @@ export const CODE_PROJECT: CodeProject = {
     state: 'installed',
     app: {
       slug: 'wilco-dispatch',
-      installUrl: 'https://wilco.dispatch.test/api/v1/code/github/install?project=DSP',
+      installUrl: 'https://wilco.dispatch.test/api/v1/code/github/install',
     },
     account: 'dispatch-team',
     since: new Date(2026, 10, 12, 10, 0).toISOString(),
@@ -271,6 +276,35 @@ export const CODE_PROJECT_CREATED: CodeProject = {
 export const CODE_PROJECT_SUSPENDED: CodeProject = {
   ...CODE_PROJECT,
   connection: { ...CODE_PROJECT.connection, state: 'suspended' },
+};
+
+const heard = ({ id, fullName, url }: CodeRepository, usedBy: (string | null)[]) => ({
+  id,
+  fullName,
+  url,
+  usedBy,
+});
+/** Organisation › GitHub, connected: every repository wilco hears, with the projects that use it. */
+export const CODE_GITHUB: CodeGithub = {
+  connection: CODE_PROJECT.connection,
+  repositories: [
+    heard(REPOSITORIES[1]!, ['Dispatch']),
+    heard(REPOSITORIES[0]!, ['Dispatch', 'Depot floor', null]),
+    heard(REPOSITORIES[2]!, []),
+  ],
+};
+/** Organisation › GitHub before the App exists, and once it does. */
+export const CODE_GITHUB_NONE: CodeGithub = {
+  connection: CODE_PROJECT_NONE.connection,
+  repositories: [],
+};
+export const CODE_GITHUB_CREATED: CodeGithub = {
+  connection: CODE_PROJECT_CREATED.connection,
+  repositories: [],
+};
+export const CODE_GITHUB_SUSPENDED: CodeGithub = {
+  ...CODE_GITHUB,
+  connection: CODE_PROJECT_SUSPENDED.connection,
 };
 
 /* ===== Delivery 4: environments, where an issue is, releases (round 2's story: 2.3.1 shipped Mon 30 Nov 16:10; DSP-219, DSP-230 and DSP-221 reached staging yesterday 09:40 with 9f2c1e0) ===== */
@@ -846,4 +880,107 @@ export const DSP_260_WHERE: CodeIssueEnvironments = {
   planned: PLANNED,
   suggestion: null,
   openPullRequests: [],
+};
+
+/* ===== Rules that move issues with their code (code rules design; the code-rules prototype's Dispatch rules), on Fleet's statuses ===== */
+
+const FLT_STATUS = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const ruleDraft = (more: Partial<CodeRuleDraft> & { toStatusId: string }): CodeRuleDraft => ({
+  trigger: 'pr_ready',
+  basePattern: null,
+  environmentId: null,
+  resolution: null,
+  direction: 'forward',
+  ...more,
+});
+const cause = (more: Partial<CodeRuleCause>): CodeRuleCause => ({
+  trigger: 'pr_merged',
+  repository: WEB,
+  number: null,
+  title: null,
+  url: null,
+  login: null,
+  branch: null,
+  environment: null,
+  sha: null,
+  ...more,
+});
+/** No rules yet: the suggested set for the software template with one environment. */
+export const CODE_RULES_EMPTY: CodeRules = {
+  version: 7,
+  rules: [],
+  suggested: [
+    ruleDraft({ trigger: 'branch_pushed', toStatusId: FLT_STATUS(403) }),
+    ruleDraft({ trigger: 'pr_ready', toStatusId: FLT_STATUS(404) }),
+    ruleDraft({ trigger: 'pr_merged', basePattern: 'main', toStatusId: FLT_STATUS(405) }),
+    ruleDraft({ trigger: 'pr_closed', toStatusId: FLT_STATUS(403), direction: 'back' }),
+  ],
+};
+/** Three rules on: ready for review, merged into main with its recent lines, closed (switched off). */
+export const CODE_RULES: CodeRules = {
+  version: 7,
+  suggested: [],
+  rules: [
+    {
+      id: 'c0de0000-0000-4000-8000-000000000001',
+      position: 0,
+      name: 'Ready for review',
+      trigger: 'pr_ready',
+      basePattern: null,
+      environment: null,
+      toStatus: { id: FLT_STATUS(404), name: 'Code review' },
+      resolution: null,
+      direction: 'forward',
+      enabled: true,
+      offReason: null,
+      recent: [],
+    },
+    {
+      id: 'c0de0000-0000-4000-8000-000000000002',
+      position: 1,
+      name: 'Merged into main',
+      trigger: 'pr_merged',
+      basePattern: 'main',
+      environment: null,
+      toStatus: { id: FLT_STATUS(405), name: 'Ready for QA' },
+      resolution: null,
+      direction: 'forward',
+      enabled: true,
+      offReason: null,
+      recent: [
+        {
+          issue: { key: 'FLT-215', title: 'Signature pad draws off-centre' },
+          state: 'moved',
+          reason: null,
+          from: 'Code review',
+          to: 'Ready for QA',
+          cause: cause({ number: 1128, login: 'jan-s', branch: 'main' }),
+          at: at(-2, '14:02'),
+        },
+        {
+          issue: { key: 'FLT-221', title: 'Route sheet prints twice' },
+          state: 'skipped',
+          reason: 'other_pr_open',
+          from: 'Code review',
+          to: null,
+          cause: cause({ number: 1131, login: 'maja-w', branch: 'main' }),
+          at: at(-2, '13:40'),
+        },
+      ],
+    },
+    {
+      id: 'c0de0000-0000-4000-8000-000000000003',
+      position: 2,
+      name: 'Closed',
+      trigger: 'pr_closed',
+      basePattern: null,
+      environment: null,
+      toStatus: { id: FLT_STATUS(403), name: 'In progress' },
+      resolution: null,
+      direction: 'back',
+      enabled: false,
+      offReason: null,
+      recent: [],
+    },
+  ],
 };

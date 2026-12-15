@@ -150,6 +150,15 @@ describe('custom values on issues', () => {
       [`customValues.${releaseNote.id}`]: 'unknown',
       [`customValues.${due.id}`]: 'invalid_value',
     });
+    // An unknown type is refused alone: its values are not checked against another type.
+    const typeless = await as()
+      .post('/projects/FLT/issues', {
+        title: 'Never made',
+        typeId: '019aa0c0-0000-7000-8000-0000000000fe',
+        customValues: { [customer.id]: northwind },
+      })
+      .expect(422);
+    expect(typeless.body.fields).toEqual({ typeId: 'unknown' });
     expect((await eventRows()).length).toBe(before);
   });
 
@@ -282,6 +291,15 @@ describe('custom values on issues', () => {
         }).expect(422)
       ).body.fields,
     ).toEqual({ [`customValues.${releaseNote.id}`]: 'unknown' });
+    // An unknown type is refused alone: its values are not checked against the issue's own.
+    expect(
+      (
+        await save(two, {
+          typeId: '019aa0c0-0000-7000-8000-0000000000fe',
+          customValues: { [customer.id]: option(customer, 'Contoso') },
+        }).expect(422)
+      ).body.fields,
+    ).toEqual({ typeId: 'unknown' });
     expect((await read(two)).type.name).toBe('Task');
   });
 

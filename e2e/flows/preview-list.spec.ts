@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
+import { heldAtMost } from '../issues.js';
 
 // Issue preview plan, task 2a.6: the pane on the issue list. A plain click previews, the issue is drawn and edited by the page's own parts, J and K walk, the address carries ?peek, Back and a reload behave, and below 900 px a tap goes to the page. Its own projects (Dispatch and a private Depot floor, keys new on every run), so a run on the same database never meets another's. Invented data only.
 const run = stampNow().toString(36).toUpperCase().slice(-6);
@@ -664,7 +665,7 @@ test.describe('the pane on the issue list', () => {
         let release = () => undefined as void;
         const held = new Promise<void>((done) => (release = done));
         await page.route(`**/api/v1/issues/${key}`, async (route) => {
-          await held;
+          await heldAtMost(held);
           await route.continue();
         });
         await row(page, key).click();

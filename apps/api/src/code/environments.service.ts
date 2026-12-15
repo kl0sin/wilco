@@ -15,14 +15,8 @@ import type { DB } from '../db/db.types.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { codeCommand } from './code.service.js';
 
-/** An environment's branch pattern against a branch name: `*` stands for any characters but `/` (design, "Reached an environment"); everything else is itself. */
-export function branchMatches(pattern: string, name: string): boolean {
-  const source = pattern
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('[^/]*');
-  return new RegExp(`^${source}$`).test(name);
-}
+// Kept in its own file, so the rules read it without the settings services (no import cycle).
+export { branchMatches } from './branch-match.js';
 
 const environmentNotFound = () => apiError(404, 'environment_not_found', 'Environment not found');
 
@@ -127,6 +121,12 @@ export class EnvironmentsService {
           .where((eb) => eb.or([eb('cut_from_id', '=', id), eb('ships_to_id', '=', id)]))
           .executeTakeFirst();
         if (used) throw apiError(409, 'environment_in_use', 'A release uses it.');
+        // The rules that hear it switch off first (code rules design, decision 8): its delete then empties their environment.
+        await trx
+          .updateTable('code_rule')
+          .set({ enabled: false, off_reason: 'environment_removed', updated_at: sql<Date>`now()` })
+          .where('environment_id', '=', id)
+          .execute();
         await trx.deleteFrom('issue_environment').where('environment_id', '=', id).execute();
         await trx.deleteFrom('code_environment').where('id', '=', id).execute();
         await record({ action: 'environment_removed', details: { environmentId: id } });

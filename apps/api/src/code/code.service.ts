@@ -7,6 +7,9 @@ import {
   type CodeBranch,
   type CodeCommit,
   type CodeConnection,
+  type CodeDelivery,
+  type CodeGithub,
+  type CodeGithubHealth,
   type CodeDirectCommits,
   type CodeIssue,
   type CodeProject,
@@ -30,7 +33,13 @@ import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
 import { branchMatches } from './environments.service.js';
-import { convertManifest, installedRepositories } from './github-client.js';
+import {
+  appJwt,
+  convertManifest,
+  hookDeliveries,
+  installedRepositories,
+  lastFailed,
+} from './github-client.js';
 import { openSealed, seal, sealedAt } from './seal.js';
 import { recordInstallation } from './webhook.js';
 
@@ -44,7 +53,7 @@ const repositoryNotFound = () => apiError(404, 'repository_not_found', 'Reposito
 const connectNotFound = () => apiError(404, 'not_found', 'Not found');
 
 type Purpose = 'manifest' | 'install';
-type StateValue = { userId: string; purpose: Purpose; project: string };
+type StateValue = { userId: string; purpose: Purpose };
 
 const prState = (row: {
   state: string;
@@ -92,6 +101,90 @@ export class CodeService {
   async project(access: Access, key: string): Promise<CodeProject> {
     const project = await readableProject(this.db, access, key);
     return codeProjectOf(this.db, this.config, access, project.id);
+  }
+
+  /** `GET /code/github`, Organisation › GitHub (code rules design, "GitHub moves to the organisation"): an organisation Owner or Admin only; the connection and every repository of its live installations, each with the live projects that tick it (a name the reader cannot read is null). */
+  async github(access: Access): Promise<CodeGithub> {
+    this.connector(access);
+    const orgId = await organisationId(this.db);
+    const installed = await installedOf(this.db, orgId);
+    const usedBy = await projectsUsing(
+      this.db,
+      access,
+      installed.map((r) => r.id),
+      null,
+    );
+    return {
+      connection: await connectionOf(this.db, this.config, orgId),
+      repositories: installed.map((r) => ({
+        id: r.id,
+        fullName: r.full_name,
+        url: `${r.github_url}/${r.full_name}`,
+        usedBy: usedBy.get(r.id) ?? [],
+      })),
+    };
+  }
+
+  /** `GET /code/github/health`, Organisation › GitHub (an organisation Owner or Admin only): the App webhook's last 30 deliveries as GitHub saw them, read with the App's JWT at the connection's API address, and wilco's own "last heard". A GitHub that does not answer, refuses, or a key that no longer opens or signs, is a state, never a 500. Nothing is kept, nothing is audited (a read). */
+  async health(access: Access): Promise<CodeGithubHealth> {
+    this.connector(access);
+    const row = await this.db
+      .selectFrom('code_connection')
+      .select([
+        'id',
+        'app_id',
+        'slug',
+        'account',
+        'account_type',
+        'github_url',
+        'api_url',
+        'private_key',
+        'last_heard_at',
+      ])
+      .where('org_id', '=', await organisationId(this.db))
+      .executeTakeFirst();
+    const none = { lastFailed: null, deliveries: [] };
+    if (!row) return { state: 'none', lastHeardAt: null, redeliverUrl: null, ...none };
+    // "Recent deliveries" with "Redeliver" are on the App's Advanced tab: an organisation's App under its settings, a person's under theirs; the App's public page while the owner's kind is not known.
+    const redeliverUrl =
+      row.account_type === 'Organization'
+        ? `${row.github_url}/organizations/${encodeURIComponent(row.account)}/settings/apps/${row.slug}/advanced`
+        : row.account_type === 'User'
+          ? `${row.github_url}/settings/apps/${row.slug}/advanced`
+          : `${row.github_url}/apps/${row.slug}`;
+    const known = { lastHeardAt: iso(row.last_heard_at), redeliverUrl };
+    let jwt: string;
+    try {
+      jwt = appJwt(
+        row.app_id,
+        openSealed(this.config.authSecret, row.private_key, sealedAt('private_key', row.id)),
+      );
+    } catch {
+      return { state: 'refused', ...known, ...none };
+    }
+    const listed = await hookDeliveries(row.api_url, jwt);
+    if (typeof listed === 'string') return { state: listed, ...known, ...none };
+    const deliveries: CodeDelivery[] = listed
+      .map((d) => ({
+        id: String(d.id),
+        guid: d.guid,
+        deliveredAt: d.delivered_at.toISOString(),
+        event: d.event,
+        action: d.action ?? null,
+        statusCode: d.status_code,
+        status: d.status,
+        redelivery: d.redelivery,
+        ok: d.status_code >= 200 && d.status_code < 300,
+      }))
+      // Newest first; in the same second, GitHub's later id is the later delivery.
+      .sort((a, b) => b.deliveredAt.localeCompare(a.deliveredAt) || Number(b.id) - Number(a.id))
+      .slice(0, 30);
+    return {
+      state: 'ok',
+      ...known,
+      lastFailed: lastFailed(deliveries),
+      deliveries,
+    };
   }
 
   /* ===== Settings (project Admin, versioned like the other settings commands) ===== */
@@ -191,18 +284,16 @@ export class CodeService {
 
   /* ===== Connecting (organisation Owner or Admin, session only) ===== */
 
-  /** The organisation Owner or Admin who connects, and the delivery project whose settings they come back to. */
-  async connector(access: Access, key: string): Promise<{ key: string }> {
-    const project = await deliveryProject(this.db, access, key);
+  /** The organisation Owner or Admin who connects (Organisation › GitHub); anyone else 403. */
+  connector(access: Access): void {
     const role = highestRole(access.bindings);
     if (role !== 'Owner' && role !== 'Admin') throw forbidden();
-    return { key: project.key };
   }
 
   /** A one-use `state`, random, bound to the person and the purpose, good for ten minutes. Kept in Better Auth's `verification` table under its own prefix. */
-  async mintState(access: Access, purpose: Purpose, project: string): Promise<string> {
+  async mintState(access: Access, purpose: Purpose): Promise<string> {
     const state = randomBytes(24).toString('base64url');
-    const value: StateValue = { userId: access.caller.userId, purpose, project };
+    const value: StateValue = { userId: access.caller.userId, purpose };
     await this.db
       .insertInto('verification')
       .values({
@@ -214,8 +305,8 @@ export class CodeService {
     return state;
   }
 
-  /** Takes a `state` once: the project it was minted for, or 404 when it is missing, used, expired, of another purpose or another person (whose try leaves it as it was). */
-  async takeState(access: Access, purpose: Purpose, state: unknown): Promise<string> {
+  /** Takes a `state` once, or 404 when it is missing, used, expired, of another purpose or another person (whose try leaves it as it was). A state minted before GitHub moved to the organisation names a project too; it is ignored. */
+  async takeState(access: Access, purpose: Purpose, state: unknown): Promise<void> {
     if (typeof state !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(state)) throw connectNotFound();
     const row = await this.db
       .deleteFrom('verification')
@@ -226,13 +317,12 @@ export class CodeService {
       .returning('value')
       .executeTakeFirst();
     if (!row) throw connectNotFound();
-    return (JSON.parse(row.value) as StateValue).project;
   }
 
   /** The manifest's return: GitHub's conversion becomes the organisation's connection (made again, it replaces the App in place), audited `code_connected`. */
-  async connect(access: Access, code: unknown, state: unknown): Promise<string> {
-    const project = await this.takeState(access, 'manifest', state);
-    await this.connector(access, project);
+  async connect(access: Access, code: unknown, state: unknown): Promise<void> {
+    await this.takeState(access, 'manifest', state);
+    this.connector(access);
     if (typeof code !== 'string') throw connectNotFound();
     const app = await convertManifest(this.config.github.apiUrl, code);
     await this.db.transaction().execute(async (trx) => {
@@ -258,7 +348,6 @@ export class CodeService {
         trx,
       );
     });
-    return project;
   }
 
   /** The organisation's connection with its key opened, for the install route and the setup return; 404 without one. */
@@ -280,9 +369,9 @@ export class CodeService {
   }
 
   /** The setup return after "Install it on GitHub": the installation and its repositories, read from GitHub, audited `code_installation_added`. */
-  async setup(access: Access, installationId: unknown, state: unknown): Promise<string> {
-    const project = await this.takeState(access, 'install', state);
-    await this.connector(access, project);
+  async setup(access: Access, installationId: unknown, state: unknown): Promise<void> {
+    await this.takeState(access, 'install', state);
+    this.connector(access);
     if (typeof installationId !== 'string' || !/^[1-9][0-9]{0,17}$/.test(installationId))
       throw connectNotFound();
     const connection = await this.openConnection();
@@ -314,7 +403,6 @@ export class CodeService {
         trx,
       );
     });
-    return project;
   }
 }
 
@@ -469,31 +557,16 @@ export async function codeProjectOf(
     ).map((r) => r.repository_id),
   );
   const installed = (await installedOf(db, project.org_id)).filter((r) => admin || used.has(r.id));
-  // The other live projects that tick each repository, for the project's Admin only (the one who ticks): a name the reader may read, else null ("another project").
-  const usedBy = new Map<string, (string | null)[]>();
-  if (admin && installed.length)
-    for (const row of await db
-      .selectFrom('project_repository as pr')
-      .innerJoin('project as p', 'p.id', 'pr.project_id')
-      .select((eb) => [
-        'pr.repository_id',
-        'p.name',
-        eb('p.id', 'in', visibleProjectIds(db, access)).as('readable'),
-      ])
-      .where('pr.project_id', '!=', projectId)
-      .where('p.archived_at', 'is', null)
-      .where(
-        'pr.repository_id',
-        'in',
-        installed.map((r) => r.id),
-      )
-      .orderBy('pr.created_at')
-      .orderBy('p.name')
-      .execute())
-      usedBy.set(row.repository_id, [
-        ...(usedBy.get(row.repository_id) ?? []),
-        row.readable ? row.name : null,
-      ]);
+  // The other live projects that tick each repository, for the project's Admin only (the one who ticks).
+  const usedBy =
+    admin && installed.length
+      ? await projectsUsing(
+          db,
+          access,
+          installed.map((r) => r.id),
+          projectId,
+        )
+      : new Map<string, (string | null)[]>();
   const repositories = installed.map((r) => ({
     id: r.id,
     fullName: r.full_name,
@@ -503,7 +576,7 @@ export async function codeProjectOf(
   }));
   return {
     version: project.config_version,
-    connection: await connectionOf(db, config, project.org_id, project.key),
+    connection: await connectionOf(db, config, project.org_id),
     repositories,
     branchPrefix: project.code_branch_prefix,
     environments: (
@@ -537,11 +610,38 @@ export async function codeProjectOf(
   };
 }
 
+// The live projects that tick each repository, but `except`: a name the reader may read, else null ("another project"), oldest tick first.
+async function projectsUsing(
+  db: Kysely<DB>,
+  access: Access,
+  repositoryIds: readonly string[],
+  except: string | null,
+): Promise<Map<string, (string | null)[]>> {
+  const usedBy = new Map<string, (string | null)[]>();
+  if (repositoryIds.length === 0) return usedBy;
+  let query = db
+    .selectFrom('project_repository as pr')
+    .innerJoin('project as p', 'p.id', 'pr.project_id')
+    .select((eb) => [
+      'pr.repository_id',
+      'p.name',
+      eb('p.id', 'in', visibleProjectIds(db, access)).as('readable'),
+    ])
+    .where('p.archived_at', 'is', null)
+    .where('pr.repository_id', 'in', repositoryIds);
+  if (except !== null) query = query.where('pr.project_id', '!=', except);
+  for (const row of await query.orderBy('pr.created_at').orderBy('p.name').execute())
+    usedBy.set(row.repository_id, [
+      ...(usedBy.get(row.repository_id) ?? []),
+      row.readable ? row.name : null,
+    ]);
+  return usedBy;
+}
+
 async function connectionOf(
   db: Kysely<DB>,
   config: Config,
   orgId: string,
-  projectKey: string,
 ): Promise<CodeConnection> {
   const connection = await db
     .selectFrom('code_connection')
@@ -565,7 +665,6 @@ async function connectionOf(
     .orderBy('created_at')
     .execute();
   const installUrl = new URL('/api/v1/code/github/install', config.baseUrl);
-  installUrl.searchParams.set('project', projectKey);
   // "Manage on GitHub": the settings of the installation whose account the page names, on the connection's GitHub; the App's page while its owner's kind is not known (a connection made before wilco kept it).
   const shown = installations[0];
   const manageUrl =

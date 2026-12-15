@@ -25,11 +25,12 @@ Run the smallest check that proves the change. A whole suite runs only where the
 | One API e2e spec                                | `cd apps/api && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/<db> TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/<db> pnpm exec vitest run --config ./vitest.config.e2e.ts test/x.e2e-spec.ts` on a test database of your own | the specs your change touches               |
 | Flow files                                      | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e flows/x.spec.ts --project chromium chromium-shared`                                                                                                                                                                      | the flows of the screens you touched        |
 | One styleguide category                         | `WILCO_E2E_SLOT=<letter> WILCO_E2E_CHANNEL=chrome pnpm run e2e styleguide/<category>/ --project styleguide`                                                                                                                                                                             | when a part's look changed                  |
+| Docs drift                                      | `node scripts/docs-drift.mjs`                                                                                                                                                                                                                                                           | before a release, or the docs-pass skill    |
 | Full CI                                         | `WILCO_E2E_CHANNEL=chrome pnpm run ci`                                                                                                                                                                                                                                                  | before a release; never for a single change |
 
 - `--project chromium` alone is refused: always name `chromium chromium-shared` for flows.
 - A flow path matches as a pattern (`backlog.spec.ts` also runs `epics-backlog.spec.ts`); give the full name.
-- `node scripts/affected.mjs main` prints which styleguide categories, flows and API specs a branch's diff needs.
+- `node scripts/affected.mjs main` prints which styleguide categories, flows and API specs a branch's diff needs, and the docs that show what it changed (`DOCS`).
 
 ## The queue: one heavy run at a time
 
@@ -87,3 +88,4 @@ UI and UX are judged by looking at the product. These are settled decisions; a c
 - `land`: put a finished branch on main after the right checks.
 - `brief-agent`: write the brief for a builder, reviewer or fixer agent.
 - `ui-check`: look at a UI change in a real browser before calling it done.
+- `docs-pass`: bring the guide, README, self-host pages and CHANGELOG up to date before a release.

@@ -33,15 +33,24 @@
     <dl>
       <div>
         <dt i18n>Status</dt>
-        <dd>
-          <span class="value"><app-status-label [status]="issue().status" /></span>
+        <dd [class.wl-fade-in]="whoOf('status').length > 0">
+          <!-- The read-only value takes its tag beside it, as option B shows it, never over it. -->
+          <span class="value"
+            ><app-status-label [status]="issue().status" />
+            @for (tag of whoOf('status'); track tag) {
+              <app-who-tag class="inline-tag" [person]="tag.person" [client]="tag.client" />
+            }
+          </span>
         </dd>
       </div>
       <div>
         <dt i18n>Assignee</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('assignee').length > 0">
           <ng-container [ngTemplateOutlet]="assignee" />
         </dd>
+        @for (tag of whoOf('assignee'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <div>
         <dt i18n>Reporter</dt>
@@ -51,10 +60,11 @@
       </div>
       <div class="group">
         <dt i18n>Type</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('type').length > 0">
           @if (canUpdate()) {
             <app-select
               look="property"
+              [snug]="whoOf('type').length > 0"
               [options]="types()"
               [value]="issue().type.id"
               controlled
@@ -77,13 +87,17 @@
             /></span>
           }
         </dd>
+        @for (tag of whoOf('type'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <div>
         <dt i18n>Priority</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('priority').length > 0">
           @if (canUpdate()) {
             <app-select
               look="property"
+              [snug]="whoOf('priority').length > 0"
               [options]="priorities"
               [value]="issue().priority"
               controlled
@@ -99,15 +113,19 @@
             <span class="value"><app-priority-label [priority]="issue().priority" /></span>
           }
         </dd>
+        @for (tag of whoOf('priority'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- An epic shows Size only when it has one (epics design, "The web: the epic page"). -->
       @if (issue().type.level !== 'epic' || issue().size) {
         <div>
           <dt i18n>Size</dt>
-          <dd>
+          <dd [class.wl-fade-in]="whoOf('size').length > 0">
             @if (canUpdate()) {
               <app-select
                 look="property"
+                [snug]="whoOf('size').length > 0"
                 [options]="sizes"
                 [value]="issue().size"
                 controlled
@@ -133,14 +151,18 @@
               <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
             }
           </dd>
+          @for (tag of whoOf('size'); track tag) {
+            <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+          }
         </div>
       }
-      <div>
+      <div class="column-start">
         <dt i18n>Sprint</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('sprint').length > 0">
           @if (sprintEditable()) {
             <app-select
               look="property"
+              [snug]="whoOf('sprint').length > 0"
               [options]="sprintChoices()"
               [value]="issue().sprint?.number ?? null"
               controlled
@@ -171,6 +193,9 @@
             }}</span>
           }
         </dd>
+        @for (tag of whoOf('sprint'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- Where its code has landed and the release that holds it (code-and-releases design, "Details, the Environment row"); in a project without environments the Release row alone, once a release holds the issue ("The issue's release without environments"). While a project with environments reads where the issue is, the two rows hold their room, so nothing under Sprint moves when the read lands (the page draws Details once its project's code settings are known, and without environments once that read is in). -->
       @if (reading()) {
@@ -259,8 +284,9 @@
       @if (parentShown()) {
         <div>
           <dt i18n>Parent</dt>
-          <dd>
+          <dd [class.wl-fade-in]="whoOf('parent').length > 0">
             <app-parent-property
+              [snug]="whoOf('parent').length > 0"
               [parent]="issue().parent"
               [epics]="epics()"
               [complete]="epicsComplete()"
@@ -270,6 +296,9 @@
               (searched)="epicSearch.emit($event)"
             />
           </dd>
+          @for (tag of whoOf('parent'); track tag) {
+            <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+          }
         </div>
       }
       @if (colour(); as color) {
@@ -287,7 +316,7 @@
       }
       <div>
         <dt i18n>Labels</dt>
-        <dd>
+        <dd [class.wl-fade-in]="whoOf('labels').length > 0">
           <app-labels-property
             [labels]="issue().labels"
             [canEdit]="canUpdate()"
@@ -300,6 +329,9 @@
             (discard)="labelsCancel.emit()"
           />
         </dd>
+        @for (tag of whoOf('labels'); track tag) {
+          <app-who-tag class="row-tag" [person]="tag.person" [client]="tag.client" />
+        }
       </div>
       <!-- The project's fields for this issue's type, in the organisation's order, behind one more hairline (settings-issue-fields frame 01). -->
       @for (field of fields(); track field.id; let first = $first) {
@@ -316,6 +348,7 @@
               [error]="fieldErrors()[field.id] ?? null"
               [emptyOptions]="optionsWhere()"
               (changed)="pickValue(field.id, $event)"
+              (opened)="pinValue(field.id)"
             />
           </dd>
         </div>
@@ -356,6 +389,7 @@
   @if (canUpdate()) {
     <app-select
       look="property"
+      [snug]="whoOf('assignee').length > 0"
       [options]="assignees()"
       [value]="issue().assignee?.id ?? null"
       controlled
@@ -385,9 +419,9 @@
 <!-- An idea's Details (ideas design, "The web: the idea's page", Details): the rows its part gives, in the design's order by role, each group behind the rail's hairline; Health from the idea's part, Stage read-only (the stage changes by the header's control), Owner the Assignee's control, Raised by, the fields as the rail draws them (empty ones read nothing at rest and "Set" on hover or focus), Key in mono. -->
 <ng-template #ideaRows>
   <dl class="idea">
-    @for (group of ideaGroups(); track $index; let firstGroup = $first) {
+    @for (group of ideaGroups(); track $index; let firstGroup = $first, at = $index) {
       @for (row of group; track $index; let first = $first) {
-        <div [class.group]="first && !firstGroup">
+        <div [class.group]="first && !firstGroup" [class.column-start]="first && at === ideaLeft()">
           @switch (row) {
             @case ('health') {
               <dt i18n>Health</dt>
@@ -436,6 +470,7 @@
                     [scale]="scaleOf(row)"
                     [emptyOptions]="ideaOptionsWhere(row)"
                     (changed)="pickValue(field.id, $event)"
+                    (opened)="pinValue(field.id)"
                   />
                 </dd>
               }

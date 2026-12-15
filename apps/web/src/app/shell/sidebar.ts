@@ -110,6 +110,7 @@ export function organisationLinks(
     '(keydown.escape)': 'hide(true)',
     '(document:keydown)': 'commandKey($event)',
     '(window:focus)': 'recheck()',
+    '(click)': 'again($event)',
   },
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
@@ -118,6 +119,7 @@ export class Sidebar {
   private readonly session = inject(SessionStore);
   private readonly document = inject(DOCUMENT);
   private readonly app = inject(ApplicationRef);
+  private readonly router = inject(Router);
   /** The app's root injector: the menu needs only root services, and the `Injector` class itself would cost the initial bundle some 2 kB. */
   private readonly injector = this.app.injector;
   protected readonly person = this.session.person;
@@ -126,7 +128,7 @@ export class Sidebar {
   /** The sidebar itself, its keys with it: signed in, on a page of the shell. */
   protected readonly shown = computed(() => this.person() !== null && !this.bare());
   private readonly url = currentUrl();
-  private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
+  protected readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
   private readonly fragment = computed(() => this.url().split('#')[1] ?? '');
   /** Connect your assistant is the ink button under Search until one of the person's own assistants has connected (connect and people design, round 3, option B); its plain row comes back after. */
   protected readonly sending = computed(() => !this.session.assistantConnected());
@@ -177,7 +179,7 @@ export class Sidebar {
       this.open.set(false);
     });
     // A link to the page shown (or the part of it shown) changes no address, so the effect above sees nothing: the router skips it, and the slide-over closes as on Escape, focus back on the menu button. The version section then puts focus on its heading, as on arrival.
-    const skipped = inject(Router).events.subscribe((event) => {
+    const skipped = this.router.events.subscribe((event) => {
       if (event instanceof NavigationSkipped) this.hide(true);
     });
     // Everything but the sidebar is inert while it slides over the page, so focus stays in it.
@@ -204,6 +206,16 @@ export class Sidebar {
     requestAnimationFrame(() =>
       this.aside()?.nativeElement.querySelector<HTMLElement>('a, button')?.focus(),
     );
+  }
+
+  /** A link to the page shown, clicked again: the router skips it, so the page goes back to its top as on arrival. A part of a page (the update line's `#version`) is its section's to bring into sight, and a click for a new tab is the browser's. */
+  protected again(event: MouseEvent): void {
+    const href = (event.target as Element | null)?.closest('a[href]')?.getAttribute('href');
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (href === this.router.url && !href.includes('#')) {
+      this.document.defaultView?.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
 
   /** Closes the slide-over; from Escape, the close button or the scrim focus goes back to the menu button. */

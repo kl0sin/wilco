@@ -97,7 +97,7 @@ describe('SignInPage', () => {
   it('greets with the lead of the mockup, a decorative backdrop and the footer', async () => {
     const { el } = await render();
     expect(el.querySelector('section .wl-lead')?.textContent?.trim()).toBe(
-      'Use the account your organisation gave you.',
+      'Sign in with your Google account.',
     );
     const backdrop = el.querySelector('app-beacon-backdrop');
     expect(backdrop?.getAttribute('aria-hidden')).toBe('true');
@@ -215,7 +215,14 @@ describe('SignInPage', () => {
     expect(document.activeElement).toBe(el.querySelector('[role="alert"]'));
   });
   it.each([
-    ['domain_not_allowed', 'This account is not from an allowed domain.'],
+    [
+      'not_invited',
+      'This Google account has no access to this wilco. Ask an Owner or Admin to invite it.',
+    ],
+    [
+      'domain_not_allowed',
+      'This Google account has no access to this wilco. Ask an Owner or Admin to invite it.',
+    ],
     ['user_disabled', 'This account has been disabled.'],
     ['unable_to_get_user_info', 'Sign-in failed. Try again.'],
     ['state_mismatch', 'Sign-in failed. Try again.'],
@@ -239,7 +246,10 @@ describe('SignInPage', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
   it.each([
-    ['domain_not_allowed', 'This account is not from an allowed domain.'],
+    [
+      'not_invited',
+      'This Google account has no access to this wilco. Ask an Owner or Admin to invite it.',
+    ],
     ['user_disabled', 'This account has been disabled.'],
     ['failed', 'Sign-in failed. Try again.'],
   ] as const)('says why a development sign-in answered %s and stays', async (dev, sentence) => {
@@ -274,7 +284,7 @@ describe('SignInPage', () => {
   });
   it('offers to try again only when the session could not be read', async () => {
     expect((await render()).retry()).toBeUndefined();
-    expect((await render({ error: 'domain_not_allowed' })).retry()).toBeUndefined();
+    expect((await render({ error: 'not_invited' })).retry()).toBeUndefined();
     expect((await render({ error: 'server_error' })).retry()).toBeDefined();
   });
   it('tries again and opens the app once the session can be read', async () => {

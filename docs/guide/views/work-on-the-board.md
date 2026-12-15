@@ -41,6 +41,10 @@ Some cards carry a mark:
 | **Blocked by** and a key      | Another issue blocks this one. Click it to see the blockers. It goes once the blocker is done. |
 | **7 days here**               | The issue has been in this status much longer than issues usually are. Hover it to see how long they usually stay. |
 
+## See other people's changes as they happen
+
+The board follows other people's and assistants' changes without a reload. A card someone else moves slides to its new place, its last change takes the new words, and it gets the orange mark. For about 4 seconds a tag on its top edge names who, such as "Maja W. · Claude Code" for an assistant. Under reduced motion nothing slides or fades.
+
 ## Move a card
 
 Drag the card to another column. Columns the workflow does not allow from the card's status say "The workflow does not go here from Reopened." while you drag. Drag a card up or down its column to change its place.
@@ -79,9 +83,13 @@ Click a card to see the issue over the board, without leaving it. In it, J and K
 
 Done issues sit in the column at the right, under their done status, such as **Done** and **Closed**. Drop a card on a section to move it there. Click the arrow at the column's top to fold it into a narrow rail, and click the rail to show it again. A card dropped on the rail goes to the first done status. Where not every column fits beside the open Done column, as on Dispatch's board above, the board starts with the rail, so the columns keep their room; wilco remembers in this browser whether you opened or folded it.
 
+To widen the open column, drag its left edge, or focus the edge and press ← or → (Home and End for the narrowest and the widest). It is 320 to 560 pixels wide, and wilco keeps your width in this browser. Where the board has no room for a wider column, it keeps its width.
+
 ## On a phone
 
 The board shows one column at a time. Choose it under **Column**. Move a card with its **Move** button.
+
+When someone else moves a card of your column to another one, the card stays a moment with their tag and where it went, such as "Piotr moved this to Code review, just now", then slides out.
 
 ## Limits
 

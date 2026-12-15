@@ -4,6 +4,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
+import { heldAtMost } from '../issues.js';
 
 // Issue preview plan, task 4a.3: the reading places. On an issue's page a plain click on Linked issues, an epic's issues or a key in Activity goes to that issue's page as before; Space and Alt-click open the docked pane over the page. E acts in the holder that has focus; a link removed in the pane shows on the page under it after its quiet read; a link to the page's own issue followed in the pane goes to the page. On an idea's page (the demo seed's, as Jan S.) Space on a Delivered by row opens the pane and A in it opens nothing on the page under it. Its own project for the issues (keys new on every run), so a run on the same database never meets another's; what it changes on the seeded idea it changes nothing of. Invented data only.
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -55,10 +56,14 @@ const answered = (page: Page, method: string, path: string) =>
   page.waitForResponse(
     (response) => response.request().method() === method && response.url().includes(path),
   );
-const pageLinks = (page: Page) =>
-  page
-    .locator('app-issue-work:not([data-key-holder]) app-links-section a[data-peek]')
-    .evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset['peek']!));
+/** The page's linked issues, once the section has drawn them (it reads them after the issue, later on a busy machine). Every issue opened here has two. */
+async function pageLinks(page: Page): Promise<string[]> {
+  const links = page.locator(
+    'app-issue-work:not([data-key-holder]) app-links-section a[data-peek]',
+  );
+  await expect(links).toHaveCount(2);
+  return links.evaluateAll((each) => each.map((link) => (link as HTMLElement).dataset['peek']!));
+}
 
 async function openIssue(page: Page, key: string, title: string): Promise<void> {
   await page.goto(`/issues/${key}`);
@@ -310,7 +315,7 @@ test.describe('the pane over an issue page, from its reading places', () => {
         let release = () => undefined as void;
         const held = new Promise<void>((done) => (release = done));
         await page.route(`**/api/v1/issues/${k['l2']}`, async (route) => {
-          await held;
+          await heldAtMost(held);
           await route.continue();
         });
         await onPage(page, k['l2']!).click({ modifiers: ['Alt'] });

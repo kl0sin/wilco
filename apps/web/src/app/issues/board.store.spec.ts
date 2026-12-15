@@ -2,6 +2,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Blocker, Board, BoardMoved } from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -50,6 +51,8 @@ const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Repl
       field: 'status',
       newDisplay: name,
       actor: PEOPLE.anna,
+      via: 'web',
+      clientName: null,
       at: '2026-11-23T09:30:00.000Z',
     },
     version: 2,
@@ -62,6 +65,18 @@ function gate(): { promise: Promise<void>; open: () => void } {
   let open = () => undefined as void;
   const promise = new Promise<void>((resolve) => (open = resolve));
   return { promise, open };
+}
+
+/** Counts the reads asked and not yet answered (parsed, not only sent): a spec waits until only the held ones are left, so whatever a store does with the others has run. */
+function inFlight(): () => number {
+  const api = TestBed.inject(ApiClient);
+  const get = api.get.bind(api);
+  let open = 0;
+  vi.spyOn(api, 'get').mockImplementation((path, parser) => {
+    ++open;
+    return get(path, parser).finally(() => --open);
+  });
+  return () => open;
 }
 
 async function setup(
@@ -272,6 +287,238 @@ describe('BoardStore', () => {
     held.open();
     await reloading;
     expect(store.state()).toBe('ready');
+  });
+
+  it('reads live quietly: never "Updating…", the hook just before the answer is painted, and after a page of Show more', async () => {
+    const held = gate();
+    const more = `${BOARD_PATH}?since=${encodeURIComponent(BOARD.lastVisit ?? '')}&cursor=c1`;
+    const page = gate();
+    const { store, gets } = await setup(
+      { [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }) },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise, [more]: page.promise },
+    );
+    await store.load('FLT', LOAD);
+    const summary = store.shown();
+    const paging = store.more();
+    let painted: unknown = 'not yet';
+    const live = store.live(() => (painted = store.board()));
+    await Promise.resolve();
+    // Waits for the page on its way.
+    expect(gets().map((call) => call.path)).not.toContain(`/projects/FLT/board${SINCE}`);
+    page.open();
+    await paging;
+    const shown = store.board();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.refreshing()).toBe(false);
+    expect(painted).toBe('not yet');
+    held.open();
+    expect(await live).toBe(true);
+    expect(painted).toBe(shown);
+    expect(store.refreshing()).toBe(false);
+    // The query shown is the same one: the page's Showing line (its summary's revision) is not said again.
+    expect(store.shown()).toBe(summary);
+    // After Show more's page, never cutting it off.
+    expect(
+      gets()
+        .slice(-2)
+        .map((call) => call.path),
+    ).toEqual([more.replace('GET ', ''), `/projects/FLT/board${SINCE}`]);
+  });
+
+  it('holds a live read under a hold, and reads once when let go', async () => {
+    const { store, gets } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    const live = store.live();
+    await Promise.resolve();
+    expect(gets()).toHaveLength(1);
+    release();
+    expect(await live).toBe(true);
+    expect(gets()).toHaveLength(2);
+  });
+
+  it('reads a live read held by a drag quietly when let go, its hook just before the paint (review 2026-12-11)', async () => {
+    const { store } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    let measured = false;
+    const live = store.live(() => (measured = true));
+    await Promise.resolve();
+    release();
+    expect(store.refreshing()).toBe(false);
+    expect(await live).toBe(true);
+    expect(measured).toBe(true);
+  });
+
+  it('answers a reload a live read took over only once that read is shown, so a refusal’s “loaded again” waits for the board (night CI 2026-12-11)', async () => {
+    const held = gate();
+    const { store } = await setup({}, { [`${BOARD_PATH}${SINCE}`]: held.promise });
+    await store.load('FLT', LOAD);
+    let painted = false;
+    const reload = store.reload();
+    const live = store.live(() => (painted = true));
+    held.open();
+    expect(await reload).toBe(true);
+    expect(painted).toBe(true);
+    expect(await live).toBe(true);
+  });
+
+  it('answers a reload with its own board when the live read that took over could not read, so a refusal never says the board did not load (review 2026-12-12)', async () => {
+    const held = gate();
+    const { store } = await setup(
+      { [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), refused(500, 'internal')] },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const live = store.live();
+    held.open();
+    expect(await live).toBe(false);
+    expect(await reload).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
+  it('answers a reload the newest read’s way when a third read began while it waited for a live one (live-guard review 2026-12-12)', async () => {
+    const gates = [gate(), gate(), gate()];
+    let calls = 0;
+    // Each read of the board waits for its own gate: the reload's, the live read's, then the third's.
+    const held = {
+      get [`${BOARD_PATH}${SINCE}`]() {
+        return gates[calls++]!.promise;
+      },
+    };
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), refused(500, 'internal'), refused(500, 'internal')],
+      },
+      held,
+    );
+    const open = inFlight();
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const live = store.live();
+    gates[0]!.open();
+    // The reload's read has answered and waits for the live read that took over: only that one's board is still held.
+    await vi.waitFor(() => expect(open()).toBe(1));
+    const third = store.live();
+    gates[1]!.open();
+    gates[2]!.open();
+    expect(await live).toBeNull();
+    expect(await third).toBe(false);
+    // Neither newer read could read: the reload's own board, which came, is shown, and it answers that it did.
+    expect(await reload).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
+  describe('an older reload’s board never paints over a newer one shown (fix review 2026-12-13)', () => {
+    /** The board a newer read brings: the first card gone. */
+    const NEWER = { ...BOARD, cards: BOARD.cards.slice(1) };
+    /** Each read of the board waits for its own gate, in the order the reads began. */
+    const reads = (gates: { promise: Promise<void> }[]) => {
+      let calls = 0;
+      return {
+        get [`${BOARD_PATH}${SINCE}`]() {
+          return gates[calls++]!.promise;
+        },
+      };
+    };
+
+    it('when it waited for a newer reload that showed its board after a live read failed', async () => {
+      const gates = [gate(), gate(), gate()];
+      const { store, keys } = await setup(
+        { [`${BOARD_PATH}${SINCE}`]: [ok(BOARD), ok(NEWER), refused(500, 'internal')] },
+        reads(gates),
+      );
+      const open = inFlight();
+      await store.load('FLT', LOAD);
+      const older = store.reload();
+      const newer = store.reload();
+      gates[0]!.open();
+      // The older reload's read has answered and waits for the newer one.
+      await vi.waitFor(() => expect(open()).toBe(1));
+      const live = store.live();
+      gates[1]!.open();
+      // The newer reload's read has answered and waits for the live read.
+      await vi.waitFor(() => expect(open()).toBe(1));
+      gates[2]!.open();
+      expect(await live).toBe(false);
+      expect(await newer).toBe(true);
+      expect(await older).toBe(true);
+      expect(keys(store.board()?.cards)).toEqual(keys(NEWER.cards));
+      expect(store.refreshing()).toBe(false);
+    });
+
+    it('when a live read was shown while it read and a later live read failed', async () => {
+      const gates = [gate(), gate(), gate()];
+      const { store, keys } = await setup(
+        // In the order the reads answer: the first live read's, the second's, then the reload's.
+        { [`${BOARD_PATH}${SINCE}`]: [ok(NEWER), refused(500, 'internal'), ok(BOARD)] },
+        reads(gates),
+      );
+      await store.load('FLT', LOAD);
+      const reload = store.reload();
+      const first = store.live();
+      gates[1]!.open();
+      expect(await first).toBe(true);
+      const second = store.live();
+      gates[2]!.open();
+      expect(await second).toBe(false);
+      gates[0]!.open();
+      expect(await reload).toBe(true);
+      expect(keys(store.board()?.cards)).toEqual(keys(NEWER.cards));
+      expect(store.refreshing()).toBe(false);
+    });
+  });
+
+  it('drops a live read a scope or filter change took over, so the new query’s cards are never tagged as just changed (review 2026-12-12)', async () => {
+    const held = gate();
+    const open = { ...BOARD, scope: 'open' as const };
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}?scope=open`]: ok(open),
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: ok(open),
+      },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    let painted = false;
+    const live = store.live(() => (painted = true));
+    const reload = store.reload({ ...LOAD, scope: 'open' });
+    held.open();
+    expect(await live).toBeNull();
+    expect(painted).toBe(false);
+    expect(await reload).toBe(true);
+  });
+
+  it('answers a reload with the failure of a scope change that took over, not with its own board of the old scope (live-guard review 2026-12-12)', async () => {
+    const held = gate();
+    const { store } = await setup(
+      {
+        [`${BOARD_PATH}?scope=open`]: refused(500, 'internal'),
+        [`${BOARD_PATH}?scope=open&${SINCE.slice(1)}`]: refused(500, 'internal'),
+      },
+      { [`${BOARD_PATH}${SINCE}`]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const reload = store.reload();
+    const scoped = store.reload({ ...LOAD, scope: 'open' });
+    held.open();
+    expect(await scoped).toBe(false);
+    // The page says the scope change could not be read: the older reload does not take that back.
+    expect(await reload).toBe(false);
+  });
+
+  it('reads an owed read out loud when an ordinary reload asked for it too', async () => {
+    const { store } = await setup();
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    const live = store.live();
+    const reload = store.reload();
+    await Promise.resolve();
+    release();
+    expect(store.refreshing()).toBe(true);
+    expect(await live).toBe(true);
+    expect(await reload).toBe(true);
   });
 
   it('sends the scope and the filters it was given, and keeps the scope the API chose', async () => {
@@ -717,6 +964,8 @@ describe('BoardStore', () => {
           field: 'status',
           newDisplay: name,
           actor: PEOPLE.anna,
+          via: 'web',
+          clientName: null,
           at: '2026-11-23T09:31:00.000Z',
         },
         version: 3,

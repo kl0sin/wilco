@@ -15,8 +15,18 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  type AddCodeRules,
+  type ChangeCodeRule,
+  type CodeRulePreview,
+  type CodeRules,
+  type CodeRuleTrials,
+  addCodeRulesSchema,
+  changeCodeRuleSchema,
+  codeRulePreviewSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
+  type CodeGithub,
+  type CodeGithubHealth,
   type CodeIssue,
   type CodeProject,
   type CodeRepositoriesPut,
@@ -43,6 +53,7 @@ import { ZodPipe } from '../http/zod.pipe.js';
 import { CodeService, saveConnection } from './code.service.js';
 import { connectPage } from './connect-page.js';
 import { EnvironmentsService } from './environments.service.js';
+import { RulesService } from './rules.service.js';
 import { recordInstallation } from './webhook.js';
 
 // A removal's version, from the query (a DELETE has no body), as a saved view's removal takes it.
@@ -54,18 +65,29 @@ const redirect = (res: ServerResponse, location: string): void => {
   res.end();
 };
 
-// Code linked to issues (design 2026-12-02-wilco-code-and-releases): the issue's code, the project's code settings, and the GitHub App's connect flow. Session only, like every /api/v1 route.
+// Code linked to issues (design 2026-12-02-wilco-code-and-releases): the issue's code, the project's code settings, and the GitHub App's connect flow, which starts and ends on Organisation › GitHub (code rules design). The manifest's and the setup's return paths stay as they are: Apps already made have them registered at GitHub. Session only, like every /api/v1 route.
 @Controller()
 export class CodeController {
   constructor(
     private readonly code: CodeService,
     private readonly environments: EnvironmentsService,
+    private readonly rules: RulesService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
 
   @Get('issues/:key/code')
   issue(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeIssue> {
     return this.code.issue(access, key);
+  }
+
+  @Get('code/github')
+  github(@CurrentAccess() access: Access): Promise<CodeGithub> {
+    return this.code.github(access);
+  }
+
+  @Get('code/github/health')
+  health(@CurrentAccess() access: Access): Promise<CodeGithubHealth> {
+    return this.code.health(access);
   }
 
   @Get('projects/:key/code')
@@ -130,6 +152,61 @@ export class CodeController {
     return this.environments.remove(access, key, id, { version });
   }
 
+  // Rules that move issues with their code (code rules design, decision 11).
+  @Get('projects/:key/code/rules')
+  listRules(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeRules> {
+    return this.rules.list(access, key);
+  }
+
+  @Post('projects/:key/code/rules')
+  addRules(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(addCodeRulesSchema)) body: AddCodeRules,
+  ): Promise<CodeRules> {
+    return this.rules.add(access, key, body);
+  }
+
+  // Before `:id`, so "order" and "preview" are never read as ids.
+  @Put('projects/:key/code/rules/order')
+  reorderRules(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(reorderSchema)) body: Reorder,
+  ): Promise<CodeRules> {
+    return this.rules.reorder(access, key, body);
+  }
+
+  @Post('projects/:key/code/rules/preview')
+  @HttpCode(200)
+  previewRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(codeRulePreviewSchema)) body: CodeRulePreview,
+  ): Promise<CodeRuleTrials> {
+    return this.rules.preview(access, key, body);
+  }
+
+  @Patch('projects/:key/code/rules/:id')
+  changeRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Body(new ZodPipe(changeCodeRuleSchema)) body: ChangeCodeRule,
+  ): Promise<CodeRules> {
+    return this.rules.change(access, key, id, body);
+  }
+
+  @Delete('projects/:key/code/rules/:id')
+  removeRule(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('id') id: string,
+    @Query('version', versionQuery) version: number,
+  ): Promise<CodeRules> {
+    return this.rules.remove(access, key, id, version);
+  }
+
   // A page that posts the App's manifest to GitHub (`connect-page.ts`), with its own CSP (the app's `form-action 'self'` forbids posting to GitHub): the form may go to GitHub only, the one script that submits it runs by its nonce, and the two fonts load from the app's own `/fonts/`.
   @Get('code/github/connect')
   async connect(
@@ -142,8 +219,8 @@ export class CodeController {
       Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== '')),
       { type: 'query' },
     );
-    const { key } = await this.code.connector(access, query.project);
-    const state = await this.code.mintState(access, 'manifest', key);
+    this.code.connector(access);
+    const state = await this.code.mintState(access, 'manifest');
     const github = this.config.github.url;
     const base = this.config.baseUrl;
     const action = new URL(
@@ -188,21 +265,17 @@ export class CodeController {
     @Query('state') state: unknown,
     @Res() res: ServerResponse,
   ): Promise<void> {
-    const key = await this.code.connect(access, code, state);
-    redirect(res, `${this.config.baseUrl}/projects/${key}/settings/code`);
+    await this.code.connect(access, code, state);
+    redirect(res, `${this.config.baseUrl}/settings/github`);
   }
 
-  // "Install it on GitHub": a one-use `state` for the setup return, since GitHub passes it on only when the installation URL had one.
+  // "Install it on GitHub": a one-use `state` for the setup return, since GitHub passes it on only when the installation URL had one. A `?project=` of an address from before GitHub moved to the organisation is ignored.
   @Get('code/github/install')
-  async install(
-    @CurrentAccess() access: Access,
-    @Query('project') project: unknown,
-    @Res() res: ServerResponse,
-  ): Promise<void> {
-    const { key } = await this.code.connector(access, typeof project === 'string' ? project : '');
+  async install(@CurrentAccess() access: Access, @Res() res: ServerResponse): Promise<void> {
+    this.code.connector(access);
     const connection = await this.code.openConnection();
     const url = new URL(`${connection.githubUrl}/apps/${connection.slug}/installations/new`);
-    url.searchParams.set('state', await this.code.mintState(access, 'install', key));
+    url.searchParams.set('state', await this.code.mintState(access, 'install'));
     redirect(res, url.href);
   }
 
@@ -213,8 +286,8 @@ export class CodeController {
     @Query('state') state: unknown,
     @Res() res: ServerResponse,
   ): Promise<void> {
-    const key = await this.code.setup(access, installationId, state);
-    redirect(res, `${this.config.baseUrl}/projects/${key}/settings/code`);
+    await this.code.setup(access, installationId, state);
+    redirect(res, `${this.config.baseUrl}/settings/github`);
   }
 }
 

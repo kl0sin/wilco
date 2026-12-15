@@ -490,6 +490,8 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly controlled = input(false, { transform: booleanAttribute });
   /** Every choice, also of the value it has. */
   readonly picked = output<T>();
+  /** The list opened: a row that saves in place pins the value it opened on (review 2026-12-11). */
+  readonly opened = output<void>();
   /** What the open list says while it has no option at all ("Everyone is already a member."). */
   readonly emptyLabel = input<string>();
   /** What the open list says when nothing matches what was typed, given the trimmed text ("Nobody matches “xyz”. Check the spelling."); "No match for “xyz”." when not given. */
@@ -678,5 +680,6 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
     if (this.disabled() || this.busy() || this.open()) return;
     this.width.set(this.trigger().nativeElement.getBoundingClientRect().width);
     this.open.set(true);
+    this.opened.emit();
   }
 }

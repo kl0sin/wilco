@@ -386,26 +386,25 @@ export class EpicSection {
     refocusAfterRender(this.injector, this.host, () => this.host.querySelector('h2'));
   }
 
-  /** Reads the sprints and the epic's issues: the cursor followed to the first done row (or the end, or 500 open), so every section is complete when it shows. Quietly (after an add, a create or an Undo) the rows shown stay until the answer, and a failure keeps them. */
+  /** Reads the sprints and the epic's issues: the cursor followed to the first done row (or the end, or 500 open), so every section is complete when it shows. Quietly (after an add, a create or an Undo, a live read) the rows shown stay until the answer, and a failure keeps them. Every read takes the sprints too: a quiet one may take over the first read's answer, and a sprint may have started since. */
   private load(key: string, quiet: boolean): Promise<void> {
     const run = ++this.run;
     if (!quiet) this.state.set('loading');
     return trackPending(this.tasks, async () => {
       const [sprints, walked] = await Promise.all([
-        quiet
-          ? null
-          : this.api.get(
-              `/projects/${encodeURIComponent(this.projectKey())}/sprints`,
-              sprintListSchema,
-            ),
+        this.api.get(
+          `/projects/${encodeURIComponent(this.projectKey())}/sprints`,
+          sprintListSchema,
+        ),
         this.walk(key, run),
       ]);
       if (run !== this.run) return;
-      if ((sprints && !sprints.ok) || walked === null) {
-        if (!quiet) this.state.set('failed');
+      if (!sprints.ok || walked === null) {
+        // A quiet read that took over the first one has nothing shown to keep.
+        if (!quiet || this.state() === 'loading') this.state.set('failed');
         return;
       }
-      if (sprints) this.sprints.set(sprints.data.sprints);
+      this.sprints.set(sprints.data.sprints);
       this.open.set(walked.open);
       this.done.set(walked.done);
       this.capped.set(walked.capped);

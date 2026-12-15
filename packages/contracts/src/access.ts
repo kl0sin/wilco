@@ -103,3 +103,25 @@ export const userListSchema = z.array(userListItemSchema);
 
 export const changeRoleSchema = z.object({ role: organisationRoleSchema });
 export type ChangeRole = z.infer<typeof changeRoleSchema>;
+
+// Invitations by address (sign-in invitations design, "API"): Owners and Admins only. The address as typed, at most as long as an address can be.
+export const createInvitationSchema = z.object({
+  email: z.email().check(z.maxLength(254)),
+  role: organisationRoleSchema,
+});
+export type CreateInvitation = z.infer<typeof createInvitationSchema>;
+// An open invitation; `invitedBy` is the inviter's name.
+export const invitationSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  role: organisationRoleSchema,
+  createdAt: z.iso.datetime(),
+  invitedBy: z.string(),
+});
+export type Invitation = z.infer<typeof invitationSchema>;
+// The open invitations, oldest first, and the allowed domains People's lead sentence names.
+export const invitationListSchema = z.object({
+  invitations: z.array(invitationSchema),
+  domains: z.array(z.string()),
+});
+export type InvitationList = z.infer<typeof invitationListSchema>;

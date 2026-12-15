@@ -13,8 +13,10 @@ import { announcePolitely } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
 import { Enter, Leave } from '../atoms/enter-leave';
+import { reducedMotion } from '../atoms/reduced-motion';
+import { liftToast } from '../atoms/toast-clear';
 
-/** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
+/** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). While it is stuck at the window's bottom it also sets `--save-bar-cover`, the root's scroll padding, so what focus brings into view stops above it (WCAG 2.2 2.4.11). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
 @Component({
   selector: 'app-save-bar',
   imports: [Enter, Leave, ButtonDirective, Icon],
@@ -100,6 +102,10 @@ import { Enter, Leave } from '../atoms/enter-leave';
       gap: var(--space-10);
       margin-inline-start: auto;
     }
+    /* Save and Discard stand in the room the root's scroll padding leaves for the bar: taking focus there, they count as in view, so the page does not jump to its end. */
+    .actions > button {
+      scroll-margin-block: var(--save-bar-cover) calc(-1 * var(--save-bar-cover));
+    }
     .saved {
       display: inline-flex;
       align-items: center;
@@ -141,26 +147,63 @@ export class SaveBar {
 
   constructor() {
     const injector = inject(Injector);
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const root = inject(DOCUMENT).documentElement;
     const view = inject(DOCUMENT).defaultView;
+    const cover = (px: number) =>
+      px
+        ? root.style.setProperty('--save-bar-cover', `${px}px`)
+        : root.style.removeProperty('--save-bar-cover');
     effect((onCleanup) => {
       const bar = this.bar()?.nativeElement;
       if (!bar || !view || typeof ResizeObserver !== 'function') return;
+      // The sticky offset from the window's bottom: held there, the part is stuck.
+      const inset = parseFloat(view.getComputedStyle(host).bottom) || 0;
+      let entered = false;
       // How far the bar's top is from the bottom of the window while it is in sight: sticky at the bottom, or still in the page above it.
       const place = () => {
         const { top, bottom } = bar.getBoundingClientRect();
         const lift = top < view.innerHeight && bottom > 0 ? Math.ceil(view.innerHeight - top) : 0;
-        root.style.setProperty('--toast-lift', `${lift}px`);
+        liftToast(root, this, lift);
+        // Stuck at the bottom, it covers the window's bottom up to its top: the root's scroll padding (base.css) keeps what focus brings into view that far up and the bar's own gap more, ring and all (WCAG 2.2 2.4.11). Resting in the page, it covers nothing. The part is measured, not the bar, whose box moves while it enters.
+        const at = host.getBoundingClientRect();
+        const stuck = at.top < view.innerHeight && at.bottom > view.innerHeight - inset - 1;
+        cover(stuck ? Math.ceil(view.innerHeight - at.top + inset) : 0);
+        // Entering stuck over the control just changed (a box ticked with Space near the window's bottom), it moves the page up just enough that the control stays above it (save-bar-space prototype, owner 2026-12-14). A control already in sight above it does not move.
+        if (entered) return;
+        entered = true;
+        const focused = host.ownerDocument.activeElement;
+        if (
+          stuck &&
+          focused instanceof HTMLElement &&
+          focused !== focused.ownerDocument.body &&
+          !host.contains(focused)
+        )
+          focused.scrollIntoView({
+            block: 'nearest',
+            behavior: reducedMotion() ? 'instant' : 'smooth',
+          });
       };
       const observer = new ResizeObserver(place);
       observer.observe(bar);
+      // A change of the page above it (a group opened or closed) sticks or frees it without a scroll or a change of its size.
+      const held =
+        typeof IntersectionObserver === 'function'
+          ? new IntersectionObserver(place, {
+              rootMargin: `0px 0px ${-inset - 1}px 0px`,
+              threshold: 1,
+            })
+          : null;
+      held?.observe(host);
       view.addEventListener('scroll', place, { passive: true, capture: true });
       view.addEventListener('resize', place, { passive: true });
       onCleanup(() => {
         observer.disconnect();
+        held?.disconnect();
         view.removeEventListener('scroll', place, { capture: true });
         view.removeEventListener('resize', place);
-        root.style.removeProperty('--toast-lift');
+        liftToast(root, this, null);
+        cover(0);
       });
     });
     effect(() => {

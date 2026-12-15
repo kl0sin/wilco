@@ -6,6 +6,7 @@ import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
@@ -198,6 +199,46 @@ describe('BacklogPage', () => {
     );
     // The rows are wave C's, without a status (plan decision 28).
     expect(el.querySelector('app-issue-row .status')).toBeNull();
+  });
+
+  it('reads the lists and the sprints again, quietly, when a nudge names the project, and a new issue appears (live updates design)', async () => {
+    const first = [
+      backlogItem('FLT-529', { title: 'Sync stalls when the device clock changes' }),
+      backlogItem('FLT-530', { title: 'Crew switcher in the header' }),
+    ];
+    const { keys, server, fixture, el } = await render({
+      [BACKLOG]: [
+        page(first),
+        page([backlogItem('FLT-531', { title: 'Depot gate times' }), ...first]),
+      ],
+    });
+    const reads = () => server.calls.filter((call) => call.path === '/projects/FLT/sprints').length;
+    const before = reads();
+    await fakeLive().tell({ project: 'DPF', keys: ['DPF-1'] });
+    expect(reads()).toBe(before);
+    await fakeLive().tell({ project: 'FLT', keys: ['FLT-531'] });
+    await fixture.whenStable();
+    expect(reads()).toBe(before + 1);
+    expect(keys('Backlog')).toEqual(['FLT-531', 'FLT-529', 'FLT-530']);
+    expect(el.querySelector('[role="status"].wl-updating, .updating')).toBeNull();
+  });
+
+  it('reads the lists once the first load has answered, when a nudge came while it was on its way (review 2026-12-12)', async () => {
+    const first = gate();
+    const { keys, fixture } = await render(
+      {
+        [BACKLOG]: [
+          page([backlogItem('FLT-529')]),
+          page([backlogItem('FLT-531'), backlogItem('FLT-529')]),
+        ],
+      },
+      { held: { 'GET /projects/FLT/sprints': first.promise }, settle: false },
+    );
+    const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-531'] });
+    first.open();
+    await told;
+    await fixture.whenStable();
+    expect(keys('Backlog')).toEqual(['FLT-531', 'FLT-529']);
   });
 
   it('names each pane and each list by its heading, and skips to the sprints from the first link', async () => {

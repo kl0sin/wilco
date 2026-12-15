@@ -31,6 +31,7 @@
                     "·"
                   <span class="in">
                     "Driver app"
+                  <span aria-hidden="true" class="presence-room">
                 <app-issue-title class="idea">
                   <h1 class="title">
                     "Drivers can work a whole shift without signal"
@@ -234,7 +235,7 @@
                 <span class="read value">
                   <span>
                     "High"
-          <div class="group">
+          <div class="column-start group">
             <dt title="Goal">
               <span class="term">
                 "Goal"

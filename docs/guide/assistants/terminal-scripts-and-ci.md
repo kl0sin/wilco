@@ -69,7 +69,7 @@ Only these read stdin, and only when it is not a terminal: `--body-file -`, `wil
 | 0    | It worked.                                                |
 | 1    | wilco refused, such as a move the workflow does not allow. |
 | 2    | The command was not used right.                           |
-| 3    | It cannot sign in or reach wilco.                         |
+| 3    | It cannot sign in or reach wilco, or the connection broke after a change was sent: look before you retry. |
 
 Messages go to stderr, the answer to stdout.
 

@@ -389,6 +389,7 @@ describe('Sidebar', () => {
     await settle();
     expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
     const focus = vi.spyOn(opener as HTMLButtonElement, 'focus');
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     el.querySelector<HTMLAnchorElement>('aside a[href="/people"]')?.click();
     await settle();
     expect([
@@ -397,6 +398,72 @@ describe('Sidebar', () => {
       focus.mock.calls.length,
       TestBed.inject(Router).url,
     ]).toEqual(['false', false, 1, '/people']);
+    scroll.mockRestore();
+  });
+
+  it('takes the page back to its top when a link to the page shown is clicked again (the router skips it); another page, a part of a page or a click for a new tab moves nothing', async () => {
+    const { el, settle } = await render(ANNA.user, '/people');
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    // The browser's own click for a new tab is not followed here.
+    el.addEventListener('click', (event) => event.preventDefault());
+    const click = (href: string, init: MouseEventInit = {}) =>
+      el
+        .querySelector(`aside a[href="${href}"]`)
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+    click('/people', { metaKey: true });
+    click('/people');
+    await settle();
+    expect(scroll.mock.calls).toEqual([[{ top: 0, behavior: 'instant' }]]);
+    click('/for-you');
+    await settle();
+    expect([scroll.mock.calls.length, TestBed.inject(Router).url]).toEqual([1, '/for-you']);
+    scroll.mockRestore();
+  });
+
+  it("keeps the page's filters on its own link, so a second click takes it to its top and keeps them; another page's link has none", async () => {
+    const { el, settle } = await render(ANNA.user, '/people?role=admin');
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const people = el.querySelector<HTMLAnchorElement>('aside a[aria-current="page"]');
+    expect([
+      people?.getAttribute('href'),
+      el.querySelector('aside a[href^="/settings"]')?.getAttribute('href'),
+    ]).toEqual(['/people?role=admin', '/settings']);
+    people?.click();
+    await settle();
+    expect([scroll.mock.calls.length, TestBed.inject(Router).url]).toEqual([
+      1,
+      '/people?role=admin',
+    ]);
+    scroll.mockRestore();
+  });
+
+  it('leaves a part of the page shown to its section: the update line again on /settings#version moves the window nothing', async () => {
+    const version = signal<WilcoVersion | null>({
+      current: '0.1.1',
+      checkedAt: '2026-12-10T08:12:00.000Z',
+      newest: {
+        version: '0.1.2',
+        url: 'https://github.com/kl0sin/wilco/releases/tag/v0.1.2',
+        publishedAt: '2026-12-09T08:00:00Z',
+        kind: 'patch',
+      },
+    });
+    const { el, settle } = await render(
+      ANNA.user,
+      '/settings#version',
+      false,
+      null,
+      signal(false),
+      version,
+    );
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    el.querySelector<HTMLAnchorElement>('aside a[href="/settings#version"]')?.click();
+    await settle();
+    expect([scroll.mock.calls.length, TestBed.inject(Router).url]).toEqual([
+      0,
+      '/settings#version',
+    ]);
+    scroll.mockRestore();
   });
 
   it('closes the slide-over when the window grows past 900 px, and lifts the inert page', async () => {

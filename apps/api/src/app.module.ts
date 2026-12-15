@@ -11,6 +11,8 @@ import { CodeService } from './code/code.service.js';
 import { EnvironmentsService } from './code/environments.service.js';
 import { ReleasesController } from './code/releases.controller.js';
 import { ReleasesService } from './code/releases.service.js';
+import { RuleRunner } from './code/rule-runs.js';
+import { RulesService } from './code/rules.service.js';
 import { WebhookHandler } from './code/webhook.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
@@ -28,8 +30,12 @@ import { IdeasController, ProjectIdeasController } from './ideas/ideas.controlle
 import { IdeasService } from './ideas/ideas.service.js';
 import { ReadinessService } from './health/readiness.service.js';
 import { FileLinkService } from './mcp/file-links.js';
+import { LiveHub } from './live/live-hub.js';
+import { LiveController } from './live/live.controller.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
+import { InvitationsController } from './people/invitations.controller.js';
+import { InvitationsService } from './people/invitations.service.js';
 import { UsersController } from './people/users.controller.js';
 import { AttachmentService } from './issues/attachment.service.js';
 import { AttachmentsController } from './issues/attachments.controller.js';
@@ -64,6 +70,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     HealthController,
     SessionController,
     UsersController,
+    InvitationsController,
     ProjectsController,
     IssuesController,
     CommentsController,
@@ -81,11 +88,13 @@ import { StaticWebModule } from './web/static-web.module.js';
     CodeController,
     ReleasesController,
     HelpController,
+    LiveController,
   ],
   providers: [
     ReadinessService,
     AuditLogService,
     MembershipService,
+    InvitationsService,
     ProjectService,
     ProjectMembersService,
     ProjectSettingsService,
@@ -109,9 +118,12 @@ import { StaticWebModule } from './web/static-web.module.js';
     CodeService,
     EnvironmentsService,
     ReleasesService,
+    RulesService,
+    RuleRunner,
     WebhookHandler,
     McpHandler,
     Guide,
+    LiveHub,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
     // Every Nest route needs a session unless it is marked Public().
@@ -130,14 +142,20 @@ export class AppModule {
         { provide: CONFIG, useValue: config },
         {
           provide: AUTH,
-          inject: [KYSELY, AuditLogService, MembershipService],
-          useFactory: (db: Kysely<DB>, audit: AuditLogService, membership: MembershipService) =>
+          inject: [KYSELY, AuditLogService, MembershipService, InvitationsService],
+          useFactory: (
+            db: Kysely<DB>,
+            audit: AuditLogService,
+            membership: MembershipService,
+            invitations: InvitationsService,
+          ) =>
             createAuth({
               db,
               config,
               audit,
-              beforeSession: (user, origin) =>
-                membership.ensure(user, origin).then(() => undefined),
+              invitations,
+              beforeSession: (user, origin, viaDomain) =>
+                membership.ensure(user, origin, viaDomain).then(() => undefined),
             }),
         },
       ],

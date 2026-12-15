@@ -1,9 +1,16 @@
-import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { type ClientRequest, createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { codeIssueSchema, codeProjectSchema, type CodeIssue } from '@wilco/contracts';
+import {
+  codeGithubSchema,
+  codeIssueSchema,
+  codeProjectSchema,
+  type CodeIssue,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
+import type { Access } from '../src/access/access.js';
+import { CodeService } from '../src/code/code.service.js';
 import { issuesNamed } from '../src/code/link-keys.js';
 import type { DB } from '../src/db/db.types.js';
 import { createDb } from '../src/db/create-db.js';
@@ -24,6 +31,9 @@ import {
   INSTALLATION_ID,
   sendWebhook,
   sha,
+  signedByStubApp,
+  STUB_APP,
+  stubConversion,
 } from './support/github.js';
 import { signInAs } from './support/auth.js';
 import { client, type Person } from './support/http.js';
@@ -33,9 +43,6 @@ import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 // Code linked to issues, delivery 1 (code and releases plan): the webhook's order and refusals, keys matched by the issue's key anywhere, the issue's code read with its counts equal to its rows, the project's code settings, the connect flow against a stub of GitHub, and get_issue's code lines. Dispatch (DSP) uses dispatch-web and dispatch-api; Depot floor (DPF) uses neither.
 
 // GitHub's three calls, stubbed on the loopback address: the manifest conversion, the installation token (its JWT checked against the App's public key) and the installation's repositories.
-const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const PEM = keys.privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
-const STUB_APP = 990001;
 const stubCalls: string[] = [];
 const stub: Server = createServer((req, res) => {
   stubCalls.push(`${req.method} ${req.url}`);
@@ -45,29 +52,11 @@ const stub: Server = createServer((req, res) => {
     res.end(JSON.stringify(body));
   };
   if (req.method === 'POST' && req.url === '/api/app-manifests/good-code/conversions')
-    return json(201, {
-      id: STUB_APP,
-      slug: 'wilco-dispatch',
-      client_id: 'Iv1.stub',
-      client_secret: 'client-secret-from-github',
-      webhook_secret: 'webhook-secret-from-github',
-      pem: PEM,
-      owner: { login: ACCOUNT, type: 'Organization' },
-    });
-  if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`) {
-    const [head, body, signature] = (req.headers.authorization ?? '')
-      .replace('Bearer ', '')
-      .split('.');
-    const valid =
-      head !== undefined &&
-      body !== undefined &&
-      signature !== undefined &&
-      createVerify('RSA-SHA256')
-        .update(`${head}.${body}`)
-        .verify(keys.publicKey, signature, 'base64url') &&
-      JSON.parse(Buffer.from(body, 'base64url').toString()).iss === String(STUB_APP);
-    return valid ? json(201, { token: 'ghs_stub' }) : json(401, { message: 'Bad credentials' });
-  }
+    return json(201, stubConversion);
+  if (req.method === 'POST' && req.url === `/api/app/installations/8800101/access_tokens`)
+    return signedByStubApp(req.headers.authorization)
+      ? json(201, { token: 'ghs_stub' })
+      : json(401, { message: 'Bad credentials' });
   if (req.method === 'GET' && req.url?.startsWith('/api/installation/repositories'))
     return req.headers.authorization === 'Bearer ghs_stub'
       ? json(200, {
@@ -805,7 +794,7 @@ describe('code linked to issues', () => {
         state: 'installed',
         app: {
           slug: `wilco-${ACCOUNT}`,
-          installUrl: 'http://localhost:3000/api/v1/code/github/install?project=DPF',
+          installUrl: 'http://localhost:3000/api/v1/code/github/install',
         },
         account: ACCOUNT,
         // The installation's settings on the organisation (the seed's default kind of account).
@@ -846,6 +835,77 @@ describe('code linked to issues', () => {
         await as(f.anna).delete(`/projects/DPF/members/${tom.userId}`).expect(204);
       }
       await tick([], 'DPF');
+    });
+
+    it('answers Organisation › GitHub to an organisation Owner or Admin only: the connection and every repository wilco hears, with the projects that use it', async () => {
+      await as(tom).get('/code/github').expect(403);
+      await tick([DISPATCH_WEB], 'DPF');
+      try {
+        const github = codeGithubSchema.parse(
+          (await as(f.anna).get('/code/github').expect(200)).body,
+        );
+        expect(github.connection).toMatchObject({
+          state: 'installed',
+          app: {
+            slug: `wilco-${ACCOUNT}`,
+            installUrl: 'http://localhost:3000/api/v1/code/github/install',
+          },
+          account: ACCOUNT,
+        });
+        expect(github.repositories.map((r) => [r.fullName, r.usedBy])).toEqual([
+          ['dispatch-team/dispatch-api', ['Dispatch']],
+          ['dispatch-team/dispatch-web', ['Dispatch', 'Depot floor']],
+        ]);
+        expect(JSON.stringify(github)).not.toMatch(/secret|PRIVATE|pem/i);
+        // Dispatch private, Tom an organisation Admin bound to neither project: an organisation Owner or Admin reads every project (visibleProjectIds), so the name.
+        await rows(sql`update project set visibility = 'private' where key = 'DSP'`);
+        await rows(
+          sql`update role_binding set role = 'Admin' where principal_id = ${tom.userId} and scope_type = 'organisation'`,
+        );
+        try {
+          const admin = codeGithubSchema.parse(
+            (await as(tom).get('/code/github').expect(200)).body,
+          );
+          expect(admin.repositories.map((r) => r.usedBy)).toEqual([
+            ['Dispatch'],
+            ['Dispatch', 'Depot floor'],
+          ]);
+          // A reader who may not read Dispatch gets null in its place, never its name. No such reader reaches the route today (a session of an Owner or Admin reads every project; tokens stay on /mcp), so the service is asked directly, by a token limited to Depot floor.
+          const { id: orgId } = await one(sql<{ id: string }>`select id from organisation`);
+          const { id: depot } = await one(
+            sql<{ id: string }>`select id from project where key = 'DPF'`,
+          );
+          const limited = await f.app.get(CodeService).github({
+            caller: {
+              via: 'mcp',
+              ip: null,
+              userAgent: null,
+              requestId: randomUUID(),
+              clientName: null,
+              userId: tom.userId,
+              credential: {
+                kind: 'token',
+                id: randomUUID(),
+                scope: 'issues:read',
+                projectIds: [depot],
+              },
+            },
+            bindings: [{ scopeType: 'organisation', scopeId: orgId, role: 'Admin' }],
+          } as unknown as Access);
+          expect(limited.repositories.map((r) => r.usedBy)).toEqual([
+            [null],
+            [null, 'Depot floor'],
+          ]);
+          expect(JSON.stringify(limited)).not.toContain('Dispatch"');
+        } finally {
+          await rows(
+            sql`update role_binding set role = 'Member' where principal_id = ${tom.userId} and scope_type = 'organisation'`,
+          );
+          await rows(sql`update project set visibility = 'organisation' where key = 'DSP'`);
+        }
+      } finally {
+        await tick([], 'DPF');
+      }
     });
 
     it('changes the branch prefix for a project Admin only, versioned, audited, refusing a prefix git would not take', async () => {
@@ -948,11 +1008,11 @@ describe('code linked to issues', () => {
 
   describe('connecting GitHub', () => {
     it('serves the manifest page with its own CSP to an organisation Owner or Admin only', async () => {
+      await as(tom).get('/code/github/connect').expect(403);
       await as(tom).get('/code/github/connect?project=DSP').expect(403);
-      await as(f.anna).get('/code/github/connect?project=NOPE').expect(404);
-      const page = await as(f.anna)
-        .get('/code/github/connect?project=DSP&account=dispatch-team')
-        .expect(200);
+      // GitHub lives in the organisation now: an address from before, with a project, is taken and its project ignored.
+      await as(f.anna).get('/code/github/connect?project=NOPE').expect(200);
+      const page = await as(f.anna).get('/code/github/connect?account=dispatch-team').expect(200);
       expect(page.headers['content-security-policy']).toMatch(
         new RegExp(
           `^default-src 'none'; script-src 'nonce-[^']+'; style-src 'unsafe-inline'; font-src 'self'; form-action ${stubUrl}; base-uri 'none'; frame-ancestors 'none'$`,
@@ -982,12 +1042,13 @@ describe('code linked to issues', () => {
         public: false,
         default_events: ['push', 'pull_request'],
       });
-      const own = await as(f.anna).get('/code/github/connect?project=DSP&account=').expect(200);
+      const own = await as(f.anna).get('/code/github/connect?account=').expect(200);
       expect(own.text).toContain(`action="${stubUrl}/settings/apps/new?state=`);
       expect(own.text).toContain('Confirm wilco’s app there. You come back here after.');
     });
 
     it('takes the manifest return once, from the person who started it, and keeps the App sealed', async () => {
+      // An old address with a project starts the same flow; it comes back to Organisation › GitHub.
       const page = await as(f.anna).get('/code/github/connect?project=DSP').expect(200);
       const state = /state=([A-Za-z0-9_-]{32})/.exec(page.text)?.[1] ?? '';
       // Only the person who started it takes it; Piotr's try leaves it to Anna.
@@ -999,7 +1060,7 @@ describe('code linked to issues', () => {
       const back = await as(f.anna)
         .get(`/code/github/manifest-return?code=good-code&state=${again}`)
         .expect(302);
-      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      expect(back.headers.location).toBe('http://localhost:3000/settings/github');
       await as(f.anna)
         .get(`/code/github/manifest-return?code=good-code&state=${again}`)
         .expect(404);
@@ -1027,7 +1088,8 @@ describe('code linked to issues', () => {
     });
 
     it('installs through a one-use state and records the installation GitHub lists', async () => {
-      const install = await as(f.anna).get('/code/github/install?project=DSP').expect(302);
+      await as(tom).get('/code/github/install').expect(403);
+      const install = await as(f.anna).get('/code/github/install').expect(302);
       const location = new URL(install.headers.location ?? '');
       expect(`${location.origin}${location.pathname}`).toBe(
         `${stubUrl}/apps/wilco-dispatch/installations/new`,
@@ -1057,7 +1119,7 @@ describe('code linked to issues', () => {
       const back = await as(f.anna)
         .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
         .expect(302);
-      expect(back.headers.location).toBe('http://localhost:3000/projects/DSP/settings/code');
+      expect(back.headers.location).toBe('http://localhost:3000/settings/github');
       await as(f.anna)
         .get(`/code/github/setup?installation_id=8800101&setup_action=install&state=${state}`)
         .expect(404);

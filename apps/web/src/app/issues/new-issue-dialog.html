@@ -229,8 +229,7 @@
         size="md"
         [attr.aria-keyshortcuts]="createKeys"
         [busy]="busy()"
-        busyLabel="Creating the issue…"
-        i18n-busyLabel
+        [busyLabel]="busyLabel()"
       >
         <ng-container i18n>Create issue</ng-container><app-key-cap bare [key]="createCap" />
       </button>

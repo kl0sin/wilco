@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import type { IdeaHealth } from '@wilco/contracts';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
 import { declared } from '../ui/atoms/testing';
 import { renderRows } from './row-testing';
 import { IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
@@ -304,14 +307,17 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     expect(document.activeElement).toBe(fieldOf(idea()));
   });
 
-  it('slides only what stands under the opened composer: nothing above it moves', async () => {
+  it('slides only what stands under the opened composer, for --dur-base as the production build writes it (.18s): nothing above it moves', async () => {
     // jsdom has no layout, no motion and no media queries: what stands after the composer is drawn 100 px lower once it is open, motion is allowed, and each animation is recorded with its element.
     const slid: Element[] = [];
+    const durations: unknown[] = [];
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    document.documentElement.style.setProperty('--dur-base', '.18s');
     Object.defineProperty(Element.prototype, 'animate', {
       configurable: true,
-      value: function (this: Element) {
+      value: function (this: Element, _: unknown, options: KeyframeAnimationOptions) {
         slid.push(this);
+        durations.push(options.duration);
         return {};
       },
     });
@@ -338,7 +344,9 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
             !!(row('IDEA-7').compareDocumentPosition(each) & Node.DOCUMENT_POSITION_PRECEDING),
         ),
       ).toEqual([]);
+      expect(new Set(durations)).toEqual(new Set([180]));
     } finally {
+      document.documentElement.style.removeProperty('--dur-base');
       delete (Element.prototype as { animate?: unknown }).animate;
       vi.unstubAllGlobals();
     }
@@ -449,6 +457,82 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
       undefined,
       updateOf(row('IDEA-3')),
     ]);
+  });
+
+  it('leaves a toast shown while the take-back was on its way (another change’s Undo): “Taken back.” does not replace it (night CI 2026-12-11)', async () => {
+    const id = '019aa0c0-0000-7000-8000-000000009003';
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': answer('at_risk', 'Photos pile up offline.', id),
+      [`DELETE /comments/${id}`]: { status: 204 },
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    row('IDEA-3')
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    toasts.current()!.action!.run();
+    const undo = { label: 'Undo', run: () => undefined };
+    toasts.show('DPF-41 now delivers this idea.', 'done', undefined, undo);
+    await settle();
+    await settle();
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([
+      'DPF-41 now delivers this idea.',
+      undo,
+    ]);
+  });
+
+  it('leaves a newer toast of the same words (a second post’s, with its Undo) when the take-back answers (review 2026-12-12)', async () => {
+    const id = '019aa0c0-0000-7000-8000-000000009004';
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': answer('at_risk', 'Photos pile up offline.', id),
+      [`DELETE /comments/${id}`]: { status: 204 },
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    row('IDEA-3')
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    const words = toasts.current()!.text;
+    toasts.current()!.action!.run();
+    const undo = { label: 'Undo', run: () => undefined };
+    toasts.show(words, 'done', undefined, undo);
+    await settle();
+    await settle();
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([words, undo]);
+  });
+
+  it('still says “Taken back.” when the session was read again while the take-back was on its way (live-guard review 2026-12-12)', async () => {
+    const id = '019aa0c0-0000-7000-8000-000000009005';
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': answer('at_risk', 'Photos pile up offline.', id),
+      [`DELETE /comments/${id}`]: { status: 204 },
+    });
+    let release = () => undefined as void;
+    const held = new Promise<void>((done) => (release = done));
+    const served = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await held;
+      return served(input, init);
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    row('IDEA-3')
+      .querySelectorAll<HTMLInputElement>('app-update-composer input[type="radio"]')[1]!
+      .click();
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    toasts.current()!.action!.run();
+    // A read of /me (the window's focus) builds the same person again as a new object.
+    vi.spyOn(TestBed.inject(SessionClient), 'me').mockResolvedValue(structuredClone(ANNA));
+    await TestBed.inject(SessionStore).refresh();
+    release();
+    await settle();
+    await settle();
+    expect(toasts.current()?.text).toBe('Taken back.');
   });
 
   it('keeps the text and says the refusal under the field; a retry of the same words sends the same id', async () => {

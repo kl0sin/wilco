@@ -253,12 +253,41 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
   await expect(toggle).toHaveAccessibleDescription('From any status');
   await toggle.click();
   const sources = page.getByRole('group', { name: 'Can reach In QA from' });
-  await sources.getByRole('checkbox', { name: 'Any status' }).uncheck();
+  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  const top = (part: typeof bar) => part.evaluate((el) => el.getBoundingClientRect().top);
+  // The first change of a clean form, a box ticked with Space just above the window's bottom: the bar entering there moves the page up so the box stays in sight above it (WCAG 2.2 2.4.11).
+  const any = sources.getByRole('checkbox', { name: 'Any status' });
+  await page.evaluate(
+    (by) => window.scrollBy(0, by),
+    (await any.evaluate((el) => el.getBoundingClientRect().bottom)) -
+      (await page.evaluate(() => innerHeight)) +
+      8,
+  );
+  await any.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Space');
+  await expect(any).not.toBeChecked();
+  await expect
+    .poll(
+      async () =>
+        (await top(bar)) - (await any.evaluate((el) => el.getBoundingClientRect().bottom)),
+    )
+    .toBeGreaterThanOrEqual(0);
   // Unchecking Any status starts from every other status: keep Ready for QA alone.
   for (const name of ['To do', 'Reopened', 'In progress', 'Code review', 'Done', 'Closed'])
     await sources.getByRole('checkbox', { name, exact: true }).uncheck();
   await expect(sources.getByRole('checkbox', { name: 'Ready for QA', exact: true })).toBeChecked();
-  const bar = page.getByRole('region', { name: 'Unsaved changes' });
+  // Tab never leaves focus under the bar stuck at the window's bottom (WCAG 2.2 2.4.11): with Closed scrolled to just below the bar's top, Tab from Done brings it into view above the bar.
+  const closed = sources.getByRole('checkbox', { name: 'Closed', exact: true });
+  await expect(bar).toBeVisible();
+  await page.evaluate((by) => window.scrollBy(0, by), (await top(closed)) - (await top(bar)) - 4);
+  await sources
+    .getByRole('checkbox', { name: 'Done', exact: true })
+    .evaluate((el: HTMLElement) => el.focus({ preventScroll: true }));
+  await page.keyboard.press('Tab');
+  await expect(closed).toBeFocused();
+  expect(await closed.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+    await top(bar),
+  );
   await checkAccessibility(page, 'Workflow with a target narrowed');
   const saved = command(page, KEY);
   await bar.getByRole('button', { name: 'Save' }).click();
@@ -273,6 +302,35 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
   await expect(page.getByRole('menuitem', { name: 'In progress', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'In QA', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
+});
+
+test('Workflow uses the width: two fixed columns of targets at 1440, one at 390 without sideways scroll', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSettings(page, KEY, 'Dispatch');
+  await section(page, 'Workflow');
+  // Reading order: the first half of the targets in the left column, the rest in the right (settings-width option 3, 2026-12-14).
+  const rows = page.locator('app-transition-list li');
+  const count = await rows.count();
+  const right = rows.nth(Math.ceil(count / 2));
+  const box = (row: typeof right) => row.evaluate((el) => el.getBoundingClientRect().toJSON());
+  expect((await box(right)).left).toBeGreaterThan((await box(rows.first())).left);
+  // A target opened grows its own column only: the right column's rows stay where they are.
+  const before = await box(right);
+  await page.getByRole('button', { name: 'Can reach To do from' }).click();
+  await expect(page.getByRole('group', { name: 'Can reach To do from' })).toBeVisible();
+  expect(await box(right)).toEqual(before);
+  // Tab runs down the first column, then the second: from the first column's last target to the second's first.
+  await page.getByRole('button', { name: 'Can reach Code review from' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Can reach Ready for QA from' })).toBeFocused();
+  await checkAccessibility(page, 'Workflow at 1440 px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await box(right)).left).toBe((await box(rows.first())).left);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('every settings section fits 390 px without sideways scroll and passes axe there', async ({

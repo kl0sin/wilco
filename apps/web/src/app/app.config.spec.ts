@@ -104,6 +104,7 @@ describe('appConfig', () => {
       ['people', 'admin/manage-people'],
       ['settings', 'admin/set-the-organisation-name-and-time-zone'],
       ['settings/fields', 'admin/add-custom-fields'],
+      ['settings/github', 'admin/connect-github-and-environments'],
     ]);
   });
   it('titles the Connected page by its result, and draws it without the shell', () => {
@@ -199,7 +200,7 @@ describe('appConfig', () => {
       ['deleted', true, 0],
     ]);
   });
-  it('loads the organisation’s settings lazily with General and Custom fields as sections, General asking before a draft is left, Custom fields titled as before', () => {
+  it('loads the organisation’s settings lazily with General, Custom fields and GitHub as sections, General asking before a draft is left, Custom fields titled as before', () => {
     const route = routes.find((each) => each.path === 'settings');
     expect(
       (route?.children ?? []).map((child) => [
@@ -211,6 +212,7 @@ describe('appConfig', () => {
     ).toEqual([
       ['', true, 1, null],
       ['fields', true, 0, 'Custom fields – wilco'],
+      ['github', true, 0, 'GitHub – wilco'],
     ]);
   });
   it('hands the key in the address to the settings', async () => {

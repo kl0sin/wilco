@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the index of a person’s latest event in each project (0034)', () => {
-    expect(migrationNames().at(-1)).toBe('0034_issue_event_actor');
+  it('ends with the invitations (0039)', () => {
+    expect(migrationNames().at(-1)).toBe('0039_invitations');
   });
 
   it('applies nothing the second time', async () => {
@@ -134,6 +134,11 @@ describe('the next release of projects made before 0029', () => {
       '0032_code_account_type',
       '0033_user_last_seen',
       '0034_issue_event_actor',
+      '0035_live',
+      '0036_code_rules',
+      '0037_code_rule_runs',
+      '0038_branch_deleted',
+      '0039_invitations',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -198,6 +203,11 @@ describe('last seen of people made before 0033', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0033_user_last_seen',
       '0034_issue_event_actor',
+      '0035_live',
+      '0036_code_rules',
+      '0037_code_rule_runs',
+      '0038_branch_deleted',
+      '0039_invitations',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -207,6 +217,97 @@ describe('last seen of people made before 0033', () => {
         ['Anna K.', '2026-12-08T16:30:00.000Z'],
         ['Ewa N.', null],
         ['Piotr', '2026-11-02T09:00:00.000Z'],
+      ]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// Code rules' ledger per issue and event (0037, code rules design, decision 9): on a database whose ledger was per rule, the runs of one issue and event that two rules wrote (a reorder) become one, the run that moved kept; runs of other events stay.
+describe('the code rules ledger of a database made before 0037', () => {
+  beforeEach(resetTestDatabase);
+
+  it('keeps one run per issue and event, the one that moved', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0037') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const one = async <T>(statement: ReturnType<typeof sql<T>>) =>
+        (await statement.execute(db)).rows[0]!;
+      const org = await one(
+        sql<{ id: string }>`insert into organisation (name) values ('Dispatch') returning id`,
+      );
+      const anna = await one(
+        sql<{
+          id: string;
+        }>`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const dsp = await one(
+        sql<{
+          id: string;
+        }>`insert into project (org_id, key, name, kind, created_by) values (${org.id}, 'DSP', 'Dispatch', 'delivery', ${anna.id}) returning id`,
+      );
+      const type = await one(
+        sql<{
+          id: string;
+        }>`insert into issue_type (project_id, name, icon, level, position) values (${dsp.id}, 'Task', 'task', 'standard', 0) returning id`,
+      );
+      const status = (name: string, position: number) =>
+        one(
+          sql<{
+            id: string;
+          }>`insert into status (project_id, name, category, color, position) values (${dsp.id}, ${name}, ${position === 0 ? 'todo' : 'in_progress'}, 'st-todo', ${position}) returning id`,
+        );
+      const todo = await status('To do', 0);
+      const review = await status('Code review', 1);
+      const working = await status('In progress', 2);
+      const item = await one(
+        sql<{
+          id: string;
+        }>`insert into issue (project_id, number, type_id, status_id, title, reporter_id, rank) values (${dsp.id}, 1, ${type.id}, ${todo.id}, 'Route sheet drops the last stop', ${anna.id}, 'a1') returning id`,
+      );
+      const rule = (position: number, to: string, base: string | null, trigger = 'pr_ready') =>
+        one(
+          sql<{
+            id: string;
+          }>`insert into code_rule (project_id, position, trigger, base_pattern, to_status_id) values (${dsp.id}, ${position}, ${trigger}, ${base}, ${to}) returning id`,
+        );
+      // Two rules hear the same event (into main, and into any branch): the first moved it; after a reorder the other skipped it.
+      const first = await rule(1, review.id, 'main');
+      const second = await rule(0, working.id, null);
+      const run = (ruleId: string, subject: string, trigger: string, state: string) =>
+        sql`insert into code_rule_run (rule_id, issue_id, subject, occurred_at, cause, state, reason, created_at) values (${ruleId}, ${item.id}, ${subject}, now(), ${JSON.stringify({ trigger })}, ${state}, ${state === 'skipped' ? 'already_there' : null}, ${state === 'moved' ? '2026-12-11T10:00:00Z' : '2026-12-11T09:00:00Z'})`.execute(
+          db,
+        );
+      const pr = 'pr:00000000-0000-4000-8000-000000000133';
+      await run(second.id, pr, 'pr_ready', 'skipped');
+      await run(first.id, pr, 'pr_ready', 'moved');
+      // The same pull request's merge is another event.
+      const merged = await rule(2, working.id, 'main', 'pr_merged');
+      await run(merged.id, pr, 'pr_merged', 'skipped');
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0037_code_rule_runs',
+      '0038_branch_deleted',
+      '0039_invitations',
+    ]);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ trigger: string; state: string; failures: number }>`
+        select cause->>'trigger' as trigger, state, failures from code_rule_run order by trigger`.execute(
+        check,
+      );
+      expect(rows).toEqual([
+        { trigger: 'pr_merged', state: 'skipped', failures: 0 },
+        { trigger: 'pr_ready', state: 'moved', failures: 0 },
       ]);
     } finally {
       await check.destroy();

@@ -32,6 +32,7 @@
                     "·"
                   <span class="in">
                     "Driver app"
+                  <span aria-hidden="true" class="presence-room">
                 <app-issue-title class="idea">
                   <h1 class="title">
                     <button class="title-button" id="title-button" type="button">
@@ -306,7 +307,7 @@
                       <app-icon aria-hidden="true" name="chevron-down">
                         <svg fill="none" height="10" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="10">
                           <path d="M2 3.5 5 6.5 8 3.5">
-          <div class="group">
+          <div class="column-start group">
             <dt title="Goal">
               <span class="term">
                 "Goal"

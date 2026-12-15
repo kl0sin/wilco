@@ -7,7 +7,14 @@ import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { cookieOf, googleSignIn } from './support/auth.js';
-import { TEST_MIGRATION_URL, auditRows, freshDatabase, one, rows } from './support/db.js';
+import {
+  TEST_MIGRATION_URL,
+  auditRows,
+  freshDatabase,
+  one,
+  rows,
+  untilWaiting,
+} from './support/db.js';
 import { TEST_ORIGIN, startApp } from './support/env.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
@@ -115,14 +122,14 @@ describe('development sign-in', () => {
     'turns away %s and logs the domain only',
     async (email) => {
       const response = await signIn(email, 'Tom R.').expect(403);
-      expect(response.body.code).toBe('domain_not_allowed');
+      expect(response.body.code).toBe('not_invited');
       expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
       expect(await rows(sql`select 1 from "user" where email = ${email}`)).toEqual([]);
       const entry = (await auditRows('sign_in_rejected')).at(-1);
       expect(entry).toMatchObject({
         outcome: 'denied',
         actor_id: null,
-        details: { reason: 'domain_not_allowed', method: 'dev', hostedDomain: email.split('@')[1] },
+        details: { reason: 'not_invited', method: 'dev', hostedDomain: email.split('@')[1] },
       });
       expect(JSON.stringify(entry)).not.toContain('tom@');
     },
@@ -139,12 +146,69 @@ describe('development sign-in', () => {
         .post('/api/auth/dev/sign-in')
         .send({ email: 'piotr@example.org', name: 'Piotr' })
         .expect(403);
-      expect(response.body.code).toBe('domain_not_allowed');
+      expect(response.body.code).toBe('not_invited');
       expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
       expect(await snapshot()).toEqual(before);
     } finally {
       await narrower.close();
     }
+  });
+  it('refuses an address outside the domains without an invitation, and admits it with one', async () => {
+    const owner = await signIn('anna@example.com', 'Anna K.').expect(200);
+    expect((await signIn('ewa@example.net', 'Ewa N.').expect(403)).body.code).toBe('not_invited');
+    await request(app.getHttpServer())
+      .post('/api/v1/invitations')
+      .set({ Cookie: cookieOf(owner), Origin: TEST_ORIGIN })
+      .send({ email: 'Ewa@Example.net', role: 'Admin' })
+      .expect(201);
+    await signIn('ewa@example.net', 'Ewa N.').expect(200);
+    expect(await roleOf('ewa@example.net')).toEqual([{ role: 'Admin' }]);
+    expect(await rows(sql`select 1 from invitation where accepted_at is null`)).toEqual([]);
+  });
+  it('gives no session when the invitation is cancelled between the check and the session, and lets a new one in', async () => {
+    const owner = await signIn('anna@example.com', 'Anna K.').expect(200);
+    const invite = () =>
+      request(app.getHttpServer())
+        .post('/api/v1/invitations')
+        .set({ Cookie: cookieOf(owner), Origin: TEST_ORIGIN })
+        .send({ email: 'olek@example.net', role: 'Admin' })
+        .expect(201);
+    await invite();
+    const sessions = (await rows(sql`select 1 from session`)).length;
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    let response: request.Response | undefined;
+    try {
+      // The organisation lock is held, so the sign-in passes the rules and then waits in `ensure`; the invitation goes meanwhile.
+      await db
+        .transaction()
+        .execute(async (trx) => {
+          await trx.selectFrom('organisation').select('id').forNoKeyUpdate().execute();
+          const pending = signIn('olek@example.net', 'Olek B.').then((answer) => {
+            response = answer;
+          });
+          await untilWaiting(1);
+          await trx.deleteFrom('invitation').execute();
+          return { pending };
+        })
+        .then(({ pending }) => pending);
+    } finally {
+      await db.destroy();
+    }
+    expect(response?.status).toBe(403);
+    expect(response?.body.code).toBe('not_invited');
+    expect(await rows(sql`select 1 from session`)).toHaveLength(sessions);
+    expect(await roleOf('olek@example.net')).toEqual([]);
+    const [olek] = await rows(
+      sql<{ id: string }>`select id from "user" where email = 'olek@example.net'`,
+    );
+    expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
+      target_id: olek?.id,
+      details: { reason: 'not_invited', method: 'dev' },
+    });
+    // Stored but never bound: a new invitation lets them in.
+    await invite();
+    await signIn('olek@example.net', 'Olek B.').expect(200);
+    expect(await roleOf('olek@example.net')).toEqual([{ role: 'Admin' }]);
   });
   it('turns away a disabled person', async () => {
     await rows(sql`update "user" set disabled_at = now() where email = 'piotr@example.org'`);
@@ -212,7 +276,7 @@ describe('membership under concurrency', () => {
     const people = await addPeople();
     const membership = app.get(MembershipService);
     const roles = await Promise.all(
-      [...people, ...people, ...people].map((person) => membership.ensure(person, ORIGIN)),
+      [...people, ...people, ...people].map((person) => membership.ensure(person, ORIGIN, true)),
     );
     expect(roles.sort()).toEqual(['Member', 'Member', 'Member', 'Owner', 'Owner', 'Owner']);
     expect(
@@ -228,7 +292,7 @@ describe('membership under concurrency', () => {
     await rows(sql`update role_binding set role = 'Member' where role = 'Owner'`);
     const anna = people.find((person) => person.email === 'anna@example.com');
     if (anna === undefined) throw new Error('no Anna');
-    await Promise.all([anna, anna, anna].map((person) => membership.ensure(person, ORIGIN)));
+    await Promise.all([anna, anna, anna].map((person) => membership.ensure(person, ORIGIN, true)));
     expect((await auditRows('user_role_changed')).slice(2)).toMatchObject([
       { target_id: anna.id, details: { from: 'Member', to: 'Owner' } },
     ]);
@@ -237,9 +301,9 @@ describe('membership under concurrency', () => {
     const piotr = (await addPeople()).find((person) => person.email === 'piotr@example.org');
     if (piotr === undefined) throw new Error('no Piotr');
     const membership = app.get(MembershipService);
-    await membership.ensure(piotr, ORIGIN);
+    await membership.ensure(piotr, ORIGIN, true);
     await rows(sql`update role_binding set role = ${role} where principal_id = ${piotr.id}`);
-    expect(await membership.ensure(piotr, ORIGIN)).toBe(role);
+    expect(await membership.ensure(piotr, ORIGIN, true)).toBe(role);
     expect(await rows(sql`select role from role_binding where principal_id = ${piotr.id}`)).toEqual(
       [{ role }],
     );
@@ -251,15 +315,15 @@ describe('membership under concurrency', () => {
     const piotr = people.find((person) => person.email === 'piotr@example.org');
     if (anna === undefined || piotr === undefined) throw new Error('no people');
     const membership = app.get(MembershipService);
-    await membership.ensure(piotr, ORIGIN);
+    await membership.ensure(piotr, ORIGIN, true);
     await rows(sql`update role_binding set role = 'Owner' where principal_id = ${piotr.id}`);
-    expect(await membership.ensure(anna, ORIGIN)).toBe('Member');
+    expect(await membership.ensure(anna, ORIGIN, true)).toBe('Member');
   });
   it('does not raise the named person while they are disabled', async () => {
     const anna = (await addPeople()).find((person) => person.email === 'anna@example.com');
     if (anna === undefined) throw new Error('no Anna');
     await rows(sql`update "user" set disabled_at = now() where id = ${anna.id}`);
-    expect(await app.get(MembershipService).ensure(anna, ORIGIN)).toBe('Member');
+    expect(await app.get(MembershipService).ensure(anna, ORIGIN, true)).toBe('Member');
     expect((await auditRows('user_role_changed')).map((entry) => entry.details)).toEqual([
       { from: null, to: 'Member' },
     ]);

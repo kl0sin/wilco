@@ -331,6 +331,7 @@ describe('SettingsPage', () => {
       expect(blocks(el.querySelector('aside'))).toEqual([
         'What this changes',
         'These apply to Fleet only. wilco reads branches, commits and pull requests that name a Fleet key. It never writes to GitHub.',
+        'A rule moves a Fleet issue the way a person would, through the workflow. Its move shows in the issue’s Activity, with Put back.',
         'Everyone in Fleet reads these commit messages, even without access to the repository.',
       ]);
       el.remove();

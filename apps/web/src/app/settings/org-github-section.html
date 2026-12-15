@@ -1,0 +1,154 @@
+<section aria-labelledby="org-github-heading">
+  <h2 id="org-github-heading" class="wl-heading-section" i18n>GitHub</h2>
+  @let github = fresh() ? code.github() : undefined;
+  @if (github) {
+    @let connection = github.connection;
+    @if (connection.state === 'none' || connection.state === 'created') {
+      @let created = connection.state === 'created';
+      <p class="lead" i18n>
+        Connect once for the whole organisation. Each project then picks its repositories in its
+        Settings › Code and environments.
+      </p>
+      <div class="wl-card card">
+        <ol class="steps">
+          <li
+            class="step"
+            [class.done]="created"
+            [class.current]="!created"
+            [attr.aria-current]="created ? null : 'step'"
+          >
+            <span class="mark" aria-hidden="true">
+              @if (created) {
+                <app-icon name="check" [size]="14" />
+              } @else {
+                1
+              }
+            </span>
+            <div class="body">
+              <b i18n>Create wilco’s app on GitHub</b>
+              @if (created) {
+                &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
+              }
+              <p class="words" i18n>wilco fills in the details. You confirm on GitHub.</p>
+              @if (!created) {
+                <ng-container [ngTemplateOutlet]="act" />
+              }
+            </div>
+          </li>
+          <li class="step" [class.current]="created" [attr.aria-current]="created ? 'step' : null">
+            <span class="mark" aria-hidden="true">2</span>
+            <div class="body">
+              <b i18n>Install it on your repositories</b>
+              <p class="words" i18n>
+                Choose them on GitHub. Then each project picks the ones it works in.
+              </p>
+              @if (created) {
+                <ng-container [ngTemplateOutlet]="act" />
+              }
+            </div>
+          </li>
+        </ol>
+        <p class="quiet" i18n>
+          GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
+        </p>
+      </div>
+      <ng-template #act>
+        @if (created && connection.app) {
+          <div class="act">
+            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
+              >Install it on GitHub</a
+            >
+          </div>
+        } @else {
+          <div class="act account-row">
+            <app-form-field
+              class="account"
+              label="GitHub organisation"
+              i18n-label
+              optional
+              hint="Its GitHub login, as dispatch-team. Leave it empty for your own account."
+              i18n-hint
+              [error]="accountError()"
+            >
+              <input
+                appInput
+                mono
+                name="account"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="account()"
+                (input)="account.set($any($event.target).value.trim())"
+              />
+            </app-form-field>
+            <a appButton="ink" size="xl" [href]="connectUrl()" (click)="connect($event)" i18n
+              >Create the GitHub App</a
+            >
+          </div>
+        }
+      </ng-template>
+    } @else {
+      <p class="lead" i18n>
+        Pull requests, branches and commits that name an issue’s key show on the issue. Each project
+        picks its repositories in its Settings › Code and environments.
+      </p>
+      <div class="wl-card card">
+        <div class="connected">
+          <div>
+            <p i18n>
+              <b>Connected</b> as the app <span class="mono">{{ connection.app?.slug }}</span> on
+              <b>{{ connection.account }}</b>
+            </p>
+            @if (connection.state === 'suspended') {
+              <p class="quiet" i18n>
+                GitHub has suspended the app on {{ connection.account }}. Nothing is heard until it
+                is unsuspended there.
+              </p>
+            } @else if (connection.since) {
+              <p class="quiet">{{ since(connection.since) }}</p>
+            }
+          </div>
+          @if (connection.manageUrl) {
+            <a
+              appButton="line"
+              size="md"
+              [href]="connection.manageUrl"
+              target="_blank"
+              [attr.rel]="'noopener noreferrer'"
+              i18n
+              >Manage on GitHub</a
+            >
+          }
+        </div>
+        <app-github-facts [lastHeardAt]="connection.lastHeardAt" [health]="health()" />
+        <h3 i18n>Repositories wilco hears</h3>
+        @if (github.repositories.length) {
+          <ul class="repos">
+            @for (repo of github.repositories; track repo.id) {
+              <li>
+                <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
+                <small>{{ usedBy(repo.usedBy) }}</small>
+              </li>
+            }
+          </ul>
+        }
+        <p class="quiet" i18n>
+          Every repository the app may read on {{ connection.account }}. Add more to the app on
+          GitHub.
+        </p>
+      </div>
+      <app-github-deliveries
+        [health]="health()"
+        [lastHeardAt]="connection.lastHeardAt"
+        [busy]="healthBusy()"
+        (retry)="readHealth()"
+      />
+    }
+  } @else if (fresh() && github === null && refused()) {
+    <p class="quiet" i18n>An organisation Owner or Admin connects GitHub.</p>
+  } @else if (fresh() && github === null) {
+    <p class="quiet" i18n>GitHub could not be loaded.</p>
+    <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
+  } @else {
+    <p class="tw:sr-only" role="status" i18n>Loading GitHub…</p>
+  }
+</section>

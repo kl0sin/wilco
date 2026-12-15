@@ -19,6 +19,7 @@ import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
 import { moveLabel, moved, movedSentence } from './row-moves';
 import { Enter } from '../ui/atoms/enter-leave';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 /** At most this many resolutions on one status (decision 10; the contract's `resolutionsSchema`). */
 const MOST = 20;
@@ -33,7 +34,7 @@ interface Row {
 /** A done status's resolutions, edited in its row (settings-statuses frames 05 and 18; decision 10): each resolution a field (renamed in place) with Move up, Move down and Remove, "Add a resolution" with Add, then Save and Cancel. Nothing is sent before Save, which emits the whole list, trimmed, emptied fields left out; two alike in any case are refused here ("Each resolution once.", the second marked and focused through its form field, which says it when it has focus already). At most 20: Add is held with its reason. A move is said as the reorder list says it ("Won't do moved to position 2."). Opening puts focus on the first field (the add field when there is none); the stored list is read once, so an answer to another command never refills a draft. While the page saves (`busy`), Save spins and every other control waits, Escape included; while another command of the page runs (`held`), Save and Cancel wait. `error` is the server's sentence for the list: shown under it and said once, with focus on the first field. */
 @Component({
   selector: 'app-resolutions-editor',
-  imports: [Enter, ButtonDirective, FormField, Icon, InputDirective],
+  imports: [Enter, ButtonDirective, FormField, Icon, InputDirective, ToastClear],
   host: { '(keydown.escape)': 'escape()' },
   template: `
     <form
@@ -144,7 +145,7 @@ interface Row {
       @if (full()) {
         <p class="wl-hint" [id]="id + '-full'" i18n>At most 20 resolutions.</p>
       }
-      <div class="actions">
+      <div class="actions" appToastClear>
         <button
           type="submit"
           appButton="ink"

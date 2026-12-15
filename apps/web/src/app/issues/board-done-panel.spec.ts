@@ -202,6 +202,44 @@ describe('BoardDonePanel', () => {
       'Move FLT-516',
       'Move FLT-517',
     ]);
+    // At the end of the first line, outside the line the link's description reads, over the assignee's face, which gives way while it shows: no room kept for it at rest, the text starts at the row's start and the title runs the row's whole width (the owner, 2026-12-13).
+    const row = el.querySelector('li.row')!;
+    const handle = row.querySelector('app-board-handle')!;
+    const face = row.querySelector('.line app-face')!;
+    expect([
+      [...row.children].map((part) =>
+        part.classList.contains('title') ? 'title' : part.className || part.tagName.toLowerCase(),
+      ),
+      row.querySelector('.line app-board-handle'),
+      declared(row, 'grid-template-columns'),
+      declared(handle, 'position'),
+      declared(row.querySelector('.title')!, 'grid-column'),
+      face.parentElement === row.querySelector('.line'),
+    ]).toEqual([
+      ['line', 'app-board-handle', 'title'],
+      null,
+      'minmax(0px, 1fr)',
+      'absolute',
+      '1 / -1',
+      true,
+    ]);
+    // A row with no face keeps the handle's width free at its line's end, so the epic's tag never runs under it.
+    const spare = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .find(
+        (rule): rule is CSSStyleRule =>
+          rule instanceof CSSStyleRule && rule.selectorText.includes(':not(:has(app-face))::after'),
+      );
+    expect([
+      spare?.style.getPropertyValue('flex'),
+      spare?.style.getPropertyValue('inline-size'),
+    ]).toEqual(['0 0 auto', 'var(--handle)']);
+    // Where it is always shown (no hover, below the split) it takes its place at the row's end, beside both lines.
+    expect([
+      declared(handle, 'grid-row', 'hover: none'),
+      declared(handle, 'position', 'hover: none'),
+      declared(row.querySelector('.title')!, 'grid-column', 'width < 900px'),
+    ]).toEqual(['1 / span 2', 'relative', '1']);
     handles[1]?.click();
     await fixture.whenStable();
     const items = [...document.querySelectorAll('[role="menuitem"]')];

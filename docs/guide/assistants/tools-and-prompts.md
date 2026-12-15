@@ -21,7 +21,7 @@ Every tool works as you, in the projects the connection allows, and never does m
 | Tool                 | What it does                                                                                                                 |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `list_projects`      | The projects you can see, with their keys. Archived projects are left out.                                                    |
-| `get_project_schema` | A project's issue types, statuses, open sprints, allowed moves, priorities, sizes and fields.                                 |
+| `get_project_schema` | A project's types, statuses, open sprints, allowed moves, priorities, sizes, fields and code rules. |
 | `find_users`         | People by part of their name, or by their whole email address. Answers names, never email addresses.                         |
 | `search_issues`      | Issues by project, status, assignee, epic, sprint, release, dates, text and more. 25 a page. |
 | `get_board`          | A project's board: each open status with its issues in the team's order, then the done ones.                                  |

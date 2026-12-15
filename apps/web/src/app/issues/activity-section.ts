@@ -66,8 +66,16 @@ function release(card: HTMLElement, shrunk: number): void {
   while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
     scroller = scroller.parentElement;
   const page = scroller ?? document.scrollingElement;
-  const end = page ? page.scrollHeight - shrunk - page.clientHeight : 0;
-  if (!page || shrunk < 0.5 || page.scrollTop <= end + 0.5) {
+  if (!page || shrunk < 0.5) {
+    card.style.minHeight = '';
+    return;
+  }
+  // Where the page's end will be once the height goes, measured, not reckoned from `shrunk`: the page may have shrunk already for another reason, and a guess would glide it for nothing (132 px at 390, 2026-12-13).
+  const held = card.style.minHeight;
+  card.style.minHeight = '';
+  const end = page.scrollHeight - page.clientHeight;
+  card.style.minHeight = held;
+  if (page.scrollTop <= end + 0.5) {
     card.style.minHeight = '';
     return;
   }
@@ -158,6 +166,9 @@ function release(card: HTMLElement, shrunk: number): void {
             (editCancel)="editCancel.emit()"
             (editEscape)="editEscape.emit()"
             (nothingToAnswer)="nothingToAnswer.emit($event)"
+            [project]="project()"
+            [undoable]="undoable()"
+            (putBack)="putBack.emit($event)"
           />
           @if (toPage(); as to) {
             <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
@@ -297,6 +308,10 @@ export class ActivitySection {
   readonly editEscape = output();
   /** "Nothing to answer" beside the comment whose mention of the person waits. */
   readonly nothingToAnswer = output<string>();
+  /** A code rule's move: the project for its link, the entry that offers Put back, and Put back pressed (code rules design, decision 6). */
+  readonly project = input('');
+  readonly undoable = input<string | null>(null);
+  readonly putBack = output<string>();
   private readonly list = viewChild(ActivityList);
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;

@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Epics plan task 4.4, delivery 4: the epic's own page (the share, "Issues in this epic" by sprint, Show what is done, the adder creating and adding with Undo), the Colour row for an Admin and as text for a Member, the new colour on the board's tags after a reload, and a standard issue's page that never loads the epic section's chunk. At 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epic and people.
@@ -290,7 +290,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   );
 
   // 7. Reduced motion: nothing runs longer than 1 ms on the epic's page after a colour change.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await page.goto(`/issues/${keys.driver}`);
   await expect(section).not.toHaveAttribute('aria-busy', 'true');
   if (narrow) await page.getByRole('button', { name: 'Details', exact: true }).click();

@@ -3,6 +3,10 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import {
   Component,
   ElementRef,
+  Injector,
+  type OnChanges,
+  type SimpleChanges,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -11,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Follow, Issue, Status } from '@wilco/contracts';
+import type { Follow, Issue, PersonRef, Status } from '@wilco/contracts';
 
 /** What the header draws of an issue: the whole issue once it is read, or the same shape built from a row's seed while it is read (issue preview design, call 34). */
 export type HeaderIssue = Pick<
@@ -44,6 +48,10 @@ import { ShareBar } from '../ui/molecules/share-bar';
 import { FollowLine } from './follow-line';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
+import { LIVE_TAGS, NEWEST_CHANGE } from '../live/live-tags';
+import { WhoTag } from '../ui/atoms/who-tag';
+import { PresenceLine } from './presence-line';
+import { Enter, Leave } from '../ui/atoms/enter-leave';
 
 /** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
@@ -69,6 +77,10 @@ import { StatusControl } from './status-control';
     MenuItem,
     MenuHeld,
     FollowLine,
+    WhoTag,
+    PresenceLine,
+    Enter,
+    Leave,
   ],
   template: `
     <div class="keyline">
@@ -83,6 +95,9 @@ import { StatusControl } from './status-control';
             [held]="held()"
             (picked)="held() || startMove.emit($event)"
         /></span>
+        @for (tag of newest(); track tag) {
+          <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
+        }
         @if (kicker(); as words) {
           <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
         }
@@ -100,6 +115,18 @@ import { StatusControl } from './status-control';
         ><a class="epic" [routerLink]="['/issues', parent.key]" [attr.aria-label]="epicName()"
           ><app-epic-tag [epic]="parent"
         /></a>
+      }
+      @if (here().length) {
+        <!-- Who else has the issue open (live updates design, "Presence"; presence-steady option B, 2026-12-12): at the line's end, before "More". It fades in and out and never changes the line's height, so nothing under it moves. -->
+        <app-presence-line
+          [people]="here()"
+          [idea]="idea()"
+          [appEnter]="'wl-fade-in'"
+          [appLeave]="'wl-fade-out'"
+        />
+      } @else if (idea()) {
+        <!-- An idea's key line keeps the faces' room while nobody is there: its stage control gives way to them as much with them as without, so its label never folds onto a second line when someone arrives (review 2026-12-12). An issue's epic tag gives way sideways only. -->
+        <span class="presence-room" aria-hidden="true"></span>
       }
       @if (canDelete()) {
         <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 32 px square is centred on the line's 20, so nothing under it moves. -->
@@ -139,6 +166,7 @@ import { StatusControl } from './status-control';
       [canEdit]="canUpdate()"
       [editing]="editingTitle()"
       [draft]="titleDraft()"
+      [note]="titleNote()"
       [level]="level()"
       (edit)="held() || editTitle.emit()"
       (save)="saveTitle.emit($event)"
@@ -170,14 +198,20 @@ import { StatusControl } from './status-control';
     <ng-content />
     @if (!idea()) {
       <div class="row">
-        <app-status-control
-          [status]="issue().status"
-          [transitions]="issue().transitions"
-          [statuses]="statuses()"
-          [canMove]="canMove()"
-          [held]="held()"
-          (picked)="held() || startMove.emit($event)"
-        />
+        <!-- The status, and beside it on its line who changed the issue just now, while Details is folded under 640 (live updates design, option B; the owner's call, 2026-12-11). -->
+        <span class="status-line"
+          ><app-status-control
+            [status]="issue().status"
+            [transitions]="issue().transitions"
+            [statuses]="statuses()"
+            [canMove]="canMove()"
+            [held]="held()"
+            (picked)="held() || startMove.emit($event)"
+          />
+          @for (tag of newest(); track tag) {
+            <app-who-tag class="head-tag" [person]="tag.person" [client]="tag.client" />
+          }
+        </span>
         @if (epicShare(); as shown) {
           <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
           <app-share-bar [counts]="shown.counts" />
@@ -288,6 +322,24 @@ import { StatusControl } from './status-control';
       border-radius: var(--radius-md);
       color: var(--text);
     }
+    /* Presence starts from its floor (three faces' box) and grows into the line's free room up to its words, so it never takes room a neighbour needs: only below its floor are the epic's tag or an idea's stage squeezed. The words go first (clipped away whole), then the tag is cut. */
+    app-presence-line,
+    .presence-room {
+      flex: 1 1 calc(2 * var(--space-24) + var(--space-16));
+      max-inline-size: max-content;
+      margin-inline-start: auto;
+    }
+    .presence-room {
+      min-inline-size: calc(2 * var(--space-24) + var(--space-16));
+    }
+    /* A leaving line still fading holds the room itself. */
+    .keyline:has(> app-presence-line) > .presence-room {
+      display: none;
+    }
+    app-presence-line + .more,
+    .presence-room + .more {
+      margin-inline-start: 0;
+    }
     /* The tag is cut with an ellipsis where the line runs out (390). */
     .epic {
       display: flex;
@@ -317,6 +369,17 @@ import { StatusControl } from './status-control';
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    /* The tag keeps to the status's line and gives way there (its name whole, the assistant dropped, then the name cut), so nothing under it moves. */
+    .status-line {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-12);
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+    .head-tag {
+      flex: 0 1 auto;
     }
     .row {
       display: flex;
@@ -416,8 +479,14 @@ import { StatusControl } from './status-control';
     }
   `,
 })
-export class IssueHeader {
+export class IssueHeader implements OnChanges {
   readonly issue = input.required<HeaderIssue>();
+  private readonly tags = inject(LIVE_TAGS, { optional: true });
+  /** The newest change someone else made, while its tag stands (the page sets it only under 640); a list of one, so a tag shown again is drawn anew. */
+  protected readonly newest = computed(() => {
+    const who = this.tags?.().get(NEWEST_CHANGE);
+    return who ? [who] : [];
+  });
   /** Drawn from a seed while the issue is read (issue preview design, "States"): every control in the boxes it will have, in the unavailable look, refusing input; nothing is sent. */
   readonly held = input(false);
   readonly canUpdate = input(false);
@@ -427,6 +496,8 @@ export class IssueHeader {
   readonly statuses = input.required<readonly Status[]>();
   readonly editingTitle = input(false);
   readonly titleDraft = input('');
+  /** The live updates' note under the title being written. */
+  readonly titleNote = input<string | null>(null);
   readonly editTitle = output();
   readonly saveTitle = output<{ typed: string; back: boolean }>();
   readonly closeTitle = output<{ back: boolean }>();
@@ -443,6 +514,8 @@ export class IssueHeader {
   /** Whether the person follows the issue and why; null draws no follow line (not read yet, or its read failed). */
   readonly follow = input<Follow | null>(null);
   readonly toggleFollow = output();
+  /** Who else has the issue open now (presence), by first arrival; never the reader. */
+  readonly here = input<readonly PersonRef[]>([]);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;
@@ -474,6 +547,27 @@ export class IssueHeader {
     computation: () => 0,
   });
   private readonly title = viewChild.required(IssueTitle);
+  private readonly presence = viewChild(PresenceLine);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+
+  /** Before this view drops the presence line, while its button is still there: only focus on the button (or in its list) moves, after the render, to the title, without scrolling. A reader scrolled far down with focus on the body stays put (review 2026-12-12). */
+  ngOnChanges(changes: SimpleChanges): void {
+    const was = changes['here']?.previousValue as readonly PersonRef[] | undefined;
+    if (!was?.length || this.here().length || !this.presence()?.holdsFocus()) return;
+    afterNextRender(
+      () => {
+        const now = document.activeElement;
+        // The person put focus somewhere else meanwhile: it stays.
+        if (now !== null && now !== document.body && now.isConnected) return;
+        const heading = this.host.querySelector<HTMLElement>('app-issue-title .title');
+        if (!heading) return;
+        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
+  }
   private readonly status = viewChild.required(StatusControl);
 
   /** Copies the line in the click itself; the toast says it, and a failure shows the line to copy by hand under the row. */

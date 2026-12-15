@@ -1,8 +1,8 @@
 ---
 title: Manage people and organisation roles
-summary: Let people in, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
+summary: Let people in or invite them, make someone an Owner, Admin or Member of the organisation, and disable or enable an account.
 for: Organisation Owners and Admins. Members see the list of people, without email addresses.
-also: users, people, invite, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected, projects
+also: users, people, invite, invitation, Gmail, add user, admin, owner, roles, disable user, deactivate, offboarding, sign-in link, last seen, last login, activity, assistant, connected, projects
 ---
 
 # Manage people and organisation roles
@@ -17,7 +17,7 @@ Everyone in wilco has an organisation role:
 
 Open **People** in the sidebar, under **Workspace**.
 
-![People: the sign-in address with Copy link, Find by name or email, the chips, and the table of everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
+![People: "People from example.com join by signing in at" the sign-in address, Copy link and Invite; Find by name or email and the chips, Invited last; the table, first kasia.m@example.org marked Invited, "Invited today by Anna K.", Member, Never signed in, then everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
 
 ## See who is here and who has an assistant
 
@@ -30,18 +30,37 @@ Owners and Admins see everyone in a table:
 
 An assistant working on its own does not count as a visit: it shows as their assistant.
 
-Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks** and **Disabled**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
+Click a column's name to sort by it, and again to turn the order round. The chips above narrow the table: **No assistant yet**, **Not seen for 2 weeks**, **Disabled** and **Invited**. **Everyone** shows all again. On a narrow window or a phone, each person is a block of lines.
 
 Members see only the names and roles.
 
 ## Let someone in
 
-There is no invitation. People from your organisation's allowed email domains join by signing in, and become Members.
+People from your organisation's allowed email domains join by signing in, and become Members.
 
 1. On **People**, click **Copy link**. It copies the address of the sign-in page.
 2. Send it to them.
 
-They appear in the list after their first sign-in. Which domains are allowed is set by whoever runs your wilco.
+They appear in the list after their first sign-in. Which domains are allowed is set by whoever runs your wilco; a wilco may have none.
+
+## Invite someone
+
+Anyone else, such as a person with a Gmail account, joins by invitation. An invitation names their email address and the organisation role they get: **Member** or **Admin**, or **Owner** when an Owner invites.
+
+1. On **People**, click **Invite**.
+2. Type their **Google address** and choose their **Role**.
+3. Click **Invite**.
+
+![The Invite line under the People header: Google address with zofia.l@example.org typed, Role set to Member, Invite and Cancel, and under them "They sign in with Google on this address and join with this role. wilco sends no email: tell them yourself."](../images/people-invite.png)
+
+wilco says it, such as "zofia.l@example.org invited as Member.", and they show at the top of the table with **Invited** and "Invited today by Anna K.", until they sign in. The **Invited** chip shows only them. To cancel an invitation, click **⋯** (**More for zofia.l@example.org**) on its row and choose **Cancel invitation**.
+
+- wilco sends no email and makes no link. Tell the person to sign in with Google, with the account of that address.
+- At their first sign-in they join with the invited role, and the invitation is used. After that they keep getting in, until someone disables them.
+- An invitation matches the address whatever its letter case, and for Gmail whatever dots it has before the `@`: an invitation for `Jan.Kowalski@gmail.com` lets `jankowalski@gmail.com` in.
+- An address that already belongs to someone in wilco cannot be invited. If they are disabled, enable them instead.
+- An Owner or Admin can cancel an open invitation. Only an Owner can invite an Owner or cancel an Owner's invitation.
+- An invitation gives no project. Give them their projects on each project's **Members** page after their first sign-in.
 
 ## Change someone's role
 

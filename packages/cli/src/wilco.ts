@@ -65,6 +65,9 @@ function said(body: unknown): string | null {
   return typeof message === 'string' && message !== '' ? message : null;
 }
 
+const READS = /^(get|list|search|find)_/;
+const UNSENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']); // the request never left this computer
+
 // Connects to `<url>/mcp` with the token as a bearer. Every request goes through a fetch that keeps the first refusal (a 401 for a bad token, a 403, a 429) with wilco's own words, or the network failure, so the error says that instead of the SDK's. The token is only ever sent as the header.
 export async function connect({ url, token, auth }: Login, version: string): Promise<Wilco> {
   // A token is visible ASCII; anything else (a pasted line break, a control character) would fail as a header and read as a network error.
@@ -74,14 +77,19 @@ export async function connect({ url, token, auth }: Login, version: string): Pro
       AUTH,
     );
   let failure: CliError | null = null;
+  let calling: string | null = null; // the tool being called, once connected
   const watched: typeof fetch = async (input, init) => {
     let response: Response;
     try {
       response = await fetch(input, init);
     } catch (error) {
       const cause = (error as { cause?: { code?: string } }).cause?.code;
+      const at = `wilco at ${url}${cause ? ` (${cause})` : ''}`;
+      // A call that broke after it was sent (not refused, not an unknown host) may have been carried out: a change is to be looked at, not sent again blindly.
       failure ??= new CliError(
-        `Cannot reach wilco at ${url}${cause ? ` (${cause})` : ''}. Check the address and your connection.`,
+        calling !== null && !READS.test(calling) && !UNSENT.has(cause ?? '')
+          ? `The connection to ${at} broke before it answered. The change may have been made: look before you run this again.`
+          : `Cannot reach ${at}. Check the address and your connection.`,
         AUTH,
       );
       throw error;
@@ -123,7 +131,10 @@ export async function connect({ url, token, auth }: Login, version: string): Pro
     );
   }
   return {
-    call: (tool, args = {}) => callTool(client, tool, args, () => failure),
+    call: (tool, args = {}) => {
+      calling = tool;
+      return callTool(client, tool, args, () => failure);
+    },
     instructions: client.getInstructions() ?? '',
     close: () => client.close().catch(() => undefined),
   };

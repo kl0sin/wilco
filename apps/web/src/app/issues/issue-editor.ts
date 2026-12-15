@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Comment, Issue, Status, UpdateIssue } from '@wilco/contracts';
 import { newId } from '../api/new-id';
 import { dropDraft, keepDraft, readDraft, wasClosed } from '../session/drafts';
+import type { Who } from '../live/live-tags';
 import { SessionStore } from '../session/session.store';
 import { IssueStore, type CommentOutcome, type SaveOutcome } from './issue.store';
 
@@ -89,8 +90,15 @@ export class IssueEditor {
   readonly editingTitle = signal(false);
   readonly titleDraft = signal('');
   private savingTitle = false;
+  /** The title and version the open field was written against (live updates design, "Conflicts"): a live read moves the issue on, so Save sends this version and a change nobody saw answers as a conflict instead of being overwritten. */
+  private titleBase: { baseline: string; version: number } | null = null;
+  /** Who changed the title, or the description, while this person was writing it: the note under the field. Its version is then the one the field stands on. */
+  readonly titleNote = signal<Who | null>(null);
+  readonly descriptionNote = signal<Who | null>(null);
   /** The Labels field is open (Edit labels, wave C decision 10). Kept apart from the draft, so a field nobody typed in shows the issue's labels as they are now and saves nothing. */
   readonly editingLabels = signal(false);
+  /** The labels and version the open Labels field stands on: a live read moves the issue on, so a Save over labels someone changed meanwhile sends this version and meets the conflict instead of replacing theirs (review 2026-12-11). */
+  private labelsBase: { labels: readonly string[]; version: number } | null = null;
   /** What was typed into Labels and is not saved yet; null shows the issue's labels. */
   readonly labelsDraft = signal<string | null>(null);
   readonly labelsError = signal('');
@@ -154,6 +162,7 @@ export class IssueEditor {
     this.stopEditing();
     this.editingDescription.set(false);
     this.restoredDescription.set(false);
+    this.descriptionNote.set(null);
     this.savingTitle = false;
     this.savingLabels = false;
     this.savingDescription.set(false);
@@ -181,14 +190,30 @@ export class IssueEditor {
 
   /** Closes the title, labels and move editors: after a refusal that took the right to change the issue away. The description stays open, read-only without Save, so what was typed can still be read and copied (`hideDescription` closes it); its kept draft stays for when the right comes back. */
   stopEditing(): void {
-    this.editingTitle.set(false);
+    this.closeTitle();
     this.closeLabels();
     this.moving.set(null);
   }
 
   editTitle(title: string): void {
+    const issue = this.store.issue();
+    this.titleBase = issue && { baseline: issue.title, version: issue.version };
+    this.titleNote.set(null);
     this.titleDraft.set(title);
     this.editingTitle.set(true);
+  }
+
+  /** A live read brought someone's change to the title or the description while this person writes it (live updates design, "Conflicts"): what was typed stays, the note says who, and the field now stands on that version, so a Save made knowingly puts theirs in its place. Nothing for a field that is not open. */
+  heard(field: 'title' | 'description', issue: Issue, who: Who): void {
+    if (field === 'title' && this.editingTitle()) {
+      this.titleBase = { baseline: issue.title, version: issue.version };
+      this.titleNote.set(who);
+    }
+    if (field === 'description' && this.editingDescription()) {
+      this.descriptionBase = { baseline: issue.description, version: issue.version };
+      this.descriptionNote.set(who);
+      this.storeDescription();
+    }
   }
 
   /** Enter and leaving the field both land here; only the first saves (null for the second). The field stays open with what was typed until the save worked, and closes as soon as it did, not after the history is read again (a second Enter then is not lost). */
@@ -202,8 +227,18 @@ export class IssueEditor {
     const visit = this.visit;
     this.savingTitle = true;
     try {
-      const outcome = await this.settle(this.store.update({ title }, undefined, true), visit);
+      // Written against a title that has changed since and was never shown in a note: sent with its own version, so the server answers a conflict.
+      const base = this.titleBase;
+      const stale = base !== null && base.baseline !== this.store.issue()?.title;
+      const outcome = await this.settle(
+        this.store.update({ title }, stale ? base.version : undefined, true),
+        visit,
+      );
       if (outcome.ok) this.closeTitle();
+      else if (outcome.reason === 'conflict') {
+        const issue = this.store.issue();
+        if (issue) this.titleBase = { baseline: issue.title, version: issue.version };
+      }
       return outcome;
     } finally {
       if (visit === this.visit) this.savingTitle = false;
@@ -212,6 +247,8 @@ export class IssueEditor {
 
   closeTitle(): void {
     this.editingTitle.set(false);
+    this.titleNote.set(null);
+    this.titleBase = null;
   }
 
   /** The panel stays open until the move is saved, so a refused move keeps the note and the resolution. `settle`: what the page reads again after a saved move before the panel closes (an idea's page: the idea's state, so the panel's close and the done form are one change). */
@@ -248,7 +285,10 @@ export class IssueEditor {
   }
 
   /** The rail's pickers: nothing is sent when the value is the one the issue has. */
-  pick(change: Omit<UpdateIssue, 'version'>): Promise<EditResult> {
+  pick({
+    version,
+    ...change
+  }: Omit<UpdateIssue, 'version'> & { version?: number }): Promise<EditResult> {
     const issue = this.store.issue();
     const current: Partial<Record<string, unknown>> = {
       assigneeId: issue?.assignee?.id ?? null,
@@ -260,7 +300,7 @@ export class IssueEditor {
     if (Object.entries(change).every(([field, value]) => current[field] === value)) {
       return Promise.resolve(CLOSED);
     }
-    return this.settle(this.store.update(change), this.visit);
+    return this.settle(this.store.update(change, version), this.visit);
   }
 
   /** The rail's Sprint row: nothing is sent for the sprint the issue is in. */
@@ -275,6 +315,8 @@ export class IssueEditor {
   }
 
   typeLabels(typed: string): void {
+    // The first keystroke pins the labels it was typed over: until then the field shows them as they are now.
+    if (this.labelsDraft() === null) this.labelsBase = this.labelsNow();
     this.editingLabels.set(true);
     this.labelsDraft.set(typed);
     this.labelsError.set('');
@@ -307,9 +349,15 @@ export class IssueEditor {
     }
     const visit = this.visit;
     this.savingLabels = true;
+    const base = this.labelsBase;
+    const stale = base !== null && JSON.stringify(base.labels) !== JSON.stringify(current);
     try {
-      const outcome = await this.settle(this.store.update({ labels }), visit);
+      const outcome = await this.settle(
+        this.store.update({ labels }, stale ? base.version : undefined),
+        visit,
+      );
       if (outcome.ok) this.closeLabels();
+      else if (outcome.reason === 'conflict') this.labelsBase = this.labelsNow();
       return outcome;
     } finally {
       if (visit === this.visit) this.savingLabels = false;
@@ -320,7 +368,13 @@ export class IssueEditor {
     this.closeLabels();
   }
 
+  private labelsNow(): { labels: readonly string[]; version: number } | null {
+    const issue = this.store.issue();
+    return issue && { labels: issue.labels, version: issue.version };
+  }
+
   private closeLabels(): void {
+    this.labelsBase = null;
     this.editingLabels.set(false);
     this.labelsDraft.set(null);
     this.labelsError.set('');
@@ -339,6 +393,7 @@ export class IssueEditor {
     }
     this.restoredDescription.set(kept !== null);
     this.descriptionKept.set(false);
+    this.descriptionNote.set(null);
     this.editingDescription.set(true);
   }
 
@@ -421,6 +476,7 @@ export class IssueEditor {
     this.editingDescription.set(false);
     this.restoredDescription.set(false);
     this.descriptionKept.set(false);
+    this.descriptionNote.set(null);
   }
 
   /** Closes the description without forgetting its kept draft: for a person who may no longer save it. */

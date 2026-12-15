@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // The dependency rule of docs/design/design-system.md 6.4, over the non-spec .ts files of apps/web/src/app. Paths are relative to that folder.
 const UI = ['ui/atoms', 'ui/molecules', 'ui/layout', 'ui/format'];
-const SERVICES = ['api', 'session', 'theme', 'toasts', 'commands'];
+const SERVICES = ['api', 'session', 'theme', 'toasts', 'commands', 'live'];
 const FEATURES = [
   'sign-in',
   'projects',
@@ -28,6 +28,8 @@ const STYLEGUIDE_SHOWS = [
   // People's table for Owners and Admins and the rule for its controls (connect and people design, round 3).
   'people/people-table.ts',
   'people/row-actions.ts',
+  // People's Invite line (sign-in invitations design, option A).
+  'people/invite-form.ts',
   // Help's presentational parts (help prototype).
   'help/guide-blocks.ts',
   'help/help-article.ts',
@@ -41,6 +43,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/description-card.ts',
   'issues/mention-picker.ts',
   'issues/issue-header.ts',
+  'issues/presence-line.ts',
   'issues/issue-skeleton.ts',
   'issues/preview-head.ts',
   'issues/issue-list.ts',
@@ -142,6 +145,8 @@ const FEATURE_DOORS = [
   // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
   { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
   { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
+  // The loading skeleton counts an idea's Details with the idea's own function, outside its chunk, so its rows are the ones the idea draws (design system, the issue skeleton).
+  { from: 'issues/idea-skeleton-head.ts', to: 'ideas/idea-rail.ts' },
   // An idea's two fixed ids take the container's prefix, as the issue's parts do (call 35).
   { from: 'ideas/delivered-by.ts', to: 'issues/id-prefix.ts' },
   { from: 'ideas/idea-sections.ts', to: 'issues/id-prefix.ts' },
@@ -187,6 +192,10 @@ const FEATURE_DOORS = [
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
+  // Organisation › GitHub reads the organisation's connection through the same store (code rules design, "GitHub moves to the organisation").
+  { from: 'settings/org-github-section.ts', to: 'code/code.store.ts' },
+  // Settings' code rules read and write through the same store (code rules design, decision 7).
+  { from: 'settings/code-rules.ts', to: 'code/code.store.ts' },
   // Delivery 4: the Details rail's Environment row opens the one hover card; Settings' environments write through the code store; a release's description is the issue's description card and editor; Releases and a release take the project's name and role from the shell's project list (code-and-releases design, "Details, the Environment row", "The release page").
   { from: 'issues/details-rail.ts', to: 'code/where-card.ts' },
   // The Release row's "From the code" is the release page's suggestion entry, and the picker's change goes through the releases' one write with its toast and Undo (release planning design, "The issue").

@@ -1,10 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import { declared } from '../ui/atoms/testing';
+import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
+import { IDEA_FIELDS, IDEA_PEOPLE, ideasBoard } from '../ideas/testing';
+import {
+  READER_DETAILS,
+  TEMPLATE_DETAILS,
+  ideaShapeOf,
+  type IdeaShape,
+} from './idea-skeleton-head';
 import { IssueSkeleton } from './issue-skeleton';
 
-async function render(part: 'all' | 'body' = 'all') {
+const FULL: IdeaShape = { share: 'line', last: 'sentence' };
+
+async function render(part: 'all' | 'body' = 'all', framed = false, idea: IdeaShape | null = null) {
   const fixture = TestBed.createComponent(IssueSkeleton);
   fixture.componentRef.setInput('part', part);
+  fixture.componentRef.setInput('framed', framed);
+  fixture.componentRef.setInput('idea', idea);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -21,11 +33,320 @@ describe('IssueSkeleton', () => {
     const el = await render();
     expect([
       [...el.children].map((part) => part.classList[0]),
-      el.querySelectorAll('.rail .row').length,
+      el.querySelectorAll('.rail .row:not(.two-only)').length,
       el.querySelectorAll('.description .line').length,
       el.querySelectorAll('.entry').length,
       el.textContent?.trim(),
     ]).toEqual([['head', 'rail', 'body'], 8, 3, 2, '']);
+  });
+  it('draws the rail as tall as the drawn one on a sheet 640 to 960 wide: three rows more, two groups of three on the left and the plan from Sprint on the right', async () => {
+    const el = await render();
+    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    const marked = (name: string) =>
+      rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
+    expect([rows.length, marked('two-only'), marked('group'), marked('column-start')]).toEqual([
+      11,
+      [8, 9, 10],
+      [3, 10],
+      [6],
+    ]);
+  });
+  it('draws a header as tall as the page’s: the crumbs, the key line, a title of two lines, the status row with Send to, the two copies and Assigned to, and the follow line; in a frame no crumbs and no help’s room', async () => {
+    const parts = (el: HTMLElement) =>
+      [...el.querySelector('.head')!.children].map((part) => part.classList[0]);
+    const page = await render();
+    const frame = await render('all', true);
+    expect([
+      parts(page),
+      page.querySelectorAll('.title > .wl-skeleton').length,
+      [...page.querySelector('.status')!.children].map((part) => part.classList[0]),
+      page.querySelectorAll('.copies .copy > .wl-skeleton').length,
+      declared(page.querySelector('.head')!, 'padding-inline-end'),
+      parts(frame),
+      frame.querySelector('.head')!.classList.contains('framed'),
+    ]).toEqual([
+      ['crumbs', 'key', 'title', 'status', 'wl-skeleton'],
+      2,
+      ['wl-skeleton', 'wl-skeleton', 'copies', 'wl-skeleton'],
+      2,
+      'var(--issue-skeleton-help)',
+      ['key', 'title', 'status', 'wl-skeleton'],
+      true,
+    ]);
+  });
+  it('draws an idea’s header for a key known to be an idea’s: the crumbs, then the stage’s key line, a display title of two lines, the follow line, the pitch of two lines, Raised by, the share with its line, and the latest update with its sentence, no status row; under 640 a line more for the title and the pitch (not in a frame) and a second for the sentence; in a frame no crumbs', async () => {
+    const page = await render('all', false, FULL);
+    const frame = await render('all', true, FULL);
+    const head = (el: HTMLElement) =>
+      [...el.querySelector('.head')!.children].map((part) =>
+        part.localName.startsWith('app-') ? part.localName : part.classList[0],
+      );
+    const idea = page.querySelector('app-idea-skeleton-head')!;
+    expect([
+      head(page),
+      [...idea.children].map((part) => part.className),
+      idea.querySelectorAll('.title > .wl-skeleton:not(.small)').length,
+      idea.querySelectorAll('.pitch > .line:not(.small)').length,
+      [
+        idea.querySelector('.title > .small')!,
+        idea.querySelector('.pitch > .small')!,
+        idea.querySelector('.say > .narrow')!,
+      ].map((line) => [declared(line, 'display'), declared(line, 'display', 'width < 640px')]),
+      page.querySelector('.status'),
+      head(frame),
+      [idea, frame.querySelector('app-idea-skeleton-head')!].map((part) =>
+        part.classList.contains('framed'),
+      ),
+      page.textContent?.trim(),
+    ]).toEqual([
+      ['crumbs', 'app-idea-skeleton-head'],
+      ['key', 'title', 'line follow', 'pitch', 'line raised', 'share', 'line now', 'say'],
+      2,
+      2,
+      [
+        ['block | none', 'flex | flex'],
+        ['flex | none', 'flex | flex'],
+        ['flex | none', 'flex | flex'],
+      ],
+      null,
+      ['app-idea-skeleton-head'],
+      [false, true],
+      '',
+    ]);
+  });
+  it('draws the share alone, "Not in delivery yet" or neither, and the last line signed with its sentence, signed alone, "No update yet" or none, as the Ideas list’s row says the idea holds', async () => {
+    const parts = async (shape: IdeaShape) =>
+      [...(await render('all', false, shape)).querySelector('app-idea-skeleton-head')!.children]
+        .slice(5)
+        .map((part) => `${part.className}${part.querySelector('.share-line') ? '+line' : ''}`);
+    expect([
+      await parts(FULL),
+      await parts({ share: 'bar', last: 'signed' }),
+      await parts({ share: 'not-yet', last: 'alone' }),
+      await parts({ share: null, last: null }),
+    ]).toEqual([
+      ['share+line', 'line now', 'say'],
+      ['share', 'line now'],
+      ['not-yet', 'line now alone'],
+      [],
+    ]);
+    const say = async (last: IdeaShape['last']) =>
+      (await render('all', false, { share: 'bar', last })).querySelectorAll('.say > .line').length;
+    // A health-only update's "Set to At risk" never wraps: no second line for a narrow column.
+    expect([await say('sentence'), await say('set')]).toEqual([2, 1]);
+  });
+  it('draws the reader’s line last for a person not on the board, a second line under 640 on the page, as a phone’s column wraps it (a frame’s is wide enough for one)', async () => {
+    const reader = async (shape: IdeaShape) =>
+      [
+        ...(await render('all', false, shape)).querySelectorAll(
+          'app-idea-skeleton-head > .reader > .line',
+        ),
+      ].map((line) => line.className);
+    expect([await reader({ ...FULL, reader: true }), await reader(FULL)]).toEqual([
+      ['line', 'line small'],
+      [],
+    ]);
+    const el = await render('all', false, { share: null, last: null, reader: true });
+    expect(el.querySelector('app-idea-skeleton-head')!.lastElementChild?.className).toBe('reader');
+  });
+  describe('reads an idea’s shape from its row on the Ideas list, as its header draws it', () => {
+    const BEING_BUILT = { id: 'built', category: 'in_progress' };
+    const SHIPPED = { id: 'shipped', name: 'Shipped', category: 'done' };
+    const NOT_DOING = { id: 'not-doing', name: 'Not doing', category: 'done' };
+    const board = {
+      statuses: [BEING_BUILT, SHIPPED, NOT_DOING],
+      fields: [{ id: 'target-field', role: 'target', name: 'Target' }],
+      view: { columns: [] },
+      you: { onBoard: true },
+      project: { archived: false },
+    } as unknown as IdeasBoard;
+    const row = (
+      delivery: Partial<IdeaRow['delivery']>,
+      body: string | null,
+      more: Partial<Omit<IdeaRow, 'delivery'>> = {},
+    ) =>
+      ({
+        status: { ...BEING_BUILT, name: 'Being built' },
+        owner: null,
+        customValues: {},
+        doneWords: null,
+        delivery: {
+          attached: true,
+          empty: false,
+          done: 20,
+          inProgress: 0,
+          doneWeekAgo: 20,
+          ...delivery,
+        },
+        latestUpdate: body === null ? null : { body },
+        ...more,
+      }) as IdeaRow;
+    const words = (note: string | null) => ({
+      note,
+      by: { id: 'p', name: 'Olek B.', image: null },
+      at: '2026-12-01T10:00:00Z',
+    });
+    it('with no row, the whole header, and Details as the template board draws them (16 rows in five groups, Customer segments on two lines)', () => {
+      expect(ideaShapeOf(undefined, board)).toMatchObject(FULL);
+      expect([
+        TEMPLATE_DETAILS.groups.map((group) => group.length),
+        TEMPLATE_DETAILS.groups.flat().indexOf(true),
+        TEMPLATE_DETAILS.left,
+      ]).toEqual([[5, 4, 4, 2, 1], 11, 2]);
+    });
+    it('Details as the idea’s part will count them: every field the board shows for a person on it, only those with a value for a reader, a long term on two lines; the stage and owner the summary says', () => {
+      const values = { [IDEA_FIELDS.goal.id]: 'Fewer calls to the depot' };
+      const idea = row({}, 'x', {
+        customValues: values,
+        owner: IDEA_PEOPLE.jan,
+        status: { ...BEING_BUILT, name: 'Being worked out' } as IdeaRow['status'],
+      });
+      const shape = (onBoard: boolean, archived = false) =>
+        ideaShapeOf(
+          idea,
+          ideasBoard({
+            statuses: board.statuses,
+            you: { onBoard, admin: false },
+            project: { key: 'IDEA', name: 'Ideas', archived },
+          }),
+        ).details;
+      expect(shape(true)).toEqual({
+        groups: [
+          [false, false, false, false, false],
+          [false, false, false, false],
+          [false, false, true, false],
+          [false, false],
+          [false],
+        ],
+        left: 2,
+        summary: ['Being worked out'.length, IDEA_PEOPLE.jan.name.length],
+      });
+      const reader = { groups: [[false, false, false, false], [false], [false]], left: 1 };
+      expect([shape(false), shape(true, true)]).toEqual([
+        { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
+        { ...reader, summary: [16, IDEA_PEOPLE.jan.name.length] },
+      ]);
+      expect(ideaShapeOf(row({}, 'x'), null).details?.groups).toEqual(TEMPLATE_DETAILS.groups);
+    });
+    it('with no row: the board’s own fields when it was read, else the template board’s for a person on it and the usual reader’s (who, Impact, Effort, Area, Key) for one who only reads, by the session’s place', () => {
+      const on = { onBoard: true, archived: false };
+      const off = { onBoard: false, archived: false };
+      const sizes = (shape: IdeaShape) => shape.details?.groups.map((group) => group.length);
+      expect([
+        ideaShapeOf(undefined, null, on).details,
+        ideaShapeOf(undefined, null, null).details,
+        ideaShapeOf(undefined, null, off).details,
+        ideaShapeOf(undefined, null, { onBoard: true, archived: true }).details,
+      ]).toEqual([TEMPLATE_DETAILS, TEMPLATE_DETAILS, READER_DETAILS, READER_DETAILS]);
+      expect([READER_DETAILS.groups.map((group) => group.length), READER_DETAILS.left]).toEqual([
+        [5, 2, 1, 1],
+        2,
+      ]);
+      const extra = { ...IDEA_FIELDS.goal, id: 'extra', name: 'Cost', role: null };
+      expect([
+        sizes(
+          ideaShapeOf(
+            undefined,
+            ideasBoard({ fields: [...Object.values(IDEA_FIELDS), extra] }),
+            off,
+          ),
+        ),
+        sizes(ideaShapeOf(undefined, ideasBoard({ you: { onBoard: false, admin: false } }), on)),
+        sizes(ideaShapeOf(row({}, 'x'), null, off)),
+      ]).toEqual([
+        [5, 4, 4, 2, 1, 1],
+        [5, 2, 1, 1],
+        [5, 2, 1, 1],
+      ]);
+      expect(ideaShapeOf(row({}, 'x'), null, off).details?.summary).toEqual([11, 10]);
+    });
+    it('the reader’s line for a person not on a live board, by the board’s answer or else the session’s place; none while unknown', () => {
+      const off = { onBoard: false, archived: false };
+      const reader = (shape: IdeaShape) => shape.reader;
+      expect([
+        reader(ideaShapeOf(undefined, null, off)),
+        reader(ideaShapeOf(row({}, 'x'), null, off)),
+        reader(ideaShapeOf(undefined, null, { onBoard: false, archived: true })),
+        reader(ideaShapeOf(undefined, null, { onBoard: true, archived: false })),
+        reader(ideaShapeOf(undefined, null, null)),
+        reader(ideaShapeOf(row({}, 'x'), ideasBoard({ you: { onBoard: false, admin: false } }))),
+        reader(ideaShapeOf(row({}, 'x'), ideasBoard(), off)),
+      ]).toEqual([true, true, false, false, false, true, false]);
+    });
+    it('the share with its line when some is moving or it grew in a week, else alone; "Not in delivery yet" when nothing is attached', () => {
+      expect([
+        ideaShapeOf(row({ inProgress: 10 }, 'Tunnel test passed.'), board).share,
+        ideaShapeOf(row({ doneWeekAgo: 10 }, 'x'), board).share,
+        ideaShapeOf(row({ done: 100, inProgress: 10, doneWeekAgo: 100 }, 'x'), board).share,
+        ideaShapeOf(row({ attached: false, done: 0, doneWeekAgo: 0 }, 'x'), board).share,
+      ]).toEqual(['line', 'line', 'bar', 'not-yet']);
+    });
+    it('the share’s line for a Target alone, even with nothing moving', () => {
+      const target = (value: string | null) =>
+        ideaShapeOf(
+          row({}, 'x', { customValues: value === null ? {} : { 'target-field': value } }),
+          board,
+        ).share;
+      expect([target('2027-01-31'), target(null), target('')]).toEqual(['line', 'bar', 'bar']);
+    });
+    it('the sentence under any update of an open idea, a health-only one’s short "Set to At risk" too, and "No update yet" without one', () => {
+      expect([
+        ideaShapeOf(row({}, 'Tunnel test passed.'), board).last,
+        ideaShapeOf(row({}, ''), board).last,
+        ideaShapeOf(row({}, null), board).last,
+      ]).toEqual(['sentence', 'set', 'alone']);
+    });
+    it('a done idea: never "Not in delivery yet", and its last line from its done words, not its updates', () => {
+      const done = (status: object, note: string | null | undefined, attached = false) =>
+        (({ share, last }) => ({ share, last }))(
+          ideaShapeOf(
+            row({ attached }, 'An old update.', {
+              status: status as IdeaRow['status'],
+              doneWords: note === undefined ? null : words(note),
+            }),
+            board,
+          ),
+        );
+      expect([
+        done(SHIPPED, 'Live in every depot.'),
+        done(SHIPPED, null),
+        done(SHIPPED, undefined),
+        done(NOT_DOING, 'Carriers do it already.', true),
+        done(NOT_DOING, null),
+        done(NOT_DOING, undefined),
+      ]).toEqual([
+        { share: null, last: 'sentence' },
+        { share: null, last: 'signed' },
+        { share: null, last: 'signed' },
+        { share: 'bar', last: 'sentence' },
+        { share: null, last: 'signed' },
+        { share: null, last: null },
+      ]);
+    });
+  });
+  it('keeps Details open in a frame, as the frame draws it at every width: all eleven rows of a plain issue with the rail’s group gap, never the page’s closed Details under 640', async () => {
+    const page = await render('body');
+    const frame = await render('body', true);
+    const narrow = 'width < 640px';
+    expect([
+      frame.classList.contains('framed'),
+      declared(frame.querySelector('.two-only')!, 'display'),
+      declared(frame.querySelector('.row.group')!, 'margin-block-start'),
+      declared(frame.querySelector('.rows')!, 'display', narrow),
+      declared(frame.querySelector('.summary')!, 'display', narrow),
+      declared(frame, '--issue-skeleton-row', narrow),
+      declared(page.querySelector('.rows')!, 'display', narrow),
+      declared(page.querySelector('.summary')!, 'display', narrow),
+    ]).toEqual([
+      true,
+      'flex | none | flex',
+      'var(--space-2) | var(--issue-skeleton-group)',
+      '',
+      '',
+      'var(--control-lg) | var(--control-lg)',
+      'none | none',
+      'flex | flex',
+    ]);
   });
   it('draws what the page shows under 640 too: the closed Details with its two summary lines, and each entry’s time with its sentence', async () => {
     const el = await render();
@@ -41,6 +362,39 @@ describe('IssueSkeleton', () => {
         ['sentence', 'time'],
       ],
     ]);
+  });
+  it('draws an idea’s Details as its shape says: its groups behind the rail’s gap at every width, the right column from the third, a long term’s row a line taller, and one summary line for the stage and the owner', async () => {
+    const el = await render('all', false, FULL);
+    const rows = [...el.querySelectorAll('.rail .rows > .row')];
+    const marked = (name: string) =>
+      rows.flatMap((row, at) => (row.classList.contains(name) ? [at] : []));
+    const summary = [...el.querySelectorAll<HTMLElement>('.summary > .wl-skeleton')];
+    expect([
+      rows.length,
+      marked('hairline'),
+      marked('column-start'),
+      marked('wrap'),
+      marked('group'),
+      declared(rows[5]!, 'margin-block-start'),
+      declared(rows[11]!, 'min-block-size'),
+      summary.map((bar) => bar.style.getPropertyValue('--w')),
+      declared(el.querySelector('.summary')!, 'flex-flow'),
+    ]).toEqual([
+      16,
+      [5, 9, 13, 15],
+      [9],
+      [11],
+      [],
+      'var(--space-2) | var(--issue-skeleton-group)',
+      'var(--issue-skeleton-row) | calc(var(--issue-skeleton-row) + var(--lh-small))',
+      ['98px', '65px'],
+      'wrap',
+    ]);
+    const reader = await render('all', false, {
+      ...FULL,
+      details: { groups: [[false, false, false, false], [false]], left: 1, summary: [30, 10] },
+    });
+    expect(reader.querySelectorAll('.rail .rows > .row').length).toBe(5);
   });
   it('starts the rail’s values where the rail’s own values start, and draws the time as wide as frame 01', async () => {
     const el = await render();

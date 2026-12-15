@@ -20,6 +20,15 @@ With an `https` `WILCO_BASE_URL`, wilco sends `Strict-Transport-Security: max-ag
 | A hop count larger than the real proxies    | A client chooses its own address through `X-Forwarded-For`.                                             |
 | A hop count with no proxy in front          | wilco trusts a forged `X-Forwarded-For`.                                                                 |
 
+## Live updates
+
+Each visible tab keeps one stream open on `GET /api/v1/live` (Server-Sent Events), so another person's or an assistant's change shows without a reload.
+
+- nginx needs nothing more: wilco sends `X-Accel-Buffering: no` and a comment line every 25 seconds, inside nginx's default `proxy_read_timeout` of 60 seconds. Caddy flushes an event stream at once. Cloudflare needs nothing either.
+- Each API process holds one database connection of its own for `LISTEN`. `DATABASE_URL` must reach PostgreSQL directly or through a pooler in session mode: PgBouncer in transaction mode (`pool_mode=transaction`) breaks `LISTEN`, and pages then change only when they are read again.
+- A proxy that refuses the stream, or holds its events back, costs only the live part: pages are read again each time you come back to the tab, as before live updates.
+- Over plain HTTP/1.1 a browser opens at most six connections to one address, and each visible wilco tab takes one. Behind Caddy with TLS everything goes over HTTP/2, where this limit does not apply.
+
 ## Behind Cloudflare
 
 The simplest is to set the domain's record to **DNS only** (the grey cloud): people reach your server directly and the install works as [Install on a server](install-on-a-server.md) describes.
@@ -49,14 +58,16 @@ claude.ai, and Claude Desktop's own connectors, connect from Anthropic's servers
 
 ## Let GitHub send webhooks
 
-When a project connects GitHub, GitHub sends its events to `<WILCO_BASE_URL>/api/v1/code/github/webhook`. That address must be reachable by GitHub over `https`.
+Once the organisation connects GitHub (**Organisation › GitHub**), GitHub sends its events to `<WILCO_BASE_URL>/api/v1/code/github/webhook`. That address must be reachable by GitHub over `https`.
+
+wilco also calls GitHub's API (`GITHUB_API_URL`) with the App's own credentials: to finish creating the App, for the installation's tokens and its repositories, and, each time an Owner or Admin opens **Organisation › GitHub**, for the App's recent webhook deliveries. A server that cannot reach it says there "GitHub did not answer, so its deliveries cannot be shown now."
 
 - Only github.com is supported (`GITHUB_URL`, `GITHUB_API_URL`). GitLab and Bitbucket are not.
 - One organisation connects one GitHub App.
 - A webhook missed while wilco was unreachable is not fetched again. GitHub keeps deliveries three days for a manual redelivery.
 - Changing `BETTER_AUTH_SECRET` means connecting GitHub again: it seals the App's private key and secrets.
 
-How an Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
+How an organisation Owner or Admin connects GitHub is in the guide: [Connect GitHub and set environments](../guide/admin/connect-github-and-environments.md).
 
 ## Updates
 

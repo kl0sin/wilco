@@ -44,6 +44,13 @@ export const systemColumns = (requestId: string) => ({
   request_id: requestId,
 });
 
+// A rule's move (code rules design, decision 6): the automation's columns, no person and no credential, a fresh request per run; `meta` (the rule and the cause, as they were) goes on its rows.
+export type Automation = { automation: { requestId: string; meta: Record<string, unknown> } };
+export const automationColumns = (requestId: string) => ({
+  ...systemColumns(requestId),
+  actor_kind: 'automation',
+});
+
 // A release change on the issue's history, written here so every issue_event write stays under src/issues (write-path.spec) (design, "History"): `field_changed` on `release`, ids as values, names as displays.
 export async function releaseHistoryRow(
   trx: Kysely<DB>,

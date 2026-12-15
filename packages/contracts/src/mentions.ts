@@ -5,11 +5,15 @@ export type MentionSource =
   'comment' | 'comment_with_move' | 'comment_with_assignment' | 'description';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-// The label: any character but a bracket, a backslash or a line break, or one of those three escaped. A strict lower-case uuid: what a save stores and what a read checks the text for.
-const FORM = String.raw`\[@((?:[^\\\[\]\n]|\\[\\\[\]])+)\]\(mention:user\/(${UUID})\)`;
+// The label: any character but a bracket, a backslash or a line break, or one of those three escaped. A strict lower-case uuid: what a save stores (`lowerMentionIds`) and what a read checks the text for.
+const form = (uuid: string) =>
+  String.raw`\[@((?:[^\\\[\]\n]|\\[\\\[\]])+)\]\(mention:user\/(${uuid})\)`;
+const FORM = form(UUID);
 // Not after an odd run of backslashes (the bracket is escaped) nor an unescaped `!` (an image).
+const NOT_ESCAPED = String.raw`(?<!(?<!\\)(?:\\\\)*[\\!])`;
 const AT_START = new RegExp(`^${FORM}`);
-const ANYWHERE = new RegExp(String.raw`(?<!(?<!\\)(?:\\\\)*[\\!])${FORM}`, 'g');
+const ANYWHERE = new RegExp(`${NOT_ESCAPED}${FORM}`, 'g');
+const ANY_CASE = new RegExp(`${NOT_ESCAPED}${form(UUID.replaceAll('a-f', 'a-fA-F'))}`, 'g');
 
 const unescape = (label: string) => label.replace(/\\([\\[\]])/g, '$1');
 
@@ -34,6 +38,20 @@ export function withMentions(
     prose.some(([from, to]) => at >= from && at + whole.length <= to)
       ? name(id, unescape(label))
       : whole,
+  );
+}
+
+/** The text with every mention's id in lower case, in prose only, as a save stores it: an assistant may copy an id from find_users in upper case. */
+export function lowerMentionIds(markdown: string): string {
+  if (!/mention:user\/[^)]*[A-F]/.test(markdown)) return markdown;
+  const lower = (whole: string, id: string) =>
+    `${whole.slice(0, -id.length - 1)}${id.toLowerCase()})`;
+  // The prose is read with every candidate lowered (same length): an upper-case id is not a mention to the reader, so its link would not count as prose.
+  const prose = proseRanges(
+    markdown.replace(ANY_CASE, (whole, _label: string, id: string) => lower(whole, id)),
+  );
+  return markdown.replace(ANY_CASE, (whole, _label: string, id: string, at: number) =>
+    prose.some(([from, to]) => at >= from && at + whole.length <= to) ? lower(whole, id) : whole,
   );
 }
 

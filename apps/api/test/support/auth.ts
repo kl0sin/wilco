@@ -33,7 +33,7 @@ const base64url = (value: object): string =>
 // Runs the whole Google code flow against a stubbed token endpoint and returns the callback's response. Better Auth decodes the id token of the code flow without checking its signature, so an unsigned one does.
 export async function googleSignIn(
   app: INestApplication,
-  claims: { sub: string; email: string; name?: string; hd?: string },
+  claims: { sub: string; email: string; name?: string; hd?: string; email_verified?: boolean },
   headers: Record<string, string> = {},
   callbackURL = '/',
 ): Promise<request.Response> {

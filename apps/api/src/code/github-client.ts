@@ -2,7 +2,7 @@ import { createSign } from 'node:crypto';
 import { z } from 'zod';
 import { apiError } from '../http/api-error.js';
 
-// wilco's only calls to GitHub (design, "Security"): the manifest's conversion, an installation token from a JWT signed RS256 with the App's key, and the installation's repositories. Each with a 10 s timeout; a failure answers 502 and never quotes GitHub's answer or a secret.
+// wilco's only calls to GitHub (design, "Security"): the manifest's conversion, an installation token from a JWT signed RS256 with the App's key, the installation's repositories, and the App webhook's recent deliveries for Organisation › GitHub's health (`hookDeliveries`, which answers a state instead of throwing). Each with a 10 s timeout; any other failure answers 502 and never quotes GitHub's answer or a secret.
 const TIMEOUT_MS = 10_000;
 const HEADERS = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 const CODE = /^[A-Za-z0-9_-]{1,200}$/;
@@ -99,4 +99,53 @@ export async function installedRepositories(
     if (repositories.length < 100) break;
   }
   return found;
+}
+
+const deliverySchema = z.object({
+  id: z.number().int(),
+  guid: z.string().max(100),
+  delivered_at: z.coerce.date(),
+  redelivery: z.boolean(),
+  // GitHub's words, cut to 500 characters rather than lose the delivery.
+  status: z.string().transform((words) => words.slice(0, 500)),
+  status_code: z.number().int(),
+  event: z.string().max(100),
+  action: z.string().max(100).nullish(),
+});
+export type HookDelivery = z.infer<typeof deliverySchema>;
+
+/** `GET /app/hook/deliveries` with the App's JWT: the App webhook's last 30 deliveries as GitHub saw them, or why not. `refused` when GitHub says no to the token (401, 403, 404); `unreachable` for no answer within the timeout, any other status, a body that is not a list, or a list none of whose entries can be read. A status over 500 characters is cut to 500; an entry that cannot be read (no status code, no time) is left out and the rest kept. Never throws. */
+export async function hookDeliveries(
+  apiUrl: string,
+  jwt: string,
+): Promise<HookDelivery[] | 'unreachable' | 'refused'> {
+  try {
+    const response = await fetch(`${apiUrl}/app/hook/deliveries?per_page=30`, {
+      headers: { ...HEADERS, 'User-Agent': 'wilco', Authorization: `Bearer ${jwt}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if ([401, 403, 404].includes(response.status)) return 'refused';
+    if (!response.ok) return 'unreachable';
+    const body: unknown = await response.json();
+    if (!Array.isArray(body)) return 'unreachable';
+    const read = body.flatMap((entry) => {
+      const parsed = deliverySchema.safeParse(entry);
+      return parsed.success ? [parsed.data] : [];
+    });
+    return body.length && !read.length ? 'unreachable' : read;
+  } catch {
+    return 'unreachable';
+  }
+}
+
+/** The newest delivery that failed (not 2xx) and was not delivered with success since: a later 2xx of the same GUID (a redelivery that went through) takes it off. `deliveries` newest first. */
+export function lastFailed<T extends { guid: string; ok: boolean }>(
+  deliveries: readonly T[],
+): T | null {
+  const through = new Set<string>();
+  for (const d of deliveries) {
+    if (d.ok) through.add(d.guid);
+    else if (!through.has(d.guid)) return d;
+  }
+  return null;
 }

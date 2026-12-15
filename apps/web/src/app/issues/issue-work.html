@@ -10,7 +10,9 @@
       message="Loading the issue…"
       i18n-message
     >
-      <div class="layout" (animationstart)="sawSkeleton($event)"><app-issue-skeleton /></div>
+      <div class="layout" (animationstart)="sawSkeleton($event)">
+        <app-issue-skeleton [framed]="holder() !== 'page'" [idea]="ideaShape()" />
+      </div>
     </app-page-state>
   }
   @case ('missing') {
@@ -119,6 +121,7 @@
                 [statuses]="top.project?.statuses ?? []"
                 [editingTitle]="editor.editingTitle()"
                 [titleDraft]="editor.titleDraft()"
+                [titleNote]="titleNote()"
                 (editTitle)="editTitle()"
                 (saveTitle)="saveTitle($event)"
                 (closeTitle)="closeTitle($event)"
@@ -134,6 +137,7 @@
                 [follow]="top.held ? null : store.follow()"
                 (toggleFollow)="toggleFollow()"
                 [branchName]="branchNameOf(top.issue)"
+                [here]="lookers()"
               >
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {
@@ -164,6 +168,7 @@
           <p role="status" class="tw:sr-only" i18n>Loading the issue…</p>
           <app-issue-skeleton
             [part]="'body'"
+            [framed]="holder() !== 'page'"
             aria-hidden="true"
             (animationstart)="sawSkeleton($event)"
           />
@@ -191,6 +196,7 @@
             (labelsSave)="saveLabels($event)"
             (labelsCancel)="cancelLabels()"
             [ideaGroups]="idea()?.rail ?? []"
+            [ideaLeft]="idea()?.railLeft ?? 1"
             [environments]="railWhere()"
           >
             @if (isIdea()) {
@@ -214,6 +220,7 @@
                 [restored]="editor.restoredDescription()"
                 [kept]="editor.descriptionKept()"
                 [saving]="editor.savingDescription()"
+                [note]="descriptionNote()"
                 [heading]="isIdea() ? whyHeading : null"
                 [shown]="isIdea() ? (idea()?.why ?? '') : null"
                 [hint]="isIdea() ? whyHint : null"
@@ -314,6 +321,9 @@
                 (editCancel)="closeEdit()"
                 (editEscape)="keepEdit()"
                 (nothingToAnswer)="release()"
+                [project]="store.project()?.key ?? ''"
+                [undoable]="undoable()"
+                (putBack)="putBack($event)"
               />
             }
           </div>

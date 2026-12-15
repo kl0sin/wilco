@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
@@ -351,7 +351,7 @@ test('Escape keeps the description’s draft with “Draft kept” beside Edit: 
   await expect(toolbar(page)).toHaveCount(0);
 
   // Reduced motion: Escape and the line move nothing.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await editButton(page).click();
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type(' Quiet.');

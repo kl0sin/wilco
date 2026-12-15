@@ -110,6 +110,28 @@ describe('IdeaRow editing in place', () => {
     ]).toEqual([null, `Impact high for ${IDEA_3.title}`, null, trigger(row('IDEA-3'), impact.id)]);
   });
 
+  it('sends the version a field opened on when a live read changed it while its menu was open, so the save meets the conflict (review 2026-12-11)', async () => {
+    const { row, writes, settle, store, fixture } = await renderRows({
+      'PATCH /issues/IDEA-3': {
+        status: 409,
+        body: { error: { code: 'version_conflict', message: 'Changed.' } },
+      },
+    });
+    trigger(row('IDEA-3'), impact.id).focus();
+    trigger(row('IDEA-3'), impact.id).click();
+    await fixture.whenStable();
+    store.patch(
+      answer({
+        customValues: { ...IDEA_3.customValues, [impact.id]: impact.options[1]!.id },
+        version: 3,
+      }).body,
+    );
+    await fixture.whenStable();
+    option('high')!.click();
+    await settle();
+    expect(writes()[0]?.[2]).toMatchObject({ version: 1 });
+  });
+
   it('changes the owner from the board’s people, found by typing, read once when a menu first opens', async () => {
     const { row, writes, settle, server, toasts, fixture } = await renderRows({
       'GET /projects/IDEA/people': PEOPLE,

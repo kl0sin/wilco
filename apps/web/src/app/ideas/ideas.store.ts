@@ -17,6 +17,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
 import { SessionStore } from '../session/session.store';
 
@@ -117,12 +118,22 @@ export class IdeasStore {
   private run = 0;
   /** One chain of saves per row, so each is sent with the version the one before it answered. */
   private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
+  /** The board's read on its way. */
+  private reading: Promise<void> | null = null;
+  /** One’s own reorders, which carry no version: a live read that began before one, or answered while it was on its way, drops its answer, which the move's own nudge reads again, so the row never flickers back. (A save carries one: `newest`.) */
+  private readonly own = new OwnChanges<object>();
+  /** Counts the views the page drew or a view command answered (`patchBoard`): a read that began before one keeps the view shown, never the older one it read (night CI 2026-12-13). */
+  private views = 0;
 
-  /** Reads the board of `at` (the place read last when not given). */
-  load(at: string | null = this.at()): Promise<void> {
+  /** Reads the board of `at` (the place read last when not given). `quiet`: a live read (live updates design), which keeps the board as it is when the read fails. */
+  async load(at: string | null = this.at(), quiet = false): Promise<void> {
+    // A live read never takes over the page's own read, which waits on its answer (after an add): it reads after it.
+    if (quiet) while (this.reading) await this.reading;
     this.at.set(at);
-    return trackPending(this.tasks, async () => {
+    const reading = trackPending(this.tasks, async () => {
       const run = ++this.run;
+      const mark = this.own.mark();
+      const views = this.views;
       const personId = this.personId();
       // The foot lines are read beside the board by the Ideas' own key: the place's, else the organisation's as the session names it. The address's key may be the parent project's, so an answer for another key than the board's own is dropped and read again by the board's.
       const asked = at ?? this.session.ideasBoard()?.key ?? null;
@@ -131,13 +142,19 @@ export class IdeasStore {
         asked === null ? null : this.forYou.forProject(asked),
       ]);
       if (run !== this.run) return;
+      const newer = this.own.since(mark).length > 0;
+      if (quiet && (!result.ok || newer)) return;
       const before = this.answer();
       const kept = before.personId === personId && before.at === at ? before : null;
       if (result.ok) {
         const own = result.data.project.key;
         const lines = own === asked && early ? early : await this.forYou.forProject(own);
         if (run !== this.run) return;
-        this.answer.set({ personId, at, board: result.data, state: 'ready', lines });
+        let board = quiet ? this.newest(result.data) : result.data;
+        const shown = this.answer();
+        if (views !== this.views && shown.board && shown.personId === personId && shown.at === at)
+          board = { ...board, view: shown.board.view, boardView: shown.board.boardView };
+        this.answer.set({ personId, at, board, state: 'ready', lines });
       } else if (result.error.code === 'ideas_board_not_found')
         this.answer.set({ personId, at, board: null, state: 'none', lines: NO_LINES });
       else if (result.error.code === 'project_not_found')
@@ -151,6 +168,12 @@ export class IdeasStore {
           lines: kept?.lines ?? NO_LINES,
         });
     });
+    this.reading = reading;
+    try {
+      await reading;
+    } finally {
+      if (this.reading === reading) this.reading = null;
+    }
   }
 
   /** "Start the Ideas board": the project from the template, named Ideas with the key IDEA as the design proposes; then the session again (its `ideasBoard` marks the sidebar) and the board. */
@@ -239,7 +262,7 @@ export class IdeasStore {
   }
 
   /** Saves an owner or field values in place (`PATCH /issues/:key` with the row's version), queued behind the row's earlier saves; the row takes the answer's owner, values and version. A 409 reads the board again, so the row shows the other person's change; any other refusal leaves the row as it was and drops the saves queued behind it. */
-  edit(key: string, change: IdeaChange): Promise<EditOutcome> {
+  edit(key: string, change: IdeaChange, basedOn?: number): Promise<EditOutcome> {
     const queue = this.queues.get(key) ?? { chain: Promise.resolve(), generation: 0 };
     const { generation } = queue;
     const step = queue.chain.then(async (): Promise<EditOutcome> => {
@@ -248,7 +271,7 @@ export class IdeasStore {
       if (!row) return DROPPED;
       const result = await this.api.patch(
         `/issues/${encodeURIComponent(key)}`,
-        { version: row.version, ...change },
+        { version: basedOn ?? row.version, ...change },
         issueSchema,
       );
       if (result.ok) {
@@ -282,6 +305,8 @@ export class IdeasStore {
     place: { before: string } | { after: string },
     change: (apply: () => void) => Promise<void>,
   ): Promise<string | null> {
+    const mine = { key, place };
+    this.own.add(mine);
     return trackPending(this.tasks, async () => {
       await change(() =>
         this.answer.update((answer) => {
@@ -305,7 +330,11 @@ export class IdeasStore {
       );
       this.moves = step;
       const result = await step;
-      if (result.ok) return null;
+      if (result.ok) {
+        this.own.saved(mine);
+        return null;
+      }
+      this.own.drop(mine);
       await this.load();
       return result.error.code;
     });
@@ -322,8 +351,19 @@ export class IdeasStore {
     }));
   }
 
+  /** A live answer with each idea shown at a newer version kept as shown: one's own save (in place, or in the pane, or the pane's read after a refused one) answered while the read was on its way, and the save's own nudge reads again. */
+  private newest(board: IdeasBoard): IdeasBoard {
+    const shown = new Map((this.answer().board?.items ?? []).map((item) => [item.key, item]));
+    const items = board.items.map((item) => {
+      const kept = shown.get(item.key);
+      return kept && kept.version > item.version ? kept : item;
+    });
+    return { ...board, items };
+  }
+
   /** The person's view or the board's default as drawn or as a view command answered it (`IdeaViews`). */
   patchBoard(change: Partial<Pick<IdeasBoard, 'view' | 'boardView'>>): void {
+    this.views++;
     this.answer.update((answer) =>
       answer.board ? { ...answer, board: { ...answer.board, ...change } } : answer,
     );

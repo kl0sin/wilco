@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page, type BrowserContext } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // Deleted issues plan task 2.8: Settings, Deleted issues and a deleted issue's page, on the real stack. Its own projects (Dispatch and Depot floor, keys new on every run), archived at the end, as the other flows do: the setup deletes its own issues through the API, so nothing depends on the demo seed's time. Anna made the projects, so she administers them; Piotr reads Dispatch as a Member.
@@ -41,8 +41,15 @@ function api(page: Page) {
   };
 }
 
+/** The contexts this file's tests open, closed after each test: a worker's browser would otherwise carry and trace them through a night run (issue-delete hang, 2026-12-13). */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
+
 async function piotrIn(browser: Browser): Promise<{ page: Page; id: string }> {
   const context = await browser.newContext();
+  opened.push(context);
   const page = await context.newPage();
   await signIn(page, `piotr.${run}@example.com`, PIOTR);
   const me = (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } };
@@ -317,7 +324,7 @@ for (const width of [1440, 390]) {
 test('Deleted issues under reduced motion: a restore and its Undo run no animation longer than 1 ms', async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await reduceMotion(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, 'anna@example.com', 'Anna K.');
   const anna = api(page);

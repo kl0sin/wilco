@@ -1,33 +1,65 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
+import { TEMPLATE_DETAILS, type IdeaShape } from './idea-skeleton-head';
+import { IssueSkeletonHead } from './issue-skeleton-head';
 
-/** The issue page while it loads (issue-c-states frames 01 and 05): the key line, the title, the status pill, the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: "Assigned to" on its own line and the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
+interface SkeletonRow {
+  w: string;
+  group?: true;
+  start?: true;
+  twoOnly?: true;
+  hairline?: true;
+  wrap?: true;
+}
+
+const ISSUE_ROWS: readonly SkeletonRow[] = [
+  { w: '40%' },
+  { w: '46%' },
+  { w: '38%' },
+  { w: '30%', group: true },
+  { w: '38%' },
+  { w: '17%' },
+  { w: '50%', start: true },
+  { w: '30%' },
+  { w: '34%', twoOnly: true },
+  { w: '28%', twoOnly: true },
+  { w: '42%', group: true, twoOnly: true },
+];
+
+/** The issue page while it loads (issue-c-states frames 01 and 05): the header as tall as the drawn one (`app-issue-skeleton-head`), the Details rows, the description and two activity rows, as `.wl-skeleton` blocks that show only once the wait has lasted. Its parts take the page's grid areas (`head`, `rail`, `body`), so the page puts it inside its own layout and nothing jumps when the issue arrives. Under 640 it draws what the page shows there rather than frame 05's open rail: the closed Details with its two summary lines (frame 09, the owner's default; app-designed), and each entry's time under its sentence. Presentational; the page state around it hides it from screen readers and says "Loading the issue…". */
 @Component({
   selector: 'app-issue-skeleton',
-  host: { '[class.body-only]': "part() === 'body'" },
+  imports: [IssueSkeletonHead],
+  host: {
+    '[class.body-only]': "part() === 'body'",
+    '[class.framed]': 'framed()',
+    '[class.idea]': '!!idea()',
+  },
   template: `
     @if (part() === 'all') {
-      <div class="head">
-        <div class="key">
-          <span class="wl-skeleton icon"></span><span class="wl-skeleton key-text"></span>
-        </div>
-        <span class="wl-skeleton title"></span>
-        <div class="status">
-          <span class="wl-skeleton pill"></span><span class="wl-skeleton assignee"></span>
-        </div>
-      </div>
+      <app-issue-skeleton-head class="head" [framed]="framed()" [idea]="idea()" />
     }
     <div class="rail wl-card">
       <span class="wl-skeleton rail-heading"></span>
       <div class="summary">
-        <span class="wl-skeleton" [style.--w]="'82%'"></span
-        ><span class="wl-skeleton" [style.--w]="'46%'"></span>
+        @for (width of summary(); track $index) {
+          <span class="wl-skeleton" [style.--w]="width"></span>
+        }
       </div>
-      @for (width of rows; track $index) {
-        <div class="row">
-          <span class="wl-skeleton term"></span
-          ><span class="wl-skeleton value" [style.--w]="width"></span>
-        </div>
-      }
+      <div class="rows">
+        @for (row of rows(); track $index) {
+          <div
+            class="row"
+            [class.group]="row.group"
+            [class.column-start]="row.start"
+            [class.two-only]="row.twoOnly"
+            [class.hairline]="row.hairline"
+            [class.wrap]="row.wrap"
+          >
+            <span class="wl-skeleton term"></span
+            ><span class="wl-skeleton value" [style.--w]="row.w"></span>
+          </div>
+        }
+      </div>
     </div>
     <div class="body">
       <div class="wl-card description">
@@ -57,15 +89,12 @@ import { Component, input } from '@angular/core';
     /* The skeleton's parts sit on the page's grid; the sizes are frame 01's. */
     :host {
       display: contents;
-      --issue-skeleton-icon: 14px;
-      --issue-skeleton-key: 52px;
-      --issue-skeleton-title: 28px;
-      --issue-skeleton-pill: 116px;
-      --issue-skeleton-assignee: 150px;
       --issue-skeleton-term: 64px;
       --issue-skeleton-heading: 90px;
       --issue-skeleton-activity: 80px;
       --issue-skeleton-time: 90px;
+      --issue-skeleton-group: 17px;
+      --issue-skeleton-row: var(--control-sm);
     }
     .head {
       grid-area: head;
@@ -91,43 +120,11 @@ import { Component, input } from '@angular/core';
       display: block;
       block-size: var(--space-12);
     }
-    .key,
-    .status,
     .row,
     .entry,
     .text {
       display: flex;
       align-items: center;
-    }
-    .key {
-      gap: var(--space-8);
-      min-block-size: var(--space-20);
-    }
-    .icon {
-      inline-size: var(--issue-skeleton-icon);
-      block-size: var(--issue-skeleton-icon);
-      border-radius: var(--radius-xs);
-    }
-    .key-text {
-      inline-size: var(--issue-skeleton-key);
-    }
-    .title {
-      inline-size: 72%;
-      block-size: var(--issue-skeleton-title);
-      margin-block-start: var(--space-14);
-    }
-    .status {
-      gap: var(--space-12);
-      margin-block-start: var(--space-16);
-    }
-    .pill {
-      inline-size: var(--issue-skeleton-pill);
-      block-size: var(--control-md);
-      border-radius: var(--radius-pill);
-    }
-    .assignee {
-      inline-size: var(--issue-skeleton-assignee);
-      block-size: var(--space-14);
     }
     .rail-heading {
       inline-size: var(--issue-skeleton-term);
@@ -137,11 +134,18 @@ import { Component, input } from '@angular/core';
     /* The values start where the rail's own do: its 96 term column, 64 drawn and 32 to the value. */
     .row {
       gap: var(--space-32);
-      min-block-size: var(--control-sm);
+      min-block-size: var(--issue-skeleton-row);
       padding: 0 var(--space-8);
     }
     .row + .row {
       margin-block-start: var(--space-2);
+    }
+    /* An idea's groups keep the rail's 17 at every width, and a term on two lines makes its row a line taller. */
+    .row + .row.hairline {
+      margin-block-start: var(--issue-skeleton-group);
+    }
+    .wrap {
+      min-block-size: calc(var(--issue-skeleton-row) + var(--lh-small));
     }
     .term {
       inline-size: var(--issue-skeleton-term);
@@ -199,32 +203,66 @@ import { Component, input } from '@angular/core';
       block-size: var(--space-10);
       margin-inline-start: auto;
     }
-    .summary {
+    .summary,
+    .two-only {
       display: none;
     }
-    /* Under 640, as the page: Assigned to on its own line, Details closed (its 32 toggle and the summary's two 20 lines, padded 6 and 10), the time under the sentence. */
+    /* In a frame, Details as a plain issue's: all eleven rows (who, what, Created) and the rail's 17 above a group. */
+    :host(.framed) .two-only {
+      display: flex;
+    }
+    :host(.framed) .row + .row.group {
+      margin-block-start: var(--issue-skeleton-group);
+    }
+    /* A sheet 640 to 960 wide, as the rail draws it there (\`details-rail.ts\`, option B): its rows in two columns from one top, who and what on the left (two groups of three), the plan and the date on the right from Sprint, so the card is as tall as the drawn one. Only a wide card: the rail's 480, less this card's own 16 a side (a container measures inside its padding). */
+    .rail {
+      container-type: inline-size;
+    }
+    @container sheet (640px <= width < 960px) {
+      @container (width >= 448px) {
+        .rail-heading {
+          margin-block-end: var(--space-10);
+        }
+        .rows {
+          columns: 2;
+          gap: var(--space-2);
+        }
+        .two-only {
+          display: flex;
+        }
+        /* The rail's 17 above a group: two 6s, its 1 px rule and the grid's two 2s. */
+        .row + .row.group {
+          margin-block-start: var(--issue-skeleton-group);
+        }
+        .row + .row.column-start {
+          break-before: column;
+          margin-block-start: 0;
+        }
+      }
+    }
+    /* Under 640, as the page: Details closed on the page (its 32 toggle and the summary's two 20 lines, padded 6 and 10) and open in a frame, the time under the sentence. */
     @media (width < 640px) {
-      .status,
       .text,
       .summary {
         flex-direction: column;
         align-items: flex-start;
         gap: var(--space-8);
       }
-      .assignee {
-        margin-block: var(--space-4);
-      }
       .rail {
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
-      .rail-heading {
+      :host(:not(.framed)) .rail-heading {
         margin-block: var(--space-10) var(--space-8);
         margin-inline: var(--space-6) 0;
       }
-      .row {
+      :host(:not(.framed)) .rows {
         display: none;
       }
-      .summary {
+      /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
+      :host(.framed) {
+        --issue-skeleton-row: var(--control-lg);
+      }
+      :host(:not(.framed)) .summary {
         display: flex;
         gap: var(--space-6);
         padding: var(--space-4) 0 var(--space-4) var(--space-20);
@@ -244,27 +282,27 @@ import { Component, input } from '@angular/core';
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
-      .status,
       .text,
       .summary {
         flex-direction: column;
         align-items: flex-start;
         gap: var(--space-8);
       }
-      .assignee {
-        margin-block: var(--space-4);
-      }
       .rail {
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
-      .rail-heading {
+      :host(:not(.framed)) .rail-heading {
         margin-block: var(--space-10) var(--space-8);
         margin-inline: var(--space-6) 0;
       }
-      .row {
+      :host(:not(.framed)) .rows {
         display: none;
       }
-      .summary {
+      /* A frame keeps Details open (issue-work's narrow is the page's only): its rows 36 high, for touch, as the rail's. */
+      :host(.framed) {
+        --issue-skeleton-row: var(--control-lg);
+      }
+      :host(:not(.framed)) .summary {
         display: flex;
         gap: var(--space-6);
         padding: var(--space-4) 0 var(--space-4) var(--space-20);
@@ -282,13 +320,43 @@ import { Component, input } from '@angular/core';
         margin-inline-start: 0;
       }
     }
+    /* An idea's summary: the stage and the owner side by side, wrapping as the rail's do. */
+    :host(.idea) .summary {
+      flex-flow: row wrap;
+      column-gap: var(--space-14);
+    }
   `,
 })
 export class IssueSkeleton {
   /** The whole page, or only what stands under the header (`'body'`): Details, the description and Activity, under a header drawn from a seed (issue preview design, call 34). */
   readonly part = input<'all' | 'body'>('all');
-  /** The widths of the values in the rail's eight rows, the description's lines and the two activity rows, as frame 01 draws them. */
-  protected readonly rows = ['40%', '46%', '38%', '30%', '38%', '17%', '50%', '30%'];
+  /** In a preview's frame: the header without the page's crumbs and help (`app-issue-skeleton-head`), and Details open with a plain issue's eleven rows at every width, as a frame draws it. */
+  readonly framed = input(false);
+  /** A key known to be an idea's before the read (`isIdeaKey`), with its shape as the Ideas list's row says it (`ideaShapeOf`): the header is an idea's (`app-idea-skeleton-head`), so what stands under it does not jump when the idea arrives. */
+  readonly idea = input<IdeaShape | null>(null);
+  /** The rail's rows, as frame 01 draws them: eight rows in one column; on a sheet 640 to 960 wide three more (`twoOnly`), a group's gap before Type and Created and the second column from Sprint (`start`). An idea's are its Details' (`IdeaShape.details`): its groups behind the rail's gap (`hairline`), at every width, the right column from the first group after who and what, a two-line term's row a line taller (`wrap`). */
+  protected readonly rows = computed<readonly SkeletonRow[]>(() => {
+    const idea = this.idea();
+    if (!idea) return ISSUE_ROWS;
+    const { groups, left } = idea.details ?? TEMPLATE_DETAILS;
+    return groups
+      .flatMap((group, g) =>
+        group.map((wrap, n) => ({
+          ...(n === 0 && g > 0 && { hairline: true as const }),
+          ...(n === 0 && g === left && { start: true as const }),
+          ...(wrap && { wrap: true as const }),
+        })),
+      )
+      .map((row, at) => ({ w: ISSUE_ROWS[at % 8]!.w, ...row }));
+  });
+  /** The closed Details' summary under 640: an issue's two lines; an idea's stage and owner, each about as wide as its words, on one line unless the two do not fit beside each other (`IdeaShape.details`). */
+  protected readonly summary = computed(() => {
+    const idea = this.idea();
+    if (!idea) return ['82%', '46%'];
+    // ponytail: about 6.5 px a character of the 13 px labels, with the glyph's 20 and the face's 26; measure the words if a label is ever cut short.
+    const [stage, owner] = (idea.details ?? TEMPLATE_DETAILS).summary;
+    return [`${20 + Math.round(stage * 6.5)}px`, `${26 + Math.round(owner * 6.5)}px`];
+  });
   protected readonly lines = ['92%', '84%', '60%'];
   protected readonly entries = ['50%', '35%'];
 }

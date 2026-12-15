@@ -3,6 +3,7 @@ import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
 import { createIssue } from '../issues.js';
 import { stampNow } from '../stamp.js';
+import { reduceMotion } from '../motion.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
 const KEY = `B${stampNow().toString(36).toUpperCase().slice(-7)}`;
@@ -533,7 +534,7 @@ test('scrolls the page while a row is dragged near the window’s edge, faster n
     expect(order).toBeNull();
 
     // Under reduced motion it goes no faster than a readable pace (240 px a second), even at the very edge.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     const calm = await lift(`${key}-2`);
     await page.mouse.move(calm, height - 2, { steps: 10 });

@@ -60,6 +60,9 @@ import {
   typeOptions,
 } from './property-options';
 
+/** A custom value as one comparable string; none and null are the same. */
+const valueKey = (value: unknown): string => JSON.stringify(value ?? null);
+
 /** Whether the window is under 640 px, followed as it changes: what a rail's host on the page passes as `narrow`. Call it in an injection context. */
 export function narrowWindow(): Signal<boolean> {
   const narrow = signal(false);
@@ -82,9 +85,12 @@ export type IdeaRailRow =
   | { field: string; readOnly: boolean; scale?: boolean; shared?: boolean };
 
 /** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
+import { LIVE_TAGS, type Who } from '../live/live-tags';
+import { WhoTag } from '../ui/atoms/who-tag';
 @Component({
   selector: 'app-details-rail',
   imports: [
+    WhoTag,
     ColourProperty,
     CustomFieldProperty,
     DatePipe,
@@ -114,6 +120,7 @@ export type IdeaRailRow =
       --rail-rule-box: 1px;
       display: block;
       min-inline-size: 0;
+      container: rail / inline-size;
     }
     /* With custom fields the term column is 112, so "Estimate hours" and "Needs design" keep to one line (the mockups report's ruling C1-I18); a longer name ends in an ellipsis, whole in its title and in its control's name. */
     .with-fields {
@@ -152,9 +159,29 @@ export type IdeaRailRow =
       margin: 0;
     }
     dl > div {
+      position: relative;
       display: grid;
       grid-template-columns: var(--rail-label) minmax(0, 1fr);
       align-items: start;
+    }
+    /* Who changed this field just now (live updates design, option B), for 4 s: the value goes snug to its words and the tag stands after it in the row's free room, so it never covers the value (the owner's call, 2026-12-11). */
+    dl > div:has(> .row-tag) {
+      grid-template-columns: var(--rail-label) minmax(0, max-content) minmax(0, 1fr);
+    }
+    .row-tag {
+      justify-self: start;
+      margin-block-start: calc((var(--rail-row) - var(--control-tag)) / 2);
+      margin-inline: var(--space-6) var(--space-8);
+      /* Its nowrap name makes its min-content wide: the area less the margins holds it, else it would run past them. */
+      max-inline-size: calc(100% - var(--space-6) - var(--space-8));
+    }
+    /* Beside a read-only value (Status): the value keeps its width, the tag takes what is left (who-tag: the name whole and the assistant dropped, then the name cut). */
+    .inline-tag {
+      flex: 0 1 auto;
+      margin-inline-start: var(--space-6);
+    }
+    .value > app-status-label:has(+ .inline-tag) {
+      flex: none;
     }
     /* A hairline between two groups, inset to the rows' text, drawn as the rail mockup's separator row (.rl .gap): 6 above and 6 below it besides the rows' 2, so a group starts 45 under the row before it. */
     .group {
@@ -247,6 +274,32 @@ export type IdeaRailRow =
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
     }
+    /* A sheet 640 to 960 wide (option B, details-768 prototype): the card takes the column's width and its rows stand in two columns, each from the card's top, who and what on the left, the plan and the dates on the right (\`.column-start\` opens it). Only a card that is wide (a sample at the rail's own 380 keeps one column). A group that opens a column takes no hairline; the others keep the rail's spacing (the grid's 2 between rows, the group's 17 above it). */
+    @container sheet (640px <= width < 960px) {
+      @container rail (width >= 480px) {
+        dl {
+          display: block;
+          columns: 2;
+          column-gap: var(--space-2);
+        }
+        dl > div {
+          break-inside: avoid;
+        }
+        dl > div + div {
+          margin-block-start: var(--space-2);
+        }
+        dl > div + div.group {
+          margin-block-start: calc(2 * var(--space-6) + var(--rail-rule-box) + 2 * var(--space-2));
+        }
+        dl > div + div.column-start {
+          break-before: column;
+          margin-block-start: 0;
+        }
+        dl > div.column-start::before {
+          content: none;
+        }
+      }
+    }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
       :host {
@@ -263,6 +316,12 @@ export class DetailsRail {
   protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
+  private readonly tags = inject(LIVE_TAGS, { optional: true });
+  /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
+  protected whoOf(field: string): Who[] {
+    const who = this.tags?.().get(field);
+    return who ? [who] : [];
+  }
   /** Who the issue can be assigned to. */
   readonly people = input.required<readonly PersonRef[]>();
   readonly canUpdate = input(false);
@@ -277,7 +336,8 @@ export class DetailsRail {
   readonly epics = input<readonly EpicRef[] | null>(null);
   /** The epics read are all the project has. */
   readonly epicsComplete = input(true);
-  readonly changed = output<Omit<UpdateIssue, 'version'>>();
+  /** A change; with `version` when a custom field's value changed while it was open, the version it opened on, so the save meets the conflict as Labels does (review 2026-12-11). */
+  readonly changed = output<Omit<UpdateIssue, 'version'> & { version?: number }>();
   /** The sprint chosen in the Sprint row, or null for the backlog; only when it differs from the issue's. */
   readonly planned = output<number | null>();
   /** The epic chosen in the Parent row, or null for none; only when it differs from the issue's. */
@@ -290,6 +350,8 @@ export class DetailsRail {
   readonly labelsCancel = output();
   /** An idea's Details rows in their groups, as the idea's part orders them by role (ideas design, "Details"); on an idea's page the rail draws these instead of an issue's rows. Health's value is the content marked `health`. */
   readonly ideaGroups = input<readonly (readonly IdeaRailRow[])[]>([]);
+  /** How many of those groups stand in the left column on a sheet 640 to 960 wide (who and what); the rest open the right one. */
+  readonly ideaLeft = input(1);
   protected readonly idea = computed(() => this.issue().projectKind === 'ideas');
   protected readonly fieldOf = (row: IdeaRailRow) =>
     typeof row === 'object'
@@ -454,8 +516,25 @@ export class DetailsRail {
     if (priority !== this.issue().priority) this.changed.emit({ priority });
   }
 
+  /** The value and version each open custom field opened on. */
+  private readonly pins = new Map<string, { value: string; version: number }>();
+
+  protected pinValue(id: string): void {
+    this.pins.set(id, {
+      value: valueKey(this.issue().customValues[id]),
+      version: this.issue().version,
+    });
+  }
+
   protected pickValue(id: string, value: CustomValue | null): void {
-    this.changed.emit({ customValues: { [id]: value } });
+    const pin = this.pins.get(id);
+    this.pins.delete(id);
+    const change = { customValues: { [id]: value } };
+    this.changed.emit(
+      pin && pin.value !== valueKey(this.issue().customValues[id])
+        ? { ...change, version: pin.version }
+        : change,
+    );
   }
 
   protected pickSprint(sprint: number | null): void {

@@ -6,6 +6,7 @@ import {
   type Issue,
   type CreateIssue,
   type ForYouItem,
+  type IssueList,
   type IssueListItem,
   type ProjectDetail,
 } from '@wilco/contracts';
@@ -67,9 +68,16 @@ export class IssueListStore {
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
   private run = 0;
+  /** Counts the issues made here that were drawn into the list: a live read that began before one reads again, so the new row never leaves. */
+  private added = 0;
   /** Counts the list's requests (a load or a refresh): a page or a refresh answering after a newer one began is dropped. */
   private listRun = 0;
   private loadingMore = false;
+  /** A page of Show more on its way, which a live read waits for, and the pages on screen. */
+  private moreRun: Promise<unknown> | null = null;
+  /** The list's load or refresh on its way, which a live read waits for: one that began before a change may not hold it. */
+  private reading: Promise<unknown> | null = null;
+  private pages = 1;
   /** The last attempt that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
@@ -82,7 +90,7 @@ export class IssueListStore {
     this.loadingMore = false;
     this.refreshing.set(false);
     this.state.set('loading');
-    return trackPending(this.tasks, async () => {
+    return this.read(async () => {
       const [project, page, lines] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(this.issues(key, filters), issueListSchema),
@@ -96,6 +104,7 @@ export class IssueListStore {
       }
       this.project.set(project.data);
       this.shown.set(filters);
+      this.pages = 1;
       this.items.set(page.data.items);
       this.linesValue.set(lines);
       this.nextCursor.set(page.data.nextCursor);
@@ -118,7 +127,7 @@ export class IssueListStore {
     const list = ++this.listRun;
     this.loadingMore = false;
     this.refreshing.set(true);
-    return trackPending(this.tasks, async () => {
+    return this.read(async () => {
       const [page, lines] = await Promise.all([
         this.api.get(this.issues(key, filters), issueListSchema),
         this.forYou.forProject(key),
@@ -128,6 +137,7 @@ export class IssueListStore {
       if (!page.ok) return false;
       await apply(() => {
         this.shown.set(filters);
+        this.pages = 1;
         this.items.set(page.data.items);
         this.linesValue.set(lines);
         this.nextCursor.set(page.data.nextCursor);
@@ -163,18 +173,77 @@ export class IssueListStore {
     const { key, run, listRun } = this;
     const filters = this.shown();
     this.loadingMore = true;
-    return trackPending(this.tasks, async () => {
+    const asked = trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(this.issues(key, filters, cursor), issueListSchema);
         if (this.run !== run || this.listRun !== listRun) return null;
         if (!page.ok) return false;
         this.items.update((items) => [...items, ...page.data.items]);
         this.nextCursor.set(page.data.nextCursor);
+        ++this.pages;
         return true;
       } finally {
         if (this.run === run && this.listRun === listRun) this.loadingMore = false;
       }
     });
+    const done = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.moreRun = done;
+    void done.then(() => {
+      if (this.moreRun === done) this.moreRun = null;
+    });
+    return asked;
+  }
+
+  /** A live read (live updates design, decision 9): every page on screen read again with the filters shown, quietly (no "Updating…", no error), after the load, the filter change or the page of Show more on its way (each may have begun before the change). `apply` paints it. True when it replaced the rows, false when it could not be read (the rows stay), null when nothing was read or the list moved on. */
+  async reload(
+    apply: (change: () => void) => unknown = (change) => change(),
+  ): Promise<boolean | null> {
+    while (this.moreRun || this.reading) await (this.moreRun ?? this.reading);
+    if (this.state() !== 'ready') return null;
+    const { key, run, pages, added } = this;
+    const list = ++this.listRun;
+    const filters = this.shown();
+    return trackPending(this.tasks, async () => {
+      const lines = this.forYou.forProject(key);
+      let items: IssueListItem[] = [];
+      let cursor: string | null = null;
+      for (let read = 0; read < pages; read++) {
+        const answer: ApiResult<IssueList> = await this.api.get(
+          this.issues(key, filters, cursor ?? undefined),
+          issueListSchema,
+        );
+        if (this.run !== run || this.listRun !== list) return null;
+        if (!answer.ok) return false;
+        const shown = new Set(items.map((item) => item.id));
+        items = [...items, ...answer.data.items.filter((item) => !shown.has(item.id))];
+        cursor = answer.data.nextCursor;
+        if (cursor === null) break;
+      }
+      const found = await lines;
+      if (this.run !== run || this.listRun !== list) return null;
+      // Show more was pressed meanwhile, or an issue made here was drawn: neither is in this answer for sure, so every page on screen is read again.
+      if (this.pages !== pages || this.moreRun || this.added !== added) return this.reload(apply);
+      await apply(() => {
+        this.items.set(items);
+        this.linesValue.set(found);
+        this.nextCursor.set(cursor);
+      });
+      return true;
+    });
+  }
+
+  /** A load or a refresh, kept in `reading` until it settles. */
+  private read<T>(work: () => Promise<T>): Promise<T> {
+    const reading = trackPending(this.tasks, work);
+    this.reading = reading;
+    const settled = () => {
+      if (this.reading === reading) this.reading = null;
+    };
+    reading.then(settled, settled);
+    return reading;
   }
 
   /** Inserts the new issue only while the same project is shown, and only when `show` says it belongs in the list as filtered (asked when the answer comes, so it reads the filters of that moment). */
@@ -203,6 +272,7 @@ export class IssueListStore {
       const item = listItemOf(result.data);
       const answer = { ok: true, status: result.status, data: item } as const;
       if (this.run !== run || !show(item)) return answer;
+      this.added++;
       this.items.update((items) => {
         // A repeated create answers with the issue it made first, which a later page may have brought.
         if (items.some((existing) => existing.id === item.id)) return items;

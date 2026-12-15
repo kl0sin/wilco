@@ -19,6 +19,7 @@ import {
   viewChild,
   contentChild,
   TemplateRef,
+  type Signal,
 } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -30,6 +31,7 @@ import {
   type Issue,
   type IssueLink,
   type LinkAs,
+  type PersonRef,
   type ProjectDetail,
   type Status,
   type UpdateIssue,
@@ -73,7 +75,7 @@ import { undoMessage, undoNotSaved } from './backlog-messages';
 import { doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
-import { ideasPlaces, parentOf } from '../session/ideas-places';
+import { ideasPlaces, isIdeaKey } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { readRecentIssues } from '../commands/recent-issues';
 import { copyLine } from './board-words';
@@ -100,8 +102,14 @@ import { CodeStore } from '../code/code.store';
 import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
+import { ideaShapeOf } from './idea-skeleton-head';
 import { opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
+import { type LiveRead, LiveUpdates } from '../live/live-updates';
+import { Presence } from '../live/presence';
+import { LIVE_TAGS, LiveTags, NEWEST_CHANGE, type Who, clientOf } from '../live/live-tags';
+import { type Stood, measure, slide, tokenMs } from '../live/flip';
+import { editNote } from './edit-note';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
 const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
@@ -145,6 +153,12 @@ const RING_MS = 700;
 const SCROLL_WAIT_MS = 1000;
 
 const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
+/** A refused Put back in the undo's words (undo design). */
+const PUT_BACK_REFUSALS: Readonly<Record<string, 'moved' | 'edited' | 'archived'>> = {
+  moved_meanwhile: 'moved',
+  changed_meanwhile: 'edited',
+  project_archived: 'archived',
+};
 
 /** What the page gives the container to draw as its crumbs: the issue, its project once read, and whether it is an idea. */
 export interface CrumbContext {
@@ -193,6 +207,9 @@ let frames = 0;
   providers: [
     IssueStore,
     IssueEditor,
+    // Who changed a field just now, beside its value in Details (live updates design, option B).
+    LiveTags,
+    { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     AttachmentsStore,
     LinkSearch,
     IdeaPageState,
@@ -334,6 +351,12 @@ let frames = 0;
         max-inline-size: var(--rail-width);
       }
     }
+    /* From 640 of sheet, Details takes the column's width with its rows in two columns (option B, details-768 prototype; \`details-rail.ts\`). */
+    @container sheet (640px <= width < 960px) {
+      app-details-rail {
+        max-inline-size: none;
+      }
+    }
     @media (width < 640px) {
       app-details-rail {
         max-inline-size: none;
@@ -358,6 +381,9 @@ export class IssueWork {
   readonly seed = input<IssueSeed | null>(null);
   private readonly seedNow = signal<IssueSeed | null>(null);
   /** The seed's header while the store holds no confirmed issue for its key (a first read, or a walk waiting for the last issue's writes); null once the issue is read, missing or failed. */
+  private readonly lookersOf = signal<Signal<readonly PersonRef[]> | null>(null);
+  /** Who else has this issue open now (presence). */
+  protected readonly lookers = computed(() => this.lookersOf()?.() ?? []);
   protected readonly held = computed(() => {
     const seed = this.seedNow();
     const state = this.store.state();
@@ -491,6 +517,17 @@ export class IssueWork {
   protected readonly linkTo = (id: string): string =>
     `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
+  /** A code rule's move offers Put back while it is the issue's newest status change, to a reader who may move the issue (code rules design, decision 6). */
+  protected readonly undoable = computed(() => {
+    if (!this.canMove()) return null;
+    const newest = this.store
+      .activity()
+      .find(
+        (item) =>
+          item.type === 'change' && item.changes.some((change) => change.kind === 'transitioned'),
+      );
+    return newest?.type === 'change' && newest.rule ? newest.requestId : null;
+  });
   /** "More for DSP-221" on the key line (deleted issues design): for the project's Admins (organisation Owners and Admins read as Admins), on a live issue, in a project that is not archived; the command menu's Delete… is offered by the same rule. */
   protected readonly canDelete = computed(
     () => this.canUpdate() && this.store.project()?.role === 'Admin',
@@ -628,6 +665,18 @@ export class IssueWork {
   protected readonly linksSliding = computed(() => reordering().has('links'));
   /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
   protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
+  /** An idea's key before the issue is read (the session's Ideas, `isIdeaKey`), with what its header and Details will hold as the Ideas list's row and board say it, else as the session's place for its Ideas says (`ideaShapeOf`): the loading skeleton then draws the idea's header, so nothing under it jumps when the idea arrives. Null for any other key. */
+  protected readonly ideaShape = computed(() => {
+    const key = this.key();
+    if (!isIdeaKey(this.session, key)) return null;
+    const board = this.ideaPage.board();
+    const project = key.replace(/-[0-9]+$/, '');
+    return ideaShapeOf(
+      board?.items.find((idea) => idea.key === key),
+      board?.project.key === project ? board : null,
+      ideasPlaces(this.session).find((place) => place.key === project),
+    );
+  });
   protected readonly code = inject(CodeStore);
   private readonly releaseMoves = inject(ReleaseMoves);
   /** The issue whose code the page reads (code-and-releases design, "The issue page"): a delivery project's live issue once it is read; null for an idea or a deleted issue. */
@@ -760,6 +809,61 @@ export class IssueWork {
   }
 
   private readonly ideaPage = inject(IdeaPageState);
+  private readonly liveTags = inject(LiveTags);
+  /** When "… commented." was last said: at most once every 10 s (live updates design, "Screen readers"). */
+  private commentSaidAt = Number.NEGATIVE_INFINITY;
+  /** The notes under a title or description written here while someone changed it (live updates design, "Conflicts"). */
+  protected readonly titleNote = computed(() => {
+    const who = this.editor.titleNote();
+    return who ? editNote('title', who) : null;
+  });
+  protected readonly descriptionNote = computed(() => {
+    const who = this.editor.descriptionNote();
+    return who ? editNote('description', who) : null;
+  });
+
+  /** A live read (live updates design, "What is live"): the issue, its links and Activity read again quietly once every write here has its answer; an epic's issues and an idea's Delivered by with them. New entries fade in and the rest slide down; a field someone else changed wears their who-tag beside its value; a title or description being written here gets the note under it (a catch-up too, which marks nobody); another person's comment is said politely. */
+  private async liveRead(read: LiveRead): Promise<void> {
+    const key = this.key();
+    // Where the rows stand just before the answer is drawn, not when the read began: a read that waited out the page's first load (the stream's catch-up on a slow load) would find no rows yet and fade in every row the load had drawn meanwhile.
+    let measured = null as Stood | null;
+    const answer = await this.store.live(() => (measured = measure(this.host)));
+    const stood = measured;
+    if (!answer || !stood || key !== this.key()) return;
+    const issue = this.store.issue();
+    if (issue?.type.level === 'epic') this.store.readsAgain.update((reads) => reads + 1);
+    if (this.isIdea()) void this.ideaPage.refresh(key);
+    afterNextRender(() => slide(this.host, stood), { injector: this.injector });
+    const me = this.session.person()?.id ?? null;
+    const fields = new Map<string, Who>();
+    let newest: Who | null = null;
+    let commented: string | null = null;
+    // Oldest first, so the newest change of a field names it.
+    for (const entry of [...answer.fresh].reverse()) {
+      if (entry.type === 'comment') {
+        if (entry.author.id !== me && !entry.deleted) commented = entry.author.name;
+        continue;
+      }
+      if (!entry.actor) continue;
+      const who: Who = { person: entry.actor, client: clientOf(entry) };
+      for (const change of entry.changes) {
+        const field = change.kind === 'transitioned' ? 'status' : change.field;
+        if (!field) continue;
+        if (issue && (field === 'title' || field === 'description'))
+          this.editor.heard(field, issue, who);
+        if (entry.actor.id !== me) fields.set(field, who);
+      }
+      if (entry.actor.id !== me && entry.changes.length > 0) newest = who;
+    }
+    if (read.catchUp) return;
+    // Under 640 Details is folded: the header says who beside the status (the owner's call, 2026-12-11).
+    if (newest && this.narrow()) fields.set(NEWEST_CHANGE, newest);
+    this.liveTags.show(fields);
+    if (commented !== null && Date.now() - this.commentSaidAt >= 10_000) {
+      this.commentSaidAt = Date.now();
+      announcePolitely(this.injector, $localize`${commented}:name: commented.`);
+    }
+  }
 
   /** A pane over this page changed something (issue preview plan, call 13): once every write here has its answer, the issue, its links and Activity are read again quietly, an epic's issues and an idea's Delivered by with them. */
   async readAgain(): Promise<void> {
@@ -774,6 +878,21 @@ export class IssueWork {
   constructor() {
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
+    // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      const project = key.slice(0, key.lastIndexOf('-'));
+      cleanup(
+        live.watch(
+          {
+            project,
+            keys: () => (this.store.issue()?.type.level === 'epic' ? null : [key]),
+          },
+          (read) => this.liveRead(read),
+        ),
+      );
+    });
     this.store.onConfirmed = (issue) => {
       // The person's own save answers a mention that waits on them.
       this.store.answered();
@@ -815,6 +934,18 @@ export class IssueWork {
     effect(() => {
       const key = filesKey();
       if (key) untracked(() => void this.files.load(key));
+    });
+    // Presence (live updates design, "Presence"): the same live issue is said on the tab's stream while it shows here, a page or a pane alike.
+    const presence = inject(Presence);
+    effect((cleanup) => {
+      const key = filesKey();
+      if (!key) return;
+      const shown = untracked(() => presence.show(key));
+      this.lookersOf.set(shown.people);
+      cleanup(() => {
+        shown.stop();
+        this.lookersOf.set(null);
+      });
     });
     // " · in Tom R.'s comment": who wrote each comment, from the stream as read.
     effect(() => {
@@ -984,12 +1115,10 @@ export class IssueWork {
       if (key !== this.key()) return;
     }
     // Every issue opens on Everything, before the stream is read with the issue: a filter chosen on one issue is not carried to the next (the owner, 2026-12-04; comments design, "Open for the owner" 9). An idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
-    const board = this.session.ideasBoard()?.key;
-    const project = key.replace(/-[0-9]+$/, '');
-    const ideas = project === board || parentOf(ideasPlaces(this.session), project) !== null;
+    const ideas = isIdeaKey(this.session, key);
     this.store.show.set(ideas ? 'comments' : 'everything');
     // The project's code settings are read beside the issue, not after it (code-and-releases design, "The issue page"): the Code section's room is known when the page draws, so Activity does not move when the section comes. The issue's own code waits for the issue (a deleted issue's is read by nobody).
-    if (!ideas) void this.code.loadProject(project);
+    if (!ideas) void this.code.loadProject(projectOf(key));
     await this.editor.open(key, () => this.canUpdate());
     if (key !== this.key()) return;
     if (this.store.state() === 'ready') await this.reopenEdit();
@@ -1087,7 +1216,9 @@ export class IssueWork {
   }
 
   /** Answers whether the change was saved: the value the issue already has sends nothing and is not. */
-  protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean> {
+  protected async pick(
+    change: Omit<UpdateIssue, 'version'> & { version?: number },
+  ): Promise<boolean> {
     if (change.customValues) {
       // A new value of a field takes its old sentence away; the names are kept for a field the answer may take away.
       const ids = Object.keys(change.customValues);
@@ -1141,6 +1272,37 @@ export class IssueWork {
     if (outcome.move === undefined && this.toasts.current()?.action === undo)
       this.toasts.withdraw();
     return true;
+  }
+
+  /** Put back on a code rule's move: through the undo, then the issue read again. The toast says the same event will not move it again. */
+  protected async putBack(move: string): Promise<void> {
+    const issue = this.store.issue();
+    const entry = this.store
+      .activity()
+      .find((item) => item.type === 'change' && item.requestId === move);
+    if (!issue || entry?.type !== 'change' || !entry.rule) return;
+    const key = issue.key;
+    const from = entry.changes.find((change) => change.kind === 'transitioned')?.oldDisplay ?? '';
+    const outcome = await this.code.undo(projectOf(key), key, move);
+    if (outcome.ok) {
+      const rule = entry.rule.name;
+      const number = entry.cause?.number ?? null;
+      this.toasts.show(
+        number === null
+          ? $localize`Moved ${key}:key: back to ${from}:status:. Rule ${rule}:rule: will not move it again for this code.`
+          : $localize`Moved ${key}:key: back to ${from}:status:. Rule ${rule}:rule: will not move it again for #${number}:number:.`,
+        'done',
+      );
+    } else {
+      const reason =
+        outcome.reason === 'refused'
+          ? (PUT_BACK_REFUSALS[outcome.code] ?? null)
+          : outcome.reason === 'forbidden' || outcome.reason === 'gone'
+            ? outcome.reason
+            : null;
+      this.toasts.show(reason === null ? undoNotSaved(key) : undoMessage(reason, 'issue', key));
+    }
+    await this.readAgain();
   }
 
   /** Undo in a parent change's toast: the epic it had shows at once, the store sends the change's own move after it; said in a toast either way, focus on the Parent row (the button it had is gone). */
@@ -1356,9 +1518,7 @@ export class IssueWork {
     const again = row.classList.contains('wl-landed');
     this.landedRow?.classList.remove('wl-landed');
     this.landedRow = row;
-    // The production build writes the token in seconds (.7s), the source in ms.
-    const token = getComputedStyle(row).getPropertyValue('--dur-ring').trim();
-    const ms = Number.parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || RING_MS;
+    const ms = tokenMs('--dur-ring', RING_MS, row);
     const start = () => {
       row.classList.add('wl-landed');
       this.landedTimer = setTimeout(() => row.classList.remove('wl-landed'), ms);

@@ -9,7 +9,7 @@ also: filter, search, query, JQL, find issues, my issues, assigned to me, bugs, 
 
 **Issues** lists every issue of a project. The filters above it narrow the list. The same filters are on the **Backlog** and the **Board**.
 
-Open **Issues** in the project's sidebar.
+Open **Issues** in the project's sidebar. The list follows other people's changes as they happen: rows they add or change slide into place, and rows that no longer match fade out, without a reload.
 
 ![Dispatch's Issues filtered by Type: Bug. The line under the filters says "Showing issues matching your filters." with Save as a view and Clear filters; the bugs are listed below.](../images/filter-bar.png)
 

@@ -5,6 +5,7 @@ import type { DB } from '../db/db.types.js';
 import { branchMatches } from './environments.service.js';
 import { issuesNamed } from './link-keys.js';
 import { cutSet } from './release-scope.js';
+import type { Reached } from './rule-runs.js';
 import { suggest } from './suggestions.js';
 
 // Where an issue's code has landed (design, "Reached an environment" and "Cutting and filling a release"), worked inside the webhook's transaction. An arrival keeps the earliest time heard and only moves earlier; at the same time a better anchor (the design's order) takes its place. Every rule stays within one project: an environment's arrivals are its own project's issues, and promotion runs only between environments of one project on one repository.
@@ -76,18 +77,19 @@ function environmentsOfProject(db: Kysely<DB>, projectId: string) {
     .execute();
 }
 
-// Writes arrivals at one environment, the first anchor found per issue; earlier wins, and at the same time the better anchor.
+// Writes arrivals at one environment, the first anchor found per issue; earlier wins, and at the same time the better anchor. An issue that reaches it for the first time goes into `reached`, for the rules (code rules design).
 async function arrive(
   trx: Kysely<DB>,
   environmentId: string,
   at: Date,
   arrivals: readonly Arrival[],
+  reached: Reached[],
 ): Promise<void> {
   const once = new Map<string, Arrival>();
   for (const a of arrivals) if (!once.has(a.issue_id)) once.set(a.issue_id, a);
   const rows = [...once.values()];
   if (rows.length === 0) return;
-  await sql`
+  const { rows: written } = await sql<{ issue_id: string; first: boolean }>`
     insert into issue_environment as ie (issue_id, environment_id, reached_at, sha, how, pull_request_id, by_login)
     select issue_id, ${environmentId}::uuid, ${at}::timestamptz, sha, how, pull_request_id, by_login from unnest(
       ${rows.map((r) => r.issue_id)}::uuid[], ${rows.map((r) => r.sha)}::text[], ${rows.map((r) => r.how)}::text[],
@@ -98,9 +100,20 @@ async function arrive(
       pull_request_id = excluded.pull_request_id, by_login = coalesce(excluded.by_login, ie.by_login)
     where excluded.reached_at < ie.reached_at
       or (excluded.reached_at = ie.reached_at
-        and array_position(${HOW_ORDER}::text[], excluded.how) < array_position(${HOW_ORDER}::text[], ie.how))`.execute(
-    trx,
-  );
+        and array_position(${HOW_ORDER}::text[], excluded.how) < array_position(${HOW_ORDER}::text[], ie.how))
+    returning new.issue_id, old.issue_id is null as first`.execute(trx);
+  for (const row of written)
+    if (row.first) {
+      const a = once.get(row.issue_id)!;
+      reached.push({
+        environmentId,
+        issueId: a.issue_id,
+        at,
+        sha: a.sha,
+        pullRequestId: a.pull_request_id,
+        byLogin: a.by_login,
+      });
+    }
 }
 
 // Takes the environment's row first, so a cut (which locks its cut-from environment) and an arrival there never cross.
@@ -126,6 +139,7 @@ export type Push = {
 export async function arrivePush(
   trx: Kysely<DB>,
   environments: readonly Environment[],
+  reached: Reached[],
   push: Push,
 ): Promise<void> {
   const shas = [
@@ -294,7 +308,7 @@ export async function arrivePush(
           }))
         : []),
     ];
-    await arrive(trx, environment.id, push.pushedAt, arrivals);
+    await arrive(trx, environment.id, push.pushedAt, arrivals, reached);
     await grow(trx, environment.id, true);
     await suggest(
       trx,
@@ -357,7 +371,11 @@ export type MergedPullRequest = {
 };
 
 /** A merged pull request (design, "Reached an environment"): its merge commit looked up among commits already seen on environment branches (the push often comes first), then rule 6, the promotion pull request from one environment's branch into the next one's. */
-export async function arrivePullRequest(trx: Kysely<DB>, pr: MergedPullRequest): Promise<void> {
+export async function arrivePullRequest(
+  trx: Kysely<DB>,
+  reached: Reached[],
+  pr: MergedPullRequest,
+): Promise<void> {
   const environments = await environmentsOfRepository(trx, pr.repositoryId);
   if (environments.length === 0) return;
   const issues = async (projectId: string) =>
@@ -399,6 +417,7 @@ export async function arrivePullRequest(trx: Kysely<DB>, pr: MergedPullRequest):
           pull_request_id: pr.id,
           by_login: by,
         })),
+        reached,
       );
       await grow(trx, environment.id, false);
       await suggest(
@@ -434,6 +453,7 @@ export async function arrivePullRequest(trx: Kysely<DB>, pr: MergedPullRequest):
         pull_request_id: pr.id,
         by_login: pr.mergedBy,
       })),
+      reached,
     );
     await grow(trx, next.id, false);
     await suggest(trx, from.project_id, promoted, next.id);

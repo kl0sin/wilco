@@ -76,6 +76,11 @@ describe('For you words: one sentence per kind (design "Every sentence a person 
       '**Jan S.** closed DPF-140, which delivers this idea',
     ],
     ['a move', act('moved', PIOTR, { status: 'Review' }), '**Piotr** moved it to Review'],
+    [
+      'a code rule’s move, wilco’s own',
+      act('moved', null, { status: 'Code review' }),
+      '**wilco** moved it to Code review',
+    ],
     ['a creation', act('created', TOM), '**Tom R.** created it'],
     ['a restore', act('restored', TOM), '**Tom R.** restored it'],
     ['taking it', act('took', TOM), '**Tom R.** took it'],

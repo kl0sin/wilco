@@ -177,6 +177,23 @@ test('the configuration parts hold a menu, load earlier changes, choose a compac
   // The disclosure's words keep the Workflow section's gap between the glyph and the name.
   const toggleWords = section.locator('app-disclosure [toggleText]');
   expect(await toggleWords.evaluate((words) => getComputedStyle(words).columnGap)).toBe('6px');
+  // A list in two fixed columns is one list of all its rows, in reading order, the rest standing beside the first half once its sheet is 844 px wide.
+  const columns = section.getByRole('list', { name: 'Sample columns' }).getByRole('listitem');
+  await expect(columns).toHaveText([
+    'To do',
+    'Reopened',
+    'In progress',
+    'Code review',
+    'Ready for QA',
+  ]);
+  const left = (index: number) =>
+    columns.nth(index).evaluate((row) => Math.round(row.getBoundingClientRect().left));
+  const wide =
+    (await section
+      .locator('.sheet:has(.wl-pair)')
+      .evaluate((sheet) => sheet.getBoundingClientRect().width)) >= 844;
+  if (wide) expect(await left(3)).toBeGreaterThan(await left(0));
+  else expect(await left(3)).toBe(await left(0));
   // A rail term ends in an ellipsis as on the issue page instead of wrapping.
   expect(
     await section

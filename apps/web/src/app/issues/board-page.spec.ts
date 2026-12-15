@@ -1,11 +1,20 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
+import type {
+  Board,
+  BoardCard,
+  BoardMoved,
+  PersonRef,
+  ProjectDetail,
+  Status,
+  Via,
+} from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { fyAct, fyItem, FY_PIOTR } from '../for-you/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { fakeLive } from '../live/testing';
 import { ANNA } from '../session/testing';
 import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
@@ -13,7 +22,8 @@ import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { previewDialog } from '../commands/preview-ref';
 import { PreviewGesture } from '../commands/preview-gesture';
-import { BoardPage } from './board-page';
+import { BoardPage, LEAVE_MS } from './board-page';
+import { BoardStore } from './board.store';
 import { walkLanes } from './board';
 import type { BoardDrop } from './board-drag';
 import {
@@ -54,6 +64,8 @@ const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Repl
       field: 'status',
       newDisplay: name,
       actor: PEOPLE.anna,
+      via: 'web',
+      clientName: null,
       at: '2026-11-23T09:30:00.000Z',
     },
     version: 2,
@@ -164,6 +176,19 @@ describe('BoardPage', () => {
     expect(words(el.querySelector('.goal'))).toBe(BOARD.sprint?.goal);
     expect(el.querySelector('app-sprint-meter')).not.toBeNull();
     expect(words(el.querySelector('.days'))).toBe('4 working days left');
+  });
+
+  it('takes the strip and the open Done column back to their top when the board’s own address is followed again (the sidebar’s Board link: the router skips it)', async () => {
+    const { el, router, fixture } = await render({}, { url: '/projects/FLT/board' });
+    const scrolled = [el.querySelector('.strip'), el.querySelector('app-board-done-panel')].map(
+      (scroller) => {
+        Object.defineProperty(scroller, 'scrollTop', { value: 480, writable: true });
+        return scroller as HTMLElement;
+      },
+    );
+    await router.navigateByUrl('/projects/FLT/board');
+    await fixture.whenStable();
+    expect(scrolled.map((scroller) => scroller.scrollTop)).toEqual([0, 0]);
   });
 
   it('shows one column per open status in order and the done statuses in the panel, with no counts', async () => {
@@ -445,22 +470,488 @@ describe('BoardPage', () => {
     expect(handle?.getAttribute('aria-label')).toBe('Move FLT-449');
   });
 
-  it('loads the board again when the tab becomes visible, keeping the visit and the board on screen', async () => {
+  it('reads the board again on a live catch-up (a return to the tab), quietly, keeping the visit and the board on screen', async () => {
     const held = gate();
     const { el, fixture, boardGets } = await render(
       {},
       { held: { [`GET /projects/FLT/board?${SINCE}`]: held.promise } },
     );
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-    document.dispatchEvent(new Event('visibilitychange'));
+    void fakeLive().tell();
     fixture.detectChanges();
     expect(el.querySelectorAll('app-board-column').length).toBe(6);
     expect(el.querySelector('[role="status"]')).toBeNull();
     held.open();
     await fixture.whenStable();
     expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+  });
+
+  it('reads the board on a nudge and tags a card someone else changed just now, not the person’s own, and not on a catch-up', async () => {
+    const [theirs, mine] = BOARD.cards as [BoardCard, BoardCard];
+    const change = (
+      actor: PersonRef,
+      at: string,
+      via: Via = 'web',
+      clientName: string | null = null,
+    ) => ({
+      kind: 'transitioned',
+      field: 'status',
+      newDisplay: 'In progress',
+      actor,
+      via,
+      clientName,
+      at,
+    });
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: change(PEOPLE.piotr, '2026-11-23T09:05:00.000Z', 'mcp', 'Claude Code'),
+            }
+          : card.key === mine.key
+            ? { ...card, lastChange: change(PEOPLE.anna, '2026-11-23T09:06:00.000Z') }
+            : card,
+      ),
+    };
+    const { el, fixture, boardGets } = await render({ [`${BOARD_GET}?${SINCE}`]: ok(changed) });
+    await fakeLive().tell({ project: 'DPF', keys: ['DPF-1'] });
+    expect(boardGets()).toHaveLength(1);
+    await fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    await fixture.whenStable();
+    expect(boardGets()).toHaveLength(2);
+    const card = (key: string) => el.querySelector(`li[data-key="${key}"]`);
+    expect(words(card(theirs.key)?.querySelector('app-who-tag'))).toBe('Piotr · Claude Code');
+    expect(card(theirs.key)?.querySelector('app-who-tag')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+    expect(words(card(theirs.key)?.querySelector('.foot .last'))).toContain('Piotr · Claude Code');
+    expect(card(mine.key)?.querySelector('app-who-tag')).toBeNull();
+    expect(el.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it('reads once the first load has answered when a nudge came while it was on its way, and tags nothing that load showed (review 2026-12-12)', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: 'In progress',
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const first = gate();
+    const { el, fixture, boardGets } = await render(
+      { [BOARD_GET]: ok(changed), [`${BOARD_GET}?${SINCE}`]: ok(changed) },
+      { held: { [BOARD_GET]: first.promise }, settle: false },
+    );
+    const told = fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    first.open();
+    await told;
+    await fixture.whenStable();
+    expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+    expect(el.querySelector('app-who-tag')).toBeNull();
+  });
+
+  it('tags nothing on release when a loud reload and a nudge met while the board was held and the board did not change', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: 'In progress',
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const { el, fixture, boardGets } = await render({
+      [BOARD_GET]: ok(changed),
+      [`${BOARD_GET}?${SINCE}`]: ok(changed),
+    });
+    const store = fixture.debugElement.injector.get(BoardStore);
+    const release = store.hold();
+    const reloaded = store.reload();
+    const told = fakeLive().tell({ project: 'FLT', keys: [theirs.key] });
+    release();
+    await Promise.all([reloaded, told]);
+    await fixture.whenStable();
+    expect(boardGets()).toEqual(['/projects/FLT/board', `/projects/FLT/board?${SINCE}`]);
+    expect(el.querySelector('app-who-tag')).toBeNull();
+  });
+
+  /** The move's answer (`moved` below is the narrow board's read). */
+  const answered = moved;
+  describe('the open Done column’s width (the owner, 2026-12-13)', () => {
+    /** A board `width` px wide, measured as the page's observer measures it (jsdom lays nothing out). */
+    function wide(width: number) {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private readonly changed: () => void) {}
+          observe() {
+            this.changed();
+          }
+          disconnect() {
+            return undefined;
+          }
+        },
+      );
+    }
+    const key = `wilco.board-done-width:${ANNA.user.id}`;
+    afterEach(() => localStorage.clear());
+
+    // Six lanes beside 320 need 2356 px, beside 560 2596: at 2400 the width decides.
+    it('decides the fold by the width the person gave it: without a choice, open only where every lane fits beside that width', async () => {
+      wide(2400);
+      const open = await render();
+      const at320 = open.el.querySelector('app-board-done-panel') !== null;
+      TestBed.resetTestingModule();
+      localStorage.setItem(key, '560');
+      const { el } = await render();
+      expect([at320, el.querySelector('app-board-done-panel'), el.querySelector('.rail')]).toEqual([
+        true,
+        null,
+        expect.anything(),
+      ]);
+    });
+
+    it('widens by its grip within 320 and the most a lane and a half beside it leave, kept for the person, and a widened column is chosen open so it never folds under the pointer', async () => {
+      wide(2400);
+      const { el, fixture } = await render();
+      const grip = () => el.querySelector<HTMLElement>('[role="separator"]')!;
+      const rail = el.querySelector<HTMLElement>('app-board-done-rail')!;
+      const press = async (name: string) => {
+        grip().dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+        await fixture.whenStable();
+      };
+      const now = () => [
+        grip().getAttribute('aria-valuenow'),
+        rail.style.getPropertyValue('--board-done-panel'),
+      ];
+      const at = [
+        grip().getAttribute('aria-label'),
+        grip().getAttribute('aria-valuemin'),
+        grip().getAttribute('aria-valuemax'),
+        ...now(),
+      ];
+      await press('ArrowLeft');
+      const wider = now();
+      await press('End');
+      expect([at, wider, now(), el.querySelector('app-board-done-panel') !== null]).toEqual([
+        ['Width of the Done column', '320', '560', '320', '320px'],
+        ['336', '336px'],
+        ['560', '560px'],
+        true,
+      ]);
+      expect([localStorage.getItem(key), localStorage.getItem('wilco.board-done')]).toEqual([
+        '560',
+        'open',
+      ]);
+    });
+
+    it('has no grip where the board leaves no room to widen it', async () => {
+      // 871 px: a lane and a half beside 320 is all the board holds, so the column opened by the person is open at its least.
+      localStorage.setItem('wilco.board-done', 'open');
+      wide(871);
+      const { el } = await render();
+      expect([
+        el.querySelector('app-board-done-panel') !== null,
+        el.querySelector('[role="separator"]'),
+      ]).toEqual([true, null]);
+    });
+  });
+
+  describe('below 600 px, a card someone else moves out of the column on screen (next-020 set 3, option A)', () => {
+    /** Anna's board with `moves` written by `actor`: each card key to the status named, at 09:05 (or `at`). FLT-501 stands in To do between FLT-527 and FLT-508. */
+    const movedBy = (
+      actor: PersonRef,
+      moves: Record<string, string> = { 'FLT-501': 'In progress' },
+      at = '2026-11-23T09:05:00.000Z',
+    ): Board => ({
+      ...BOARD,
+      cards: BOARD.cards.map((card) => {
+        const to = moves[card.key];
+        return to
+          ? {
+              ...card,
+              status: status(to),
+              lastChange: {
+                kind: 'transitioned',
+                field: 'status',
+                newDisplay: to,
+                actor,
+                via: 'web',
+                clientName: null,
+                at,
+              },
+            }
+          : card;
+      }),
+    });
+    const keys = (el: HTMLElement) =>
+      [...el.querySelectorAll<HTMLElement>('app-board-column li[data-key]')].map(
+        (li) => li.dataset['key'],
+      );
+    /** Renders Anna's narrow board and tells it Piotr (or `actor`) moved FLT-501, on fake timers: the pause is the spec's to run. */
+    async function moved({ reduce = false, actor = PEOPLE.piotr, catchUp = false } = {}) {
+      media({ narrow: true, reduce });
+      const shown = await render({ [`${BOARD_GET}?${SINCE}`]: ok(movedBy(actor)) });
+      expect(keys(shown.el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      shown.el.querySelector<HTMLElement>('li[data-key="FLT-501"] a')?.focus();
+      vi.useFakeTimers();
+      const told = fakeLive().tell(catchUp ? {} : { project: 'FLT', keys: ['FLT-501'] });
+      await vi.advanceTimersByTimeAsync(50);
+      await told;
+      await vi.advanceTimersByTimeAsync(50);
+      return shown;
+    }
+    let slid = vi.fn();
+    beforeEach(() => {
+      slid = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
+      (HTMLElement.prototype as { animate?: unknown }).animate = slid;
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    });
+
+    it('stays in its place with their tag and its new last change, then slides out, and focus on it goes to the card that takes its place', async () => {
+      const { el } = await moved();
+      const leaving = el.querySelector('li[data-key="FLT-501"]');
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(words(leaving?.querySelector('app-who-tag'))).toBe('Piotr');
+      expect(words(leaving?.querySelector('.foot .last'))).toContain(
+        'Piotr moved this to In progress',
+      );
+      expect(document.activeElement).toBe(leaving?.querySelector('a'));
+      // Nothing is said beyond what the board already says.
+      expect(el.querySelector('[role="status"]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(LEAVE_MS - 200);
+      expect(keys(el)).toContain('FLT-501');
+      expect(slid).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(slid).toHaveBeenCalledWith(
+        [
+          { transform: 'none', opacity: 1 },
+          { transform: 'translateX(60%)', opacity: 0 },
+        ],
+        expect.objectContaining({ fill: 'forwards' }),
+      );
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.activeElement).toBe(el.querySelector('li[data-key="FLT-508"] a'));
+    });
+
+    it('leaves together with another card moved in the same read, each saying its own line', async () => {
+      media({ narrow: true });
+      const { el } = await render({
+        [`${BOARD_GET}?${SINCE}`]: ok(
+          movedBy(PEOPLE.piotr, { 'FLT-501': 'In progress', 'FLT-508': 'Code review' }),
+        ),
+      });
+      vi.useFakeTimers();
+      const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501', 'FLT-508'] });
+      await vi.advanceTimersByTimeAsync(50);
+      await told;
+      await vi.advanceTimersByTimeAsync(50);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(words(el.querySelector('li[data-key="FLT-501"] .foot .last'))).toContain(
+        'Piotr moved this to In progress',
+      );
+      expect(words(el.querySelector('li[data-key="FLT-508"] .foot .last'))).toContain(
+        'Piotr moved this to Code review',
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527']);
+      expect(slid).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays, as any card, when a later read puts it back in the column during the pause', async () => {
+      media({ narrow: true });
+      const back = movedBy(PEOPLE.piotr, { 'FLT-501': 'To do' }, '2026-11-23T09:06:00.000Z');
+      const { el } = await render({
+        [`${BOARD_GET}?${SINCE}`]: [ok(movedBy(PEOPLE.piotr)), ok(back)],
+      });
+      vi.useFakeTimers();
+      for (let read = 0; read < 2; read++) {
+        const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501'] });
+        await vi.advanceTimersByTimeAsync(50);
+        await told;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      expect(slid).not.toHaveBeenCalled();
+    });
+
+    it('is simply gone after the same pause under reduced motion', async () => {
+      const { el } = await moved({ reduce: true });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(slid).not.toHaveBeenCalled();
+    });
+
+    it('leaves at once when the move is the person’s own', async () => {
+      const { el } = await moved({ actor: PEOPLE.anna });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves at once when the move comes with a catch-up', async () => {
+      const { el } = await moved({ catchUp: true });
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves at once on Alt and an arrow, and moves nothing', async () => {
+      const { el } = await moved();
+      el.querySelector('li[data-key="FLT-501"] a')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(
+        vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/board/move')),
+      ).toEqual([]);
+    });
+
+    it('leaves at once on a press on its Move to, which opens nothing', async () => {
+      const { el } = await moved();
+      el.querySelector<HTMLButtonElement>(
+        'li[data-key="FLT-501"] app-board-handle button',
+      )?.click();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it('waits for a pressed pointer to be let go', async () => {
+      const { el } = await moved();
+      el.querySelector('li[data-key="FLT-527"]')?.dispatchEvent(
+        new Event('pointerdown', { bubbles: true }),
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 500);
+      expect(keys(el)).toContain('FLT-501');
+      window.dispatchEvent(new Event('pointerup'));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    /** Renders Anna's narrow board, then tells it of one read per answer, `apart` ms after the last. */
+    async function reads(answers: readonly Board[], apart = 0) {
+      media({ narrow: true });
+      const shown = await render({ [`${BOARD_GET}?${SINCE}`]: answers.map(ok) });
+      vi.useFakeTimers();
+      for (const [read] of answers.entries()) {
+        if (read) await vi.advanceTimersByTimeAsync(apart);
+        const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501', 'FLT-508'] });
+        await vi.advanceTimersByTimeAsync(50);
+        await told;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+      return shown;
+    }
+
+    it('keeps each leaving card in its place when the card it stood after leaves too', async () => {
+      const first = { 'FLT-508': 'Code review' };
+      const { el } = await reads([
+        movedBy(PEOPLE.piotr, first),
+        movedBy(PEOPLE.piotr, { ...first, 'FLT-501': 'In progress' }, '2026-11-23T09:06:00.000Z'),
+      ]);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-501', 'FLT-508']);
+    });
+
+    it('takes its whole pause again when a later read moves it again', async () => {
+      const { el } = await reads(
+        [
+          movedBy(PEOPLE.piotr),
+          movedBy(PEOPLE.piotr, { 'FLT-501': 'Code review' }, '2026-11-23T09:06:00.000Z'),
+        ],
+        1500,
+      );
+      expect(words(el.querySelector('li[data-key="FLT-501"] .foot .last'))).toContain(
+        'Piotr moved this to Code review',
+      );
+      await vi.advanceTimersByTimeAsync(LEAVE_MS - 500);
+      expect(keys(el)).toContain('FLT-501');
+      await vi.advanceTimersByTimeAsync(600);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+    });
+
+    it('leaves focus where the person moved it', async () => {
+      const { el } = await moved();
+      const kept = el.querySelector<HTMLElement>('li[data-key="FLT-527"] a');
+      kept?.focus();
+      await vi.advanceTimersByTimeAsync(LEAVE_MS + 100);
+      expect(keys(el)).toEqual(['FLT-527', 'FLT-508']);
+      expect(document.activeElement).toBe(kept);
+    });
+
+    it('never happens at 1440: Alt and an arrow move the card someone else just moved', async () => {
+      const { el, server } = await render({
+        [`${BOARD_GET}?${SINCE}`]: ok(movedBy(PEOPLE.piotr)),
+        [MOVE]: answered('FLT-501', 'To do'),
+      });
+      const told = fakeLive().tell({ project: 'FLT', keys: ['FLT-501'] });
+      await vi.waitFor(() => expect(el.querySelector('app-who-tag')).not.toBeNull());
+      await told;
+      const link = el.querySelector<HTMLElement>('li[data-key="FLT-501"] a');
+      link?.focus();
+      link?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+      );
+      await vi.waitFor(() =>
+        expect(
+          server.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/move')),
+        ).toHaveLength(1),
+      );
+    });
+  });
+  it('tags nobody on a catch-up read', async () => {
+    const [theirs] = BOARD.cards as [BoardCard];
+    const changed: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === theirs.key
+          ? {
+              ...card,
+              lastChange: {
+                kind: 'commented',
+                field: null,
+                newDisplay: null,
+                actor: PEOPLE.piotr,
+                via: 'web',
+                clientName: null,
+                at: '2026-11-23T09:05:00.000Z',
+              },
+            }
+          : card,
+      ),
+    };
+    const { el, fixture } = await render({ [`${BOARD_GET}?${SINCE}`]: ok(changed) });
+    await fakeLive().tell();
+    await fixture.whenStable();
+    expect(el.querySelector('app-who-tag')).toBeNull();
   });
 
   it('fades the board in after the skeleton, and not when it came at once', async () => {
@@ -1168,7 +1659,7 @@ describe('BoardPage', () => {
       note.value = 'Half typed';
       note.dispatchEvent(new Event('input'));
       vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(1);
       expect((panel()?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Half typed');
@@ -1176,7 +1667,7 @@ describe('BoardPage', () => {
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
       const lifted = drag('FLT-527');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
       await lifted.end();
@@ -1241,7 +1732,7 @@ describe('BoardPage', () => {
       await drop('FLT-449', 'Done', 0, false);
       expect(moves()).toEqual([]);
       expect(columnOf('FLT-449')).toBe('Reopened');
-      document.dispatchEvent(new Event('visibilitychange'));
+      void fakeLive().tell();
       await fixture.whenStable();
       expect(boardGets().length).toBeGreaterThan(1);
     });
@@ -1389,6 +1880,8 @@ describe('BoardPage', () => {
             field: 'status',
             newDisplay: name,
             actor: PEOPLE.anna,
+            via: 'web',
+            clientName: null,
             at: '2026-11-23T09:31:00.000Z',
           },
           version: 3,
@@ -1687,7 +2180,7 @@ describe('BoardPage', () => {
         const offered = toast()?.action;
         // The tab came back: the board is read again and shows somebody's move.
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(columnOf('FLT-450')).toBe('In QA');
         expect(toast()).toMatchObject({
@@ -1712,6 +2205,8 @@ describe('BoardPage', () => {
                     field: 'status',
                     newDisplay: 'Ready for QA',
                     actor: PEOPLE.piotr,
+                    via: 'web',
+                    clientName: null,
                     at: '2026-11-23T09:40:00.000Z',
                   },
                 }
@@ -1726,7 +2221,7 @@ describe('BoardPage', () => {
         const offered = toast()?.action;
         expect(offered?.label).toBe('Undo');
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(toast()).toMatchObject({
           text: 'FLT-450 changed meanwhile: it can no longer be put back.',
@@ -1765,6 +2260,8 @@ describe('BoardPage', () => {
                     field: 'status',
                     newDisplay: 'Ready for QA',
                     actor: PEOPLE.anna,
+                    via: 'web',
+                    clientName: null,
                     at: '2026-11-23T09:30:00.000Z',
                   },
                 }
@@ -1778,7 +2275,7 @@ describe('BoardPage', () => {
         });
         await drop('FLT-450', 'Ready for QA', 0);
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(toast()?.action?.label).toBe('Undo');
         await undo(fixture);
@@ -2373,7 +2870,7 @@ describe('BoardPage', () => {
           ),
         ).not.toBeNull();
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
         expect(el.querySelector('li[data-key="FLT-449"] app-changed-mark')).not.toBeNull();
@@ -2396,7 +2893,7 @@ describe('BoardPage', () => {
           'POST /projects/FLT/board/visit': { status: 500 },
         });
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-        document.dispatchEvent(new Event('visibilitychange'));
+        void fakeLive().tell();
         await fixture.whenStable();
         expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
         expect(toasts).not.toHaveBeenCalled();

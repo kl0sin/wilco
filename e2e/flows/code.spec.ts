@@ -3,7 +3,7 @@ import { checkAccessibility } from '../accessibility.js';
 import { WEBHOOK_SECRET, postWebhook, pullRequestEvent, pushEvent } from '../github.js';
 import { stampNow } from '../stamp.js';
 
-// Code and releases, delivery 2 (plan, "Delivery 2"): the issue page's "Copy branch name" and "Copy line for assistant", both said by toast; then, with lane API's delivery 1 on the stack, a connection seeded through the dev route, a signed push and pull request, the Code section's head with its counts and newest words, the fold, Settings › Code and environments' tick and branch prefix, and the prefix seen in the copied name. At 1440 and 390, light and dark, axe on each. Its own project (a key new on every run), archived at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Tom R.
+// Code and releases, delivery 2 (plan, "Delivery 2"): the issue page's "Copy branch name" and "Copy line for assistant", both said by toast; then, with lane API's delivery 1 on the stack, a connection seeded through the dev route, a signed push and pull request, the Code section's head with its counts and newest words, the fold, Organisation › GitHub's connection, Settings › Code and environments' tick and branch prefix, and the prefix seen in the copied name. At 1440 and 390, light and dark, axe on each. Its own project (a key new on every run), archived at the end. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., Tom R.
 //
 // The signing and the payloads live here, small, until delivery 1's e2e/github.ts is on main; then they move to it. The dev route's body (`POST /api/v1/dev/code/connection`) is this file's guess at delivery 1's shape: the controller checks it when both lanes are stacked.
 
@@ -281,10 +281,17 @@ for (const viewport of [
             })),
           ],
         });
+        // Organisation › GitHub holds the connection (code rules design, "GitHub moves to the organisation").
+        await page.goto('/settings/github');
+        await expect(page.getByRole('heading', { level: 2, name: 'GitHub' })).toBeVisible();
+        await expect(page.getByText('Connected as the app')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Repositories wilco hears' })).toBeVisible();
+        await checkAccessibility(page, `Organisation › GitHub at ${viewport.width}`);
+        if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await page.goto(`/projects/${key}/settings/code`);
         await expect(page.getByRole('searchbox', { name: 'Find a repository' })).toBeVisible();
         await expect(page.getByRole('heading', { level: 2, name: 'GitHub' })).toBeVisible();
-        await expect(page.getByText('Connected as the app')).toBeVisible();
+        await expect(page.getByText('Connected on')).toBeVisible();
         const tick = page.getByRole('checkbox', { name: 'dispatch-web', exact: true });
         const ticked = page.waitForResponse(
           (r) =>

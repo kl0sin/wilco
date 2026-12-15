@@ -34,6 +34,7 @@ import { registerTools } from './tools.js';
 import { IdeasService } from '../ideas/ideas.service.js';
 import { CodeService } from '../code/code.service.js';
 import { ReleasesService } from '../code/releases.service.js';
+import { RulesService } from '../code/rules.service.js';
 import { FollowService } from '../for-you/follow.service.js';
 import { ForYouService } from '../for-you/for-you.service.js';
 import { loggable } from '../http/loggable.js';
@@ -49,7 +50,7 @@ export type McpRequest = IncomingMessage & {
 // The largest body the SDK reads, on both of its layers; it answers 413 past it. Read only after the bearer is checked.
 const BODY_LIMIT = 512 * 1024; // add_attachment's inline file, 256 KB at most, as base64 (attachments design, "Over MCP")
 // The version is apps/api's package version; the instructions are built per token (serverInstructions).
-const INFO = { name: 'wilco', title: 'wilco', version: '0.1.1' };
+const INFO = { name: 'wilco', title: 'wilco', version: '0.2.0' };
 
 /** The server's name with wilco's icons (MCP 2025-11-25 `icons`: PNGs, which clients must support, and the SVG) and its address, all on the install's own origin, as the spec asks of icon URLs. Whether a client shows them is its own choice. */
 export function serverInfo(baseUrl: string): Implementation {
@@ -161,6 +162,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly follows: FollowService,
     private readonly code: CodeService,
     private readonly releases: ReleasesService,
+    private readonly rules: RulesService,
     private readonly attachments: AttachmentService,
     private readonly fileLinks: FileLinkService,
     private readonly guide: Guide,
@@ -344,6 +346,7 @@ export class McpHandler implements OnApplicationShutdown {
       follows: this.follows,
       code: this.code,
       releases: this.releases,
+      rules: this.rules,
       attachments: this.attachments,
       fileLinks: this.fileLinks,
       guide: this.guide,

@@ -135,14 +135,45 @@ describe('custom values and delete over MCP', () => {
       expect(rest.customValues[platforms.id]).toHaveLength(2);
     });
 
+    it('takes an id from find_users in upper case as that person, for a person field and an assignee', async () => {
+      const upper = f.piotr.userId.toUpperCase();
+      const made = await callTool(anna, 'create_issue', {
+        project: 'FLT',
+        title: 'Dock door sensor drops out',
+        type: 'Task',
+        assignee: upper,
+        fields: { Reviewer: upper },
+      });
+      expect(made.isError).toBe(false);
+      expect(issueOf(made).customValues).toEqual({ Reviewer: 'Piotr' });
+      expect(issueOf(made).assignee).toEqual({ id: f.piotr.userId, name: 'Piotr' });
+      const changed = await callTool(anna, 'update_issue', {
+        key: issueOf(made).key,
+        version: issueOf(made).version,
+        fields: { Reviewer: f.anna.userId.toUpperCase() },
+      });
+      expect(changed.isError).toBe(false);
+      const rest = (
+        await as()
+          .get(`/issues/${issueOf(made).key}`)
+          .expect(200)
+      ).body;
+      expect(rest.customValues[reviewer.id]).toBe(f.anna.userId);
+      const found = await callTool(anna, 'search_issues', { project: 'FLT', assignee: upper });
+      expect(found.isError).toBe(false);
+      expect(found.text).toContain(issueOf(made).key);
+    });
+
     it('changes and clears on update, one history row each, and names the fields it changed', async () => {
       const issue = issueOf(
         await callTool(anna, 'create_issue', {
           project: 'FLT',
           title: 'Depot gate camera',
-          fields: { Platforms: 'iOS', Reviewer: 'me' },
+          fields: { Platforms: 'iOS', Reviewer: 'Me' },
         }),
       );
+      // "me" in any case, as assignee takes it.
+      expect(issue.customValues.Reviewer).toBe('Anna K.');
       const updated = await callTool(anna, 'update_issue', {
         key: issue.key,
         version: issue.version,
@@ -195,6 +226,15 @@ describe('custom values and delete over MCP', () => {
       );
       expect(await said({ fields: { customer: 'Contoso', Customer: 'Northwind' } })).toBe(
         'Customer is named twice.',
+      );
+      // A built-in field refused with a custom one: both are said.
+      expect(
+        await said({
+          assignee: '019aa0c0-0000-7000-8000-0000000000ff',
+          fields: { Due: '2026-02-30' },
+        }),
+      ).toBe(
+        'Some fields are not valid. Due takes a date as YYYY-MM-DD. Check these fields: assignee, fields.Due.',
       );
       expect(await said({ fields: { Reviewer: 'Nobody Here' } })).toMatch(
         /^No one named "Nobody Here" can be chosen here\./,

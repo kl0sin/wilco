@@ -149,6 +149,40 @@ describe('EpicSection: Issues in this epic', () => {
     ]);
   });
 
+  // A live read of the page (the stream's catch-up, or another person's change) can come while the section's first read is on its way: the quiet read that takes over reads the sprints too, so a running sprint is never called planned.
+  it('names the running sprint when the page reads again during its first read', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { fixture, sections, asked } = await render({}, { held: { [`GET ${LIST}`]: gate } });
+    await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
+    TestBed.inject(IssueStore).readsAgain.update((count) => count + 1);
+    fixture.detectChanges();
+    release();
+    await fixture.whenStable();
+    expect(sections().map((section) => section.head)).toEqual([
+      'Sprint 14, running',
+      'Sprint 15, next',
+      'Backlog, not planned yet',
+    ]);
+  });
+
+  it('says the issues did not load when a read that took over the first one fails', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    // The held first read reaches the server last, so the quiet read takes the first answer.
+    const { el, fixture, asked, text } = await render(
+      { [`GET ${LIST}`]: [{ status: 500 }, page([...OPEN, ...DONE])] },
+      { held: { [`GET ${LIST}`]: gate } },
+    );
+    await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
+    TestBed.inject(IssueStore).readsAgain.update((count) => count + 1);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(asked.filter((each) => each === `GET ${LIST}`)).toHaveLength(2));
+    release();
+    await fixture.whenStable();
+    expect(text(el.querySelector('.failed p'))).toBe('The issues of this epic did not load.');
+  });
+
   it('says "planned" of an open sprint after the next one', async () => {
     const later = { ...SPRINTS.sprints[1]!, number: 16, name: 'Winter readiness' };
     const { sections } = await render({

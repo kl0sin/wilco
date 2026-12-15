@@ -23,6 +23,7 @@ import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { HEALTH_WORDS, IDEAS_LIST } from './idea-words';
 import { IdeasStore, type IdeaChange } from './ideas.store';
 import type { UpdateDraft } from './update-composer';
+import { tokenMs } from '../live/flip';
 
 const UNDO = $localize`Undo`;
 
@@ -122,9 +123,10 @@ export class IdeaActs {
     if (!before) return;
     afterNextRender(
       () => {
-        const style = getComputedStyle(document.documentElement);
-        const duration = parseFloat(style.getPropertyValue('--dur-base')) || 0;
-        const easing = style.getPropertyValue('--curve-out').trim() || 'ease-out';
+        const duration = tokenMs('--dur-base', 0);
+        const easing =
+          getComputedStyle(document.documentElement).getPropertyValue('--curve-out').trim() ||
+          'ease-out';
         const now = rows();
         // A slide still running (Update, then Escape at once; another row opened while one closes) stops where it stands before the rows are read, so the next one starts from what is drawn.
         for (const row of now) this.slides.get(row)?.cancel();
@@ -243,10 +245,13 @@ export class IdeaActs {
   private async takeBack(key: string, id: string): Promise<void> {
     // The Undo goes at once, so a second press sends nothing; focus, which was on it, goes back to the row.
     this.toasts.withdraw();
+    const standing = this.toasts.standing();
     refocusAfterRender(this.injector, document.body, () => updateButton(key));
     const result = await this.store.takeBack(id);
-    if (result.ok) this.toasts.show($localize`Taken back.`, 'done');
-    else this.toasts.show($localize`The update was not taken back. Try again.`);
+    // A toast shown meanwhile (another change’s, with its own Undo, even in the same words) stays: the late "Taken back." never takes its place.
+    if (result.ok) {
+      if (this.toasts.standing() === standing) this.toasts.show($localize`Taken back.`, 'done');
+    } else this.toasts.show($localize`The update was not taken back. Try again.`);
     refocusAfterRender(this.injector, document.body, () => updateButton(key));
   }
 
@@ -256,10 +261,10 @@ export class IdeaActs {
   }
 
   /** Saves a change in place through the store's queue for the row; nothing is said on a save, as the issue rail says nothing (ideas design, "The row"); a refusal or a 409 is said in a toast, a dropped save says nothing. */
-  async edit({ key }: IdeaRow, slot: string, change: IdeaChange): Promise<void> {
+  async edit({ key }: IdeaRow, slot: string, change: IdeaChange, basedOn?: number): Promise<void> {
     const busy = `${key} ${slot}`;
     this.saving.update((now) => new Set(now).add(busy));
-    const outcome = await this.store.edit(key, change);
+    const outcome = await this.store.edit(key, change, basedOn);
     this.saving.update((now) => {
       const next = new Set(now);
       next.delete(busy);

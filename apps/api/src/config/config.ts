@@ -175,16 +175,23 @@ const schema = z.object({
     .string(required)
     .min(32, 'must be at least 32 characters long')
     .refine((value) => value !== BETTER_AUTH_DEFAULT_SECRET, "must not be Better Auth's default"),
+  // Optional: unset or blank lets no domain in, only invitations and OWNER_EMAIL (sign-in invitations design).
   ALLOWED_EMAIL_DOMAINS: z
-    .string(required)
-    .transform(domainList)
+    .string()
+    .optional()
     .refine(
-      (domains) =>
-        domains.length > 0 && domains.every((domain) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)),
+      (value) =>
+        value === undefined ||
+        value.trim() === '' ||
+        (domainList(value).length > 0 &&
+          domainList(value).every((domain) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain))),
       'must be a comma-separated list of domains, such as example.com',
-    ),
+    )
+    .transform((value) => domainList(value ?? '')),
+  // Plain ASCII first: the address key (auth/domain-rule.ts) matches nothing else, and with no domains set an owner nobody can match would leave nobody to invite anyone.
   OWNER_EMAIL: z
     .string(required)
+    .refine((value) => /^[\x21-\x7e]+$/.test(value.trim()), 'must be a plain ASCII address')
     .pipe(z.email('must be an email address'))
     .transform((value) => value.toLowerCase()),
   GOOGLE_CLIENT_ID: z.string().optional(),
@@ -305,7 +312,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       'no sign-in method is on: set DEV_SIGN_IN=true, or both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
     );
   }
-  if (raw.OWNER_EMAIL && raw.ALLOWED_EMAIL_DOMAINS) {
+  // Only when domains are set: without them, OWNER_EMAIL is any address.
+  if (raw.OWNER_EMAIL && raw.ALLOWED_EMAIL_DOMAINS?.trim()) {
     const domain = raw.OWNER_EMAIL.slice(raw.OWNER_EMAIL.lastIndexOf('@') + 1).toLowerCase();
     if (!domainList(raw.ALLOWED_EMAIL_DOMAINS).includes(domain)) {
       add('OWNER_EMAIL', 'must have a domain listed in ALLOWED_EMAIL_DOMAINS');

@@ -31,7 +31,7 @@ Deleting an epic leaves its issues where they are; they show no epic until it is
 2. Find the issue. The newest is first; **Show more** shows older ones.
 3. Click **Restore**.
 
-![Settings of Dispatch, Deleted issues: DSP-41 Route replay for dispatchers and DSP-40 Route screen forgets the route after a p…, each with who deleted it, when, and Restore.](../images/delete-deleted-issues.png)
+![Settings of Dispatch, Deleted issues: DSP-41 Route replay for dispatchers and DSP-40 Route screen forgets the route after a p…, each with who deleted it, when, and Restore; under the list, What settings change.](../images/delete-deleted-issues.png)
 
 wilco says "DSP-41 restored." with **Undo**. The issue goes back to its place in the order, its sprint and its status.
 

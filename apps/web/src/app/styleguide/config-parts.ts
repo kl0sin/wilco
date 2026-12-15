@@ -26,6 +26,7 @@ import { Banner } from '../ui/molecules/banner';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { FormField } from '../ui/molecules/form-field';
+import { halves } from '../ui/molecules/halves';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
 import { answerLater } from './pretend-server';
@@ -280,6 +281,19 @@ const JAN: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000a03', name: 'Jan 
       <p i18n>In progress and Code review move into Ready for QA.</p>
     </app-disclosure>
 
+    <h3 i18n>List in two fixed columns (side by side from 844 px of sheet)</h3>
+    <div class="sheet">
+      <div class="wl-list wl-pair" role="list" aria-label="Sample columns" i18n-aria-label>
+        @for (half of pairs; track $index) {
+          <ul role="none">
+            @for (name of half; track name) {
+              <li class="wl-row pair-row" role="listitem">{{ name }}</li>
+            }
+          </ul>
+        }
+      </div>
+    </div>
+
     <h3 i18n>Project tiles, active and archived</h3>
     <div class="row">
       <app-project-tile [project]="{ id: 'flt', key: 'FLT' }" />
@@ -289,6 +303,13 @@ const JAN: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000a03', name: 'Jan 
   styles: `
     :host {
       display: block;
+    }
+    /* The page's sheet, so the two columns stand side by side from 844 px here as they do in the settings. */
+    .sheet {
+      container: sheet / inline-size;
+    }
+    .pair-row {
+      padding: var(--space-16) var(--space-24);
     }
     .stack,
     .fields {
@@ -389,6 +410,14 @@ export class ConfigParts {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   /** Local times without a zone, so the sample reads the same everywhere; each with the format the Changes section picks for it (the year only outside the current one, fixed here so the sample does not change in January). */
+  /** Five rows in reading order: three in the first column, two in the second. */
+  protected readonly pairs = halves([
+    $localize`To do`,
+    $localize`Reopened`,
+    $localize`In progress`,
+    $localize`Code review`,
+    $localize`Ready for QA`,
+  ]);
   protected readonly entries = signal([
     {
       who: ANNA,

@@ -258,6 +258,12 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
         tidy(term.textContent),
       );
       expect(grouped).toEqual(['Impact', 'Goal', 'Start', 'Key']);
+      // Two columns on a sheet 640 to 960 wide: who and what on the left, Goal opens the right.
+      expect(
+        [...el.querySelectorAll('app-details-rail dl > div.column-start dt')].map((term) =>
+          tidy(term.textContent),
+        ),
+      ).toEqual(['Goal']);
       const rows = [...el.querySelectorAll('app-details-rail dl > div')];
       const row = (term: string) =>
         rows.find((each) => tidy(each.querySelector('dt')?.textContent) === term)!;

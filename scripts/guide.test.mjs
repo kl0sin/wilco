@@ -67,7 +67,10 @@ test('the guide has its pages, a folder per category', () => {
   assert.ok(pages.length > 30, `${pages.length} pages`);
   for (const folder of CATEGORIES) assert.ok(pages.some((page) => page.startsWith(`${folder}/`)));
   assert.deepEqual(
-    readdirSync(GUIDE).filter((name) => !['README.md', 'images', ...CATEGORIES].includes(name)),
+    readdirSync(GUIDE).filter(
+      (name) =>
+        !['README.md', 'images', 'covers.json', 'words-ok.txt', ...CATEGORIES].includes(name),
+    ),
     [],
     'nothing else in docs/guide/',
   );
@@ -152,3 +155,70 @@ test('every screen’s help in the app’s routes is a page of the guide', () =>
     [],
   );
 });
+
+// The docs drift map (docs/superpowers/specs/2026-12-14-wilco-docs-drift-design.md): which docs show or describe a source path.
+const covers = JSON.parse(read('covers.json'));
+const named = new Set(
+  Object.entries(covers)
+    .filter(([key]) => key !== '//')
+    .flatMap(([, docs]) => docs.map((doc) => relative(ROOT, resolve(GUIDE, doc)))),
+);
+
+/** The README's pictures: every docs/readme/ PNG README.md shows (src or srcset). */
+export const readmePictures = (readme) =>
+  [...new Set(readme.match(/docs\/readme\/[a-z0-9-]+\.png/g) ?? [])].sort();
+
+test('covers.json names every guide and README picture, and only docs that exist', () => {
+  const pictures = [
+    ...readdirSync(join(GUIDE, 'images'))
+      .filter((file) => file.endsWith('.png'))
+      .map((file) => `docs/guide/images/${file}`),
+    ...readmePictures(readFileSync(join(ROOT, 'README.md'), 'utf8')),
+  ];
+  assert.ok(pictures.length > 60, `${pictures.length} pictures`);
+  assert.deepEqual(
+    pictures.filter((picture) => !named.has(picture)),
+    [],
+    'pictures no key of docs/guide/covers.json names',
+  );
+  assert.deepEqual(
+    [...named].filter((doc) => !existsSync(join(ROOT, doc))),
+    [],
+    'docs covers.json names that do not exist',
+  );
+});
+
+test('covers.json maps every web folder that has a screen with help', () => {
+  // A route's `data: { help }` comes before its loadComponent, whose import names the folder.
+  const routes = readFileSync(join(ROOT, 'apps/web/src/app/app.routes.ts'), 'utf8');
+  const folders = new Set(
+    [...routes.matchAll(/\bhelp: '[^']+'[\s\S]*?import\('\.\/([a-z-]+)\//g)].map(
+      ([, folder]) => `apps/web/src/app/${folder}/`,
+    ),
+  );
+  assert.ok(folders.size > 5, `${folders.size} folders`);
+  assert.deepEqual(
+    [...folders].filter((folder) => !covers[folder]?.length),
+    [],
+  );
+});
+
+// README, CHANGELOG and the self-host pages: their relative links and anchors resolve (the guide's own are checked page by page above).
+for (const doc of [
+  'README.md',
+  'CHANGELOG.md',
+  ...readdirSync(join(ROOT, 'docs/self-host')).map((file) => `docs/self-host/${file}`),
+].filter((doc) => doc.endsWith('.md'))) {
+  test(`${doc}: relative links and anchors resolve`, () => {
+    // Inline code carries examples (`mention:user/…`), not links.
+    const body = readFileSync(join(ROOT, doc), 'utf8').replace(/`[^`\n]*`/g, '');
+    for (const [, target] of links(body)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+      const [file, hash] = target.split('#');
+      const path = file ? resolve(dirname(join(ROOT, doc)), file) : join(ROOT, doc);
+      assert.ok(existsSync(path), `${target} exists`);
+      if (hash && path.endsWith('.md'))
+        assert.ok(anchors(readFileSync(path, 'utf8')).has(hash), `${target}: no heading #${hash}`);
+    }
+  });
+}

@@ -73,7 +73,7 @@ export class SignInPage {
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
   protected readonly lead = this.flow.sessionEnded
     ? $localize`Your session ended. Sign in to continue.`
-    : $localize`Use the account your organisation gave you.`;
+    : $localize`Sign in with your Google account.`;
 
   protected google(): void {
     this.focusSentenceAfter(this.flow.google());

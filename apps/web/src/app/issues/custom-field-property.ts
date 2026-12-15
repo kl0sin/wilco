@@ -82,6 +82,8 @@ export class CustomFieldProperty {
   /** Options drawn with their glyphs, a multi-select's as chips; false on an idea's Details, where an option is its word and a multi-select its words joined (ideas design, the template's fields). */
   readonly glyphs = input(true);
   readonly changed = output<CustomValue | null>();
+  /** A field in place or the multi-select's menu opened: the page pins the value and version it opened on (review 2026-12-11). */
+  readonly opened = output<void>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -235,6 +237,7 @@ export class CustomFieldProperty {
   protected openMenu(): void {
     const value = this.value();
     this.checked.set(Array.isArray(value) ? value : []);
+    this.opened.emit();
   }
 
   /** The menu closed: the options checked, in the field's order, are saved when they are not the stored ones (unchecked and checked again is no change). */
@@ -254,6 +257,7 @@ export class CustomFieldProperty {
     this.badInput.set(false);
     this.problem.set(null);
     this.editing.set(true);
+    this.opened.emit();
     afterNextRender(() => this.formField()?.focus(), { injector: this.injector });
   }
 

@@ -283,6 +283,40 @@ export interface CodeRepository {
   removed_at: Timestamp | null;
 }
 
+export interface CodeRule {
+  base_pattern: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  direction: Generated<string>;
+  enabled: Generated<boolean>;
+  environment_id: string | null;
+  id: Generated<string>;
+  off_reason: string | null;
+  position: number;
+  project_id: string;
+  resolution: string | null;
+  to_status_id: string;
+  trigger: string;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface CodeRuleRun {
+  cause: Json;
+  created_at: Generated<Timestamp>;
+  failures: Generated<number>;
+  from_status_id: string | null;
+  id: Generated<string>;
+  issue_id: string;
+  occurred_at: Timestamp;
+  reason: string | null;
+  request_id: string | null;
+  rule_id: string;
+  state: Generated<string>;
+  subject: string;
+  to_status_id: string | null;
+  worked_at: Timestamp | null;
+}
+
 export interface CustomField {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -310,6 +344,18 @@ export interface CustomFieldProject {
 export interface ForYouLook {
   seen_at: Generated<Timestamp>;
   user_id: string;
+}
+
+export interface Invitation {
+  accepted_at: Timestamp | null;
+  accepted_by: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  email: string;
+  email_key: string;
+  id: Generated<string>;
+  org_id: string;
+  role: string;
 }
 
 export interface Issue {
@@ -611,9 +657,12 @@ export interface DB {
   code_release_issue: CodeReleaseIssue;
   code_release_suggestion: CodeReleaseSuggestion;
   code_repository: CodeRepository;
+  code_rule: CodeRule;
+  code_rule_run: CodeRuleRun;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   for_you_look: ForYouLook;
+  invitation: Invitation;
   issue: Issue;
   issue_comment: IssueComment;
   issue_environment: IssueEnvironment;

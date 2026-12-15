@@ -73,6 +73,18 @@ describe('ForYouRow (For you design, "The page": the row)', () => {
     ]);
   });
 
+  it('draws wilco’s mark and name for an act without a person (a code rule’s move)', async () => {
+    const base = byKey('DSP-224');
+    const row = await render({
+      ...base,
+      acts: [{ kind: 'moved', actor: null, viaMcp: false, at: base.at, status: 'Code review' }],
+    });
+    const why = row.querySelector('.why');
+    expect(why?.querySelector('app-face')).toBeNull();
+    expect(why?.querySelector('app-mark')).not.toBeNull();
+    expect(words(why)).toBe('wilco moved it to Code review');
+  });
+
   it('draws the Ideas glyph where an issue has its status, and goes to the idea’s own page', async () => {
     const row = await render(byKey('IDEA-3'));
     expect(row.querySelector('app-status-glyph')).toBeNull();

@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { attachmentIdsSchema } from './attachments.js';
 import { historyEntrySchema, versionSchema, viaSchema } from './issues.js';
+import { lowerMentionIds } from './mentions.js';
 import { storable } from './projects.js';
 
 // An idea's health, said by a status update (Ideas design, "Status updates"). Not health.ts, which is the readiness probe's.
@@ -12,11 +13,12 @@ export const UPDATE_MAX = 2000;
 export const updateBodySchema = z.string().check(z.trim(), z.maxLength(UPDATE_MAX), storable());
 
 export const COMMENT_MAX = 50_000;
-// The Markdown as sent: never trimmed or normalised. Blank is the contract's rule alone; the table only refuses ''.
+// The Markdown as sent: never trimmed or normalised, except a mention's id in lower case. Blank is the contract's rule alone; the table only refuses ''.
 export const commentBodySchema = z.string().check(
   z.maxLength(COMMENT_MAX),
   storable(),
   z.refine((body) => /\S/.test(body), { message: 'blank' }),
+  z.overwrite(lowerMentionIds),
 );
 export const createCommentSchema = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())), // a retry with the same id and body answers the first comment
@@ -31,7 +33,7 @@ export const updateCommentSchema = z.strictObject({
 export type UpdateComment = z.infer<typeof updateCommentSchema>;
 // What an edit takes before the comment is read (PATCH /comments/:id, edit_comment): the rule both bodies share. The service then checks the body by the comment's own rule, commentBodySchema or, for a status update, updateBodySchema (Ideas design, "The body").
 export const editCommentSchema = z.strictObject({
-  body: z.string().check(z.maxLength(COMMENT_MAX), storable()),
+  body: z.string().check(z.maxLength(COMMENT_MAX), storable(), z.overwrite(lowerMentionIds)),
   version: versionSchema,
 });
 

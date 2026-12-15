@@ -1,15 +1,15 @@
 ---
 title: See the code of an issue
 summary: See the pull requests, branches and commits that name an issue, where its code has got to, and copy a branch name that links new work to it.
-for: Everyone who can open the issue, once an Admin has connected the project to GitHub. Copy branch name works on every issue.
+for: Everyone who can open the issue, once an organisation Admin has connected GitHub and a project Admin has picked the project's repositories. Copy branch name works on every issue.
 also: GitHub, pull request, PR, branch, commit, development panel, deployment, environment, staging, production, git integration
 ---
 
 # See the code of an issue
 
-When a project is connected to GitHub, wilco shows on each issue the pull requests, branches and commits whose name or message contains the issue's key, such as `DSP-221`. It also shows which environment the code has reached, such as staging or production. wilco only reads from GitHub; it never writes there, and code never changes an issue's status.
+When a project is connected to GitHub, wilco shows on each issue the pull requests, branches and commits whose name or message contains the issue's key, such as `DSP-221`. It also shows which environment the code has reached, such as staging or production. wilco only reads from GitHub; it never writes there, and code changes an issue's status only through a rule the project turned on ([Move issues with their code](../admin/move-issues-with-their-code.md)).
 
-An Admin connects the project first. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md).
+An organisation Admin connects GitHub in Organisation › GitHub, and a project Admin picks the project's repositories. See [Connect GitHub and set environments](../admin/connect-github-and-environments.md).
 
 ## Name your work after the issue
 

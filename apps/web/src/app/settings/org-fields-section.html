@@ -49,29 +49,33 @@
       }
       @if (listed().length > 0) {
         <h3 class="tw:sr-only" id="fields-list" i18n>Fields</h3>
-        <ul class="wl-list fields" aria-labelledby="fields-list">
-          @for (field of listed(); track field.id) {
-            <li class="wl-row row" [attr.data-field]="field.id">
-              <ng-container *ngTemplateOutlet="cells; context: { $implicit: field }" />
-              @if (mayDefine()) {
-                <button
-                  type="button"
-                  class="more"
-                  appButton="ghost"
-                  size="sm"
-                  [cdkMenuTriggerFor]="menu"
-                  [cdkMenuTriggerData]="{ $implicit: field }"
-                  [cdkMenuPosition]="positions"
-                  [appMenuHeld]="store.busy().has(field.id)"
-                  [unavailable]="store.busy().has(field.id)"
-                  [attr.aria-label]="moreLabel(field)"
-                >
-                  <app-icon name="more" />
-                </button>
+        <div class="wl-list wl-pair wl-pair-wide fields" role="list" aria-labelledby="fields-list">
+          @for (half of columns(); track $index) {
+            <ul role="none">
+              @for (field of half; track field.id) {
+                <li class="wl-row row" role="listitem" [attr.data-field]="field.id">
+                  <ng-container *ngTemplateOutlet="cells; context: { $implicit: field }" />
+                  @if (mayDefine()) {
+                    <button
+                      type="button"
+                      class="more"
+                      appButton="ghost"
+                      size="sm"
+                      [cdkMenuTriggerFor]="menu"
+                      [cdkMenuTriggerData]="{ $implicit: field }"
+                      [cdkMenuPosition]="positions"
+                      [appMenuHeld]="store.busy().has(field.id)"
+                      [unavailable]="store.busy().has(field.id)"
+                      [attr.aria-label]="moreLabel(field)"
+                    >
+                      <app-icon name="more" />
+                    </button>
+                  }
+                </li>
               }
-            </li>
+            </ul>
           }
-        </ul>
+        </div>
       } @else if (!open) {
         @if (mayDefine()) {
           <app-empty-state

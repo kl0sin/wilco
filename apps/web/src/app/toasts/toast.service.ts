@@ -43,6 +43,8 @@ export class ToastService {
       : null;
   });
   readonly message = computed(() => this.current()?.text ?? null);
+  /** The toast as the store holds it: the same object until another toast, a withdraw or a dismiss takes its place. `current()` is built again whenever the session's person is (every read of /me), so a late answer checks this, not `current()`, to see whether its toast still stands. */
+  readonly standing = this.shown.asReadonly();
 
   constructor() {
     // Ended with DestroyRef, not takeUntilDestroyed, which would bring rxjs-interop into the initial bundle (App's note).

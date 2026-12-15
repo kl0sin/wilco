@@ -167,6 +167,27 @@ describe('OrgFieldsSection', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('More for Due date');
   });
 
+  it('keeps every other row in its column while one is edited', async () => {
+    const { el, more, settle } = await render({ 'GET /fields': ok(ORG_FIELDS) });
+    const columns = () =>
+      [...el.querySelectorAll('.fields > ul')].map((column) =>
+        [...column.querySelectorAll('.name')].map(text),
+      );
+    expect(columns()).toEqual([
+      ['Customer', 'Due', 'Estimate hours', 'Needs design'],
+      ['Platforms', 'Reviewer', 'Release note'],
+    ]);
+    await more('Release note');
+    menuItems()
+      .find((item) => text(item) === 'Edit')
+      ?.click();
+    await settle();
+    expect(columns()).toEqual([
+      ['Customer', 'Due', 'Estimate hours', 'Needs design'],
+      ['Platforms', 'Reviewer'],
+    ]);
+  });
+
   it('retires after its confirm and lists it under Retired fields', async () => {
     const retired = { ...customer, version: 2, retiredAt: '2026-11-22T09:00:00.000Z' };
     const { el, more, settle, server, list } = await render({

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { declared } from '../atoms/testing';
 import { FilterMenu, type FilterOption } from './filter-menu';
+import { ANNOUNCE_DELAY_MS, ANNOUNCER_ID } from '../atoms/announce';
 
 @Component({
   imports: [FilterMenu, CdkMenuTrigger],
@@ -195,7 +196,7 @@ describe('FilterMenu', () => {
     expect(first).not.toBe(menu()?.id);
   });
 
-  it('hides the menu role while the search leaves no item, and says "No match" beside it, politely', async () => {
+  it('hides the menu role while the search leaves no item, and says "No match" beside it once, as a status like the select\'s', async () => {
     const { label, settle } = await render();
     label?.click();
     await settle();
@@ -204,14 +205,15 @@ describe('FilterMenu', () => {
     input?.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
     const none = document.querySelector('.cdk-overlay-container .none');
-    expect([menu()?.hidden, none?.textContent?.trim(), none?.closest('[role="menu"]')]).toEqual([
-      true,
-      'No match for “zz”.',
-      null,
-    ]);
-    await vi.waitFor(() =>
-      expect(document.getElementById('wl-announcer')?.textContent).toBe('No match for “zz”.'),
-    );
+    expect([
+      menu()?.hidden,
+      none?.textContent?.trim(),
+      none?.closest('[role="menu"]'),
+      none?.getAttribute('role'),
+    ]).toEqual([true, 'No match for “zz”.', null, 'status']);
+    // Said once, by the status line alone, as the select's: not again through the page's announcer.
+    await new Promise((done) => setTimeout(done, ANNOUNCE_DELAY_MS + 50));
+    expect(document.getElementById(ANNOUNCER_ID)?.textContent ?? '').not.toContain('No match');
     if (input) input.value = 'ta';
     input?.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();

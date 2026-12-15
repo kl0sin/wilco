@@ -25,6 +25,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { FOOT_LINES } from '../session/for-you.client';
 import { ToastService } from '../toasts/toast.service';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ADDER, IdeasStart, ideasOfProject, ideasPlaces, parentOf } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ProjectsStore } from '../projects/projects.store';
@@ -63,6 +64,7 @@ import { IdeasShowing } from './ideas-showing';
 import { IdeasStore } from './ideas.store';
 import { IdeaViews, sameView } from './idea-views';
 import { ViewMenus } from './view-menus';
+import { LiveUpdates } from '../live/live-updates';
 
 /** What a refused start says. */
 function startRefusal(code: string): string {
@@ -799,6 +801,7 @@ export class IdeasPage {
   private readonly groups = viewChild(IdeaGroups);
   private readonly dialogs = inject(Dialog);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly gesture = inject(PreviewGesture);
   private readonly app = inject(ApplicationRef);
   /** The idea the preview shows (`?peek`, issue preview design, "The address"). */
@@ -844,6 +847,20 @@ export class IdeasPage {
   };
 
   constructor() {
+    // Another person's idea or change shows as it happens (live updates design: the Ideas board's ideas are issues of its Ideas project): a nudge for that project reads the board again, quietly. The stream's `ready` is the return-to-tab read.
+    // Watched once, from the start: watching anew drops the read a nudge owed, and a nudge during the first read is read once it answered (a quiet read waits for the one on its way). Until the board names its project (the address's key may be its parent's), every project's nudge asks; one with no board to read reads nothing.
+    const store = this.store;
+    const unwatch = inject(LiveUpdates).watch(
+      {
+        get project() {
+          return store.board()?.project.key ?? null;
+        },
+      },
+      async () => {
+        if (store.state() === 'loading' || store.board()) await store.load(store.at(), true);
+      },
+    );
+    inject(DestroyRef).onDestroy(unwatch);
     viewTitle(() => {
       const view = this.viewOpen();
       return view ? $localize`${view.name}:name: · Ideas – wilco` : null;
@@ -1157,6 +1174,8 @@ export class IdeasPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (peek && this.order().includes(next)) await this.walkTo(next);
     else this.titleOf(next)?.focus();
   }

@@ -89,8 +89,8 @@ An edit or a status move is refused if someone changed the issue after the assis
 </p>
 
 - **Issues** with their whole history, undo, links, files and mentions.
-- **Backlog, sprints and boards**, Scrum or Kanban, with your own statuses and workflow.
-- **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed; the code suggests what goes in a release, and a person decides.
+- **Backlog, sprints and boards**, Scrum or Kanban, with your own statuses and workflow. Boards, lists and issues show other people's and assistants' changes as they happen.
+- **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed, and rules you turn on move it when its code moves; the code suggests what goes in a release, and a person decides.
 - **Ideas**, with status updates, followed to the issues that deliver them.
 - **For you**, ⌘K to find anything, saved views, custom fields, private projects, an audit log in the database, light and dark, and a phone layout.
 
@@ -113,7 +113,7 @@ The first run builds the image, a few minutes, and starts with a `pull access de
 
 ## Run it for your team
 
-One container image and PostgreSQL 18. Sign-in with Google Workspace, no passwords. Your data stays in your database.
+One container image and PostgreSQL 18. Sign-in with Google, for your Workspace domains or the accounts you invite, no passwords. Your data stays in your database.
 
 [Install on a server](docs/self-host/install-on-a-server.md) · [Install](docs/self-host/install.md) · [Settings](docs/self-host/settings.md) · [Sign-in](docs/self-host/sign-in.md) · [Proxy and internet](docs/self-host/proxy-and-internet.md) · [Backups and upgrades](docs/self-host/backups-and-upgrades.md) · [Known limits](docs/self-host/known-limits.md)
 

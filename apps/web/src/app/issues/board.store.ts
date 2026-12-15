@@ -16,6 +16,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
 import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
@@ -25,6 +26,10 @@ import { listItemOf } from './issue-list.store';
 import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
+/** A live read: no "Updating…", and a hook just before the answer is painted. */
+interface Quiet {
+  beforeShow: () => void;
+}
 
 /** What a load asks for: the scope from the address (null: the API chooses) and the filters. */
 export interface BoardLoad {
@@ -59,12 +64,18 @@ interface Shown {
   board: Board;
   query: BoardLoad | null;
   pages: number;
-  /** The count of saved moves when the read began: a move saved after it is not in this answer yet. */
+  /** Where the read began among the saved moves (`OwnChanges.mark`): a move saved after it is not in this answer yet. */
   since: number;
   /** The person's foot lines on this board, read with it. */
   lines: ReadonlyMap<string, ForYouItem>;
 }
 type Read = Shown | 'missing' | 'failed';
+/** A move the server agreed to, with its answer; `from`: the status it left, for a move out of Done (`carried`). */
+interface Saved {
+  move: Move;
+  answer: Partial<BoardCard>;
+  from?: string;
+}
 
 const DROPPED = { ok: false, reason: 'dropped' } as const;
 /** An Undo of a drop that wrote nothing: nothing is sent, and the board is read again. */
@@ -138,6 +149,8 @@ export class BoardStore {
   private run = 0;
   /** Counts the board's reads (a load or a reload): a page of `more` or a reload answering after a newer read began is dropped. */
   private list = 0;
+  /** The newest of those reads whose board was shown: a reload that waited for a newer read never paints its older board over that one's. */
+  private shownRead = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
   private queue: Promise<unknown> = Promise.resolve();
@@ -146,15 +159,22 @@ export class BoardStore {
   private owed: {
     promise: Promise<boolean | null>;
     resolve: (done: boolean | null) => void;
+    /** Only live reads asked for it: it stays quiet, its hook run before the paint. */
+    quiet: Quiet | undefined;
   } | null = null;
   private loadingMore = false;
+  /** The newest reload on its way: one it took over from answers with it, so a refusal's "The board was loaded again" waits for the board that is shown. */
+  private newest: Promise<boolean | null> | null = null;
+  /** A page of Show more on its way, which a live read waits for. */
+  private moreRun: Promise<void> | null = null;
+  /** The page entry's first load on its way, which a live read waits for. */
+  private loading: Promise<void> | null = null;
   /** This entry's visit was stamped. */
   private stamped = false;
   /** When this entry's first board was read: the stamp's time, however late it is sent (plan decision 18). */
   private readAt: string | null = null;
-  /** Counts the moves the server agreed to, and keeps each with its answer until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
-  private saves = 0;
-  private saved: { move: Move; answer: Partial<BoardCard>; seq: number; from?: string }[] = [];
+  /** The moves the server agreed to, each with its answer, until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
+  private own = new OwnChanges<Saved>();
   /** The newest saves the next read replays on top of its answer although it begins after them (a move out of Done, which asks for that read), and only while that answer still shows the card in the status it left (`from`): a newer status in it is somebody else's later move. */
   private carried = 0;
 
@@ -166,7 +186,7 @@ export class BoardStore {
     this.query = query;
     this.pages = 1;
     this.pending = [];
-    this.saved = [];
+    this.own = new OwnChanges();
     this.loadingMore = false;
     this.refreshingValue.set(false);
     this.shownValue.set(null);
@@ -176,7 +196,7 @@ export class BoardStore {
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
     this.stateValue.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, query, 1);
       if (loaded === null) return;
       if (typeof loaded === 'string') {
@@ -190,18 +210,20 @@ export class BoardStore {
       this.readAt = loaded.board.readAt;
       this.show(loaded);
     });
+    this.loading = loading;
+    return loading;
   }
 
-  /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a newer read took over or the project can no longer be read (the state says missing). */
-  reload(query?: BoardLoad): Promise<boolean | null> {
+  /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a new load took over or the project can no longer be read (the state says missing). A newer reload that took over answers for it. */
+  reload(query?: BoardLoad, quiet?: Quiet): Promise<boolean | null> {
     if (query) this.query = query;
     if (this.holds > 0) {
       // Held (the move panel is open or a drag runs: plan decision 27): read once when let go, with the last query asked for.
       if (!this.owed) {
         let resolve: (done: boolean | null) => void = () => undefined;
         const promise = new Promise<boolean | null>((done) => (resolve = done));
-        this.owed = { promise, resolve };
-      }
+        this.owed = { promise, resolve, quiet };
+      } else if (!quiet) this.owed.quiet = undefined;
       return this.owed.promise;
     }
     const asked = this.query;
@@ -210,19 +232,58 @@ export class BoardStore {
     const mine = ++this.list;
     // A page of `more` still on its way is for the board this read replaces.
     this.loadingMore = false;
-    this.refreshingValue.set(true);
-    return trackPending(this.tasks, async () => {
+    // A live read says nothing while it reads (live updates design, decision 9).
+    if (!quiet) this.refreshingValue.set(true);
+    const reading: Promise<boolean | null> = trackPending(this.tasks, async () => {
       const loaded = await this.read(run, asked, pages);
-      if (loaded === null || this.list !== mine) return null;
+      // A newer reload of the same entry took over (a live read beside a refusal's): a loud one answers with it. A quiet live read a scope or filter change took over says nothing, or the page would compare its cards with the new query's and tag them as just changed.
+      let overtaken = false;
+      if (
+        !quiet &&
+        this.run === run &&
+        this.list !== mine &&
+        this.newest &&
+        this.newest !== reading
+      ) {
+        let newest = this.newest;
+        let theirs = await newest;
+        // A third read began meanwhile: the read awaited answers null for it (a quiet one taken over) or its own failure, so the newest is awaited in turn.
+        while (this.newest !== newest && this.run === run) {
+          newest = this.newest;
+          theirs = await newest;
+        }
+        // The read that took over could not read: this one's own board is shown in its place, so a refusal never says the board did not load when it did. Not when the query changed meanwhile: that read's failure is the answer.
+        if (theirs !== false || this.run !== run || this.query !== asked) return theirs;
+        if (loaded === null) return theirs;
+        // A newer read's board was shown meanwhile (the one awaited, or a live read before it): this older one is not painted over it.
+        if (this.shownRead > mine) return true;
+        overtaken = true;
+      }
+      if (loaded === null || (this.list !== mine && !overtaken)) return null;
       this.refreshingValue.set(false);
       if (loaded === 'missing') {
         this.stateValue.set('missing');
         return null;
       }
       if (loaded === 'failed') return false;
+      quiet?.beforeShow();
       this.show(loaded);
+      this.shownRead = Math.max(this.shownRead, mine);
       return true;
     });
+    this.newest = reading;
+    return reading;
+  }
+
+  /** A live read (live updates design, decision 9): quiet (no "Updating…"), after the first load and a page of Show more on their way (a nudge during the first load is read once it answered, as the load may have begun before the change), every page on screen; held like any reload (a drag, the move panel) and read once when let go. `beforeShow` runs just before the answer is painted, so the page can measure where the cards stood. */
+  async live(beforeShow: () => void = () => undefined): Promise<boolean | null> {
+    for (let first = this.loading; first && this.stateValue() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
+    while (this.moreRun) await this.moreRun;
+    if (this.stateValue() !== 'ready') return null;
+    return this.reload(undefined, { beforeShow });
   }
 
   /** Holds every reload until the function it answers is called (once; later calls do nothing): a refusal's, a return to the tab's, a query change's. The board under an open move panel or a running drag is never replaced (plan decision 27); the last hold let go reads it once if a reload was asked for meanwhile. */
@@ -233,9 +294,9 @@ export class BoardStore {
       if (!held) return;
       held = false;
       if (--this.holds > 0 || !this.owed) return;
-      const { resolve } = this.owed;
+      const { resolve, quiet } = this.owed;
       this.owed = null;
-      void this.reload().then(resolve);
+      void this.reload(undefined, quiet).then(resolve);
     };
   }
 
@@ -247,7 +308,7 @@ export class BoardStore {
     // The next page of the cards on screen: their query, never one whose reload failed.
     const query = this.shownValue();
     this.loadingMore = true;
-    return trackPending(this.tasks, async () => {
+    const asked = trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(this.boardPath(query, cursor), boardSchema);
         if (this.run !== run || this.list !== list || !this.base) return null;
@@ -267,6 +328,15 @@ export class BoardStore {
         if (this.run === run && this.list === list) this.loadingMore = false;
       }
     });
+    const done = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.moreRun = done;
+    void done.then(() => {
+      if (this.moreRun === done) this.moreRun = null;
+    });
+    return asked;
   }
 
   /** Moves a card to `to` at `place` (one neighbour, or none: it lands where its rank sorts): at once on screen, then sent after the moves before it, from the status the card shows then. Nothing is sent for a card already there. `after`: where a card coming back from the panel shows until the next load (`moveOnBoard`). */
@@ -431,12 +501,7 @@ export class BoardStore {
         // Out of Done (a drag or an Undo): only the server knows which blockers the issue now shows or meets, so the board is read (plan decision 27). That read keeps this move on top of what it answers while the answer still shows the card where it was, as a read racing it would: replaying it is pure, and the card never jumps back if the read is older than the move.
         const outOfDone =
           was?.status.category === 'done' && answer.status && answer.status.category !== 'done';
-        this.saved.push({
-          move,
-          answer,
-          seq: ++this.saves,
-          ...(outOfDone ? { from: was.status.id } : {}),
-        });
+        this.own.saved({ move, answer, ...(outOfDone ? { from: was.status.id } : {}) });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
         if (outOfDone) {
           this.carried = 1;
@@ -476,7 +541,7 @@ export class BoardStore {
 
   /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
-    const since = this.saves - this.carried;
+    const since = this.own.mark() - this.carried;
     this.carried = 0;
     const [project, first, lines] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
@@ -512,12 +577,12 @@ export class BoardStore {
     this.pages = pages;
     const statusOf = (key: string) =>
       [...board.cards, ...board.done].find((card) => card.key === key)?.status.id;
-    this.saved = this.saved.filter(
-      (each) =>
-        each.seq > since && (each.from === undefined || statusOf(each.move.key) === each.from),
-    );
+    const replay: Saved[] = [];
+    for (const each of this.own.since(since))
+      if (each.from === undefined || statusOf(each.move.key) === each.from) replay.push(each);
+      else this.own.drop(each);
     this.paint(
-      this.saved.reduce(
+      replay.reduce(
         (shown, { move, answer }) => this.answered(this.applied(shown, move), move.key, answer),
         this.marked(board),
       ),

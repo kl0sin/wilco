@@ -38,7 +38,8 @@ describe('SessionClient', () => {
   });
   it.each([
     [200, { userId: ANNA.user.id }, 'ok'],
-    [403, { code: 'domain_not_allowed' }, 'domain_not_allowed'],
+    [403, { code: 'not_invited' }, 'not_invited'],
+    [403, { code: 'domain_not_allowed' }, 'not_invited'],
     [403, { code: 'user_disabled' }, 'user_disabled'],
     [429, undefined, 'failed'],
   ] as const)(

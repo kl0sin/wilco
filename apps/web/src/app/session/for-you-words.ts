@@ -187,6 +187,9 @@ function runsOf(item: ForYouItem, me: string): Run[] {
   return runs;
 }
 
+/** An act without a person is wilco's own: a code rule's move or a sprint's end (code rules design, decision 6, option A: wilco stays visible). */
+const WILCO = $localize`wilco`;
+
 /** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". */
 export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
   const runs = runsOf(item, me);
@@ -196,7 +199,7 @@ export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
     const acts = joined(run.phrases, run.clauses, item.more && index === runs.length - 1);
     const said = run.mine
       ? $localize`${strong($localize`You`)}:you: ${acts}:acts:, over MCP`
-      : `${strong(run.actor?.name ?? '')} ${acts}`;
+      : `${strong(run.actor?.name ?? WILCO)} ${acts}`;
     return run.quoted && quote ? $localize`${said}:act:: “${quote}:quote:”` : said;
   });
   const sentence =
@@ -257,7 +260,9 @@ export function footOf(
   if (run.mine)
     return parts($localize`${strong($localize`You ${acts}:acts:, over MCP`)}:act: · ${time}:time:`);
   const lead = acts.charAt(0).toLocaleUpperCase() + acts.slice(1);
-  return parts($localize`${strong(lead)}:act: · ${run.actor?.name ?? ''}:person: · ${time}:time:`);
+  return parts(
+    $localize`${strong(lead)}:act: · ${run.actor?.name ?? WILCO}:person: · ${time}:time:`,
+  );
 }
 
 /** The face before the foot line: the waiting mention's author once opened, else the last actor's. */

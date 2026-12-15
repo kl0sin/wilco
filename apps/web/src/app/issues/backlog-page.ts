@@ -95,6 +95,7 @@ import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
 import { FOOT_LINES } from '../session/for-you.client';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ideasRedirect } from '../session/ideas-places';
 import { opensOnKey } from '../commands/page-keys';
 import { SessionStore } from '../session/session.store';
@@ -124,6 +125,8 @@ import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';
 import { TypeTiles } from './type-tiles';
+import { LiveUpdates } from '../live/live-updates';
+import { liveDraw, unlifted } from '../live/flip';
 
 /** Resolves once the finite animations inside `host` and a running view transition have ended. */
 async function settled(host: HTMLElement): Promise<void> {
@@ -236,6 +239,7 @@ export class BacklogPage {
   );
   protected readonly store = inject(BacklogStore);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
@@ -540,6 +544,20 @@ export class BacklogPage {
       epicDrag?.destroy();
     });
     // After whatever the move itself runs (the drop's settle, a slide, a group easing its height), so two motions never overlap.
+    // Other people's changes as they happen (live updates design): a nudge for the project reads every list and the sprints again, quietly, after the moves on their way and never under a lifted row; rows slide to their new places. The stream's `ready` is the return-to-tab read.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      cleanup(
+        live.watch({ project: key }, async () => {
+          // A nudge during the page's load is read once it answered.
+          await this.store.loaded();
+          await unlifted(document);
+          if (this.left || this.store.state() !== 'ready') return;
+          await this.store.reread(liveDraw(this.host, this.injector));
+        }),
+      );
+    });
     this.store.slide = async (change, lists) => {
       await settled(this.host);
       return withReorderMotion(change, this.appRef, reducedMotion(), this.sliding(...lists));
@@ -1605,6 +1623,8 @@ export class BacklogPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (!peek) {
       row.focus();
       return;

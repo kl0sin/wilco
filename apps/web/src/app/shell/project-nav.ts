@@ -39,6 +39,7 @@ export function boardFree(key: string | null, session: SessionStore): string | n
           <a
             class="wl-nav-link"
             [routerLink]="link.link"
+            [queryParamsHandling]="link.here() ? 'preserve' : null"
             [attr.aria-current]="link.current() ? 'page' : null"
             [attr.data-tip]="link.label"
             ><span class="wl-box"><app-icon [name]="link.icon" [size]="16" /></span
@@ -101,19 +102,23 @@ export class ProjectNav {
           fragment: 'ignored',
           matrixParams: 'ignored',
         });
+        const address = this.router.serializeUrl(this.router.createUrlTree([...link]));
+        const current = computed(
+          () =>
+            this.openView() === null &&
+            (id === 'issues'
+              ? active() || onIssue()
+              : id === 'ideas'
+                ? active() || inIdeas()
+                : active() && !inIdeas()),
+        );
         return {
           label,
           icon,
           link,
-          current: computed(
-            () =>
-              this.openView() === null &&
-              (id === 'issues'
-                ? active() || onIssue()
-                : id === 'ideas'
-                  ? active() || inIdeas()
-                  : active() && !inIdeas()),
-          ),
+          current,
+          // The page shown itself (not an issue or a section under it): its link keeps the address's filters, so a second click only takes the page to its top (sidebar's `again`).
+          here: computed(() => current() && this.url().split(/[?#]/)[0] === address),
         };
       },
     );

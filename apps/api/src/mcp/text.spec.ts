@@ -1767,6 +1767,23 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     ]);
   });
 
+  it('names wilco for an act without a person, a code rule’s move', () => {
+    const read: ForYou = {
+      readAt: AT,
+      look: null,
+      needs: [
+        item('DSP-230', 'Gate log is empty', {
+          acts: [{ ...act('moved', PIOTR, { status: 'Code review' }), actor: null }],
+        }),
+      ],
+      follow: [],
+      older: { needs: false, follow: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n').slice(1)).toEqual([
+      'DSP-230 Gate log is empty: wilco moved it to Code review (2026-11-30 08:52 UTC)',
+    ]);
+  });
+
   it('says nothing needs the person, and Nothing. for an empty Needs you, with no number anywhere', () => {
     const empty: ForYou = {
       readAt: AT,

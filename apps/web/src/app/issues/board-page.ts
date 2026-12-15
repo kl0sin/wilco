@@ -24,7 +24,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationSkipped, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import {
   issueSchema,
@@ -38,6 +38,7 @@ import {
 } from '@wilco/contracts';
 import { FOOT_LINES } from '../session/for-you.client';
 import { nextFor, nextForYouVerb, nothingElse } from '../session/for-you-words';
+import { ForYouClient } from '../session/for-you.client';
 import { ideasRedirect } from '../session/ideas-places';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
@@ -106,11 +107,15 @@ import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import {
   BoardDoneRail,
+  DONE_WIDTH,
   type DoneRoom,
+  fitDoneWidth,
   foldedFor,
   lanesFit,
   readDoneChoice,
+  readDoneWidth,
   storeDoneFolded,
+  storeDoneWidth,
 } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
 import { CommandRegistry } from '../commands/command-registry';
@@ -150,6 +155,9 @@ import { MovePanel } from './move-panel';
 import { placeForStep } from './placement';
 import { mayWork } from '../session/project-role';
 import { StartWays } from './start-ways';
+import { type LiveRead, LiveUpdates } from '../live/live-updates';
+import { LIVE_TAGS, LiveTags, othersChanged } from '../live/live-tags';
+import { measure, slide, tokenMs, type Stood } from '../live/flip';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */
 const SINGLE = '(width < 600px)';
@@ -184,6 +192,13 @@ interface Waiting {
 }
 /** The panel's entry in the Column select. */
 const PANEL = 'done';
+/** Below 600 px, how long a card someone else moved out of the column on screen stays, saying so, before it leaves (next-020 set 3, option A). */
+export const LEAVE_MS = 2400;
+/** A card someone else moved out of the column on screen, as it is now, and the cards it stood after there, nearest first. */
+interface Leaver {
+  card: BoardCard;
+  after: readonly string[];
+}
 const MORE_FAILED = $localize`More cards could not be loaded.`;
 const LOADING_MORE = $localize`Loading more cards…`;
 const MORE_SHOWN = $localize`More cards are shown.`;
@@ -235,6 +250,9 @@ const UNDO = $localize`Undo`;
     PreviewGesture,
     // The cards' foot lines, read with the board (For you design, "The foot line on the work").
     { provide: FOOT_LINES, useFactory: () => inject(BoardStore).lines },
+    // Who changed a card just now (live updates design, option B).
+    LiveTags,
+    { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     {
       provide: LABEL_FILTER,
       useFactory: (): LabelFilter => {
@@ -276,6 +294,8 @@ export class BoardPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly appRef = inject(ApplicationRef);
   private readonly toasts = inject(ToastService);
+  private readonly forYou = inject(ForYouClient);
+  private readonly liveTags = inject(LiveTags);
   private readonly dialog = inject(Dialog);
   private readonly clipboard = inject(Clipboard);
   private readonly movePanel = viewChild.required<TemplateRef<unknown>>('movePanel');
@@ -355,26 +375,47 @@ export class BoardPage {
   protected readonly doneFolded = signal(readDoneChoice() === 'folded');
   /** The board's width, measured on the host as it changes. */
   private readonly width = signal(0);
-  /** The room beside the open Done column (`DoneRoom`); null while it cannot be measured. */
+  /** The width the person gave the open Done column by its grip (kept per person in this browser), and what the board's width makes of it: the width it takes, and the widest it may take (`fitDoneWidth`). */
+  private readonly doneWanted = linkedSignal(() => readDoneWidth(this.session.person()?.id));
+  /** The board's lane, gap and sides as its tokens say, measured with its width. */
+  private readonly sizes = computed(() => {
+    this.width();
+    const style = getComputedStyle(this.host);
+    const px = (name: string, fallback: number) =>
+      parseFloat(style.getPropertyValue(name)) || fallback;
+    return {
+      lane: px('--board-column', 314),
+      gap: px('--board-gap', 16),
+      done: DONE_WIDTH.min,
+      side: px('--sheet-pad', 28),
+    };
+  });
+  protected readonly doneWidth = computed(() =>
+    fitDoneWidth(this.doneWanted(), this.width(), this.sizes()),
+  );
+  protected readonly doneMost = computed(() =>
+    fitDoneWidth(DONE_WIDTH.max, this.width(), this.sizes()),
+  );
+  /** The room beside the open Done column at the width it takes (`DoneRoom`); null while it cannot be measured. */
   private readonly room = computed((): DoneRoom | null => {
     const width = this.width();
     const lanes = this.lanes().open.length;
     // Not laid out, or the project (re)loading: no answer, so a pass through it is no change of room.
     if (!width || !lanes) return null;
-    const style = getComputedStyle(this.host);
-    const px = (name: string, fallback: number) =>
-      parseFloat(style.getPropertyValue(name)) || fallback;
-    const size = {
-      lane: px('--board-column', 314),
-      gap: px('--board-gap', 16),
-      done: px('--done-open', 320),
-      side: px('--sheet-pad', 28),
-    };
+    const size = { ...this.sizes(), done: this.doneWidth() };
     return lanesFit(width, lanes, size) ? 'all' : lanesFit(width, 1.5, size) ? 'some' : 'none';
   });
   protected foldDone(folded: boolean): void {
     this.doneFolded.set(folded);
     storeDoneFolded(folded);
+  }
+  /** The grip asks for a width: widening the column is choosing it open, so it never folds under the pointer where the lanes no longer all fit beside it (it never leaves less than a lane and a half). */
+  protected resizeDone(wanted: number): void {
+    if (readDoneChoice() !== 'open') storeDoneFolded(false);
+    this.doneWanted.set(fitDoneWidth(wanted, this.width(), this.sizes()));
+  }
+  protected keepDoneWidth(): void {
+    storeDoneWidth(this.session.person()?.id, this.doneWidth());
   }
   /** The skeleton came into sight: the board fades in after it (plan decision 27). */
   protected readonly waited = signal(false);
@@ -437,6 +478,10 @@ export class BoardPage {
   private drag: BoardDrag | null = null;
   /** The page has gone: nothing more is focused. */
   private gone = false;
+  /** A pointer is pressed on the board: a leaving card waits for it to be let go. */
+  private pressing = false;
+  /** The pauses of the cards leaving the column on screen, one per read; cleared when the page goes. */
+  private readonly leaveTimers = new Set<ReturnType<typeof setTimeout>>();
   /** The move the toast's Undo puts back: only the last move's, and only while the toast offers it (every later move takes it back). */
   private undoable: UndoMove | null = null;
   private releaseDrag: (() => void) | null = null;
@@ -549,15 +594,30 @@ export class BoardPage {
         : []),
     ];
   });
-  /** The column shown below 600 px: the first open one until the person chooses (kept in the page, not the address). */
+  /** The column shown below 600 px: the first open one until the person chooses (kept in the page, not the address). One read before the lanes came chose nothing. */
   protected readonly chosen = linkedSignal<readonly { value: string }[], string>({
     source: () => this.choices(),
     computation: (choices, previous) =>
-      previous && choices.some((choice) => choice.value === previous.value)
+      previous?.source.length && choices.some((choice) => choice.value === previous.value)
         ? previous.value
         : (choices[0]?.value ?? PANEL),
   });
   protected readonly panel = PANEL;
+  /** Below 600 px, the cards someone else just moved out of the column on screen, by key: each stays in its place `LEAVE_MS` with their who-tag and its new last change, then slides out and the others close up (next-020 set 3, option A). */
+  private readonly leaving = signal<ReadonlyMap<string, Leaver>>(new Map());
+  /** The cards of the column shown below 600 px, with those leaving it back in their places (a card back in the column meanwhile shows once, as it is). */
+  protected readonly chosenCards = computed(() => {
+    const lane = [
+      ...(this.columns().find((column) => column.status.id === this.chosen())?.cards ?? []),
+    ];
+    for (const { card, after } of this.leaving().values()) {
+      if (lane.some((each) => each.id === card.id)) continue;
+      // After the nearest card it stood after that is still drawn (another leaver's anchor may have gone), else first.
+      const at = after.map((key) => lane.findIndex((each) => each.key === key)).find((i) => i >= 0);
+      lane.splice((at ?? -1) + 1, 0, card);
+    }
+    return lane;
+  });
 
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   protected readonly newIssue = viewChild(NewIssueButton);
@@ -631,8 +691,17 @@ export class BoardPage {
       inject(DestroyRef),
     );
     const destroy = inject(DestroyRef);
+    // The sidebar's Board link again, on the board: no address changes, so the router skips it, and the page itself does not scroll from 600 px (it is bounded): the strip and the open Done column go back to their top, as the window does on other pages (`Sidebar`).
+    const again = this.router.events.subscribe((event) => {
+      if (!(event instanceof NavigationSkipped) || event.url.includes('#')) return;
+      for (const scroller of this.host.querySelectorAll('.strip, app-board-done-panel')) {
+        scroller.scrollTop = 0;
+      }
+    });
+    destroy.onDestroy(() => again.unsubscribe());
     destroy.onDestroy(() => {
       this.gone = true;
+      for (const timer of this.leaveTimers) clearTimeout(timer);
       this.drag?.destroy();
       this.dialogOpen?.ref.close();
       this.releaseDrag?.();
@@ -681,16 +750,40 @@ export class BoardPage {
         destroy.onDestroy(() => query.removeEventListener('change', follow));
       }
     }
-    // Another person's moves are seen on the next load: a return to the tab is one (plan decision 27).
-    const visible = () => {
-      if (document.visibilityState === 'visible' && this.store.state() === 'ready')
-        void this.store.reload().then((done) => {
-          // A quiet read: a failure keeps the board and says nothing, an answer clears a failed change it caught up with.
-          if (done) this.updateFailed.set(false);
-        });
+    // Another person's changes show as they happen (live updates design): a nudge for the project reads the board again, quietly. The stream's `ready` on a return to the tab is that read too, and when the stream could not open, LiveUpdates reads on the return itself, so the board keeps no visibilitychange of its own.
+    const live = inject(LiveUpdates);
+    effect((cleanup) => {
+      const key = this.key();
+      cleanup(live.watch({ project: key }, (read) => this.liveRead(read)));
+    });
+    // A card leaving the column on screen is gone at once once that column is not shown (another column chosen, a wider window, another project).
+    effect(() => {
+      this.key();
+      this.chosen();
+      this.single();
+      untracked(() => this.leaving().size && this.leaving.set(new Map()));
+    });
+    // A press on a leaving card's Move to opens nothing: the card leaves at once (its moves are those of the column it left). Its link still opens the issue.
+    const pressed = (event: Event) => {
+      const key = this.leaverOf(event.target);
+      if (!key || !(event.target as Element).closest('app-board-handle')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void this.leave([key]);
     };
-    document.addEventListener('visibilitychange', visible);
-    destroy.onDestroy(() => document.removeEventListener('visibilitychange', visible));
+    this.host.addEventListener('click', pressed, true);
+    // Nothing leaves under a pressed pointer: a leaving card waits for the press to end (and its click to land).
+    const down = () => (this.pressing = true);
+    const up = () => setTimeout(() => (this.pressing = false));
+    this.host.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    destroy.onDestroy(() => {
+      this.host.removeEventListener('click', pressed, true);
+      this.host.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    });
     this.followTop(destroy);
     // The preview's modal: below 900 px a `?peek` leads to the issue's page with the board under it; otherwise the open card keeps its place in the walk, is brought into view, and is where focus goes back to.
     effect(() => {
@@ -980,6 +1073,12 @@ export class BoardPage {
     const key = (event.target as Element | null)?.closest<HTMLElement>('li[data-key]')?.dataset[
       'key'
     ];
+    // A card leaving the column on screen is not moved from there: it leaves at once.
+    if (key && this.leaving().has(key)) {
+      event.preventDefault();
+      void this.leave([key]);
+      return;
+    }
     const project = this.store.project();
     const board = this.board();
     const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
@@ -1406,6 +1505,134 @@ export class BoardPage {
   }
 
   /** Keeps `top` at the board's distance from the top of the document: the top bar's height, which grows when the project nav takes its own line (under 900 px) or arrives after the page. Whatever above the board grows makes the body taller, so the page watches the body, not the shell's parts by name. */
+  /** A live read (live updates design): the board read again quietly; where it changed, the cards slide from where they stood, and a card someone else changed just now wears their who-tag. A catch-up (`ready`, `reread`) marks nobody. A failure says nothing; an answer clears a failed change it caught up with. */
+  private async liveRead(read: LiveRead): Promise<void> {
+    // The cards as they stood just before the paint: after a first load the read waited for, those it showed. A read that went into a loud reload while the board was held paints without `beforeShow`, so the board as the nudge found it stands in.
+    const cards = () => [...(this.store.board()?.cards ?? []), ...(this.store.board()?.done ?? [])];
+    let before = cards();
+    let shown = this.chosenCards().map((card) => card.key);
+    let stood: Stood | null = null;
+    const done = await this.store.live(() => {
+      before = cards();
+      shown = this.chosenCards().map((card) => card.key);
+      stood = measure(this.host);
+    });
+    if (!done) return;
+    this.updateFailed.set(false);
+    afterNextRender(() => stood && slide(this.host, stood), { injector: this.injector });
+    // A leaving card the read put back in the column (an Undo) stays there as any card: its pause ends.
+    const back = new Set(
+      this.columns()
+        .find((column) => column.status.id === this.chosen())
+        ?.cards.map((card) => card.key),
+    );
+    if ([...this.leaving().keys()].some((key) => back.has(key)))
+      this.leaving.update((leaving) => new Map([...leaving].filter(([key]) => !back.has(key))));
+    if (read.catchUp) return;
+    const after = cards();
+    const found = othersChanged(before, after, this.session.person()?.id ?? null);
+    this.liveTags.show(found);
+    // Set before the answer is drawn, so a leaving card never blinks out of its place.
+    this.sayLeaving(found, shown, after);
+  }
+
+  /** Below 600 px (next-020 set 3, option A): the cards someone else moved out of the column on screen (`shown`, its keys as they stood) stay in their places `LEAVE_MS`, wearing their who-tag and saying "Piotr moved this to Code review, just now", then leave together. A card that left the board (a filter, its sprint) or that the person moved leaves as before. */
+  private sayLeaving(
+    found: ReadonlyMap<string, unknown>,
+    shown: readonly string[],
+    after: readonly BoardCard[],
+  ): void {
+    const column = this.chosen();
+    if (!this.single() || column === PANEL) return;
+    const now = new Map(after.map((card) => [card.key, card]));
+    const going = new Map<string, Leaver>();
+    shown.forEach((key, at) => {
+      const card = now.get(key);
+      if (!card || !found.has(key) || card.status.id === column) return;
+      if (card.lastChange?.kind !== 'transitioned') return;
+      going.set(key, { card, after: shown.slice(0, at).reverse() });
+    });
+    if (!going.size) return;
+    this.leaving.update((leaving) => new Map([...leaving, ...going]));
+    // A card a later read moves again takes its whole pause again: this one leaves only the entries it set.
+    const timer = setTimeout(() => {
+      this.leaveTimers.delete(timer);
+      void this.leave([...going.keys()], going);
+    }, LEAVE_MS);
+    this.leaveTimers.add(timer);
+  }
+
+  /** The leaving card an event happened in, by key. */
+  private leaverOf(target: EventTarget | null): string | null {
+    const key = (target as Element | null)?.closest?.<HTMLElement>('li[data-key]')?.dataset['key'];
+    return key && this.leaving().has(key) ? key : null;
+  }
+
+  /** The cards `keys` leave the column on screen: they slide out to the right and fade (`--dur-slow`, `--curve-in`), then the others close up (`slide`). Under reduced motion they are simply gone. Focus on one of them goes to the card that takes its place, else the one before it, else the column's heading. */
+  private async leave(keys: readonly string[], set?: ReadonlyMap<string, Leaver>): Promise<void> {
+    // ponytail: polls every 100 ms while a pointer is pressed, as `unlifted` does for a drag.
+    while (this.pressing && !this.gone) await new Promise((resolve) => setTimeout(resolve, 100));
+    // With `set` (a pause ending), only the entries it set: one a later read replaced keeps its own pause.
+    const going = keys.filter((key) =>
+      set ? this.leaving().get(key) === set.get(key) : this.leaving().has(key),
+    );
+    if (this.gone || !going.length) return;
+    const items = going
+      .map((key) => this.host.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"]`))
+      .filter((item) => item !== null);
+    const motion: Animation[] = [];
+    if (!reducedMotion()) {
+      const timing: KeyframeAnimationOptions = {
+        duration: tokenMs('--dur-slow', 280),
+        easing:
+          getComputedStyle(document.documentElement).getPropertyValue('--curve-in').trim() ||
+          'ease-in',
+        fill: 'forwards',
+      };
+      for (const item of items)
+        if (typeof item.animate === 'function')
+          motion.push(
+            item.animate(
+              [
+                { transform: 'none', opacity: 1 },
+                { transform: 'translateX(60%)', opacity: 0 },
+              ],
+              timing,
+            ),
+          );
+      await Promise.all(motion.map((each) => each.finished.catch(() => undefined)));
+      if (this.gone) return;
+    }
+    const lane = this.chosenCards();
+    const held = items.find((item) => item.contains(document.activeElement))?.dataset['key'];
+    const focused = held ? lane.findIndex((card) => card.key === held) : -1;
+    const next =
+      focused < 0
+        ? undefined
+        : (lane.slice(focused + 1).find((card) => !going.includes(card.key)) ??
+          lane
+            .slice(0, focused)
+            .reverse()
+            .find((card) => !going.includes(card.key)));
+    const status = this.columns().find((column) => column.status.id === this.chosen())?.status;
+    const stood = measure(this.host);
+    this.leaving.update((leaving) => new Map([...leaving].filter(([key]) => !going.includes(key))));
+    afterNextRender(
+      () => {
+        // A card a read put back in the column meanwhile stays, seen again.
+        for (const each of motion) each.cancel();
+        slide(this.host, stood);
+      },
+      { injector: this.injector },
+    );
+    if (focused >= 0)
+      refocusAfterRender(
+        this.injector,
+        this.host,
+        () => (next ? this.cardLink(next.key) : null) ?? (status ? this.laneHeading(status) : null),
+      );
+  }
+
   private followTop(destroy: DestroyRef): void {
     const measure = () =>
       this.top.set(Math.round(this.host.getBoundingClientRect().top + window.scrollY));
@@ -1474,6 +1701,8 @@ export class BoardPage {
       if (origin?.isConnected) origin.focus();
       return;
     }
+    // N passes the issue in the frame: it counts as opened even when the frame had not drawn it yet.
+    if (peek) this.forYou.seen(peek);
     if (peek) {
       const where = walkFrom(this.lanesToWalk(), next, null);
       if (where) this.walking.set({ key: next, at: where });

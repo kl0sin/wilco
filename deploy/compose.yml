@@ -30,7 +30,7 @@ services:
   # Runs the migrations as the migration role, then exits. `app` starts only after it succeeds, so an upgrade migrates before the new API serves.
   migrate:
     logging: *logging
-    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
+    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.2}
     command: ['node', 'apps/api/dist/migrate-cli.js']
     environment:
       MIGRATION_DATABASE_URL: postgres://wilco_migrator:${WILCO_MIGRATOR_PASSWORD:?set WILCO_MIGRATOR_PASSWORD in .env}@db:5432/wilco
@@ -43,19 +43,19 @@ services:
 
   app:
     logging: *logging
-    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
+    image: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.2}
     environment:
       DATABASE_URL: postgres://wilco_app:${WILCO_APP_PASSWORD:?set WILCO_APP_PASSWORD in .env}@db:5432/wilco
       WILCO_BASE_URL: ${WILCO_BASE_URL:-https://${WILCO_DOMAIN:?set WILCO_DOMAIN in .env}}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
-      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:?set ALLOWED_EMAIL_DOMAINS in .env}
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-}
       OWNER_EMAIL: ${OWNER_EMAIL:?set OWNER_EMAIL in .env}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
       WILCO_PUBLIC: ${WILCO_PUBLIC:-false}
       WILCO_UPDATE_CHECK: ${WILCO_UPDATE_CHECK:-true}
       # The image's own name, so the update notice knows an install pinned to a full version (0.1.1) must change its tag, not only pull.
-      WILCO_IMAGE: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.1}
+      WILCO_IMAGE: ${WILCO_IMAGE:-ghcr.io/kl0sin/wilco:0.2}
       # Exactly one proxy, Caddy, stands in front: the app publishes no port, so every request comes through it. Caddy replaces any X-Forwarded-For a client sends with the client's own address.
       TRUSTED_PROXIES: '1'
     volumes:

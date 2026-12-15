@@ -15,6 +15,7 @@ import type {
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { Mark } from '../ui/atoms/mark';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -96,6 +97,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     EpicTag,
     Face,
     IssueKey,
+    LinkDirective,
     Mark,
     PersonLabel,
     PriorityLabel,
@@ -189,6 +191,29 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       font-size: var(--fs-caption);
       color: var(--text3);
     }
+    /* A code rule's small print: its name links to the rules, the pull request out to GitHub; the links keep the quiet ink, underlined. */
+    .rule a {
+      /* Inline, its box grown to a 24 px target (WCAG 2.5.8) without growing the line. */
+      --rule-link-pad: calc((var(--space-24) - 1em) / 2);
+      padding: var(--rule-link-pad) var(--space-2);
+      margin-inline: calc(var(--space-2) * -1);
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: var(--space-2);
+    }
+    /* The pull request number and the login stay whole ("maja-w", never "maja- / w"). */
+    .rule .pr,
+    .rule .login {
+      white-space: nowrap;
+    }
+    /* The rule's name and the dot after it keep together where they fit on a line ("Merged into main ·", never "Merged into / main"); longer than the line (a 100-character branch pattern), the name wraps inside itself and the dot stays at its end. */
+    .rule .name {
+      display: inline-block;
+      max-inline-size: 100%;
+    }
+    .put-back {
+      margin: var(--space-4) 0 0;
+    }
     blockquote {
       margin: var(--space-8) 0 var(--space-2);
       padding: var(--space-10) var(--space-14);
@@ -219,6 +244,11 @@ export class ActivityList {
   readonly editEscape = output();
   /** "Nothing to answer" beside the waiting comment. */
   readonly nothingToAnswer = output<string>();
+  /** The project's key, for a code rule's link to its settings. */
+  readonly project = input('');
+  /** The request of the one entry that offers "Put back": a code rule's move that is still the issue's newest status change, for a reader who may move the issue (code rules design, decision 6). */
+  readonly undoable = input<string | null>(null);
+  readonly putBack = output<string>();
   private readonly entries = viewChildren(CommentEntry);
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */

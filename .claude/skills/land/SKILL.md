@@ -21,6 +21,7 @@ description: Use when a wilco branch is built, reviewed and fixed and should rea
    zsh scripts/land.sh <name> [--api "test/x.e2e-spec.ts …"] [flows/x.spec.ts …] [--look=issue,board]
    ```
    Options add to the automatic choice. It ends with `LANDED <sha>` (main moved, port 3000 rebuilt) or `STOPPED <step>` with the log path.
+   Read its `docs to look at:` line (the guide pages and pictures that show what the branch changed, from `docs/guide/covers.json`): a screen change updates them in the same branch, or the ledger entry says why not.
 6. **Report it** in a few lines: the sha, what ran, what did not, defaults taken.
 
 ## When the choice is "everything"

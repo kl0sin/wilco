@@ -1,7 +1,14 @@
-import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIResponse,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { oneList } from '../backlog-view.js';
-import { moving } from '../motion.js';
+import { moving, reduceMotion } from '../motion.js';
 import { stampNow } from '../stamp.js';
 
 // The flows share one database during a run and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
@@ -1158,7 +1165,7 @@ test('copies the line for an assistant and changes nothing, opens the board from
     expect(sent).toEqual([]);
 
     // 3. Reduced motion: a keyboard move slides nothing, and a lifted card is not tilted.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     // What began before the switch (the menu's close, the handle's colours) runs on at its old length: let it end first, so the sample below sees only what the move starts.
     await page.evaluate(() =>
       Promise.all(
@@ -1557,7 +1564,7 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await checkAccessibility(page, 'the board with blocked cards and the blockers popover open');
     await page.keyboard.press('Escape');
     await expect(pop).toHaveCount(0);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await reduceMotion(page);
     await chip(3).locator('button').click();
     await expect(pop).toBeVisible();
     expect(await moving(page)).toEqual([]);
@@ -1572,15 +1579,15 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await expect(page).toHaveURL(new RegExp(`/issues/${k(1)}$`));
     await openBoard(page, KEY);
 
-    // 5. The blocker dropped on Done: its chips go at once, with no new read of the board; KEY-3 still waits on KEY-4, alone now.
-    const reads: string[] = [];
-    page.on('request', (request) => {
-      if (
-        request.method() === 'GET' &&
-        new URL(request.url()).pathname === `/api/v1/projects/${KEY}/board`
-      )
-        reads.push(request.url());
-    });
+    // 5. The blocker dropped on Done: its chips go at once, with no new read of the board; KEY-3 still waits on KEY-4, alone now. Every read of the board is held meanwhile (the live read the move's own nudge brings, live updates design, decision 11), so the chips cannot have come from one.
+    let letReads: () => void = () => undefined;
+    const readsHeld = new Promise<void>((resolve) => (letReads = resolve));
+    const boardPath = `/api/v1/projects/${KEY}/board`;
+    const holdReads = async (route: Route) => {
+      await readsHeld;
+      await route.continue();
+    };
+    await page.route((url) => url.pathname === boardPath, holdReads);
     const move = moved(page, KEY);
     await drag(
       page,
@@ -1595,9 +1602,13 @@ test('blocked cards: the chip and its sentence after a link made through the API
     await expect(chip(2)).toHaveCount(0);
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(4)}\\s*$`));
     await expect(card(page, k(2)).getByRole('link')).not.toHaveAccessibleDescription(/Blocked by/);
-    expect(reads).toEqual([]);
+    letReads();
+    await page.unroute((url) => url.pathname === boardPath, holdReads);
+    // Let the live read land before the Undo, so the read below is the Undo's; it changes nothing.
+    await page.waitForTimeout(2500);
+    await expect(chip(2)).toHaveCount(0);
 
-    // 6. Undo puts it back out of Done: the board is read once, and the chips come back.
+    // 6. Undo puts it back out of Done: the board is read, and the chips come back. (Reads are not counted from here: each move's own nudge also reads the board live.)
     const toast = page
       .getByRole('status')
       .filter({ has: page.getByRole('button', { name: 'Dismiss' }) });
@@ -1606,7 +1617,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await read).ok()).toBe(true);
     await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
-    expect(reads).toHaveLength(1);
 
     // 6b. Dropped on Done again, then its done row dragged back to In progress: the board is read once more, and the chips come back.
     const again = moved(page, KEY);
@@ -1621,7 +1631,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     );
     expect((await again).ok()).toBe(true);
     await expect(chip(2)).toHaveCount(0);
-    expect(reads).toHaveLength(1);
     // In progress sits under the open Done column at 1440 (the strip shows two and a half columns): scrolled into the strip's view first, so the drop lands on it and not on the panel.
     await column(page, 'In progress').scrollIntoViewIfNeeded();
     const back = moved(page, KEY);
@@ -1640,7 +1649,6 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await reread).ok()).toBe(true);
     await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
     await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
-    expect(reads).toHaveLength(2);
 
     // 7. At 390 px with touch: one column, the popover by tap inside the window, nothing scrolling sideways, axe passing with it open.
     const narrow = await browser.newContext({
@@ -1667,6 +1675,68 @@ test('blocked cards: the chip and its sentence after a link made through the API
     } finally {
       await narrow.close();
     }
+  } finally {
+    await archive(page, KEY);
+  }
+});
+
+test('the open Done column: a row’s text starts at its section’s edge, and the column widens by its grip with the mouse and the keys, kept after a reload', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, [
+      'Driver app keeps the route when the depot Wi-Fi drops',
+      'Pallet label prints the bay number in large type',
+    ]);
+    const todo = await statusOf(page, KEY, 'To do');
+    const done = await statusOf(page, KEY, 'Done');
+    await ok(
+      page.request.post(`/api/v1/projects/${KEY}/board/move`, {
+        data: { key: `${KEY}-1`, fromStatusId: todo.id, toStatusId: done.id },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY, '?scope=open');
+    const panel = page.locator('app-board-done-panel');
+    // No column kept for Move to: the row's key stands where the section's glyph does (read together, once the column's opening has ended).
+    await expect
+      .poll(() =>
+        panel.evaluate((el, key) => {
+          const left = (selector: string) =>
+            el.querySelector(selector)!.getBoundingClientRect().left;
+          return left(`li[data-key="${key}"] app-issue-key`) - left('h2 app-status-glyph');
+        }, `${KEY}-1`),
+      )
+      .toBe(0);
+    await expect(handle(page, `${KEY}-1`)).toBeAttached();
+
+    const grip = page.getByRole('separator', { name: 'Width of the Done column' });
+    await expect(grip).toHaveAttribute('aria-valuenow', '320');
+    await expect(grip).toHaveAttribute('aria-valuemin', '320');
+    await expect(grip).toHaveAttribute('aria-valuemax', '560');
+    const width = () => panel.evaluate((el) => el.getBoundingClientRect().width);
+    const box = (await grip.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(grip).toHaveAttribute('aria-valuenow', '420');
+    expect(await width()).toBe(420);
+    await grip.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(grip).toHaveAttribute('aria-valuenow', '436');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(grip).toHaveAttribute('aria-valuenow', '404');
+    expect(await width()).toBe(404);
+    await page.reload();
+    await expect(panel).toBeVisible();
+    await expect(grip).toHaveAttribute('aria-valuenow', '404');
+    expect(await width()).toBe(404);
   } finally {
     await archive(page, KEY);
   }

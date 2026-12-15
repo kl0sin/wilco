@@ -7,6 +7,7 @@
 #   --api    API e2e-spec files, run on the control database wilco_test_ctl
 #   flows/x.spec.ts   flow files
 #   --dry    prints what it would run, and stops
+# It also prints "docs to look at: …", the docs that show the changed files and that the branch leaves unchanged (docs/guide/covers.json), and goes on.
 # Prints LANDED <sha> or STOPPED <step>; every log goes to .superpowers/sdd/logs/land-<name>-<step>.log (git-ignored)
 cd ${WILCO_LAND_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/..} || exit 2
 source ~/.nvm/nvm.sh && nvm use 24 >/dev/null
@@ -30,12 +31,15 @@ if [ -f scripts/affected.mjs ]; then
   case $(chosen LOOK) in '*') lookAll=1 ;; *) looks+=(${=$(chosen LOOK)}) ;; esac
   case $(chosen FLOWS) in '*') flowsAll=1 ;; *) flows+=(${=$(chosen FLOWS)}) ;; esac
   case $(chosen API) in '*') apiAll=1 ;; *) api+=(${=$(chosen API)}) ;; esac
+  docs=$(chosen DOCS)
 elif [ $all = 1 ]; then lookAll=1; flowsAll=1; apiAll=1
 fi
 [ $lookAll = 1 ] && looks=(); [ $flowsAll = 1 ] && flows=(); [ $apiAll = 1 ] && api=()
 looks=(${(u)looks}); flows=(${(u)flows}); api=(${(u)api})
 say() { [ $1 = 1 ] && echo all || echo ${${@:2}:-none}; }
 echo "runs: styleguide $(say $lookAll $looks); flows $(say $flowsAll $flows); api e2e $(say $apiAll $api)"
+# A warning, never a stop (docs drift design): the guide pages and pictures that show what the branch changed and that it leaves as they are.
+[ -n "$docs" ] && echo "docs to look at: $docs"
 [ $dry = 1 ] && exit 0
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ -n "$(git status --short)" ] && { echo "STOPPED dirty tree"; exit 1; }
@@ -55,7 +59,7 @@ if [ $apiAll = 1 ] || [ ${#api[@]} -gt 0 ]; then
   printf '%s\n' "DROP DATABASE IF EXISTS wilco_test_ctl WITH (FORCE);" "CREATE DATABASE wilco_test_ctl OWNER wilco_migrator;" "REVOKE TEMPORARY ON DATABASE wilco_test_ctl FROM PUBLIC;" '\connect wilco_test_ctl' "REVOKE CREATE ON SCHEMA public FROM PUBLIC;" "GRANT USAGE ON SCHEMA public TO wilco_app;" | docker compose -p wilco exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
   step api sh -c "cd apps/api && pnpm run build >/dev/null && TEST_DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test_ctl TEST_MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test_ctl pnpm exec vitest run --config ./vitest.config.e2e.ts ${api[*]}"
 fi
-rm -rf apps/web/.angular/cache/*/web/dev-server
+rm -rf apps/web/.angular/cache/*/web/dev-server(N)
 # The flow projects the branch's config has: chromium and chromium-shared since the flows run side by side, chromium alone before.
 flowProjects=(chromium); grep -q "'chromium-shared'" e2e/playwright.config.ts && flowProjects+=(chromium-shared)
 if [ $flowsAll = 1 ] || [ ${#flows[@]} -gt 0 ]; then step flows env WILCO_E2E_SLOT=e WILCO_E2E_CHANNEL=chrome pnpm run e2e ${flows[@]} --project ${flowProjects[@]}; fi

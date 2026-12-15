@@ -13,6 +13,10 @@ import { ID_PREFIX } from './id-prefix';
     } @else {
       <h2 class="title"><ng-container [ngTemplateOutlet]="content" /></h2>
     }
+    @if (canEdit() && editing()) {
+      <!-- Someone changed the title while it is written here (live updates design, "Conflicts"): a polite status under the field, there before it speaks. -->
+      <p class="note" role="status">{{ note() }}</p>
+    }
     <ng-template #content>
       @if (!canEdit()) {
         {{ title() }}
@@ -89,6 +93,16 @@ import { ID_PREFIX } from './id-prefix';
       }
     }
     /* The field takes the heading's place and type, 2 above and 4 below the text (frame 15), and grows with what is typed instead of scrolling. */
+    .note {
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    /* Empty, it takes no room but stays in the page, so what comes into it is spoken. */
+    .note:empty {
+      margin: 0;
+    }
     .title-input {
       --input-height: auto;
       --input-pad: var(--space-10);
@@ -133,6 +147,8 @@ export class IssueTitle {
   readonly canEdit = input(false);
   readonly editing = input(false);
   readonly draft = input('');
+  /** Who changed the title while it is written here, in words; null says nothing. */
+  readonly note = input<string | null>(null);
   readonly edit = output();
   readonly save = output<{ typed: string; back: boolean }>();
   readonly closeEditor = output<{ back: boolean }>();

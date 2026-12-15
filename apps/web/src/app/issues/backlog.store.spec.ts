@@ -391,6 +391,64 @@ describe('BacklogStore', () => {
     expect(store.state()).toBe('ready');
   });
 
+  describe('a row added while a read was on its way (flaky backlog:66, 2026-12-13)', () => {
+    const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+
+    it('keeps it over a live read that began before the add answered', async () => {
+      const held: Record<string, Promise<void>> = {};
+      const { store, keys } = setup(
+        { 'POST /projects/FLT/issues': { status: 201, body: created } },
+        held,
+      );
+      await store.load('FLT');
+      const read = gate();
+      held[BACKLOG] = read.promise;
+      const live = store.reread(async (change) => change());
+      await new Promise((resolve) => setTimeout(resolve));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+      read.open();
+      await live;
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
+
+    it('keeps it over an early end’s read that began before the add answered', async () => {
+      const held: Record<string, Promise<void>> = {};
+      const ended: SprintList = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.filter((sprint) => sprint.number !== 14),
+      };
+      const { store, keys } = setup(
+        {
+          'POST /projects/FLT/issues': { status: 201, body: created },
+          'POST /projects/FLT/sprints/14/end': ok(ended),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const read = gate();
+      held[BACKLOG] = read.promise;
+      const ending = store.endSprint(14);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+    });
+
+    it('takes the server’s word from a read that began after the add answered', async () => {
+      const { store, keys } = setup({
+        'POST /projects/FLT/issues': { status: 201, body: created },
+        [BACKLOG]: [page(list('FLT-1', 'FLT-2', 'FLT-3')), page(list('FLT-1', 'FLT-2', 'FLT-3'))],
+      });
+      await store.load('FLT');
+      expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+      await store.reread(async (change) => change());
+      // Another person deleted it meanwhile: the read that began after the add holds that.
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+  });
+
   it('leaves a move to the bottom of a list with more pages out of sight until its page comes', async () => {
     const { store, keys, sent } = setup({
       [ORDER]: placed('FLT-4'),
@@ -406,6 +464,379 @@ describe('BacklogStore', () => {
     expect(keys('backlog')).toEqual(['FLT-1']);
     await store.more('backlog');
     expect(keys('backlog')).toEqual(['FLT-1', 'FLT-3', 'FLT-6', 'FLT-4']);
+  });
+
+  it('reads every list on to the rows it shows when it reads again, so the pages Show more brought stay (live updates design)', async () => {
+    const { store, keys, server } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-3', 'FLT-6')),
+    });
+    await store.load('FLT');
+    await store.more('backlog');
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+    const pages = () =>
+      server.calls.filter((call) => call.path === '/projects/FLT/issues?sprint=backlog&cursor=c1')
+        .length;
+    await store.reread(async (change) => change());
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+    expect(pages()).toBe(2);
+  });
+
+  it('reads a list on by the pages Show more brought, never by the rows a move brought in (night CI 2026-12-11)', async () => {
+    const { store, keys, sent } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-3', 'FLT-6')),
+      [ORDER]: placed('FLT-4'),
+    });
+    await store.load('FLT');
+    await store.place(['FLT-4'], 'backlog', { after: 'FLT-1' });
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-4', 'FLT-2']);
+    await store.reread(async (change) => change());
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+    expect(sent('GET', '/projects/FLT/issues?sprint=backlog&cursor=c1')).toEqual([]);
+  });
+
+  describe('the pages Show more brought (review 2026-12-12)', () => {
+    const NEXT = '/projects/FLT/issues?sprint=backlog&cursor=c1';
+    const PAGED = {
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6')),
+    };
+
+    it('forgets them when End sprint reads every list’s first page, so a later read does not bring them back', async () => {
+      const { store, keys, sent } = setup({
+        ...PAGED,
+        'POST /projects/FLT/sprints/14/end': ok(SPRINTS),
+      });
+      await store.load('FLT');
+      expect(await store.more('backlog')).toBe(true);
+      expect(await store.endSprint(14)).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      expect(sent('GET', NEXT)).toHaveLength(1);
+    });
+
+    it('forgets them on a switch of view, so the list switched back to shows its first page', async () => {
+      const { store, keys, sent } = setup({
+        ...PAGED,
+        'GET /projects/FLT/epics?limit=20': ok(EPICS),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+      });
+      await store.load('FLT');
+      expect(await store.more('backlog')).toBe(true);
+      await store.switchView('grouped');
+      expect(store.view()).toBe('grouped');
+      await store.switchView('one');
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2']);
+      expect(sent('GET', NEXT)).toHaveLength(1);
+    });
+
+    it('keeps a page of Show more pressed while a live read is drawn, and reads on by it next time', async () => {
+      const { store, keys, sent } = setup(PAGED);
+      await store.load('FLT');
+      const drawn = gate();
+      let drawing = false;
+      const live = store.reread(async (change) => {
+        drawing = true;
+        await drawn.promise;
+        change();
+      });
+      await vi.waitFor(() => expect(drawing).toBe(true));
+      const more = store.more('backlog');
+      await new Promise((resolve) => setTimeout(resolve));
+      drawn.open();
+      await live;
+      expect(await more).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+      await store.reread(async (change) => change());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6']);
+      expect(sent('GET', NEXT)).toHaveLength(2);
+    });
+
+    it('reads again only after a page of Show more on its way, and reads on by it', async () => {
+      const next = gate();
+      const { store, keys, sent } = setup(
+        {
+          ...PAGED,
+          [`GET ${NEXT}`]: [page(list('FLT-3', 'FLT-6')), page(list('FLT-3'))],
+        },
+        { [`GET ${NEXT}`]: next.promise },
+      );
+      await store.load('FLT');
+      const more = store.more('backlog');
+      const live = store.reread(async (change) => change());
+      await new Promise((resolve) => setTimeout(resolve));
+      next.open();
+      await Promise.all([more, live]);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      expect(sent('GET', NEXT)).toHaveLength(2);
+    });
+
+    it.each(['refresh', 'again'] as const)(
+      'keeps a page of Show more pressed while %s() reads the lists on, and reads on by it next time (live-guard review 2026-12-12)',
+      async (how) => {
+        const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
+        const on = gate();
+        let reads = 0;
+        // Show more's read of the second page answers at once; the read again's, reading the list on by it, waits.
+        const held = {
+          get [`GET ${NEXT}`]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+        };
+        const { store, keys } = setup(
+          {
+            ...PAGED,
+            [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
+            [`GET ${LAST}`]: page(list('FLT-7')),
+          },
+          held,
+        );
+        await store.load('FLT');
+        expect(await store.more('backlog')).toBe(true);
+        const read = how === 'refresh' ? store.refresh() : store.again();
+        await vi.waitFor(() => expect(reads).toBe(2));
+        const more = store.more('backlog');
+        await new Promise((resolve) => setTimeout(resolve));
+        on.open();
+        await read;
+        expect(await more).toBe(true);
+        const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
+        expect(keys('backlog')).toEqual(all);
+        await store.reread(async (change) => change());
+        expect(keys('backlog')).toEqual(all);
+      },
+    );
+
+    it.each(['refresh', 'again'] as const)(
+      'reads again by a page of Show more on its way when %s() begins (live-guard review 2026-12-12; live-races review: Try again)',
+      async (how) => {
+        const LAST = '/projects/FLT/issues?sprint=backlog&cursor=c2';
+        const [on, last] = [gate(), gate()];
+        let reads = 0;
+        // Show more's first page answers at once, a read on by it waits for `on`; the next page, pressed before refresh(), waits for `last`.
+        const held = {
+          get [`GET ${NEXT}`]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+          [`GET ${LAST}`]: last.promise,
+        };
+        const { store, keys } = setup(
+          {
+            ...PAGED,
+            [`GET ${NEXT}`]: page(list('FLT-3', 'FLT-6'), 'c2'),
+            [`GET ${LAST}`]: page(list('FLT-7')),
+          },
+          held,
+        );
+        await store.load('FLT');
+        expect(await store.more('backlog')).toBe(true);
+        const more = store.more('backlog');
+        const read = how === 'refresh' ? store.refresh() : store.again();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        last.open();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        on.open();
+        await Promise.all([more, read]);
+        const all = ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-6', 'FLT-7'];
+        expect(keys('backlog')).toEqual(all);
+        await store.reread(async (change) => change());
+        expect(keys('backlog')).toEqual(all);
+      },
+    );
+  });
+
+  describe('a page of Show more beside a read again that does not wait for it (fix review 2026-12-13)', () => {
+    /** Sprint 14 in three pages: its first, the one Show more brought, the one on its way. */
+    const S14_NEXT = `${SPRINT_14}&cursor=s1`;
+    const S14_LAST = `${SPRINT_14}&cursor=s2`;
+    const PAGES = {
+      [SPRINT_14]: page(list('FLT-4', 'FLT-5'), 's1'),
+      [S14_NEXT]: page(list('FLT-10', 'FLT-11'), 's2'),
+      [S14_LAST]: page(list('FLT-12')),
+    };
+    const ALL = ['FLT-4', 'FLT-5', 'FLT-10', 'FLT-11', 'FLT-12'];
+    const GROUPS = {
+      'GET /projects/FLT/epics?limit=20': ok(EPICS),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+      'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page(list('FLT-1')),
+    };
+    /** What reads every list again without waiting for Show more: a refused move, a refused sprint change, a refused epic move (each inside or beside the move queue). */
+    const REFUSALS = {
+      move: {
+        routes: { [ORDER]: refused(409, 'sprint_ended') },
+        view: 'one' as const,
+        act: (store: BacklogStore) => store.place(['FLT-1'], 15, { at: 'top' }),
+      },
+      'sprint change': {
+        routes: { 'PATCH /projects/FLT/sprints/15': refused(409, 'version_conflict') },
+        view: 'one' as const,
+        act: (store: BacklogStore) => store.changeSprint(15, { name: 'Pilot' }),
+      },
+      'epic move': {
+        routes: { ...GROUPS, [ORDER]: refused(409, 'status_changed') },
+        view: 'grouped' as const,
+        act: (store: BacklogStore) => store.moveEpic('FLT-212', { before: 'FLT-180' }),
+      },
+    };
+    const asked = (path: string) =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(([input]) => input === `/api/v1${path.slice(4)}`).length;
+
+    it.each(Object.keys(REFUSALS) as (keyof typeof REFUSALS)[])(
+      'keeps a page on its way that answers while a refused %s’s read reads the list on by the pages it counted, and counts it',
+      async (name) => {
+        const { routes, view, act } = REFUSALS[name];
+        const [on, last] = [gate(), gate()];
+        let reads = 0;
+        // Show more's first read of the second page answers at once; the read again's, reading the list on by it, waits.
+        const held = {
+          get [S14_NEXT]() {
+            return reads++ === 0 ? Promise.resolve() : on.promise;
+          },
+          [S14_LAST]: last.promise,
+        };
+        const { store, keys } = setup({ ...routes, ...PAGES }, held);
+        await store.load('FLT', { view });
+        expect(await store.more(14)).toBe(true);
+        const more = store.more(14);
+        const done = act(store);
+        await vi.waitFor(() => expect(reads).toBe(2));
+        last.open();
+        expect(await more).toBe(true);
+        expect(keys(14)).toEqual(ALL);
+        on.open();
+        expect((await done).ok).toBe(false);
+        expect(keys(14)).toEqual(ALL);
+        await store.reread(async (change) => change());
+        expect(keys(14)).toEqual(ALL);
+      },
+    );
+
+    it('leaves out of a list it keeps a row the read found in another list (moved meanwhile)', async () => {
+      const [on, last] = [gate(), gate()];
+      let reads = 0;
+      const held = {
+        get [S14_NEXT]() {
+          return reads++ === 0 ? Promise.resolve() : on.promise;
+        },
+        [S14_LAST]: last.promise,
+      };
+      const { store, keys } = setup(
+        {
+          ...REFUSALS.move.routes,
+          ...PAGES,
+          // Another person moved FLT-10 to the backlog: the refusal's read finds it there.
+          [BACKLOG]: [
+            page(list('FLT-1', 'FLT-2', 'FLT-3')),
+            page(list('FLT-1', 'FLT-2', 'FLT-3', 'FLT-10')),
+          ],
+        },
+        held,
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const done = REFUSALS.move.act(store);
+      await vi.waitFor(() => expect(reads).toBe(2));
+      last.open();
+      expect(await more).toBe(true);
+      on.open();
+      expect((await done).ok).toBe(false);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-10']);
+      expect(keys(14)).toEqual(['FLT-4', 'FLT-5', 'FLT-11', 'FLT-12']);
+    });
+
+    it.each([...(Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]), 'early end' as const])(
+      'reads a page pressed while a %s’s read is on its way after it, on from the lists it shows',
+      async (name) => {
+        const early = name === 'early end';
+        const { routes, view, act } = early
+          ? {
+              routes: { 'POST /projects/FLT/sprints/15/end': ok(SPRINTS) },
+              view: 'one' as const,
+              act: (store: BacklogStore) => store.endSprint(15),
+            }
+          : REFUSALS[name];
+        const read = gate();
+        let reads = 0;
+        // The read again's read of sprint 14 waits: on by the page Show more brought (a refusal's), or its first page (an early end's, which reads first pages only).
+        const path = early ? SPRINT_14 : S14_NEXT;
+        const held = {
+          get [path]() {
+            return reads++ === 0 ? Promise.resolve() : read.promise;
+          },
+        };
+        const { store, keys } = setup({ ...routes, ...PAGES }, held);
+        await store.load('FLT', { view });
+        expect(await store.more(14)).toBe(true);
+        const done = act(store);
+        await vi.waitFor(() => expect(reads).toBe(2));
+        const more = store.more(14);
+        await new Promise((resolve) => setTimeout(resolve));
+        // It waits for the read again: nothing is asked by the lists that read replaces.
+        expect(asked(S14_LAST)).toBe(0);
+        read.open();
+        await done;
+        expect(await more).toBe(true);
+        expect(keys(14)).toEqual(early ? ['FLT-4', 'FLT-5', 'FLT-10', 'FLT-11'] : ALL);
+      },
+    );
+
+    it('drops a page on its way when an early end began, once the end showed every list’s first page', async () => {
+      const [read, last] = [gate(), gate()];
+      let reads = 0;
+      const held = {
+        get [SPRINT_14]() {
+          return reads++ === 0 ? Promise.resolve() : read.promise;
+        },
+        [S14_LAST]: last.promise,
+      };
+      const { store, keys } = setup(
+        { 'POST /projects/FLT/sprints/15/end': ok(SPRINTS), ...PAGES },
+        held,
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const ending = store.endSprint(15);
+      await vi.waitFor(() => expect(reads).toBe(2));
+      read.open();
+      expect(await ending).toEqual({ ok: true });
+      last.open();
+      // Its page follows a list no longer shown: put under the first page, it would leave a gap.
+      expect(await more).toBeNull();
+      expect(keys(14)).toEqual(['FLT-4', 'FLT-5']);
+      expect(store.cursors().get(14)).toBe('s1');
+    });
+
+    it('keeps a page that answers while a sprint change reads a new sprint’s first page (that read keeps every list shown)', async () => {
+      const added = {
+        ...SPRINTS,
+        sprints: [...SPRINTS.sprints, { ...SPRINTS.sprints[1]!, number: 16, name: 'Sprint 16' }],
+      };
+      const [fresh, last] = [gate(), gate()];
+      const S16 = 'GET /projects/FLT/issues?sprint=16&limit=100';
+      const { store, keys } = setup(
+        { 'PATCH /projects/FLT/sprints/15': ok(added), [S16]: page([]), ...PAGES },
+        { [S16]: fresh.promise, [S14_LAST]: last.promise },
+      );
+      await store.load('FLT');
+      expect(await store.more(14)).toBe(true);
+      const more = store.more(14);
+      const changed = store.changeSprint(15, { name: 'Pilot' });
+      await vi.waitFor(() => expect(asked(S16)).toBe(1));
+      last.open();
+      expect(await more).toBe(true);
+      fresh.open();
+      expect(await changed).toEqual({ ok: true });
+      expect(keys(14)).toEqual(ALL);
+    });
   });
 
   it('never shows a row of the next page that another list already shows', async () => {
@@ -917,6 +1348,127 @@ describe('BacklogStore', () => {
       expect(grouping(folded.server)).toHaveLength(21);
     });
 
+    /** Holds every request for "No epic", the last group a read asks for, until `open`; `reached` once one was asked. */
+    function holdNoEpic(server: ReturnType<typeof setup>['server']) {
+      const held = gate();
+      const state = { reached: false, open: held.open };
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes('epic=none')) {
+          state.reached = true;
+          await held.promise;
+        }
+        return server.fetch(input, init);
+      });
+      return state;
+    }
+
+    it('keeps a fold opened while a live read was on its way, with the rows it read (night CI 2026-12-11)', async () => {
+      const { store, server, keys } = setup(GROUPED);
+      await store.load('FLT', { view: 'grouped', closed: ['epic:FLT-212'] });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      expect(await store.unfold('epic:FLT-212')).toBe(true);
+      held.open();
+      await live;
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+    });
+
+    it('reads a fold closed and opened again while a live read was on its way, so it does not keep the rows it had before it closed (review 2026-12-12)', async () => {
+      const { store, server, keys } = setup({
+        ...GROUPED,
+        [G212]: [page(inHandover('FLT-3')), page(inHandover('FLT-3', 'FLT-7'))],
+      });
+      await store.load('FLT', { view: 'grouped' });
+      store.fold('epic:FLT-212');
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const opened = store.unfold('epic:FLT-212');
+      held.open();
+      await live;
+      expect(await opened).toBe(true);
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3', 'FLT-7']);
+    });
+
+    it('keeps the place of an epic moved while a live read was on its way (night CI 2026-12-11)', async () => {
+      const { store, server } = setup({ ...GROUPED, [ORDER]: placed() });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const moved = store.moveEpic('FLT-212', { before: 'FLT-180' });
+      held.open();
+      await live;
+      expect(store.epics()?.items.map((epic) => epic.key)).toEqual(['FLT-212', 'FLT-180']);
+      expect(await moved).toEqual({ ok: true });
+    });
+
+    /** Three epics, FLT-180, FLT-212 and FLT-300, in that order, and the order another person left after them. */
+    const third = { ...EPICS.items[0]!, key: 'FLT-300' };
+    const THREE = { ...EPICS, items: [...EPICS.items, third] };
+    const keysOf = (store: BacklogStore) => store.epics()?.items.map((epic) => epic.key);
+    const order = (...keys: string[]) =>
+      ok({ ...THREE, items: keys.map((key) => THREE.items.find((epic) => epic.key === key)!) });
+
+    it('shows another person’s epic order under an epic moved while a live read was on its way, with only the own move on top (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: [
+          order('FLT-180', 'FLT-212', 'FLT-300'),
+          order('FLT-212', 'FLT-180', 'FLT-300'),
+        ],
+        [group('FLT-300')]: page([]),
+        [ORDER]: placed(),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const live = store.reread(async (change) => change());
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const moved = store.moveEpic('FLT-300', { before: 'FLT-180' });
+      held.open();
+      await live;
+      expect(keysOf(store)).toEqual(['FLT-212', 'FLT-300', 'FLT-180']);
+      expect(await moved).toEqual({ ok: true });
+    });
+
+    it('does not keep a refused epic move in place when another was made during the read its refusal asked for (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: order('FLT-180', 'FLT-212', 'FLT-300'),
+        [group('FLT-300')]: page([]),
+        [ORDER]: [refused(409, 'status_changed'), placed()],
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const first = store.moveEpic('FLT-300', { before: 'FLT-180' });
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      const second = store.moveEpic('FLT-212', { before: 'FLT-180' });
+      held.open();
+      expect((await first).ok).toBe(false);
+      expect(keysOf(store)).toEqual(['FLT-212', 'FLT-180', 'FLT-300']);
+      expect(await second).toEqual({ ok: true });
+    });
+
+    it('keeps an epic moved and saved while a read that does not wait for it was on its way (review 2026-12-12)', async () => {
+      const { store, server } = setup({
+        ...GROUPED,
+        [EPICS_PAGE]: order('FLT-180', 'FLT-212', 'FLT-300'),
+        [group('FLT-300')]: page([]),
+        [ORDER]: placed(),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const held = holdNoEpic(server);
+      const read = store.refresh();
+      await vi.waitFor(() => expect(held.reached).toBe(true));
+      expect(await store.moveEpic('FLT-300', { before: 'FLT-180' })).toEqual({ ok: true });
+      held.open();
+      await read;
+      expect(keysOf(store)).toEqual(['FLT-300', 'FLT-180', 'FLT-212']);
+    });
+
     it("continues a group's own cursor fifty at a time", async () => {
       const { store, keys, sent } = setup({
         ...GROUPED,
@@ -1138,6 +1690,100 @@ describe('BacklogStore', () => {
       expect(await store.retry('epic:FLT-212')).toBe(true);
       expect([...store.failedGroups()]).toEqual([]);
       expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+    });
+
+    describe('a row added while one group was read (flaky-lists, 2026-12-13)', () => {
+      const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+      const ADD = { 'POST /projects/FLT/issues': { status: 201, body: created } };
+
+      it('keeps it over a group’s Try again that began before the add answered', async () => {
+        const held: Record<string, Promise<void>> = {};
+        const { store, keys } = setup({ ...GROUPED, ...ADD }, held);
+        await store.load('FLT', { view: 'grouped' });
+        const read = gate();
+        held[NONE] = read.promise;
+        const retried = store.retry('epic:none');
+        await new Promise((resolve) => setTimeout(resolve));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+        read.open();
+        expect(await retried).toBe(true);
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
+
+      it('leaves it where the person moved it during a group’s Try again, not in the group as well', async () => {
+        const held: Record<string, Promise<void>> = {};
+        const { store, keys } = setup({ ...GROUPED, ...ADD, [ORDER]: placed('FLT-7') }, held);
+        await store.load('FLT', { view: 'grouped' });
+        const read = gate();
+        held[NONE] = read.promise;
+        const retried = store.retry('epic:none');
+        await new Promise((resolve) => setTimeout(resolve));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(await store.place(['FLT-7'], 15, { at: 'top' })).toEqual({ ok: true });
+        read.open();
+        expect(await retried).toBe(true);
+        expect([keys('epic:none'), keys(15)]).toEqual([['FLT-6'], ['FLT-7']]);
+      });
+
+      it('keeps it over a joined group read back that began before the add answered', async () => {
+        const back = gate();
+        let reached = false;
+        const readBack = group('none', 2);
+        const held = {
+          get [readBack]() {
+            reached = true;
+            return back.promise;
+          },
+        };
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            ...ADD,
+            [ORDER]: ok({ issues: [], move: MOVE_ID }),
+            [readBack]: page([backlogItem('FLT-1'), ...list('FLT-6')]),
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        const moving = store.place(['FLT-1'], 'epic:none', {});
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        back.open();
+        expect(await moving).toEqual({ ok: true, move: MOVE_ID });
+        expect(keys('epic:none')).toEqual(['FLT-1', 'FLT-6', 'FLT-7']);
+      });
+
+      it('keeps it over a live read that began before the add, when a Try again began and answered after it', async () => {
+        const read = gate();
+        let live: Promise<void> | null = null;
+        let reached = false;
+        const held = {
+          get [G180]() {
+            if (!live) return Promise.resolve();
+            reached = true;
+            return read.promise;
+          },
+        };
+        // The live read's answer, which began before the add, does not hold the row; the Try again's, after it, does.
+        const added = backlogItem('FLT-7', { id: created.id });
+        const { store, keys } = setup(
+          {
+            ...GROUPED,
+            ...ADD,
+            [NONE]: [page(list('FLT-6')), page(list('FLT-6')), page([...list('FLT-6'), added])],
+          },
+          held,
+        );
+        await store.load('FLT', { view: 'grouped' });
+        live = store.reread(async (change) => change());
+        await vi.waitFor(() => expect(reached).toBe(true));
+        expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
+        expect(await store.retry('epic:none')).toBe(true);
+        read.open();
+        await live;
+        expect(keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      });
     });
 
     it('reads the groups again, not One list, after a refused move', async () => {
@@ -1435,6 +2081,30 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 
+    it('keeps a page of Show more on its way when Try again of a filter fails again (live-races review)', async () => {
+      const next = gate();
+      const NEXT = `${BACKLOG}&cursor=c1`;
+      const { store, keys } = setup(
+        {
+          ...FILTERED,
+          [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+          [NEXT]: page(list('FLT-3')),
+          [F_BACKLOG]: [refused(500, 'internal'), refused(500, 'internal')],
+        },
+        { [NEXT]: next.promise },
+      );
+      await store.load('FLT');
+      await store.filter(BUGS);
+      expect(store.updateFailed()).toBe(true);
+      const more = store.more('backlog');
+      const again = store.again();
+      next.open();
+      await again;
+      expect(store.updateFailed()).toBe(true);
+      expect(await more).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
     it('keeps the grouped view when the epics list fails for a filter change, and says the update failed', async () => {
       const { store, keys } = setup({
         [EPICS_PAGE_PATH]: ok(EPICS),
@@ -1481,25 +2151,27 @@ describe('BacklogStore', () => {
       expect(sent('GET', `${F_BACKLOG.slice(4)}&cursor=f1`)).toHaveLength(1);
     });
 
-    it('drops a page of Show more sent after a filter change but before its answer, which reads with the filter shown', async () => {
+    it('drops a page of Show more pressed after a filter change but before its answer: it waits for the filter’s read and never reads with the old filter (live-guard review 2026-12-12)', async () => {
       const read = gate();
-      const old = gate();
       const { store, keys } = setup(
         {
           [BACKLOG]: page(list('FLT-1'), 'c1'),
           [`${BACKLOG}&cursor=c1`]: page(list('FLT-9')),
           ...FILTERED,
+          // The filter's backlog has a next page: once the filter's read is shown, the page pressed before it still has a cursor to read, which it must not.
+          [F_BACKLOG]: page(list('FLT-2'), 'f1'),
+          [`${F_BACKLOG}&cursor=f1`]: page(list('FLT-8')),
         },
-        { [F_BACKLOG]: read.promise, [`${BACKLOG}&cursor=c1`]: old.promise },
+        { [F_BACKLOG]: read.promise },
       );
       await store.load('FLT');
       const changed = store.filter(BUGS);
       const between = store.more('backlog');
-      await vi.waitFor(() => expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(1));
       read.open();
       await changed;
-      old.open();
       expect(await between).toBeNull();
+      expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(0);
+      expect(asked(`${F_BACKLOG.slice(4)}&cursor=f1`)).toBe(0);
       expect(keys('backlog')).toEqual(['FLT-2']);
     });
 

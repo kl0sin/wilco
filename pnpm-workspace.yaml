@@ -23,3 +23,5 @@ overrides:
   # Security fixes for eslint and the MCP client (in the API's tests, and a runtime dependency of packages/cli, which is published apart); neither is in the image. Drop when the parents require these themselves.
   cross-spawn@<7.1.1: ^7.1.1
   minimatch@>=11 <11.0.8: ^11.0.8
+  # Security fixes for css-what, in the web build's critical-CSS step (@angular/build > beasties); not in the image. Drop when beasties requires 8.1.0 itself.
+  css-what@<8.1.0: ^8.1.0

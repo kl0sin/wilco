@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** Animations that are still moving: running and longer than the 0.01 ms the reduced-motion tokens leave. Shared by the styleguide's motion checks and the flows' sign-in check, so both judge "nothing moves" alike. */
 export const moving = (page: Page) =>
@@ -9,8 +9,38 @@ export const moving = (page: Page) =>
         (animation) =>
           animation.playState === 'running' && Number(animation.effect?.getTiming().duration) > 1,
       )
-      .map((animation) => (animation as CSSAnimation).animationName ?? 'transition'),
+      .map((animation) => {
+        const name = (animation as CSSAnimation).animationName;
+        if (name) return name;
+        // Anything else says what moves and on which element, so a failure names its cause: a CSS transition its property, a script's animate() (a live read's row slide, a glide) as such.
+        const target = (animation.effect as KeyframeEffect | null)?.target;
+        const where = target
+          ? `${target.tagName.toLowerCase()}${[...target.classList].map((each) => `.${each}`).join('')}`
+          : '?';
+        const property = (animation as Partial<CSSTransition>).transitionProperty;
+        return property ? `transition ${property} on ${where}` : `animate() on ${where}`;
+      }),
   );
+
+/** Turns reduced motion on once nothing moves: a motion that began before (a live read's row slide, 280 ms) keeps its length after the switch, and a check right after would catch it (issue-comments:844, 2026-12-13). */
+export async function reduceMotion(page: Page): Promise<void> {
+  // Loops (the live beacon) never end and have their own reduced pose: only a motion with an end is waited for.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === 'running' &&
+                animation.effect?.getTiming().iterations !== Infinity,
+            ).length,
+      ),
+    )
+    .toBe(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+}
 
 /** What a caught motion's element shows at one moment of the motion's own clock: its translation, its opacity, and the top of `probe` (the element itself by default) from the top of `from` (the window by default). */
 export type MotionPoint = { x: number; y: number; opacity: number; top: number };

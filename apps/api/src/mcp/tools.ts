@@ -116,6 +116,7 @@ import { PDF_PAGES, readPdf } from '../attachments/pdf.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { CodeService } from '../code/code.service.js';
 import type { ReleasesService } from '../code/releases.service.js';
+import type { RulesService } from '../code/rules.service.js';
 import type { FollowService } from '../for-you/follow.service.js';
 import type { ForYouService } from '../for-you/for-you.service.js';
 import type { LinkService } from '../issues/link.service.js';
@@ -171,6 +172,7 @@ export type ToolContext = {
   follows: FollowService;
   code: CodeService;
   releases: ReleasesService;
+  rules: RulesService;
   attachments: AttachmentService;
   fileLinks: FileLinkService;
   guide: Guide; // the guide's index, read at start (help prototype)
@@ -355,7 +357,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Get a project's schema",
       description:
-        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields: each with its kind, its options, whether it is required and the types it is for, which create_issue and update_issue take in fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
+        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields: each with its kind, its options, whether it is required and the types it is for, which create_issue and update_issue take in fields; and the rules that move its issues with their code. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
       inputSchema: withJsonSchema(getProjectSchemaInput),
       outputSchema: withJsonSchema(getProjectSchemaOutput),
       annotations: READ,
@@ -369,7 +371,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           ...schema,
           sprints: (await planning.sprints(access, schema.key)).sprints,
         });
-        return { text: schemaLines(detail), structured: detail };
+        const rules = await context.rules.sentences(access, schema.key);
+        return { text: schemaLines(detail, rules ?? undefined), structured: detail };
       }, logger),
   );
 
@@ -1636,7 +1639,8 @@ const UPDATE_FIELDS = Object.keys(updateIssueInput.shape).filter(
   (field): field is keyof typeof updateIssueInput.shape => field !== 'key' && field !== 'version',
 );
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// In any case, as the contracts' z.uuid() takes it; handed on in lower case, as ids are stored and compared.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // An assignee as create_issue and update_issue take it (MCP connect, delivery A1): "me", an id, or a person's whole name (any case) or email address that matches exactly one person find_users would find for this token; anything else is refused naming the people it could be, so the assistant asks instead of guessing.
 async function assigneeOf(
@@ -1645,8 +1649,10 @@ async function assigneeOf(
   value: string | null | undefined,
   said = 'can be assigned here',
 ): Promise<string | null | undefined> {
-  if (value === undefined || value === null || value === 'me' || UUID.test(value))
-    return resolveMe(access, value);
+  // "me" in any case: a person field's value comes as sent (assignee's contract already lower-cases it).
+  if (value?.toLowerCase() === 'me') return resolveMe(access, 'me');
+  if (value === undefined || value === null) return value;
+  if (UUID.test(value)) return value.toLowerCase();
   const exact = await people.find(access, value, 10, true);
   const [only] = exact;
   if (only && exact.length === 1) return only.id;
@@ -1832,16 +1838,21 @@ async function customValuesOf(
   return { values, names, fields, project: oneLine(schema.name), people };
 }
 
-// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name; any other error as it is.
+// A refusal of the service's check of custom values in words: one sentence per field, keyed by the field's name, after the service's own sentence when a built-in field is refused too; any other error as it is.
 function customRefusal(custom: CustomSent | undefined) {
   return (error: unknown): never => {
     if (custom === undefined || !isApiError(error, 'validation_failed')) throw error;
-    const { fields } = error.getResponse() as { fields: Record<string, string> };
+    const { fields, message } = error.getResponse() as {
+      fields: Record<string, string>;
+      message: string;
+    };
     const said: string[] = [];
     const named: Record<string, string> = {};
+    let builtIn = false;
     for (const [key, code] of Object.entries(fields)) {
       const field = custom.fields.find((f) => key === `customValues.${f.id}`);
       if (!field) {
+        builtIn = true;
         named[key] = code;
         continue;
       }
@@ -1857,6 +1868,7 @@ function customRefusal(custom: CustomSent | undefined) {
       );
     }
     if (said.length === 0) throw error;
+    if (builtIn) said.unshift(message);
     throw apiError(422, 'validation_failed', said.join(' '), { fields: named });
   };
 }

@@ -1,4 +1,4 @@
-import type { BoardCard, LastChange, PersonRef } from '@wilco/contracts';
+import type { BoardCard, LastChange, PersonRef, Via } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
@@ -50,6 +50,8 @@ type Row = {
   field_key: string | null;
   new_display: string | null;
   actor_id: string | null;
+  via: string | null;
+  client_name: string | null;
   actor_name: string | null;
   actor_image: string | null;
   last_at: Date | null;
@@ -78,7 +80,7 @@ export async function cardSignals(
   if (ids.length === 0) return new Map();
   const { rows } = await sql<Row>`
     select i.id, i.resolution, s.category, i.status_id,
-      last.kind, last.field_key, last.new_display, last.actor_id, last.occurred_at as last_at,
+      last.kind, last.field_key, last.new_display, last.actor_id, last.via, last.client_name, last.occurred_at as last_at,
       u.name as actor_name, u.image as actor_image,
       coalesce((
         select array_agg(d order by d) from (
@@ -98,7 +100,7 @@ export async function cardSignals(
     from issue i
     join status s on s.id = i.status_id
     left join lateral (
-      select e.kind, e.field_key, e.new_display, e.actor_id, e.occurred_at
+      select e.kind, e.field_key, e.new_display, e.actor_id, e.via, e.client_name, e.occurred_at
       from issue_event e
       where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null
       order by e.occurred_at desc, e.id desc
@@ -128,6 +130,8 @@ export async function cardSignals(
               field: row.field_key,
               newDisplay: row.new_display,
               actor,
+              via: row.via as Via,
+              clientName: row.client_name,
               at: row.last_at.toISOString(),
             };
       return [

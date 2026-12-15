@@ -560,12 +560,14 @@ export class UpdateStream {
   /** The toast's Undo of a post: the update deleted, so the stream keeps the line; the board and the header read again; focus back in the composer. */
   private async takeBack(id: string): Promise<void> {
     this.toasts.withdraw();
+    const standing = this.toasts.standing();
     refocusAfterRender(this.injector, this.host, () => this.field());
     const result = await this.ideas.takeBack(id);
     if (result.ok) {
       this.markDeleted(id);
       void this.page.refresh(this.key());
-      this.toasts.show($localize`Taken back.`, 'done');
+      // A toast shown meanwhile (another change’s, with its own Undo, even in the same words) stays: the late "Taken back." never takes its place.
+      if (this.toasts.standing() === standing) this.toasts.show($localize`Taken back.`, 'done');
     } else this.toasts.show($localize`The update was not taken back. Try again.`);
     refocusAfterRender(this.injector, this.host, () => this.field());
   }

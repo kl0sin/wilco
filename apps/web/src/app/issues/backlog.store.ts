@@ -22,6 +22,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { OwnChanges } from '../live/own-changes';
 import { ForYouClient } from '../session/for-you.client';
 import { newId } from '../api/new-id';
 import { FilterChoices } from './filter-choices';
@@ -119,6 +120,22 @@ const sameEpic = (a: EpicRef | null | undefined, b: EpicRef | null): boolean =>
 /** The backlog's filter: the board's keys, never a status or a sprint (filters design, "The filters, and their order"). */
 const backlogFilters = (filters: Filters): Filters => ({ ...filters, status: [], sprint: [] });
 /** Filter pairs as more of a query that already has a key. */
+/** An epic moved among the epics (its group's head): to its place before or after another. */
+interface EpicMove {
+  key: string;
+  place: Pick<Place, 'before' | 'after'>;
+}
+
+/** The epics with `key` put at its place; as they were when either is not among them. */
+function epicMoved<E extends { key: string }>(items: readonly E[], { key, place }: EpicMove): E[] {
+  const moving = items.find((epic) => epic.key === key);
+  const others = items.filter((epic) => epic.key !== key);
+  const anchor = others.findIndex((epic) => epic.key === (place.before ?? place.after));
+  if (!moving || anchor < 0) return [...items];
+  const at = place.before !== undefined ? anchor : anchor + 1;
+  return [...others.slice(0, at), moving, ...others.slice(at)];
+}
+
 const andPairs = (pairs: readonly [string, string][]): string =>
   pairs.map(([name, value]) => `&${name}=${encodeURIComponent(value)}`).join('');
 
@@ -196,14 +213,27 @@ export class BacklogStore {
   private loadingEpics = false;
   /** Counts loads: an answer that arrives after the next load began is for a page no longer shown. */
   private run = 0;
+  /** The page's load on its way (`loaded`). */
+  private loading: Promise<void> | null = null;
   /** Counts quiet reloads and sprint reads, so only the latest of each is kept. */
   private reloads = 0;
+  /** Reloads on their way. */
+  private reloading = 0;
+  /** The epics moved here (`moveEpic`): a read that began before one, or answered while it was on its way, shows it on top of its own order. */
+  private epicMoves = new OwnChanges<EpicMove>();
+  /** The rows added here (`add`): a read that began before the add answered may not hold one, so it stays at the bottom of its list over that read. */
+  private adds = new OwnChanges<{ list: ListId; item: IssueListItem }>();
   private sprintReads = 0;
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
   /** The moves on their way, one after another. */
   private queue: Promise<unknown> = Promise.resolve();
   private loadingMore = new Set<ListId>();
+  /** Pages of Show more on their way, which a quiet read again (`reread`) waits for, and those reads on their way, which a page of Show more waits for: one never paints over the other, so the pages counted are the pages shown. */
+  private readonly mores = new Set<Promise<unknown>>();
+  private readonly rereads = new Set<Promise<unknown>>();
+  /** The pages Show more brought to each list beyond its first: a read again reads each list on by as many, never by the rows a move brought in (a list a move grew is not a page longer). */
+  private extraPages = new Map<ListId, number>();
   private planning = false;
   /** How the page shows a group read back after a join that kept its place, so its rows slide to make room for the row instead of jumping (the page's reorder motion); at once when unset. */
   slide: ((change: () => void, lists: readonly ListId[]) => Promise<void>) | null = null;
@@ -229,16 +259,29 @@ export class BacklogStore {
     this.failed = null;
     this.planning = false;
     this.loadingMore = new Set();
+    this.extraPages.clear();
+    this.epicMoves = new OwnChanges();
+    this.adds = new OwnChanges();
     this.pending = [];
     this.away.clear();
     this.stateValue.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const loaded = await this.read(key, run);
       // A filter change asked meanwhile read the page after this load began, and answered first: its lists stay.
       if (loaded === null || this.stateValue() === 'ready') return;
       if (typeof loaded === 'string') this.stateValue.set(loaded);
       else this.show(loaded);
     });
+    this.loading = loading;
+    return loading;
+  }
+
+  /** Resolves once the page's load on its way has answered (and any load that took its place): a live read waits for it, as the load may have begun before the change. */
+  async loaded(): Promise<void> {
+    for (let first = this.loading; first && this.stateValue() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
   }
 
   /** The next page of a list: true when it came, false when it could not be loaded (the rows stay), null when nothing was asked (no more, or one on its way) or the page moved on. */
@@ -247,18 +290,25 @@ export class BacklogStore {
     if (cursor === null || this.loadingMore.has(id)) return Promise.resolve(null);
     const { key, run, generation } = this;
     this.loadingMore.add(id);
-    return trackPending(this.tasks, async () => {
+    return this.during(this.mores, async () => {
       try {
+        // A quiet read again on its way replaces the lists: the page is read on from where it leaves this one.
+        if (this.rereads.size) await Promise.allSettled([...this.rereads]);
+        const from = this.cursorsValue().get(id) ?? null;
+        if (this.run !== run || this.generation !== generation || from === null) return null;
         const page = await this.api.get(
-          `${this.listPath(key, id, this.shownValue(), GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
+          `${this.listPath(key, id, this.shownValue(), GROUP_MORE)}&cursor=${encodeURIComponent(from)}`,
           issueListSchema,
         );
         if (this.run !== run || this.generation !== generation) return null;
+        // The list was read again meanwhile from its first page (an early end's read): this page does not follow the rows it shows.
+        if ((this.cursorsValue().get(id) ?? null) !== from) return null;
         if (!page.ok) return false;
         // A row any list already shows is not repeated: one moved meanwhile, or a page that overlaps the last.
         const ids = new Set([...this.base.values()].flat().map((item) => item.id));
         const fresh = page.data.items.filter((item) => !ids.has(item.id));
         this.cursorsValue.update((cursors) => new Map(cursors).set(id, page.data.nextCursor));
+        this.extraPages.set(id, (this.extraPages.get(id) ?? 0) + 1);
         this.paint(new Map(this.base).set(id, [...(this.base.get(id) ?? []), ...fresh]));
         return true;
       } finally {
@@ -451,6 +501,7 @@ export class BacklogStore {
       // A repeated create answers with the issue it made first.
       if (!shown.some((existing) => existing.id === item.id))
         this.paint(new Map(this.base).set(list, [...shown, item]));
+      this.adds.saved({ list, item });
       return answer;
     });
   }
@@ -458,6 +509,8 @@ export class BacklogStore {
   /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. */
   switchView(view: BacklogView): Promise<void> {
     this.wanted = view;
+    // The other view's lists start at their first pages.
+    this.extraPages.clear();
     return this.refresh();
   }
 
@@ -476,26 +529,44 @@ export class BacklogStore {
 
   /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
   refresh(): Promise<void> {
-    return trackPending(this.tasks, () => this.reload(this.run));
+    // After the pages of Show more on their way, and before those pressed meanwhile, as `reread`.
+    const { run } = this;
+    const mores = [...this.mores];
+    return this.during(this.rereads, async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run);
+    });
   }
 
-  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped. */
+  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before a change is dropped. The same filter again (Try again, or a change back to the filter shown) is no change: those reads go on, dropped only if lists with another filter are painted (`show`), and with the filter shown the read waits for the pages of Show more on their way and reads on by them, as `reread` does. */
   filter(next: Filters): Promise<void> {
-    this.asked = backlogFilters(next);
-    this.stale();
+    const asked = backlogFilters(next);
+    const changed = filtersKey(asked) !== filtersKey(this.asked);
+    this.asked = asked;
+    const same = filtersKey(this.asked) === filtersKey(this.shownValue());
+    if (changed && !same) this.stale();
     this.refreshingValue.set(true);
     const { run } = this;
-    const done = this.queue.then(() => this.reload(run));
+    const mores = same ? [...this.mores] : [];
+    const done = this.queue.then(async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run);
+    });
     this.queue = done;
-    return trackPending(this.tasks, () => done);
+    // A page of Show more pressed meanwhile is read after this, as after `reread`.
+    return this.during(this.rereads, () => done);
   }
 
-  /** A change made in the preview (issue preview design, "Walking"): every list read again quietly after the moves on their way, its answer drawn through `draw` (the page's reorder motion). */
+  /** A change made in the preview (issue preview design, "Walking"), or a live read: every list read again quietly after the moves and the pages of Show more on their way, its answer drawn through `draw` (the page's reorder motion). */
   reread(draw: (change: () => void) => Promise<void>): Promise<void> {
     const { run } = this;
-    const done = this.queue.then(() => this.reload(run, draw));
+    const mores = [...this.mores];
+    const done = this.queue.then(async () => {
+      await Promise.allSettled(mores);
+      return this.reload(run, draw);
+    });
     this.queue = done;
-    return trackPending(this.tasks, () => done);
+    return this.during(this.rereads, () => done);
   }
 
   /** The Showing line's Try again: the address's filter read again. */
@@ -740,6 +811,8 @@ export class BacklogStore {
       this.shownValue.set(loaded.filters);
       this.shownRevisionValue.update((revision) => revision + 1);
       this.stale();
+      // Other lists: their first pages only.
+      this.extraPages.clear();
     }
     this.showBacklog(loaded);
     this.stateValue.set('ready');
@@ -774,14 +847,11 @@ export class BacklogStore {
   moveEpic(key: string, place: Pick<Place, 'before' | 'after'>): Promise<PlanOutcome> {
     const epics = this.epicsValue();
     const items = epics?.items ?? [];
-    const moving = items.find((epic) => epic.key === key);
-    const others = items.filter((epic) => epic.key !== key);
-    const anchor = others.findIndex((epic) => epic.key === (place.before ?? place.after));
-    if (!epics || !moving || anchor < 0) return Promise.resolve({ ok: true });
-    const at = place.before !== undefined ? anchor : anchor + 1;
-    const next = [...others.slice(0, at), moving, ...others.slice(at)];
-    if (next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
+    const next = epicMoved(items, { key, place });
+    if (!epics || next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
     this.epicsValue.set({ ...epics, items: next });
+    const move = { key, place };
+    this.epicMoves.add(move);
     const { run } = this;
     const send = async (): Promise<PlanOutcome> => {
       if (this.run !== run) return DROPPED;
@@ -791,7 +861,12 @@ export class BacklogStore {
         orderPlacedSchema,
       );
       if (this.run !== run) return DROPPED;
-      if (result.ok) return result.data.move ? { ok: true, move: result.data.move } : { ok: true };
+      if (result.ok) {
+        this.epicMoves.saved(move);
+        return result.data.move ? { ok: true, move: result.data.move } : { ok: true };
+      }
+      // Refused: no read puts it back; those made since stay on top of what the read brings.
+      this.epicMoves.drop(move);
       const reason = orderRefusal(result);
       await this.reload(run);
       return { ok: false, reason };
@@ -801,14 +876,46 @@ export class BacklogStore {
     return trackPending(this.tasks, () => done);
   }
 
-  /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
-  private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
+  /** Runs `work` as a pending task, held in `running` until it settles. */
+  private during<T>(running: Set<Promise<unknown>>, work: () => Promise<T>): Promise<T> {
+    const done = trackPending(this.tasks, work);
+    running.add(done);
+    const settled = () => running.delete(done);
+    done.then(settled, settled);
+    return done;
+  }
+
+  /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. A page of Show more pressed meanwhile waits for it (`rereads`), so it reads on from the lists this shows; it never waits for one itself, as it may run inside the move queue, which a page pressed during a queued read again waits on (`keepGrown` keeps a page that answers while it reads on). */
+  private reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
+    return this.during(this.rereads, async () => {
+      ++this.reloading;
+      try {
+        await this.readAll(run, draw);
+      } finally {
+        --this.reloading;
+      }
+    });
+  }
+
+  private async readAll(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
     const filters = this.asked;
+    const epicMoves = this.epicMoves.mark();
+    const adds = this.adds.mark();
     const loaded = await this.read(this.key, run);
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
     // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
     if (filtersKey(filters) !== filtersKey(this.asked)) return;
+    // The same filter: every list is read on by the pages Show more brought, so they stay (a live read follows the person’s own moves too).
+    if (
+      typeof loaded !== 'string' &&
+      filtersKey(loaded.filters) === filtersKey(this.shownValue())
+    ) {
+      const counted = await this.readOn(loaded, run);
+      if (this.run !== run || this.reloads !== mine) return;
+      // With nothing awaited before the paint below (a read again with `draw` waited for Show more), so no page answers in between.
+      this.keepGrown(loaded, counted);
+    }
     this.refreshingValue.set(false);
     if (loaded === 'missing') this.stateValue.set('missing');
     else if (loaded === 'failed') {
@@ -817,23 +924,113 @@ export class BacklogStore {
         this.updateFailedValue.set(true);
     } else {
       this.updateFailedValue.set(false);
-      if (draw) await draw(() => this.show(loaded));
-      else this.show(loaded);
+      if (draw) await draw(() => this.show(this.kept(loaded, epicMoves, adds)));
+      else this.show(this.kept(loaded, epicMoves, adds));
     }
   }
 
-  /** Every list's first page again, for the sprints given (after an early end moved issues). */
-  private async readLists(key: string, list: SprintList, run: number): Promise<void> {
-    const { generation } = this;
-    const [backlog, pages] = await Promise.all([
-      this.readBacklog(key, this.shownValue()),
-      this.sprintPages(key, list, this.shownValue()),
-    ]);
-    if (this.run !== run) return;
-    // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
-    if (this.generation !== generation) return this.reload(run);
-    if (!backlog.ok || pages === null) return;
-    this.showBacklog(this.listsOf(backlog.data, list, pages));
+  /** What changed here while `loaded` was on its way stays over it (a live read can begin just before): a row added (`keepAdds`), a fold opened meanwhile keeps the rows it read, which this read left out as closed; the epics moved here that this read cannot hold yet (on their way, or saved since it began) are put on top of its order, which the move's own nudge reads again. */
+  private kept(loaded: Loaded, epicMoves: number, adds: number): Loaded {
+    const { epics } = loaded;
+    if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) return loaded;
+    this.keepAdds(loaded.lists, loaded.cursors, this.adds.since(adds));
+    if (!epics) return loaded;
+    const lists = new Map(loaded.lists);
+    const cursors = new Map(loaded.cursors);
+    const groups = new Set<ListId>([...epics.items.map(groupOf), NO_EPIC]);
+    for (const [id, rows] of this.base)
+      if (
+        isGroup(id) &&
+        groups.has(id) &&
+        !lists.has(id) &&
+        !loaded.failed.has(id) &&
+        !this.closed.has(id)
+      ) {
+        lists.set(id, [...rows]);
+        cursors.set(id, this.cursorsValue().get(id) ?? null);
+      }
+    const items = this.epicMoves.since(epicMoves).reduce(epicMoved, epics.items);
+    return { ...loaded, lists, cursors, epics: { ...epics, items } };
+  }
+
+  /** The rows added here that `lists` (a read's answer) cannot hold yet (`adds`, from `this.adds`) and does not (nor `elsewhere`, the rows of the lists it leaves as they are), put back at the bottom of their list where `add` put them: only a list read to its end, as `add` does. */
+  private keepAdds(
+    lists: Map<ListId, IssueListItem[]>,
+    cursors: ReadonlyMap<ListId, string | null>,
+    adds: readonly { list: ListId; item: IssueListItem }[],
+    elsewhere: readonly IssueListItem[] = [],
+  ): void {
+    const held = new Set([...lists.values(), elsewhere].flat().map((item) => item.id));
+    for (const { list, item } of adds) {
+      const rows = lists.get(list);
+      if (rows && (cursors.get(list) ?? null) === null && !held.has(item.id))
+        lists.set(list, [...rows, item]);
+    }
+  }
+
+  /** Reads each list of `loaded` on by the pages Show more brought it; a page that fails leaves that list at what came. Answers the pages it counted for each list. */
+  private async readOn(loaded: Loaded, run: number): Promise<Map<ListId, number>> {
+    const counted = new Map<ListId, number>();
+    await Promise.all(
+      [...loaded.lists].map(async ([id, first]) => {
+        const pages = this.extraPages.get(id) ?? 0;
+        counted.set(id, pages);
+        let rows = first;
+        let cursor = loaded.cursors.get(id) ?? null;
+        for (let read = 0; cursor !== null && read < pages; read++) {
+          const page: ApiResult<IssueList> = await this.api.get(
+            `${this.listPath(this.key, id, loaded.filters, GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
+            issueListSchema,
+          );
+          if (this.run !== run || !page.ok) break;
+          const ids = new Set(rows.map((item) => item.id));
+          rows = [...rows, ...page.data.items.filter((item) => !ids.has(item.id))];
+          cursor = page.data.nextCursor;
+        }
+        loaded.lists.set(id, rows);
+        loaded.cursors.set(id, cursor);
+      }),
+    );
+    return counted;
+  }
+
+  /** A list a page of Show more grew while `readOn` read (one on its way when the read began) keeps what it shows, that page with it, so the pages counted are the pages shown; a row another list of `loaded` holds leaves it (moved meanwhile). */
+  private keepGrown(loaded: Loaded, counted: ReadonlyMap<ListId, number>): void {
+    for (const [id, pages] of counted) {
+      const shown = this.base.get(id);
+      if (!shown || (this.extraPages.get(id) ?? 0) === pages) continue;
+      const elsewhere = new Set(
+        [...loaded.lists].flatMap(([other, rows]) =>
+          other === id ? [] : rows.map((row) => row.id),
+        ),
+      );
+      loaded.lists.set(
+        id,
+        shown.filter((row) => !elsewhere.has(row.id)),
+      );
+      loaded.cursors.set(id, this.cursorsValue().get(id) ?? null);
+    }
+  }
+
+  /** Every list's first page again, for the sprints given (after an early end moved issues). A page of Show more pressed meanwhile waits for it, as for `reload`; one already on its way is dropped once these show (`more`). */
+  private readLists(key: string, list: SprintList, run: number): Promise<void> {
+    return this.during(this.rereads, async () => {
+      const { generation } = this;
+      const adds = this.adds.mark();
+      const [backlog, pages] = await Promise.all([
+        this.readBacklog(key, this.shownValue()),
+        this.sprintPages(key, list, this.shownValue()),
+      ]);
+      if (this.run !== run) return;
+      // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
+      if (this.generation !== generation) return this.reload(run);
+      if (!backlog.ok || pages === null) return;
+      // First pages only: a later read again reads none of the pages Show more brought before.
+      this.extraPages.clear();
+      const lists = this.listsOf(backlog.data, list, pages);
+      this.keepAdds(lists.lists, lists.cursors, this.adds.since(adds));
+      this.showBacklog(lists);
+    });
   }
 
   /** The lists for the sprints given: those already shown kept, a new sprint's first page read, an ended sprint's dropped. */
@@ -930,9 +1127,10 @@ export class BacklogStore {
           items: [...(epics?.items ?? []), ...fresh],
           nextCursor: page.data.nextCursor,
         }));
+        const adds = this.adds.mark();
         const groups = await this.readGroups(key, fresh.map(groupOf), filters);
         if (this.run !== run || this.generation !== generation) return null;
-        this.merge(groups);
+        this.merge(groups, adds);
         return true;
       } finally {
         if (this.run === run && this.generation === generation) this.loadingEpics = false;
@@ -945,25 +1143,33 @@ export class BacklogStore {
     this.closed.add(id);
   }
 
-  /** A fold opened: its first page is read unless the group already has its rows (null). */
+  /** A fold opened: its first page is read unless the group already has its rows (null) and no reload is on its way, which began while it was closed: it reads nothing for it and keeps the rows it had, from before it closed. */
   unfold(id: GroupId): Promise<boolean | null> {
     this.closed.delete(id);
-    return this.base.has(id) ? Promise.resolve(null) : this.retry(id);
+    return this.base.has(id) && this.reloading === 0 ? Promise.resolve(null) : this.retry(id);
   }
 
   /** A group's first page again ("This group did not load." and Try again): true when it came. */
   retry(id: GroupId): Promise<boolean> {
     const { key, run, generation } = this;
+    const adds = this.adds.mark();
     return trackPending(this.tasks, async () => {
       const groups = await this.readGroups(key, [id], this.shownValue());
       if (this.run !== run || this.generation !== generation) return false;
-      this.merge(groups);
+      this.extraPages.delete(id);
+      this.merge(groups, adds);
       return !groups.failed.has(id);
     });
   }
 
-  /** Groups read on their own put beside the lists shown. */
-  private merge({ lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>): void {
+  /** Groups read on their own put beside the lists shown, with the rows added here since `adds` (the read's mark) that they cannot hold yet. */
+  private merge(
+    { lists, cursors, failed }: Pick<Backlog, 'lists' | 'cursors' | 'failed'>,
+    adds: number,
+  ): void {
+    // A row the lists not read hold (moved there meanwhile) is not put back here too.
+    const elsewhere = [...this.base].flatMap(([id, rows]) => (lists.has(id) ? [] : rows));
+    this.keepAdds(lists, cursors, this.adds.after(adds), elsewhere);
     this.failedValue.update((now) => {
       const next = new Set([...now].filter((id) => !lists.has(id)));
       failed.forEach((id) => next.add(id));
@@ -980,6 +1186,7 @@ export class BacklogStore {
       // Closed after its rows came: they are forgotten, so opening it reads it again with the row where it now is.
       const lists = new Map(this.base);
       lists.delete(to);
+      this.extraPages.delete(to);
       this.cursorsValue.update((now) => {
         const next = new Map(now);
         next.delete(to);
@@ -992,17 +1199,21 @@ export class BacklogStore {
     const complete = (this.cursorsValue().get(to) ?? null) === null;
     const limit = Math.min(READ_BACK_MAX, Math.max(1, shown + (complete ? joined : 0)));
     const { generation } = this;
+    const adds = this.adds.mark();
     const page = await this.api.get(
       this.listPath(this.key, to, this.shownValue(), limit),
       issueListSchema,
     );
     if (this.run !== run || this.generation !== generation || !page.ok) return;
     const show = () =>
-      this.merge({
-        lists: new Map([[to, page.data.items]]),
-        cursors: new Map([[to, page.data.nextCursor]]),
-        failed: new Set(),
-      });
+      this.merge(
+        {
+          lists: new Map([[to, page.data.items]]),
+          cursors: new Map([[to, page.data.nextCursor]]),
+          failed: new Set(),
+        },
+        adds,
+      );
     if (this.slide) await this.slide(show, [to]);
     else show();
   }

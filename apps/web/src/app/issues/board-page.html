@@ -343,7 +343,7 @@
                 <app-board-column
                   hideHead
                   [status]="column.status"
-                  [cards]="column.cards"
+                  [cards]="chosenCards()"
                   [days]="days()"
                   [today]="board.today"
                   [canMove]="canMove()"
@@ -390,10 +390,15 @@
           <app-board-done-rail
             [folded]="doneFolded()"
             [style.--lane-i]="columns().length"
+            [style.--board-done-panel.px]="doneWidth()"
             [statuses]="lanes().done"
             [dragged]="dragged()"
             [accepts]="accepts()"
+            [width]="doneWidth()"
+            [most]="doneMost()"
             (fold)="foldDone($event)"
+            (wanted)="resizeDone($event)"
+            (settled)="keepDoneWidth()"
           >
             <app-board-done-panel
               [statuses]="lanes().done"

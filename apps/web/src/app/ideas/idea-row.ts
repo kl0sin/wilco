@@ -156,6 +156,7 @@ function valueWords(
                   (pointerdown)="acts!.wantPeople()"
                   (focusin)="acts!.wantPeople()"
                   (picked)="pickOwner($event)"
+                  (opened)="pin('owner', null)"
                 >
                   <ng-template
                     appSelectOption
@@ -209,6 +210,7 @@ function valueWords(
                   [about]="about()"
                   [emptyLabel]="optionsLine(fact.field)"
                   (picked)="pickField(fact.field, $event)"
+                  (opened)="pin(fact.field.id, fact.field)"
                 >
                   <ng-template
                     appSelectOption
@@ -269,6 +271,7 @@ function valueWords(
                     [about]="about()"
                     [emptyLabel]="optionsLine(field)"
                     (picked)="pickField(field, $event)"
+                    (opened)="pin(field.id, field)"
                   >
                     <ng-template
                       appSelectOption
@@ -350,6 +353,7 @@ function valueWords(
         (pointerdown)="acts!.wantPeople()"
         (focusin)="acts!.wantPeople()"
         (picked)="pickField(field, $event)"
+        (opened)="pin(field.id, field)"
       >
         <ng-template
           appSelectOption
@@ -729,17 +733,35 @@ export class IdeaRow {
     };
   }
 
+  /** The value and version each open select opened on (review 2026-12-11): a pick over a value a live read changed meanwhile sends that version and meets the conflict, as the issue's Labels do. */
+  private readonly pins = new Map<string, { value: string | null; version: number }>();
+
+  protected pin(slot: string, field: BoardField | null): void {
+    const value = field ? this.valueOf(field) : (this.idea().owner?.id ?? null);
+    this.pins.set(slot, { value, version: this.idea().version });
+  }
+
+  /** The pinned version when the slot's value changed since its select opened. */
+  private basedOn(slot: string, now: string | null): number | undefined {
+    const pin = this.pins.get(slot);
+    this.pins.delete(slot);
+    return pin && pin.value !== now ? pin.version : undefined;
+  }
+
   protected pickOwner(id: string | null): void {
     const row = this.idea();
-    if (!this.acts || id === (row.owner?.id ?? null)) return;
-    void this.acts.edit(row, 'owner', { assigneeId: id });
+    const now = row.owner?.id ?? null;
+    const basedOn = this.basedOn('owner', now);
+    if (!this.acts || id === now) return;
+    void this.acts.edit(row, 'owner', { assigneeId: id }, basedOn);
   }
 
   protected pickField(field: BoardField, value: string | null): void {
     const row = this.idea();
     const next = value === CLEAR ? null : value;
+    const basedOn = this.basedOn(field.id, this.valueOf(field));
     if (!this.acts || next === this.valueOf(field)) return;
-    void this.acts.edit(row, field.id, { customValues: { [field.id]: next } });
+    void this.acts.edit(row, field.id, { customValues: { [field.id]: next } }, basedOn);
   }
 
   protected post(draft: UpdateDraft): void {

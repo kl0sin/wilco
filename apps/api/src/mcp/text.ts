@@ -164,7 +164,11 @@ function fieldLines(project: Omit<ProjectDetail, 'role' | 'configVersion'>): str
 }
 
 // A project's schema as the model reads it: types, statuses with their category and resolutions, open sprints, moves, its fields, priorities and sizes; "Archived." under the name when it is.
-export function schemaLines(project: z.infer<typeof getProjectSchemaOutput>): string {
+export function schemaLines(
+  project: z.infer<typeof getProjectSchemaOutput>,
+  // A delivery project's rules that move issues with their code, one sentence each (code rules design, decision 11); none for an Ideas project.
+  rules?: readonly string[],
+): string {
   const { sprints } = project;
   const names = new Map(project.statuses.map((status) => [status.id, oneLine(status.name)]));
   const { transitions } = project;
@@ -204,6 +208,11 @@ export function schemaLines(project: z.infer<typeof getProjectSchemaOutput>): st
             .join(', ')
     }`,
     ...moves,
+    ...(rules === undefined
+      ? []
+      : rules.length === 0
+        ? ['Rules from the code: none, wilco moves no issue by itself.']
+        : ['Rules from the code:', ...rules.map((rule) => `- ${oneLine(rule)}`)]),
     ...fieldLines(project),
     `Priorities: ${prioritySchema.options.join(', ')}`,
     `Sizes: ${sizeSchema.options.join(', ')}`,
@@ -665,7 +674,10 @@ export function forYouReason(item: ForYouItem, me: string): string {
     if (run.phrases.at(-1) !== said) run.phrases.push(said);
     if (index === lastQuoted) run.quoted = true;
   }
-  const names = new Map(item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? '']));
+  // An act without a person is wilco's own: a code rule's move or a sprint's end.
+  const names = new Map(
+    item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? 'wilco']),
+  );
   const quote = item.quote === null ? null : oneLine(item.quote.text);
   const clauses = runs.slice(0, 3).map((run, index) => {
     const acts = forYouJoined(run.phrases, item.more && index === runs.length - 1);
@@ -985,11 +997,32 @@ function changeWords(change: HistoryChange): string {
 }
 
 // One line per change, newest entry first: `2026-11-20 14:02 UTC  Anna K., over MCP (Claude Code): moved this from To do to In progress, note "…"`.
+// What made a code rule work, short: " (#42 by maja-w)", " (feature/dsp-221 by jan-s)", " (production)".
+function causeWords(cause: HistoryPage['items'][number]['cause']): string {
+  if (cause === undefined) return '';
+  const what =
+    cause.number !== null
+      ? `#${cause.number}`
+      : cause.environment !== null
+        ? oneLine(cause.environment)
+        : cause.branch !== null
+          ? oneLine(cause.branch)
+          : null;
+  if (what === null) return '';
+  return ` (${what}${cause.login === null ? '' : ` by ${oneLine(cause.login)}`})`;
+}
+
 export function historyLines({ items, nextCursor }: HistoryPage): string {
   if (items.length === 0) return 'No changes.';
   return [
-    ...items.flatMap(({ occurredAt, actor, via, clientName, changes }) => {
-      const who = `${actor === null ? 'System' : oneLine(actor.name)}, ${VIA[via]}${clientName === null ? '' : ` (${oneLine(clientName)})`}`;
+    ...items.flatMap(({ occurredAt, actor, via, clientName, changes, rule, cause }) => {
+      const by =
+        rule === undefined
+          ? actor === null
+            ? 'System'
+            : oneLine(actor.name)
+          : `Rule ${oneLine(rule.name)}${causeWords(cause)}`;
+      const who = `${by}, ${VIA[via]}${clientName === null ? '' : ` (${oneLine(clientName)})`}`;
       return changes.map(
         (change) =>
           `${when(occurredAt)}  ${who}: ${changeWords(change)}${change.note === undefined ? '' : `, note ${quoted(change.note)}`}`,

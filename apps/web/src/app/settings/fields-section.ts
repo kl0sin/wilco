@@ -19,6 +19,7 @@ import { RadioDirective } from '../ui/atoms/radio';
 import { Switch } from '../ui/atoms/switch';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { EmptyState } from '../ui/molecules/empty-state';
+import { halves } from '../ui/molecules/halves';
 import { refocusInSettings, refusalText, reloaded } from './refusals';
 import { FIELD_KINDS } from './field-kinds';
 import { SettingsStore } from './settings.store';
@@ -26,7 +27,7 @@ import { Enter } from '../ui/atoms/enter-leave';
 
 type Change = Omit<SetProjectField, 'version'>;
 
-/** The project's fields (settings-fields frames 01 to 10; plan M7 decisions 20, 22, 31): every organisation field as a row with its type in words and the switch "Show in Fleet"; when shown, "Show for" all types or chosen types (a checkbox per type) and the Required switch ("A checkbox is never required." for a checkbox field); when off, "Off. Values on issues are kept." Each change is one command with the field's whole switch, never optimistic: the switches show what is stored, and a radio or checkbox put back at once follows the answer. "Chosen types" with none checked keeps the stored switch and says "Choose at least one type." (nothing sent). While one command runs every other control waits (its version would conflict). Empty: "No fields in this organisation yet.", with "Create fields" for whoever may define them. Read-only for a Member or Viewer and for an archived project: Shown or Off and the scope in words. */
+/** The project's fields (settings-fields frames 01 to 10; plan M7 decisions 20, 22, 31): every organisation field as a row with its type in words and the switch "Show in Fleet"; when shown, "Show for" all types or chosen types (a checkbox per type) and the Required switch ("A checkbox is never required." for a checkbox field); when off, "Off. Values on issues are kept." Each change is one command with the field's whole switch, never optimistic: the switches show what is stored, and a radio or checkbox put back at once follows the answer. "Chosen types" with none checked keeps the stored switch and says "Choose at least one type." (nothing sent). While one command runs every other control waits (its version would conflict). Empty: "No fields in this organisation yet.", with "Create fields" for whoever may define them. Read-only for a Member or Viewer and for an archived project: Shown or Off and the scope in words. The rows stand in two fixed columns from 844 px of sheet, in order down the first, then the second (`.wl-pair`, settings-width option 3). */
 @Component({
   selector: 'app-fields-section',
   imports: [
@@ -53,6 +54,7 @@ export class FieldsSection {
   private readonly list = new Intl.ListFormat(inject(LOCALE_ID), { style: 'short', type: 'unit' });
 
   protected readonly fields = computed(() => this.store.settings()?.fields ?? []);
+  protected readonly halves = halves;
   protected readonly types = computed(() => this.store.project()?.types ?? []);
   protected readonly held = computed(() => this.store.busy().size > 0);
   /** Organisation Owners and Admins define fields (decision 18). */

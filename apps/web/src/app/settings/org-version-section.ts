@@ -139,6 +139,12 @@ export function checkedWords(at: Date, now: Date, locale = 'en-US'): string {
     section {
       margin-block-start: var(--space-40);
     }
+    /* Beside General from 844 px of sheet (org-general-section.css): level with its heading. */
+    @container sheet (width >= 844px) {
+      section {
+        margin-block-start: 0;
+      }
+    }
     h2 {
       margin: 0 0 var(--space-16);
     }

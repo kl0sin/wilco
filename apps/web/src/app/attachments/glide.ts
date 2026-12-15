@@ -1,8 +1,6 @@
 import { afterNextRender, type Injector } from '@angular/core';
+import { tokenMs as ms } from '../live/flip';
 import { reducedMotion } from '../ui/atoms/reduced-motion';
-
-const ms = (token: string, fallback: number) =>
-  parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)) || fallback;
 
 /** Runs `change` and lets `targets` that it moved glide from where they stood to where they are, by transform only (attachments design: a new or deleted file's neighbours and the sections below slide). Nothing under reduced motion. */
 export function glide(

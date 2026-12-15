@@ -24,6 +24,8 @@ Open **Backlog** in the project's sidebar. The issues that are in no sprint are 
 
 Your choice and the groups you fold are kept in this browser. A project without an Epic type shows one list only.
 
+The backlog follows other people's changes as they happen: rows they add or move slide into place, and rows they remove fade out, without a reload.
+
 ## Move an issue
 
 Any of these, on screens 900 px wide and wider:

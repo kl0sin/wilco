@@ -222,6 +222,10 @@ export class IssueStore {
   readonly pending = signal<ReadonlySet<string>>(new Set());
   /** Every write on its way (a save, an order, an Undo, a link or a comment call, each with the reads that follow it), until it has its answer, failures included (issue preview design, call 29). */
   private readonly writes = new Set<Promise<unknown>>();
+  /** Counts the writes begun: a live read during which one began and ended (a comment call patches Activity from its answer) paints nothing. */
+  private begun = 0;
+  /** The page's load on its way, which a live read waits for. */
+  private loading: Promise<void> | null = null;
   /** Told every issue the server confirmed for a write (a save, an order, an Undo) or a read again after one, with the issue as answered, even when another key has been loaded since: a frame patches its view's row from it (issue preview plan, task 2a.1). Never told by a first load. */
   onConfirmed: ((issue: Issue) => void) | null = null;
 
@@ -241,6 +245,7 @@ export class IssueStore {
   }
 
   private track<T>(write: Promise<T>): Promise<T> {
+    this.begun++;
     this.writes.add(write);
     const done = () => this.writes.delete(write);
     write.then(done, done);
@@ -272,7 +277,7 @@ export class IssueStore {
     }
     this.held = null;
     if (!quiet) this.state.set('loading');
-    return trackPending(this.tasks, async () => {
+    const loading = trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(key)}`;
       const issue = await this.api.get(path, issueSchema);
       if (this.run !== run) return;
@@ -329,6 +334,8 @@ export class IssueStore {
       if (epics) this.epicChoices.use(project.data.key);
       await Promise.all([this.readSprints(run), epics ? this.epicChoices.loadEpics() : null]);
     });
+    this.loading = loading;
+    return loading;
   }
 
   /** F and the follow line's toggle (For you design, "Following"): the new state shown once the server answered, with the choice that puts the old one back; `failed`, nothing changed; `dropped`, answered for an issue no longer shown. */
@@ -1116,6 +1123,54 @@ export class IssueStore {
     );
   }
 
+  /** A live read (live updates design, decision 9): once every write here has its answer, the issue, its links and Activity's first page are read again quietly; open editors keep what was typed and earlier entries stay (`reloadActivity`). An issue gone, deleted or out of reach shows what a reload would, and a deleted one that came back is shown again. Answers the issue as it was before and the entries the read brought, for the page's marks; null when nothing was read. `painting` runs just before the answer is drawn, for the page to see where its rows stand then (a FLIP's first look). */
+  async live(painting?: () => void): Promise<{ before: Issue; fresh: StreamItem[] } | null> {
+    // A nudge during the page's load is read once it answered: the load may have begun before the change.
+    for (let first = this.loading; first && this.state() === 'loading'; first = this.loading) {
+      await first;
+      if (first === this.loading) break;
+    }
+    await this.drain();
+    if (this.state() === 'deleted') {
+      await this.load(this.key, true);
+      return null;
+    }
+    const before = this.issue();
+    if (this.state() !== 'ready' || !before) return null;
+    const { run } = this;
+    const seen = new Set(this.activity().map(entryKey));
+    return trackPending(this.tasks, async () => {
+      const path = `/issues/${encodeURIComponent(this.key)}`;
+      // Activity's first page beside the issue, so a change shows in Details and Activity in one paint.
+      const activity = this.readActivity();
+      const { begun } = this;
+      const [issue, links] = await Promise.all([
+        this.api.get(path, issueSchema),
+        this.api.get(`${path}/links`, issueLinksSchema),
+        activity.page,
+      ]);
+      if (this.run !== run) return null;
+      if (!issue.ok) {
+        if (issue.status === 404) await this.load(this.key, true);
+        return null;
+      }
+      // A write began meanwhile, even one that has ended: these answers may have left before it, and its own read or answer shows it. One that ended meanwhile confirmed a newer version than this answer holds.
+      if (
+        this.busy() ||
+        this.begun !== begun ||
+        (this.confirmed && issue.data.version < this.confirmed.version)
+      )
+        return null;
+      painting?.();
+      this.confirmed = issue.data;
+      this.issue.set(issue.data);
+      if (links.ok) this.links.set(links.data.items);
+      await this.reloadActivity(run, activity);
+      if (this.run !== run) return null;
+      return { before, fresh: this.activity().filter((item) => !seen.has(entryKey(item))) };
+    });
+  }
+
   /** Reads the issue and its history again without leaving the page, so open editors keep what was typed. True when it did. */
   private async refresh(run: number): Promise<boolean> {
     const path = `/issues/${encodeURIComponent(this.key)}`;
@@ -1136,11 +1191,20 @@ export class IssueStore {
     if (this.run === run && project.ok) this.project.set(project.data);
   }
 
-  /** Reads the first page under the current filter again (plan Task 2.2, "States"). When the loaded list reaches the new page's oldest entry, the new page replaces the entries from the top down to it and the earlier entries and their cursor stay; when it does not, or only the first page was loaded, the new page and its cursor replace the list. Dropped when a filter change or a link read began meanwhile. */
-  private async reloadActivity(run: number): Promise<void> {
+  /** Asks for Activity's first page under the current filter, with what `reloadActivity` checks its answer against. */
+  private readActivity() {
     const show = this.show();
-    const loads = this.activityLoads;
-    const page = await this.api.get(this.activityPath(show), streamPage);
+    return {
+      show,
+      loads: this.activityLoads,
+      page: this.api.get(this.activityPath(show), streamPage),
+    };
+  }
+
+  /** Reads the first page under the current filter again (plan Task 2.2, "States"), or takes `read`, asked for earlier. When the loaded list reaches the new page's oldest entry, the new page replaces the entries from the top down to it and the earlier entries and their cursor stay; when it does not, or only the first page was loaded, the new page and its cursor replace the list. Dropped when a filter change or a link read began meanwhile. */
+  private async reloadActivity(run: number, read = this.readActivity()): Promise<void> {
+    const { show, loads } = read;
+    const page = await read.page;
     if (this.run !== run || this.activityLoads !== loads || !page.ok) return;
     this.activityLoads++;
     const oldest = page.data.items.at(-1);

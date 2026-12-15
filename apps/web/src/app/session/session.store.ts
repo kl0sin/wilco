@@ -89,6 +89,17 @@ export class SessionStore {
       this.answer.set(answer);
   }
 
+  /** Something in the background was refused (the live stream): reads the session, and only when the server says nobody is signed in (401) takes the tab to sign in, coming back to this page afterwards, as any request's 401 does (\`ApiClient\`). Any other answer (a restart's 502, no answer) leaves the session as it is. */
+  async endedIfGone(): Promise<void> {
+    const n = this.seq;
+    if ((await this.client.me()) !== null || n !== this.seq || this.answer() === null) return;
+    this.seq++;
+    this.answer.set(null);
+    const here = this.router.url;
+    if (!here.startsWith('/sign-in'))
+      await this.router.navigateByUrl(`/sign-in?returnUrl=${encodeURIComponent(here)}`);
+  }
+
   refresh(): Promise<void> {
     this.latest = this.ask();
     return this.latest;

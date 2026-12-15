@@ -23,6 +23,7 @@ import { BacklogList, type GroupChoice, type Moved } from './backlog-list';
 import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
 import { NOTHING_MATCHES } from './filters';
 import type { GroupId } from './placement';
+import { tokenMs } from '../live/flip';
 
 export const NO_EPIC_NAME = $localize`No epic`;
 /** The name the epics' order goes by in a running reorder (`withReorderMotion`). */
@@ -419,12 +420,9 @@ export class BacklogGroup {
       const fresh = shown.filter((el) => !seen.has(el) && !el.classList.contains('wl-landed'));
       seen = new Set(shown);
       if (from === to || turned || reordering().size || reducedMotion()) return;
-      const style = getComputedStyle(this.host);
-      // The production build writes the token in seconds (.18s), the source in ms.
-      const token = style.getPropertyValue('--dur-base').trim();
       const timing = {
-        duration: parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || 0,
-        easing: style.getPropertyValue('--curve-move').trim() || 'ease',
+        duration: tokenMs('--dur-base', 0, this.host),
+        easing: getComputedStyle(this.host).getPropertyValue('--curve-move').trim() || 'ease',
       };
       // Started now, not on the next frame: begun from a resize observer, a pending start would paint one frame at the new place first.
       const now = document.timeline.currentTime;

@@ -137,6 +137,149 @@ describe('ActivityList', () => {
     ).toEqual(['st-inqa', 'st-reopened']);
     expect(el.querySelector('ol')?.getAttribute('aria-label')).toBe('Activity');
   });
+  it('draws a code rule’s move as wilco’s, the rule and its cause in the small print, with Put back where the page offers it', async () => {
+    const moved = change(
+      'transitioned',
+      'status',
+      'In progress',
+      'Code review',
+      status('In progress').id,
+      status('Code review').id,
+    );
+    const ruled = entry([moved], {
+      actor: null,
+      via: 'automation',
+      rule: { id: 'c0de0000-0000-4000-8000-000000000001', name: 'Ready for review' },
+      cause: {
+        trigger: 'pr_ready',
+        repository: 'dispatch-team/dispatch-web',
+        number: 1133,
+        title: 'Keep the pad centred',
+        url: 'https://github.com/dispatch-team/dispatch-web/pull/1133',
+        login: 'maja-w',
+        branch: 'main',
+        environment: null,
+        sha: null,
+      },
+    });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        provideRouter([]),
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivityList);
+    fixture.componentRef.setInput('items', [ruled]);
+    fixture.componentRef.setInput('statuses', FLEET.statuses);
+    fixture.componentRef.setInput('project', 'FLT');
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const said = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(said(el.querySelector('.first'))).toBe(
+      'wilco moved this from In progress to Code review by the rule Ready for review · #1133 by maja-w',
+    );
+    expect(el.querySelector('.face app-mark')).not.toBeNull();
+    expect(el.querySelector('.rule a')?.getAttribute('href')).toBe(
+      '/projects/FLT/settings/code#rules',
+    );
+    expect(el.querySelectorAll('.rule a')[1]?.getAttribute('href')).toBe(
+      'https://github.com/dispatch-team/dispatch-web/pull/1133',
+    );
+    // The pull request and the login each stay whole on their line ("#1133", "maja-w"); the rule's name keeps together where it fits and wraps inside itself only when longer than the line.
+    const whole = [...el.querySelectorAll('.rule a, .rule .login')];
+    expect(
+      whole.map((node) => [
+        node.textContent?.trim(),
+        getComputedStyle(node).whiteSpace,
+        getComputedStyle(node).display,
+      ]),
+    ).toEqual([
+      ['Ready for review', 'normal', 'inline'],
+      ['#1133', 'nowrap', 'inline'],
+      ['maja-w', 'nowrap', 'inline'],
+    ]);
+    const name = el.querySelector('.rule .name')!;
+    expect([
+      name.textContent?.replace(/\s+/g, ' ').trim(),
+      getComputedStyle(name).display,
+      getComputedStyle(name).maxInlineSize,
+    ]).toEqual(['Ready for review ·', 'inline-block', '100%']);
+    // The login is small print, not the actor's name.
+    const login = el.querySelector('.rule .login')!;
+    expect(getComputedStyle(login).fontWeight).toBe(
+      getComputedStyle(el.querySelector('.rule')!).fontWeight,
+    );
+    expect(el.querySelector('.put-back')).toBeNull();
+    fixture.componentRef.setInput('undoable', ruled.requestId);
+    await fixture.whenStable();
+    const putBack = vi.fn();
+    fixture.componentInstance.putBack.subscribe(putBack);
+    el.querySelector<HTMLButtonElement>('.put-back button')!.click();
+    expect(putBack).toHaveBeenCalledWith(ruled.requestId);
+  });
+  it('says a code rule’s small print in one sentence for each shape of its cause', async () => {
+    const moved = change(
+      'transitioned',
+      'status',
+      'To do',
+      'In QA',
+      status('To do').id,
+      status('In QA').id,
+    );
+    const cause = {
+      trigger: 'reached' as const,
+      repository: 'dispatch-team/dispatch-web',
+      number: null,
+      title: null,
+      url: null,
+      login: null,
+      branch: null,
+      environment: null,
+      sha: null,
+    };
+    let n = 0;
+    const ruled = (more: object, name = 'Reached staging') =>
+      entry([moved], {
+        requestId: `019aa0c0-0000-7000-8000-00000000070${n++}`,
+        actor: null,
+        via: 'automation',
+        rule: { id: 'c0de0000-0000-4000-8000-000000000002', name },
+        cause: { ...cause, ...more },
+      });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        provideRouter([]),
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivityList);
+    fixture.componentRef.setInput('items', [
+      ruled({ environment: 'staging', login: 'jan-s' }),
+      ruled({ environment: 'staging' }),
+      ruled({ branch: 'feature/flt-221-pad', login: 'maja-w' }, 'Branch'),
+      ruled({ login: 'maja-w' }, 'Branch'),
+      ruled({ number: 1140, url: 'https://github.com/dispatch-team/dispatch-web/pull/1140' }),
+      ruled({}),
+    ]);
+    fixture.componentRef.setInput('statuses', FLEET.statuses);
+    fixture.componentRef.setInput('project', 'FLT');
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(
+      [...el.querySelectorAll('.rule')].map((node) =>
+        node.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual([
+      'by the rule Reached staging · staging by jan-s',
+      'by the rule Reached staging · staging',
+      'by the rule Branch · feature/flt-221-pad by maja-w',
+      'by the rule Branch by maja-w',
+      'by the rule Reached staging · #1140',
+      'by the rule Reached staging',
+    ]);
+  });
   it('keeps a status glyph and its name on one line', async () => {
     const { el, text } = await render([
       entry([

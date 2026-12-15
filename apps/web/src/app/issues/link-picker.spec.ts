@@ -195,6 +195,37 @@ describe('LinkPicker', () => {
     ]);
   });
 
+  it('keeps the active option when the same options are read again (a live read of the links), and goes back to the first for new ones (night CI 2026-12-11)', async () => {
+    const { host, active, press, settle } = await render((host) =>
+      host.results.set(['DSP-201', 'DSP-243', 'DPF-41'].map((key) => result(key))),
+    );
+    await press('ArrowDown');
+    expect(active()).toBe('DSP-243');
+    host.links.set([]);
+    host.projects.set([...PROJECTS]);
+    await settle();
+    expect(active()).toBe('DSP-243');
+    host.results.set(['DSP-201', 'DPF-41'].map((key) => result(key)));
+    await settle();
+    expect(active()).toBe('DSP-201');
+  });
+
+  it('goes back to the first option on typing, so a held Enter links the option highlighted even when the search answers the same options (review 2026-12-12)', async () => {
+    const { host, active, press, type, settle } = await render((host) => {
+      host.results.set(['DSP-201', 'DSP-243', 'DPF-41'].map((key) => result(key)));
+      host.searchOnQuery = true;
+    });
+    await press('ArrowDown');
+    expect(active()).toBe('DSP-243');
+    await type('DSP-2');
+    expect(active()).toBe('DSP-201');
+    await press('Enter');
+    host.results.set(['DSP-201', 'DSP-243', 'DPF-41'].map((key) => result(key)));
+    host.searching.set(false);
+    await settle();
+    expect([host.picks, active()]).toEqual([[{ as: 'blocked_by', key: 'DSP-201' }], 'DSP-201']);
+  });
+
   it('links an option on a click', async () => {
     const { host, options, settle } = await render((host) =>
       host.results.set(['DSP-201', 'DSP-243'].map((key) => result(key))),

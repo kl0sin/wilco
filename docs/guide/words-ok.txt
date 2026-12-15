@@ -1,0 +1,8 @@
+# Quoted or bold words in the docs that are not the app's own, on purpose: scripts/docs-drift.mjs leaves these out of its Words section. One per line, exactly as written between the quotes or the ** marks. Keep it short: a line here is a deliberate exception, never a way to quiet a real change.
+# Other products' screens, named in the self-host pages: Google Cloud, Cloudflare, Jira.
+Web application
+DNS only
+Full (strict)
+Story point estimate
+# A section of CONTRIBUTING.md.
+Demo data

@@ -12,89 +12,97 @@ import { CheckboxDirective } from '../ui/atoms/checkbox';
 import { Icon } from '../ui/atoms/icon';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { Disclosure } from '../ui/molecules/disclosure';
+import { halves } from '../ui/molecules/halves';
 import { withSources, type Sources, type WorkflowDraft } from './workflow-draft';
 
-/** The workflow per target status (settings-workflow frames 01 to 03, 09 to 12; plan M7 decision 11; design system 5.5 Transition list, as amended: per target, not per source): in a list card, each status a disclosure "Can reach ◎ In QA from", closed with its summary ("From any status", "From In progress, Code review", "From nothing"), which also describes it, and the warning "Nothing moves into Ready for QA." where nothing does. Open, a fieldset of the same name: "Any status" (the sources hidden) or every other status as a checkbox; unchecking "Any status" starts from every other status checked, the same moves made explicit. A status is never its own source. The draft binds both ways. Disabled: each status with its sources as text, and the warning. */
+/** The workflow per target status (settings-workflow frames 01 to 03, 09 to 12; plan M7 decision 11; design system 5.5 Transition list, as amended: per target, not per source): in a list card, each status a disclosure "Can reach ◎ In QA from", closed with its summary ("From any status", "From In progress, Code review", "From nothing"), which also describes it, and the warning "Nothing moves into Ready for QA." where nothing does. Open, a fieldset of the same name: "Any status" (the sources hidden) or every other status as a checkbox; unchecking "Any status" starts from every other status checked, the same moves made explicit. A status is never its own source. The draft binds both ways. Disabled: each status with its sources as text, and the warning. The targets stand in two fixed columns from 844 px of sheet, in order down the first, then the second (`.wl-pair`, settings-width option 3). */
 @Component({
   selector: 'app-transition-list',
   imports: [CheckboxDirective, Disclosure, Icon, StatusGlyph],
   template: `
-    <ul class="wl-list" aria-label="Workflow" i18n-aria-label>
-      @for (status of statuses(); track status.id) {
-        @let sources = draft().get(status.id) ?? none;
-        <li class="wl-row">
-          @if (disabled()) {
-            <p class="target">
-              <span class="glyph"><app-status-glyph [color]="status.color" /></span
-              ><b>{{ status.name }}</b>
-            </p>
-            &ngsp;
-            <div class="summary">
-              <p>{{ summary(sources) }}</p>
-              @if (sources !== 'any' && !sources.size) {
+    <div class="wl-list wl-pair" role="list" aria-label="Workflow" i18n-aria-label>
+      @for (half of halves(statuses()); track $index) {
+        <ul role="none">
+          @for (status of half; track status.id) {
+            @let sources = draft().get(status.id) ?? none;
+            <li class="wl-row" role="listitem">
+              @if (disabled()) {
+                <p class="target">
+                  <span class="glyph"><app-status-glyph [color]="status.color" /></span
+                  ><b>{{ status.name }}</b>
+                </p>
                 &ngsp;
-                <p class="warning"><app-icon name="warning" />{{ warning(status) }}</p>
-              }
-            </div>
-          } @else {
-            <app-disclosure
-              [heading]="heading(status)"
-              described
-              [open]="opened().has(status.id)"
-              (openChange)="show(status.id, $event)"
-            >
-              <span toggleText class="target" i18n
-                >Can reach <app-status-glyph [color]="status.color" />{{ status.name }} from</span
-              >
-              <div summary class="summary">
-                <p>{{ summary(sources) }}</p>
-                @if (sources !== 'any' && !sources.size) {
-                  &ngsp;
-                  <p class="warning"><app-icon name="warning" />{{ warning(status) }}</p>
-                }
-              </div>
-              <fieldset>
-                <legend class="tw:sr-only">{{ heading(status) }}</legend>
-                <label class="choice">
-                  <input
-                    type="checkbox"
-                    appCheckbox
-                    [checked]="sources === 'any'"
-                    (change)="any(status, $any($event.target).checked)"
-                  />
-                  <span i18n>Any status</span>
-                </label>
-                @if (sources !== 'any') {
-                  <div class="sources">
-                    @for (source of statuses(); track source.id) {
-                      @if (source.id !== status.id) {
-                        <label class="choice">
-                          <input
-                            type="checkbox"
-                            appCheckbox
-                            [checked]="sources.has(source.id)"
-                            (change)="
-                              toggle(status, sources, source.id, $any($event.target).checked)
-                            "
-                          />
-                          <app-status-glyph [color]="source.color" /><span class="name">{{
-                            source.name
-                          }}</span>
-                        </label>
-                      }
-                    }
-                  </div>
-                  @if (!sources.size) {
+                <div class="summary">
+                  <p>{{ summary(sources) }}</p>
+                  @if (sources !== 'any' && !sources.size) {
                     &ngsp;
                     <p class="warning"><app-icon name="warning" />{{ warning(status) }}</p>
                   }
-                }
-              </fieldset>
-            </app-disclosure>
+                </div>
+              } @else {
+                <app-disclosure
+                  [heading]="heading(status)"
+                  described
+                  [open]="opened().has(status.id)"
+                  (openChange)="show(status.id, $event)"
+                >
+                  <span toggleText class="target" i18n
+                    >Can reach <app-status-glyph [color]="status.color" />{{
+                      status.name
+                    }}
+                    from</span
+                  >
+                  <div summary class="summary">
+                    <p>{{ summary(sources) }}</p>
+                    @if (sources !== 'any' && !sources.size) {
+                      &ngsp;
+                      <p class="warning"><app-icon name="warning" />{{ warning(status) }}</p>
+                    }
+                  </div>
+                  <fieldset>
+                    <legend class="tw:sr-only">{{ heading(status) }}</legend>
+                    <label class="choice">
+                      <input
+                        type="checkbox"
+                        appCheckbox
+                        [checked]="sources === 'any'"
+                        (change)="any(status, $any($event.target).checked)"
+                      />
+                      <span i18n>Any status</span>
+                    </label>
+                    @if (sources !== 'any') {
+                      <div class="sources">
+                        @for (source of statuses(); track source.id) {
+                          @if (source.id !== status.id) {
+                            <label class="choice">
+                              <input
+                                type="checkbox"
+                                appCheckbox
+                                [checked]="sources.has(source.id)"
+                                (change)="
+                                  toggle(status, sources, source.id, $any($event.target).checked)
+                                "
+                              />
+                              <app-status-glyph [color]="source.color" /><span class="name">{{
+                                source.name
+                              }}</span>
+                            </label>
+                          }
+                        }
+                      </div>
+                      @if (!sources.size) {
+                        &ngsp;
+                        <p class="warning"><app-icon name="warning" />{{ warning(status) }}</p>
+                      }
+                    }
+                  </fieldset>
+                </app-disclosure>
+              }
+            </li>
           }
-        </li>
+        </ul>
       }
-    </ul>
+    </div>
   `,
   styles: `
     :host {
@@ -192,6 +200,7 @@ export class TransitionList {
   readonly disabled = input(false, { transform: booleanAttribute });
 
   protected readonly none: Sources = new Set<string>();
+  protected readonly halves = halves;
   /** "In progress, Code review" with the page language's separators. */
   private readonly list = new Intl.ListFormat(inject(LOCALE_ID), { style: 'short', type: 'unit' });
   /** The targets open, by id; kept across reloads. */

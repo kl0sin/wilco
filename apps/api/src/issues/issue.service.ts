@@ -288,6 +288,8 @@ export class IssueService {
             .limit(1)
             .executeTakeFirstOrThrow(),
         ]);
+        // An unknown type is refused before its values are checked: against the default type they would be refused oddly.
+        if (fields.typeId === 'unknown') throw validationFailed(fields);
         // Checked as an update's against the type it is made with, nothing stored yet, and refused with the built-in fields in one answer. A required field is not asked for here (known limits). The values are part of the `created` row, as the title is: no `field_changed` rows.
         const custom = await customChanges(
           trx,
@@ -493,6 +495,8 @@ export class IssueService {
         if (toStandard && (await hasLiveChild(trx, current.project_id, current.id)))
           fields.typeId = 'has_children';
         if (newColor !== undefined && levelAfter !== 'epic') fields.epicColor = 'not_epic';
+        // An unknown type is refused before its values are checked: against the issue's own type they would be refused oddly.
+        if (fields.typeId === 'unknown') throw validationFailed(fields);
         // Checked against the type the issue has after this save; refused with the built-in fields in one answer.
         const custom = await customChanges(
           trx,
@@ -1603,12 +1607,20 @@ export class IssueService {
       const first = own[0];
       if (!first) throw new Error('A history entry has no rows.');
       const actor = first.actor_id === null ? undefined : persons.get(first.actor_id);
+      // A code rule's move names the rule and its cause, as kept on the row (code rules design, decision 6).
+      const { rule, cause } = (first.meta ?? {}) as { rule?: unknown; cause?: unknown };
       return {
         requestId: group.request_id,
         occurredAt: first.occurred_at.toISOString(),
         actor: actor ? { id: actor.id, name: actor.name, image: httpsImage(actor.image) } : null,
         via: first.via as Via,
         clientName: first.client_name,
+        ...(rule === undefined
+          ? {}
+          : {
+              rule: rule as NonNullable<HistoryEntry['rule']>,
+              cause: cause as NonNullable<HistoryEntry['cause']>,
+            }),
         changes: own.map((row): HistoryChange => {
           const oldId = ids(row.field_key, row.old_value, row.kind);
           const newId = ids(row.field_key, row.new_value, row.kind);

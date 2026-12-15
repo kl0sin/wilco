@@ -5,7 +5,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { NO_FILTERS, type Filters } from './filters';
-import { IssueListStore } from './issue-list.store';
+import { IssueListStore, listItemOf } from './issue-list.store';
 import { fyAct, fyAt, fyItem, FY_PIOTR } from '../for-you/testing';
 import { ForYouClient } from '../session/for-you.client';
 import { nextFor } from '../session/for-you-words';
@@ -217,6 +217,105 @@ describe('IssueListStore with filters', () => {
     ]);
   });
 
+  it('reads live every page on screen with the filters shown, quietly, after a page of Show more on its way (live updates design)', async () => {
+    const paging = gate();
+    const { store, gets, keys } = await setup(
+      {
+        'GET /projects/FLT/issues?type=Bug': [page([bug], 'c1'), page([task, bug], 'c2')],
+        'GET /projects/FLT/issues?type=Bug&cursor=c1': page([done]),
+        'GET /projects/FLT/issues?type=Bug&cursor=c2': page([done]),
+      },
+      { 'GET /projects/FLT/issues?type=Bug&cursor=c1': paging.promise },
+    );
+    await store.load('FLT', filters({ type: ['Bug'] }));
+    const more = store.more();
+    const live = store.reload();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.refreshing()).toBe(false);
+    paging.open();
+    expect(await more).toBe(true);
+    expect(await live).toBe(true);
+    expect(store.refreshing()).toBe(false);
+    expect(keys()).toEqual(['FLT-450', 'FLT-449', 'FLT-451']);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues?type=Bug',
+      '/projects/FLT/issues?type=Bug&cursor=c1',
+      '/projects/FLT/issues?type=Bug',
+      '/projects/FLT/issues?type=Bug&cursor=c2',
+    ]);
+  });
+
+  it('keeps a page of Show more pressed during a live read, whichever answers first (review 2026-12-11)', async () => {
+    for (const moreFirst of [true, false]) {
+      TestBed.resetTestingModule();
+      const held: Record<string, Promise<void>> = {};
+      const { store, keys } = await setup(
+        {
+          'GET /projects/FLT/issues': page([bug], 'c1'),
+          'GET /projects/FLT/issues?cursor=c1': page([task]),
+        },
+        held,
+      );
+      await store.load('FLT');
+      const reading = gate();
+      const paging = gate();
+      held['GET /projects/FLT/issues'] = reading.promise;
+      held['GET /projects/FLT/issues?cursor=c1'] = paging.promise;
+      const live = store.reload();
+      await new Promise((resolve) => setTimeout(resolve));
+      const more = store.more();
+      const [first, second] = moreFirst ? [paging, reading] : [reading, paging];
+      first.open();
+      await new Promise((resolve) => setTimeout(resolve));
+      second.open();
+      await more;
+      await live;
+      expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    }
+  });
+
+  it('reads live once the first load has answered, when asked while it was on its way (review 2026-12-12)', async () => {
+    const first = gate();
+    const { store, gets, keys } = await setup(
+      { 'GET /projects/FLT/issues': [page([bug]), page([task, bug])] },
+      { 'GET /projects/FLT/issues': first.promise },
+    );
+    const loading = store.load('FLT');
+    const live = store.reload();
+    first.open();
+    await loading;
+    expect(await live).toBe(true);
+    expect(keys()).toEqual(['FLT-450', 'FLT-449']);
+    expect(gets().filter((path) => path.includes('/issues'))).toHaveLength(2);
+  });
+
+  it('reads live once a filter change has answered, when asked while it was on its way (review 2026-12-12)', async () => {
+    const changing = gate();
+    const { store, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': page([task]),
+        'GET /projects/FLT/issues?type=Bug': [page([bug]), page([bug, done])],
+      },
+      { 'GET /projects/FLT/issues?type=Bug': changing.promise },
+    );
+    await store.load('FLT');
+    const refreshed = store.refresh(filters({ type: ['Bug'] }));
+    const live = store.reload();
+    changing.open();
+    expect(await refreshed).toBe(true);
+    expect(await live).toBe(true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-451']);
+  });
+
+  it('keeps the rows and says nothing when a live read fails', async () => {
+    const { store, keys } = await setup({
+      'GET /projects/FLT/issues': [page([bug]), { status: 500, body: {} }],
+    });
+    await store.load('FLT');
+    expect(await store.reload()).toBe(false);
+    expect([keys(), store.state(), store.refreshing()]).toEqual([['FLT-449'], 'ready', false]);
+  });
+
   it('pages the rows on screen after a failed refresh, not the filters that failed', async () => {
     const { store, gets, keys } = await setup({
       'GET /projects/FLT/issues': page([bug], 'c1'),
@@ -287,6 +386,37 @@ describe('IssueListStore with filters', () => {
     const hidden = await store.add({ title: 'Crew switcher' }, () => false);
     expect([hidden.ok, keys()]).toEqual([true, ['FLT-449', 'FLT-451']]);
     await store.add({ title: 'Crew switcher' }, () => true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
+  });
+
+  it('reads live again when an issue made here answered while the read was on its way, so the new row never leaves (night 2026-12-13)', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000520',
+      key: 'FLT-452',
+      title: 'Crew switcher',
+      type: type('Task'),
+    });
+    const held: Record<string, Promise<void>> = {};
+    const { store, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': [
+          page([bug, done]),
+          page([bug, done]),
+          page([bug, listItemOf(created), done]),
+        ],
+        'POST /projects/FLT/issues': { status: 201, body: created },
+      },
+      held,
+    );
+    await store.load('FLT');
+    const reading = gate();
+    held['GET /projects/FLT/issues'] = reading.promise;
+    const live = store.reload();
+    await new Promise((resolve) => setTimeout(resolve));
+    await store.add({ title: 'Crew switcher' });
+    expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
+    reading.open();
+    expect(await live).toBe(true);
     expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
   });
 

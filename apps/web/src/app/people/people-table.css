@@ -147,6 +147,23 @@ tbody tr + tr td {
   flex: none;
   color: var(--text3);
 }
+/* An invited person (sign-in invitations design, option A): a quiet empty face with "@" where the face would be. */
+.invitee {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--people-face);
+  block-size: var(--people-face);
+  border-radius: var(--radius-round);
+  box-shadow: var(--ring-chip);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+}
+.blank {
+  color: var(--text3);
+}
 /* A disabled person: the face fades, the name and the other cells go quiet; the chip says it in words. */
 .off app-face {
   opacity: 0.5;
@@ -221,6 +238,10 @@ tbody tr + tr td {
   }
   td.projects::before {
     line-height: var(--control-md);
+  }
+  /* An invited person has only Role and Last seen to say. */
+  td.blank {
+    display: none;
   }
   td.more {
     position: absolute;

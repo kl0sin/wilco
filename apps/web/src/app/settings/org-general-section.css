@@ -85,3 +85,16 @@ dd {
     display: block;
   }
 }
+/* From 844 px of sheet (settings-width option 3, the owner's choice of 2026-12-14): General and the version beside it, two stacks; General alone takes the width when the version is not shown. */
+@container sheet (width >= 844px) {
+  :host {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    column-gap: var(--space-40);
+    align-items: start;
+  }
+  app-org-version-section:empty {
+    display: none;
+  }
+}

@@ -185,7 +185,8 @@ export default async function ({ as, open, area, mark, unmark, settle }) {
   await area(page, 'delete-deleted-issues', [
     page.getByRole('heading', { level: 1 }),
     page.getByRole('list', { name: 'Deleted issues' }),
-    page.getByText('What settings change'),
+    // The note on what settings change, whole: it stands under the list.
+    page.getByRole('complementary').filter({ hasText: 'What settings change' }),
   ]);
 
   // Preview: the issue list with DSP-26 in the docked pane.

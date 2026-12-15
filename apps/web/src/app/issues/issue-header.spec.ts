@@ -48,6 +48,59 @@ async function render(
 }
 
 describe('IssueHeader', () => {
+  describe('who else is looking (live updates design, "Presence"; review 2026-12-12)', () => {
+    const MAJA = { id: '019aa0c0-0000-7000-8000-000000000005', name: 'Maja W.', image: null };
+    async function looking() {
+      const shown = await render(fleetIssue());
+      document.body.append(shown.el);
+      shown.fixture.componentRef.setInput('here', [MAJA]);
+      await shown.fixture.whenStable();
+      const faces = shown.el.querySelector<HTMLButtonElement>('app-presence-line button.faces');
+      const title = shown.el.querySelector<HTMLElement>('app-issue-title h1');
+      const focus = vi.spyOn(title as HTMLElement, 'focus');
+      const leave = async () => {
+        shown.fixture.componentRef.setInput('here', []);
+        await shown.fixture.whenStable();
+      };
+      return { ...shown, faces, title, focus, leave };
+    }
+    afterEach(() => document.querySelectorAll('app-issue-header').forEach((el) => el.remove()));
+
+    it('moves focus to the title, without scrolling, when the last person leaves while their faces hold it', async () => {
+      const { el, faces, title, focus, leave } = await looking();
+      faces?.focus();
+      await leave();
+      expect(el.querySelector('app-presence-line button')).toBeNull();
+      expect(document.activeElement).toBe(title);
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    it('stands at the key line’s end, before More: the line’s height never changes (presence-steady B, 2026-12-12)', async () => {
+      const { el } = await looking();
+      const line = el.querySelector('.keyline');
+      expect(line?.querySelector('app-presence-line')).not.toBeNull();
+      expect(el.querySelector(':scope app-issue-title ~ app-presence-line')).toBeNull();
+    });
+
+    it('says idea on an idea’s header', async () => {
+      const { el, fixture } = await looking();
+      fixture.componentRef.setInput('idea', true);
+      await fixture.whenStable();
+      expect(
+        el.querySelector('.keyline app-presence-line .faces')?.getAttribute('aria-label'),
+      ).toBe('Looking at this idea: Maja W.');
+    });
+
+    it('leaves focus where it is when it was not on the faces: on the body, the page does not jump to the title', async () => {
+      const { focus, leave } = await looking();
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement).toBe(document.body);
+      await leave();
+      expect(document.activeElement).toBe(document.body);
+      expect(focus).not.toHaveBeenCalled();
+    });
+  });
+
   it('held (issue preview plan, task 2b.1): every control in its live box, unavailable, and nothing sent', async () => {
     const issue = fleetIssue();
     const next = FLEET.statuses[1]!;
@@ -124,7 +177,7 @@ describe('IssueHeader', () => {
       button?.classList.contains('wl-btn--ghost'),
     ]).toEqual(['Copy line for assistant', false, true]);
     // Between the status and who it is assigned to (board-c-moves frame 24).
-    expect(el.querySelector('.row app-status-control + .copies + .assigned')).not.toBeNull();
+    expect(el.querySelector('.row .status-line + .copies + .assigned')).not.toBeNull();
     button?.click();
     await fixture.whenStable();
     expect(copy.mock.calls).toEqual([[LINE]]);
@@ -183,7 +236,7 @@ describe('IssueHeader', () => {
     ]).toEqual(['Send to Code review', true, true, null]);
     // After the pill, before Copy line for assistant (d-beacon-signal issue.html draws it beside the pill).
     expect(
-      el.querySelector('.row app-status-control + button.send + .copies + .assigned'),
+      el.querySelector('.row .status-line + button.send + .copies + .assigned'),
     ).not.toBeNull();
     send?.click();
     expect(sent).toEqual([review]);
@@ -281,8 +334,8 @@ describe('IssueHeader', () => {
     });
     const { el, text } = await render(epic);
     const share = el.querySelector('.row .share')!;
-    expect(share.closest('app-share-bar')?.previousElementSibling?.tagName).toBe(
-      'APP-STATUS-CONTROL',
+    expect(share.closest('app-share-bar')?.previousElementSibling?.matches('.status-line')).toBe(
+      true,
     );
     expect([
       share.getAttribute('role'),

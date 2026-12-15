@@ -8,6 +8,8 @@ const change = (overrides: Partial<LastChange>): LastChange => ({
   field: null,
   newDisplay: null,
   actor: PEOPLE.anna,
+  via: 'web',
+  clientName: null,
   at: '2026-11-23T06:00:00.000Z',
   ...overrides,
 });

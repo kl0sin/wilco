@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
@@ -16,8 +16,16 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
+/** The contexts this file's tests open, closed after each test: a worker's browser would otherwise carry and trace them through a night run (issue-delete hang, 2026-12-13). */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  for (const context of opened.splice(0)) await context.close();
+});
+
 async function person(browser: Browser, slug: string, name: string, options = {}): Promise<Person> {
-  const page = await (await browser.newContext(options)).newPage();
+  const context = await browser.newContext(options);
+  opened.push(context);
+  const page = await context.newPage();
   await signIn(page, `${slug}.${run}@example.com`, name);
   const me = (await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } };
   return { page, id: me.user.id, name };
@@ -215,8 +223,18 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
         };
       }),
     );
+  // The pane stamps an issue opened once it has drawn it, not when it shows the row's seed (design, "Opened"): the walk waits for each stamp, or under load N passes the issue before it was ever opened (flaky :238, 2026-12-13).
+  const stamped = (key: string) =>
+    you.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/issues/${key}/seen`) &&
+        response.ok(),
+    );
+  let opened = stamped(listOrder[0]!);
   await you.locator(`a[data-peek="${listOrder[0]}"]`).click();
   await expect(you.getByRole('region', { name: `Preview of ${listOrder[0]}` })).toBeVisible();
+  await opened;
   // Its opening motion ended (loops such as a skeleton's shimmer are left alone).
   await you.evaluate(() =>
     Promise.all(
@@ -230,8 +248,10 @@ test('The foot line on the board, the issue list, the backlog and Ideas, and N w
   expect(lines.length).toBeGreaterThan(0);
   expect(lines).toEqual(lines.map(() => ({ cut: false, inside: true })));
   await you.locator(`a[data-peek="${listOrder[0]}"]`).focus();
+  opened = stamped(listOrder[1]!);
   await press(you, 'n');
   await expect.poll(() => peekOf(you)).toBe(listOrder[1]);
+  await opened;
   await press(you, 'n');
   await expect(nothingElse(you)).toBeVisible();
   // Opened in the pane, each row's line changes in place, with no new read: the mention still waits on her, the assignment says nothing more.

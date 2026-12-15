@@ -361,6 +361,13 @@ export class ProjectWorkflowService {
           .set({ retired_at: sql<Date>`now()` })
           .where('id', '=', statusId)
           .execute();
+        // The code rules that move issues to it switch off with it (code rules design, decision 8): no issue moves to a retired status.
+        await trx
+          .updateTable('code_rule')
+          .set({ enabled: false, off_reason: 'status_retired', updated_at: sql<Date>`now()` })
+          .where('to_status_id', '=', statusId)
+          .where('off_reason', 'is', null)
+          .execute();
         await record({
           action: 'status_retired',
           details: { statusId, movedTo: to?.id ?? null, issuesMoved },

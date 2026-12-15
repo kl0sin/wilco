@@ -141,6 +141,31 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await expect(details.getByText('auth', { exact: true })).toBeVisible();
   await expect(details.getByText('sso', { exact: true })).toBeVisible();
 
+  // At 1440 Details is the 380 side rail, one column; at 768 (a sheet 640 to 960 wide) it is as wide as the description card, its rows in two columns from one top: who and what on the left, the plan from Sprint on the right (option B, details-768 prototype).
+  const rail = page.locator('app-details-rail');
+  const card = page.locator('app-description-card .wl-card');
+  const columns = () =>
+    rail.evaluate((node) => {
+      const top = (term: string) =>
+        [...node.querySelectorAll('dl > div')]
+          .find((row) => row.querySelector('dt')?.textContent?.trim() === term)!
+          .getBoundingClientRect();
+      const xs = new Set(
+        [...node.querySelectorAll('dt')].map((dt) => Math.round(dt.getBoundingClientRect().x)),
+      );
+      return { xs: xs.size, status: top('Status'), sprint: top('Sprint') };
+    });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => (await rail.boundingBox())?.width).toBe(380);
+  expect((await columns()).xs).toBe(1);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect.poll(async () => (await columns()).xs).toBe(2);
+  expect((await rail.boundingBox())?.width).toBe((await card.boundingBox())?.width);
+  const at768 = await columns();
+  expect(at768.sprint.y).toBe(at768.status.y);
+  expect(at768.sprint.x).toBeGreaterThan(at768.status.x + at768.status.width - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+
   // At 390 px Details comes right after the header, before the description, and nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });
   const top = async (name: string) =>

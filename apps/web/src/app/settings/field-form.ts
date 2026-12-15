@@ -34,6 +34,7 @@ import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
 import { StatusColourButton } from './status-colour';
 import { FIELD_KINDS, FIELD_KIND_OPTIONS, hasOptions } from './field-kinds';
 import { moveLabel, moved, movedSentence } from './row-moves';
+import { ToastClear } from '../ui/atoms/toast-clear';
 
 /** At most this many options on a field, retired ones included (decision 19). */
 const MOST = 50;
@@ -63,6 +64,7 @@ interface Row {
     StatusColourButton,
     StatusGlyph,
     SwatchGroup,
+    ToastClear,
   ],
   templateUrl: './field-form.html',
   styleUrl: './field-form.css',

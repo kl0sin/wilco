@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { stampNow } from '../stamp.js';
+import { heldAtMost } from '../issues.js';
 
 // Issue preview plan, task 3.3: the board's modal. A plain click on a card opens the issue in a modal over the dimmed board, drawn by the page's own container, its box by the rule against the measured sheet and lane heads; J and K walk the lane, ← → cross the lanes, a change moves the card behind the veil, Escape, the veil, Back and a reload behave, and below 900 px a tap goes to the page. Its own project (a key new on every run), so a run on the same database never meets another's. Invented data only.
 const run = stampNow().toString(36).toUpperCase().slice(-6);
@@ -412,9 +413,13 @@ test.describe('the board’s modal', () => {
     await page.goto(`/projects/${DSP}/board?scope=open&peek=${keys[3]}`);
     await expect(modalTitle(page)).toHaveText(TITLES[3]);
     await expect.poll(() => focused(page)).toBe('modal');
-    // The board read again as the tab comes back: the modal keeps its issue.
+    // The board read again under the open modal: the modal keeps its issue. Since live updates the board keeps no visibilitychange read of its own (live updates design, decision 8): a change to another card, whose nudge reads the board, is that read.
     const read = answered(page, 'GET', `/projects/${DSP}/board`);
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    const commented = await page.request.post(`/api/v1/issues/${keys[0]}/comments`, {
+      data: { body: 'The map tiles load from the depot cache.' },
+      headers: origin(page),
+    });
+    expect(commented.status()).toBe(201);
     expect((await read).ok()).toBe(true);
     await expect(modalTitle(page)).toHaveText(TITLES[3]);
     expect(peekOf(page)).toBe(keys[3]);
@@ -501,7 +506,7 @@ test.describe('the board’s modal', () => {
     let release = () => undefined as void;
     const held = new Promise<void>((done) => (release = done));
     await page.route(`**/api/v1/issues/${key}`, async (route) => {
-      await held;
+      await heldAtMost(held);
       await route.continue();
     });
     await card(page, key).click();

@@ -423,7 +423,7 @@
     @if (entry.type === 'comment' && entry.health) {
       <!-- A status update (Ideas plan call 5): one change line with its health; its sentence is the idea's stream's, and a deleted one says who took it back. -->
       @let by = entry.deleted?.by ?? entry.author;
-      <li tabindex="-1">
+      <li tabindex="-1" [attr.data-key]="key(entry)">
         <span class="face"><app-face [person]="by" [size]="24" decorative /></span>
         <div class="body">
           <p class="first">
@@ -456,6 +456,7 @@
       @let open = !!rules && rules.editing === entry.id;
       <li
         appCommentEntry
+        [attr.data-key]="key(entry)"
         [comment]="entry"
         [link]="link()(entry.id)"
         [hasMenu]="rules?.menus !== false"
@@ -483,7 +484,7 @@
       ></li>
     } @else {
       <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier went with it), or a row a link landed on. -->
-      <li tabindex="-1">
+      <li tabindex="-1" [attr.data-key]="key(entry)">
         <span class="face" [class.mark]="!entry.actor">
           @if (entry.actor; as actor) {
             <app-face [person]="actor" [size]="24" decorative />
@@ -500,7 +501,110 @@
                 ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"
               /></span>
             }
-            @if (entry.clientName; as name) {
+            @if (entry.rule; as rule) {
+              <!-- A code rule's move (code rules design, decision 6, the owner's option A): wilco's mark and name, the rule and what made it work in the quiet small print, in place of the channel. -->
+              @let cause = entry.cause;
+              @let pr = cause && cause.number !== null && cause.url ? cause : null;
+              @let where = !cause || pr ? null : (cause.environment ?? cause.branch);
+              @let login = cause?.login ?? null;
+              <!-- One sentence per shape, so each translates whole: the pull request or the branch or environment, then who. -->
+              <span class="via rule"
+                >&nbsp;<ng-container>
+                  @if (pr && login) {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        >
+                        ·</span
+                      >&ngsp;<a
+                        class="pr"
+                        [href]="pr.url"
+                        target="_blank"
+                        [attr.rel]="'noopener noreferrer'"
+                        >#{{ pr.number }}</a
+                      >
+                      by <span class="login">{{ login }}</span></ng-container
+                    >
+                  } @else if (pr) {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        >
+                        ·</span
+                      >&ngsp;<a
+                        class="pr"
+                        [href]="pr.url"
+                        target="_blank"
+                        [attr.rel]="'noopener noreferrer'"
+                        >#{{ pr.number }}</a
+                      ></ng-container
+                    >
+                  } @else if (where && login) {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        >
+                        ·</span
+                      >&ngsp;<span class="where">{{ where }}</span> by
+                      <span class="login">{{ login }}</span></ng-container
+                    >
+                  } @else if (where) {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        >
+                        ·</span
+                      >&ngsp;<span class="where">{{ where }}</span></ng-container
+                    >
+                  } @else if (login) {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        ></span
+                      >
+                      by <span class="login">{{ login }}</span></ng-container
+                    >
+                  } @else {
+                    <ng-container i18n
+                      >by the rule
+                      <span class="name"
+                        ><a
+                          class="rule-name"
+                          [routerLink]="['/projects', project(), 'settings', 'code']"
+                          [fragment]="'rules'"
+                          >{{ rule.name }}</a
+                        ></span
+                      ></ng-container
+                    >
+                  }
+                </ng-container></span
+              >
+            } @else if (entry.clientName; as name) {
               <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
               <span class="via" i18n
                 >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
@@ -516,6 +620,13 @@
           }
           @for (note of notes(entry.changes); track $index) {
             <blockquote>{{ note }}</blockquote>
+          }
+          @if (entry.requestId === undoable()) {
+            <p class="put-back">
+              <button type="button" appLink (click)="putBack.emit(entry.requestId)" i18n>
+                Put back
+              </button>
+            </p>
           }
         </div>
         <time [attr.datetime]="entry.occurredAt">{{

@@ -1,7 +1,7 @@
 ---
 title: Connect GitHub and set environments
-summary: Connect a project to its GitHub repositories so issues show their code, set the branch prefix, and name the environments code moves through.
-for: Organisation Owners and Admins connect GitHub. Project Admins pick repositories, the branch prefix and environments.
+summary: Connect GitHub once for the organisation, then let each project pick its repositories so issues show their code, set the branch prefix, and name the environments code moves through.
+for: Organisation Owners and Admins connect GitHub in Organisation › GitHub. Project Admins pick repositories, the branch prefix and environments.
 also: GitHub, git, repository, repo, pull request, branch, commit, integration, webhook, GitHub App, staging, production, deploy, environments
 ---
 
@@ -9,11 +9,11 @@ also: GitHub, git, repository, repo, pull request, branch, commit, integration, 
 
 Once a project is connected to GitHub, every pull request, branch and commit that names an issue's key shows on that issue, such as DSP-221. With environments, each issue also shows where its code is, such as "staging · since yesterday", and releases can be cut from what reached staging.
 
-wilco only reads from GitHub. It never writes to it, and code reaching an environment never changes an issue's status.
+wilco only reads from GitHub. It never writes to it. Code changes an issue's status only when the project turns on a rule that says so (see [Move issues with their code](move-issues-with-their-code.md)).
 
-Open the project's **Settings**, then **Code and environments**.
+GitHub is connected once, for the whole organisation, in **Organisation › GitHub**. Each project then picks its repositories in its own **Settings**, under **Code and environments**.
 
-![Code and environments of Yard checks before GitHub is connected: Create wilco's app on GitHub with the GitHub organisation field and Create the GitHub App, Install it on your repositories, the Branch prefix feature/, and Environments with No environments yet.](../images/github-connect.png)
+![Organisation › GitHub before GitHub is connected: Create wilco's app on GitHub with the GitHub organisation field and Create the GitHub App, then Install it on your repositories.](../images/github-connect.png)
 
 ## Before you start
 
@@ -23,14 +23,27 @@ Open the project's **Settings**, then **Code and environments**.
 
 ## Connect GitHub
 
-An organisation Owner or Admin does this once. Others see "An organisation admin connects GitHub."
+An organisation Owner or Admin does this once, in **Organisation › GitHub**. In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
 
 1. Under **Create wilco’s app on GitHub**, type the **GitHub organisation** that owns your repositories, such as `dispatch-team`. Leave it empty for your own GitHub account.
-2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If GitHub takes a while, click **Continue to GitHub**.
+2. Click **Create the GitHub App**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
 3. Back in wilco, click **Install it on GitHub**, and choose the repositories on GitHub.
-4. Back in wilco, under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
-The page then says **Connected** as the app, on your GitHub organisation, and when wilco last heard from GitHub. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again.
+Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, since when. **Last heard** says when wilco last heard from GitHub, and **Last failed** the newest delivery GitHub could not get through to wilco, unless it went through since. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
+
+![Organisation › GitHub connected: Last heard, Last failed in red, the repositories, then Recent deliveries with one failed.](../images/github-health.png)
+
+## Read Recent deliveries
+
+When a pull request or push does not show on its issue, look under **Recent deliveries** in Organisation › GitHub: what GitHub sent to wilco and what it got back, newest first, as GitHub keeps them. A failed delivery says why in red, such as "Timed out". **Show older deliveries** shows the rest. If what you looked for is not listed, GitHub never sent it: check the app is installed on that repository.
+
+To send a delivery again, click its number or **Recent deliveries on GitHub**, find it on GitHub and choose **Redeliver** there. wilco never sends one again itself.
+
+If GitHub does not answer, Recent deliveries says so, with **Try again**. If GitHub refuses wilco's app, the app may have been removed or its key changed: check it with **Manage on GitHub**.
+
+## Pick a project's repositories
+
+Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, tick the repositories this project uses. Each tick saves at once.
 
 The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click. A ticked or unticked repository stays where it is until you open the page again.
 
@@ -78,13 +91,13 @@ Adding the second environment asks first, such as "Add production?". It names th
 ## Limits
 
 - Removing an environment forgets where issues reached it. An environment a release uses cannot be removed.
-- No status changes from code, and no history lines for it.
 - Everyone who reads the project reads the commit messages that name its issues, also people who cannot open the repository on GitHub.
 - An issue's arrival keeps its first time: later work on an issue that already shipped does not show in a later release.
-- Changes to these settings are not listed under **Changes**.
+- Changes to these settings are not listed under **Changes**, except the rules: who turned a rule on, off, changed or removed it is.
 
 ## Related
 
 - [See the code of an issue](../plan/see-the-code-of-an-issue.md)
 - [Plan and ship a release](../plan/plan-and-ship-a-release.md)
+- [Move issues with their code](move-issues-with-their-code.md)
 - [Create a project](create-a-project.md)

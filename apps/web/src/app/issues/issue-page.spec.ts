@@ -15,6 +15,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
+import { fakeLive } from '../live/testing';
 import { IssuePage } from './issue-page';
 import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
@@ -209,6 +210,202 @@ async function render(
 
 describe('IssuePage', () => {
   afterEach(() => vi.restoreAllMocks());
+  describe('live updates', () => {
+    const MAJA = { id: '019aa0c0-0000-7000-8000-000000000007', name: 'Maja W.', image: null };
+    const moved: ChangeItem = {
+      ...created,
+      requestId: '019aa0c0-0000-7000-8000-000000000602',
+      occurredAt: '2026-11-23T09:01:00.000Z',
+      actor: PIOTR_REF,
+      via: 'mcp',
+      clientName: 'Claude Code',
+      changes: [
+        {
+          kind: 'transitioned',
+          field: 'status',
+          oldId: null,
+          newId: null,
+          oldDisplay: 'To do',
+          newDisplay: 'In progress',
+        },
+      ],
+    };
+    const comment: ActivityItem = {
+      type: 'comment',
+      id: '019aa0c0-0000-7000-8000-000000000700',
+      issueKey: 'FLT-449',
+      author: MAJA,
+      occurredAt: '2026-11-23T09:02:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Checked with the depot.',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: null,
+    };
+    const working = fleetIssue({ ...issue, status: status('In progress'), version: 4 });
+
+    it('reads the issue when a nudge names it: the who-tag beside Status, the new entries, and the comment said', async () => {
+      const { el, fixture, text } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(working)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [comment, moved, titled], nextCursor: 'c1' }),
+        ],
+      });
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-450'] });
+      expect(el.querySelector('app-who-tag')).toBeNull();
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      const row = [...el.querySelectorAll('app-details-rail dl > div')].find(
+        (each) => text(each.querySelector('dt')) === 'Status',
+      );
+      expect(text(row?.querySelector('app-who-tag') ?? null)).toBeUndefined(); // hidden from screen readers
+      expect(row?.querySelector('app-who-tag')?.textContent?.trim()).toBe('Piotr · Claude Code');
+      // Beside the value, as option B shows it, never over it (review 2026-12-11).
+      expect(row?.querySelector('.value > app-status-label + app-who-tag')).not.toBeNull();
+      expect(el.querySelectorAll('app-who-tag')).toHaveLength(1);
+      expect(el.querySelectorAll('ol[aria-label="Activity"] > li')).toHaveLength(3);
+      await vi.waitFor(() =>
+        expect(document.getElementById('wl-announcer')?.textContent).toBe('Maja W. commented.'),
+      );
+    });
+
+    it('under 640, with Details folded, stands the tag of the newest change beside the header’s status too (review 2026-12-11)', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(width < 640px)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      try {
+        const { el, fixture } = await render({
+          'GET /issues/FLT-449': [ok(issue), ok(working)],
+          'GET /issues/FLT-449/activity': [
+            ok({ items: [titled], nextCursor: 'c1' }),
+            ok({ items: [moved, titled], nextCursor: 'c1' }),
+          ],
+        });
+        await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+        await fixture.whenStable();
+        const tag = el.querySelector(
+          'app-issue-header .row .status-line > app-status-control ~ app-who-tag',
+        );
+        expect(tag?.textContent?.trim()).toBe('Piotr · Claude Code');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('at 1440 keeps the header without a tag, and a tagged select row goes snug to its value (review 2026-12-11)', async () => {
+      const reprioritised: ChangeItem = {
+        ...moved,
+        changes: [
+          {
+            kind: 'field_changed',
+            field: 'priority',
+            oldId: null,
+            newId: null,
+            oldDisplay: 'Medium',
+            newDisplay: 'High',
+          },
+        ],
+      };
+      const { el, fixture, text } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(working)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [reprioritised, titled], nextCursor: 'c1' }),
+        ],
+      });
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      expect(el.querySelector('app-issue-header app-who-tag')).toBeNull();
+      const row = [...el.querySelectorAll('app-details-rail dl > div')].find(
+        (each) => text(each.querySelector('dt')) === 'Priority',
+      );
+      expect(row?.querySelector('app-who-tag')).not.toBeNull();
+      expect(row?.querySelector('app-select')?.hasAttribute('data-snug')).toBe(true);
+    });
+
+    it('keeps the title being written and says who changed it meanwhile, under the field', async () => {
+      const theirs = fleetIssue({ ...issue, title: 'Arrival window on every stop', version: 4 });
+      const retitled: ChangeItem = {
+        ...moved,
+        via: 'web',
+        clientName: null,
+        changes: [
+          {
+            kind: 'field_changed',
+            field: 'title',
+            oldId: null,
+            newId: null,
+            oldDisplay: issue.title,
+            newDisplay: theirs.title,
+          },
+        ],
+      };
+      const { el, fixture } = await render({
+        'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+        'GET /issues/FLT-449/activity': [
+          ok({ items: [titled], nextCursor: 'c1' }),
+          ok({ items: [retitled, titled], nextCursor: 'c1' }),
+        ],
+      });
+      (el.querySelector('.title-button') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      const field = el.querySelector('textarea.title-input') as HTMLTextAreaElement;
+      field.value = 'Mine, half typed';
+      await fakeLive().tell({ project: 'FLT', keys: ['FLT-449'] });
+      await fixture.whenStable();
+      expect((el.querySelector('textarea.title-input') as HTMLTextAreaElement).value).toBe(
+        'Mine, half typed',
+      );
+      expect(el.querySelector('app-issue-title .note[role="status"]')?.textContent?.trim()).toBe(
+        'Piotr changed the title while you were writing. Enter puts yours in its place; Escape shows theirs.',
+      );
+    });
+
+    it('a catch-up that waited out a slow first load fades in none of the rows that load drew', async () => {
+      const load = gate();
+      const caughtUp = gate();
+      const { el, fixture } = await render(
+        {},
+        { held: { 'GET /issues/FLT-449/activity': load.promise }, settle: false },
+      );
+      // The catch-up's own read of the issue is held until the load's rows are on screen.
+      const serve = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      let armed = false;
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (armed && url.endsWith('/issues/FLT-449')) {
+          armed = false;
+          await caughtUp.promise;
+        }
+        return serve(input, init);
+      });
+      const rows = () => el.querySelectorAll('ol[aria-label="Activity"] > li[data-key]');
+      // The stream opened while the page was loading: its catch-up waits for the load.
+      const told = fakeLive().tell();
+      armed = true;
+      load.open();
+      await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0));
+      const fades = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
+      (HTMLElement.prototype as { animate?: unknown }).animate = fades;
+      try {
+        caughtUp.open();
+        await told;
+        await fixture.whenStable();
+        // The rows were on screen before the catch-up drew: none of them fades in again.
+        expect(fades).not.toHaveBeenCalled();
+        expect(rows().length).toBeGreaterThan(0);
+      } finally {
+        delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      }
+    });
+  });
+
   it('shows the key, the title, the status, the assignee and the description', async () => {
     const { el, text } = await render();
     expect([
