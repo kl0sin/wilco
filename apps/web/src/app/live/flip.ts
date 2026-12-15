@@ -69,17 +69,25 @@ export function slide(root: HTMLElement, stood: Stood): void {
   const easing =
     getComputedStyle(root.ownerDocument.documentElement).getPropertyValue('--curve-move').trim() ||
     'ease';
+  // How far each one that stood before moved; a keyed element inside another moves with it, so it plays only its own part of the move (Settings › Code's repositories inside their fold).
+  const moved = new Map<HTMLElement, Place>();
+  for (const element of elements) {
+    const was = stood.rects.get(element.dataset['key'] ?? '');
+    if (!was) continue;
+    const now = within(root, element);
+    moved.set(element, { left: was.left - now.left, top: was.top - now.top });
+  }
   for (const element of elements) {
     if (typeof element.animate !== 'function' || leaving(element)) continue;
-    const key = element.dataset['key'] ?? '';
-    const was = stood.rects.get(key);
-    if (!was) {
+    const own = moved.get(element);
+    if (!own) {
       element.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
       continue;
     }
-    const now = within(root, element);
-    const dx = was.left - now.left;
-    const dy = was.top - now.top;
+    const holder = element.parentElement?.closest<HTMLElement>(KEYED);
+    const carried = holder && root.contains(holder) ? moved.get(holder) : undefined;
+    const dx = own.left - (carried?.left ?? 0);
+    const dy = own.top - (carried?.top ?? 0);
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
     element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
       duration,

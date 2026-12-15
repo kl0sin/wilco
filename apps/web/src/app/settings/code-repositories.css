@@ -28,6 +28,10 @@ small {
   line-height: var(--lh-caption);
   color: var(--text3);
 }
+/* A tick not saved yet says so in its own line, in words: no colour, no box (github-setup prototype, option A). */
+small.changed {
+  color: var(--text2);
+}
 .repos li:not(:has(label)) small {
   padding: 0;
 }

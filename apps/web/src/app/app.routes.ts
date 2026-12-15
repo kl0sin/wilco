@@ -19,7 +19,7 @@ const keyTitle: ResolveFn<string> = (route) =>
 const settingsTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: settings – wilco`;
 
-/** A section with a draft (settings General and Workflow, the organisation's General) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
+/** A section with a draft (settings General, Workflow and Code and environments' repositories, the organisation's General) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
 const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> } | null> = (section) =>
   section?.canLeave() ?? true;
 
@@ -169,6 +169,7 @@ export const routes: Routes = [
         path: 'code',
         data: { help: 'admin/connect-github-and-environments' },
         loadComponent: () => import('./settings/code-section').then((m) => m.CodeSettingsSection),
+        canDeactivate: [leaveDraft],
       },
       {
         path: 'changes',

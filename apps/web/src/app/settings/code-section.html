@@ -41,40 +41,41 @@
           @if (repos.used.length) {
             <ul class="repos">
               @for (repo of repos.used; track repo.id) {
-                <li>
+                <li [attr.data-key]="'used ' + repo.id">
                   @if (store.editable()) {
                     <label>
                       <input
                         type="checkbox"
                         appCheckbox
-                        [checked]="repo.used"
+                        [checked]="ticked(repo)"
                         [unavailable]="saving()"
-                        (change)="tick(repo.id, $any($event.target))"
+                        (change)="tick(repo.id, $any($event.target).checked)"
                       />
                       <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
-                      <small>{{ repoWords(repo, project.name) }}</small>
+                      <small [class.changed]="!ticked(repo)">{{ repoWords(repo) }}</small>
                     </label>
                   } @else {
                     <span class="mono">{{ short(repo.fullName) }}</span>&ngsp;
-                    <small>{{ repoWords(repo, project.name) }}</small>
+                    <small>{{ repoWords(repo) }}</small>
                   }
                 </li>
               }
             </ul>
           } @else if (store.editable()) {
-            @if (!repos.ticked) {
-              <p class="quiet" i18n>None yet. Tick the ones {{ project.name }} works in.</p>
-            }
+            <p class="quiet" [attr.data-key]="'none-yet'" i18n>
+              None yet. Tick the ones {{ project.name }} works in.
+            </p>
           } @else {
             <p class="quiet" i18n>None yet.</p>
           }
           @if (store.editable()) {
             @if (!repos.others.length) {
-              <p class="quiet" i18n>
+              <p class="quiet" [attr.data-key]="'every'" i18n>
                 Every repository on {{ connection.account }} is here. Add more to the app on GitHub.
               </p>
             } @else if (repos.folds) {
               <app-disclosure
+                [attr.data-key]="'others-fold'"
                 [level]="3"
                 heading="Other repositories on {{ connection.account }}"
                 i18n-heading
@@ -84,7 +85,9 @@
               </app-disclosure>
             } @else {
               @if (repos.used.length) {
-                <h3 class="others-h" i18n>Other repositories on {{ connection.account }}</h3>
+                <h3 class="others-h" [attr.data-key]="'others-h'" i18n>
+                  Other repositories on {{ connection.account }}
+                </h3>
               }
               <ng-container [ngTemplateOutlet]="others" />
             }
@@ -93,6 +96,7 @@
                 @if (repos.filters) {
                   <app-search-field
                     class="filter"
+                    [attr.data-key]="'filter'"
                     label="Find a repository"
                     i18n-label
                     [(value)]="filter"
@@ -102,14 +106,14 @@
                   <ul class="cells">
                     @for (repo of repos.matching; track repo.id) {
                       @let name = parts(repo.fullName);
-                      <li>
+                      <li [attr.data-key]="'other ' + repo.id">
                         <label>
                           <input
                             type="checkbox"
                             appCheckbox
-                            [checked]="repo.used"
+                            [checked]="ticked(repo)"
                             [unavailable]="saving()"
-                            (change)="tick(repo.id, $any($event.target))"
+                            (change)="tick(repo.id, $any($event.target).checked)"
                           />
                           <span class="mono">
                             <span>{{ name[0] }}</span>
@@ -119,23 +123,36 @@
                             <span>{{ name[2] }}</span>
                           </span>
                         </label>
-                        @if (usedBy(repo); as words) {
-                          &ngsp;<small>{{ words }}</small>
+                        @if (otherWords(repo); as words) {
+                          &ngsp;<small [class.changed]="ticked(repo)">{{ words }}</small>
                         }
                       </li>
                     }
                   </ul>
                 } @else {
-                  <p class="quiet" i18n>No repository matches “{{ filter().trim() }}”.</p>
+                  <p class="quiet" [attr.data-key]="'no-match'" i18n>
+                    No repository matches “{{ filter().trim() }}”.
+                  </p>
                 }
               </div>
             </ng-template>
           }
         </div>
+        @if (store.editable()) {
+          <app-save-bar
+            [dirty]="dirty()"
+            [busy]="saving()"
+            [saved]="saved()"
+            (save)="save()"
+            (discard)="discard()"
+          />
+        }
       }
-      <h3 class="wl-heading-section part" i18n>Branch names</h3>
-      <p class="lead" i18n>“Copy branch name” on an issue starts with this prefix.</p>
-      <div class="wl-card card">
+      <h3 class="wl-heading-section part" [attr.data-key]="'branch-h'" i18n>Branch names</h3>
+      <p class="lead" [attr.data-key]="'branch-lead'" i18n>
+        “Copy branch name” on an issue starts with this prefix.
+      </p>
+      <div class="wl-card card" [attr.data-key]="'branch-card'">
         @if (store.editable()) {
           <app-form-field label="Branch prefix" i18n-label [error]="prefixError()">
             <div class="prefix">
@@ -180,7 +197,7 @@
     }
   </div>
   @if (project && code) {
-    <div class="half">
+    <div class="half" [attr.data-key]="'second-half'">
       <app-code-environments
         [project]="key()"
         [projectName]="project.name"

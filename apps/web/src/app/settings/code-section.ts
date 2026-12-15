@@ -1,7 +1,9 @@
 import {
   Component,
+  ElementRef,
   Injector,
   LOCALE_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -12,6 +14,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { branchName, codeBranchPrefixSchema, type CodeRepository } from '@wilco/contracts';
 import { CodeStore } from '../code/code.store';
+import { measure, slide } from '../live/flip';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -21,12 +24,15 @@ import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
 import { SearchField } from '../ui/atoms/search-field';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { FormField } from '../ui/molecules/form-field';
+import { SaveBar } from '../ui/molecules/save-bar';
 import { CodeEnvironments } from './code-environments';
 import { CodeRules } from './code-rules';
 import { refusalText } from './refusals';
 import { SettingsStore } from './settings.store';
+import { askToLeave, warnBeforeUnload, type HasDraft } from './unsaved';
 import { Enter } from '../ui/atoms/enter-leave';
 
 /** The prefix refused, by the contract or by the server's 422 (design, "Security": every zod code reads the same). */
@@ -39,7 +45,7 @@ const CODE_RULES: Readonly<Record<string, string>> = {
 /** The filter over the other repositories shows from this many on (fewer read at a glance), and they fold behind one line from here when the project uses something. */
 export const FILTER_FROM = 9;
 
-/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick saves at once and a row stays where it is until the next visit. An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`) and the rules that move issues with their code (`code-rules.ts`), which stand beside GitHub and the branch prefix from 844 px of sheet. Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
+/** Settings › Code and environments (code-and-releases design, "Settings › Code and environments"; round 1's Settings, round 2's aside; code rules design, "GitHub moves to the organisation"): GitHub is connected in Organisation › GitHub (`org-github-section.ts`), so here it is one line while it is not ("GitHub is not connected yet." with a link there for an organisation Owner or Admin, "An organisation admin connects GitHub." for others); connected: the account, the suspension when GitHub said so, then the repositories the project uses first, each with what wilco reads there, and the others of the installation behind one line, "Other repositories on dispatch-team", which opens a filter (from nine) and the list in as many columns as the card holds; open as a plain list while the project uses nothing or there are eight or fewer (github-polish prototype, option C "Folded"). A tick only marks the row ("Added when you save", "Removed when you save") and the app's save bar comes with Save and Discard (github-setup prototype, option A, owner 2026-12-15): Save sends the whole set once with the version shown, then the saved rows stand under "Repositories for …" and the others under "Other repositories on …", a row that changed list entering in its new place while the rest glide (`live/flip.ts`; nothing moves under reduced motion), and the bar says "Saved" until the next tick; Discard puts the ticks back; a refusal keeps the ticks and says why; leaving with unsaved ticks asks first (`unsaved.ts`). An Admin sees which other projects tick a repository ("Used by Depot floor", "Also used by…", "another project" when they cannot read it); suspended: the same with GitHub's suspension said), then the project's branch prefix, saved on blur or Enter with the app's "Saved". Project Admins change it; everyone else reads it. Then the environments (`code-environments.ts`) and the rules that move issues with their code (`code-rules.ts`), which stand beside GitHub and the branch prefix from 844 px of sheet. Reads the code settings fresh on entering, so its version is the project's current one; after a save the settings are read again too, as both share that version. */
 @Component({
   selector: 'app-code-settings',
   imports: [
@@ -55,6 +61,7 @@ export const FILTER_FROM = 9;
     LinkDirective,
     NgTemplateOutlet,
     RouterLink,
+    SaveBar,
     SearchField,
   ],
   templateUrl: './code-section.html',
@@ -156,13 +163,15 @@ export const FILTER_FROM = 9;
     }
   `,
 })
-export class CodeSettingsSection {
+export class CodeSettingsSection implements HasDraft {
   protected readonly store = inject(SettingsStore);
   protected readonly code = inject(CodeStore);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly locale = inject(LOCALE_ID);
+  private readonly confirm = inject(ConfirmDialog);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** The project's key, from the settings shown. */
   protected readonly key = computed(() => this.store.project()?.key ?? '');
   protected readonly orgAdmin = computed(() =>
@@ -187,16 +196,18 @@ export class CodeSettingsSection {
 
   /** The project whose fresh read has answered for the person signed in: nothing is drawn before it, so an older read of the store (another page's, another person's) never shows here. */
   protected readonly fresh = signal<string | null>(null);
-  /** The repositories the project used when this visit read them: they lead the list, and a tick moves no row until the next visit. */
-  private readonly leading = signal<ReadonlySet<string>>(new Set());
+  /** The ticks not saved yet: null while they are what is stored. */
+  private readonly draft = signal<ReadonlySet<string> | null>(null);
+  /** The last save worked and nothing was ticked since: the save bar stays with "Saved". */
+  protected readonly saved = signal(false);
   /** The other repositories' fold, and the filter's words. */
   protected readonly othersOpen = signal(false);
   protected readonly filter = signal('');
+  /** The rows stand where the stored ticks put them: a tick moves no row until it is saved. */
   protected readonly lists = computed(() => {
     const repos = this.code.project(this.key())?.repositories ?? [];
-    const leading = this.leading();
-    const used = repos.filter((repo) => leading.has(repo.id));
-    const others = repos.filter((repo) => !leading.has(repo.id));
+    const used = repos.filter((repo) => repo.used);
+    const others = repos.filter((repo) => !repo.used);
     const typed = this.filter().trim().toLowerCase();
     return {
       used,
@@ -207,9 +218,17 @@ export class CodeSettingsSection {
       /** Folded behind one line only when the project uses something and the others need the filter. */
       folds: used.length > 0 && others.length >= FILTER_FROM,
       filters: others.length >= FILTER_FROM,
-      /** Something is ticked now, wherever its row stands: "None yet" goes at the first tick. */
-      ticked: repos.some((repo) => repo.used),
     };
+  });
+  /** A tick differs from what is stored. */
+  readonly dirty = computed(() => {
+    const draft = this.draft();
+    return (
+      draft !== null &&
+      (this.code.project(this.key())?.repositories ?? []).some(
+        (repo) => draft.has(repo.id) !== repo.used,
+      )
+    );
   });
   private readonly personId = computed(() => this.session.person()?.id);
 
@@ -222,14 +241,16 @@ export class CodeSettingsSection {
         this.typedPrefix.set(null);
         this.othersOpen.set(false);
         this.filter.set('');
-        if (key)
-          void this.code.loadProject(key, true).then(() => {
-            const used = this.code.project(key)?.repositories.filter((repo) => repo.used) ?? [];
-            this.leading.set(new Set(used.map((repo) => repo.id)));
-            this.fresh.set(key);
-          });
+        this.draft.set(null);
+        this.saved.set(false);
+        if (key) void this.code.loadProject(key, true).then(() => this.fresh.set(key));
       });
     });
+    warnBeforeUnload(this.dirty);
+  }
+
+  canLeave(): boolean | Promise<boolean> {
+    return askToLeave(this.confirm, this.dirty());
   }
 
   protected load(): void {
@@ -240,18 +261,28 @@ export class CodeSettingsSection {
     return fullName.slice(fullName.indexOf('/') + 1);
   }
 
-  /** A leading row's words: what wilco reads there ("Not used by Dispatch" once unticked), then who else uses it, for an Admin. */
-  protected repoWords(repo: CodeRepository, project: string): string {
+  /** The box as ticked now, saved or not. */
+  protected ticked(repo: CodeRepository): boolean {
+    return this.draft()?.has(repo.id) ?? repo.used;
+  }
+
+  /** A used row's words: "Removed when you save" once unticked, else what wilco reads there; then who else uses it, for an Admin. */
+  protected repoWords(repo: CodeRepository): string {
     const read = this.code
       .project(this.key())
       ?.environments.some((env) => env.repositoryId === repo.id);
-    const words = !repo.used
-      ? $localize`Not used by ${project}:project:`
+    const words = !this.ticked(repo)
+      ? $localize`Removed when you save`
       : read
         ? $localize`Branches, pull requests and the environments’ branches`
         : $localize`Branches and pull requests`;
     const also = this.store.editable() ? this.usedBy(repo) : '';
     return also ? `${words} · ${also}` : words;
+  }
+
+  /** Another repository's words: "Added when you save" once ticked, else who uses it. */
+  protected otherWords(repo: CodeRepository): string {
+    return this.ticked(repo) ? $localize`Added when you save` : this.usedBy(repo);
   }
 
   /** "Used by Depot floor", "Also used by Depot floor" once this project ticks it too, "another project" for one the reader cannot read; empty when no other project ticks it. */
@@ -277,26 +308,64 @@ export class CodeSettingsSection {
       : [name.slice(0, at), name.slice(at, at + typed.length), name.slice(at + typed.length)];
   }
 
-  /** Saves the ticks at once; a refused or failed save puts the box back to what is stored. */
-  protected async tick(id: string, box: HTMLInputElement): Promise<void> {
+  /** Marks a tick: nothing is saved until Save. */
+  protected tick(id: string, on: boolean): void {
+    const repos = this.code.project(this.key())?.repositories ?? [];
+    const ticks = new Set(this.draft() ?? repos.filter((repo) => repo.used).map((repo) => repo.id));
+    if (on) ticks.add(id);
+    else ticks.delete(id);
+    this.draft.set(ticks);
+    this.saved.set(false);
+  }
+
+  /** Sends the whole set once, with the version shown; the rows then move to where they now belong. A refused or failed save keeps the ticks. */
+  protected async save(): Promise<void> {
     const key = this.key();
-    const used = box.checked;
+    const draft = this.draft();
+    if (!this.dirty() || !draft || this.saving()) return;
     const repos = this.code.project(key)?.repositories ?? [];
-    const ids = repos.filter((repo) => (repo.id === id ? used : repo.used)).map((repo) => repo.id);
     this.saving.set(true);
-    const outcome = await this.code.saveRepositories(key, ids);
+    const stood = measure(this.host);
+    const outcome = await this.code.saveRepositories(
+      key,
+      repos.filter((repo) => draft.has(repo.id)).map((repo) => repo.id),
+    );
     this.saving.set(false);
     if (outcome.ok) {
+      this.draft.set(null);
+      this.saved.set(true);
+      afterNextRender(() => slide(this.host, stood), { injector: this.injector });
       void this.store.load(key);
       return;
     }
-    box.checked =
-      this.code.project(key)?.repositories.find((repo) => repo.id === id)?.used ?? !used;
     const words = refusalText(outcome, {
       failed: $localize`The repositories were not saved. Try again.`,
-      rules: CODE_RULES,
+      rules: { ...CODE_RULES, repository_in_use: this.inUse(draft) },
     });
     if (words) this.toasts.show(words);
+  }
+
+  /** "Not saved. An environment reads dispatch-api.": the unticked repository an environment reads, by name. */
+  private inUse(draft: ReadonlySet<string>): string {
+    const code = this.code.project(this.key());
+    const read = code?.repositories.find(
+      (repo) =>
+        repo.used &&
+        !draft.has(repo.id) &&
+        code.environments.some((env) => env.repositoryId === repo.id),
+    );
+    return read
+      ? $localize`Not saved. An environment reads ${this.short(read.fullName)}:repository:.`
+      : CODE_RULES['repository_in_use']!;
+  }
+
+  /** Puts the ticks back; the save bar goes, so focus goes to the first box. */
+  protected discard(): void {
+    this.draft.set(null);
+    this.saved.set(false);
+    afterNextRender(() => this.host.querySelector<HTMLElement>('.wl-card input')?.focus(), {
+      injector: this.injector,
+    });
   }
 
   protected async savePrefix(field: HTMLInputElement): Promise<void> {
