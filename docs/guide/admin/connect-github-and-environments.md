@@ -25,23 +25,19 @@ GitHub is connected once, for the whole organisation, in **Organisation › GitH
 
 An organisation Owner or Admin does this once, in **Organisation › GitHub**. In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
 
-1. Under **Create wilco’s app on GitHub**, choose where the app is created, under **Create it on**. Only repositories on that account can use the app.
-   - **A GitHub organisation**: type the **Organisation’s GitHub login** that owns your repositories, such as `dispatch-team`.
-   - **My own GitHub account**: for repositories on your own account.
-2. Click the button, which names where the app goes, such as **Create the app on dispatch-team** or **Create the app on your account**. wilco shows "Taking you to GitHub", and GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
-3. Back in wilco, the first step says where the app was created, such as "Created on dispatch-team.", or "Created on anna-k, your own account. It installs only there." Click **Install it on GitHub**, and choose the repositories on GitHub.
+1. Under **Create it on**, choose **A GitHub organisation** and type its login, such as `dispatch-team`, or **My own GitHub account**.
+2. Click the button that names it, such as **Create the app on dispatch-team**. GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
+3. Back in wilco, click **Install it on GitHub**, and choose the repositories there.
 
-Created on the wrong account? Click **Create it on another account** and choose again. The new app replaces the one you created; **Keep the app on …** leaves it as it is.
+For another account, click **Create it on another account**, or **Move to another GitHub account…** once connected, and create the app there. It replaces the old app; projects keep their repositories.
 
 Organisation › GitHub then says **Connected** as the app, on your GitHub organisation, since when. **Last heard** says when wilco last heard from GitHub, and **Last failed** the newest delivery GitHub could not get through to wilco, unless it went through since. **Manage on GitHub** opens the app's installation on GitHub, where you choose the repositories it reads. If GitHub was connected with an earlier version of wilco, it opens the app's page on GitHub instead, until GitHub is connected again. Under **Repositories wilco hears**, each repository says which projects use it, such as "Used by Dispatch and Depot floor".
-
-To move wilco to another GitHub account, click **Move to another GitHub account…** under the repositories and **Choose the account**, then create the app there as above. wilco hears GitHub through the old app until GitHub creates the new one, and nothing from then until you install it. Projects keep their repositories: one the new app can read comes back by itself, and a repository new to wilco waits until a project ticks it.
 
 ![Organisation › GitHub connected: Last heard, Last failed in red, the repositories, then Recent deliveries with one failed.](../images/github-health.png)
 
 ## Read Recent deliveries
 
-When a pull request or push does not show on its issue, look under **Recent deliveries** in Organisation › GitHub: what GitHub sent to wilco and what it got back, newest first, as GitHub keeps them. A failed delivery says why in red, such as "Timed out". **Show older deliveries** shows the rest. If what you looked for is not listed, GitHub never sent it: check the app is installed on that repository.
+When a pull request or push does not show on its issue, look under **Recent deliveries** in Organisation › GitHub: what GitHub sent to wilco and what it got back, newest first, as GitHub keeps them. A failed delivery says why in red, such as "Timed out". If what you looked for is not listed, GitHub never sent it: check the app is installed on that repository.
 
 To send a delivery again, click its number or **Recent deliveries on GitHub**, find it on GitHub and choose **Redeliver** there. wilco never sends one again itself.
 
@@ -49,13 +45,11 @@ If GitHub does not answer, Recent deliveries says so, with **Try again**. If Git
 
 ## Pick a project's repositories
 
-Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, tick the repositories this project uses, and untick the ones it no longer uses. A tick only marks the repository: it says "Added when you save" or "Removed when you save", and the bar at the bottom says **Unsaved changes**. Click **Save**, or **Discard** to put the ticks back. Leaving the page with unsaved ticks asks first.
+Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, tick the repositories this project uses, then click **Save** at the bottom, or **Discard**.
 
-The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click. After **Save**, each repository moves to where it now belongs, and the bar says **Saved**.
+The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click.
 
-A repository an environment reads cannot be unticked: Save then says "Not saved. An environment reads dispatch-api." and keeps your ticks. Remove the environment first, or tick it again.
-
-Other projects of the organisation use the same app: their Admins tick their own repositories in their own settings. A repository another project uses says so, such as "Used by Depot floor", or "Used by another project" when you cannot open that project. Two projects may use the same repository.
+A repository another project uses says so, such as "Used by Depot floor", or "Used by another project" when you cannot open that project. Two projects may use the same repository.
 
 ## How wilco finds an issue's code
 
