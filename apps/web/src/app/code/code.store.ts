@@ -100,6 +100,8 @@ export class CodeStore {
   private readonly healths = signal<ReadonlyMap<string, Read<CodeGithubHealth>>>(new Map());
   /** Projects asked for, per person. */
   private readonly asked = new Set<string>();
+  /** Each project's last code command, which the next one waits for (`command`). */
+  private readonly queues = new Map<string, Promise<CodeOutcome>>();
 
   project(key: string): CodeProject | null | undefined {
     return this.mine(this.projects, key);
@@ -492,14 +494,16 @@ export class CodeStore {
     );
   }
 
+  /** A project's code commands run one after another, each with the version the one before answered: a prefix saved on blur and the repositories' Save in the same click are not each other's conflict. */
   private command(
     key: string,
     send: (version: number) => Promise<ApiResult<CodeProject>>,
   ): Promise<CodeOutcome> {
-    const shown = this.project(key);
-    if (!shown) return Promise.resolve({ ok: false, reason: 'failed' });
+    if (!this.project(key)) return Promise.resolve({ ok: false, reason: 'failed' });
     const personId = this.personId();
-    return trackPending(this.tasks, async (): Promise<CodeOutcome> => {
+    const turn = async (): Promise<CodeOutcome> => {
+      const shown = this.project(key);
+      if (!shown || personId !== this.personId()) return { ok: false, reason: 'failed' };
       const answer = await send(shown.version);
       if (answer.ok) {
         if (personId === this.personId())
@@ -508,7 +512,10 @@ export class CodeStore {
       }
       if ([403, 404, 409].includes(answer.status)) await this.loadProject(key, true);
       return outcomeOf(answer);
-    });
+    };
+    const done = (this.queues.get(key) ?? Promise.resolve()).then(turn, turn);
+    this.queues.set(key, done);
+    return trackPending(this.tasks, () => done);
   }
 
   private put<T>(map: WritableSignal<ReadonlyMap<string, T>>, key: string, value: T): void {
