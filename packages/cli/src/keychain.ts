@@ -124,7 +124,7 @@ export function systemKeychain(
   platform: NodeJS.Platform = process.platform,
   path = process.env['PATH'] ?? '',
 ): Keychain | null {
-  if (platform === 'darwin') return existsSync('/usr/bin/security') ? macKeychain() : null;
+  if (platform === 'darwin') return macKeychain();
   if (platform === 'linux') {
     const found = path
       .split(delimiter)
