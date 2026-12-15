@@ -1084,11 +1084,11 @@ describe('code linked to issues', () => {
       const read = await project();
       expect(JSON.stringify(read)).not.toMatch(/secret|PRIVATE|pem/i);
       // The new App is not installed yet: the old App's installation ended with it.
-      // The stub's owner names no type: the account's kind is not known.
+      // The kind of account GitHub named for the App's owner.
       expect(read.connection).toMatchObject({
         state: 'created',
         app: { slug: 'wilco-dispatch' },
-        accountType: null,
+        accountType: 'Organization',
       });
       expect(read.repositories).toEqual([]);
     });
