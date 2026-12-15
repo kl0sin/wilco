@@ -18,6 +18,8 @@ import { Enter } from '../atoms/enter-leave';
 export interface ConfirmRequest {
   heading: string;
   body: string;
+  /** Paragraphs after the body, each its own, when one sentence does not say it all. */
+  more?: readonly string[];
   action: string;
   tone: 'default' | 'danger';
   cancel?: string;
@@ -146,6 +148,9 @@ export function openDialogCard<R, D extends object, C>(
   template: `
     <app-dialog-card [heading]="data.request.heading">
       {{ data.request.body }}
+      @for (paragraph of data.request.more ?? []; track $index) {
+        <p cardExtra>{{ paragraph }}</p>
+      }
       <button
         type="button"
         cardAction
@@ -171,6 +176,16 @@ export function openDialogCard<R, D extends object, C>(
         {{ data.request.action }}
       </button>
     </app-dialog-card>
+  `,
+  styles: `
+    /* As the body sentence (DialogCard's p). */
+    p {
+      margin: var(--space-10) 0 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-long);
+      color: var(--text2);
+      overflow-wrap: anywhere;
+    }
   `,
 })
 class ConfirmDialogCard {

@@ -7,20 +7,23 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { CodeStore } from '../code/code.store';
 import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
+import { LinkDirective } from '../ui/atoms/link';
+import { RadioDirective } from '../ui/atoms/radio';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { GithubDeliveries, GithubFacts } from './github-health';
 
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
 const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
-/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps, "GitHub organisation" and "Create the GitHub App"; created: "Install it on GitHub"; installed: who it is connected as, since when, Manage on GitHub, the connection's health (Last heard, Last failed: `github-health.ts`, next-020 option B, the owner's pick of 2026-12-12), then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor"); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Under the card, Recent deliveries as GitHub saw them. Reads the connection fresh on entering, then its health, for an organisation Owner or Admin with an App installed or suspended only (GitHub may take seconds to answer it: "Reading GitHub’s deliveries…" meanwhile); never on a timer. */
+/** Organisation › GitHub (code rules design, "GitHub moves to the organisation"; owner, 2026-12-11): the GitHub App is connected once, here, by an organisation Owner or Admin. Not connected: the two steps; step 1 asks where the App is created, a required choice (github-setup prototype, option 1, owner 2026-12-15): "A GitHub organisation" (chosen first, with its login) or "My own GitHub account", and its button names the target ("Create the app on dispatch-team"). Created: on which account, "your own account" when GitHub said it is a person's, then "Install it on GitHub", and "Create it on another account" brings the choice back with what it replaces and "Keep the app on …". Installed: who it is connected as, since when, Manage on GitHub, the connection's health (Last heard, Last failed: `github-health.ts`, next-020 option B, the owner's pick of 2026-12-12), then every repository wilco hears with the projects that use it ("Used by Dispatch and Depot floor") and "Move to another GitHub account…", which asks first and then brings the choice back (a new App replaces the old one when GitHub creates it; projects keep their ticks); suspended: the same with GitHub's suspension said. The steps and the connected card are the ones Settings › Code and environments had (github-polish prototype); each project ticks its own repositories there. Under the card, Recent deliveries as GitHub saw them. Reads the connection fresh on entering, then its health, for an organisation Owner or Admin with an App installed or suspended only (GitHub may take seconds to answer it: "Reading GitHub’s deliveries…" meanwhile); never on a timer. */
 @Component({
   selector: 'app-org-github-section',
   imports: [
@@ -30,7 +33,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     GithubFacts,
     Icon,
     InputDirective,
-    NgTemplateOutlet,
+    LinkDirective,
+    RadioDirective,
   ],
   templateUrl: './org-github-section.html',
   styleUrl: './code-repositories.css',
@@ -42,6 +46,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       --field-width: 360px;
       /* The hairline that joins the steps' markers, and the marker's own ring. */
       --step-line: 1px;
+      /* The radio's dot and the gap after it. */
+      --radio-gutter: calc(16px + var(--space-10));
       display: block;
     }
     h2 {
@@ -121,15 +127,57 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     .body > .act {
       margin-block-start: var(--space-16);
     }
-    /* The organisation field and its button: the button's box on the field's box (under the label's line), the hint and the error under the field only. One column under 640. */
-    .account-row {
-      display: grid;
-      grid-template-columns: minmax(0, var(--field-width)) max-content;
-      align-items: start;
-      gap: var(--space-12);
+    .words b {
+      font-weight: var(--fw-semibold);
+      color: var(--text);
     }
-    .account-row > a {
-      margin-block-start: calc(var(--lh-body) + var(--space-6));
+    .words.keep {
+      margin-block-start: var(--space-8);
+    }
+    .keep [appLink] {
+      font-size: inherit;
+      line-height: inherit;
+    }
+    .body > .again {
+      margin-block-start: var(--space-8);
+    }
+    /* Where the App is created: two radios, the organisation's login under its own (github-setup prototype, option 1). */
+    .where {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+      margin: var(--space-16) 0 0;
+      padding: 0;
+      border: 0;
+      min-inline-size: 0;
+    }
+    .where legend {
+      margin-block-end: var(--space-8);
+      padding: 0;
+      font-weight: var(--fw-semibold);
+    }
+    .choice {
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
+      min-block-size: var(--space-24);
+      cursor: pointer;
+    }
+    /* Under its radio, lined up with the radio's words. */
+    .account {
+      max-inline-size: calc(var(--field-width) + var(--radio-gutter));
+      margin-block: var(--space-4) var(--space-8);
+      padding-inline-start: var(--radio-gutter);
+    }
+    .why {
+      margin: var(--space-12) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .move {
+      padding-block-start: var(--space-16);
+      box-shadow: var(--divider);
     }
     ol + .quiet {
       margin-inline-start: var(--step-gutter);
@@ -187,12 +235,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       .card {
         padding: var(--space-20) var(--space-16);
       }
-      .account-row {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .account-row > a {
-        margin-block-start: 0;
-      }
       .act > a {
         inline-size: 100%;
       }
@@ -205,13 +247,28 @@ export class OrgGithubSection {
   private readonly locale = inject(LOCALE_ID);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly confirm = inject(ConfirmDialog);
+  private readonly accountField = viewChild<FormField>('accountField');
   /** "GitHub must reach this install over HTTPS, at …": the address this page is served from. */
   protected readonly host = location.host;
+  /** Where the App is created: a GitHub organisation (its login in `account`) or the person's own account. */
+  protected readonly kind = signal<'org' | 'own'>('org');
   protected readonly account = signal('');
   protected readonly accountError = signal<string | null>(null);
+  /** The choice shown again while an App exists ("Create it on another account", "Move to another GitHub account…"). */
+  protected readonly choosing = signal(false);
+  /** The connect page: the organisation's login, or none for the person's own account. */
   protected readonly connectUrl = computed(() => {
-    const account = this.account();
+    const account = this.kind() === 'org' ? this.account() : '';
     return `/api/v1/code/github/connect${account ? `?account=${encodeURIComponent(account)}` : ''}`;
+  });
+  /** The button names where the App goes. */
+  protected readonly createWords = computed(() => {
+    const account = this.account();
+    if (this.kind() === 'own') return $localize`Create the app on your account`;
+    return account
+      ? $localize`Create the app on ${account}:account:`
+      : $localize`Create the app on the organisation`;
   });
   /** True once this visit's read answered: an older read never shows here. */
   protected readonly fresh = signal(false);
@@ -292,12 +349,59 @@ export class OrgGithubSection {
     return $localize`Since ${day}:day:`;
   }
 
-  /** "Create the GitHub App" is a plain link to wilco's connect page; a name GitHub cannot have is said under the field instead. */
+  protected choose(kind: 'org' | 'own'): void {
+    this.kind.set(kind);
+    this.accountError.set(null);
+  }
+
+  /** "Create the app on …" is a plain link to wilco's connect page; for an organisation, a missing login or one GitHub cannot have is said under the field instead. */
   protected connect(event: Event): void {
     const account = this.account();
-    if (account && !ACCOUNT.test(account)) {
-      event.preventDefault();
-      this.accountError.set($localize`A GitHub name has letters, digits and hyphens only.`);
-    } else this.accountError.set(null);
+    const error =
+      this.kind() === 'own'
+        ? null
+        : !account
+          ? $localize`Type the organisation’s GitHub login.`
+          : ACCOUNT.test(account)
+            ? null
+            : $localize`A GitHub login has letters, digits and hyphens only.`;
+    this.accountError.set(error);
+    if (!error) return;
+    event.preventDefault();
+    this.accountField()?.focus();
+  }
+
+  /** "Create it on another account": the choice comes back, focus on the chosen radio. */
+  protected chooseAgain(): void {
+    this.choosing.set(true);
+    this.focusAfterRender('input[name="account-kind"]:checked');
+  }
+
+  /** "Keep the app on …": the created or connected state comes back, focus on the button that offered another account. */
+  protected keep(): void {
+    this.choosing.set(false);
+    this.accountError.set(null);
+    this.focusAfterRender('.again');
+  }
+
+  /** "Move to another GitHub account…": asks first (Cancel focused), then brings the choice back. */
+  protected async move(account: string): Promise<void> {
+    const yes = await this.confirm.confirm({
+      heading: $localize`Move to another GitHub account?`,
+      body: $localize`You create a new app on the other account. It replaces the app on ${account}:account:.`,
+      more: [
+        $localize`From then until you install the new app, wilco hears nothing from GitHub.`,
+        $localize`Projects keep their repositories. One the new app can read comes back by itself. A repository new to wilco waits until a project ticks it.`,
+      ],
+      action: $localize`Choose the account`,
+      tone: 'default',
+    });
+    if (yes) this.chooseAgain();
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.el.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 }

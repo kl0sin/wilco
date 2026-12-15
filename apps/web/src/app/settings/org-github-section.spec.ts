@@ -14,6 +14,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { said } from './github-health';
 import { OrgGithubSection } from './org-github-section';
 
@@ -297,51 +298,147 @@ describe('OrgGithubSection', () => {
     );
   });
 
-  it('not connected: the two steps, the organisation field and Create the GitHub App, a link to wilco’s connect page', async () => {
+  it('not connected: the two steps, a required choice of account whose button names the target, a link to wilco’s connect page', async () => {
     const { el, text, fixture } = await render(CODE_GITHUB_NONE);
     expect(text(el.querySelector('.lead'))).toBe(
       'Connect once for the whole organisation. Each project then picks its repositories in its Settings › Code and environments.',
     );
-    expect([...el.querySelectorAll('.steps b')].map((b) => text(b))).toEqual([
+    expect([...el.querySelectorAll('.steps > li .body > b')].map((b) => text(b))).toEqual([
       'Create wilco’s app on GitHub',
       'Install it on your repositories',
     ]);
     expect(
       [...el.querySelectorAll('.steps > li')].map((li) => li.getAttribute('aria-current')),
     ).toEqual(['step', null]);
-    const create = [...el.querySelectorAll('a')].find((a) => text(a) === 'Create the GitHub App')!;
-    expect(create.getAttribute('href')).toBe('/api/v1/code/github/connect');
+    expect(text(el.querySelector('fieldset legend'))).toBe('Create it on');
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((radio) => [text(radio.closest('label')), radio.checked])).toEqual([
+      ['A GitHub organisation', true],
+      ['My own GitHub account', false],
+    ]);
+    expect(text(el.querySelector('.why'))).toBe(
+      'Only repositories on that account can use the app.',
+    );
+    const create = () => el.querySelector<HTMLAnchorElement>('.act a')!;
+    expect(text(create())).toBe('Create the app on the organisation');
+    expect(text(el.querySelector('app-form-field.account'))).toContain(
+      'Organisation’s GitHub login',
+    );
+    expect(text(el.querySelector('app-form-field.account'))).toContain(
+      'As in github.com/dispatch-team',
+    );
+    // No login yet: the click says so under the field, and the link is not followed.
+    const click = () => {
+      const event = new MouseEvent('click', { cancelable: true });
+      create().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(click()).toBe(true);
+    await fixture.whenStable();
     const field = el.querySelector<HTMLInputElement>('input[name="account"]')!;
+    expect(text(el.querySelector('app-form-field.account'))).toContain(
+      'Type the organisation’s GitHub login.',
+    );
+    expect(document.activeElement).toBe(field);
     field.value = 'dispatch-team';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    expect(create.getAttribute('href')).toBe('/api/v1/code/github/connect?account=dispatch-team');
+    expect(text(create())).toBe('Create the app on dispatch-team');
+    expect(create().getAttribute('href')).toBe('/api/v1/code/github/connect?account=dispatch-team');
+    expect(click()).toBe(false);
     expect(text(el.querySelector('.card > p.quiet:last-child'))).toBe(
       `GitHub must reach this install over HTTPS, at ${location.host}.`,
     );
-    // A name GitHub cannot have is said under the field, and the link is not followed.
+    // A login GitHub cannot have is said under the field, and the link is not followed.
     field.value = 'dispatch team';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    const click = new MouseEvent('click', { cancelable: true });
-    create.dispatchEvent(click);
+    expect(click()).toBe(true);
     await fixture.whenStable();
-    expect(click.defaultPrevented).toBe(true);
     expect(text(el.querySelector('app-form-field.account'))).toContain(
-      'A GitHub name has letters, digits and hyphens only.',
+      'A GitHub login has letters, digits and hyphens only.',
     );
+    // The own account: no login, the link without one.
+    radios[1]!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('input[name="account"]')).toBeNull();
+    expect(text(create())).toBe('Create the app on your account');
+    expect(create().getAttribute('href')).toBe('/api/v1/code/github/connect');
+    expect(click()).toBe(false);
   });
 
-  it('created: Install it on GitHub, through wilco’s install route', async () => {
-    const { el, text } = await render(CODE_GITHUB_CREATED);
+  it('created: on which account and its kind, Install it on GitHub through wilco’s install route, and another account with what it replaces', async () => {
+    const own = {
+      ...CODE_GITHUB_CREATED,
+      connection: { ...CODE_GITHUB_CREATED.connection, account: 'anna-k', accountType: 'User' },
+    } as const;
+    const { el, text, fixture } = await render(own);
     const install = [...el.querySelectorAll('a')].find((a) => text(a) === 'Install it on GitHub');
     expect(install?.getAttribute('href')).toBe(CODE_GITHUB.connection.app!.installUrl);
-    const steps = [...el.querySelectorAll('.steps > li')];
-    expect(steps.map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
-    expect(text(steps[0])).toBe(
-      'Create wilco’s app on GitHub Done. wilco fills in the details. You confirm on GitHub.',
+    const steps = () => [...el.querySelectorAll('.steps > li')];
+    expect(steps().map((li) => li.getAttribute('aria-current'))).toEqual([null, 'step']);
+    expect(text(steps()[0])).toBe(
+      'Create wilco’s app on GitHub Done. Created on anna-k, your own account. It installs only there. Create it on another account',
     );
-    expect(el.querySelector('input[name="account"]')).toBeNull();
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
+    // Another account: the choice again, with what it replaces; Keep puts the created state back.
+    el.querySelector<HTMLButtonElement>('.again')!.click();
+    await fixture.whenStable();
+    expect(steps().map((li) => li.getAttribute('aria-current'))).toEqual(['step', null]);
+    expect(text(el.querySelector('.keep'))).toBe(
+      'This replaces the app on anna-k. Keep the app on anna-k',
+    );
+    expect(document.activeElement).toBe(el.querySelector('input[type="radio"]:checked'));
+    expect(text(steps()[1])).not.toContain('Install it on GitHub');
+    el.querySelector<HTMLButtonElement>('.keep button')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.again'));
+  });
+
+  it('created on an organisation, or before wilco kept the kind: only the account', async () => {
+    for (const accountType of ['Organization', null] as const) {
+      const { el, text } = await render({
+        ...CODE_GITHUB_CREATED,
+        connection: { ...CODE_GITHUB_CREATED.connection, accountType },
+      });
+      expect(text(el.querySelector('.steps .words'))).toBe('Created on dispatch-team.');
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('connected: Move to another GitHub account asks first, then brings the choice back while wilco stays on the old app', async () => {
+    const { el, text, fixture } = await render(CODE_GITHUB);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(false);
+    const move = el.querySelector<HTMLButtonElement>('.move button')!;
+    expect(text(move)).toBe('Move to another GitHub account…');
+    move.click();
+    await fixture.whenStable();
+    expect(confirm.mock.calls[0]![0]).toMatchObject({
+      heading: 'Move to another GitHub account?',
+      body: 'You create a new app on the other account. It replaces the app on dispatch-team.',
+      more: [
+        'From then until you install the new app, wilco hears nothing from GitHub.',
+        'Projects keep their repositories. One the new app can read comes back by itself. A repository new to wilco waits until a project ticks it.',
+      ],
+      action: 'Choose the account',
+      tone: 'default',
+    });
+    // Cancel: nothing changes.
+    expect(el.querySelector('.connected')).not.toBeNull();
+    confirm.mockResolvedValue(true);
+    move.click();
+    await fixture.whenStable();
+    expect(el.querySelector('.connected')).toBeNull();
+    expect(text(el.querySelector('.keep'))).toBe(
+      'wilco stays on dispatch-team until GitHub creates the new app. Keep the app on dispatch-team',
+    );
+    expect(document.activeElement).toBe(el.querySelector('input[type="radio"]:checked'));
+    el.querySelector<HTMLButtonElement>('.keep button')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('.connected')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.move button'));
   });
 
   it('tells a person who may not connect GitHub who does, with nothing to try again', async () => {
