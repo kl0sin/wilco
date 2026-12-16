@@ -71,7 +71,7 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 
 ## Email
 
-- wilco starts sending email, for Customer Service only: the sign-in link, "The team replied to your request", "Your request is solved". Plain text with a light HTML version, the organisation's name, the request's key and title and a link to it on the portal; no tracking pixels, no team member's email address anywhere (From is `MAIL_FROM`).
+- wilco starts sending email, for Customer Service only: the sign-in link, "The team replied to your request", "Your request is solved". Plain text with a light HTML version, the organisation's name, the request’s number and title and a link to it on the portal; no tracking pixels, no team member's email address anywhere (From is `MAIL_FROM`).
 - Set up by the installation: `SMTP_URL` (for example `smtps://user:pass@smtp.example:465`) and `MAIL_FROM`, in `.env` and `deploy/compose.yml`, documented in `docs/self-host/settings.md`. Without them the project switch is disabled and says why ("This install cannot send email yet. Its administrator sets SMTP_URL and MAIL_FROM."), and the organisation's Customers page says the same once.
 - Who gets them (my call): the "replied" email goes to the requester and to every person of the company who has written on the request, and carries the reply's text with a link (the text is public to them anyway). The "solved" email goes to the same people once each time the request enters the done category from outside it, whatever moved it; it names nobody and quotes nothing ("Your request 14, <title>, is solved."), as the move may come from an internal note, a rule or a merge.
 - Sending is a queued job with retries (a table `mail_outbox`, my call: survives a restart, a failed send is retried with backoff and visible to Owners on the Customers page as "Some emails could not be sent"). The text of a mail never includes an internal note.
@@ -92,15 +92,15 @@ All under `/api/v1/portal`, all scoped to the caller's company and the projects 
 
 - `GET /me`: the person's name and face, the company's name, the organisation's name.
 - `GET /projects`: the projects the company may use, each by the name customers see, with its information for customers and its request kinds (label and one-line description; never the issue type behind it).
-- `GET /requests?project=KEY`: the company's requests, newest activity first: key, title, the project, who raised it (name), the state in words, who wrote last and when.
-- `GET /requests/:key`: one request: what the customer sent (its title, first message and files, kept as sent, see below), the conversation (the customer side's messages and the team's replies, never notes), the state in words.
+- `GET /requests?project=KEY`: the company's requests, newest activity first: the request number, title, the project, who raised it (name), the state in words, who wrote last and when.
+- `GET /requests/:number`: one request: what the customer sent (its title, first message and files, kept as sent, see below), the conversation (the customer side's messages and the team's replies, never notes), the state in words.
 - `POST /requests`: project, kind, title, description, attachments. Creates the issue with `created_via = 'portal'` (a new channel value), the kind's issue type, the project's default status and priority, the reporter = the customer person.
-- `POST /requests/:key/replies`: the customer writes; their reply is a public comment.
+- `POST /requests/:number/replies`: the customer writes; their reply is a public comment.
 - Attachments: upload and read only for a request of the caller's company, and only files the customer side sent or files on a team reply. Files the team adds to the issue's description are never shown.
 
 **What the customer sent is kept as sent** (builder check, my call): the issue's title and description belong to the team, who may rewrite them into a task, add internal remarks or files. The portal never reads them. At creation the request's title, message and files are copied to `service_request` (below) and the portal shows those, so nothing typed into the issue later reaches the customer by accident. The team-side issue page shows the customer's original message as the first entry of the conversation.
 
-**A solved request** has no reply box in the portal; instead "Need more help with this? Raise a new request" opens New request with a line naming the earlier key (my call: no reopening logic in v1).
+**A solved request** has no reply box in the portal; instead "Need more help with this? Raise a new request" opens New request with a line naming the earlier request (my call: no reopening logic in v1).
 
 **The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category, or "Closed" when it got there with a resolution of the won't-do kind; otherwise "The team replied" when the last public comment is the team's (it never claims the customer owes an answer); otherwise "With the team".
 
