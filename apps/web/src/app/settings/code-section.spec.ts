@@ -10,10 +10,12 @@ import {
   CODE_PROJECT_SUSPENDED,
   REPOSITORIES,
 } from '../code/testing';
+import { CodeStore } from '../code/code.store';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { NOW } from '../ui/format/now';
 import { CodeSettingsSection } from './code-section';
 import { SettingsStore } from './settings.store';
@@ -87,25 +89,87 @@ describe('CodeSettingsSection', () => {
     ).toEqual([['depot-kiosk', false]]);
   });
 
-  it('keeps every row where it is after a tick until the next visit: an untick reads “Not used by”, a tick stays among the others', async () => {
-    const after = (used: readonly string[]) => ({
+  it('a tick only marks the row and brings the save bar; Save sends the whole set once with the version shown, then the rows stand where they now belong and the bar says Saved', async () => {
+    const [web, api, kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const answer = {
       ...CODE_PROJECT,
       version: 8,
-      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: used.includes(repo.id) })),
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: repo.id !== api })),
+    };
+    const { el, fixture, text, calls } = await render(CODE_PROJECT, {
+      more: { 'PUT /projects/FLT/code/repositories': ok(answer) },
     });
-    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
-    const { el, fixture, text } = await render(CODE_PROJECT, {
-      more: {
-        'PUT /projects/FLT/code/repositories': [ok(after([web!])), ok(after([web!, kiosk!]))],
-      },
-    });
+    const bar = () => el.querySelector('app-save-bar [role="region"]');
+    const button = (words: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('app-save-bar button')].find(
+        (b) => text(b) === words,
+      );
+    expect(bar()).toBeNull();
     el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
-    await fixture.whenStable();
-    expect(text(el.querySelectorAll('.repos li')[1])).toBe('dispatch-api Not used by Fleet');
     el.querySelector<HTMLInputElement>('.cells input')!.click();
     await fixture.whenStable();
-    expect([...el.querySelectorAll('.cells li')].map((row) => text(row))).toEqual(['depot-kiosk']);
-    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
+    // Nothing is sent and no row moves: each says what Save will do.
+    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+    expect(text(el.querySelectorAll('.repos li')[1])).toBe('dispatch-api Removed when you save');
+    expect([...el.querySelectorAll('.cells li')].map((row) => text(row))).toEqual([
+      'depot-kiosk Added when you save',
+    ]);
+    expect(el.querySelectorAll('small.changed')).toHaveLength(2);
+    expect(bar()?.getAttribute('aria-label')).toBe('Unsaved changes');
+    expect(fixture.componentInstance.dirty()).toBe(true);
+    button('Save')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { version: 7, repositoryIds: [web, kiosk] },
+    ]);
+    // The settings are read again for their version, which both share.
+    expect(calls.filter((call) => call.path === '/projects/FLT/settings')).toHaveLength(2);
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+      'depot-kiosk Branches and pull requests',
+    ]);
+    expect([...el.querySelectorAll('.cells li')].map((row) => text(row))).toEqual(['dispatch-api']);
+    expect(el.querySelectorAll('small.changed')).toHaveLength(0);
+    expect(bar()?.getAttribute('aria-label')).toBe('Changes saved');
+    expect(text(bar()?.querySelector('.saved'))).toBe('Saved');
+    expect(fixture.componentInstance.dirty()).toBe(false);
+    // The next tick takes "Saved" away.
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    expect(bar()?.getAttribute('aria-label')).toBe('Unsaved changes');
+  });
+
+  it('Discard puts the ticks back, and a tick undone by hand leaves nothing to save', async () => {
+    const { el, fixture, text } = await render(CODE_PROJECT);
+    const box = () => el.querySelector<HTMLInputElement>('.cells input')!;
+    box().click();
+    await fixture.whenStable();
+    box().click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-save-bar [role="region"]')).toBeNull();
+    box().click();
+    await fixture.whenStable();
+    [...el.querySelectorAll<HTMLButtonElement>('app-save-bar button')]
+      .find((b) => text(b) === 'Discard')!
+      .click();
+    await fixture.whenStable();
+    expect(box().checked).toBe(false);
+    expect(text(el.querySelector('.cells li'))).toBe('depot-kiosk');
+    expect(el.querySelector('app-save-bar [role="region"]')).toBeNull();
+    // The bar and its Discard are gone: the first box takes the focus.
+    expect(document.activeElement).toBe(el.querySelector('.repos input'));
+  });
+
+  it('lets the address change with nothing to save, and asks "Leave without saving?" with unsaved ticks', async () => {
+    const { el, fixture } = await render(CODE_PROJECT);
+    const asked = vi.spyOn(TestBed.inject(ConfirmDialog), 'confirm').mockResolvedValue(false);
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked.mock.calls.map(([request]) => [request.heading, request.cancel])).toEqual([
+      ['Leave without saving?', 'Stay'],
+    ]);
   });
 
   it('folds nine or more others behind one line once the project uses something; the filter finds by name and marks the words', async () => {
@@ -137,6 +201,104 @@ describe('CodeSettingsSection', () => {
     expect(text(el.querySelector('.others .quiet'))).toBe('No repository matches “nothing”.');
   });
 
+  it('a Save that leaves eight others takes the filter away with its field: every other shows', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({
+      ...REPOSITORIES[2]!,
+      id: `5a1e0c0d-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
+      fullName: `dispatch-team/route-tool-${i}`,
+    }));
+    const { el, fixture, text } = await render(
+      { ...CODE_PROJECT, repositories: [...REPOSITORIES.slice(0, 2), ...many] },
+      {
+        more: {
+          'PUT /projects/FLT/code/repositories': ok({
+            ...CODE_PROJECT,
+            version: 8,
+            repositories: [
+              ...REPOSITORIES.slice(0, 2),
+              ...many.map((repo, i) => ({ ...repo, used: i === 3 })),
+            ],
+          }),
+        },
+      },
+    );
+    el.querySelector<HTMLButtonElement>('app-disclosure button')!.click();
+    await fixture.whenStable();
+    const field = el.querySelector<HTMLInputElement>('app-search-field input')!;
+    field.value = 'tool-3';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-search-field, mark, [data-key="no-match"]')).toBeNull();
+    expect(el.querySelectorAll('.cells li')).toHaveLength(8);
+    expect(text(el.querySelector('.cells li'))).toBe('route-tool-0');
+  });
+
+  it('after a conflict, the ticks stay the person’s own over the set read again: another person’s repository stays, and the next Save keeps it', async () => {
+    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const theirs = {
+      ...CODE_PROJECT,
+      version: 8,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: true })),
+    };
+    const { el, fixture, text, calls } = await render([ok(CODE_PROJECT), ok(theirs)], {
+      more: {
+        'PUT /projects/FLT/code/repositories': [
+          { status: 409, body: { statusCode: 409, code: 'version_conflict', message: 'Stale' } },
+          ok({ ...theirs, version: 9 }),
+        ],
+      },
+    });
+    el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    await fixture.whenStable();
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+      'dispatch-api Removed when you save',
+      'depot-kiosk Branches and pull requests',
+    ]);
+    expect(fixture.componentInstance.dirty()).toBe(true);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { version: 7, repositoryIds: [web] },
+      { version: 8, repositoryIds: [web, kiosk] },
+    ]);
+  });
+
+  it('a read again while ticks are unsaved (a saved rule reads the code settings) keeps only the person’s own ticks over what is stored now', async () => {
+    const [web, , kiosk] = REPOSITORIES.map((repo) => repo.id);
+    const theirs = {
+      ...CODE_PROJECT,
+      version: 8,
+      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: true })),
+    };
+    const { el, fixture, text, calls } = await render([ok(CODE_PROJECT), ok(theirs)], {
+      more: { 'PUT /projects/FLT/code/repositories': ok({ ...theirs, version: 9 }) },
+    });
+    el.querySelectorAll<HTMLInputElement>('.repos input')[1]!.click();
+    // A tick undone by hand is no longer the person's: someone else's add of it stands.
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    el.querySelector<HTMLInputElement>('.cells input')!.click();
+    await fixture.whenStable();
+    await TestBed.inject(CodeStore).loadProject('FLT', true);
+    await fixture.whenStable();
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+      'dispatch-api Removed when you save',
+      'depot-kiosk Branches and pull requests',
+    ]);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      { version: 8, repositoryIds: [web, kiosk] },
+    ]);
+  });
+
   it('shows every repository open while the project uses none, with no heading over the others', async () => {
     const { el, text } = await render({
       ...CODE_PROJECT,
@@ -149,7 +311,7 @@ describe('CodeSettingsSection', () => {
     expect(el.querySelectorAll('.cells li')).toHaveLength(3);
   });
 
-  it('drops “None yet” at the first tick, the ticked row staying where it is', async () => {
+  it('keeps “None yet” until the first tick is saved', async () => {
     const none = REPOSITORIES.map((repo) => ({ ...repo, used: false }));
     const { el, fixture, text } = await render(
       { ...CODE_PROJECT, repositories: none },
@@ -165,10 +327,16 @@ describe('CodeSettingsSection', () => {
     );
     el.querySelector<HTMLInputElement>('.cells input')!.click();
     await fixture.whenStable();
-    expect(text(el)).not.toContain('None yet');
+    expect(text(el)).toContain('None yet. Tick the ones Fleet works in.');
     expect(el.querySelector('.repos')).toBeNull();
     expect(el.querySelectorAll('.cells li')).toHaveLength(3);
-    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(text(el)).not.toContain('None yet');
+    expect([...el.querySelectorAll('.repos li')].map((row) => text(row))).toEqual([
+      'dispatch-web Branches, pull requests and the environments’ branches',
+    ]);
+    expect(el.querySelectorAll('.cells li')).toHaveLength(2);
   });
 
   it('keeps exactly eight others open, with no fold and no filter', async () => {
@@ -202,25 +370,7 @@ describe('CodeSettingsSection', () => {
     );
   });
 
-  it('saves a tick at once, the whole set with the version shown, then reads the settings again for their version', async () => {
-    const answer = {
-      ...CODE_PROJECT,
-      version: 8,
-      repositories: REPOSITORIES.map((repo) => ({ ...repo, used: true })),
-    };
-    const { el, fixture, calls } = await render(CODE_PROJECT, {
-      more: { 'PUT /projects/FLT/code/repositories': ok(answer) },
-    });
-    el.querySelector<HTMLInputElement>('.cells input')!.click();
-    await fixture.whenStable();
-    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
-      { version: 7, repositoryIds: REPOSITORIES.map((repo) => repo.id) },
-    ]);
-    expect(calls.filter((call) => call.path === '/projects/FLT/settings')).toHaveLength(2);
-    expect(el.querySelector<HTMLInputElement>('.cells input')!.checked).toBe(true);
-  });
-
-  it('says a refused untick in words', async () => {
+  it('a refused save keeps the ticks and names the repository an environment reads', async () => {
     const { el, fixture, toast } = await render(CODE_PROJECT, {
       more: {
         'PUT /projects/FLT/code/repositories': {
@@ -231,9 +381,12 @@ describe('CodeSettingsSection', () => {
     });
     el.querySelectorAll<HTMLInputElement>('.repos input')[0]!.click();
     await fixture.whenStable();
-    expect(toast.mock.calls).toEqual([['An environment reads it.']]);
-    // The box shows what is stored again.
-    expect(el.querySelectorAll<HTMLInputElement>('.repos input')[0]!.checked).toBe(true);
+    el.querySelector<HTMLButtonElement>('app-save-bar button')!.click();
+    await fixture.whenStable();
+    expect(toast.mock.calls).toEqual([['Not saved. An environment reads dispatch-web.']]);
+    // The draft stays, to change or discard.
+    expect(el.querySelectorAll<HTMLInputElement>('.repos input')[0]!.checked).toBe(false);
+    expect(fixture.componentInstance.dirty()).toBe(true);
   });
 
   it('suspended: says GitHub suspended it', async () => {

@@ -134,6 +134,60 @@ describe('CodeStore', () => {
     ]);
   });
 
+  it('runs a project’s code commands one after another, each with the version the one before answered, also after one failed', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/code': ok(CODE_PROJECT),
+      'PATCH /projects/DSP/code': [
+        ok({ ...CODE_PROJECT, version: 8, branchPrefix: 'fix/' }),
+        'offline',
+      ],
+      'PUT /projects/DSP/code/repositories': [
+        ok({ ...CODE_PROJECT, version: 9, branchPrefix: 'fix/' }),
+        ok({ ...CODE_PROJECT, version: 10, branchPrefix: 'fix/' }),
+      ],
+    });
+    await store.loadProject('DSP');
+    // A prefix typed, then Save: the blur's PATCH and the PUT leave in the same moment.
+    expect(
+      await Promise.all([store.savePrefix('DSP', 'fix/'), store.saveRepositories('DSP', [])]),
+    ).toEqual([{ ok: true }, { ok: true }]);
+    expect(
+      await Promise.all([store.savePrefix('DSP', 'team/'), store.saveRepositories('DSP', [])]),
+    ).toEqual([{ ok: false, reason: 'failed' }, { ok: true }]);
+    expect(
+      calls
+        .filter((call) => call.method !== 'GET')
+        .map((call) => [call.method, (call.body as { version: number }).version]),
+    ).toEqual([
+      ['PATCH', 7],
+      ['PUT', 8],
+      ['PATCH', 9],
+      ['PUT', 9],
+    ]);
+    expect(store.project('DSP')?.version).toBe(10);
+  });
+
+  it('a command behind a refused one keeps the version shown when it was asked: the set read again is not saved over', async () => {
+    const { store, calls } = setup({
+      'GET /projects/DSP/code': [ok(CODE_PROJECT), ok({ ...CODE_PROJECT, version: 8 })],
+      'PATCH /projects/DSP/code': {
+        status: 409,
+        body: { statusCode: 409, code: 'version_conflict', message: 'Stale' },
+      },
+      'PUT /projects/DSP/code/repositories': {
+        status: 409,
+        body: { statusCode: 409, code: 'version_conflict', message: 'Stale' },
+      },
+    });
+    await store.loadProject('DSP');
+    await Promise.all([store.savePrefix('DSP', 'fix/'), store.saveRepositories('DSP', [])]);
+    expect(
+      calls
+        .filter((call) => call.method === 'PUT')
+        .map((call) => (call.body as { version: number }).version),
+    ).toEqual([7]);
+  });
+
   it('reads where an issue is each time the page asks, and once for a list’s hover card; a release and its draft', async () => {
     const { store, calls } = setup({
       'GET /issues/DSP-221/environments': ok(DSP_221_WHERE),

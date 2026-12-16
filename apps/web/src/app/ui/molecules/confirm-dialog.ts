@@ -18,6 +18,8 @@ import { Enter } from '../atoms/enter-leave';
 export interface ConfirmRequest {
   heading: string;
   body: string;
+  /** Paragraphs after the body, each its own, when one sentence does not say it all. */
+  more?: readonly string[];
   action: string;
   tone: 'default' | 'danger';
   cancel?: string;
@@ -116,21 +118,23 @@ export function openDialog<R, D, C>(
   return dialog.open<R, D, C>(content, config);
 }
 
-/** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids: focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it, or to `returnTo` as it closes. */
+/** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids, described by the body and by `more` paragraphs after it (ids `<bodyId>-0`, `-1`, …): focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it, or to `returnTo` as it closes. */
 export function openDialogCard<R, D extends object, C>(
   dialog: Dialog,
   component: ComponentType<C>,
   data: D,
   returnTo?: HTMLElement,
+  more = 0,
 ): DialogRef<R, C> {
   const id = `wl-dialog-${++dialogs}`;
   const ids: DialogIds = { headingId: `${id}-heading`, bodyId: `${id}-body` };
+  const described = Array.from({ length: more }, (_, at) => `${ids.bodyId}-${at}`);
   return openDialog<R, D & DialogIds, C>(dialog, component, {
     data: { ...data, ...ids },
     role: 'dialog',
     ariaModal: true,
     ariaLabelledBy: ids.headingId,
-    ariaDescribedBy: ids.bodyId,
+    ariaDescribedBy: [ids.bodyId, ...described].join(' '),
     autoFocus: '[data-autofocus]',
     restoreFocus: returnTo ?? true,
     hasBackdrop: true,
@@ -146,6 +150,9 @@ export function openDialogCard<R, D extends object, C>(
   template: `
     <app-dialog-card [heading]="data.request.heading">
       {{ data.request.body }}
+      @for (paragraph of data.request.more ?? []; track $index) {
+        <p cardExtra [id]="data.bodyId + '-' + $index">{{ paragraph }}</p>
+      }
       <button
         type="button"
         cardAction
@@ -172,9 +179,19 @@ export function openDialogCard<R, D extends object, C>(
       </button>
     </app-dialog-card>
   `,
+  styles: `
+    /* As the body sentence (DialogCard's p). */
+    p {
+      margin: var(--space-10) 0 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-long);
+      color: var(--text2);
+      overflow-wrap: anywhere;
+    }
+  `,
 })
 class ConfirmDialogCard {
-  protected readonly data = inject<{ request: ConfirmRequest }>(DIALOG_DATA);
+  protected readonly data = inject<{ request: ConfirmRequest } & DialogIds>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
   protected readonly busy = signal(false);
 
@@ -212,6 +229,7 @@ export class ConfirmDialog {
         ConfirmDialogCard,
         { request },
         request.returnTo,
+        request.more?.length,
       );
       return (await firstValueFrom(ref.closed)) === true;
     } finally {

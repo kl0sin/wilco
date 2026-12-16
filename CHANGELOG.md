@@ -6,6 +6,11 @@ Before 1.0.0, a new minor version (0.2.0, 0.3.0) may ask for a step when you upg
 
 ## [Unreleased]
 
+### Changed
+
+- A project's repositories in **Settings › Code and environments** are saved with **Save**: a tick only marks a repository ("Added when you save", "Removed when you save") until you save or discard, then each moves to where it now belongs. Leaving with unsaved ticks asks first ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md#pick-a-projects-repositories)).
+- **Organisation › GitHub** asks where the GitHub App is created, a GitHub organisation or your own GitHub account, and its button names the account. A created or connected app says which account it is on and can be made again on another one (**Create it on another account**, **Move to another GitHub account…**). The connection the API sends says the account's kind, `accountType` ([Connect GitHub and set environments](docs/guide/admin/connect-github-and-environments.md#connect-github)).
+
 ## [0.2.0] - 2026-12-15
 
 When you upgrade, first change the tag in `WILCO_IMAGE` in `.env` from `ghcr.io/kl0sin/wilco:0.1` to `ghcr.io/kl0sin/wilco:0.2` (a pull on `:0.1` never takes 0.2), and take `deploy/compose.yml` from v0.2.0 if you want `ALLOWED_EMAIL_DOMAINS` to be optional ([Back up, restore and upgrade](docs/self-host/backups-and-upgrades.md#upgrade)). Then `migrate` adds triggers that tell each API process, through PostgreSQL's `LISTEN` and `NOTIFY`, which projects and issues a write changed (live updates, migration `0035_live`), and the tables named below. Live updates need `DATABASE_URL` to reach PostgreSQL directly or through a pooler in session mode: with PgBouncer in transaction mode, pages change only when they are read again ([Live updates](docs/self-host/proxy-and-internet.md#live-updates)).

@@ -63,6 +63,7 @@ async function notConnected(page: Page): Promise<void> {
     state: 'none',
     app: null,
     account: null,
+    accountType: null,
     since: null,
     lastHeardAt: null,
     manageUrl: null,
@@ -100,7 +101,9 @@ for (const viewport of [
         // 1. Before GitHub is connected: Organisation › GitHub's steps, and the project's one line.
         await notConnected(page);
         await page.goto('/settings/github');
-        await expect(page.getByRole('link', { name: 'Create the GitHub App' })).toBeVisible();
+        await expect(
+          page.getByRole('link', { name: 'Create the app on the organisation' }),
+        ).toBeVisible();
         await shoot(page, 'org-github-none', tag, colorScheme);
         await checkAccessibility(
           page,

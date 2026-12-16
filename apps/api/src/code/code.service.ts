@@ -653,6 +653,7 @@ async function connectionOf(
       state: 'none',
       app: null,
       account: null,
+      accountType: null,
       since: null,
       lastHeardAt: null,
       manageUrl: null,
@@ -682,6 +683,8 @@ async function connectionOf(
           : 'installed',
     app: { slug: connection.slug, installUrl: installUrl.href },
     account: installations[0]?.account ?? connection.account,
+    // The column's check allows only these two (migration 0032); null for a connection made before wilco kept it.
+    accountType: connection.account_type as CodeConnection['accountType'],
     since: connection.created_at.toISOString(),
     lastHeardAt: iso(connection.last_heard_at),
     manageUrl,

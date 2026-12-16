@@ -126,6 +126,21 @@ describe('ConfirmDialog', () => {
     expect(node?.querySelector('h2')?.textContent?.trim()).toBe('Revoke “Codex, Fleet only”?');
   });
 
+  it('is described by its paragraphs after the body too', async () => {
+    const { open } = await render();
+    await open({ more: ['Its pull requests stay.', 'Nothing is sent to GitHub.'] });
+    expect(
+      dialog()
+        ?.getAttribute('aria-describedby')
+        ?.split(' ')
+        .map((id) => byId(id)),
+    ).toEqual([
+      'Assistants using it stop working at once. This cannot be undone.',
+      'Its pull requests stay.',
+      'Nothing is sent to GitHub.',
+    ]);
+  });
+
   it('shows the action in the danger tone when asked, and as the ink button otherwise', async () => {
     const { open, settle } = await render();
     await open();

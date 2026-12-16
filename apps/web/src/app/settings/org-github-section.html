@@ -3,8 +3,9 @@
   @let github = fresh() ? code.github() : undefined;
   @if (github) {
     @let connection = github.connection;
-    @if (connection.state === 'none' || connection.state === 'created') {
-      @let created = connection.state === 'created';
+    @let again = choosing();
+    @if (connection.state === 'none' || connection.state === 'created' || again) {
+      @let created = connection.state === 'created' && !again;
       <p class="lead" i18n>
         Connect once for the whole organisation. Each project then picks its repositories in its
         Settings › Code and environments.
@@ -28,10 +29,100 @@
               <b i18n>Create wilco’s app on GitHub</b>
               @if (created) {
                 &ngsp;<span class="tw:sr-only" i18n>Done.</span>&ngsp;
-              }
-              <p class="words" i18n>wilco fills in the details. You confirm on GitHub.</p>
-              @if (!created) {
-                <ng-container [ngTemplateOutlet]="act" />
+                <p class="words">
+                  @if (connection.accountType === 'User') {
+                    <ng-container i18n
+                      >Created on <b>{{ connection.account }}</b>, your own account. It installs
+                      only there.</ng-container
+                    >
+                  } @else {
+                    <ng-container i18n
+                      >Created on <b>{{ connection.account }}</b>.</ng-container
+                    >
+                  }
+                </p>
+                <button type="button" appLink class="again" (click)="chooseAgain()" i18n>
+                  Create it on another account
+                </button>
+              } @else {
+                <p class="words" i18n>wilco fills in the details. You confirm on GitHub.</p>
+                @if (again) {
+                  <p class="words keep">
+                    @if (connection.state === 'created') {
+                      <ng-container i18n
+                        >This replaces the app on <b>{{ connection.account }}</b>.</ng-container
+                      >&ngsp;
+                    } @else {
+                      <ng-container i18n
+                        >wilco stays on <b>{{ connection.account }}</b> until GitHub creates the new
+                        app.</ng-container
+                      >&ngsp;
+                    }
+                    <button type="button" appLink (click)="keep()" i18n>
+                      Keep the app on {{ connection.account }}
+                    </button>
+                  </p>
+                }
+                <fieldset class="where">
+                  <legend i18n>Create it on</legend>
+                  <label class="choice">
+                    <input
+                      type="radio"
+                      appRadio
+                      name="account-kind"
+                      value="org"
+                      [checked]="kind() === 'org'"
+                      (change)="choose('org')"
+                    />
+                    <span i18n>A GitHub organisation</span>
+                  </label>
+                  @if (kind() === 'org') {
+                    <app-form-field
+                      #accountField
+                      class="account"
+                      label="Organisation’s GitHub login"
+                      i18n-label
+                      hint="As in github.com/dispatch-team"
+                      i18n-hint
+                      [error]="accountError()"
+                    >
+                      <input
+                        appInput
+                        mono
+                        name="account"
+                        autocomplete="off"
+                        spellcheck="false"
+                        [value]="account()"
+                        (input)="
+                          account.set($any($event.target).value.trim()); accountError.set(null)
+                        "
+                        (keydown.enter)="create.click()"
+                      />
+                    </app-form-field>
+                  }
+                  <label class="choice">
+                    <input
+                      type="radio"
+                      appRadio
+                      name="account-kind"
+                      value="own"
+                      [checked]="kind() === 'own'"
+                      (change)="choose('own')"
+                    />
+                    <span i18n>My own GitHub account</span>
+                  </label>
+                </fieldset>
+                <p class="why" i18n>Only repositories on that account can use the app.</p>
+                <div class="act">
+                  <a
+                    #create
+                    appButton="ink"
+                    size="xl"
+                    [href]="connectUrl()"
+                    (click)="connect($event)"
+                    >{{ createWords() }}</a
+                  >
+                </div>
               }
             </div>
           </li>
@@ -42,8 +133,12 @@
               <p class="words" i18n>
                 Choose them on GitHub. Then each project picks the ones it works in.
               </p>
-              @if (created) {
-                <ng-container [ngTemplateOutlet]="act" />
+              @if (created && connection.app) {
+                <div class="act">
+                  <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
+                    >Install it on GitHub</a
+                  >
+                </div>
               }
             </div>
           </li>
@@ -52,40 +147,6 @@
           GitHub must reach this install over HTTPS, at <span class="mono">{{ host }}</span>.
         </p>
       </div>
-      <ng-template #act>
-        @if (created && connection.app) {
-          <div class="act">
-            <a appButton="ink" size="xl" [href]="connection.app.installUrl" i18n
-              >Install it on GitHub</a
-            >
-          </div>
-        } @else {
-          <div class="act account-row">
-            <app-form-field
-              class="account"
-              label="GitHub organisation"
-              i18n-label
-              optional
-              hint="Its GitHub login, as dispatch-team. Leave it empty for your own account."
-              i18n-hint
-              [error]="accountError()"
-            >
-              <input
-                appInput
-                mono
-                name="account"
-                autocomplete="off"
-                spellcheck="false"
-                [value]="account()"
-                (input)="account.set($any($event.target).value.trim())"
-              />
-            </app-form-field>
-            <a appButton="ink" size="xl" [href]="connectUrl()" (click)="connect($event)" i18n
-              >Create the GitHub App</a
-            >
-          </div>
-        }
-      </ng-template>
     } @else {
       <p class="lead" i18n>
         Pull requests, branches and commits that name an issue’s key show on the issue. Each project
@@ -135,6 +196,11 @@
           Every repository the app may read on {{ connection.account }}. Add more to the app on
           GitHub.
         </p>
+        <div class="move">
+          <button type="button" appLink class="again" (click)="move(connection.account ?? '')" i18n>
+            Move to another GitHub account…
+          </button>
+        </div>
       </div>
       <app-github-deliveries
         [health]="health()"

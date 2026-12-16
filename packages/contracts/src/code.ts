@@ -72,11 +72,12 @@ export type CodeActor = z.infer<typeof codeActorSchema>;
 export const codeConnectionStateSchema = z.enum(['none', 'created', 'installed', 'suspended']);
 export type CodeConnectionState = z.infer<typeof codeConnectionStateSchema>;
 
-/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `installUrl`: wilco's own `GET /api/v1/code/github/install` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. */
+/** The organisation's one GitHub connection. `account`: the GitHub organisation or user the App belongs to. `accountType`: GitHub's kind of that account (`Organization`, or `User` for a person's own), null without an App or for one made before wilco kept it. `installUrl`: wilco's own `GET /api/v1/code/github/install` (absolute, from `WILCO_BASE_URL`; organisation Owner or Admin), which mints the one-use `state` bound to the person and answers 302 to `https://github.com/apps/<slug>/installations/new?state=…`, since GitHub passes `state` on to the setup URL only when the installation URL had one. `manageUrl` opens GitHub. */
 export const codeConnectionSchema = z.strictObject({
   state: codeConnectionStateSchema,
   app: z.nullable(z.strictObject({ slug: z.string(), installUrl: url })),
   account: z.nullable(z.string()),
+  accountType: z.nullable(z.enum(['User', 'Organization'])),
   since: z.nullable(dbDateTime),
   lastHeardAt: z.nullable(dbDateTime),
   manageUrl: z.nullable(url),

@@ -212,6 +212,7 @@ async function routeGithub(page: Page, state: () => keyof typeof HEALTH): Promis
             installUrl: 'http://localhost/api/v1/code/github/install',
           },
           account: 'dispatch-team',
+          accountType: 'Organization',
           since: ago(60 * 24 * 3),
           lastHeardAt: heard(),
           manageUrl: 'https://github.com/organizations/dispatch-team/settings/installations/1',
@@ -333,6 +334,107 @@ for (const viewport of [
       await expect(rows).toHaveCount(3);
       await noSideScroll(page, viewport.width);
       await checkAccessibility(page, `Organisation › GitHub, never heard, at ${viewport.width}`);
+    } finally {
+      await context.close();
+    }
+  });
+
+// Where the App is created (github-setup prototype, option 1, owner 2026-12-15): a required choice whose button names the target; created, the account and its kind with another account offered; connected, "Move to another GitHub account…" asking first. The connection is answered here, never made on GitHub.
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const)
+  test(`Organisation › GitHub: where the app is created, created on your own account, and moving it, light and dark, at ${viewport.width}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    try {
+      await signIn(page, 'anna@example.com', 'Anna K.');
+      await routeGithub(page, () => 'ok');
+      let shape: 'none' | 'created' | 'installed' = 'none';
+      const app = {
+        slug: 'wilco-anna-k',
+        installUrl: 'http://localhost/api/v1/code/github/install',
+      };
+      await page.route('**/api/v1/code/github', (route) =>
+        shape === 'installed'
+          ? route.fallback()
+          : route.fulfill({
+              json: {
+                connection: {
+                  state: shape,
+                  app: shape === 'created' ? app : null,
+                  account: shape === 'created' ? 'anna-k' : null,
+                  accountType: shape === 'created' ? 'User' : null,
+                  since: shape === 'created' ? ago(5) : null,
+                  lastHeardAt: null,
+                  manageUrl: null,
+                },
+                repositories: [],
+              },
+            }),
+      );
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme });
+        const at = `${colorScheme} at ${viewport.width}`;
+
+        // Not connected: the organisation is chosen first; the button names it, and asks for its login first.
+        shape = 'none';
+        await page.goto('/settings/github');
+        await expect(page.getByRole('radio', { name: 'A GitHub organisation' })).toBeChecked();
+        const create = page.getByRole('link', { name: 'Create the app on the organisation' });
+        await create.click();
+        const login = page.getByRole('textbox', { name: 'Organisation’s GitHub login' });
+        await expect(page.getByText('Type the organisation’s GitHub login.')).toBeVisible();
+        await expect(login).toBeFocused();
+        expect(new URL(page.url()).pathname).toBe('/settings/github');
+        await login.fill('dispatch-team');
+        await expect(
+          page.getByRole('link', { name: 'Create the app on dispatch-team' }),
+        ).toHaveAttribute('href', '/api/v1/code/github/connect?account=dispatch-team');
+        await checkAccessibility(page, `Organisation › GitHub, the choice, ${at}`);
+        await noSideScroll(page, viewport.width);
+        await page.getByRole('radio', { name: 'My own GitHub account' }).check();
+        await expect(
+          page.getByRole('link', { name: 'Create the app on your account' }),
+        ).toHaveAttribute('href', '/api/v1/code/github/connect');
+
+        // Created on a person's own account: says so, and another account brings the choice back with what it replaces.
+        shape = 'created';
+        await page.goto('/settings/github');
+        await expect(
+          page.getByText('Created on anna-k, your own account. It installs only there.'),
+        ).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Install it on GitHub' })).toBeVisible();
+        await checkAccessibility(page, `Organisation › GitHub, created on your own account, ${at}`);
+        await page.getByRole('button', { name: 'Create it on another account' }).click();
+        await expect(page.getByText('This replaces the app on anna-k.')).toBeVisible();
+        await expect(page.getByRole('radio', { name: 'A GitHub organisation' })).toBeFocused();
+        await expect(page.getByRole('link', { name: 'Install it on GitHub' })).toHaveCount(0);
+        await checkAccessibility(page, `Organisation › GitHub, another account, ${at}`);
+        await noSideScroll(page, viewport.width);
+        await page.getByRole('button', { name: 'Keep the app on anna-k' }).click();
+        await expect(
+          page.getByRole('button', { name: 'Create it on another account' }),
+        ).toBeFocused();
+
+        // Connected: Move to another GitHub account asks first, Cancel focused; then the choice, wilco staying on the old app meanwhile.
+        shape = 'installed';
+        await page.goto('/settings/github');
+        await page.getByRole('button', { name: 'Move to another GitHub account…' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Move to another GitHub account?' });
+        await expect(dialog).toContainText('It replaces the app on dispatch-team.');
+        await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+        await checkAccessibility(page, `Organisation › GitHub, the move asked, ${at}`);
+        await dialog.getByRole('button', { name: 'Choose the account' }).click();
+        await expect(
+          page.getByText('wilco stays on dispatch-team until GitHub creates the new app.'),
+        ).toBeVisible();
+        await expect(page.getByRole('radio', { name: 'A GitHub organisation' })).toBeFocused();
+        await checkAccessibility(page, `Organisation › GitHub, moving, ${at}`);
+        await noSideScroll(page, viewport.width);
+      }
     } finally {
       await context.close();
     }

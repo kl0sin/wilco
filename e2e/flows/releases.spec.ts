@@ -278,6 +278,10 @@ for (const [viewport, colorScheme] of [
       await page.goto(`/projects/${key}/settings/code`);
       const ticked = page.waitForResponse((r) => r.url().endsWith('/code/repositories'));
       await page.getByRole('checkbox', { name: 'dispatch-web', exact: true }).check();
+      await page
+        .getByRole('region', { name: 'Unsaved changes' })
+        .getByRole('button', { name: 'Save' })
+        .click();
       expect((await ticked).ok()).toBe(true);
       const add = page.locator('app-code-environments form.add');
       for (const [name, branch] of [
