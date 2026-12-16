@@ -55,7 +55,7 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 
 ## Who manages what
 
-- **Organisation › Customers** (Owner and Admin of the organisation; my call, as they manage People): companies (add, rename, archive), their people (add by email address with a name, disable, remove), and which projects each company may use (the same access as below, seen from the company).
+- **Organisation › Customers** (Owner and Admin of the organisation; my call, as they manage People): companies (add, rename, archive), their people (add by email address and name, disable, remove; after adding, "Copy the portal address" and "Email them the portal address"), and which projects each company may use (the same access as below, seen from the company).
 - **Project › Settings › Customer Service** (project Admins, which includes organisation Owners and Admins): the switch, the information for customers, request kinds, the companies with access, and who hears about requests (pick from existing companies; adding a new company stays in Organisation › Customers).
 - A customer person's address key follows the invitations design's rule (`2026-12-14-wilco-sign-in-invitations-design.md`, "address key"): unique among customer people, and it must not be the address of a team member (`kind = 'internal'`) or an open invitation, and the reverse: inviting a team member with a customer's address is refused. One address is one kind of account.
 - A company's people see every request of their company in the projects the company may use (owner, 2026-12-16).
@@ -63,6 +63,7 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 
 ## Sign-in for customers
 
+- The link in the email opens a page "Sign in to <organisation>'s support" with one button; the session starts only on that click, so mail scanners that open links (Safe Links, Mimecast) cannot use it up. A link from an email to a request leads there after sign-in.
 - `/support/sign-in`: an email field and "Send me a link". The answer is the same whatever the address: "If this address may use <organisation>'s support, a link is on its way. It works for 15 minutes." (my call: 15 minutes, single use).
 - The link signs the person in only when the address is a customer person who is not disabled, whose company is not archived. A team member's address never gets a link (team members keep Google; the email-link route refuses internal accounts).
 - Built on Better Auth's magic-link plugin; the token is stored hashed in `verification`; rate limits per address and per client address. Sessions of customers last 30 days (my call), revoked when the person is disabled or removed or their company archived (`still-active.ts` already revokes on disable).
@@ -72,7 +73,7 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 
 - wilco starts sending email, for Customer Service only: the sign-in link, "The team replied to your request", "Your request is solved". Plain text with a light HTML version, the organisation's name, the request's key and title and a link to it on the portal; no tracking pixels, no team member's email address anywhere (From is `MAIL_FROM`).
 - Set up by the installation: `SMTP_URL` (for example `smtps://user:pass@smtp.example:465`) and `MAIL_FROM`, in `.env` and `deploy/compose.yml`, documented in `docs/self-host/settings.md`. Without them the project switch is disabled and says why ("This install cannot send email yet. Its administrator sets SMTP_URL and MAIL_FROM."), and the organisation's Customers page says the same once.
-- Who gets them (my call): the "replied" email goes to the requester and to every person of the company who has written on the request, and carries the reply's text with a link (the text is public to them anyway). The "solved" email goes to the same people once each time the request enters the done category from outside it, whatever moved it.
+- Who gets them (my call): the "replied" email goes to the requester and to every person of the company who has written on the request, and carries the reply's text with a link (the text is public to them anyway). The "solved" email goes to the same people once each time the request enters the done category from outside it, whatever moved it; it names nobody and quotes nothing ("Your request 14, <title>, is solved."), as the move may come from an internal note, a rule or a merge.
 - Sending is a queued job with retries (a table `mail_outbox`, my call: survives a restart, a failed send is retried with backoff and visible to Owners on the Customers page as "Some emails could not be sent"). The text of a mail never includes an internal note.
 
 ## The separation, in the API
@@ -90,7 +91,7 @@ This is the core of the feature and the reviewer's first concern.
 All under `/api/v1/portal`, all scoped to the caller's company and the projects it may use with Customer Service on:
 
 - `GET /me`: the person's name and face, the company's name, the organisation's name.
-- `GET /projects`: the projects the company may use, each with its information for customers and its request kinds (label and one-line description; never the issue type behind it).
+- `GET /projects`: the projects the company may use, each by the name customers see, with its information for customers and its request kinds (label and one-line description; never the issue type behind it).
 - `GET /requests?project=KEY`: the company's requests, newest activity first: key, title, the project, who raised it (name), the state in words, who wrote last and when.
 - `GET /requests/:key`: one request: what the customer sent (its title, first message and files, kept as sent, see below), the conversation (the customer side's messages and the team's replies, never notes), the state in words.
 - `POST /requests`: project, kind, title, description, attachments. Creates the issue with `created_via = 'portal'` (a new channel value), the kind's issue type, the project's default status and priority, the reporter = the customer person.
@@ -101,7 +102,9 @@ All under `/api/v1/portal`, all scoped to the caller's company and the projects 
 
 **A solved request** has no reply box in the portal; instead "Need more help with this? Raise a new request" opens New request with a line naming the earlier key (my call: no reopening logic in v1).
 
-**The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category; otherwise "Waiting for you" when the last public comment is the team's; otherwise "With the team".
+**The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category, or "Closed" when it got there with a resolution of the won't-do kind; otherwise "The team replied" when the last public comment is the team's (it never claims the customer owes an answer); otherwise "With the team".
+
+**No team numbering reaches a customer** (reviews, my call pending the owner): a request has a number per company ("Request 14", `service_request.number`, counted per company), shown in the portal, in emails and beside the issue key on the team's issue page. The portal never shows an issue key, and shows each project by its "name customers see" (`project_service.public_name`, default the project's name), never its key.
 
 A customer request whose issue is moved to a project without Customer Service, or deleted, or whose company loses access, disappears from the portal (the API answers 404, my call: the same answer as an unknown key).
 
@@ -110,11 +113,11 @@ A customer request whose issue is moved to a project without Customer Service, o
 - `customer_company`: id, organisation, name, created_at, archived_at.
 - `customer_person`: user_id (a `user` of kind customer), company_id, added_by, created_at. A person is removed by deleting this row and disabling the user (their requests keep their name).
 - `customer_company_project`: company_id, project_id, granted_by, granted_at.
-- `project_service`: project_id, enabled (default false), info (Markdown, short), support_hours (text), contact (text), link (url, optional), version.
+- `project_service`: project_id, enabled (default false), public_name (optional), info (Markdown, short), support_hours (text), contact (text), link (url, optional), version.
 - `project_service_watcher`: project_id, user_id (a team member), added_by, added_at.
 - `service_request_kind`: project_id, id, label, description, issue_type_id, position. A project needs at least one kind to switch on (my call); the switch offers to create the three defaults ("Something is broken" → Bug, "I have a question" → Task, "I'd like something new" → Story or the project's nearest types).
 - `issue`: `requester_id` (the customer person) and `customer_company_id`, both null for a team issue; `created_via` gains `'portal'`.
-- `service_request`: issue_id, title, message (as sent), created_at; the files it came with keep a flag on `attachment` (`from_customer`).
+- `service_request`: issue_id, company_id, number (unique per company), title, message (as sent), created_at; the files it came with keep a flag on `attachment` (`from_customer`).
 - `issue_comment`: `visibility` (`'internal'` default, `'public'`). A customer's comment is always public. Editing keeps the visibility; changing a comment's visibility is not offered (my call: write a new reply instead).
 - `mail_outbox`: id, to, subject, text, html, kind, issue_id, attempts, next_attempt_at, sent_at, last_error.
 
@@ -125,6 +128,7 @@ The application role gets the grants it needs in the migration, as earlier migra
 - **The issue page of a request**: under the title, the customer and their company ("Raised by Lena P., Northwind Logistics, through support"), and "View as customer". The composer has two modes, **Internal note** (the default, as today) and **Reply to customer**; the reply mode looks different (its own label and button "Send to Lena P.", a quiet line "Lena P. and Northwind Logistics will see this and get an email") so nobody sends a note by mistake. In the timeline a reply carries the label "The customer sees this" (a label, not a read receipt); a customer's own comment shows their company. Mentions work only in internal notes (my call: a reply never notifies a team member by an @ the customer would see).
 - **Finding requests**: the issue list and board get a filter "From customers" and a column/mark of the state in words ("Waiting for the team" is what the team needs to see). **Who hears about requests** (owner, 2026-12-16): the project's Customer Service settings keep a list of team members to notify, set by project Admins, and any team member who can read the project can add or remove themselves ("Notify me about requests" on the settings page and on the project's "From customers" filter). Everyone on the list follows each new request when it arrives, so a new request and every later message from the customer reach them through For you, as comments do today. Leaving the list does not unfollow requests already followed. The requester is not a follower (not a team member).
 - **Organisation › Customers**: the companies as a list (name, the faces of a few people, the projects), a company's page with its people and projects, add a person by email and name, disable and remove. No totals.
+- Switching Customer Service off, taking a project from a company, archiving a company and removing a person each ask first, saying what the customers lose.
 - **Project › Settings › Customer Service**: the switch, the information for customers, the kinds, the companies with access, and "View as customer".
 
 ## View as customer
@@ -153,6 +157,9 @@ From the approved prototype `.superpowers/prototypes/customer-service/` (round 1
 - Flows: the portal (sign in through the dev route, dashboard, new request, conversation), the team's reply vs note, View as customer, Organisation › Customers, the project's Customer Service settings; styleguide categories for the new parts.
 
 ## Calls made while writing (the owner may overrule)
+
+- Per-company request numbers and a "name customers see" instead of issue keys and project names (reviews of the prototype, 2026-12-16).
+- The composer keeps a separate draft per mode, and the keyboard shortcut sends internal notes only; a reply needs its button.
 
 - Organisation Owners and Admins manage companies and people; project Admins give companies access to their project.
 - Magic link only for customers in v1, 15 minutes, single use; sessions 30 days.
