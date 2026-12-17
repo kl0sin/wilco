@@ -48,7 +48,7 @@ describe('portal writes', () => {
     const issue = issueSchema.parse((await client(d.app, d.anna).get(`/issues/${key}`)).body);
     expect(issue).toMatchObject({
       title: 'Gate 3 scanner offline',
-      description: '',
+      description: 'It shows nothing.',
       type: { name: 'Bug' },
       status: { name: 'To do' },
       priority: 'medium',

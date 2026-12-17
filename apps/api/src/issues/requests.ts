@@ -51,7 +51,7 @@ async function stillCustomer(
   return { personId: person.user_id, nextNumber: company.next_request_number };
 }
 
-// A new request: the issue (the request's title, an empty description that is the team's, the kind's type or the first live standard type when it was retired, the first To do status, medium), its `created` event, and the request's row with the company's next number, what was sent, and due times fixed now from the project's targets in its clock. Every watcher of the project follows it. Under the project lock (the issue number and rank) and the company row's (its request number).
+// A new request: the issue (the customer's title and description, which the team cannot edit on a request; the kind's type or the first live standard type when it was retired, the first To do status, medium), its `created` event, and the request's row with the company's next number and due times fixed now from the project's targets in its clock. Every watcher of the project follows it. Under the project lock (the issue number and rank) and the company row's (its request number).
 export async function createRequestIssue(
   trx: Transaction<DB>,
   portal: PortalCaller,
@@ -130,7 +130,7 @@ export async function createRequestIssue(
       type_id: kind?.type_id ?? fallback.id,
       status_id: status.id,
       title: input.title,
-      description: '',
+      description: input.message,
       reporter_id: personId,
       requester_id: personId,
       customer_company_id: portal.companyId,
@@ -163,8 +163,6 @@ export async function createRequestIssue(
       issue_id: issueId,
       company_id: portal.companyId,
       number: nextNumber,
-      title: input.title,
-      message: input.message,
       waiting_since: now,
       first_reply_due_at: due(service.first_reply_target_minutes),
       solve_due_at: due(service.solve_target_minutes),
@@ -215,7 +213,7 @@ export async function addCustomerComment(
   return id;
 }
 
-// A file the customer side sent, stored as any upload is, marked as the customer's, with the message it goes with (a public comment of the customer side on this request) or none (the request's first message), and its `attachment_added` event. Its bytes are placed before the commit; the caller removes them if the commit fails.
+// A file the customer side sent, stored as any upload is, marked as the customer's, with the message it goes with (a public comment of the customer side on this request) or none (the request itself: one of the issue's attachments, in the strip's group of the customer's files), and its `attachment_added` event. Its bytes are placed before the commit; the caller removes them if the commit fails.
 export async function addCustomerFile(
   trx: Transaction<DB>,
   portal: PortalCaller,

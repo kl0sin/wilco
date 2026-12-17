@@ -1,4 +1,4 @@
-import type { IssueRequest, PortalFile, RequestMark, StatusCategory } from '@wilco/contracts';
+import type { IssueRequest, RequestMark, StatusCategory } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
@@ -71,7 +71,7 @@ export function markOf(row: MarkColumns): RequestMark | null {
 // The names "Who sees it" says at most: past them, "and the rest of <company>".
 const SEEN_BY_CAP = 4;
 
-// The issue page's request: what the customer sent (its first message's files with it), and its times; the request it follows by its key only when the reader sees that project. Null on a team issue.
+// The issue page's request: who raised it for which company, who hears of it, and its times (its words are the issue's title and description, its files the issue's attachments); the request it follows by its key only when the reader sees that project. Null on a team issue.
 export async function issueRequest(
   db: Kysely<DB>,
   access: Access,
@@ -90,8 +90,6 @@ export async function issueRequest(
     .leftJoin('service_request as earlier_req', 'earlier_req.issue_id', 'req.follows_issue_id')
     .select([
       'req.number',
-      'req.title',
-      'req.message',
       'req.created_at',
       'req.waiting_since',
       'req.first_reply_due_at',
@@ -118,16 +116,6 @@ export async function issueRequest(
     .where('req.issue_id', '=', issueId)
     .executeTakeFirst();
   if (!row) return null;
-  const files = await db
-    .selectFrom('attachment')
-    .select(['id', 'name', 'kind', 'size'])
-    .where('issue_id', '=', issueId)
-    .where('from_customer', '=', true)
-    .where('comment_id', 'is', null)
-    .where('deleted_at', 'is', null)
-    .where('held_until', 'is', null)
-    .orderBy('added_at')
-    .execute();
   // `limit` null: everyone (Postgres reads `limit null` as no limit).
   const people = (where: ReturnType<typeof sql<boolean>>, limit: number | null) =>
     sql<{ id: string; name: string; image: string | null }>`
@@ -187,16 +175,8 @@ export async function issueRequest(
               image: httpsImage(row.requester_image),
             },
       company: { id: row.company_id, name: row.company_name, mark: row.company_mark },
-      title: row.title,
-      message: row.message,
       emailed,
       seenBy,
-      files: files.map((file): PortalFile => ({
-        id: file.id,
-        name: file.name,
-        kind: file.kind,
-        size: Number(file.size),
-      })),
       sentAt: row.created_at.toISOString(),
       follows:
         row.follows_number === null

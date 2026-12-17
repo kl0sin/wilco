@@ -135,16 +135,16 @@ describe('portal reads', () => {
       title: 'Forklift app',
       message: 'It crashes.',
     });
-    // The team's side: a note, a description of its own, history.
+    // The team's side: a note and history; the description is the customer's, so the team's own text is refused there.
     await as(anna)
       .post(`/issues/${gate.key}/comments`, { body: 'Internal: the vendor owes us a part.' })
       .expect(201);
     await as(anna)
       .patch(`/issues/${gate.key}`, {
-        version: gate.version,
+        version: issueSchema.parse((await as(anna).get(`/issues/${gate.key}`)).body).version,
         description: 'Team notes: replace the board.',
       })
-      .expect(200);
+      .expect(409);
     await transition(gate.key, 'In progress');
   });
   afterAll(() => app?.close());
@@ -184,7 +184,7 @@ describe('portal reads', () => {
     await portal(lena, '/requests/x').expect(404);
   });
 
-  it('shows what the customer sent and the public conversation, nothing of the team', async () => {
+  it('shows what the customer wrote and the public conversation, nothing of the team', async () => {
     await as(anna)
       .post(`/issues/${gate.key}/comments`, { body: 'We are on it.' })
       .expect(201)
@@ -199,7 +199,7 @@ describe('portal reads', () => {
         version: issueSchema.parse((await as(anna).get(`/issues/${gate.key}`)).body).version,
         title: 'Replace gate 3 scanner board',
       })
-      .expect(200);
+      .expect(409);
     const answer = (await portal(lena, '/requests/1').expect(200)).body as unknown;
     const one = portalRequestSchema.parse(answer);
     expect(one).toMatchObject({

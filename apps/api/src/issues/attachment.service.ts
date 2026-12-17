@@ -73,6 +73,7 @@ type Row = {
   height: number | null;
   added_at: Date;
   held_until: Date | null;
+  from_customer: boolean;
 };
 const COLUMNS = [
   'a.id',
@@ -89,6 +90,7 @@ const COLUMNS = [
   'a.height',
   'a.added_at',
   'a.held_until',
+  'a.from_customer',
 ] as const;
 
 type Place = { issueId: string; projectId: string; visibility: Visibility; key: string };
@@ -642,6 +644,7 @@ export class AttachmentService {
         width: row.width,
         height: row.height,
         held: row.held_until !== null,
+        fromCustomer: row.from_customer,
       };
     });
   }

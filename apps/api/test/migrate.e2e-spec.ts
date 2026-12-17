@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with Customer Service (0040)', () => {
-    expect(migrationNames().at(-1)).toBe('0040_customer_service');
+  it('ends with the request text kept on the issue (0041)', () => {
+    expect(migrationNames().at(-1)).toBe('0041_request_text');
   });
 
   it('applies nothing the second time', async () => {
@@ -140,6 +140,7 @@ describe('the next release of projects made before 0029', () => {
       '0038_branch_deleted',
       '0039_invitations',
       '0040_customer_service',
+      '0041_request_text',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -210,6 +211,7 @@ describe('last seen of people made before 0033', () => {
       '0038_branch_deleted',
       '0039_invitations',
       '0040_customer_service',
+      '0041_request_text',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -301,6 +303,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0038_branch_deleted',
       '0039_invitations',
       '0040_customer_service',
+      '0041_request_text',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -312,6 +315,85 @@ describe('the code rules ledger of a database made before 0037', () => {
         { trigger: 'pr_merged', state: 'skipped', failures: 0 },
         { trigger: 'pr_ready', state: 'moved', failures: 0 },
       ]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// One source for a request's words (0041, Customer Service design, "What the customer sent is the issue's"): a request raised before it kept its title and message on its own row and left the issue's description empty; after it, the issue holds the customer's words, replacing a title or description the team wrote meanwhile, and the row no longer has them.
+describe('a request raised before 0041', () => {
+  beforeEach(resetTestDatabase);
+
+  it('moves its title and message onto the issue', async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0041') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const one = async <T>(statement: ReturnType<typeof sql<T>>) =>
+        (await statement.execute(db)).rows[0]!;
+      const org = await one(
+        sql<{ id: string }>`insert into organisation (name) values ('Dispatch') returning id`,
+      );
+      const anna = await one(
+        sql<{
+          id: string;
+        }>`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const dsp = await one(
+        sql<{
+          id: string;
+        }>`insert into project (org_id, key, name, kind, created_by) values (${org.id}, 'DSP', 'Dispatch', 'delivery', ${anna.id}) returning id`,
+      );
+      const type = await one(
+        sql<{
+          id: string;
+        }>`insert into issue_type (project_id, name, icon, level, position) values (${dsp.id}, 'Task', 'task', 'standard', 0) returning id`,
+      );
+      const todo = await one(
+        sql<{
+          id: string;
+        }>`insert into status (project_id, name, category, color, position) values (${dsp.id}, 'To do', 'todo', 'st-todo', 0) returning id`,
+      );
+      const company = await one(
+        sql<{
+          id: string;
+        }>`insert into customer_company (org_id, name) values (${org.id}, 'Northwind Logistics') returning id`,
+      );
+      const issue = (number: number, title: string, description: string) =>
+        one(
+          sql<{
+            id: string;
+          }>`insert into issue (project_id, number, type_id, status_id, title, description, reporter_id, rank) values (${dsp.id}, ${number}, ${type.id}, ${todo.id}, ${title}, ${description}, ${anna.id}, ${`a${number}`}) returning id`,
+        );
+      const raised = await issue(1, 'Scanner fix for gate 3', 'Firmware 2.1 suspected.');
+      await issue(2, 'Rotate the dock keys', 'Every quarter.');
+      await sql`insert into service_request (issue_id, company_id, number, title, message) values (${raised.id}, ${company.id}, 1, 'Gate 3 scanner offline', 'It stopped at 9.')`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0041_request_text']);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows } = await sql<{ title: string; description: string }>`
+        select title, description from issue order by number`.execute(check);
+      expect(rows).toEqual([
+        { title: 'Gate 3 scanner offline', description: 'It stopped at 9.' },
+        { title: 'Rotate the dock keys', description: 'Every quarter.' },
+      ]);
+      const { rows: columns } = await sql<{ column_name: string }>`
+        select column_name from information_schema.columns
+        where table_name = 'service_request' and column_name in ('title', 'message')`.execute(
+        check,
+      );
+      expect(columns).toEqual([]);
     } finally {
       await check.destroy();
     }

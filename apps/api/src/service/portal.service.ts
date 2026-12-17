@@ -57,8 +57,8 @@ export async function liveRequest(
       .select([
         'r.issue_id',
         'r.number',
-        'r.title',
-        'r.message',
+        'i.title',
+        'i.description',
         'r.created_at',
         'r.waiting_since',
         'i.project_id',
@@ -101,7 +101,7 @@ async function openRequest(
   return request;
 }
 
-// The support portal's reads (Customer Service design, "The portal API"): scoped by the caller's company and `portal.projectIds`, answered through the portal's own mappers. Nothing of the issue's title, description, status names, fields, labels or history is read: what the customer sent is kept on `service_request`, the conversation is the public comments.
+// The support portal's reads (Customer Service design, "The portal API"): scoped by the caller's company and `portal.projectIds`, answered through the portal's own mappers. The request's words are the issue's title and description, which the customer wrote and the team cannot edit on a request; nothing of its status names, fields, labels or history is read; the conversation is the public comments.
 @Injectable()
 export class PortalService {
   constructor(
@@ -316,7 +316,7 @@ export class PortalService {
       waiting_since: Date | null;
     }>`
       select * from (
-        select r.number, r.title, i.project_id, coalesce(ps.public_name, p.name) as project_name,
+        select r.number, i.title, i.project_id, coalesce(ps.public_name, p.name) as project_name,
           requester.name as raised_by, requester.id as raised_by_id,
           coalesce(author.name, requester.name) as last_by, coalesce(author.id, requester.id) as last_by_id,
           coalesce(last.occurred_at, r.created_at) as last_at,
@@ -352,7 +352,7 @@ export class PortalService {
     };
   }
 
-  // One request: what the customer sent, as sent, with the files it came with, then the public comments oldest first, a team reply's file links pointing at the portal's copies.
+  // One request: what the customer wrote (the issue's description, locked on a request) with the files it came with, then the public comments oldest first, a team reply's file links pointing at the portal's copies.
   async request(portal: PortalCaller, number: number): Promise<PortalRequest> {
     const request = await liveRequest(this.db, portal, number);
     if (!request) throw refusePortal.notFound();
@@ -386,7 +386,7 @@ export class PortalService {
           image: request.raised_by_image,
           team: false,
           at: request.created_at,
-          text: request.message,
+          text: request.description,
           files: filesOf(null),
         },
         viewer,

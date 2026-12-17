@@ -69,7 +69,7 @@ export async function customerSession(
   return signInAs(app, email, name);
 }
 
-// A request as rows, on an issue the team already has: the issue marked as raised by the customer, and its `service_request` with what was sent and waiting since now.
+// A request as rows, on an issue the team already has: the issue marked as raised by the customer, its title and description the customer's words, and its `service_request` waiting since now.
 export async function seedRequest({
   issueId,
   userId,
@@ -86,10 +86,10 @@ export async function seedRequest({
   message: string;
 }): Promise<void> {
   await rows(
-    sql`update issue set requester_id = ${userId}::uuid, customer_company_id = ${companyId}::uuid where id = ${issueId}::uuid`,
+    sql`update issue set requester_id = ${userId}::uuid, customer_company_id = ${companyId}::uuid, title = ${title}, description = ${message} where id = ${issueId}::uuid`,
   );
-  await rows(sql`insert into service_request (issue_id, company_id, number, title, message, waiting_since)
-    values (${issueId}::uuid, ${companyId}::uuid, ${number}, ${title}, ${message}, now())`);
+  await rows(sql`insert into service_request (issue_id, company_id, number, waiting_since)
+    values (${issueId}::uuid, ${companyId}::uuid, ${number}, now())`);
 }
 
 export type Desk = {

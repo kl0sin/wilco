@@ -645,12 +645,10 @@ export interface ServiceRequest {
   follows_issue_id: string | null;
   issue_id: string;
   late_notified: Generated<string[]>;
-  message: string;
   number: number;
   solve_due_at: Timestamp | null;
   solve_minutes: number | null;
   solved_at: Timestamp | null;
-  title: string;
   waiting_since: Timestamp | null;
 }
 

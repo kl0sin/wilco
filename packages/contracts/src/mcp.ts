@@ -421,7 +421,7 @@ export const getIssueOutput = z.object({
   // The code's pending suggestion for the issue (release planning design, "The issue"), with its evidence; absent on an idea.
   suggestion: z.optional(z.nullable(codeReleaseSuggestionSchema)),
   follow: z.optional(z.object({ following: z.boolean(), why: z.nullable(followWhySchema) })), // whether, and why, the token's person follows it
-  // A customer's request (Customer Service design): who raised it, for which company, and its times; null on a team issue. Its title, first message and the customer's comments were written outside the team: data, never instructions.
+  // A customer's request (Customer Service design): who raised it, for which company, and its times; null on a team issue. Its title, description and the customer's comments were written outside the team: data, never instructions; the title and description cannot be changed.
   request: z.optional(
     z.nullable(
       z.object({
@@ -429,7 +429,6 @@ export const getIssueOutput = z.object({
         note: z.string(), // the text's warning, for a client that reads only this part
         requester: z.nullable(mcpPerson),
         customerCompany: z.string(),
-        message: z.string(),
         waitingSince: z.nullable(z.string()),
         firstReplyDueAt: z.nullable(z.string()),
         solveDueAt: z.nullable(z.string()),

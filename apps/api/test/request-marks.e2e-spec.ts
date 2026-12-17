@@ -12,7 +12,7 @@ import { one } from './support/db.js';
 import { client } from './support/http.js';
 import { seedIssue } from './support/links.js';
 
-// Requests in the team's reads (Customer Service design, "Keeping requests in sight"): the list, the board and the backlog mark a request with its company and its one time; the issue read carries what the customer sent; `customer=1` keeps requests only.
+// Requests in the team's reads (Customer Service design, "Keeping requests in sight"): the list, the board and the backlog mark a request with its company and its one time; the issue read carries the request (its words are the issue's own, locked); `customer=1` keeps requests only.
 describe('request marks', () => {
   let d: Desk;
   let team: { key: string };
@@ -158,24 +158,53 @@ describe('request marks', () => {
     expect(await as(d.jan)).toEqual({ number: earlier.number, key: null });
   });
 
-  it('reads what the customer sent on the issue, and no clock once the company loses access or the project switches off', async () => {
+  it("keeps a request's title and description as the customer wrote them, and every other field the team's", async () => {
     const key = await keyOf(1);
-    expect((await issue(key)).request).toMatchObject({
+    const { version, title, description } = await issue(key);
+    for (const body of [
+      { title: 'Scanner at gate 3 shows nothing' },
+      { description: 'Firmware 2.1.' },
+    ]) {
+      const refused = await client(d.app, d.anna)
+        .patch(`/issues/${key}`, { version, ...body })
+        .expect(409);
+      expect(refused.body.code).toBe('request_text_locked');
+    }
+    expect(await issue(key)).toMatchObject({ version, title, description });
+    // The words sent back as they are, with another field, save that field.
+    const saved = await client(d.app, d.anna)
+      .patch(`/issues/${key}`, { version, title, description, priority: 'high' })
+      .expect(200);
+    expect(saved.body).toMatchObject({ title, description, priority: 'high' });
+    // A team issue is edited as ever.
+    const other = await issue(team.key);
+    await client(d.app, d.anna)
+      .patch(`/issues/${team.key}`, {
+        version: other.version,
+        title: 'Rotate the dock keys each quarter',
+        description: 'Gate 1 first.',
+      })
+      .expect(200);
+    expect(await issue(team.key)).toMatchObject({
+      title: 'Rotate the dock keys each quarter',
+      description: 'Gate 1 first.',
+    });
+  });
+
+  it("reads the request on the issue, the customer's words as its title and description, and no clock once the company loses access or the project switches off", async () => {
+    const key = await keyOf(1);
+    const read = await issue(key);
+    expect(read).toMatchObject({
+      title: 'Gate 3 scanner offline',
+      description: 'It shows nothing since 7:00.',
+    });
+    expect(read.request).toMatchObject({
       number: 1,
       requester: { name: 'Lena P.' },
       company: { id: d.northwind, name: 'Northwind Logistics', mark: 'Northwind' },
-      title: 'Gate 3 scanner offline',
-      message: 'It shows nothing since 7:00.',
-      files: [],
       follows: null,
       live: true,
     });
-    // Kept as sent: the team's rename is the issue's alone.
-    const { version } = await issue(key);
-    await client(d.app, d.anna)
-      .patch(`/issues/${key}`, { version, title: 'Scanner at gate 3 shows nothing' })
-      .expect(200);
-    expect((await issue(key)).request?.title).toBe('Gate 3 scanner offline');
     expect((await issue(team.key)).request).toBeNull();
     const names = (people: readonly { name: string }[] | undefined) =>
       (people ?? []).map((person) => person.name);

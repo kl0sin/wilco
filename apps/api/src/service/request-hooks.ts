@@ -33,7 +33,7 @@ type Live = {
 async function liveRequests(trx: Kysely<DB>, issueIds: readonly string[]): Promise<Live[]> {
   if (issueIds.length === 0) return [];
   const { rows } = await sql<Live>`
-    select r.issue_id, r.company_id, r.number, r.title, r.created_at, r.clock, r.first_reply_minutes,
+    select r.issue_id, r.company_id, r.number, i.title, r.created_at, r.clock, r.first_reply_minutes,
       i.resolution, i.requester_id, now() as now
     from service_request r
     join issue i on i.id = r.issue_id

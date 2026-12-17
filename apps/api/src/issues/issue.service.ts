@@ -176,6 +176,23 @@ export function assigneeIds(access: Access, words: readonly string[]): (string |
 }
 
 // With PlanningService and the sprint settle (sprint-settle.ts), the writers of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction. The trial import (issue-import.ts) writes imported issues inside the same path.
+// On a customer's request the title and description are the customer's (Customer Service design): the team links a new issue for its own work.
+export const requestTextLocked = () =>
+  apiError(
+    409,
+    'request_text_locked',
+    "The customer wrote this request's title and description: they cannot be changed. Link a new issue for the team's own work.",
+  );
+
+// Whether the issue is a customer's request.
+export const isRequest = (db: Kysely<DB>, issueId: string): Promise<boolean> =>
+  db
+    .selectFrom('service_request')
+    .select('issue_id')
+    .where('issue_id', '=', issueId)
+    .executeTakeFirst()
+    .then((found) => found !== undefined);
+
 @Injectable()
 export class IssueService {
   constructor(
@@ -459,6 +476,13 @@ export class IssueService {
 
         const differs = <T>(sent: T | undefined, stored: T): sent is T =>
           sent !== undefined && sent !== stored;
+        // A customer's request keeps the words they wrote (Customer Service design, "What the customer sent is the issue's"): its title and description are refused when they would change, so a stored value sent back is never refused.
+        if (
+          (differs(input.title, current.title) ||
+            differs(input.description, current.description)) &&
+          (await isRequest(trx, current.id))
+        )
+          throw requestTextLocked();
         const labels = input.labels === undefined ? undefined : [...new Set(input.labels)];
         const labelsDiffer =
           labels !== undefined &&

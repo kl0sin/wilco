@@ -1,4 +1,4 @@
-import { issueSchema, portalFileSchema } from '@wilco/contracts';
+import { attachmentListSchema, issueSchema, portalFileSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { fixtures, upload } from './support/attachments.js';
@@ -43,6 +43,15 @@ describe('portal files', () => {
     expect(
       await one(sql`select from_customer, comment_id from attachment where id = ${sent.id}::uuid`),
     ).toEqual({ from_customer: true, comment_id: null });
+    // On the team's side it is one of the issue's files, marked as the customer's.
+    const listed = attachmentListSchema.parse(
+      (await client(d.app, d.anna).get(`/issues/${key}/attachments`).expect(200)).body,
+    ).items;
+    expect(listed.find((file) => file.id === sent.id)).toMatchObject({
+      fromCustomer: true,
+      commentId: null,
+      uploader: { name: 'Lena P.' },
+    });
     await fetch(d.marek, sent.id).expect(200).expect('Content-Type', 'image/webp');
     // Download gives the original under its name, by the same rule.
     const original = (path: string, who: Person, preview?: string) =>
@@ -84,6 +93,11 @@ describe('portal files', () => {
       await upload(d.app, d.anna, key, 'plan.txt', Buffer.from('Plan\n')).expect(201)
     ).body as { id: string };
     await fetch(d.lena, description.id).expect(404);
+    expect(
+      attachmentListSchema
+        .parse((await client(d.app, d.anna).get(`/issues/${key}/attachments`).expect(200)).body)
+        .items.find((file) => file.id === description.id)?.fromCustomer,
+    ).toBe(false);
     const held = (
       await upload(d.app, d.anna, key, 'note.txt', Buffer.from('Note\n'), { held: true }).expect(
         201,

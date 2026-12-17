@@ -104,7 +104,12 @@ import type { Guide } from '../help/guide.js';
 import { apiError, isApiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
-import { type IssueService, resolveMe, SEARCH_PAGE } from '../issues/issue.service.js';
+import {
+  type IssueService,
+  requestTextLocked,
+  resolveMe,
+  SEARCH_PAGE,
+} from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { IdeasService } from '../ideas/ideas.service.js';
@@ -142,6 +147,7 @@ import {
   ideaListLines,
   issueLines,
   issueText,
+  REQUEST_LOCKED,
   REQUEST_NOTE,
   linkSentence,
   namedMentions,
@@ -261,10 +267,9 @@ export function shown(
             request: issue.request
               ? {
                   number: issue.request.number,
-                  note: REQUEST_NOTE,
+                  note: `${REQUEST_NOTE} ${REQUEST_LOCKED}`,
                   requester: issue.request.requester,
                   customerCompany: issue.request.company.name,
-                  message: issue.request.message,
                   waitingSince: issue.request.waitingSince,
                   firstReplyDueAt: issue.request.firstReplyDueAt,
                   solveDueAt: issue.request.solveDueAt,
@@ -1343,6 +1348,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           if (kind === null) throw kindNotAllowed();
           // Read first, so a key outside the token answers as every tool's does.
           const issue = await issues.get(access, key);
+          // A request's description is the customer's: refused before anything is stored.
+          if (place === 'description' && issue.request) throw requestTextLocked();
           // The id chosen here, so the text that will link the file is checked before anything is stored.
           const fileId = id ?? uuidv7();
           const markdown = attachmentLink({ id: fileId, name, look: lookOf(kind) });
@@ -1445,6 +1452,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           // A link is signed only where its upload can work: the person may change the issue and the project is not archived.
           await context.attachments.mayAdd(access, issue.key);
           const place = to ?? 'issue';
+          if (place === 'description' && issue.request) throw requestTextLocked();
           const id = uuidv7();
           const link = context.fileLinks.upload(access, {
             key: issue.key,
