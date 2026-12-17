@@ -75,6 +75,32 @@ test('customer marks: a request carries its mark and its time on the list, the b
   );
   await expect(page.getByText('Split the export job by depot')).toHaveCount(0);
 
+  // Saved as a view, From customers stays in it.
+  await page.locator('body').press('v');
+  const field = page.getByRole('textbox', { name: 'A name for this view' });
+  await field.fill('Customer requests view');
+  await field.press('Enter');
+  await expect(page).toHaveURL(/view=/);
+  await page.goto(`/projects/${KEY}/issues`);
+  await expect(page.getByRole('button', { name: 'From customers' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await page
+    .getByRole('navigation', { name: 'Views', exact: true })
+    .getByRole('link', { name: 'Customer requests view', exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Customer requests view' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/customer=1/);
+  await expect(page.getByRole('button', { name: 'From customers' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByText('Split the export job by depot')).toHaveCount(0);
+  await expect(page.getByText('Gate 3 scanner offline')).toBeVisible();
+
   // Both in a running sprint, so the board shows them.
   const { today } = (await (await page.request.get(`/api/v1/projects/${KEY}/sprints`)).json()) as {
     today: string;

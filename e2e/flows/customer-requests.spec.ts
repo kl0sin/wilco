@@ -16,6 +16,10 @@ const NORTHWIND = `Northwind ${run}`;
 const OAKLINE = `Oakline ${run}`;
 const LENA = { name: `Lena P. ${run}`, email: `lena.${run}@northwind.example` };
 const KAI = { name: `Kai M. ${run}`, email: `kai.${run}@oakline.example` };
+const LENA_LATE = (late: string) => ({
+  name: `Lena P. ${late}`,
+  email: `lena.${late}@northwind.example`,
+});
 const FIRST = 'Holiday routes do not open';
 const SECOND = 'Proof of delivery photos stop uploading';
 
@@ -95,5 +99,94 @@ test('customer requests: the queue a team opens in the morning', async ({ page }
   } finally {
     await lena.dispose();
     await kai.dispose();
+  }
+});
+
+// A late request (Customer Service design, "Late"; review I8): a request past its first reply target leads the queue in the late tone, and the late pass (every minute) puts it in For you for a person who hears about the project's requests.
+test('customer requests: a late request leads the queue and reaches For you', async ({ page }) => {
+  test.setTimeout(300_000);
+  await signIn(page);
+  const late = `${run}l`;
+  const key = `L${run.toUpperCase().slice(-7)}`;
+  const project = await projectWithService(page, key, `Depot floor ${late}`, {
+    firstReplyMinutes: 240,
+    solveMinutes: null,
+  });
+  const mark = `NW ${late}`;
+  await companyWithPerson(page, { name: `Northwind ${late}`, shortName: mark }, LENA_LATE(late), [
+    key,
+  ]);
+  const lena = await customerSession(page, LENA_LATE(late));
+  try {
+    // The older request has four hours to its first reply; the newer one one minute.
+    await raiseRequest(lena, project, SECOND, 'On 3G the upload never ends.');
+    const origin = new URL(page.url()).origin;
+    const service = (await (await page.request.get(`/api/v1/projects/${key}/service`)).json()) as {
+      version: number;
+    };
+    expect(
+      (
+        await page.request.patch(`/api/v1/projects/${key}/service`, {
+          data: {
+            version: service.version,
+            targets: {
+              firstReplyMinutes: 1,
+              solveMinutes: null,
+              workingHours: null,
+              timeZone: null,
+            },
+          },
+          headers: { origin },
+        })
+      ).ok(),
+    ).toBe(true);
+    await raiseRequest(lena, project, FIRST, 'Mon 21 Dec shows no routes.');
+
+    await page.goto(`/projects/${key}/requests`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Customer requests' })).toBeVisible();
+    const notify = page.getByRole('switch', { name: 'Notify me about requests' });
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click();
+    await expect(notify).toHaveAttribute('aria-checked', 'true');
+
+    // Past its minute the newer request is late, in the late tone, and leads the queue.
+    const leading = page.locator('section[aria-labelledby="requests-waiting"] tbody tr').first();
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          await expect(rowsOf(page, 'requests-waiting')).toHaveCount(2);
+          return [
+            ...(await rowsOf(page, 'requests-waiting').allTextContents()),
+            await leading.locator('app-request-time').getAttribute('data-tone'),
+          ];
+        },
+        { timeout: 120_000, intervals: [10_000] },
+      )
+      .toEqual([FIRST, SECOND, 'late']);
+    const lateRow = () =>
+      page
+        .locator('li[appForYouRow]')
+        .filter({ hasText: FIRST })
+        .filter({ hasText: `${key}-` });
+
+    // The late pass writes it once; For you says whose request it is.
+    await expect
+      .poll(
+        async () => {
+          await page.goto('/for-you');
+          await expect(page.getByRole('heading', { level: 1, name: 'For you' })).toBeVisible();
+          await lateRow()
+            .waitFor({ timeout: 5_000 })
+            .catch(() => undefined);
+          return (await lateRow().locator('.reason').allTextContents()).map((text) => text.trim());
+        },
+        { timeout: 150_000, intervals: [10_000] },
+      )
+      .toEqual([
+        expect.stringMatching(new RegExp(`${mark}’s request, is late for its first reply\\.$`)),
+      ]);
+    await expect(lateRow().locator('.reason b', { hasText: `${mark}’s request` })).toBeVisible();
+  } finally {
+    await lena.dispose();
   }
 });
