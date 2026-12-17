@@ -6,6 +6,8 @@ wilco's product design planned a small service desk in which customers never sig
 
 His words (2026-12-16), in short: a new role for customers, made differently from the team "aby się nie pomieszało nam na widokach People"; "musimy mieć pewność, że klient nie dostanie żadnych naszych danych, ani na widoku ani poprzez dostępy API"; Customer Service "PER PROJECT", off by default; a customer with several of our products "widzi dashboard i wybiera, do czego składa zażalenie", made "w ładny, estetyczny i nowoczesny sposób. Ale też profesjonalny"; basic information on the project shown to the customer; and, what he missed in Jira as a team member, seeing what the customer sees: "W JIRA to działa jak gówno i finalnie trzeba mieć 2 konta". Customers grouped by company ("aby nie mieć listy np. 1000 klientów"), sign-in by magic link, and an email to the customer when the team answers.
 
+On 2026-12-17 he added the fear that requests from customers "będą gdzieś tam ginąć w czeluści backlogu": they must be marked, show how long they wait and how fast the team usually is, and the pace must be set per project, "Każdy projekt może mieć inne wymagania jeżeli chodzi o support lub wynikające z innych różnic w umowach".
+
 This design replaces section 12's model (customers who never sign in) for v1. The public form without an account and incoming email stay possible later on the same request model.
 
 ## What changes, in one paragraph
@@ -22,7 +24,7 @@ An organisation Owner or Admin adds **customer companies** and their **customer 
 ## Non-goals (v1)
 
 - A public form without an account; requests by incoming email; replying by answering the email.
-- Timers and service levels (first reply, resolution), a queue with due times, working hours. The product design's two timers come later.
+- Holidays in working hours; targets per company or per priority; pausing the clock while the team waits for the customer; customers seeing the targets (see "Keeping requests in sight").
 - Customer satisfaction ratings, a knowledge base, canned replies, macros.
 - Customers on boards, sprints, releases, ideas or any team screen; a customer in People, Members or "assign to".
 - Sign-in for customers through Google or a password (magic link only in v1; Google later on the same address list).
@@ -113,11 +115,11 @@ A customer request whose issue is moved to a project without Customer Service, o
 - `customer_company`: id, organisation, name, created_at, archived_at.
 - `customer_person`: user_id (a `user` of kind customer), company_id, added_by, created_at. A person is removed by deleting this row and disabling the user (their requests keep their name).
 - `customer_company_project`: company_id, project_id, granted_by, granted_at.
-- `project_service`: project_id, enabled (default false), public_name (optional), info (Markdown, short), support_hours (text), contact (text), link (url, optional), version.
+- `project_service`: project_id, enabled (default false), public_name (optional), info (Markdown, short), support_hours (text), contact (text), link (url, optional), first_reply_target_minutes and solve_target_minutes (both null by default), working_hours (jsonb, null for around the clock: days of the week, from, to), time_zone (null for the organisation's), version.
 - `project_service_watcher`: project_id, user_id (a team member), added_by, added_at.
 - `service_request_kind`: project_id, id, label, description, issue_type_id, position. A project needs at least one kind to switch on (my call); the switch offers to create the three defaults ("Something is broken" → Bug, "I have a question" → Task, "I'd like something new" → Story or the project's nearest types).
 - `issue`: `requester_id` (the customer person) and `customer_company_id`, both null for a team issue; `created_via` gains `'portal'`.
-- `service_request`: issue_id, company_id, number (unique per company), title, message (as sent), created_at; the files it came with keep a flag on `attachment` (`from_customer`).
+- `service_request`: issue_id, company_id, number (unique per company), title, message (as sent), created_at, waiting_since (null while the team spoke last), first_reply_due_at and solve_due_at (null without a target), first_replied_at, first_reply_minutes and solve_minutes (in the target's clock, written when they happen), late_notified (which targets already sent their For you entry); the files it came with keep a flag on `attachment` (`from_customer`).
 - `issue_comment`: `visibility` (`'internal'` default, `'public'`). A customer's comment is always public. Editing keeps the visibility; changing a comment's visibility is not offered (my call: write a new reply instead).
 - `mail_outbox`: id, to, subject, text, html, kind, issue_id, attempts, next_attempt_at, sent_at, last_error.
 
@@ -126,10 +128,30 @@ The application role gets the grants it needs in the migration, as earlier migra
 ## The team side
 
 - **The issue page of a request**: under the title, the customer and their company ("Raised by Lena P., Northwind Logistics, through support"), and "View as customer". The composer has two modes, **Internal note** (the default, as today) and **Reply to customer**; the reply mode looks different (its own label and button "Send to Lena P.", a quiet line "Lena P. and Northwind Logistics will see this and get an email") so nobody sends a note by mistake. In the timeline a reply carries the label "The customer sees this" (a label, not a read receipt); a customer's own comment shows their company. Mentions work only in internal notes (my call: a reply never notifies a team member by an @ the customer would see).
-- **Finding requests**: the issue list and board get a filter "From customers" and a column/mark of the state in words ("Waiting for the team" is what the team needs to see). **Who hears about requests** (owner, 2026-12-16): the project's Customer Service settings keep a list of team members to notify, set by project Admins, and any team member who can read the project can add or remove themselves ("Notify me about requests" on the settings page and on the project's "From customers" filter). Everyone on the list follows each new request when it arrives, so a new request and every later message from the customer reach them through For you, as comments do today. Leaving the list does not unfollow requests already followed. The requester is not a follower (not a team member).
+- **Finding requests**: the issue list and board get a filter "From customers"; the marks, the waiting time and the project's "Customer requests" queue are in "Keeping requests in sight" below. **Who hears about requests** (owner, 2026-12-16): the project's Customer Service settings keep a list of team members to notify, set by project Admins, and any team member who can read the project can add or remove themselves ("Notify me about requests" on the settings page and on the project's "From customers" filter). Everyone on the list follows each new request when it arrives, so a new request and every later message from the customer reach them through For you, as comments do today. Leaving the list does not unfollow requests already followed. The requester is not a follower (not a team member).
 - **Organisation › Customers**: the companies as a list (name, the faces of a few people, the projects), a company's page with its people and projects, add a person by email and name, disable and remove. No totals.
 - Switching Customer Service off, taking a project from a company, archiving a company and removing a person each ask first, saying what the customers lose.
 - **Project › Settings › Customer Service**: the switch, the information for customers, the kinds, the companies with access, and "View as customer".
+
+## Keeping requests in sight
+
+A request is an ordinary issue, so it lands in Issues, the backlog and the board among the team's own work. Four things keep it from getting lost there (owner, 2026-12-17).
+
+- **The mark.** Every request carries its company's name as a quiet mark ("Northwind") on the board card, the backlog row, the issue list row, the issue page and For you. Never orange; not a label (nobody can take it off).
+- **Waiting.** "Waiting 2 days": the time since the oldest customer message the team has not answered with a reply (the request itself is the first such message). It shows on the card, the row and in the queue, and goes away while the team spoke last; the customer's next message starts it again. Internal notes and status moves do not stop it. It is plain elapsed time, in words.
+- **The queue.** "Customer requests" in the project's sidebar (only while Customer Service is on), beside Issues, Backlog and Board, with no count. Open requests in two groups: "Waiting for the team" (late first, then the soonest due, then the longest waiting) and "The team replied" (newest activity first). Each row: the key, the title, the company, who raised it, who has it, and the waiting or due time. A company filter, and "Notify me about requests" in its header. Solved requests are not in the queue; the issue list's "From customers" filter finds them.
+- **The pace.** One line in the queue's header and beside the targets in settings: "Last 30 days: first reply in 3 h · solved in 2 days · 9 in 10 on time". Medians over the requests that got their first reply or were solved in the last 30 days; "on time" only when the project has targets; "Not enough requests yet to show the pace." under 5. A ratio, never a total that grows.
+
+**Targets, per project** (owner, 2026-12-17). Project › Settings › Customer Service › Response targets, set by project Admins, both optional and empty by default:
+
+- "First reply within" a number of hours or days; "Solved within" a number of hours or days.
+- "Count" either "Working hours" (the days of the week, from and to, and a time zone, default Monday to Friday 09:00 to 17:00 in the organisation's zone) or "Around the clock". In working hours a day is one working day (3 days from Friday 16:00 is Wednesday 16:00). Holidays are not counted in v1.
+- **The clocks.** The first-reply clock runs from the request's arrival to the team's first reply; solving the request stops it too. The solve clock runs from the arrival to the request entering the done category. Neither pauses in v1 (my call: a pause on "the team replied" would let one "we are on it" stop the clock; a deliberate "waiting for the customer" pause can come later).
+- **Due times are fixed when the request arrives** (my call, as a contract is read at the time): `service_request` keeps both due times, and a change of targets applies to requests that arrive after it. The time a target took is kept when it is met (in the target's own clock), so the pace line and "on time" are medians and ratios over stored numbers.
+- **What shows.** Without targets: the waiting time. With them, until met: "Reply due in 3 h", "Solve by Thu 16:00"; in the last quarter of the target (at least the last working hour) the due time turns orange, as something is about to happen; once passed: "Reply 2 h late" in the danger tint, as the blocked chip. A met target shows nothing on cards; the issue page says "Replied in 2 h, target 4 h" under the customer line.
+- **Late.** When a request passes a target, the people on "Who hears about requests" and its assignee get one For you entry for that target ("DSP-231, Northwind's request, is late for its first reply"). Nothing is sent for "due soon".
+- The portal never shows targets or due times (my call: the project's information for customers has its own "support hours" text).
+- A request moved out of the project, or whose project switches Customer Service off, leaves the queue and its clocks stop showing.
 
 ## View as customer
 
@@ -142,7 +164,7 @@ The application role gets the grants it needs in the migration, as earlier migra
 
 - A customer cannot authorise an assistant or the CLI, and has no API tokens.
 - Text written by a customer (a request's title and description, their comments) is marked as untrusted in MCP tool output, as the product design planned for outside text (section on MCP); the mark follows where the text came from.
-- The team's MCP tools see a request as an issue with `requester` and `customerCompany` and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app).
+- The team's MCP tools see a request as an issue with `requester`, `customerCompany`, `waitingSince` and its due times, and each comment's `visibility`. Writing a reply to a customer through MCP is not offered in v1 (my call: a reply is a deliberate act in the app).
 
 ## The look
 
@@ -152,14 +174,18 @@ From the approved prototype `.superpowers/prototypes/customer-service/` (round 1
 
 - The every-route spec above (API e2e).
 - Portal API e2e: two companies, two projects, a project without Customer Service, internal notes, history and custom fields present; a customer of company A sees exactly A's requests in A's projects with Customer Service on, never a note, a field or a status name; replies, attachments, refused writes in preview, a disabled person and an archived company refused, a request moved out of the project gone.
+- Working time: one module that adds working minutes to a time and measures working minutes between two times, unit-tested across a weekend, a day's edges, a time zone and a daylight-saving change.
+- Targets and the queue (API e2e): due times fixed at arrival, a target change leaving earlier requests alone, waiting set and cleared by customer messages and team replies (notes do not clear it), the late For you entry sent once, the pace with fewer and more than 5 requests.
 - Sign-in: link for a customer, none (same answer) for unknown and internal addresses, single use, expiry, rate limits.
 - Email: the outbox is written in the same transaction as the reply or the solve; a fake SMTP in tests.
-- Flows: the portal (sign in through the dev route, dashboard, new request, conversation), the team's reply vs note, View as customer, Organisation › Customers, the project's Customer Service settings; styleguide categories for the new parts.
+- Flows: the portal (sign in through the dev route, dashboard, new request, conversation), the team's reply vs note, the Customer requests queue and the marks on the board and backlog, the response targets, View as customer, Organisation › Customers, the project's Customer Service settings; styleguide categories for the new parts.
 
 ## Calls made while writing (the owner may overrule)
 
 - Per-company request numbers and a "name customers see" instead of issue keys and project names (reviews of the prototype, 2026-12-16).
 - The composer keeps a separate draft per mode, and the keyboard shortcut sends internal notes only; a reply needs its button.
+
+- Targets per project only (not per company or priority), no pause of the clocks, due times fixed when a request arrives, no holidays, customers never see targets, late (not "due soon") sends For you.
 
 - Organisation Owners and Admins manage companies and people; project Admins give companies access to their project.
 - Magic link only for customers in v1, 15 minutes, single use; sessions 30 days.
@@ -171,4 +197,4 @@ From the approved prototype `.superpowers/prototypes/customer-service/` (round 1
 
 ## What is left to the builder
 
-How the portal's route tree and shell are split into components; the exact mappers; the Better Auth plugin's wiring; the mail library (`nodemailer` is the obvious one); migration numbers; the exact copy beyond what the prototype fixes.
+How the portal's route tree and shell are split into components; the exact mappers; the Better Auth plugin's wiring; the mail library (`nodemailer` is the obvious one); how late is noticed (a job on a timer, or on read; the For you entry is sent once either way); the card's chip order beyond what the prototype fixes; migration numbers; the exact copy beyond what the prototype fixes.
