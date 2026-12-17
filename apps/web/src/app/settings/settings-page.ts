@@ -208,7 +208,11 @@ export class SettingsPage {
       { label: $localize`Fields`, link: [...base, 'fields'] },
       // Code and environments (code-and-releases design): a delivery project's only.
       ...(this.store.project()?.kind === 'delivery'
-        ? [{ label: $localize`Code and environments`, link: [...base, 'code'] }]
+        ? [
+            { label: $localize`Code and environments`, link: [...base, 'code'] },
+            // Customer Service (Customer Service design): a delivery project's only; an Ideas project has none.
+            { label: $localize`Customer Service`, link: [...base, 'service'] },
+          ]
         : []),
       { label: $localize`Changes`, link: [...base, 'changes'] },
       ...(admin ? [{ label: $localize`Deleted issues`, link: [...base, 'deleted'] }] : []),

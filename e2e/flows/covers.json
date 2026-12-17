@@ -41,6 +41,9 @@
   ],
   "apps/web/src/app/settings/customer": ["customers"],
   "apps/web/src/app/settings/org-customers": ["customers"],
+  "apps/web/src/app/settings/service": ["customer-service-settings"],
+  "apps/web/src/app/settings/kinds-editor.ts": ["customer-service-settings"],
+  "apps/web/src/app/settings/targets-part.ts": ["customer-service-settings"],
   "apps/web/src/app/issues/": [
     "issue-*",
     "description-*",
@@ -91,7 +94,7 @@
   "apps/api/src/tokens/": ["connect", "connect-authorize"],
   "apps/api/src/oauth/": ["connect", "connect-authorize"],
   "apps/api/src/views/": ["views-*"],
-  "apps/api/src/service/": ["customers"],
+  "apps/api/src/service/": ["customers", "customer-service-settings"],
   "apps/api/src/mail/": [],
   "apps/api/test/": [],
   "packages/contracts/": "*",

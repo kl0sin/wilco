@@ -175,6 +175,13 @@ export const routes: Routes = [
         canDeactivate: [leaveDraft],
       },
       {
+        // Customer Service (Customer Service design, "Project › Settings › Customer Service"). The guide's page comes with the guide (plan Task 10).
+        path: 'service',
+        data: { help: 'admin/who-sees-what' },
+        loadComponent: () => import('./settings/service-section').then((m) => m.ServiceSection),
+        canDeactivate: [leaveDraft],
+      },
+      {
         path: 'changes',
         data: { help: 'admin/change-statuses-types-and-workflow' },
         loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
