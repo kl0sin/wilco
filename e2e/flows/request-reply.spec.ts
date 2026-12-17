@@ -77,6 +77,14 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await expect(
       page.locator('app-activity-section li').filter({ hasText: 'It shows nothing since 9:00.' }),
     ).toHaveCount(0);
+    // Their file is said by the strip, not again in the stream; under Changes its row stands.
+    const rows = page.locator('app-activity-section li');
+    await expect(rows.filter({ hasText: 'created this issue' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: FILE })).toHaveCount(0);
+    const show = page.getByRole('group', { name: 'Show' });
+    await show.getByRole('button', { name: 'Changes', exact: true }).click();
+    await expect(rows.filter({ hasText: FILE })).not.toHaveCount(0);
+    await show.getByRole('button', { name: 'Everything', exact: true }).click();
     await checkAccessibility(page, 'A request, the customer’s words and files');
 
     // An internal note by default: the customer sees nothing new.

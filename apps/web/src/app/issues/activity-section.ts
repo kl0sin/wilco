@@ -348,8 +348,19 @@ export class ActivitySection {
   readonly limit = input<number | null>(null);
   /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */
   readonly foot = input<{ key: string } | null>(null);
-  protected readonly drawn = computed(() => {
+  /** The stream as drawn: on a request, the customer's own files sent through the portal are said by the description's strip or under their message, so their rows leave the stream and the customer raising it stays its one line; under Changes they stay. */
+  private readonly stream = computed(() => {
     const items = this.items();
+    if (!this.request() || this.show() === 'changes') return items;
+    return items.filter(
+      (item) =>
+        item.type !== 'change' ||
+        item.via !== 'portal' ||
+        !item.changes.every((change) => change.kind === 'attachment_added'),
+    );
+  });
+  protected readonly drawn = computed(() => {
+    const items = this.stream();
     const limit = this.limit();
     if (limit === null) return items;
     const shown = foldOrderMoves(items);
@@ -363,7 +374,7 @@ export class ActivitySection {
   });
   protected readonly toPage = computed(() => {
     const foot = this.foot();
-    return foot && (this.drawn().length < this.items().length || this.hasMore()) ? foot : null;
+    return foot && (this.drawn().length < this.stream().length || this.hasMore()) ? foot : null;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -460,7 +471,7 @@ export class ActivitySection {
 
   /** The row of the entry at this place in the list, to put focus on (the first of a page that arrived), or null. Order moves fold into the newest of their run (plan decision 40), so this is the first shown row from that entry on, or the row an entry there folded into. Only the stream's own rows count, never a list inside a comment. */
   row(index: number): HTMLElement | null {
-    const items = this.items();
+    const items = this.stream();
     const shown = foldOrderMoves(items);
     const from = items.slice(index).find((item) => shown.includes(item));
     // None shown from there on: those entries folded into the last row shown.
