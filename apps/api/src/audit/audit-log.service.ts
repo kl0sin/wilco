@@ -151,6 +151,16 @@ export type AuditDetails = {
   code_rule_changed: { ruleId?: string; fields?: string[]; enabled?: boolean };
   code_rule_removed: { ruleId?: string };
   code_rules_reordered: Record<string, never>;
+  // Organisation › Customers (Customer Service design, "Who manages what"): the company is the target; a person and a project by id, never a name or an address. Absent on a refusal.
+  customer_company_created: Record<string, never>;
+  customer_company_changed: { fields?: ('name' | 'shortName' | 'domain')[] };
+  customer_company_archived: Record<string, never>;
+  customer_person_added: { userId?: string };
+  customer_person_disabled: { userId?: string };
+  customer_person_enabled: { userId?: string };
+  customer_person_removed: { userId?: string };
+  customer_access_given: { projectId?: string };
+  customer_access_taken: { projectId?: string };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -173,7 +183,8 @@ type AuditEntryOf<A extends AuditAction> = {
       | 'custom_field'
       | 'sprint'
       | 'organisation'
-      | 'invitation';
+      | 'invitation'
+      | 'customer_company';
     id: string;
   };
   details?: AuditDetails[A];
@@ -259,6 +270,15 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   code_rule_changed: ['ruleId', 'fields', 'enabled'],
   code_rule_removed: ['ruleId'],
   code_rules_reordered: [],
+  customer_company_created: [],
+  customer_company_changed: ['fields'],
+  customer_company_archived: [],
+  customer_person_added: ['userId'],
+  customer_person_disabled: ['userId'],
+  customer_person_enabled: ['userId'],
+  customer_person_removed: ['userId'],
+  customer_access_given: ['projectId'],
+  customer_access_taken: ['projectId'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

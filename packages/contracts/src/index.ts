@@ -714,3 +714,19 @@ export {
   type PortalSignedIn,
   type PortalSignIn,
 } from './portal.js';
+export {
+  addCustomerPersonSchema,
+  createCustomerCompanySchema,
+  customerCompanyDetailSchema,
+  customerCompanyListSchema,
+  customerCompanySchema,
+  customerPersonSchema,
+  updateCustomerCompanySchema,
+  type AddCustomerPerson,
+  type CreateCustomerCompany,
+  type CustomerCompany,
+  type CustomerCompanyDetail,
+  type CustomerCompanyList,
+  type CustomerPerson,
+  type UpdateCustomerCompany,
+} from './customers.js';

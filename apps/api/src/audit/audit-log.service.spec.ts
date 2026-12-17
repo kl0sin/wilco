@@ -98,6 +98,15 @@ describe('audit details', () => {
       code_rule_changed: ['ruleId', 'fields', 'enabled'],
       code_rule_removed: ['ruleId'],
       code_rules_reordered: [],
+      customer_company_created: [],
+      customer_company_changed: ['fields'],
+      customer_company_archived: [],
+      customer_person_added: ['userId'],
+      customer_person_disabled: ['userId'],
+      customer_person_enabled: ['userId'],
+      customer_person_removed: ['userId'],
+      customer_access_given: ['projectId'],
+      customer_access_taken: ['projectId'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

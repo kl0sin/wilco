@@ -18,6 +18,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { customerWithKey } from '../service/customer-rows.js';
 import { lockedAbility } from './organisation-lock.js';
 
 const notFound = () =>
@@ -85,6 +86,9 @@ export class InvitationsService {
           if (member?.disabled_at)
             throw apiError(409, 'disabled_member', 'This person is in wilco but disabled.');
           if (member) throw apiError(409, 'already_member', 'This person is already in wilco.');
+          // One address is one kind of account (Customer Service design, "Who manages what").
+          if (await customerWithKey(trx, key))
+            throw apiError(409, 'customer_address', 'This address belongs to a customer.');
           const row = await trx
             .insertInto('invitation')
             .values({
