@@ -141,6 +141,11 @@ describe('portal writes', () => {
       .portal(d.kasia)
       .post('/requests', { ...body, kind, follows: 2 })
       .expect(422);
+    // A number no request has, past what a number holds.
+    await d
+      .portal(d.lena)
+      .post('/requests', { ...body, kind, follows: 3_000_000_000 })
+      .expect(422);
     await d
       .portal(d.kasia)
       .post('/requests', { project: d.dpf.id, kind: dpfKind, title: 'X', message: 'Y' })

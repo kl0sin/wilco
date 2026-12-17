@@ -86,13 +86,13 @@ export const portalRequestSchema = z.object({
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;
 
-// A new request: a product and a kind of the company's, the title and the first message as the customer writes them; `follows` names an earlier request of the company ("Need more help with this?").
+// A new request: a product and a kind of the company's, the title and the first message as the customer writes them; `follows` names an earlier request of the company ("Need more help with this?"), a number of at most nine digits as in the portal's paths.
 export const createPortalRequestSchema = z.strictObject({
   project: z.uuid().check(z.toLowerCase()),
   kind: z.uuid().check(z.toLowerCase()),
   title: titleSchema,
   message: z.string().check(z.trim(), z.minLength(1), z.maxLength(COMMENT_MAX), storable()),
-  follows: z.optional(z.int().check(z.positive())),
+  follows: z.optional(z.int().check(z.positive(), z.lte(999_999_999))),
 });
 export type CreatePortalRequest = z.infer<typeof createPortalRequestSchema>;
 

@@ -78,6 +78,20 @@ export async function liveRequest(
 }
 export type LiveRequest = NonNullable<Awaited<ReturnType<typeof liveRequest>>>;
 
+// A request the customer may still write on (a reply or a file): theirs, and not solved or closed (design: "Raise a new request" instead).
+async function openRequest(
+  db: Kysely<DB>,
+  portal: PortalCaller,
+  number: number,
+  lock = false,
+): Promise<LiveRequest> {
+  const request = await liveRequest(db, portal, number, lock);
+  if (!request) throw refusePortal.notFound();
+  if (request.category === 'done')
+    throw apiError(409, 'request_solved', 'This request is solved. Raise a new request.');
+  return request;
+}
+
 // The support portal's reads (Customer Service design, "The portal API"): scoped by the caller's company and `portal.projectIds`, answered through the portal's own mappers. Nothing of the issue's title, description, status names, fields, labels or history is read: what the customer sent is kept on `service_request`, the conversation is the public comments.
 @Injectable()
 export class PortalService {
@@ -101,13 +115,10 @@ export class PortalService {
     return this.request(portal, number);
   }
 
-  // The customer writes on their request; a solved or closed one takes no more (design: "Raise a new request" instead).
+  // The customer writes on their request; a solved or closed one takes no more.
   async reply(portal: PortalCaller, number: number, text: string): Promise<PortalMessage> {
     const id = await this.db.transaction().execute(async (trx) => {
-      const request = await liveRequest(trx, portal, number, true);
-      if (!request) throw refusePortal.notFound();
-      if (request.category === 'done')
-        throw apiError(409, 'request_solved', 'This request is solved. Raise a new request.');
+      const request = await openRequest(trx, portal, number, true);
       const comment = await addCustomerComment(
         trx,
         portal,
@@ -122,20 +133,19 @@ export class PortalService {
     return message;
   }
 
-  // A file the customer side sends with its request or one of its messages: refused before a byte is read when the request is not theirs, received and checked as any upload, stored in one transaction with its event.
+  // A file the customer side sends with its request or one of its messages: refused before a byte is read when the request is not theirs or is solved, received and checked as any upload, stored in one transaction with its event.
   async upload(
     portal: PortalCaller,
     number: number,
     query: PortalUploadQuery,
     body: Readable & { headers: IncomingHttpHeaders },
   ): Promise<PortalFile> {
-    if (!(await liveRequest(this.db, portal, number))) throw refusePortal.notFound();
+    await openRequest(this.db, portal, number);
     const received = await receiveUpload(this.config.attachments, body, query.name, this.maxBytes);
     let placed: string | undefined;
     try {
       const id = await this.db.transaction().execute(async (trx) => {
-        const request = await liveRequest(trx, portal, number, true);
-        if (!request) throw refusePortal.notFound();
+        const request = await openRequest(trx, portal, number, true);
         const stored = await addCustomerFile(
           trx,
           portal,

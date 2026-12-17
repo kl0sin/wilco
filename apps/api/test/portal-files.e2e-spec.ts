@@ -1,4 +1,4 @@
-import { portalFileSchema } from '@wilco/contracts';
+import { issueSchema, portalFileSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { fixtures, upload } from './support/attachments.js';
@@ -98,6 +98,27 @@ describe('portal files', () => {
       .expect(200)
       .expect('Content-Type', 'application/octet-stream')
       .expect('Content-Disposition', /^attachment/);
+  });
+
+  it('refuses a file on a solved request, as a reply is', async () => {
+    const solved = await d.raise(d.lena, 'Dock door 4 stuck');
+    const { key: doneKey } = await one(
+      sql<{
+        key: string;
+      }>`select 'DSP-' || i.number as key from service_request r join issue i on i.id = r.issue_id where r.number = ${solved.number} and r.company_id = ${d.northwind}::uuid`,
+    );
+    const { version } = issueSchema.parse(
+      (await client(d.app, d.anna).get(`/issues/${doneKey}`)).body,
+    );
+    await client(d.app, d.anna)
+      .post(`/issues/${doneKey}/transition`, {
+        version,
+        toStatusId: d.dsp.statuses.find((status) => status.name === 'Done')!.id,
+      })
+      .expect(200);
+    await send(d.lena, solved.number, 'late.txt', Buffer.from('late\n'))
+      .expect(409)
+      .expect((response) => expect(response.body.code).toBe('request_solved'));
   });
 
   it("answers 404 to another company's request and once access is gone", async () => {
