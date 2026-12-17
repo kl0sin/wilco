@@ -1,4 +1,7 @@
-<app-sidebar [bare]="bare()" />
+<!-- The support portal draws its own header (Customer Service design, "The look"): no sidebar, not even the wordmark. -->
+@if (bare() !== 'portal') {
+  <app-sidebar [bare]="bare() !== false" />
+}
 <main>
   <!-- The page inside the sheet: the box the sidebar's fold glides (Sidebar.toggleCollapsed). -->
   <div class="wl-page" [class.wl-with-help]="helpOpen()">

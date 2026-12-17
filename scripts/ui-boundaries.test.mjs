@@ -21,6 +21,7 @@ const FEATURES = [
   'code',
   'attachments',
   'help',
+  'support',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
@@ -104,6 +105,10 @@ const STYLEGUIDE_SHOWS = [
   'connect/connection-list.ts',
   'connect/connected-card.ts',
   'connect/testing.ts',
+  // The support portal's presentational parts and their invented fixtures (Customer Service web plan).
+  'support/portal-header.ts',
+  'support/preview-bar.ts',
+  'support/testing.ts',
 ];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */

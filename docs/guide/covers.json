@@ -563,6 +563,7 @@
     "start/sign-in-and-find-your-way.md",
     "../self-host/sign-in.md"
   ],
+  "apps/web/src/app/support/": [],
   "apps/web/src/app/ui/atoms/mark.ts": [
     "../readme/banner-light.png",
     "../readme/banner-dark.png"

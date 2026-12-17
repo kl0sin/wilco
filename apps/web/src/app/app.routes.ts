@@ -11,6 +11,9 @@ import { DEV_ROUTES } from './dev-routes';
 import { signedIn, signedOut } from './session/session.guards';
 import { SessionStore } from './session/session.store';
 
+/** A page of the support portal: drawn without the team's shell (App's `bare`). */
+const PORTAL = { bare: 'portal' };
+
 /** The page's key in the title: `FLT – wilco`. */
 const keyTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
@@ -304,6 +307,14 @@ export const routes: Routes = [
     loadComponent: () => import('./sign-in/sign-in-page').then((m) => m.SignInPage),
     canActivate: [signedOut],
     title: $localize`Sign in – wilco`,
+  },
+  {
+    // The support portal (Customer Service design, "The look"): a customer's pages under its own header, never the team's shell or session (`bare: 'portal'`, App). Its sections inline, each its own chunk, as settings' are. No help: the guide is the team's.
+    path: 'support',
+    loadComponent: () => import('./support/support-shell').then((m) => m.SupportShell),
+    data: PORTAL,
+    children: [],
+    title: $localize`Support`,
   },
   ...DEV_ROUTES,
   // Lazy too: its page header and page parts are the only ones the first load would carry (the initial bundle budget).

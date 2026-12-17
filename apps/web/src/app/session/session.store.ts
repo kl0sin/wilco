@@ -25,6 +25,9 @@ export class SessionStore {
   private readonly router = inject(Router);
   /** undefined until the first answer. */
   private readonly answer = signal<Me | null | 'error' | undefined>(undefined);
+  /** The session is a customer's (Customer Service design, "The separation, in the API"): the guards send the tab to the support portal. */
+  private readonly customerSession = signal(false);
+  readonly customer = this.customerSession.asReadonly();
   /** The session's answer; lazy code reads what the shell does not (`session/ideas-places.ts`). */
   readonly me = computed(() => {
     const answer = this.answer();
@@ -81,8 +84,8 @@ export class SessionStore {
     // Another person's session (signed in on another tab) is left to the next full read.
     if (
       n === this.seq &&
-      answer &&
-      answer !== 'error' &&
+      typeof answer === 'object' &&
+      answer !== null &&
       answer.assistantConnected &&
       answer.user.id === this.person()?.id
     )
@@ -92,7 +95,9 @@ export class SessionStore {
   /** Something in the background was refused (the live stream): reads the session, and only when the server says nobody is signed in (401) takes the tab to sign in, coming back to this page afterwards, as any request's 401 does (\`ApiClient\`). Any other answer (a restart's 502, no answer) leaves the session as it is. */
   async endedIfGone(): Promise<void> {
     const n = this.seq;
-    if ((await this.client.me()) !== null || n !== this.seq || this.answer() === null) return;
+    const answer = await this.client.me();
+    if ((answer !== null && answer !== 'customer') || n !== this.seq || this.answer() === null)
+      return;
     this.seq++;
     this.answer.set(null);
     const here = this.router.url;
@@ -109,9 +114,11 @@ export class SessionStore {
     const n = ++this.seq;
     const answer = await this.client.me();
     if (n !== this.seq) return;
-    this.answer.set(answer);
+    // A customer is nobody to the team's app.
+    this.customerSession.set(answer === 'customer');
+    this.answer.set(answer === 'customer' ? null : answer);
     // Somebody else signed in on this tab: nothing another person typed is theirs to see. An ended session (null) keeps the drafts.
-    if (answer !== null && answer !== 'error') {
+    if (typeof answer === 'object' && answer !== null) {
       keepOnlyDraftsOf(answer.user.id);
       allowRemoteImages(answer.remoteImages === true);
     }

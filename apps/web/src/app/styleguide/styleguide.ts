@@ -46,6 +46,7 @@ import { CommandParts } from './command-parts';
 import { CodeParts } from './code-parts';
 import { ConnectParts } from './connect-parts';
 import { HelpParts } from './help-parts';
+import { SupportParts } from './support-parts';
 import { AttachmentParts } from './attachment-parts';
 import { EpicParts } from './epic-parts';
 import { ForYouParts } from './for-you-parts';
@@ -125,6 +126,11 @@ export const CATEGORIES = [
     name: $localize`Help`,
     holds: $localize`The help home's results, a guide page's text`,
   },
+  {
+    path: 'support',
+    name: $localize`Support portal`,
+    holds: $localize`The customer's portal: its header, View as customer`,
+  },
 ] as const;
 
 export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
@@ -178,6 +184,7 @@ export type StyleguideCategory = (typeof CATEGORIES)[number]['path'];
     CodeParts,
     ConnectParts,
     HelpParts,
+    SupportParts,
     AttachmentParts,
     ForYouParts,
     PreviewParts,

@@ -9,7 +9,7 @@ import { SessionClient } from './session.client';
 import { SessionStore } from './session.store';
 import { ANNA, PIOTR } from './testing';
 
-function setup(me: Me | null | 'error' = ANNA) {
+function setup(me: Me | null | 'customer' | 'error' = ANNA) {
   const client = {
     me: vi.fn(() => Promise.resolve(me)),
     signOut: vi.fn(() => Promise.resolve(true)),
@@ -46,6 +46,11 @@ describe('SessionStore', () => {
       null,
       [],
     ]);
+  });
+  it('takes a customer’s session for nobody, and says it is a customer’s (portal_only)', async () => {
+    const { store } = setup('customer');
+    await store.load();
+    expect([store.status(), store.person(), store.customer()]).toEqual(['signedOut', null, true]);
   });
   it('signs the tab out after a refused stream only when the server says nobody is signed in (review 2026-12-11)', async () => {
     const { client, store, router } = setup();

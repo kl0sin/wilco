@@ -39,6 +39,7 @@ export const CATEGORIES = {
   code: ['Code'],
   connect: ['Connect your assistant'],
   help: ['Help'],
+  support: ['Support portal'],
 } as const;
 
 export type Category = keyof typeof CATEGORIES;

@@ -22,6 +22,20 @@ describe('appConfig', () => {
     await TestBed.inject(ApplicationInitStatus).donePromise;
     expect(me).toHaveBeenCalledOnce();
   });
+  it('reads no team session on an address of the support portal', async () => {
+    const me = vi.fn(() => new Promise<null>(() => undefined));
+    const before = location.pathname;
+    history.replaceState(null, '', '/support/requests/14');
+    try {
+      TestBed.configureTestingModule({
+        providers: [...appConfig.providers, { provide: SessionClient, useValue: { me } }],
+      });
+      await TestBed.inject(ApplicationInitStatus).donePromise;
+      expect(me).not.toHaveBeenCalled();
+    } finally {
+      history.replaceState(null, '', before);
+    }
+  });
   it('keeps the routes in order, each with a title, the not-found page last and without a guard', () => {
     expect(
       routes.map((route) => [
@@ -61,6 +75,8 @@ describe('appConfig', () => {
       // Lazy since M7 web part 2: its readiness schema would bring zod into the initial bundle.
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],
+      // The support portal (Customer Service web plan, Task 1): no team guard, its own client.
+      ['support', 'Support', 0, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],
       // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts.
