@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { Logger, type INestApplication } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { KYSELY } from '../src/db/db.module.js';
@@ -74,6 +74,32 @@ describe('the mail outbox', () => {
     expect(row).toMatchObject({ text: '', html: '', attempts: 0 });
     expect(row!.sent_at).not.toBeNull();
     expect(await outbox.run()).toBe(0);
+  });
+
+  it('with SMTP_URL=log:, logs the whole mail as one entry, link included, and sends nothing', async () => {
+    const sender = app.get(Sender);
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    sender.logOnly = true;
+    let logged: unknown[][] = [];
+    try {
+      await queue('lena@northwind.example');
+      expect(await outbox.run()).toBe(1);
+      logged = [...log.mock.calls];
+    } finally {
+      sender.logOnly = false;
+      log.mockRestore();
+    }
+    expect(sent).toHaveLength(0);
+    expect(logged).toEqual([
+      [
+        expect.objectContaining({
+          msg: 'mail not sent: SMTP_URL is log:',
+          to: 'lena@northwind.example',
+          subject: 'Your link to sign in',
+          text: expect.stringContaining('http://localhost:3000/x'),
+        }),
+      ],
+    ]);
   });
 
   it('keeps the text of a reply once sent', async () => {

@@ -129,8 +129,15 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
           .executeTakeFirst();
         if (!row) return 'none';
         try {
+          // The whole mail, sign-in link included, so a person on a development stack can read it here. Safe: `log:` is refused unless DEV_SIGN_IN=true (config.ts), so this never runs in production.
           if (this.sender.logOnly)
-            this.logger.log({ msg: 'mail not sent: SMTP_URL is log:', kind: row.kind });
+            this.logger.log({
+              msg: 'mail not sent: SMTP_URL is log:',
+              kind: row.kind,
+              to: row.to,
+              subject: row.subject,
+              text: row.text,
+            });
           else await this.sender.send(row);
         } catch (error) {
           const attempts = row.attempts + 1;
