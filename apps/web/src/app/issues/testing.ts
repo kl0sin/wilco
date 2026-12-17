@@ -182,6 +182,7 @@ export function listedProject(
     lastChangeAt: null,
     recentActors: [],
     role: 'Member',
+    customerService: false,
     ...rest,
   };
 }

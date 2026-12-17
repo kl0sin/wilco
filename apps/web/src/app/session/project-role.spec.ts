@@ -36,6 +36,7 @@ describe('mayWork', () => {
       activity: Array<number>(14).fill(0),
       lastChangeAt: null,
       recentActors: [],
+      customerService: false,
     };
     expect([
       mayWork(dispatch),

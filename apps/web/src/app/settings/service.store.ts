@@ -8,6 +8,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { ProjectsStore } from '../projects/projects.store';
 
 /** What a change came to: done, or the server's refusal (its code, and the fields it refused). */
 export type ServiceOutcome =
@@ -19,6 +20,7 @@ export type ServiceOutcome =
 export class ServiceStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
+  private readonly projects = inject(ProjectsStore);
   private readonly answer = signal<ProjectService | null>(null);
   private readonly failed = signal<'failed' | 'missing' | null>(null);
   private readonly team = signal<readonly PersonRef[]>([]);
@@ -105,6 +107,7 @@ export class ServiceStore {
       const answer = await send();
       if (answer.ok) {
         this.answer.set(answer.data);
+        this.projects.markService(this.key, answer.data.enabled);
         return { ok: true };
       }
       // Someone else changed the settings: read them again; the section keeps what was typed.

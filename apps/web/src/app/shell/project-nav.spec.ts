@@ -108,41 +108,23 @@ describe('ProjectNav', () => {
   );
 
   // Customer Service plan, Task 9: the queue's row under Board, only while the project has Customer Service on, never a count.
-  it('puts Customer requests under Board while the project has Customer Service on', async () => {
-    const service: Reply = {
+  it('puts Customer requests under Board while the project has Customer Service on, from the project list alone (review I6)', async () => {
+    const on = await at('/projects/FLT/requests', {
       status: 200,
-      body: {
-        enabled: true,
-        publicName: null,
-        info: '',
-        supportHours: '',
-        contact: '',
-        link: null,
-        targets: {
-          firstReplyMinutes: null,
-          solveMinutes: null,
-          workingHours: { days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' },
-          timeZone: null,
-        },
-        kinds: [],
-        companies: [],
-        others: [],
-        watchers: [],
-        watching: false,
-        mailReady: true,
-        dayMinutes: 480,
-        pace: null,
-        version: 1,
-      },
-    };
-    const on = await at('/projects/FLT/requests', LIST, 'IDEA', [], {
-      'GET /projects/FLT/service': service,
+      body: [{ ...project('FLT'), customerService: true }],
     });
     expect(on.links().slice(2, 5)).toEqual([
       ['Board', '/projects/FLT/board', null],
       ['Customer requests', '/projects/FLT/requests', 'page'],
       ['Releases', '/projects/FLT/releases', null],
     ]);
+    // No read of its own: the rows wait for the project list only.
+    expect(
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((url) => url.includes('/service')),
+    ).toEqual([]);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     const off = await at('/projects/FLT/board');

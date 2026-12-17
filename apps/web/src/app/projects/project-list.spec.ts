@@ -27,6 +27,7 @@ const FLT: ProjectListItem = {
   kind: 'delivery',
   archivedAt: null,
   role: 'Admin',
+  customerService: false,
 };
 const OPS: ProjectListItem = {
   id: '019aa0c0-0000-7000-8000-000000000110',
@@ -41,6 +42,7 @@ const OPS: ProjectListItem = {
   kind: 'delivery',
   archivedAt: null,
   role: 'Admin',
+  customerService: false,
 };
 
 @Component({
