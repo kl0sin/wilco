@@ -77,6 +77,7 @@ describe('reading issues and their history', () => {
       parent: null,
       sprint: null,
       epicColor: null,
+      customer: null, // a team issue: no request's mark
     });
     const pages: string[][] = [];
     for (let cursor: string | null = ''; cursor !== null;) {

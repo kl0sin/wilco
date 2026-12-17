@@ -12,9 +12,9 @@ export type ViewPage = z.infer<typeof viewPageSchema>;
 
 // The address keys each page saves, in the page's own order. Never `text`, `peek`, `changed`, `tab` or `view`. Ideas also saves `f-<field id>`, after these.
 export const VIEW_KEYS = {
-  issues: ['status', 'type', 'assignee', 'priority', 'label', 'epic', 'sprint'],
-  backlog: ['type', 'assignee', 'priority', 'label', 'epic'],
-  board: ['type', 'assignee', 'priority', 'label', 'epic', 'scope'],
+  issues: ['status', 'type', 'assignee', 'priority', 'label', 'epic', 'sprint', 'customer'],
+  backlog: ['type', 'assignee', 'priority', 'label', 'epic', 'customer'],
+  board: ['type', 'assignee', 'priority', 'label', 'epic', 'scope', 'customer'],
   ideas: ['health', 'owner', 'stage'],
 } as const satisfies Record<ViewPage, readonly string[]>;
 
@@ -30,7 +30,7 @@ const VALUE: Record<string, z.core.$ZodType> = {
   owner: idOrNone,
   stage: FILTER_VALUE.status,
 };
-const SINGLE = new Set(['sprint', 'scope']);
+const SINGLE = new Set(['sprint', 'scope', 'customer']);
 
 /** The one rule of what a view may save, for the API and the web: every key the page's, every value well-formed, no key over the cap, at least one value. A value that names nothing is kept; nothing is ever dropped, so a view never widens. Gives the query in its canonical form: the page's key order, values as given, as URLSearchParams writes it. */
 export const viewQuerySchema = (page: ViewPage) =>

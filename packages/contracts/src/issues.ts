@@ -8,6 +8,7 @@ import {
   transitionSchema,
 } from './projects.js';
 import { personRefSchema } from './access.js';
+import { issueRequestSchema, requestMarkSchema } from './requests.js';
 import { lowerMentionIds } from './mentions.js';
 
 // A project key, a dash and a number without leading zeros.
@@ -139,6 +140,10 @@ export const issueSchema = z.object({
   projectKind: projectKindSchema, // so the issue page knows an idea without another read (Ideas design, "Changed contracts")
   // The idea this issue's own counting delivers link builds (Ideas design, "The delivers link", rule 4); null on a child of an attached epic, and for a reader who may not read the board.
   delivers: z.nullable(z.object({ key: z.string().check(z.regex(ISSUE_KEY)), title: z.string() })),
+  // A customer's request (Customer Service design): what they sent and its times; null on a team issue. Optional while the web's fixtures are older; the API always sends it.
+  request: z.optional(z.nullable(issueRequestSchema)),
+  // The request's mark, as list rows carry it; null on a team issue.
+  customer: z.optional(z.nullable(requestMarkSchema)),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -156,6 +161,7 @@ export const issueListItemSchema = z.pick(issueSchema, {
   parent: true,
   sprint: true, // the open sprint the row is in, null in the backlog
   epicColor: true, // so an epic's own row draws its own tag
+  customer: true, // a request's mark: the list, the board's cards and the backlog's rows
 });
 export type IssueListItem = z.infer<typeof issueListItemSchema>;
 

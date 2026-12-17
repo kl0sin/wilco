@@ -96,7 +96,9 @@ export class ForYouService {
             rp.key as project_key, rp.id as project_id, rp.visibility, rp.kind as project_kind,
             rp.key || '-' || r.number as key, r.title,
             t.name as type_name, t.icon as type_icon,
-            st.name as status_name, st.color as status_color, st.category as status_category
+            st.name as status_name, st.color as status_color, st.category as status_category,
+            (select coalesce(cc.short_name, cc.name) from service_request sr join customer_company cc on cc.id = sr.company_id
+              where sr.issue_id = r.id) as customer
           from picked a
           join per_row w on w.row_id = a.row_id and w.part = a.part
           join issue r on r.id = a.row_id

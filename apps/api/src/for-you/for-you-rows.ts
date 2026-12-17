@@ -64,6 +64,8 @@ export type ActRow = {
   status_name: string;
   status_color: string;
   status_category: StatusCategory;
+  /** A request's company mark (Customer Service design); null on a team issue. */
+  customer: string | null;
 };
 
 const person = (id: string | null, name: string | null, image: string | null): PersonRef | null =>
@@ -157,6 +159,7 @@ function itemOf(rows: ActRow[], me: string, names: MentionNames): ForYouItem {
         category: first.status_category,
       },
       projectKey: first.project_key,
+      customer: first.customer,
     },
     at: first.row_at.toISOString(),
     opened: first.row_opened,

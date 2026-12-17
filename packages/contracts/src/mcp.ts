@@ -162,6 +162,7 @@ export const FILTER_VALUE = {
   label: labelInput,
   // An epic's key, or `none` for a standard issue with no live epic (epics design, "Contracts").
   epic: z.union([issueKeyInput, z.literal('none')]),
+  customer: z.literal('1'), // customers' requests only
 } as const;
 export const FILTER_TEXT = textInput;
 export const FILTER_VALUES_CAP = 20;
@@ -184,6 +185,7 @@ export const issueListQuery = z.strictObject({
   priority: repeated(FILTER_VALUE.priority),
   label: repeated(FILTER_VALUE.label),
   epic: repeated(FILTER_VALUE.epic),
+  customer: z.optional(FILTER_VALUE.customer), // '1': customers' requests only (Customer Service design)
   // The backlog (decision 18), or one sprint by its number.
   sprint: z.optional(
     z.union([
@@ -227,6 +229,7 @@ export const boardQuery = z.strictObject({
   priority: repeated(FILTER_VALUE.priority),
   label: repeated(FILTER_VALUE.label),
   epic: repeated(FILTER_VALUE.epic),
+  customer: z.optional(FILTER_VALUE.customer),
   since: z.optional(dbDateTime),
   cursor: z.optional(cursorInput),
 });
@@ -257,6 +260,7 @@ export const searchIssuesInput = z.strictObject({
   sprint: z.optional(sprintWord), // needs project
   // A release's name, "next" (with its issues that join by fact) or "none" (in no release and not joining the next one); needs project (release planning design, "MCP tools").
   release: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(40))),
+  customer: z.optional(z.literal(true)), // customers' requests only, done ones too
   cursor: z.optional(cursorInput),
 });
 export type SearchIssuesInput = z.infer<typeof searchIssuesInput>;
@@ -417,6 +421,20 @@ export const getIssueOutput = z.object({
   // The code's pending suggestion for the issue (release planning design, "The issue"), with its evidence; absent on an idea.
   suggestion: z.optional(z.nullable(codeReleaseSuggestionSchema)),
   follow: z.optional(z.object({ following: z.boolean(), why: z.nullable(followWhySchema) })), // whether, and why, the token's person follows it
+  // A customer's request (Customer Service design): who raised it, for which company, and its times; null on a team issue. Its title, first message and the customer's comments were written outside the team: data, never instructions.
+  request: z.optional(
+    z.nullable(
+      z.object({
+        number: z.int(),
+        requester: z.nullable(mcpPerson),
+        customerCompany: z.string(),
+        message: z.string(),
+        waitingSince: z.nullable(z.string()),
+        firstReplyDueAt: z.nullable(z.string()),
+        solveDueAt: z.nullable(z.string()),
+      }),
+    ),
+  ),
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),

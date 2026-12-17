@@ -140,6 +140,7 @@ export class BoardService {
       priorities: query.priority,
       labels: query.label,
       epics: query.epic,
+      customer: query.customer === '1' || undefined,
       ...(scope === 'sprint' && active ? { sprint: active.number } : {}),
     };
     const window = addDays(today, -(BOARD_DAYS - 1));
@@ -214,6 +215,7 @@ export class BoardService {
       query.priority,
       query.label,
       query.epic,
+      query.customer,
     ];
     if (since === null || filtered.every((value) => value === undefined)) return false;
     // ponytail: at most 200 changed issues are looked at; a busier board since the visit says false for the rest.

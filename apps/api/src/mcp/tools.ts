@@ -257,6 +257,17 @@ export function shown(
                   suggestion: where.suggestion?.answer === null ? where.suggestion : null,
                 }),
             ...(follow === null ? {} : { follow }),
+            request: issue.request
+              ? {
+                  number: issue.request.number,
+                  requester: issue.request.requester,
+                  customerCompany: issue.request.company.name,
+                  message: issue.request.message,
+                  waitingSince: issue.request.waitingSince,
+                  firstReplyDueAt: issue.request.firstReplyDueAt,
+                  solveDueAt: issue.request.solveDueAt,
+                }
+              : null,
           }),
   };
 }
@@ -398,7 +409,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), release (a release\'s name, "next" with what joins it by fact, or "none"; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none", a person\'s whole name, an email or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), release (a release\'s name, "next" with what joins it by fact, or "none"; needs project), updatedSince (ISO time in UTC, ending in Z), resolvedSince and resolvedBefore (ISO times in UTC, ending in Z: done in that window, so "what was done last week" is one call), text (part of the title, the description or a comment, or the start of a key), customer (true: only requests customers raised through support). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,

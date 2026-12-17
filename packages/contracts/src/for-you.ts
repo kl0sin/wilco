@@ -57,6 +57,7 @@ export const forYouItemSchema = z.strictObject({
     type: z.strictObject({ name: z.string(), icon: z.string() }),
     status: z.strictObject({ name: z.string(), color: z.string(), category: statusCategorySchema }),
     projectKey: projectKeySchema,
+    customer: z.optional(z.nullable(z.string())), // a request's company mark; optional while the web's fixtures are older
   }),
   at: z.iso.datetime(),
   opened: z.boolean(),

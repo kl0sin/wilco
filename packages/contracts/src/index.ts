@@ -715,7 +715,6 @@ export {
   type CreatePortalReply,
   type CreatePortalRequest,
   type PortalUploadQuery,
-  portalFileSchema,
   portalHelloSchema,
   portalMeSchema,
   portalMessageSchema,
@@ -726,8 +725,6 @@ export {
   portalRequestSchema,
   portalSignedInSchema,
   portalSignInSchema,
-  portalStateSchema,
-  type PortalFile,
   type PortalHello,
   type PortalMe,
   type PortalMessage,
@@ -737,7 +734,6 @@ export {
   type PortalRequestRow,
   type PortalSignedIn,
   type PortalSignIn,
-  type PortalState,
 } from './portal.js';
 export {
   addCustomerPersonSchema,
@@ -771,3 +767,15 @@ export {
   type UpdateProjectService,
   type WorkingHours,
 } from './service.js';
+export {
+  type IssueRequest,
+  issueRequestSchema,
+  type PortalFile,
+  portalFileSchema,
+  type PortalState,
+  portalStateSchema,
+  type RequestClock,
+  requestClockSchema,
+  type RequestMark,
+  requestMarkSchema,
+} from './requests.js';

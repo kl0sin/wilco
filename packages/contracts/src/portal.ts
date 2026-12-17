@@ -3,6 +3,7 @@ import { attachmentNameSchema } from './attachments.js';
 import { COMMENT_MAX } from './comments.js';
 import { titleSchema } from './issues.js';
 import { storable } from './projects.js';
+import { portalFileSchema, portalStateSchema } from './requests.js';
 
 // The support portal's contracts (Customer Service design, "The portal API"): a customer's answers are built from these alone, never from the team's.
 
@@ -19,10 +20,6 @@ export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 // What the sign-in pages show before anyone is signed in.
 export const portalHelloSchema = z.object({ organisation: z.string() });
 export type PortalHello = z.infer<typeof portalHelloSchema>;
-
-// The state of a request in words, never a workflow's status names (design, "The state in words").
-export const portalStateSchema = z.enum(['solved', 'closed', 'team_replied', 'with_team']);
-export type PortalState = z.infer<typeof portalStateSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };
 
@@ -67,14 +64,6 @@ export const portalRequestListSchema = z.object({
   nextCursor: z.nullable(z.string()),
 });
 export type PortalRequestList = z.infer<typeof portalRequestListSchema>;
-
-export const portalFileSchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  kind: z.string(),
-  size: z.number(),
-});
-export type PortalFile = z.infer<typeof portalFileSchema>;
 
 // One message of the conversation: the customer side's, or a team member's reply (`team`), never an internal note.
 export const portalMessageSchema = z.object({

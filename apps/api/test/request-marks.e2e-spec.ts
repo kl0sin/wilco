@@ -1,0 +1,139 @@
+import {
+  boardSchema,
+  type IssueListItem,
+  issueListSchema,
+  issueSchema,
+  projectViewSchema,
+} from '@wilco/contracts';
+import { sql } from 'kysely';
+import { type Desk, startDesk } from './support/customers.js';
+import { one } from './support/db.js';
+import { client } from './support/http.js';
+import { seedIssue } from './support/links.js';
+
+// Requests in the team's reads (Customer Service design, "Keeping requests in sight"): the list, the board and the backlog mark a request with its company and its one time; the issue read carries what the customer sent; `customer=1` keeps requests only.
+describe('request marks', () => {
+  let d: Desk;
+  let team: { key: string };
+  const keyOf = async (number: number) =>
+    (
+      await one(
+        sql<{
+          key: string;
+        }>`select p.key || '-' || i.number as key from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id
+          where r.company_id = ${d.northwind}::uuid and r.number = ${number}`,
+      )
+    ).key;
+  const list = async (query = '') =>
+    issueListSchema.parse(
+      (await client(d.app, d.anna).get(`/projects/DSP/issues${query}`).expect(200)).body,
+    ).items;
+  const rowOf = async (key: string, query = ''): Promise<IssueListItem> => {
+    const found = (await list(query)).find((item) => item.key === key);
+    if (!found) throw new Error(`${key} is not listed.`);
+    return found;
+  };
+  const board = async (query = '') =>
+    boardSchema.parse(
+      (await client(d.app, d.anna).get(`/projects/DSP/board?scope=open${query}`).expect(200)).body,
+    );
+  const reply = (key: string) =>
+    client(d.app, d.anna)
+      .post(`/issues/${key}/comments`, { body: 'We are on it.', visibility: 'public' })
+      .expect(201);
+  const issue = async (key: string) =>
+    issueSchema.parse((await client(d.app, d.anna).get(`/issues/${key}`).expect(200)).body);
+
+  beforeAll(async () => {
+    d = await startDesk();
+    team = await seedIssue('DSP', 'Rotate the dock keys', d.anna.userId);
+    await d.raise(d.lena, 'Gate 3 scanner offline', 'It shows nothing since 7:00.');
+  });
+  afterAll(() => d?.app.close());
+
+  it('marks a request on the list, the board and the backlog, and leaves a team issue unmarked', async () => {
+    const key = await keyOf(1);
+    const mark = (await rowOf(key)).customer;
+    expect(mark).toMatchObject({
+      company: 'Northwind',
+      state: 'with_team',
+      clock: { kind: 'waiting' },
+    });
+    expect((await rowOf(key, '?sprint=backlog')).customer).toEqual(mark);
+    expect((await board()).cards.find((card) => card.key === key)?.customer).toEqual(mark);
+    expect((await rowOf(team.key)).customer).toBeNull();
+    await reply(key);
+    expect((await rowOf(key)).customer).toEqual({
+      company: 'Northwind',
+      state: 'team_replied',
+      clock: null,
+    });
+  });
+
+  it('shows the reply due time, then the solve due time, and none once done', async () => {
+    const { version } = await d.service('DSP');
+    await client(d.app, d.anna)
+      .patch('/projects/DSP/service', {
+        version,
+        targets: { firstReplyMinutes: 240, solveMinutes: 960, workingHours: null, timeZone: null },
+      })
+      .expect(200);
+    const sent = await d.raise(d.lena, 'Dock door 4 stuck');
+    const key = await keyOf(sent.number);
+    const due = (await rowOf(key)).customer?.clock;
+    if (due?.kind !== 'due') throw new Error('No due time.');
+    expect(due.target).toBe('reply');
+    const read = await issue(key);
+    expect(Date.parse(due.at) - Date.parse(read.request!.sentAt)).toBe(240 * 60_000);
+    expect(Date.parse(due.at) - Date.parse(due.soonAt)).toBe(60 * 60_000);
+    await reply(key);
+    expect((await rowOf(key)).customer?.clock).toMatchObject({ kind: 'due', target: 'solve' });
+    const done = d.dsp.statuses.find((status) => status.name === 'Done')!;
+    await client(d.app, d.anna)
+      .post(`/issues/${key}/transition`, {
+        version: (await issue(key)).version,
+        toStatusId: done.id,
+      })
+      .expect(200);
+    expect((await rowOf(key)).customer).toMatchObject({ state: 'solved', clock: null });
+  });
+
+  it('keeps requests only with customer=1, done ones too, on the list, the board and a saved view', async () => {
+    const requests = [await keyOf(1), await keyOf(2)].sort();
+    expect((await list('?customer=1')).map((item) => item.key).sort()).toEqual(requests);
+    const read = await board('&customer=1');
+    expect([...read.cards, ...read.done].map((card) => card.key).sort()).toEqual(requests);
+    await client(d.app, d.anna).get('/projects/DSP/issues?customer=2').expect(400);
+    const view = projectViewSchema.parse(
+      (
+        await client(d.app, d.anna)
+          .post('/projects/DSP/views', { page: 'issues', name: 'Requests', query: 'customer=1' })
+          .expect(201)
+      ).body,
+    );
+    expect(view.query).toBe('customer=1');
+  });
+
+  it('reads what the customer sent on the issue, and no clock once the project switches off', async () => {
+    const key = await keyOf(1);
+    expect((await issue(key)).request).toMatchObject({
+      number: 1,
+      requester: { name: 'Lena P.' },
+      company: { id: d.northwind, name: 'Northwind Logistics', mark: 'Northwind' },
+      message: 'It shows nothing since 7:00.',
+      files: [],
+      follows: null,
+      live: true,
+    });
+    expect((await issue(team.key)).request).toBeNull();
+    // Request 1 came before the targets: it shows how long it has waited.
+    await d.portal(d.lena).post('/requests/1/replies', { text: 'Again.' }).expect(201);
+    expect((await issue(key)).request?.clock).toMatchObject({ kind: 'waiting' });
+    await client(d.app, d.anna)
+      .post('/projects/DSP/service/off', { version: (await d.service('DSP')).version })
+      .expect(200);
+    const off = await issue(key);
+    expect(off.request).toMatchObject({ live: false, clock: null });
+    expect((await rowOf(key)).customer).toMatchObject({ company: 'Northwind', clock: null });
+  });
+});

@@ -88,6 +88,13 @@ import {
   stillMay,
 } from './sprint-settle.js';
 import { afterEnteredDone } from '../service/request-hooks.js';
+import { issueRequest } from '../service/request-reads.js';
+
+// A customer's request and its mark, or null for both on a team issue.
+const requestOf = async (db: Kysely<DB>, issueId: string) => {
+  const found = await issueRequest(db, issueId);
+  return { request: found?.request ?? null, customer: found?.mark ?? null };
+};
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
 // Also the board's: one body for an issue that is missing, hidden or of another project.
@@ -149,6 +156,7 @@ export type IssueFilter = {
   resolvedFrom?: string | undefined; // MCP's resolvedSince, an ISO time: done at or after it
   resolvedBefore?: string | undefined; // an ISO time: done before it
   ids?: readonly string[] | undefined; // only these issues (the board's changes outside a view)
+  customer?: true | undefined; // customers' requests only (Customer Service design), done ones too
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -1084,7 +1092,7 @@ export class IssueService {
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
     const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince, ids } = filter;
-    const { textEverywhere, resolvedFrom, resolvedBefore } = filter;
+    const { textEverywhere, resolvedFrom, resolvedBefore, customer } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -1125,6 +1133,7 @@ export class IssueService {
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
       .$if(ids !== undefined, (query) => query.where(sql<SqlBool>`issue.id = any(${ids}::uuid[])`))
+      .$if(customer === true, (query) => query.where('issue.customer_company_id', 'is not', null))
       .$if(statuses !== undefined, (query) =>
         query.where(
           sql<SqlBool>`lower(status.name) in (select lower(v) from unnest(${statuses}::text[]) as v)`,
@@ -1818,6 +1827,7 @@ export class IssueService {
         customValues,
         projectKind: row.project_kind as ProjectKind,
         delivers: await deliversFor(db, access, row.id),
+        ...(await requestOf(db, row.id)),
       },
       ...(deleted &&
       row.deleted_at &&
