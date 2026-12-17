@@ -326,7 +326,27 @@ export const routes: Routes = [
     path: 'support',
     loadComponent: () => import('./support/support-shell').then((m) => m.SupportShell),
     data: PORTAL,
-    children: [],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./support/dashboard-page').then((m) => m.PortalDashboardPage),
+        data: PORTAL,
+      },
+      {
+        path: 'new',
+        loadComponent: () =>
+          import('./support/new-request-page').then((m) => m.PortalNewRequestPage),
+        data: PORTAL,
+        title: $localize`New request – Support`,
+      },
+      {
+        path: 'requests/:number',
+        loadComponent: () => import('./support/request-page').then((m) => m.PortalRequestPage),
+        data: PORTAL,
+        title: (route) =>
+          $localize`Request ${route.paramMap.get('number') ?? ''}:number: – Support`,
+      },
+    ],
     title: $localize`Support`,
   },
   ...DEV_ROUTES,

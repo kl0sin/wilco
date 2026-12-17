@@ -267,7 +267,16 @@ const NAMED: Record<keyof typeof CATEGORIES, string[]> = {
   code: ['Open #133 on GitHub'],
   connect: ['Download for Claude Desktop', 'Copy the line', 'Revoke'],
   help: ['Plan and ship a release', 'Search every category', 'opens larger'],
-  support: ['Lena P.', 'Back to wilco', 'Team members: sign in with Google'],
+  support: [
+    'Lena P.',
+    'Back to wilco',
+    'Route export leaves out the last stop',
+    'Ask about Dispatch',
+    'route-export-14-12.csv',
+    'Attach files',
+    'Try again',
+    'Team members: sign in with Google',
+  ],
 };
 
 // The busy buttons of every category, in each page's order: a part that turns busy shows here, on its category's page.

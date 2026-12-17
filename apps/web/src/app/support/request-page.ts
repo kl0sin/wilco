@@ -1,0 +1,418 @@
+import {
+  Component,
+  LOCALE_ID,
+  PendingTasks,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { map } from 'rxjs';
+import { portalMessageSchema, portalRequestSchema, type PortalRequest } from '@wilco/contracts';
+import { trackPending } from '../api/pending';
+import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
+import { ProjectTile } from '../ui/atoms/project-tile';
+import { PROSE_STYLES } from '../ui/atoms/prose-styles';
+import { sentenceTime } from '../ui/format/relative-time';
+import { NOW } from '../ui/format/now';
+import { PageState } from '../ui/molecules/page-state';
+import { MessageEntry, PortalFiles, type PortalFileLine } from './message-entry';
+import { portalMarkdown } from './portal-markdown';
+import { initials } from './portal-marks';
+import { PortalClient } from './portal.client';
+import { PortalStore } from './portal.store';
+import { ProductFacts } from './product-card';
+import { ReplyBox } from './reply-box';
+import { StateWords, finished } from './state-words';
+
+/** A request's page (Customer Service design, "The portal"; customer-service prototype screen 4): "Request 14" in the crumb, never a key; the title, the state in words and who opened it when; the conversation oldest first; the reply box while the request is not finished, else "Need more help with this? Raise a new request". Beside it, the product and who sees the request. Read-only in a team member's preview: no box, no Raise a new request. */
+@Component({
+  selector: 'app-portal-request-page',
+  imports: [
+    Icon,
+    LinkDirective,
+    MessageEntry,
+    PageState,
+    PortalFiles,
+    ProductFacts,
+    ProjectTile,
+    ReplyBox,
+    RouterLink,
+    StateWords,
+  ],
+  template: `
+    @if (request(); as request) {
+      @let me = store.me()!;
+      <nav class="crumbs" aria-label="Breadcrumb" i18n-aria-label>
+        <a appLink tone="crumb" routerLink="/support">{{ back() }}</a>
+        <app-icon name="chevron-right" [size]="10" />
+        <span [attr.aria-current]="'page'" i18n>Request {{ request.number }}</span>
+      </nav>
+      <div class="two">
+        <div class="main">
+          <h1 class="wl-page-title">{{ request.title }}</h1>
+          <p class="line">
+            <span class="state"><app-state-words [state]="request.state" /></span>
+            <span>{{ opened() }}</span>
+          </p>
+          <section class="wl-card talk" aria-label="Conversation" i18n-aria-label>
+            <ol>
+              @for (message of request.messages; track message.id) {
+                <li>
+                  <app-message-entry
+                    [message]="message"
+                    [organisation]="me.organisation.name"
+                    [company]="me.company.name"
+                    [fileUrl]="fileUrl"
+                  >
+                    @if (uploadsOf(message.id, $first).length) {
+                      <app-portal-files
+                        [files]="uploadsOf(message.id, $first)"
+                        [label]="sendingLabel"
+                        (retry)="store.retry(+$event)"
+                        (remove)="store.dropUpload(+$event)"
+                      />
+                    }
+                  </app-message-entry>
+                </li>
+              }
+            </ol>
+            @if (done()) {
+              <div class="foot done">
+                @if (late()) {
+                  <p class="wl-error" role="alert" i18n>
+                    The request was finished before your message went. It was not sent.
+                  </p>
+                }
+                <p class="said">
+                  @if (request.state === 'solved') {
+                    <ng-container i18n>Solved.</ng-container>
+                  } @else {
+                    <ng-container i18n>Closed.</ng-container>
+                  }
+                </p>
+                @if (store.mayWrite()) {
+                  <p class="more">
+                    <ng-container i18n>Need more help with this?</ng-container>&ngsp;<a
+                      appLink
+                      [routerLink]="['/support/new']"
+                      [queryParams]="{ product: request.project.id, follows: request.number }"
+                      i18n
+                      >Raise a new request</a
+                    >
+                  </p>
+                }
+              </div>
+            } @else if (store.mayWrite()) {
+              <app-reply-box
+                class="foot"
+                [say]="say()"
+                [busy]="sending()"
+                [refusal]="refusal()"
+                (sent)="reply($event)"
+              />
+            }
+          </section>
+        </div>
+        <aside>
+          <section class="wl-card side" aria-labelledby="portal-product">
+            <div class="name">
+              <app-project-tile [project]="tile()" [size]="28" />
+              <h2 id="portal-product">{{ request.project.name }}</h2>
+            </div>
+            @if (product(); as product) {
+              @if (product.info.trim() && prose()) {
+                <div class="prose info" [innerHTML]="info()"></div>
+              }
+              <app-product-facts [product]="product" />
+            }
+          </section>
+          <section class="wl-card side" aria-labelledby="portal-who">
+            <h2 id="portal-who" i18n>Who sees this</h2>
+            <p class="names" i18n>
+              Everyone at {{ me.company.name }}, and {{ me.organisation.name }}.
+            </p>
+          </section>
+        </aside>
+      </div>
+    } @else if (state() === 'missing') {
+      <app-page-state
+        kind="missing"
+        heading="Request not found"
+        i18n-heading
+        message="There is no request with this number, or it is no longer yours to see."
+        i18n-message
+      >
+        <a action appLink routerLink="/support" i18n>All requests</a>
+      </app-page-state>
+    } @else if (state() === 'failed') {
+      <app-page-state
+        kind="failed"
+        heading="Request"
+        i18n-heading
+        message="The request could not be loaded."
+        i18n-message
+        (retry)="load()"
+      />
+    } @else {
+      <app-page-state
+        kind="loading"
+        heading="Request"
+        i18n-heading
+        message="Loading the request…"
+        i18n-message
+      />
+    }
+  `,
+  styles: `
+    :host {
+      --page-title-size: var(--fs-display-reading);
+      --page-title-line: var(--lh-display-reading);
+      display: block;
+    }
+    .crumbs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-6);
+      margin-block-end: var(--space-16);
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+    [aria-current] {
+      color: var(--text);
+    }
+    .two {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--side-panel);
+      gap: var(--space-32);
+      align-items: start;
+    }
+    .main {
+      min-inline-size: 0;
+    }
+    h1 {
+      margin-block-end: var(--space-12);
+      text-wrap: balance;
+    }
+    .line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-6) var(--space-16);
+      margin: 0 0 var(--space-28);
+      color: var(--text2);
+    }
+    .state {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--control-md);
+      padding: 0 var(--space-14) 0 var(--space-12);
+      border-radius: var(--radius-pill);
+      box-shadow: var(--ring-control);
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+    }
+    ol {
+      margin: 0;
+      padding: 0 var(--space-28);
+      list-style: none;
+    }
+    li {
+      padding-block: var(--space-24);
+    }
+    li + li {
+      box-shadow: var(--divider);
+    }
+    .foot {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-12);
+      padding: var(--space-24) var(--space-28) var(--space-28);
+      box-shadow: var(--divider);
+    }
+    .done {
+      gap: var(--space-6);
+    }
+    .said {
+      margin: 0;
+      font-weight: var(--fw-semibold);
+    }
+    .more {
+      margin: 0;
+      color: var(--text2);
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-20);
+    }
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-14);
+      padding: var(--space-24);
+    }
+    .side h2 {
+      margin: 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-strong);
+    }
+    .name {
+      display: flex;
+      align-items: center;
+      gap: var(--space-12);
+    }
+    .info {
+      color: var(--text2);
+    }
+    .names {
+      margin: 0;
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+    @container sheet (width < 1000px) {
+      .two {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (width < 640px) {
+      ol {
+        padding-inline: var(--space-16);
+      }
+      .foot {
+        padding: var(--space-20) var(--space-16);
+      }
+    }
+  `,
+})
+export class PortalRequestPage {
+  protected readonly store = inject(PortalStore);
+  private readonly client = inject(PortalClient);
+  private readonly tasks = inject(PendingTasks);
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  protected readonly prose = inject(PROSE_STYLES)();
+  /** The route's `:number`. */
+  protected readonly number = toSignal(
+    inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('number') ?? '')),
+    { initialValue: '' },
+  );
+  protected readonly request = signal<PortalRequest | null>(null);
+  protected readonly state = signal<'loading' | 'missing' | 'failed'>('loading');
+  protected readonly sending = signal(false);
+  protected readonly refusal = signal<string | null>(null);
+  /** The request was finished while the customer wrote. */
+  protected readonly late = signal(false);
+  protected readonly sendingLabel = $localize`Files on their way`;
+  private readonly box = viewChild(ReplyBox);
+  protected readonly fileUrl = (id: string) => this.client.fileUrl(id);
+  protected readonly done = computed(() => {
+    const request = this.request();
+    return request !== null && finished(request.state);
+  });
+  protected readonly product = computed(
+    () => this.store.projects().find((each) => each.id === this.request()?.project.id) ?? null,
+  );
+  protected readonly info = computed(() => portalMarkdown(this.product()?.info ?? ''));
+  protected readonly tile = computed(() => ({
+    id: this.request()?.project.id ?? '',
+    key: initials(this.request()?.project.name ?? ''),
+  }));
+  /** The crumb back: Requests, or the product's name where the company has one product. */
+  protected readonly back = computed(() =>
+    this.store.projects().length === 1 ? this.store.projects()[0]!.name : $localize`Requests`,
+  );
+  /** "Opened by Marek D. on 3 Nov", or "… 2 hours ago" while it is recent. */
+  protected readonly opened = computed(() => {
+    const request = this.request();
+    const first = request?.messages[0];
+    if (!request || !first) return '';
+    const { words, on } = sentenceTime(new Date(first.at), this.now(), this.locale);
+    return on
+      ? $localize`Opened by ${request.raisedBy}:name: on ${words}:day:`
+      : $localize`Opened by ${request.raisedBy}:name: ${words}:time:`;
+  });
+  protected readonly say = computed(() => {
+    const request = this.request();
+    const lastTeam = [...(request?.messages ?? [])].reverse().find((message) => message.by.team);
+    return request?.state === 'team_replied' && lastTeam
+      ? $localize`${lastTeam.by.name}:name: replied. Write here if you need anything else.`
+      : $localize`The team has your last message. Add anything that helps.`;
+  });
+
+  constructor() {
+    effect(() => {
+      this.number();
+      this.store.filesSent();
+      untracked(() => void this.load());
+    });
+  }
+
+  /** The files on their way to a message: those named for it, and for the first message those named for the request itself. */
+  protected uploadsOf(message: string, first: boolean): PortalFileLine[] {
+    const number = this.request()?.number;
+    return this.store
+      .uploads()
+      .filter(
+        (each) =>
+          each.number === number && (each.message === message || (first && each.message === null)),
+      )
+      .map((each) => ({
+        key: String(each.key),
+        name: each.file.name,
+        size: each.file.size,
+        href: null,
+        progress: each.state === 'failed' ? null : each.progress,
+        problem: each.reason,
+        again: each.again,
+        removable: each.state === 'failed',
+      }));
+  }
+
+  protected load(): Promise<void> {
+    const number = this.number();
+    if (!/^\d{1,9}$/.test(number)) {
+      this.state.set('missing');
+      return Promise.resolve();
+    }
+    if (this.request() === null) this.state.set('loading');
+    return trackPending(this.tasks, async () => {
+      const answer = await this.client.get(`/requests/${number}`, portalRequestSchema);
+      if (number !== this.number()) return;
+      if (answer.ok) this.request.set(answer.data);
+      else if (this.request() === null)
+        this.state.set(answer.status === 404 ? 'missing' : 'failed');
+    });
+  }
+
+  protected async reply({ text, files }: { text: string; files: File[] }): Promise<void> {
+    const request = this.request();
+    if (!request || this.sending()) return;
+    this.sending.set(true);
+    this.refusal.set(null);
+    const answer = await trackPending(this.tasks, () =>
+      this.client.post(`/requests/${request.number}/replies`, { text }, portalMessageSchema),
+    );
+    this.sending.set(false);
+    if (answer.ok) {
+      this.box()?.clear();
+      this.store.upload(request.number, files, answer.data.id);
+      await this.load();
+      void this.store.refresh();
+      return;
+    }
+    if (answer.error.code === 'request_solved') {
+      this.late.set(true);
+      await this.load();
+      return;
+    }
+    this.refusal.set($localize`Your message could not be sent. Try again.`);
+  }
+}
