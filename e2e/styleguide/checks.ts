@@ -146,9 +146,16 @@ async function walk(page: Page, path: string, label: string) {
   await open(page, path);
   const stops = await tabStops(page);
   const reached: string[] = [];
+  let previous: string | null = null;
   for (const stop of stops) {
     await page.keyboard.press('Tab');
-    const now = await focused(page);
+    let now = await focused(page);
+    // A native time or date field is one stop with a Tab per part (hours, minutes, AM or PM): Tab past its other parts.
+    for (let part = 0; part < 4 && previous !== null && now?.walk === previous; part++) {
+      await page.keyboard.press('Tab');
+      now = await focused(page);
+    }
+    previous = now?.walk ?? null;
     expect(now, `${label}: Tab ${stop.index} (${stop.name}) left the page`).not.toBeNull();
     reached.push(now?.walk ?? 'none');
     expect(now?.visible, `${label}: ${stop.name} matches :focus-visible`).toBe(true);

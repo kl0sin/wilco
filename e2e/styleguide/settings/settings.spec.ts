@@ -209,7 +209,8 @@ test('the organisation’s time zone picker finds a zone by its city, an old spe
 }) => {
   await page.goto('/styleguide/settings');
   await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
-  const zone = page.getByRole('button', { name: /^Time zone / });
+  // The organisation's picker, the first: Customer Service's targets have their own further down.
+  const zone = page.getByRole('button', { name: /^Time zone / }).first();
   await expect(zone).toContainText('UTC');
   await zone.click();
   const search = popup(page).getByRole('searchbox', { name: 'Find a city, a region or an offset' });
