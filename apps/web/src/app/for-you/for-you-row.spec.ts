@@ -95,7 +95,27 @@ describe('ForYouRow (For you design, "The page": the row)', () => {
     expect(words(row.querySelector('.title app-request-mark'))).toBe('Northwind');
     const why = row.querySelector('.why');
     expect(why?.querySelector('app-mark')).not.toBeNull();
-    expect(words(why)).toContain('DSP-224, Northwind’s request, is late for its first reply');
+    expect(why?.querySelector('.reason')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'DSP-224, Northwind’s request, is late for its first reply.',
+    );
+    expect(why?.querySelector('b')?.textContent).toBe('Northwind’s request');
+  });
+
+  it('draws a customer who wrote in the portal with their dashed face, never a colleague’s (review I4)', async () => {
+    const base = byKey('DSP-224');
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000901', name: 'Lena P.', image: null };
+    const row = await render({
+      ...base,
+      issue: { ...base.issue, customer: 'Northwind' },
+      acts: [{ kind: 'commented', actor: lena, viaMcp: false, viaPortal: true, at: base.at }],
+      quote: null,
+    } as ForYouItem);
+    const why = row.querySelector('.why');
+    expect(why?.querySelector('app-face')).toBeNull();
+    expect(why?.querySelector('app-customer-face')).not.toBeNull();
+    expect(why?.querySelector('.reason')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Lena P. wrote',
+    );
   });
 
   it('draws the Ideas glyph where an issue has its status, and goes to the idea’s own page', async () => {

@@ -137,6 +137,27 @@ describe('BoardCardView', () => {
     expect(bare.described()).toContain('Mentioned you · Piotr');
   });
 
+  it('draws a customer’s act in the portal with the customer’s face (review I4)', async () => {
+    const { host } = await render(
+      boardCard('FLT-502', {
+        lastChange: {
+          kind: 'commented',
+          field: null,
+          newDisplay: null,
+          actor: { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null },
+          via: 'portal',
+          clientName: null,
+          at: '2026-11-23T06:00:00.000Z',
+        },
+      }),
+    );
+    expect(words(host.querySelector('.last'))).toContain(
+      'Lena P. wrote in the portal, 3 hours ago',
+    );
+    expect(host.querySelector('.last app-customer-face')).not.toBeNull();
+    expect(host.querySelector('.last app-face')).toBeNull();
+  });
+
   it('shows who did what last and when, the title, the key, the size and the strip', async () => {
     const { host, link } = await render(
       boardCard('FLT-502', {

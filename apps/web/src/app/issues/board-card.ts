@@ -16,6 +16,7 @@ import { footsIt } from '../session/for-you-words';
 import { ActivityStrip } from '../ui/atoms/activity-strip';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Chip } from '../ui/atoms/chip';
+import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { Mark } from '../ui/atoms/mark';
@@ -59,6 +60,7 @@ import { WhoTag } from '../ui/atoms/who-tag';
     IssueKey,
     Mark,
     PriorityGlyph,
+    CustomerFace,
     RequestMark,
     RequestTime,
     SizeChip,

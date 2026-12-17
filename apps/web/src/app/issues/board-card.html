@@ -85,7 +85,10 @@
     <app-foot-line class="last" [id]="ids.last" [item]="item" [faceSize]="22" />
   } @else if (change(); as change) {
     <p class="last" [id]="ids.last">
-      @if (change.actor; as actor) {
+      @if (change.actor && change.via === 'portal') {
+        <!-- A customer, drawn as one: the dashed face, never a colleague's. -->
+        <app-customer-face [name]="change.actor.name" [size]="20" />
+      } @else if (change.actor; as actor) {
         <app-face [person]="actor" decorative />
       } @else {
         <app-mark tone="ink" [size]="22" />

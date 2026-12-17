@@ -68,7 +68,8 @@ function phrase(act: ForYouAct): string | null {
     case 'answered':
       return $localize`answered you`;
     case 'commented':
-      return $localize`commented`;
+      // A customer writes in the portal; a colleague comments.
+      return act.viaPortal ? $localize`wrote` : $localize`commented`;
     case 'updated':
     case 'health':
       return act.health
@@ -81,7 +82,7 @@ function phrase(act: ForYouAct): string | null {
     case 'delivered':
       return $localize`closed ${act.delivery?.key ?? ''}:key:, which delivers this idea`;
     case 'created':
-      return $localize`created it`;
+      return act.viaPortal ? $localize`raised it in the portal` : $localize`created it`;
     case 'restored':
       return $localize`restored it`;
     case 'changed':
@@ -196,13 +197,13 @@ function lateOf(item: ForYouItem): string | null {
   if (!late) return null;
   const key = item.issue.key;
   const company = item.issue.customer;
-  if (late.target === 'solve')
-    return company
-      ? $localize`${key}:key:, ${company}:company:’s request, is late to be solved`
-      : $localize`${key}:key:, a customer’s request, is late to be solved`;
-  return company
-    ? $localize`${key}:key:, ${company}:company:’s request, is late for its first reply`
-    : $localize`${key}:key:, a customer’s request, is late for its first reply`;
+  // The request is the sentence's strong part, as a person is in the others (Customer Service prototype, screen 14).
+  const request = strong(
+    company ? $localize`${company}:company:’s request` : $localize`a customer’s request`,
+  );
+  return late.target === 'solve'
+    ? $localize`${key}:key:, ${request}:request:, is late to be solved`
+    : $localize`${key}:key:, ${request}:request:, is late for its first reply`;
 }
 
 /** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". A late request is said after them. */
@@ -220,7 +221,8 @@ export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
   });
   const sentence =
     [...sentences, ...(late === null ? [] : [late])].join('; ') +
-    (runs.length > 3 ? $localize`; others changed it too` : '');
+    (runs.length > 3 ? $localize`; others changed it too` : '') +
+    (late === null ? '' : '.');
   return parts(sentence);
 }
 

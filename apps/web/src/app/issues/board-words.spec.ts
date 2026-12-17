@@ -15,6 +15,15 @@ const change = (overrides: Partial<LastChange>): LastChange => ({
 });
 
 describe('lastChangeWords', () => {
+  it('says a customer’s acts as the portal’s (review I4)', () => {
+    expect(lastChangeWords(change({ kind: 'created', via: 'portal' }))).toBe(
+      'raised it in the portal',
+    );
+    expect(lastChangeWords(change({ kind: 'commented', via: 'portal' }))).toBe(
+      'wrote in the portal',
+    );
+  });
+
   it('words a move, a creation and each field as the activity does, shortened', () => {
     const cases: [Partial<LastChange>, string][] = [
       [

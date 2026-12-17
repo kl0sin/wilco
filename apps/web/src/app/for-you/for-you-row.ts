@@ -6,6 +6,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { calendarDays } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
 import { relativeTime } from '../ui/format/relative-time';
+import { CustomerFace } from '../ui/atoms/customer-face';
 import { Face } from '../ui/atoms/face';
 import { Mark } from '../ui/atoms/mark';
 import { RequestMark } from '../ui/atoms/request-mark';
@@ -22,6 +23,7 @@ import { ListRow } from '../ui/molecules/list-row';
   imports: [
     RouterLink,
     ListRow,
+    CustomerFace,
     Face,
     IssueKey,
     Mark,
@@ -77,18 +79,24 @@ import { ListRow } from '../ui/molecules/list-row';
       <!-- Once the person acted, the reason keeps its room unseen and the act's line stands over it, so the row keeps its height and nothing under it moves. -->
       <span class="said" [class.gone]="line()" [attr.aria-hidden]="line() ? 'true' : null">
         @if (face(); as face) {
-          <app-face [person]="face" [size]="16" decorative />
+          @if (item().acts.at(-1)?.viaPortal) {
+            <!-- A customer's act in the portal: their dashed face, never a colleague's. -->
+            <app-customer-face [name]="face.name" [size]="20" />
+          } @else {
+            <app-face [person]="face" [size]="16" decorative />
+          }
         } @else if (item().acts.length) {
           <!-- An act without a person is wilco's own (a code rule's move, a sprint's end): its mark, as Activity draws it. -->
           <app-mark tone="ink" [size]="16" />
         }
         <span class="words">
           <span class="reason">
+            <!-- No white space around a part: a strong part may be followed by a comma (the late request). -->
             @for (part of reason(); track $index) {
               @if (part.strong) {
                 <b>{{ part.text }}</b>
               } @else {
-                {{ part.text }}
+                <ng-container>{{ part.text }}</ng-container>
               }
             }
           </span>
@@ -184,6 +192,7 @@ import { ListRow } from '../ui/molecules/list-row';
       visibility: hidden;
     }
     .why app-face,
+    .why app-customer-face,
     .why app-mark {
       margin-block-start: var(--space-2);
     }

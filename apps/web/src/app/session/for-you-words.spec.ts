@@ -212,12 +212,26 @@ describe('For you words: a late request', () => {
       ),
     );
 
-  it('says the request is late for its first reply or to be solved, by its company', () => {
+  it('says the request is late for its first reply or to be solved, by its company, the request strong and a full stop', () => {
     expect(late('reply', 'Northwind')).toBe(
-      'DSP-221, Northwind’s request, is late for its first reply',
+      'DSP-221, **Northwind’s request**, is late for its first reply.',
     );
-    expect(late('solve', 'Northwind')).toBe('DSP-221, Northwind’s request, is late to be solved');
-    expect(late('reply', null)).toBe('DSP-221, a customer’s request, is late for its first reply');
+    expect(late('solve', 'Northwind')).toBe(
+      'DSP-221, **Northwind’s request**, is late to be solved.',
+    );
+    expect(late('reply', null)).toBe(
+      'DSP-221, **a customer’s request**, is late for its first reply.',
+    );
+  });
+
+  it('says a customer’s acts in the portal’s words: raised it, wrote (review I4)', () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000901', name: 'Lena P.', image: null };
+    expect(read(reasonOf(item([act('created', lena, { viaPortal: true })]), ME))).toBe(
+      '**Lena P.** raised it in the portal',
+    );
+    expect(read(reasonOf(item([act('commented', lena, { viaPortal: true })]), ME))).toBe(
+      '**Lena P.** wrote',
+    );
   });
 });
 

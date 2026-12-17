@@ -485,8 +485,11 @@
     } @else {
       <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier went with it), or a row a link landed on. -->
       <li tabindex="-1" [attr.data-key]="key(entry)">
-        <span class="face" [class.mark]="!entry.actor">
-          @if (entry.actor; as actor) {
+        <span class="face" [class.mark]="!entry.actor" [class.customer]="entry.via === 'portal'">
+          @if (entry.actor && entry.via === 'portal') {
+            <!-- A customer's own act in the portal: the customer's face, never a colleague's (Customer Service design). -->
+            <app-customer-face [name]="entry.actor.name" [size]="24" />
+          } @else if (entry.actor; as actor) {
             <app-face [person]="actor" [size]="24" decorative />
           } @else {
             <app-mark tone="ink" [size]="24" />
