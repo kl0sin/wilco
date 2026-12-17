@@ -158,7 +158,7 @@ A request is an ordinary issue, so it lands in Issues, the backlog and the board
 
 ## View as customer
 
-- From the project's Customer Service settings or from a request's issue page, a team member who can read the project chooses a company with access (and, from a request, that request's person is chosen already) and opens `/support?preview=<company>[&person=<person>]` in a new tab.
+- From the project's Customer Service settings or from a request's issue page, a team member who can read the project chooses a company with access (and, from a request, that request's person is chosen already) and opens `/support?preview=<company>[&person=<person>]` in a new tab; from a request's issue page it opens that request, `/support/requests/<number>?preview=<company>[&person=<person>]`, as the approved prototype does (UX reviews, 2026-12-17).
 - The portal then calls the portal API with the team member's own session and a preview header naming the company (and person). The portal guard accepts it only when the caller is a team member who can read every project shown, computes exactly what that company's person would get, and refuses every write (405, and the portal hides the composer and "New request").
 - A quiet bar across the top says "You are seeing <company>'s support as <person> sees it. Nothing can be sent from here." with "Back to wilco". The page is otherwise the customer's page, pixel for pixel; that is the point.
 - The preview only ever narrows: projects the team member cannot read are left out, and the bar then adds "Products you cannot see are left out." (builder check, my call: cut down rather than refused, so a project lead can preview their own product).
