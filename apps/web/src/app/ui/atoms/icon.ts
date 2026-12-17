@@ -53,6 +53,7 @@ export type IconName =
   | 'auto'
   | 'sign-out'
   | 'tray'
+  | 'inbox'
   | 'branch'
   | 'desktop'
   | 'globe'
@@ -114,6 +115,13 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   // The shell's icons (sidebar, switcher, account menu), on the 16 px grid.
   issues: [p('M3.2 4h.01M3.2 8h.01M3.2 12h.01', 2), p('M6.5 4h7M6.5 8h7M6.5 12h5')],
   tray: [r(2.5, 2.5, 11, 4.5, 1.5), p('M2.5 10h11M2.5 13.5h7.5')],
+  // Customer requests (Customer Service prototype, the project's sidebar).
+  inbox: [
+    p(
+      'M2.5 9.5 4.3 3.6c.2-.6.7-1.1 1.4-1.1h4.6c.7 0 1.2.5 1.4 1.1l1.8 5.9v3c0 .6-.4 1-1 1h-9c-.6 0-1-.4-1-1Z',
+    ),
+    p('M2.5 9.5h3l1 1.5h3l1-1.5h3'),
+  ],
   board: [r(2, 2.5, 12, 11, 2.2), p('M6 2.5v11M10 2.5v7')],
   members: [
     c(6, 5.6, 2.3),

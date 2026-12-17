@@ -1,0 +1,414 @@
+import { Component, LOCALE_ID, computed, effect, inject, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import type { QueueRow } from '@wilco/contracts';
+import { CustomerFace } from '../ui/atoms/customer-face';
+import { Face } from '../ui/atoms/face';
+import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
+import { RequestMark } from '../ui/atoms/request-mark';
+import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
+import { DatePipe } from '../ui/format/date';
+import { NOW } from '../ui/format/now';
+import { paceWords } from '../ui/format/pace';
+import { VIEWER_ZONE, requestTimeWords } from '../ui/format/request-time';
+import { Page } from '../ui/layout/page';
+import { FilterMenu } from '../ui/molecules/filter-menu';
+import { FilterPill } from '../ui/molecules/filter-pill';
+import { PageHeader } from '../ui/molecules/page-header';
+import { PageState } from '../ui/molecules/page-state';
+import { NotifyRequests } from './notify-requests';
+import { RequestsStore } from './requests.store';
+
+/**
+ * Customer requests (Customer Service design, "The Customer requests queue"; prototype screen 13): the page a team opens in the morning. The header's context is the pace line; the filter line holds the company filter (in the address, `?company=<id>`) and "Notify me about requests". "Waiting for the team" in the API's order (late first, then the soonest due, then the longest waiting) and "The team replied" newest first, each a table of the key, title, company mark, who raised it, who has it and its time. Solved requests are not here. No count anywhere. With Customer Service off the page is not found.
+ */
+@Component({
+  selector: 'app-requests-page',
+  imports: [
+    CustomerFace,
+    DatePipe,
+    Face,
+    FilterMenu,
+    FilterPill,
+    IssueKey,
+    LinkDirective,
+    NgTemplateOutlet,
+    NotifyRequests,
+    Page,
+    PageHeader,
+    PageState,
+    RequestMark,
+    RequestTime,
+    RouterLink,
+  ],
+  providers: [RequestsStore],
+  template: `
+    <app-page>
+      @if (store.state() === 'missing') {
+        <app-page-state
+          kind="missing"
+          heading="Customer requests not found"
+          i18n-heading
+          message="This project does not take customer requests, or you cannot see it."
+          i18n-message
+        >
+          <a action appLink [routerLink]="['/projects', key(), 'issues']" i18n
+            >The project’s issues</a
+          >
+        </app-page-state>
+      } @else {
+        @let queue = store.queue();
+        <app-page-header heading="Customer requests" i18n-heading>
+          @if (queue) {
+            <span lead>{{ pace() }}</span>
+          }
+          <div filters class="filters">
+            <app-filter-pill
+              label="Company"
+              i18n-label
+              clearLabel="Clear the company filter"
+              i18n-clearLabel
+              [values]="companyName() ? [companyName()!] : []"
+              [menu]="companyMenu.menu()"
+              (cleared)="choose(null)"
+            />
+            <app-filter-menu
+              #companyMenu
+              label="Company"
+              i18n-label
+              single
+              [options]="companies()"
+              [values]="company() ? [company()!] : []"
+              (valuesChange)="choose($event[0] ?? null)"
+            />
+            <app-notify-requests class="notify" [projectKey]="key()" />
+          </div>
+        </app-page-header>
+        @if (store.state() === 'failed') {
+          <app-page-state
+            kind="failed"
+            message="The requests could not be loaded."
+            i18n-message
+            (retry)="load()"
+          />
+        } @else if (!queue) {
+          <app-page-state kind="loading" message="Loading the requests…" i18n-message />
+        } @else {
+          <section aria-labelledby="requests-waiting">
+            <h2 id="requests-waiting" i18n>Waiting for the team</h2>
+            @if (queue.waiting.length) {
+              <ng-container
+                *ngTemplateOutlet="
+                  rows;
+                  context: { $implicit: queue.waiting, label: 'requests-waiting' }
+                "
+              />
+            } @else if (companyName(); as name) {
+              <p class="none" i18n>Nothing from {{ name }} waits for the team.</p>
+            } @else {
+              <p class="none" i18n>Nothing waits for the team.</p>
+            }
+          </section>
+          <section aria-labelledby="requests-replied">
+            <h2 id="requests-replied" i18n>The team replied</h2>
+            @if (queue.replied.length) {
+              <ng-container
+                *ngTemplateOutlet="
+                  rows;
+                  context: { $implicit: queue.replied, label: 'requests-replied' }
+                "
+              />
+            } @else {
+              <p class="none" i18n>No reply waits for the customer.</p>
+            }
+          </section>
+          <p class="hint" i18n>
+            Solved requests leave this list. The issue list’s
+            <a appLink [routerLink]="['/projects', key(), 'issues']" [queryParams]="{ customer: 1 }"
+              >From customers</a
+            >
+            finds them.
+          </p>
+        }
+      }
+    </app-page>
+
+    <ng-template #rows let-rows let-label="label">
+      <div class="wl-card table">
+        <table [attr.aria-labelledby]="label">
+          <colgroup>
+            <col class="w-key" />
+            <col class="w-title" />
+            <col class="w-company" />
+            <col class="w-who" />
+            <col class="w-who" />
+            <col class="w-due" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th i18n>Key</th>
+              <th i18n>Title</th>
+              <th i18n>Company</th>
+              <th i18n>Raised by</th>
+              <th i18n>Has it</th>
+              <th class="due" i18n>Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of asRows(rows); track row.key) {
+              <tr>
+                <td class="key"><app-issue-key [key]="row.key" size="sm" /></td>
+                <td class="title">
+                  <a class="row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                </td>
+                <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
+                <td>
+                  @if (row.requester; as person) {
+                    <span class="who"
+                      ><app-customer-face [name]="person.name" [size]="20" />{{ person.name }}</span
+                    >
+                  }
+                </td>
+                <td>
+                  @if (row.assignee; as person) {
+                    <span class="who"
+                      ><app-face [person]="person" [size]="20" decorative />{{ person.name }}</span
+                    >
+                  } @else {
+                    <span class="quiet" i18n>Nobody has it</span>
+                  }
+                </td>
+                <td class="due">
+                  @if (timeOf(row); as time) {
+                    <app-request-time [time]="time" />
+                  } @else {
+                    <span class="quiet" i18n
+                      >Replied {{ row.lastActivityAt | date: 'EEE d MMM' }}</span
+                    >
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </ng-template>
+  `,
+  styles: `
+    :host {
+      --key-width: 7.5rem;
+      --due-width: 14rem;
+      display: block;
+    }
+    .filters {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-12);
+      inline-size: 100%;
+    }
+    .notify {
+      margin-inline-start: auto;
+    }
+    section + section {
+      margin-block-start: var(--space-32);
+    }
+    h2 {
+      margin: 0 0 var(--space-12);
+      font-size: var(--fs-emphasis);
+      line-height: var(--lh-emphasis);
+      font-weight: var(--fw-strong);
+    }
+    table {
+      inline-size: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .w-key {
+      inline-size: var(--key-width);
+    }
+    .w-company,
+    .w-who {
+      inline-size: 12%;
+    }
+    .w-due {
+      inline-size: var(--due-width);
+    }
+    th {
+      block-size: var(--control-xl);
+      padding: 0 var(--space-12);
+      box-shadow: var(--divider-below);
+      text-align: start;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-semibold);
+      color: var(--text3);
+    }
+    th:first-child,
+    td:first-child {
+      padding-inline-start: var(--space-20);
+    }
+    th:last-child,
+    td:last-child {
+      padding-inline-end: var(--space-20);
+    }
+    td {
+      padding: var(--space-14) var(--space-12);
+      vertical-align: middle;
+      overflow-wrap: anywhere;
+    }
+    .due {
+      text-align: end;
+    }
+    tbody tr {
+      position: relative;
+    }
+    tbody tr + tr td {
+      box-shadow: var(--divider);
+    }
+    @media (hover: hover) {
+      tbody tr:hover {
+        background: var(--hover-veil);
+      }
+    }
+    .title a {
+      color: var(--text);
+      text-decoration: none;
+    }
+    /* The whole row takes the click and the focus ring; the title is the link's only words. */
+    .row-link::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+    .row-link:focus-visible {
+      outline: none;
+    }
+    tbody tr:has(.row-link:focus-visible) {
+      outline: var(--focus-ring);
+      outline-offset: var(--focus-offset-inset);
+    }
+    /* A company with no short name shows its whole name: it wraps in its column, never over the next. */
+    .company app-request-mark {
+      max-inline-size: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .who {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+    }
+    .quiet,
+    .none {
+      color: var(--text2);
+    }
+    .none {
+      margin: 0;
+    }
+    .hint {
+      margin: var(--space-32) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    /* Below 760 px of sheet each request is a block: key and title, then the company, who raised it, who has it and its time on one wrapping line. */
+    @container sheet (width < 760px) {
+      thead,
+      colgroup {
+        display: none;
+      }
+      table,
+      tbody,
+      tr {
+        display: block;
+      }
+      tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-6) var(--space-12);
+        padding: var(--space-14) var(--space-20);
+      }
+      tbody tr + tr {
+        box-shadow: var(--divider);
+      }
+      tbody tr + tr td {
+        box-shadow: none;
+      }
+      td,
+      th:first-child,
+      td:first-child,
+      td:last-child {
+        padding: 0;
+      }
+      td.title {
+        flex: 1 1 100%;
+        order: -1;
+      }
+      td.key {
+        order: -2;
+      }
+      td.due {
+        margin-inline-start: auto;
+        text-align: start;
+      }
+    }
+  `,
+})
+export class RequestsPage {
+  protected readonly store = inject(RequestsStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly params = toSignal(this.route.paramMap, { requireSync: true });
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+  protected readonly key = computed(() => this.params().get('key') ?? '');
+  /** The company the address filters by, or null for every company. */
+  protected readonly company = computed(() => this.query().get('company'));
+  protected readonly companies = computed(() =>
+    (this.store.queue()?.companies ?? []).map((company) => ({
+      value: company.id,
+      label: company.name,
+    })),
+  );
+  protected readonly companyName = computed(() => {
+    const id = this.company();
+    if (!id) return null;
+    return this.store.queue()?.companies.find((company) => company.id === id)?.name ?? null;
+  });
+  protected readonly pace = computed(() => paceWords(this.store.queue()?.pace ?? null));
+
+  constructor() {
+    effect(() => {
+      this.key();
+      this.company();
+      untracked(() => this.load());
+    });
+  }
+
+  protected load(): void {
+    void this.store.load(this.key(), this.company());
+  }
+
+  protected choose(company: string | null): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { company },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
+
+  protected asRows(rows: readonly QueueRow[]): readonly QueueRow[] {
+    return rows;
+  }
+
+  /** The request's time in the viewer's zone; null for a replied one with nothing due, which says when the team replied instead. */
+  protected timeOf(row: QueueRow): RequestTimeWords | null {
+    return row.clock ? requestTimeWords(row.clock, this.now(), VIEWER_ZONE, this.locale) : null;
+  }
+}

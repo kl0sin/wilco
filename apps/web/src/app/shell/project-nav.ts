@@ -1,4 +1,15 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import {
+  Component,
+  PendingTasks,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { projectServiceSchema } from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import { Router, RouterLink, isActive } from '@angular/router';
 import { VIEW_WORDS, ViewsStore } from '../issues/views.store';
 import { ProjectsStore } from '../projects/projects.store';
@@ -94,7 +105,7 @@ export class ProjectNav {
     const ideas = ideasOfProject(ideasPlaces(this.session), key);
     const inIdeas = computed(() => ideas !== null && projectKeyOf(this.url()) === ideas.key);
     const onIssue = computed(() => this.url().startsWith('/issues/') && !inIdeas());
-    return projectViews(key, ideas !== null, this.releases()).map(
+    return projectViews(key, ideas !== null, this.releases(), this.requests()).map(
       ({ label, icon, link, paths, id }) => {
         const active = isActive(this.router.createUrlTree([...link]), this.router, {
           paths,
@@ -131,11 +142,43 @@ export class ProjectNav {
     return this.project()?.kind === 'delivery';
   });
   private readonly releases = computed(() => this.releasesNow() ?? false);
-  protected readonly settled = computed(() => this.releasesNow() !== undefined);
+  /** "Customer requests" while the project has Customer Service on (Customer Service design, "The Customer requests queue"), read from its service settings once per project and again on leaving or entering its Customer Service section, where it is switched; a delivery project's rows wait for the answer too, so nothing under Board moves when the row comes. */
+  private readonly serviceOn = signal<ReadonlyMap<string, boolean>>(new Map());
+  private readonly api = inject(ApiClient);
+  private readonly tasks = inject(PendingTasks);
+  private readonly inServiceSettings = computed(() =>
+    /\/settings\/service(?:[?#]|$)/.test(this.url()),
+  );
+  private readonly requests = computed(() => {
+    const key = this.key();
+    return key !== null && this.releases() && this.serviceOn().get(key) === true;
+  });
+  protected readonly settled = computed(() => {
+    const key = this.key();
+    if (this.releasesNow() === undefined) return false;
+    return !this.releases() || key === null || this.serviceOn().has(key);
+  });
   /** The project the list was asked for again because it did not hold it (a project made visible after the list was read): once per key. */
   private askedAgainFor: string | null = null;
 
   constructor() {
+    effect(() => {
+      const key = this.key();
+      const delivery = this.releases();
+      this.inServiceSettings();
+      untracked(() => {
+        if (key === null || !delivery) return;
+        void trackPending(this.tasks, async () => {
+          const answer = await this.api.get(
+            `/projects/${encodeURIComponent(key)}/service`,
+            projectServiceSchema,
+          );
+          this.serviceOn.update((known) =>
+            new Map(known).set(key, answer.ok && answer.data.enabled),
+          );
+        });
+      });
+    });
     effect(() => {
       const key = this.key();
       const projects = this.store.projects();

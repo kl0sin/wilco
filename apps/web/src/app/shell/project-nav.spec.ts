@@ -107,6 +107,48 @@ describe('ProjectNav', () => {
     },
   );
 
+  // Customer Service plan, Task 9: the queue's row under Board, only while the project has Customer Service on, never a count.
+  it('puts Customer requests under Board while the project has Customer Service on', async () => {
+    const service: Reply = {
+      status: 200,
+      body: {
+        enabled: true,
+        publicName: null,
+        info: '',
+        supportHours: '',
+        contact: '',
+        link: null,
+        targets: {
+          firstReplyMinutes: null,
+          solveMinutes: null,
+          workingHours: { days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' },
+          timeZone: null,
+        },
+        kinds: [],
+        companies: [],
+        others: [],
+        watchers: [],
+        watching: false,
+        mailReady: true,
+        dayMinutes: 480,
+        pace: null,
+        version: 1,
+      },
+    };
+    const on = await at('/projects/FLT/requests', LIST, 'IDEA', [], {
+      'GET /projects/FLT/service': service,
+    });
+    expect(on.links().slice(2, 5)).toEqual([
+      ['Board', '/projects/FLT/board', null],
+      ['Customer requests', '/projects/FLT/requests', 'page'],
+      ['Releases', '/projects/FLT/releases', null],
+    ]);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const off = await at('/projects/FLT/board');
+    expect(off.links().map(([label]) => label)).not.toContain('Customer requests');
+  });
+
   // Fleet's own Ideas (Ideas per project design, "The project's row").
   const FLTI = { key: 'FLTI', parentKey: 'FLT', name: 'Fleet', onBoard: true, archived: false };
   it.each([

@@ -42,6 +42,10 @@ const ideasTitle: ResolveFn<string> = (route) => {
     : $localize`${key}:key: ideas – wilco`;
 };
 
+/** The queue's title, `DSP customer requests – wilco`. */
+const requestsTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: customer requests – wilco`;
+
 /** Releases' title, `DSP releases – wilco`, and a release's, `DSP 2.4 – wilco`. */
 const releasesTitle: ResolveFn<string> = (route) => {
   const key = route.paramMap.get('key') ?? '';
@@ -104,6 +108,14 @@ export const routes: Routes = [
     loadComponent: () => import('./issues/board-page').then((m) => m.BoardPage),
     canActivate: [signedIn],
     title: boardTitle,
+  },
+  {
+    // The Customer requests queue (Customer Service design, "The Customer requests queue"); its help page is the comments' until the guide's own (plan Task 10).
+    path: 'projects/:key/requests',
+    data: { help: 'issues/comment-and-mention-people' },
+    loadComponent: () => import('./issues/requests-page').then((m) => m.RequestsPage),
+    canActivate: [signedIn],
+    title: requestsTitle,
   },
   {
     path: 'projects/:key/releases',
