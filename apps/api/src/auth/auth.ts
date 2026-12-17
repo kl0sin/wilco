@@ -9,6 +9,7 @@ import type { DB } from '../db/db.types.js';
 import { originOf } from '../http/request-context.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
+import { CUSTOMER_SESSION_SECONDS, customerStanding } from '../service/customer-rows.js';
 import { type Admission, addressKey, admit, hostedDomainAllowed } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
@@ -54,8 +55,12 @@ const allowlist = (open: ReadonlySet<string>): BetterAuthPlugin => ({
 // `context.path` is the route template: `/callback/:id` for Google. Outside an endpoint (a call from Nest code) there is no context.
 const originFrom = (context: EndpointContext): RequestOrigin =>
   originOf(context?.headers ?? context?.request?.headers);
-const methodOf = (context: EndpointContext): 'dev' | 'google' =>
-  context?.path === '/dev/sign-in' ? 'dev' : 'google';
+const methodOf = (context: EndpointContext): 'dev' | 'google' | 'magic_link' =>
+  context?.path === '/dev/sign-in'
+    ? 'dev'
+    : context?.path === '/magic-link/verify'
+      ? 'magic_link'
+      : 'google';
 // The request id requestContext set (http/request-context.ts): the same in every context Better Auth builds for one request. None outside a request.
 const requestIdOf = (context: EndpointContext): string | null =>
   (context?.headers ?? context?.request?.headers)?.get('x-request-id') ?? null;
@@ -100,7 +105,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
   const userRow = (userId: string) =>
     db
       .selectFrom('user')
-      .select(['id', 'email', 'disabled_at'])
+      .select(['id', 'email', 'disabled_at', 'kind'])
       .where('id', '=', userId)
       .executeTakeFirst();
 
@@ -213,6 +218,18 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
       validateUserInfo: async ({ user, source }, context) => {
         if (source.method !== 'oauth') return;
+        // A customer's address is a customer's account (Customer Service design, "Who manages what": one address is one kind of account): never a team session. Better Auth refuses an unlinked Google account before this runs, so this stops one that is linked.
+        if (user.id !== undefined && (await userRow(user.id))?.kind === 'customer') {
+          await rejected(
+            originFrom(context),
+            { reason: 'customer_account', method: 'google' },
+            user.id,
+          );
+          return {
+            error: 'customer_account',
+            errorDescription: 'This address signs in to the support portal.',
+          };
+        }
         const hd = source.oauth?.profile?.hd;
         // sign-in and link-account pass the stored id; create-user passes none. `emailVerified` is Google's email_verified.
         const verdict = await admission(
@@ -300,17 +317,31 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
             const byDomain = takeDomain(context);
             const origin = originFrom(context);
             const user = await userRow(session.userId);
-            if (!user || user.disabled_at) {
+            const refuse = async () => {
               await rejected(
                 origin,
                 { reason: 'user_disabled', method: methodOf(context) },
                 session.userId,
               );
-              throw new APIError('FORBIDDEN', {
+              return new APIError('FORBIDDEN', {
                 code: 'user_disabled',
                 message: 'This account has been disabled.',
               });
+            };
+            if (!user || user.disabled_at) throw await refuse();
+            // A customer person joins no organisation (Customer Service design, "Words"): no binding is ever made, and the session lasts 30 days from now, refused unless they are in a company that is not archived. A team member never signs in by a link.
+            if (user.kind === 'customer') {
+              if (typeof (await customerStanding(db, user.id)) !== 'object') throw await refuse();
+              const createdAt = session.createdAt ?? new Date();
+              return {
+                data: {
+                  ...session,
+                  createdAt,
+                  expiresAt: new Date(createdAt.getTime() + CUSTOMER_SESSION_SECONDS * 1000),
+                },
+              };
             }
+            if (methodOf(context) === 'magic_link') throw await refuse();
             try {
               await beforeSession({ id: user.id, email: user.email }, origin, byDomain);
             } catch (error) {

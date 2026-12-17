@@ -22,11 +22,16 @@ type ChangedFields = (
 
 // What each action may carry in `details`. People are referenced by id only: no email address or name goes into an entry, its details included. Issue commands write no entry here: their record is `issue_event`.
 export type AuditDetails = {
-  sign_in: { method: 'google' | 'dev' };
+  sign_in: { method: 'google' | 'dev' | 'magic_link' };
   sign_in_rejected: {
-    // `domain_not_allowed` stays in entries written before invitations (sign-in invitations design, "API").
-    reason: 'domain_not_allowed' | 'not_invited' | 'user_disabled' | 'account_not_linked';
-    method: 'google' | 'dev';
+    // `domain_not_allowed` stays in entries written before invitations (sign-in invitations design, "API"). `customer_account`: a customer's address tried to sign in to the team (Customer Service design).
+    reason:
+      | 'domain_not_allowed'
+      | 'not_invited'
+      | 'user_disabled'
+      | 'account_not_linked'
+      | 'customer_account';
+    method: 'google' | 'dev' | 'magic_link';
     hostedDomain?: string | null;
   };
   sign_out: Record<string, never>;
