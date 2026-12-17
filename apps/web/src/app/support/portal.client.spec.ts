@@ -41,6 +41,9 @@ describe('PortalClient', () => {
     await client.get('/me', portalMeSchema);
     expect(headerOf(fetch)).toBe(NORTHWIND_ID);
     expect(client.fileUrl('f1')).toBe(`/api/v1/portal/files/f1?preview=${NORTHWIND_ID}`);
+    expect(client.fileUrl('f1', 'download')).toBe(
+      `/api/v1/portal/files/f1/download?preview=${NORTHWIND_ID}`,
+    );
   });
   it('takes the tab to the portal’s sign-in when the session ended, and back here after', async () => {
     const { client, navigate } = setup({

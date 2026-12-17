@@ -39,7 +39,7 @@ import {
 import { DeletedIssues } from '../api/deleted-issues';
 import { AttachmentsStore } from '../attachments/attachments.store';
 import { DropVeil } from '../attachments/drop-veil';
-import { FileViewer } from '../attachments/file-viewer';
+import { FileViewer, VIEWER_FILES } from '../attachments/file-viewer';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
 import { NOW } from '../ui/format/now';
@@ -218,6 +218,7 @@ let frames = 0;
     LiveTags,
     { provide: LIVE_TAGS, useFactory: () => inject(LiveTags).tags },
     AttachmentsStore,
+    { provide: VIEWER_FILES, useExisting: AttachmentsStore },
     LinkSearch,
     IdeaPageState,
     { provide: ID_PREFIX, useFactory: () => inject(IssueWork).ids },

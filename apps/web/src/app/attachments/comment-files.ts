@@ -6,8 +6,8 @@ import {
   sizeWords,
   type Attachment,
 } from '@wilco/contracts';
-import { AttachmentsStore, lookWord } from './attachments.store';
-import { FileGlyph } from './file-glyph';
+import { AttachmentsStore } from './attachments.store';
+import { FileGlyph, lookWord } from './file-glyph';
 
 /** A comment's files under its text (attachments design, "A comment with files"): a video as its first frame with the play mark, then one quiet line per file (its glyph, its name, its size), no chip, no box. A picture its text shows is not repeated. A picture, PDF or video opens the viewer; any other file downloads. */
 @Component({

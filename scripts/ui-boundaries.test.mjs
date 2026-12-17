@@ -202,6 +202,9 @@ const FEATURE_DOORS = [
   // A customer's request's own files under its first entry, as a comment's under it (Customer Service, review I3).
   { from: 'issues/activity-section.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/activity-section.ts', to: 'attachments/comment-files.ts' },
+  // The portal shows a request's files as the team's app does (portal files brief): a line takes the kind's glyph, and a request's page mounts the team's viewer, fed by the page with the portal's own addresses. Never the attachments' store, which reaches the team's API.
+  { from: 'support/message-entry.ts', to: 'attachments/file-glyph.ts' },
+  { from: 'support/request-page.ts', to: 'attachments/file-viewer.ts' },
   // Customer Service switched in its settings shows in the sidebar's project list at once (review I6).
   { from: 'settings/service.store.ts', to: 'projects/projects.store.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
@@ -391,6 +394,11 @@ test('refuses each import the table forbids', () => {
     ],
     'issues/issue-work.ts': [
       "import { S } from '../ideas/ideas.store';",
+      'a feature never imports another feature',
+    ],
+    // The portal's doors take the glyph and the viewer only, never the team's store.
+    'support/request-page.ts': [
+      "import { S } from '../attachments/attachments.store';",
       'a feature never imports another feature',
     ],
     // The page no longer holds the idea's sections: its container does.

@@ -4,6 +4,7 @@ import {
   PendingTasks,
   computed,
   effect,
+  forwardRef,
   inject,
   signal,
   untracked,
@@ -14,6 +15,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { portalMessageSchema, portalRequestSchema, type PortalRequest } from '@wilco/contracts';
 import { trackPending } from '../api/pending';
+import {
+  FileViewer,
+  VIEWER_FILES,
+  type ViewerFile,
+  type ViewerFiles,
+} from '../attachments/file-viewer';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -22,7 +29,13 @@ import { calendarDays, lastChange } from '../ui/format/last-change';
 import { sentenceTime } from '../ui/format/relative-time';
 import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
-import { MessageEntry, PortalFiles, type PortalFileLine } from './message-entry';
+import {
+  MessageEntry,
+  PortalFiles,
+  portalLook,
+  type PortalFileLine,
+  type PortalOpen,
+} from './message-entry';
 import { portalMarkdown } from './portal-markdown';
 import { initials } from './portal-marks';
 import { PortalClient } from './portal.client';
@@ -34,7 +47,9 @@ import { StateWords, finished } from './state-words';
 /** A request's page (Customer Service design, "The portal"; customer-service prototype screen 4): "Request 14" in the crumb, never a key; the title, the state in words and who opened it when; the conversation oldest first; the reply box while the request is not finished, else "Need more help with this? Raise a new request". Beside it, the product and who sees the request. Read-only in a team member's preview: no box, no Raise a new request. */
 @Component({
   selector: 'app-portal-request-page',
+  providers: [{ provide: VIEWER_FILES, useExisting: forwardRef(() => PortalRequestPage) }],
   imports: [
+    FileViewer,
     Icon,
     LinkDirective,
     MessageEntry,
@@ -70,6 +85,7 @@ import { StateWords, finished } from './state-words';
                     [organisation]="me.organisation.name"
                     [company]="me.company.name"
                     [fileUrl]="fileUrl"
+                    (open)="show($event)"
                   >
                     @if (uploadsOf(message.id, $first).length) {
                       <app-portal-files
@@ -142,6 +158,7 @@ import { StateWords, finished } from './state-words';
           </section>
         </aside>
       </div>
+      <app-file-viewer />
     } @else if (state() === 'missing') {
       <app-page-state
         kind="missing"
@@ -298,7 +315,7 @@ import { StateWords, finished } from './state-words';
     }
   `,
 })
-export class PortalRequestPage {
+export class PortalRequestPage implements ViewerFiles {
   protected readonly store = inject(PortalStore);
   private readonly client = inject(PortalClient);
   private readonly tasks = inject(PendingTasks);
@@ -318,7 +335,27 @@ export class PortalRequestPage {
   protected readonly late = signal(false);
   protected readonly sendingLabel = $localize`Files on their way`;
   private readonly box = viewChild(ReplyBox);
-  protected readonly fileUrl = (id: string) => this.client.fileUrl(id);
+  protected readonly fileUrl = (id: string, part?: 'thumb') => this.client.fileUrl(id, part);
+  /** The viewer (the team's, attachments design "The viewer"), fed with the portal's own addresses: no Copy link, no Delete. */
+  readonly viewing = signal<{ id: string; opener: HTMLElement | null } | null>(null);
+  /** ← → walk the conversation's pictures, PDFs and videos in its order. */
+  readonly walk = computed<ViewerFile[]>(() =>
+    (this.request()?.messages ?? []).flatMap((message) =>
+      message.files
+        .map((file) => ({ file, look: portalLook(file.name) }))
+        .filter(({ look }) => look !== 'file')
+        .map(({ file, look }) => ({
+          id: file.id,
+          name: file.name,
+          look,
+          size: file.size,
+          uploader: { name: message.by.you ? $localize`You` : message.by.name },
+          addedAt: message.at,
+        })),
+    ),
+  );
+  readonly path = (id: string) => this.client.fileUrl(id);
+  readonly download = (id: string) => this.client.fileUrl(id, 'download');
   protected readonly done = computed(() => {
     const request = this.request();
     return request !== null && finished(request.state);
@@ -379,6 +416,10 @@ export class PortalRequestPage {
       this.store.filesSent();
       untracked(() => void this.load());
     });
+  }
+
+  protected show({ id, opener }: PortalOpen): void {
+    this.viewing.set({ id, opener });
   }
 
   /** The files on their way to a message: those named for it, and for the first message those named for the request itself. */

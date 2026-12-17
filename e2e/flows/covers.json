@@ -14,6 +14,8 @@
   "apps/web/src/app/status/": [],
   "apps/web/src/app/support/": ["support-*"],
   "apps/web/src/app/attachments/": ["attachments"],
+  "apps/web/src/app/attachments/file-glyph.ts": ["attachments", "support-portal"],
+  "apps/web/src/app/attachments/file-viewer": ["attachments", "support-portal"],
   "apps/web/src/app/code/": ["code", "code-rules", "releases"],
   "apps/web/src/app/commands/": ["command-menu*", "preview-*"],
   "apps/web/src/app/connect/": ["connect", "connect-authorize"],

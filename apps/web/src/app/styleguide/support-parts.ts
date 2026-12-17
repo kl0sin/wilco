@@ -1,4 +1,5 @@
 import { Component } from '@angular/core';
+import type { PortalMessage } from '@wilco/contracts';
 import { AuthFrame } from '../support/auth-frame';
 import { MessageEntry, PortalFiles, type PortalFileLine } from '../support/message-entry';
 import { PortalHeader } from '../support/portal-header';
@@ -8,6 +9,62 @@ import { ReplyBox } from '../support/reply-box';
 import { RequestList } from '../support/request-list';
 import { StateWords } from '../support/state-words';
 import { EIGHT, LENA_ME, PREVIEW_ME, PRODUCTS, REQUEST_14, ROWS } from '../support/testing';
+
+/** A picture the styleguide can show without the API: a scanner on a desk, drawn plainly. */
+const PHOTO =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192"><rect width="256" height="192" fill="lightsteelblue"/><rect y="128" width="256" height="64" fill="tan"/><rect x="56" y="78" width="144" height="72" rx="10" fill="dimgray"/><rect x="72" y="92" width="80" height="28" rx="4" fill="palegreen"/><circle cx="178" cy="132" r="7" fill="gainsboro"/></svg>',
+  );
+/** Messages with files: a customer's with two pictures and a PDF, a team member's with a PDF and a CSV. */
+const WITH_FILES: readonly PortalMessage[] = [
+  {
+    id: '019aa0c0-0000-7000-8000-00000000f201',
+    by: { name: 'Lena P.', image: null, team: false, you: true },
+    at: '2026-12-15T07:40:00.000Z',
+    text: 'The scanner at bay 3 shows this since the update. The route sheet it printed is attached.',
+    files: [
+      {
+        id: '019aa0c0-0000-7000-8000-0000000f0201',
+        name: 'scanner-bay-3.jpg',
+        kind: 'jpeg',
+        size: 245_760,
+      },
+      {
+        id: '019aa0c0-0000-7000-8000-0000000f0202',
+        name: 'scanner-close.png',
+        kind: 'png',
+        size: 182_000,
+      },
+      {
+        id: '019aa0c0-0000-7000-8000-0000000f0203',
+        name: 'route-sheet-15-12.pdf',
+        kind: 'pdf',
+        size: 88_000,
+      },
+    ],
+  },
+  {
+    id: '019aa0c0-0000-7000-8000-00000000f202',
+    by: { name: 'Piotr', image: null, team: true, you: false },
+    at: '2026-12-15T09:10:00.000Z',
+    text: 'Thanks, Lena. The fixed sheet and the stops it reads are below.',
+    files: [
+      {
+        id: '019aa0c0-0000-7000-8000-0000000f0204',
+        name: 'route-sheet-fixed.pdf',
+        kind: 'pdf',
+        size: 91_000,
+      },
+      {
+        id: '019aa0c0-0000-7000-8000-0000000f0205',
+        name: 'stops-15-12.csv',
+        kind: 'csv',
+        size: 4_200,
+      },
+    ],
+  },
+];
 
 /** The support portal's parts (Customer Service design; customer-service prototype round 3, approved 2026-12-17), each drawn from its inputs alone: the header for a customer and in a team member's preview, the preview bar. Invented data only. */
 @Component({
@@ -72,6 +129,21 @@ import { EIGHT, LENA_ME, PREVIEW_ME, PRODUCTS, REQUEST_14, ROWS } from '../suppo
         }
       </ol>
       <app-reply-box class="reply" [say]="'Piotr replied. Write here if you need anything else.'" />
+    </div>
+    <h3 i18n>Messages with files: pictures as thumbnails, a PDF and any other file as a line</h3>
+    <div class="frame talk files">
+      <ol>
+        @for (message of withFiles; track message.id) {
+          <li>
+            <app-message-entry
+              [message]="message"
+              [organisation]="'Harbor Systems'"
+              [company]="'Northwind Logistics'"
+              [fileUrl]="pictureUrl"
+            />
+          </li>
+        }
+      </ol>
     </div>
     <h3 i18n>Files on their way: sending, and one that failed</h3>
     <app-portal-files [files]="uploads" [label]="'Files on their way'" />
@@ -163,6 +235,9 @@ export class SupportParts {
   protected readonly conversation = REQUEST_14.messages;
   /** The samples' files lead nowhere. */
   protected readonly fileUrl = () => '#';
+  protected readonly withFiles = WITH_FILES;
+  /** A thumbnail is the plain picture; a file leads nowhere. */
+  protected readonly pictureUrl = (_id: string, part?: 'thumb') => (part ? PHOTO : '#');
   protected readonly uploads: PortalFileLine[] = [
     {
       key: '1',

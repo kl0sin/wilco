@@ -11,6 +11,7 @@ import {
 import { stampNow } from '../stamp.js';
 
 const PICTURE = new URL('../fixtures/attachments/pad-after-fix.png', import.meta.url);
+const SHEET = new URL('../fixtures/attachments/handover-sheet-riverside.pdf', import.meta.url);
 
 // The support portal (Customer Service web plan, Tasks 3 and 4): Anna gives a stamped company a project of her own, a customer of it signs in and sees the product by the name customers see, and Anna views the portal as that company.
 const run = stampNow().toString(36);
@@ -26,6 +27,27 @@ async function sameDocument(page: Page, path: string): Promise<void> {
     history.pushState(null, '', to);
     dispatchEvent(new PopStateEvent('popstate'));
   }, path);
+}
+
+/** A request's picture shows as a loaded thumbnail and opens in the viewer, a dialog on the portal's address; Escape closes it and focus goes back to the thumbnail. */
+async function pictureOpens(page: Page, name: string): Promise<void> {
+  const tile = page.getByRole('button', {
+    name: new RegExp(`^Open ${name.replace('.', '\\.')}, image`),
+  });
+  await expect
+    .poll(() => tile.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await tile.click();
+  const viewer = page.getByRole('dialog', { name: `${name}, image` });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator('img.one')).toHaveAttribute('src', /^\/api\/v1\/portal\/files\//);
+  await expect
+    .poll(() => viewer.locator('img.one').evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(viewer.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(tile).toBeFocused();
 }
 
 /** The tab shows the team's own sign-in page, not the portal's. */
@@ -67,6 +89,12 @@ test('a customer sees the company’s products and requests, and the team views 
   const customer = await browser.newContext();
   try {
     const lena = await customer.newPage();
+    // Nothing of the team's is reached from the portal: not its files' addresses.
+    const teamFiles: string[] = [];
+    lena.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/v1/attachments'))
+        teamFiles.push(request.url());
+    });
     await signInCustomer(lena, LENA.email, LENA.name);
     // One product: its own page, by the name customers see, never its key. Lena is her company's only person.
     await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
@@ -110,26 +138,40 @@ test('a customer sees the company’s products and requests, and the team views 
     await lena
       .getByLabel('Describe it')
       .fill('Since Friday the export drops the last stop.\nBoth morning routes.');
-    await lena.locator('input[type="file"]').setInputFiles(PICTURE.pathname);
+    await lena.locator('input[type="file"]').setInputFiles([PICTURE.pathname, SHEET.pathname]);
     await expect(lena.getByText('pad-after-fix.png')).toBeVisible();
     await lena.getByRole('button', { name: 'Send request' }).click();
     await expect(
       lena.getByRole('heading', { level: 1, name: 'Route export leaves out the last stop' }),
     ).toBeVisible();
     await expect(lena.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Request 1');
-    await expect(lena.getByRole('link', { name: 'pad-after-fix.png' })).toBeVisible();
     await expect(lena.getByText('With the team', { exact: true })).toBeVisible();
     await expect(lena.getByText(/^Something is broken · opened by you /)).toBeVisible();
     await expect(lena.getByText(/^Only you and .+\.$/)).toBeVisible();
     await expect(lena.locator('app-message-entry .head b')).toHaveText(['You']);
-    // Her text as she wrote it, and her file as a link to read.
+    // Her text as she wrote it; her picture as a picture, which opens in the viewer; her PDF as a line, whose pages the viewer draws.
     await expect(lena.locator('app-message-entry .text')).toHaveCSS('white-space', 'pre-wrap');
-    await expect(lena.getByRole('link', { name: 'pad-after-fix.png' })).toHaveCSS(
-      'text-decoration-line',
-      'underline',
+    await pictureOpens(lena, 'pad-after-fix.png');
+    await lena.getByRole('button', { name: 'handover-sheet-riverside.pdf', exact: true }).click();
+    const sheet = lena.getByRole('dialog', { name: 'handover-sheet-riverside.pdf, PDF' });
+    await expect(
+      sheet.getByRole('img', { name: 'handover-sheet-riverside.pdf, page 1' }),
+    ).toBeVisible();
+    await expect(sheet.getByRole('link', { name: 'Download' })).toHaveAttribute(
+      'href',
+      /^\/api\/v1\/portal\/files\/[0-9a-f-]+\/download$/,
     );
+    await checkAccessibility(lena, 'the viewer in the portal');
+    await lena.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
     await expect(lena.locator('body')).not.toContainText(`${KEY}-1`);
     await checkAccessibility(lena, 'a request with the team');
+    await lena.setViewportSize({ width: 390, height: 844 });
+    expect(await lena.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await checkAccessibility(lena, 'a request with files at 390');
+    await lena.setViewportSize({ width: 1440, height: 900 });
 
     // The team replies; she reads it and answers.
     await teamReply(
@@ -176,6 +218,7 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(lena.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
     await lena.getByRole('link', { name: 'Team members: sign in with Google' }).click();
     await onTeamSignIn(lena);
+    expect(teamFiles).toEqual([]);
   } finally {
     await customer.close();
   }
@@ -220,6 +263,8 @@ test('a customer sees the company’s products and requests, and the team views 
   await expect(view).toHaveURL(/\/support\/requests\/1$/);
   await view.reload();
   await expect(view.getByText('Solved today.')).toBeVisible();
+  // Her picture, as the company sees it.
+  await pictureOpens(view, 'pad-after-fix.png');
   await expect(view.getByRole('link', { name: 'Raise a new request' })).toHaveCount(0);
   await expect(view.getByLabel('Add a message')).toHaveCount(0);
   // A live request, after a reload, offers nothing to send either.

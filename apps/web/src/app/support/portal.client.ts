@@ -44,10 +44,10 @@ export class PortalClient {
     return this.send('POST', path, body, parser);
   }
 
-  /** A picture's or file's address; in a preview it names the company, as an `<img>` sends no header. */
-  fileUrl(id: string, thumb = false): string {
+  /** A picture's or file's address, its thumbnail's or its original's as a download; in a preview it names the company, as an `<img>` sends no header. */
+  fileUrl(id: string, part?: 'thumb' | 'download'): string {
     const preview = this.preview();
-    const path = `${PREFIX}/files/${encodeURIComponent(id)}${thumb ? '/thumb' : ''}`;
+    const path = `${PREFIX}/files/${encodeURIComponent(id)}${part ? `/${part}` : ''}`;
     return preview ? `${path}?preview=${encodeURIComponent(previewHeader(preview))}` : path;
   }
 

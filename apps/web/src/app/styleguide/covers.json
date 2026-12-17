@@ -5,6 +5,7 @@
   "apps/web/angular.json": "*",
   "apps/web/src/app/api/": ["backlog", "board", "code", "ideas", "issue"],
   "apps/web/src/app/attachments/": ["backlog", "board", "issue"],
+  "apps/web/src/app/attachments/file-glyph.ts": ["backlog", "board", "issue", "support"],
   "apps/web/src/app/code/": ["board", "code", "issue"],
   "apps/web/src/app/commands/": ["backlog", "board", "for-you", "ideas", "issue"],
   "apps/web/src/app/connect/": [],

@@ -11,8 +11,10 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import {
+  attachmentDownloadPath,
   attachmentListSchema,
   attachmentRemovedSchema,
+  attachmentPath,
   attachmentSchema,
   kindByName,
   lookOf,
@@ -24,6 +26,7 @@ import { ApiClient } from '../api/api-client';
 import { newId } from '../api/new-id';
 import { ToastService, type ToastPart } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
+import type { ViewerFiles } from './file-viewer';
 
 /** Where a file was put: the issue itself (Attach a file, a drop or a paste outside the fields), the open description editor, the comment being written or a comment's edit. A file put in an editor is sent `held`, so only its uploader sees it until the text that took it is saved or sent. */
 export type FileTarget = 'issue' | 'description' | 'comment' | 'edit';
@@ -65,18 +68,9 @@ export function pastedFiles(event: ClipboardEvent): File[] {
   return words ? [] : [...(data?.files ?? [])];
 }
 
-/** The kind's word as the look says it in every label (attachments design, "The description card"). */
-export const lookWord = (look: AttachmentLook): string =>
-  ({
-    image: $localize`image`,
-    pdf: $localize`PDF`,
-    video: $localize`video`,
-    file: $localize`file`,
-  })[look];
-
 /** The files of one issue (attachments design; plan delivery B task 1): the list as the server reads it (newest first, the caller's own held files among them), the uploads on their way, the checks before sending, Delete with Undo. Provided by the issue's holder (`issue-work.ts`), so a page and a preview each keep their own. A failed read draws nothing and says nothing: the issue reads as it did without files. */
 @Injectable()
-export class AttachmentsStore {
+export class AttachmentsStore implements ViewerFiles {
   private readonly api = inject(ApiClient);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
@@ -103,6 +97,9 @@ export class AttachmentsStore {
   motion: (change: () => void) => void = (change) => change();
   /** The viewer's file and what opened it, while it is open. */
   readonly viewing = signal<{ id: string; opener: HTMLElement | null } | null>(null);
+  /** The viewer's addresses: the team's API. */
+  readonly path = attachmentPath;
+  readonly download = attachmentDownloadPath;
 
   /** Every file a text may draw: the live list (held files included, so a draft draws its own pictures) and the uploads on their way. */
   readonly live: Signal<ReadonlySet<string>> = computed(

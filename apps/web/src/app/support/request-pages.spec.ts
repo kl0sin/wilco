@@ -37,6 +37,39 @@ const PICTURE_REPLY: PortalRequest = {
   ],
 };
 
+const PHOTO = '019aa0c0-0000-7000-8000-0000000f0003';
+const SHEET = '019aa0c0-0000-7000-8000-0000000f0004';
+/** Marek's first message with a picture, a PDF and a CSV; Piotr's reply with a picture in its text, which the reply's files carry too. */
+const WITH_FILES: PortalRequest = {
+  ...REQUEST_14,
+  messages: [
+    {
+      ...REQUEST_14.messages[0]!,
+      files: [
+        { id: PHOTO, name: 'scanner-photo.jpg', kind: 'jpeg', size: 245_760 },
+        { id: SHEET, name: 'route-sheet.pdf', kind: 'pdf', size: 88_000 },
+        REQUEST_14.messages[0]!.files[0]!,
+      ],
+    },
+    {
+      ...REQUEST_14.messages[1]!,
+      text: `Here it is fixed: ![The export](/api/v1/portal/files/${FILE})`,
+      files: [{ id: FILE, name: 'export-fixed.png', kind: 'png', size: 120_000 }],
+    },
+    REQUEST_14.messages[2]!,
+  ],
+};
+
+// jsdom has no modal dialogs: showModal and close set `open` as a browser does.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+});
+
 const tick = () => new Promise((done) => setTimeout(done));
 
 async function open(
@@ -243,6 +276,87 @@ describe('A request’s page', () => {
     expect(last.querySelector('a[href^="javascript"]')).toBeNull();
     expect(last.querySelector('b')?.textContent).not.toBe('raw');
   });
+  it('draws a picture as its thumbnail and any other file as a line with its kind’s glyph; a picture or PDF opens the viewer at the portal’s addresses', async () => {
+    const { harness, host, calls } = await open('/support/requests/14', {
+      routes: { 'GET /portal/requests/14': { status: 200, body: WITH_FILES } },
+    });
+    const [first, reply] = [...host.querySelectorAll('app-message-entry')];
+    const tile = first!.querySelector<HTMLButtonElement>('button.tile')!;
+    expect([
+      tile.getAttribute('aria-label'),
+      tile.querySelector('img')?.getAttribute('src'),
+      [...first!.querySelectorAll('app-portal-files li')].map((li) => [
+        li.querySelector('a, button.name')?.tagName,
+        li.querySelector('a, button.name')?.textContent?.trim(),
+      ]),
+      first!.querySelector('app-portal-files a')?.hasAttribute('download'),
+    ]).toEqual([
+      'Open scanner-photo.jpg, image, 240 KB',
+      `/api/v1/portal/files/${PHOTO}/thumb`,
+      [
+        ['BUTTON', 'route-sheet.pdf'],
+        ['A', 'route-export-14-12.csv'],
+      ],
+      true,
+    ]);
+    // The reply's picture is in its text: drawn there, not again under it.
+    expect(reply!.querySelector('button.tile')).toBeNull();
+    expect(reply!.querySelector('app-portal-files')).toBeNull();
+
+    tile.click();
+    await harness.fixture.whenStable();
+    const dialog = host.querySelector('dialog')!;
+    expect([
+      dialog.open,
+      dialog.querySelector('.name')?.textContent,
+      dialog.querySelector('img.one')?.getAttribute('src'),
+      dialog.querySelector('a[download]')?.getAttribute('href'),
+      dialog.textContent?.includes('Copy link'),
+      dialog.textContent?.includes('Delete'),
+      dialog.querySelector('.nav.next')?.getAttribute('aria-label'),
+    ]).toEqual([
+      true,
+      'scanner-photo.jpg',
+      `/api/v1/portal/files/${PHOTO}`,
+      `/api/v1/portal/files/${PHOTO}/download`,
+      false,
+      false,
+      'Next: route-sheet.pdf',
+    ]);
+    // The reply's picture in its text opens it too, by Enter as by a click.
+    dialog.querySelector<HTMLButtonElement>('.close')!.click();
+    await new Promise((done) => setTimeout(done, 150));
+    await harness.fixture.whenStable();
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(tile);
+    const inText = reply!.querySelector<HTMLImageElement>('.prose img')!;
+    inText.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await harness.fixture.whenStable();
+    expect([dialog.open, dialog.querySelector('img.one')?.getAttribute('src')]).toEqual([
+      true,
+      `/api/v1/portal/files/${FILE}`,
+    ]);
+    expect(calls.some((call) => call.path.includes('/attachments'))).toBe(false);
+  });
+  it('in a preview, a thumbnail and the viewer name the company', async () => {
+    sessionStorage.setItem(
+      'wilco.portal-preview',
+      JSON.stringify({ company: '019aa0c0-0000-7000-8000-00000000c001', person: null }),
+    );
+    const { harness, host } = await open('/support/requests/14', {
+      me: PREVIEW_ME,
+      routes: { 'GET /portal/requests/14': { status: 200, body: WITH_FILES } },
+    });
+    const tile = host.querySelector<HTMLButtonElement>('button.tile')!;
+    expect(tile.querySelector('img')?.getAttribute('src')).toMatch(
+      new RegExp(`^/api/v1/portal/files/${PHOTO}/thumb\\?preview=`),
+    );
+    tile.click();
+    await harness.fixture.whenStable();
+    expect(host.querySelector('dialog img.one')?.getAttribute('src')).toMatch(
+      new RegExp(`^/api/v1/portal/files/${PHOTO}\\?preview=`),
+    );
+  });
   it('sends a reply, then asks again', async () => {
     const { harness, text, button, type, calls } = await open('/support/requests/14', {
       routes: {
@@ -353,7 +467,9 @@ describe('portalMarkdown', () => {
         `![x](/api/v1/portal/files/${FILE}) ![y](https://evil.example/y.png)`,
         (id) => `/f/${id}?preview=1`,
       ),
-    ).toBe(`<p><img src="/f/${FILE}?preview=1" alt="x" loading="lazy"> y</p>\n`);
+    ).toBe(
+      `<p><img src="/f/${FILE}?preview=1" alt="x" loading="lazy" class="wl-file" role="button" tabindex="0" aria-label="Open x"> y</p>\n`,
+    );
   });
   it('turns raw HTML into text and a heading into strong text', () => {
     expect(portalMarkdown('# Hi\n<script>x</script>')).toBe(

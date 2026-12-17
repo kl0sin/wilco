@@ -2,7 +2,7 @@ import { Component, effect, inject, input, signal } from '@angular/core';
 import type { Attachment } from '@wilco/contracts';
 import { AttachmentsStore, type Upload } from '../attachments/attachments.store';
 import { DropVeil } from '../attachments/drop-veil';
-import { FileViewer } from '../attachments/file-viewer';
+import { FileViewer, VIEWER_FILES } from '../attachments/file-viewer';
 import { ComposerFiles } from '../attachments/composer-files';
 import {
   DSP_221_DESCRIPTION,
@@ -38,7 +38,7 @@ const upload = (
 @Component({
   selector: 'app-files-sample',
   imports: [DescriptionCard, ComposerFiles, DropVeil, FileViewer],
-  providers: [AttachmentsStore],
+  providers: [AttachmentsStore, { provide: VIEWER_FILES, useExisting: AttachmentsStore }],
   template: `
     @switch (kind()) {
       @case ('card') {

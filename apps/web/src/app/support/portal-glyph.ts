@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 
-/** The portal's own few glyphs, drawn as the app's icons are (a line of 1.5, round ends), kept here so the eager icon set (`ui/atoms/icon.ts`, in the initial bundle) does not grow for pages only customers open: a phone and a chat bubble for a product's contact line, a clip for Attach files, a sheet for a file. */
+/** The portal's own few glyphs, drawn as the app's icons are (a line of 1.5, round ends), kept here so the eager icon set (`ui/atoms/icon.ts`, in the initial bundle) does not grow for pages only customers open: a phone and a chat bubble for a product's contact line, a clip for Attach files (a file's line takes the team's glyph for its kind, `attachments/file-glyph.ts`). */
 const GLYPHS = {
   phone: {
     grid: 14,
@@ -18,7 +18,6 @@ const GLYPHS = {
     grid: 16,
     paths: ['M10.5 5 6 9.5a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5 5a4.2 4.2 0 0 0 6 6l4-4'],
   },
-  file: { grid: 16, paths: ['M4 1.8h5l3 3v9.4H4Z', 'M9 1.8v3h3'] },
 } as const;
 export type PortalGlyphName = keyof typeof GLYPHS;
 

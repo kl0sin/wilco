@@ -4,26 +4,42 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  InjectionToken,
   computed,
   effect,
   inject,
   signal,
   untracked,
   viewChild,
+  type Signal,
+  type WritableSignal,
 } from '@angular/core';
-import {
-  attachmentDownloadPath,
-  attachmentPath,
-  sizeWords,
-  type Attachment,
-} from '@wilco/contracts';
+import { sizeWords, type Attachment } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { reducedMotion } from '../ui/atoms/reduced-motion';
-import { AttachmentsStore, lookWord } from './attachments.store';
-import { FileGlyph } from './file-glyph';
+import { FileGlyph, lookWord } from './file-glyph';
 
 const CLOSE_MS = 120;
+
+/** A file the viewer shows: an issue's attachment, or a file of a request in the support portal. Delete only where `mayDelete`. */
+export type ViewerFile = Pick<Attachment, 'id' | 'name' | 'look' | 'size' | 'addedAt'> & {
+  readonly uploader: { readonly name: string };
+  readonly mayDelete?: boolean;
+};
+
+/** Where the viewer's files come from: the issue's `AttachmentsStore` in the team's app, a request's own in the support portal (its own addresses, never the team's API). Copy link and Delete show only where given. */
+export interface ViewerFiles {
+  readonly viewing: WritableSignal<{ id: string; opener: HTMLElement | null } | null>;
+  /** The files ← → walk, in order. */
+  readonly walk: Signal<readonly ViewerFile[]>;
+  /** A file's address as shown: the image, the video; and its download, which a PDF's pages are drawn from. */
+  path(id: string): string;
+  download(id: string): string;
+  copyLink?(file: ViewerFile): void;
+  remove?(id: string): unknown;
+}
+export const VIEWER_FILES = new InjectionToken<ViewerFiles>('the files the viewer shows');
 
 /**
  * The viewer (attachments design, "The viewer"): a native modal `<dialog>` on near-opaque ink, so focus stays in it; Escape closes it with a 120 ms fade and focus goes back to what opened it; the page is locked behind it without a jump. Its bar, in a card: the glyph, the name, "640 KB · Anna K. · 09:36", Download, Copy link, Delete (for those who may), and Close. The arrows at the sides (at the foot under 900) and ← → walk the issue's pictures, PDFs and videos in the strip's order; the new one slides 8 px the way walked and fades in. No "3 of 7". An image is shown whole; a PDF's pages one under the other on white, drawn by pdf.js; a video plays in place with the browser's controls.
@@ -35,11 +51,13 @@ const CLOSE_MS = 120;
   styleUrl: './file-viewer.css',
 })
 export class FileViewer {
-  protected readonly files = inject(AttachmentsStore);
+  protected readonly files = inject(VIEWER_FILES);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly lock = inject(Overlay).scrollStrategies.block();
-  protected readonly path = attachmentPath;
-  protected readonly download = attachmentDownloadPath;
+  protected readonly path = (id: string) => this.files.path(id);
+  protected readonly download = (id: string) => this.files.download(id);
+  protected readonly mayCopy = this.files.copyLink !== undefined;
+  protected readonly mayRemove = this.files.remove !== undefined;
   protected readonly sizeWords = sizeWords;
   /** The way the last walk went: the new file slides in from that side. */
   protected readonly walked = signal<-1 | 0 | 1>(0);
@@ -74,19 +92,19 @@ export class FileViewer {
     });
   }
 
-  protected label(file: Attachment): string {
+  protected label(file: ViewerFile): string {
     return $localize`${file.name}:name:, ${lookWord(file.look)}:kind:`;
   }
 
-  protected pageLabel(file: Attachment, n: number): string {
+  protected pageLabel(file: ViewerFile, n: number): string {
     return $localize`${file.name}:name:, page ${n}:page:`;
   }
 
-  protected previousLabel(file: Attachment | null): string {
+  protected previousLabel(file: ViewerFile | null): string {
     return file ? $localize`Previous: ${file.name}:name:` : $localize`Previous`;
   }
 
-  protected nextLabel(file: Attachment | null): string {
+  protected nextLabel(file: ViewerFile | null): string {
     return file ? $localize`Next: ${file.name}:name:` : $localize`Next`;
   }
 
@@ -118,9 +136,13 @@ export class FileViewer {
   }
 
   /** Delete closes the viewer first, so the toast with its Undo is seen; focus goes back to what opened it, else to Attach a file. */
-  protected remove(file: Attachment): void {
+  protected remove(file: ViewerFile): void {
     this.close();
-    void this.files.remove(file.id);
+    void this.files.remove?.(file.id);
+  }
+
+  protected copy(file: ViewerFile): void {
+    this.files.copyLink?.(file);
   }
 
   private show(): void {
@@ -147,13 +169,13 @@ export class FileViewer {
     else setTimeout(done, CLOSE_MS);
   }
 
-  private async drawPdf(file: Attachment): Promise<void> {
+  private async drawPdf(file: ViewerFile): Promise<void> {
     const run = ++this.drawn;
     this.pages.set(null);
     try {
       const [{ openPdf, drawPage }, bytes] = await Promise.all([
         import('./pdf'),
-        fetch(attachmentDownloadPath(file.id)).then((answer) => {
+        fetch(this.files.download(file.id)).then((answer) => {
           if (!answer.ok) throw new Error(String(answer.status));
           return answer.arrayBuffer();
         }),

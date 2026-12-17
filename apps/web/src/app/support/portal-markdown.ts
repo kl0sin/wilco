@@ -11,6 +11,19 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[
 
 /** A file of the request, as the portal API writes its address into a team reply. */
 const PORTAL_FILE = /^\/api\/v1\/portal\/files\/([0-9a-f-]{36})$/i;
+/** The same address as drawn, the preview after it in a preview. */
+const DRAWN_FILE = /^\/api\/v1\/portal\/files\/([0-9a-f-]{36})(?:\?|$)/i;
+/** The file a drawn picture or link of a reply's text names, or null. */
+export const portalFileIdOf = (address: string): string | null =>
+  DRAWN_FILE.exec(address)?.[1]?.toLowerCase() ?? null;
+/** The request's files a reply's text draws as pictures: not drawn again under it. */
+export const picturesIn = (text: string): Set<string> =>
+  new Set(
+    [...text.matchAll(/!\[(?:\\.|[^\]\\])*\]\(\/api\/v1\/portal\/files\/([0-9a-f-]{36})\)/gi)].map(
+      (match) => match[1]!.toLowerCase(),
+    ),
+  );
+const OPEN = (name: string) => $localize`Open ${name}:name:`;
 /** Web and mail addresses; anything else is its words alone. */
 const LINK_ADDRESS = /^(?:https?:|mailto:)/i;
 
@@ -29,7 +42,7 @@ const markdown = new Marked({
     image: ({ href, text }) => {
       const file = PORTAL_FILE.exec(href)?.[1];
       return file
-        ? `<img src="${escapeHtml(fileUrl(file))}" alt="${escapeHtml(text)}" loading="lazy">`
+        ? `<img src="${escapeHtml(fileUrl(file))}" alt="${escapeHtml(text)}" loading="lazy" class="wl-file" role="button" tabindex="0" aria-label="${escapeHtml(OPEN(text))}">`
         : escapeHtml(text);
     },
     link(token) {

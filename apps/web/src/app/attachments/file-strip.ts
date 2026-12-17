@@ -19,8 +19,8 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
-import { AttachmentsStore, lookWord, type Upload } from './attachments.store';
-import { FileGlyph } from './file-glyph';
+import { AttachmentsStore, type Upload } from './attachments.store';
+import { FileGlyph, lookWord } from './file-glyph';
 import { fadeOut } from './glide';
 
 /** One tile or row as drawn: a stored file, or an upload on its way. */
