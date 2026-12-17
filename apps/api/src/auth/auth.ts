@@ -93,6 +93,8 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
     }: { email: string; token: string; metadata?: Record<string, unknown> },
     context?: EndpointContext,
   ): Promise<void> => {
+    // An install that cannot send mail queues none: it would go out stale once mail is set up.
+    if (!config.mail) return;
     const address = email.trim().toLowerCase();
     const key = addressKey(address);
     if (key === null || !linksPerAddress.hit(key).allowed) return;

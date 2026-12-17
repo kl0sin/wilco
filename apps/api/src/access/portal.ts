@@ -123,15 +123,19 @@ export const refusePortal = {
     apiError(403, 'portal_only_customers', 'The support portal is for customers.'),
   disabled: () => apiError(401, 'unauthenticated', 'Sign in to continue.'),
   notFound: () => apiError(404, 'not_found', 'Not found'),
+  // A team member's preview shows what the customer would see and sends nothing (design, "View as customer").
+  previewOnly: () =>
+    apiError(405, 'preview_only', 'Nothing can be sent from a preview of the portal.'),
 };
 
-// Admits a session to a portal route (Customer Service design, "The separation, in the API" and "View as customer"). A customer gets their company's allowlist with `via` portal; a preview header they send is ignored, so a customer is a customer still. A team member gets a preview only by naming a company, narrowed to the projects they read; without one they are refused. `access` is the team member's, read by the guard; a customer has none.
+// Admits a session to a portal route (Customer Service design, "The separation, in the API" and "View as customer"). A customer gets their company's allowlist with `via` portal; a preview header they send is ignored, so a customer is a customer still. A team member gets a preview only by naming a company, narrowed to the projects they read, and only to read: a write is 405 before any route runs. Without a preview, or when they read none of the company's projects, they are refused. `access` is the team member's, read by the guard; a customer has none. `write`: the request's method is not GET, HEAD or OPTIONS.
 export async function admitPortal(
   reads: PortalReads,
   session: {
     caller: Caller;
     customer: boolean;
     access: Pick<Access, 'caller' | 'bindings'> | null;
+    write: boolean;
   },
   preview: { companyId: string; personId: string | null } | null,
 ): Promise<PortalCaller> {
@@ -149,9 +153,12 @@ export async function admitPortal(
     };
   }
   if (!preview || !session.access) throw refusePortal.customersOnly();
+  if (session.write) throw refusePortal.previewOnly();
   const all = await reads.projectsOf(preview.companyId);
   if (all === null) throw refusePortal.notFound();
   const projectIds = await reads.readable(session.access, all);
+  // The preview only ever narrows (design, "View as customer"); one that would show nothing of what the customer sees shows nothing of the company either.
+  if (all.length > 0 && projectIds.length === 0) throw refusePortal.notFound();
   const personId =
     preview.personId !== null && (await reads.isPersonOf(preview.personId, preview.companyId))
       ? preview.personId

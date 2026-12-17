@@ -61,6 +61,7 @@ export function failureOf(error: unknown): string {
 export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('MailOutbox');
   private timer: NodeJS.Timeout | undefined;
+  private running = false;
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
@@ -71,10 +72,16 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
   onApplicationBootstrap(): void {
     // The tests run a pass themselves, when they mean to.
     if (this.config.nodeEnv === 'test' || !this.config.mail) return;
-    const pass = () =>
-      void this.run().catch((error: unknown) =>
-        this.logger.error({ msg: 'mail pass failed', error: failureOf(error) }),
-      );
+    // A pass still sending (a slow server) is not joined by another, which would hold a second connection.
+    const pass = () => {
+      if (this.running) return;
+      this.running = true;
+      void this.run()
+        .catch((error: unknown) =>
+          this.logger.error({ msg: 'mail pass failed', error: failureOf(error) }),
+        )
+        .finally(() => (this.running = false));
+    };
     pass();
     this.timer = setInterval(pass, EVERY).unref();
   }
@@ -85,6 +92,7 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
 
   // One pass: the mails due by `now` (the database's clock when not given), sent; answers how many were sent.
   async run(now?: Date): Promise<number> {
+    if (!this.config.mail) return 0;
     const at = now ?? null;
     let sent = 0;
     for (let claimed = 0; claimed < BATCH; claimed++) {

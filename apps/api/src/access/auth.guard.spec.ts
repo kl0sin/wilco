@@ -158,7 +158,15 @@ describe('AuthGuard and the portal', () => {
   const reads: PortalReads = {
     standing: (userId) => Promise.resolve(userId === LENA ? { companyId: NORTHWIND } : 'removed'),
     projectsOf: (companyId) =>
-      Promise.resolve(companyId === NORTHWIND ? [DSP, DPF] : companyId === OAKLINE ? [DSP] : null),
+      Promise.resolve(
+        companyId === NORTHWIND
+          ? [DSP, DPF]
+          : companyId === OAKLINE
+            ? [DSP]
+            : companyId === '0190b5a0-0000-7000-8000-00000000c0a3'
+              ? [DPF]
+              : null,
+      ),
     // Jan S. reads DSP only.
     readable: (access, ids) =>
       Promise.resolve(access.caller.userId === 'jan' ? ids.filter((id) => id === DSP) : ids),
@@ -174,6 +182,7 @@ describe('AuthGuard and the portal', () => {
     user: { id: string; kind: 'customer' | 'internal' },
     route: 'portal' | 'team',
     headers: Record<string, string> = {},
+    method = 'GET',
   ) {
     const session = {
       session: {
@@ -210,7 +219,7 @@ describe('AuthGuard and the portal', () => {
       {} as Kysely<DB>,
     );
     Object.assign(guard, { reads });
-    const request = { method: 'GET', url: '/api/v1/portal/me', headers };
+    const request = { method, url: '/api/v1/portal/me', headers };
     const context = {
       getHandler: () => Routes.prototype[route],
       getClass: () => Routes,
@@ -280,6 +289,33 @@ describe('AuthGuard and the portal', () => {
       preview: true,
       cut: true,
     });
+  });
+  it('refuses every write in a preview before the route runs, and lets a customer write', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const { run } = guarded(
+        { id: 'anna', kind: 'internal' },
+        'portal',
+        { 'x-wilco-preview': NORTHWIND, origin: 'http://localhost:3000' },
+        method,
+      );
+      await expect(run(), method).rejects.toMatchObject({
+        status: 405,
+        response: { code: 'preview_only' },
+      });
+    }
+    const lena = guarded(
+      { id: LENA, kind: 'customer' },
+      'portal',
+      { 'x-wilco-preview': NORTHWIND, origin: 'http://localhost:3000' },
+      'POST',
+    );
+    expect(await lena.run()).toBe(true);
+  });
+  it('refuses a preview by someone who reads none of the company’s projects', async () => {
+    const jan = guarded({ id: 'jan', kind: 'internal' }, 'portal', {
+      'x-wilco-preview': '0190b5a0-0000-7000-8000-00000000c0a3',
+    });
+    await expect(jan.run()).rejects.toMatchObject({ status: 404 });
   });
   it('names no person of another company in a preview, and refuses an unknown company', async () => {
     const other = guarded({ id: 'anna', kind: 'internal' }, 'portal', {

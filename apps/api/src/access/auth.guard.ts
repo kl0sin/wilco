@@ -177,7 +177,12 @@ export class AuthGuard implements CanActivate {
     if (portal)
       admitted = await admitPortal(
         this.reads,
-        { caller, customer, access: customer ? null : { caller, bindings } },
+        {
+          caller,
+          customer,
+          access: customer ? null : { caller, bindings },
+          write: !SAFE_METHODS.has(request.method ?? ''),
+        },
         customer
           ? null
           : previewOf(request.method ?? '', request.headers['x-wilco-preview'], request.url),

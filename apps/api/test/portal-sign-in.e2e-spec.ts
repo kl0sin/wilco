@@ -149,6 +149,22 @@ describe('magic-link sign-in for customers', () => {
     }
   });
 
+  it('queues no link on an install that cannot send mail, answering the same', async () => {
+    const before = (await mails()).length;
+    const noMail = await startApp({ SMTP_URL: undefined, MAIL_FROM: undefined });
+    try {
+      const response = await request(noMail.getHttpServer())
+        .post('/api/auth/sign-in/magic-link')
+        .set('Origin', TEST_ORIGIN)
+        .send({ email: 'marek@northwind.example' })
+        .expect(200);
+      expect(response.body).toEqual({ status: true });
+    } finally {
+      await noMail.close();
+    }
+    expect(await mails()).toHaveLength(before);
+  });
+
   it('refuses a sign-in posted from another site', async () => {
     expect((await signIn('anything', 'https://evil.example').expect(403)).body).toMatchObject({
       code: 'origin_not_allowed',
