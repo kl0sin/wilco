@@ -67,6 +67,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/epic-filter.ts',
   'issues/view-line.ts',
   'issues/view-words.ts',
+  'issues/request-line.ts',
   'issues/testing.ts',
   'ideas/idea-adder.ts',
   'ideas/idea-list.ts',
@@ -94,6 +95,8 @@ const STYLEGUIDE_SHOWS = [
   'settings/settings.store.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',
+  'settings/targets-part.ts',
+  'settings/kinds-editor.ts',
   'attachments/attachments.store.ts',
   'attachments/file-strip.ts',
   'attachments/file-viewer.ts',
@@ -196,6 +199,11 @@ const FEATURE_DOORS = [
   { from: 'issues/comment-form.ts', to: 'attachments/composer-files.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/attachments.store.ts' },
   { from: 'issues/comment-entry.ts', to: 'attachments/comment-files.ts' },
+  // A customer's request's own files under its first entry, as a comment's under it (Customer Service, review I3).
+  { from: 'issues/activity-section.ts', to: 'attachments/attachments.store.ts' },
+  { from: 'issues/activity-section.ts', to: 'attachments/comment-files.ts' },
+  // Customer Service switched in its settings shows in the sidebar's project list at once (review I6).
+  { from: 'settings/service.store.ts', to: 'projects/projects.store.ts' },
   { from: 'issues/markdown-view.ts', to: 'attachments/attachments.store.ts' },
   // The New issue dialog takes files into its description as the issue page's editor does: its own store keeps them unsent till the issue is created, and its own veil (attachments design, "Files in the New issue dialog").
   { from: 'issues/new-issue-dialog.ts', to: 'attachments/attachments.store.ts' },

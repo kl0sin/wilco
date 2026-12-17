@@ -1,12 +1,11 @@
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import type { IssueRequest } from '@wilco/contracts';
-import { ButtonDirective } from '../ui/atoms/button';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { RequestTime, type RequestTimeWords } from '../ui/atoms/request-time';
 import { NOW } from '../ui/format/now';
 import { durationWords } from '../ui/format/pace';
-import { VIEWER_ZONE } from '../ui/format/request-time';
+import { VIEWER_ZONE, requestTimeWords } from '../ui/format/request-time';
 
 /** One part of the targets line: its words, and the chip's tone when it is the request's time now. */
 export interface TargetPart {
@@ -28,10 +27,11 @@ function dayAndTime(at: string, locale: string): string {
 export function targetParts(request: IssueRequest, now: Date, locale: string): TargetPart[] {
   if (!request.live) return [];
   const clock = request.clock;
-  const toneOf = (target: 'reply' | 'solve'): TargetPart['tone'] => {
-    if (clock?.kind !== 'due' || clock.target !== target) return null;
-    if (now.getTime() >= new Date(clock.at).getTime()) return 'late';
-    return now.getTime() >= new Date(clock.soonAt).getTime() ? 'soon' : 'plain';
+  // The request's one time is told by `requestTimeWords`, as on every row and card: its tone here too. A target already past is late whichever target the clock shows.
+  const time = clock ? requestTimeWords(clock, now, VIEWER_ZONE, locale) : null;
+  const toneOf = (target: 'reply' | 'solve', at: string): TargetPart['tone'] => {
+    if (now.getTime() >= new Date(at).getTime()) return 'late';
+    return clock?.kind === 'due' && clock.target === target ? (time?.tone ?? null) : null;
   };
   const parts: TargetPart[] = [];
   const day = request.dayMinutes;
@@ -51,7 +51,7 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
         left <= 0
           ? $localize`First reply ${durationWords(-left)}:time: late`
           : $localize`First reply due in ${durationWords(left)}:time:`,
-      tone: toneOf('reply'),
+      tone: toneOf('reply', request.firstReplyDueAt),
     });
   }
   if (request.solveDueAt) {
@@ -61,20 +61,41 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
         left <= 0
           ? $localize`Solve ${durationWords(-left)}:time: late`
           : $localize`Solve by ${dayAndTime(request.solveDueAt, locale)}:when:`,
-      tone: toneOf('solve'),
+      tone: toneOf('solve', request.solveDueAt),
     });
   }
-  if (!parts.length && request.waitingSince) {
-    const waited = (now.getTime() - new Date(request.waitingSince).getTime()) / 60_000;
-    parts.push({ text: $localize`Waiting ${durationWords(waited)}:time:`, tone: null });
-  }
+  if (!parts.length && clock?.kind === 'waiting' && time)
+    parts.push({ text: time.text, tone: null });
   return parts;
 }
 
-/** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support, with "View as customer" (the portal's preview as the person who raised it, in a new tab); then its targets line. */
+/** "Lena P.", "Lena P. and Marek D.", "Lena P., Marek D. and Ola S.". */
+export function namesWords(names: readonly string[]): string {
+  if (names.length < 2) return names[0] ?? '';
+  return $localize`${names.slice(0, -1).join(', ')}:names: and ${names.at(-1)}:last:`;
+}
+
+/** Who reads a request in the portal (the Details rail's "Who sees it"): its company's people by name, past three "and the rest of <company>", never a number; once it is not live, only the team. */
+export function seenByWords(request: IssueRequest): string {
+  if (!request.live) return $localize`Only the team`;
+  const names = request.seenBy.map((person) => person.name);
+  if (names.length > 3)
+    return $localize`${names.slice(0, 3).join(', ')}:names: and the rest of ${request.company.name}:company:`;
+  return names.length
+    ? namesWords(names)
+    : $localize`Nobody at ${request.company.name}:company: yet`;
+}
+
+/** The portal's preview of the request's company, as the person who raised it when there is one. */
+export function previewOf(request: IssueRequest): string {
+  const person = request.requester ? `&person=${encodeURIComponent(request.requester.id)}` : '';
+  return `/support?preview=${encodeURIComponent(request.company.id)}${person}`;
+}
+
+/** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; then its targets line. "View as customer" is in the Details rail, with the request's rows. */
 @Component({
   selector: 'app-request-line',
-  imports: [ButtonDirective, CustomerFace, Icon, RequestTime],
+  imports: [CustomerFace, Icon, RequestTime],
   template: `
     @let request = this.request();
     <p class="raised">
@@ -91,9 +112,6 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
           >
         }
       </span>
-      <a appButton size="sm" target="_blank" [href]="preview()"
-        ><app-icon name="eye" [size]="14" /><ng-container i18n>View as customer</ng-container></a
-      >
     </p>
     @if (parts().length) {
       <p class="targets">
@@ -150,10 +168,4 @@ export class RequestLine {
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   protected readonly parts = computed(() => targetParts(this.request(), this.now(), this.locale));
-  /** The portal's preview of the request's company, as the person who raised it when there is one. */
-  protected readonly preview = computed(() => {
-    const request = this.request();
-    const person = request.requester ? `&person=${encodeURIComponent(request.requester.id)}` : '';
-    return `/support?preview=${encodeURIComponent(request.company.id)}${person}`;
-  });
 }

@@ -120,12 +120,18 @@ export class AttachmentsStore {
   );
   /** The files everyone reading the issue sees: not held. */
   readonly shown = computed(() => this.items().filter((each) => !each.held));
-  /** The strip's tiles (pictures, PDFs, videos) and rows (any other file), newest first; the description's own files left out, so nothing shows twice in the card. Uploads to the issue stand first. */
+  /** A customer's request's own files (Customer Service design, "kept as sent"): drawn under the customer's first message, so the strip leaves them out. The page sets it from the issue. */
+  readonly apart = signal<ReadonlySet<string>>(new Set());
+  /** The strip's tiles (pictures, PDFs, videos) and rows (any other file), newest first; the description's own files and a request's own left out, so nothing shows twice. Uploads to the issue stand first. */
   readonly tiles = computed(() =>
-    this.shown().filter((each) => !each.inDescription && each.look !== 'file'),
+    this.shown().filter(
+      (each) => !each.inDescription && !this.apart().has(each.id) && each.look !== 'file',
+    ),
   );
   readonly rows = computed(() =>
-    this.shown().filter((each) => !each.inDescription && each.look === 'file'),
+    this.shown().filter(
+      (each) => !each.inDescription && !this.apart().has(each.id) && each.look === 'file',
+    ),
   );
   readonly issueUploads = computed(() => this.uploads().filter((each) => each.target === 'issue'));
   /** Whether a comment carries a file. */

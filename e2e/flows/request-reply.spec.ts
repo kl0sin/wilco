@@ -74,10 +74,53 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await expect(sent).toContainText('Customer sees this');
     expect(await portalTexts(customer, number)).toContain('It goes out in Thursday’s release.');
     // Back on the internal note after the send.
-    await expect(page.getByRole('button', { name: 'Internal note', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    const noteMode = page.getByRole('button', { name: 'Internal note', exact: true });
+    const replyMode = page.getByRole('button', { name: 'Reply to customer', exact: true });
+    await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
+
+    // A note typed in the real editor and Reply pressed at once, inside the editor's rest: the note's text stays the note's, the reply starts empty under its own name, and only the reply is sent to the customer.
+    await page.getByRole('button', { name: 'Write an internal note' }).click();
+    const editor = page.locator('app-comment-composer [contenteditable="true"]');
+    await expect(editor).toBeVisible();
+    await page.keyboard.type('A note for the team only');
+    await replyMode.click();
+    const replyBox = page.getByRole('textbox', { name: 'Reply to customer' });
+    await expect(replyBox).toBeVisible();
+    await expect(replyBox).toHaveText('');
+    await page.keyboard.type('Thanks, it is fixed.');
+    const posted = page.waitForRequest(
+      (asked) => asked.method() === 'POST' && asked.url().endsWith(`/issues/${key}/comments`),
     );
+    await page.getByRole('button', { name: `Send to ${LENA.name}` }).click();
+    expect((await posted).postDataJSON()).toMatchObject({
+      body: 'Thanks, it is fixed.',
+      visibility: 'public',
+    });
+    await expect(page.locator('li', { hasText: 'Thanks, it is fixed.' })).toContainText(
+      'Customer sees this',
+    );
+    const told = await portalTexts(customer, number);
+    expect(told).toContain('Thanks, it is fixed.');
+    expect(told.join(' ')).not.toContain('A note for the team only');
+    // The note waits as the note's own draft.
+    await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /Write an internal note/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Internal note' })).toHaveText(
+      'A note for the team only',
+    );
+
+    // Escape in Reply closes the composer back on the internal note.
+    await replyMode.click();
+    await expect(page.getByRole('textbox', { name: 'Reply to customer' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
+
+    // "View as customer" opens the portal in a new tab and leaves the composer on the internal note.
+    await replyMode.click();
+    const tab = page.context().waitForEvent('page');
+    await page.getByRole('link', { name: 'View as customer' }).click();
+    await (await tab).close();
+    await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await customer.dispose();
   }

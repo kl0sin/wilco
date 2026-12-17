@@ -16,6 +16,7 @@ async function render(
     restored?: boolean;
     kept?: boolean;
     saving?: boolean;
+    teamOnly?: boolean;
   } = {},
 ) {
   const fixture = TestBed.createComponent(DescriptionCard);
@@ -69,6 +70,16 @@ describe('DescriptionCard', () => {
       'Sign in on a tablet.',
       undefined,
     ]);
+  });
+
+  it('says only the team sees a request’s description, and where the customer’s message is (review I3)', async () => {
+    const { el, text } = await render({ teamOnly: true });
+    expect(text(el.querySelector('.team-only'))).toBe('Only the team sees the description');
+    expect(el.textContent).toContain(
+      'The customer’s message, as they sent it, is the activity’s first entry',
+    );
+    TestBed.resetTestingModule();
+    expect((await render()).el.querySelector('.team-only')).toBeNull();
   });
 
   it('says No description. when there is none, with Edit still there', async () => {

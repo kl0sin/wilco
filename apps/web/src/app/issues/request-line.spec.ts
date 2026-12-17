@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import type { IssueRequest } from '@wilco/contracts';
 import { NOW } from '../ui/format/now';
-import { RequestLine, targetParts } from './request-line';
+import { RequestLine, previewOf, seenByWords, targetParts } from './request-line';
 
 const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
 const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -9,7 +9,10 @@ const REQUEST: IssueRequest = {
   number: 14,
   requester: { id: id(1), name: 'Lena P.', image: null },
   company: { id: id(2), name: 'Northwind Logistics', mark: 'Northwind' },
+  title: 'Gate 3 scanner offline',
   message: 'Gate 3 scanner offline.',
+  emailed: [{ id: id(1), name: 'Lena P.', image: null }],
+  seenBy: [{ id: id(1), name: 'Lena P.', image: null }],
   files: [],
   sentAt: '2026-12-17T09:20:00.000Z',
   follows: null,
@@ -57,15 +60,48 @@ describe('targetParts', () => {
   });
 
   it('says how long the customer has waited without targets, and nothing once no longer live', () => {
-    expect(words({ clock: null, firstReplyDueAt: null, firstReplyTargetMinutes: null })).toEqual([
-      ['Waiting 40 min', null],
-    ]);
+    expect(
+      words({
+        clock: { kind: 'waiting', since: '2026-12-17T09:20:00.000Z' },
+        firstReplyDueAt: null,
+        firstReplyTargetMinutes: null,
+      }),
+    ).toEqual([['Waiting 40 min', null]]);
     expect(words({ live: false })).toEqual([]);
+  });
+
+  it('says a solve already past late even while the clock shows the first reply (review minor 20)', () => {
+    expect(
+      words({ solveDueAt: '2026-12-17T12:00:00.000Z' }, new Date('2026-12-17T12:40:00.000Z')),
+    ).toEqual([
+      ['First reply 2 h late', 'late'],
+      ['Solve 40 min late', 'late'],
+    ]);
+  });
+});
+
+describe('seenByWords and previewOf', () => {
+  const person = (n: number, name: string) => ({ id: id(n), name, image: null });
+  it('names the company’s people, the rest of it past three, and only the team once not live', () => {
+    const seen = (seenBy: IssueRequest['seenBy'], live = true) =>
+      seenByWords({ ...REQUEST, seenBy, live });
+    expect(seen([person(1, 'Lena P.')])).toBe('Lena P.');
+    expect(seen([person(1, 'Lena P.'), person(3, 'Marek D.'), person(4, 'Ola S.')])).toBe(
+      'Lena P., Marek D. and Ola S.',
+    );
+    expect(
+      seen([person(1, 'Lena P.'), person(3, 'Marek D.'), person(4, 'Ola S.'), person(5, 'Ewa N.')]),
+    ).toBe('Lena P., Marek D., Ola S. and the rest of Northwind Logistics');
+    expect(seen([], false)).toBe('Only the team');
+  });
+
+  it('opens the preview as the person who raised it', () => {
+    expect(previewOf(REQUEST)).toBe(`/support?preview=${id(2)}&person=${id(1)}`);
   });
 });
 
 describe('RequestLine', () => {
-  it('says who raised it and opens the preview as that person', async () => {
+  it('says who raised it, and the time as a chip', async () => {
     TestBed.configureTestingModule({ providers: [{ provide: NOW, useValue: () => NOW_AT }] });
     const fixture = TestBed.createComponent(RequestLine);
     fixture.componentRef.setInput('request', REQUEST);
@@ -74,12 +110,6 @@ describe('RequestLine', () => {
     expect(el.querySelector('.raised .words')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Raised by Lena P., Northwind Logistics, through support',
     );
-    const view = el.querySelector('a')!;
-    expect([
-      view.textContent?.trim(),
-      view.getAttribute('href'),
-      view.getAttribute('target'),
-    ]).toEqual(['View as customer', `/support?preview=${id(2)}&person=${id(1)}`, '_blank']);
     expect(el.querySelector('.targets app-request-time')?.getAttribute('data-tone')).toBe('soon');
   });
 });

@@ -81,6 +81,7 @@ export type CommentReason =
   | 'archived'
   | 'too_large'
   | 'reply_mentions'
+  | 'not_a_request'
   | 'not_saved'
   | 'dropped';
 /** `comment`: the comment as the server answered it (null for a delete). */
@@ -140,6 +141,8 @@ const COMMENT_REASONS: Readonly<Record<string, CommentReason>> = {
   project_archived: 'archived',
   // An edit of a reply to the customer that adds a mention (Customer Service design: a reply mentions nobody).
   reply_mentions: 'reply_mentions',
+  // A reply to a request that no longer takes one (its Customer Service switched off, or its company's access taken, while it was written).
+  not_a_request: 'not_a_request',
 };
 /** A deleted comment holds no text, whatever an answer sent (comments design "Rendering and safety"). */
 const blanked = <T extends Comment>(comment: T): T =>

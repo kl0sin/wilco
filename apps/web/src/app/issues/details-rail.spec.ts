@@ -186,6 +186,65 @@ describe('DetailsRail', () => {
     ]);
   });
 
+  it('draws a request’s customer as a customer and names who asked, the request and who sees it (review I3, I4)', async () => {
+    const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
+    const marek = { id: '019aa0c0-0000-7000-8000-000000000912', name: 'Marek D.', image: null };
+    const request = {
+      number: 14,
+      requester: lena,
+      company: {
+        id: '019aa0c0-0000-7000-8000-000000000990',
+        name: 'Northwind Logistics',
+        mark: 'Northwind',
+      },
+      title: 'Gate 3 scanner offline',
+      message: 'Gate 3 scanner offline.',
+      emailed: [lena],
+      seenBy: [lena, marek],
+      files: [],
+      sentAt: '2026-12-17T09:20:00.000Z',
+      follows: null,
+      clock: null,
+      waitingSince: '2026-12-17T09:20:00.000Z',
+      firstReplyDueAt: null,
+      firstRepliedAt: null,
+      firstReplyMinutes: null,
+      firstReplyTargetMinutes: null,
+      solveDueAt: null,
+      dayMinutes: 480,
+      live: true,
+    };
+    const { el, rows, fixture } = await render(
+      fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000555',
+        key: 'FLT-14',
+        reporter: lena,
+        request,
+        customer: { company: 'Northwind', state: 'with_team', clock: null },
+      }),
+    );
+    const viewed = vi.fn();
+    fixture.componentInstance.viewedAs.subscribe(viewed);
+    expect(rows()).toEqual(
+      expect.arrayContaining([
+        // The dashed face's initial, then the name.
+        ['Reporter', 'L Lena P.'],
+        ['Requested by', 'L Lena P., Northwind Logistics'],
+        ['Request', '14 · Waiting for the team'],
+        ['Who sees it', 'Lena P. and Marek D.'],
+      ]),
+    );
+    // The customer's face, never a colleague's, in Reporter and Requested by.
+    expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(2);
+    const link = [...el.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('View as customer'),
+    )!;
+    expect(link.getAttribute('target')).toBe('_blank');
+    link.addEventListener('click', (event) => event.preventDefault());
+    link.click();
+    expect(viewed).toHaveBeenCalledTimes(1);
+  });
+
   it('lists the rows in the mockup’s order with their values', async () => {
     const { el, rows } = await render();
     expect(rows()).toEqual([

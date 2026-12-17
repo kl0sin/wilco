@@ -20,6 +20,7 @@ import type {
   CustomValue,
   EpicRef,
   Issue,
+  IssueRequest,
   Priority,
   PersonRef,
   ProjectDetail,
@@ -33,7 +34,12 @@ import { WhereCard, furthest, sinceDay } from '../code/where-card';
 import { SessionStore } from '../session/session.store';
 import { formatDay } from '../ui/atoms/sprint-meter';
 import { NOW } from '../ui/format/now';
+import { ButtonDirective } from '../ui/atoms/button';
+import { CustomerFace } from '../ui/atoms/customer-face';
+import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
+import { requestStateWords } from '../ui/format/request-time';
+import { previewOf, seenByWords } from './request-line';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { SizeLabel } from '../ui/atoms/size-label';
@@ -91,6 +97,9 @@ import { WhoTag } from '../ui/atoms/who-tag';
   selector: 'app-details-rail',
   imports: [
     WhoTag,
+    ButtonDirective,
+    CustomerFace,
+    Icon,
     ColourProperty,
     CustomFieldProperty,
     DatePipe,
@@ -215,6 +224,13 @@ import { WhoTag } from '../ui/atoms/who-tag';
       min-inline-size: 0;
       padding-inline: var(--space-8);
     }
+    .value > app-customer-face {
+      margin-inline-end: var(--space-6);
+    }
+    .said {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
     .line {
       min-inline-size: 0;
       overflow: hidden;
@@ -316,6 +332,22 @@ export class DetailsRail {
   protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
+  /** "View as customer" was followed: the page puts the composer back on the internal note. */
+  readonly viewedAs = output();
+  /** The reporter's name when it is the customer who raised the request: drawn with the customer's face. */
+  protected readonly customerReporter = computed(() => {
+    const issue = this.issue();
+    const requester = issue.request?.requester;
+    return requester && issue.reporter?.id === requester.id ? requester.name : null;
+  });
+  protected readonly stateWords = requestStateWords;
+  protected readonly seenBy = seenByWords;
+  protected readonly preview = previewOf;
+  protected requestedBy(request: IssueRequest): string {
+    return request.requester
+      ? `${request.requester.name}, ${request.company.name}`
+      : request.company.name;
+  }
   private readonly tags = inject(LIVE_TAGS, { optional: true });
   /** Who changed a field just now, by its history name (`status`, `assignee`, …): a list of one while the tag stands, so a tag shown again is drawn anew. */
   protected whoOf(field: string): Who[] {

@@ -53,6 +53,14 @@ const SAVING = $localize`Saving the description…`;
         } @else {
           <h2 i18n>Description</h2>
         }
+        @if (teamOnly()) {
+          <!-- A customer's request (Customer Service prototype, screen 8): the portal never shows the issue's own text. -->
+          <span class="team-only"
+            ><app-icon name="lock" [size]="12" /><ng-container i18n
+              >Only the team sees the description</ng-container
+            ></span
+          >
+        }
         @if (canEdit() && !editing()) {
           @if (files) {
             <!-- Attach a file (attachments design, take B): the system's picker; no key of its own. -->
@@ -132,6 +140,17 @@ const SAVING = $localize`Saving the description…`;
         />
       } @else if (shown() ?? description(); as source) {
         <app-markdown [source]="source" />
+        @if (teamOnly()) {
+          <p class="note" i18n>
+            The customer’s message, as they sent it, is the activity’s first entry, at the bottom of
+            the list.
+          </p>
+        }
+      } @else if (teamOnly()) {
+        <p class="none" i18n>
+          No description. The customer’s message, as they sent it, is the activity’s first entry, at
+          the bottom of the list.
+        </p>
       } @else {
         <!-- A release's card puts its own empty state here ("No description yet." and "Draft from the issues"). -->
         <ng-content select="[empty]"><p class="none" i18n>No description.</p></ng-content>
@@ -214,6 +233,21 @@ const SAVING = $localize`Saving the description…`;
     }
     .kept + .edit {
       margin-inline-start: 0;
+    }
+    /* The lock line takes the push to the end; Attach, Draft kept and Edit follow it. */
+    .team-only {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      margin-inline-start: auto;
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+    .head:has(.team-only) {
+      flex-wrap: wrap;
+    }
+    .team-only ~ :is(.edit, .kept) {
+      margin-inline-start: var(--space-6);
     }
     /* An idea's long heading leaves no room beside Edit under 640: the clock stands in E's cap's own box, the cap hidden meanwhile (Edit keeps its shortcut in aria-keyshortcuts), and its words are kept for screen readers only, so the heading, Edit and the card stay exactly where they were (review 1 of the issue preview's delivery 1). */
     .kept-words {
@@ -298,6 +332,8 @@ export class DescriptionCard {
   protected readonly ids = inject(ID_PREFIX);
   readonly description = input.required<string>();
   readonly canEdit = input(false);
+  /** A customer's request: "Only the team sees the description", and where the customer's own message is. */
+  readonly teamOnly = input(false);
   /** An idea's page (ideas design, "Why it matters, and for whom"): the card's heading, the Markdown it shows (the description after its pitch) and the line over the editor, which edits the whole description. Null for an issue's Description. */
   readonly heading = input<string | null>(null);
   readonly shown = input<string | null>(null);

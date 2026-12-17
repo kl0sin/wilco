@@ -21,6 +21,8 @@ import type {
 } from '@wilco/contracts';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
+import { AttachmentsStore } from '../attachments/attachments.store';
+import { CommentFiles } from '../attachments/comment-files';
 import { CustomerFace } from '../ui/atoms/customer-face';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
@@ -116,6 +118,7 @@ function release(card: HTMLElement, shrunk: number): void {
     EntriesFoot,
     ActivityList,
     CommentComposer,
+    CommentFiles,
     CustomerFace,
     DatePipe,
     Icon,
@@ -222,7 +225,13 @@ function release(card: HTMLElement, shrunk: number): void {
                         ></span
                       >
                     </p>
+                    <p class="as-sent">
+                      <ng-container i18n>As sent:</ng-container>&ngsp;<b>{{ sent.title }}</b>
+                    </p>
                     <p class="message">{{ sent.message }}</p>
+                    @if (files && sent.files.length) {
+                      <app-comment-files [ids]="fileIds(sent)" />
+                    }
                   </div>
                   <time [attr.datetime]="sent.sentAt">{{
                     sent.sentAt | date: 'EEE d MMM, HH:mm'
@@ -288,6 +297,14 @@ function release(card: HTMLElement, shrunk: number): void {
       font-size: var(--fs-caption);
       font-weight: var(--fw-semibold);
       white-space: nowrap;
+    }
+    .first-entry .as-sent {
+      margin-block-start: var(--space-4);
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+    .first-entry .as-sent b {
+      color: var(--text);
     }
     .first-entry .message {
       margin-block-start: var(--space-4);
@@ -431,8 +448,29 @@ export class ActivitySection {
   readonly limit = input<number | null>(null);
   /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */
   readonly foot = input<{ key: string } | null>(null);
-  protected readonly drawn = computed(() => {
+  /** The stream as drawn: while a request's first entry stands at its end, the rows of the customer raising it in the portal (its "created" and its own files) fold into that entry, which already says them (review I3); under Changes they stay. */
+  private readonly stream = computed(() => {
     const items = this.items();
+    const sent = this.request();
+    if (!sent || this.hasMore() || this.show() === 'changes') return items;
+    const own = new Set(sent.files.map((file) => file.name));
+    return items.filter(
+      (item) =>
+        item.type !== 'change' ||
+        item.via !== 'portal' ||
+        !item.changes.every(
+          (change) =>
+            change.kind === 'created' ||
+            (change.kind === 'attachment_added' && own.has(change.newDisplay ?? '')),
+        ),
+    );
+  });
+  protected fileIds(sent: IssueRequest): string[] {
+    return sent.files.map((file) => file.id);
+  }
+  protected readonly files = inject(AttachmentsStore, { optional: true });
+  protected readonly drawn = computed(() => {
+    const items = this.stream();
     const limit = this.limit();
     if (limit === null) return items;
     const shown = foldOrderMoves(items);
@@ -446,7 +484,7 @@ export class ActivitySection {
   });
   protected readonly toPage = computed(() => {
     const foot = this.foot();
-    return foot && (this.drawn().length < this.items().length || this.hasMore()) ? foot : null;
+    return foot && (this.drawn().length < this.stream().length || this.hasMore()) ? foot : null;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -543,7 +581,7 @@ export class ActivitySection {
 
   /** The row of the entry at this place in the list, to put focus on (the first of a page that arrived), or null. Order moves fold into the newest of their run (plan decision 40), so this is the first shown row from that entry on, or the row an entry there folded into. Only the stream's own rows count, never a list inside a comment. */
   row(index: number): HTMLElement | null {
-    const items = this.items();
+    const items = this.stream();
     const shown = foldOrderMoves(items);
     const from = items.slice(index).find((item) => shown.includes(item));
     // None shown from there on: those entries folded into the last row shown.

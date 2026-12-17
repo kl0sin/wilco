@@ -55,7 +55,16 @@
       <div>
         <dt i18n>Reporter</dt>
         <dd>
-          <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+          @if (customerReporter(); as name) {
+            <!-- A customer who raised it through support is drawn as a customer, never as a colleague (Customer Service design). -->
+            <span class="value"
+              ><app-customer-face [name]="name" [size]="20" /><span class="said">{{
+                name
+              }}</span></span
+            >
+          } @else {
+            <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+          }
         </dd>
       </div>
       <div class="group">
@@ -353,6 +362,41 @@
           </dd>
         </div>
       }
+      @if (issue().request; as request) {
+        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number and state for its company, and who reads it in the portal. -->
+        <div class="group">
+          <dt i18n>Requested by</dt>
+          <dd>
+            <span class="value"
+              ><app-customer-face
+                [name]="request.requester?.name ?? request.company.name"
+                [size]="20"
+              /><span class="said">{{ requestedBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Request</dt>
+          <dd>
+            <span class="value"
+              ><span class="said"
+                >{{ request.number }}
+                @if (issue().customer; as mark) {
+                  · {{ stateWords(mark.state) }}
+                }
+              </span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Who sees it</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ seenBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+      }
       <div class="group">
         <dt i18n>Created</dt>
         <dd>
@@ -364,6 +408,14 @@
         </dd>
       </div>
     </dl>
+    @if (issue().request; as request) {
+      <!-- The portal as this request's company sees it, as the person who raised it, in a new tab; the composer goes back to the internal note (review I1). -->
+      <div class="from-code">
+        <a appButton size="sm" target="_blank" [href]="preview(request)" (click)="viewedAs.emit()"
+          ><app-icon name="eye" [size]="14" /><ng-container i18n>View as customer</ng-container></a
+        >
+      </div>
+    }
     <!-- "From the code" (release planning design, "The issue"): the issue's pending suggestion with Move and Keep, or its kept line, under a hairline in the card's own padding. -->
     @if (where()?.suggestion; as suggestion) {
       <div class="from-code">

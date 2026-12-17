@@ -62,7 +62,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
-import { RequestLine } from './request-line';
+import { RequestLine, namesWords } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
 import {
@@ -126,6 +126,8 @@ const epicGone = (epic: string) =>
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
 /** An edit of a reply to the customer that adds a mention (422 `reply_mentions`). */
 const REPLY_MENTIONS = $localize`Not saved: a reply to the customer mentions nobody. Take the mention out, or write it as a note.`;
+/** A reply refused with 422 `not_a_request`: the request stopped taking replies while it was written. */
+const NOT_A_REQUEST = $localize`Not sent: this request no longer takes replies to the customer. Your text is kept; write it as a note.`;
 
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
@@ -589,18 +591,14 @@ export class IssueWork {
   protected readonly replyTo = computed(() => {
     const request = this.store.issue()?.request;
     if (!request?.live) return null;
-    const names = new Map<string, string>();
-    if (request.requester) names.set(request.requester.id, request.requester.name);
-    for (const item of [...this.store.activity()].reverse())
-      if (item.type === 'comment' && item.customer) names.set(item.author.id, item.author.name);
-    const people = [...names.values()];
-    const first = people[0] ?? request.company.name;
+    // From the request itself, by the mail's own rule, whatever the activity's filter or paging shows (review I2); the person who raised it first.
+    const people = [...request.emailed].sort(
+      (a, b) => Number(b.id === request.requester?.id) - Number(a.id === request.requester?.id),
+    );
+    const first = people[0]?.name ?? request.company.name;
     return {
       first,
-      people:
-        people.length > 1
-          ? $localize`${people.slice(0, -1).join(', ')}:names: and ${people.at(-1)}:last:`
-          : first,
+      people: people.length ? namesWords(people.map((person) => person.name)) : first,
       company: request.company.name,
     };
   });
@@ -909,6 +907,10 @@ export class IssueWork {
   }
 
   constructor() {
+    // A request's own files stand under the customer's first message, not in the description's strip (review I3).
+    effect(() =>
+      this.files.apart.set(new Set(this.store.issue()?.request?.files.map((file) => file.id))),
+    );
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
     // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.
@@ -1634,6 +1636,10 @@ export class IssueWork {
     switch (outcome.reason) {
       case 'too_large':
         this.composerStatus.set(TOO_LARGE);
+        break;
+      case 'not_a_request':
+        this.composerStatus.set(NOT_A_REQUEST);
+        announcePolitely(this.injector, NOT_A_REQUEST);
         break;
       case 'id_conflict':
         this.composerStatus.set(ID_CONFLICT);

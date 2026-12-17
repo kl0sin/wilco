@@ -202,6 +202,7 @@
             [ideaGroups]="idea()?.rail ?? []"
             [ideaLeft]="idea()?.railLeft ?? 1"
             [environments]="railWhere()"
+            (viewedAs)="composeMode('note')"
           >
             @if (isIdea()) {
               <span health>
@@ -218,6 +219,7 @@
             ) {
               <app-description-card
                 [description]="issue.description"
+                [teamOnly]="!!issue.request"
                 [canEdit]="canUpdate()"
                 [editing]="editor.editingDescription()"
                 [draft]="editor.descriptionDraft()"
