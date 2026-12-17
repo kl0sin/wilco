@@ -367,8 +367,8 @@ describe('Styleguide', () => {
         ),
       );
     }
-    // Each of the one long page's 32 sections, and Connect's, Help's and the support portal's since, on exactly one category's page.
-    expect([drawn.length, new Set(drawn).size]).toEqual([35, 35]);
+    // Each of the one long page's 32 sections, and Connect's, Help's, the support portal's and Customer Service's three (request atoms, request parts, service settings) since, on exactly one category's page.
+    expect([drawn.length, new Set(drawn).size]).toEqual([38, 38]);
   });
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {
