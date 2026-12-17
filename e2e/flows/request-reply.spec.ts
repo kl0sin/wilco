@@ -106,12 +106,16 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     expect(await portalTexts(customer, number)).not.toContain('Release is Thursday 18:00.');
 
     // A reply on purpose: its own mode, its own line, the orange button; Ctrl/⌘+Enter sends nothing.
+    // Choosing the mode puts the caret in its editor: the letters typed next are text, never the page's shortcuts (L links, F follows, X answers; team review I4).
     await page.getByRole('button', { name: 'Reply to customer' }).click();
-    await page.getByRole('button', { name: 'Write a reply to the customer' }).click();
+    const reply = page.getByRole('textbox', { name: 'Reply to customer' });
+    await expect(reply).toBeFocused();
+    await page.keyboard.type('l f x');
+    await expect(reply).toHaveText('l f x');
+    await expect(page.locator('app-link-picker')).toHaveCount(0);
     await expect(page.locator('app-comment-composer .to')).toContainText(
       `${LENA.name} gets it by email`,
     );
-    const reply = page.getByRole('textbox', { name: 'Reply to customer' });
     await reply.fill('It goes out in Thursday’s release.');
     await reply.press('ControlOrMeta+Enter');
     await checkAccessibility(page, 'A request, writing a reply');

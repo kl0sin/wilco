@@ -1598,11 +1598,13 @@ export class IssueWork {
     this.app.tick();
   }
 
-  /** Internal note or Reply to customer: each keeps its own draft; an open form keeps the caret. */
-  protected composeMode(mode: 'note' | 'reply'): void {
+  /** Internal note or Reply to customer: each keeps its own draft. Chosen by the person (`write`), the mode's editor opens with the caret in it, so the next letters are typed there and never act as the page's shortcuts (team review I4); View as customer only puts the note back. */
+  protected composeMode(mode: 'note' | 'reply', write = false): void {
     this.composerStatus.set(null);
     this.editor.setComposerMode(mode);
-    if (this.editor.composerOpen()) this.soon(() => this.activity()?.composerRow()?.focusForm());
+    if (write && !this.editor.composerOpen()) this.openComposer();
+    else if (this.editor.composerOpen())
+      this.soon(() => this.activity()?.composerRow()?.focusForm());
   }
 
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
