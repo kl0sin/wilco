@@ -67,6 +67,33 @@
           }
         </dd>
       </div>
+      @if (issue().request; as request) {
+        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number, kind and state for its company, and who reads it in the portal; right under Reporter, before the project's fields can say otherwise (design review I2). -->
+        <div class="group">
+          <dt i18n>Requested by</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ requestedBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Request</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ requestWords() }}</span></span
+            >
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Who sees it</dt>
+          <dd>
+            <span class="value"
+              ><span class="said">{{ seenBy(request) }}</span></span
+            >
+          </dd>
+        </div>
+      }
       <div class="group">
         <dt i18n>Type</dt>
         <dd [class.wl-fade-in]="whoOf('type').length > 0">
@@ -359,33 +386,6 @@
               (changed)="pickValue(field.id, $event)"
               (opened)="pinValue(field.id)"
             />
-          </dd>
-        </div>
-      }
-      @if (issue().request; as request) {
-        <!-- A customer's request (Customer Service prototype, screen 8): who asked, its number and state for its company, and who reads it in the portal. -->
-        <div class="group">
-          <dt i18n>Requested by</dt>
-          <dd>
-            <span class="value"
-              ><span class="said">{{ requestedBy(request) }}</span></span
-            >
-          </dd>
-        </div>
-        <div>
-          <dt i18n>Request</dt>
-          <dd>
-            <span class="value"
-              ><span class="said">{{ requestWords() }}</span></span
-            >
-          </dd>
-        </div>
-        <div>
-          <dt i18n>Who sees it</dt>
-          <dd>
-            <span class="value"
-              ><span class="said">{{ seenBy(request) }}</span></span
-            >
           </dd>
         </div>
       }

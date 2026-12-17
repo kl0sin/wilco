@@ -340,13 +340,13 @@ export class DetailsRail {
     const requester = issue.request?.requester;
     return requester && issue.reporter?.id === requester.id ? requester.name : null;
   });
-  /** "14 · Waiting for the team": the request's number for its company and its state. */
+  /** "14 · Something is broken · Waiting for the team": the request's number for its company, the kind its customer chose, and its state. */
   protected readonly requestWords = computed(() => {
-    const { request, customer } = this.issue();
+    const request = this.issue().request;
     if (!request) return '';
-    return customer
-      ? `${request.number} · ${requestStateWords(customer.state)}`
-      : `${request.number}`;
+    return [request.number, request.kind, requestStateWords(request.state)]
+      .filter((part) => part !== null)
+      .join(' · ');
   });
   protected readonly seenBy = seenByWords;
   protected readonly preview = previewOf;

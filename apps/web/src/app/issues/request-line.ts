@@ -22,10 +22,12 @@ function dayAndTime(at: string, locale: string): string {
 }
 
 /**
- * The targets line of a request (Customer Service plan, Task 7): "First reply due in 40 min · Solve by Wed 23 Dec, 15:20", the part that is the request's time now a chip (orange in its last quarter, the danger tint once late: "First reply 2 h late"); after the first reply "Replied in 2 h, target 4 h · Solve by …"; without targets how long the customer has waited ("Waiting 19 h"); nothing once the request is no longer live or nothing is due and nobody waits.
+ * The targets line of a request (Customer Service plan, Task 7): "First reply due in 40 min · Solve by Wed 23 Dec, 15:20", the part that is the request's time now a chip (orange in its last quarter, the danger tint once late: "First reply 2 h late"); after the first reply "Replied in 2 h, target 4 h · Solve by …"; once solved "Solved in 2 days, target 2 days" and nothing due or late; without targets how long the customer has waited ("Waiting 19 h"); nothing once the request is no longer live or nothing is due and nobody waits.
  */
 export function targetParts(request: IssueRequest, now: Date, locale: string): TargetPart[] {
   if (!request.live) return [];
+  // Solved or closed: nothing is due any more and nothing is late (team review I2).
+  const finished = request.state === 'solved' || request.state === 'closed';
   const clock = request.clock;
   // The request's one time is told by `requestTimeWords`, as on every row and card: its tone here too. A target already past is late whichever target the clock shows.
   const time = clock ? requestTimeWords(clock, now, VIEWER_ZONE, locale) : null;
@@ -44,7 +46,7 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
           : $localize`Replied in ${took}:time:, target ${durationWords(request.firstReplyTargetMinutes, day)}:target:`,
       tone: null,
     });
-  } else if (request.firstReplyDueAt) {
+  } else if (request.firstReplyDueAt && !finished) {
     const left = (new Date(request.firstReplyDueAt).getTime() - now.getTime()) / 60_000;
     parts.push({
       text:
@@ -54,7 +56,16 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
       tone: toneOf('reply', request.firstReplyDueAt),
     });
   }
-  if (request.solveDueAt) {
+  if (request.state === 'solved' && request.solveMinutes !== null) {
+    const took = durationWords(request.solveMinutes, day);
+    parts.push({
+      text:
+        request.solveTargetMinutes === null
+          ? $localize`Solved in ${took}:time:`
+          : $localize`Solved in ${took}:time:, target ${durationWords(request.solveTargetMinutes, day)}:target:`,
+      tone: null,
+    });
+  } else if (request.solveDueAt && !finished) {
     const left = (new Date(request.solveDueAt).getTime() - now.getTime()) / 60_000;
     parts.push({
       text:
@@ -64,7 +75,7 @@ export function targetParts(request: IssueRequest, now: Date, locale: string): T
       tone: toneOf('solve', request.solveDueAt),
     });
   }
-  if (!parts.length && clock?.kind === 'waiting' && time)
+  if (!parts.length && !finished && clock?.kind === 'waiting' && time)
     parts.push({ text: time.text, tone: null });
   return parts;
 }
@@ -86,10 +97,10 @@ export function seenByWords(request: IssueRequest): string {
     : $localize`Nobody at ${request.company.name}:company: yet`;
 }
 
-/** The portal's preview of the request's company, as the person who raised it when there is one. */
+/** The portal's preview of this request, as its company and the person who raised it see it (team review I3, as the prototype opens it). */
 export function previewOf(request: IssueRequest): string {
   const person = request.requester ? `&person=${encodeURIComponent(request.requester.id)}` : '';
-  return `/support?preview=${encodeURIComponent(request.company.id)}${person}`;
+  return `/support/requests/${request.number}?preview=${encodeURIComponent(request.company.id)}${person}`;
 }
 
 /** Under a request's title (Customer Service design, "The issue page of a request"): who raised it, for which company, through support; then its targets line. "View as customer" is in the Details rail, with the request's rows. */

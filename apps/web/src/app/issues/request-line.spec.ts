@@ -7,6 +7,8 @@ const NOW_AT = new Date('2026-12-17T10:00:00.000Z');
 const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const REQUEST: IssueRequest = {
   number: 14,
+  kind: 'Something is broken',
+  state: 'with_team',
   requester: { id: id(1), name: 'Lena P.', image: null },
   company: { id: id(2), name: 'Northwind Logistics', mark: 'Northwind' },
   emailed: [{ id: id(1), name: 'Lena P.', image: null }],
@@ -25,6 +27,8 @@ const REQUEST: IssueRequest = {
   firstReplyMinutes: null,
   firstReplyTargetMinutes: 80,
   solveDueAt: null,
+  solveMinutes: null,
+  solveTargetMinutes: null,
   dayMinutes: 480,
   live: true,
 };
@@ -67,6 +71,31 @@ describe('targetParts', () => {
     expect(words({ live: false })).toEqual([]);
   });
 
+  it('says how solving went once solved, never a due or late time; nothing of the solve once closed (team review I2)', () => {
+    const later = new Date('2026-12-30T10:00:00.000Z');
+    const solved = {
+      state: 'solved' as const,
+      clock: null,
+      firstRepliedAt: '2026-12-17T09:50:00.000Z',
+      firstReplyMinutes: 30,
+      solveDueAt: '2026-12-21T14:00:00.000Z',
+      solveMinutes: 960,
+      solveTargetMinutes: 1440,
+    };
+    expect(words(solved, later)).toEqual([
+      ['Replied in 30 min, target 1 h', null],
+      ['Solved in 2 days, target 3 days', null],
+    ]);
+    expect(words({ ...solved, solveTargetMinutes: null, solveDueAt: null }, later)[1]).toEqual([
+      'Solved in 2 days',
+      null,
+    ]);
+    // Solved before any reply, and closed: nothing is late.
+    expect(
+      words({ ...solved, state: 'closed', firstRepliedAt: null, solveMinutes: null }, later),
+    ).toEqual([]);
+  });
+
   it('says a solve already past late even while the clock shows the first reply (review minor 20)', () => {
     expect(
       words({ solveDueAt: '2026-12-17T12:00:00.000Z' }, new Date('2026-12-17T12:40:00.000Z')),
@@ -92,8 +121,8 @@ describe('seenByWords and previewOf', () => {
     expect(seen([], false)).toBe('Only the team');
   });
 
-  it('opens the preview as the person who raised it', () => {
-    expect(previewOf(REQUEST)).toBe(`/support?preview=${id(2)}&person=${id(1)}`);
+  it('opens the preview of this request as the person who raised it (team review I3)', () => {
+    expect(previewOf(REQUEST)).toBe(`/support/requests/14?preview=${id(2)}&person=${id(1)}`);
   });
 });
 

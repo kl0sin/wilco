@@ -23,6 +23,8 @@ const OLA = person(13, 'Ola S.');
 /** Request 14 of Northwind Logistics, its first reply due in 40 minutes (in its last quarter: the orange ring). */
 const REQUEST: IssueRequest = {
   number: 14,
+  kind: 'Something is broken',
+  state: 'with_team',
   requester: LENA,
   company: {
     id: '019aa0c0-0000-7000-8000-000000000990',
@@ -40,6 +42,8 @@ const REQUEST: IssueRequest = {
   firstReplyMinutes: null,
   firstReplyTargetMinutes: 200,
   solveDueAt: at(6 * 24 * 60),
+  solveMinutes: null,
+  solveTargetMinutes: null,
   dayMinutes: 480,
   live: true,
 };
@@ -64,6 +68,14 @@ const WAITING: IssueRequest = {
   firstReplyDueAt: null,
   firstReplyTargetMinutes: null,
   solveDueAt: null,
+};
+const SOLVED: IssueRequest = {
+  ...REPLIED,
+  state: 'solved',
+  clock: null,
+  solveDueAt: at(-60),
+  solveMinutes: 960,
+  solveTargetMinutes: 1440,
 };
 
 /** A customer's message and the team's reply, as the stream holds them (newest first). */
@@ -108,7 +120,9 @@ const STREAM: ActivityItem[] = [
   imports: [ActivitySection, DescriptionCard, DetailsRail, RequestLine],
   providers: [{ provide: NOW, useValue: () => SAMPLE_NOW }],
   template: `
-    <h3 i18n>The line under the title: due soon, late, replied, and waiting without targets</h3>
+    <h3 i18n>
+      The line under the title: due soon, late, replied, waiting without targets, and solved
+    </h3>
     <div class="lines">
       @for (request of lines; track $index) {
         <app-request-line [request]="request" />
@@ -178,7 +192,7 @@ export class RequestParts {
   protected readonly project = FLEET;
   protected readonly request = REQUEST;
   protected readonly description = DESCRIPTION;
-  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING];
+  protected readonly lines = [REQUEST, LATE, REPLIED, WAITING, SOLVED];
   protected readonly stream = STREAM;
   protected readonly issue = fleetIssue({
     reporter: LENA,

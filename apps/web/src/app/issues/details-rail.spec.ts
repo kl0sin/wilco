@@ -191,6 +191,8 @@ describe('DetailsRail', () => {
     const marek = { id: '019aa0c0-0000-7000-8000-000000000912', name: 'Marek D.', image: null };
     const request = {
       number: 14,
+      kind: 'Something is broken',
+      state: 'with_team' as const,
       requester: lena,
       company: {
         id: '019aa0c0-0000-7000-8000-000000000990',
@@ -211,6 +213,8 @@ describe('DetailsRail', () => {
       firstReplyMinutes: null,
       firstReplyTargetMinutes: null,
       solveDueAt: null,
+      solveMinutes: null,
+      solveTargetMinutes: null,
       dayMinutes: 480,
       live: true,
     };
@@ -225,12 +229,21 @@ describe('DetailsRail', () => {
     );
     const viewed = vi.fn();
     fixture.componentInstance.viewedAs.subscribe(viewed);
+    // Right under Reporter, before Type and the project's fields (design review I2), with the kind its customer chose.
+    const terms = rows().map(([term]) => term);
+    expect(terms.slice(terms.indexOf('Reporter'), terms.indexOf('Reporter') + 5)).toEqual([
+      'Reporter',
+      'Requested by',
+      'Request',
+      'Who sees it',
+      'Type',
+    ]);
     expect(rows()).toEqual(
       expect.arrayContaining([
         // The dashed face's initial, then the name.
         ['Reporter', 'L Lena P.'],
         ['Requested by', 'Lena P., Northwind Logistics'],
-        ['Request', '14 · Waiting for the team'],
+        ['Request', '14 · Something is broken · Waiting for the team'],
         ['Who sees it', 'Lena P. and Marek D.'],
       ]),
     );
