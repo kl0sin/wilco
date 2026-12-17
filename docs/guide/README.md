@@ -28,6 +28,7 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Change an issue's details](issues/change-an-issues-details.md): assignee, priority, size, labels and more.
 - [Move an issue through the workflow](issues/move-an-issue-through-the-workflow.md)
 - [Comment and mention people](issues/comment-and-mention-people.md)
+- [Answer a customer](issues/answer-a-customer.md): notes and replies, the company mark, the Customer requests queue.
 - [Attach files](issues/attach-files.md)
 - [Link issues](issues/link-issues.md): blocked by, blocks, duplicates, relates to.
 - [Preview an issue without leaving the list](issues/preview-an-issue.md)
@@ -78,4 +79,5 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Move issues with their code](admin/move-issues-with-their-code.md)
 - [Start the Ideas board](admin/start-the-ideas-board.md)
 - [Archive a project](admin/archive-a-project.md)
+- [Run Customer Service](admin/run-customer-service.md): companies, the portal, targets, View as customer.
 - [Who sees what](admin/who-sees-what.md): every role, side by side.
