@@ -206,7 +206,8 @@ describe('portal reads', () => {
       number: 1,
       title: 'Gate 3 scanner offline',
       raisedByYou: true,
-      kind: 'I have a question',
+      // The software template has no Story: "I have a question" and "I'd like something new" both make a Task, so which one the customer chose is not known, and neither is said.
+      kind: null,
       state: 'team_replied',
       finishedAt: null,
       messages: [
@@ -234,6 +235,14 @@ describe('portal reads', () => {
       lastBy: 'Anna K.',
       lastByYou: false,
     });
+    // Once only one kind names the type, it is said.
+    await rows(sql`update service_request_kind k set issue_type_id = b.issue_type_id
+      from service_request_kind b
+      where k.project_id = ${dsp}::uuid and k.label = 'I''d like something new'
+        and b.project_id = k.project_id and b.label = 'Something is broken'`);
+    expect(
+      portalRequestSchema.parse((await portal(lena, '/requests/1').expect(200)).body).kind,
+    ).toBe('I have a question');
   });
 
   it('says solved and closed in words, and since when', async () => {
@@ -242,7 +251,8 @@ describe('portal reads', () => {
     await transition(gate.key, 'Done');
     expect((await list()).items[0]!.state).toBe('solved');
     const solved = await finished();
-    expect(Date.now() - Date.parse(solved!)).toBeLessThan(60_000);
+    const { now } = await one(sql<{ now: Date }>`select now() as now`);
+    expect(Math.abs(now.getTime() - Date.parse(solved!))).toBeLessThan(60_000);
     await transition(gate.key, 'Closed', "Won't do");
     expect((await list()).items[0]!.state).toBe('closed');
     expect(await finished()).toBe(solved);

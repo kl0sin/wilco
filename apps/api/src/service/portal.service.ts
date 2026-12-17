@@ -69,17 +69,12 @@ export async function liveRequest(
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
-        // ponytail: the kind is read back from the issue's type, so a request the team retypes shows the kind of its new type (or none); a kind column on service_request if that matters.
-        (eb) =>
-          eb
-            .selectFrom('service_request_kind as k')
-            .select('k.label')
-            .whereRef('k.project_id', '=', 'i.project_id')
-            .whereRef('k.issue_type_id', '=', 'i.type_id')
-            .orderBy('k.position')
-            .orderBy('k.id')
-            .limit(1)
-            .as('kind'),
+        // ponytail: the kind is read back from the issue's type, and only when exactly one kind of the project names that type (kinds may share one), so a request the team retypes shows its new type's kind, and one whose type two kinds share shows none; a kind column on service_request when the chosen kind must always show.
+        sql<string | null>`(
+          select min(k.label) from service_request_kind k
+          where k.project_id = i.project_id and k.issue_type_id = i.type_id
+          having count(*) = 1
+        )`.as('kind'),
       ])
       .where('r.company_id', '=', portal.companyId)
       .where('r.number', '=', number)

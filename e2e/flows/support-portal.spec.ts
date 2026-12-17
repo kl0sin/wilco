@@ -30,8 +30,7 @@ async function sameDocument(page: Page, path: string): Promise<void> {
 
 /** The tab shows the team's own sign-in page, not the portal's. */
 async function onTeamSignIn(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/sign-in(\?|$)/);
-  expect(new URL(page.url()).pathname).toBe('/sign-in');
+  await expect(page).toHaveURL((url) => url.pathname === '/sign-in');
 }
 
 async function signInAnna(page: Page): Promise<void> {
