@@ -71,7 +71,7 @@ describe('request marks', () => {
     });
   });
 
-  it('shows the reply due time, then the solve due time, and none once done', async () => {
+  it('shows the reply due time, then the solve due time, and none once done or opened again', async () => {
     const { version } = await d.service('DSP');
     await client(d.app, d.anna)
       .patch('/projects/DSP/service', {
@@ -97,6 +97,16 @@ describe('request marks', () => {
       })
       .expect(200);
     expect((await rowOf(key)).customer).toMatchObject({ state: 'solved', clock: null });
+    // Moved out of done again: the solve target was met, so it shows nothing.
+    const progress = d.dsp.statuses.find((status) => status.name === 'In progress')!;
+    await client(d.app, d.anna)
+      .post(`/issues/${key}/transition`, {
+        version: (await issue(key)).version,
+        toStatusId: progress.id,
+      })
+      .expect(200);
+    expect((await rowOf(key)).customer).toMatchObject({ state: 'team_replied', clock: null });
+    expect((await issue(key)).request?.clock).toBeNull();
   });
 
   it('keeps requests only with customer=1, done ones too, on the list, the board and a saved view', async () => {
@@ -148,7 +158,7 @@ describe('request marks', () => {
     expect(await as(d.jan)).toEqual({ number: earlier.number, key: null });
   });
 
-  it('reads what the customer sent on the issue, and no clock once the project switches off', async () => {
+  it('reads what the customer sent on the issue, and no clock once the company loses access or the project switches off', async () => {
     const key = await keyOf(1);
     expect((await issue(key)).request).toMatchObject({
       number: 1,
@@ -163,6 +173,15 @@ describe('request marks', () => {
     // Request 1 came before the targets: it shows how long it has waited.
     await d.portal(d.lena).post('/requests/1/replies', { text: 'Again.' }).expect(201);
     expect((await issue(key)).request?.clock).toMatchObject({ kind: 'waiting' });
+    expect((await rowOf(key)).customer?.clock).toMatchObject({ kind: 'waiting' });
+    // The company loses access: no clock, until it has it again.
+    await client(d.app, d.anna)
+      .delete(`/projects/DSP/service/companies/${d.northwind}`)
+      .expect(200);
+    expect((await issue(key)).request).toMatchObject({ live: false, clock: null });
+    expect((await rowOf(key)).customer).toMatchObject({ company: 'Northwind', clock: null });
+    await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
+    expect((await issue(key)).request).toMatchObject({ live: true, clock: { kind: 'waiting' } });
     await client(d.app, d.anna)
       .post('/projects/DSP/service/off', { version: (await d.service('DSP')).version })
       .expect(200);

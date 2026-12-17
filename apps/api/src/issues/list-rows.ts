@@ -79,6 +79,7 @@ export const listRows = (db: Kysely<DB>) =>
       'req.first_reply_due_at as req_first_reply_due_at',
       'req.first_reply_minutes as req_first_reply_minutes',
       'req.solve_due_at as req_solve_due_at',
+      'req.solve_minutes as req_solve_minutes',
       'req.clock as req_clock',
       'issue.resolved_at as req_resolved_at',
       'issue.resolution as req_resolution',

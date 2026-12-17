@@ -25,6 +25,7 @@ export type MarkColumns = {
   req_first_reply_due_at: Date | null;
   req_first_reply_minutes: number | null;
   req_solve_due_at: Date | null;
+  req_solve_minutes: number | null;
   req_clock: unknown;
   req_resolved_at: Date | null;
   req_resolution: string | null;
@@ -38,6 +39,7 @@ const clockOf = (row: {
   firstReplyDueAt: Date | null;
   firstReplyMinutes: number | null;
   solveDueAt: Date | null;
+  solveMinutes: number | null;
   clock: unknown;
 }) => requestClock({ ...row, clock: row.clock as Clock });
 
@@ -58,6 +60,7 @@ export function markOf(row: MarkColumns): RequestMark | null {
           firstReplyDueAt: row.req_first_reply_due_at,
           firstReplyMinutes: row.req_first_reply_minutes,
           solveDueAt: row.req_solve_due_at,
+          solveMinutes: row.req_solve_minutes,
           clock: row.req_clock,
         })
       : null,
@@ -90,6 +93,7 @@ export async function issueRequest(
       'req.first_replied_at',
       'req.first_reply_minutes',
       'req.solve_due_at',
+      'req.solve_minutes',
       'req.clock',
       'issue.resolved_at',
       'issue.resolution',
@@ -127,6 +131,7 @@ export async function issueRequest(
     firstReplyDueAt: row.first_reply_due_at,
     firstReplyMinutes: row.first_reply_minutes,
     solveDueAt: row.solve_due_at,
+    solveMinutes: row.solve_minutes,
     clock,
   };
   const shown = row.live ? clockOf(times) : null;

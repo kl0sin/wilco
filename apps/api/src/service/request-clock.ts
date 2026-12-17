@@ -1,7 +1,7 @@
 import type { PortalState, RequestClock, StatusCategory } from '@wilco/contracts';
 import { addWorkingMinutes, type Clock, workingMinutesBetween } from './working-time.js';
 
-// The one time a request shows (Customer Service design, "Keeping requests in sight"): the due time of the target not yet met, or, without one, how long it has waited. `soonAt`: from then the due time turns orange, the last quarter of the target and at least its last working hour.
+// The one time a request shows (Customer Service design, "Keeping requests in sight"): the due time of the target not yet met (a request solved and opened again has met its solve target), or, without one, how long it has waited. `soonAt`: from then the due time turns orange, the last quarter of the target and at least its last working hour.
 export function requestClock(r: {
   resolvedAt: Date | null;
   createdAt: Date;
@@ -9,6 +9,7 @@ export function requestClock(r: {
   firstReplyDueAt: Date | null;
   firstReplyMinutes: number | null;
   solveDueAt: Date | null;
+  solveMinutes: number | null;
   clock: Clock;
 }): RequestClock | null {
   if (r.resolvedAt !== null) return null;
@@ -24,7 +25,7 @@ export function requestClock(r: {
   };
   if (r.firstReplyMinutes === null && r.firstReplyDueAt !== null)
     return due('reply', r.firstReplyDueAt);
-  if (r.solveDueAt !== null) return due('solve', r.solveDueAt);
+  if (r.solveMinutes === null && r.solveDueAt !== null) return due('solve', r.solveDueAt);
   if (r.waitingSince !== null) return { kind: 'waiting', since: r.waitingSince.toISOString() };
   return null;
 }

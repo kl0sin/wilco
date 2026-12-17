@@ -28,6 +28,7 @@ type Row = {
   first_reply_due_at: Date | null;
   first_reply_minutes: number | null;
   solve_due_at: Date | null;
+  solve_minutes: number | null;
   clock: unknown;
   last_at: Date;
 };
@@ -51,13 +52,13 @@ export class QueueService {
       .where('project_id', '=', project.id)
       .executeTakeFirst();
     if (!service?.enabled) throw projectNotFound();
-    // The open live requests: not done, not deleted, their company live and still with access. Waiting first by one key, the due time shown (the reply's while it is unmet and has one, else the solve's) or, without one, since when it waited: the same time requestClock shows, so the order and the clocks never disagree.
+    // The open live requests: not done, not deleted, their company live and still with access. Waiting first by one key, the due time shown (the reply's while it is unmet and has one, else the solve's while it is unmet) or, without one, since when it waited: the same time requestClock shows, so the order and the clocks never disagree.
     const { rows } = await sql<Row>`
       select i.number, i.title, c.id as company_id, c.name as company_name,
         coalesce(c.short_name, c.name) as company_mark,
         rq.id as requester_id, rq.name as requester_name, rq.image as requester_image,
         a.id as assignee_id, a.name as assignee_name, a.image as assignee_image,
-        r.created_at, r.waiting_since, r.first_reply_due_at, r.first_reply_minutes, r.solve_due_at, r.clock,
+        r.created_at, r.waiting_since, r.first_reply_due_at, r.first_reply_minutes, r.solve_due_at, r.solve_minutes, r.clock,
         coalesce((select max(e.occurred_at) from issue_event e
           where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind <> 'request_late'), r.created_at) as last_at
       from service_request r
@@ -71,7 +72,8 @@ export class QueueService {
       order by
         r.waiting_since is null,
         case when r.waiting_since is not null then coalesce(
-          case when r.first_reply_minutes is null and r.first_reply_due_at is not null then r.first_reply_due_at else r.solve_due_at end,
+          case when r.first_reply_minutes is null and r.first_reply_due_at is not null then r.first_reply_due_at
+            when r.solve_minutes is null then r.solve_due_at end,
           r.waiting_since) end,
         last_at desc, i.number`.execute(this.db);
     const companies = await this.db
@@ -98,6 +100,7 @@ export class QueueService {
         firstReplyDueAt: row.first_reply_due_at,
         firstReplyMinutes: row.first_reply_minutes,
         solveDueAt: row.solve_due_at,
+        solveMinutes: row.solve_minutes,
         clock: row.clock as Clock,
       }),
       lastActivityAt: row.last_at.toISOString(),

@@ -13,6 +13,7 @@ describe('requestClock', () => {
     firstReplyDueAt: null,
     firstReplyMinutes: null,
     solveDueAt: null,
+    solveMinutes: null,
     clock: OFFICE,
   };
 
@@ -54,6 +55,17 @@ describe('requestClock', () => {
       target: 'reply',
       soonAt: iso('2026-12-17T11:00'),
     });
+  });
+  it('shows no solve due once the request was solved, opened again or not', () => {
+    expect(
+      requestClock({
+        ...base,
+        firstReplyDueAt: warsaw('2026-12-17T14:00'),
+        firstReplyMinutes: 20,
+        solveDueAt: warsaw('2026-12-21T10:00'),
+        solveMinutes: 300,
+      }),
+    ).toEqual({ kind: 'waiting', since: iso('2026-12-17T10:00') });
   });
   it('falls back to waiting when the reply was met and there is no solve target', () => {
     expect(

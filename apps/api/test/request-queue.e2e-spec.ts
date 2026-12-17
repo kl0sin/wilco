@@ -108,6 +108,25 @@ describe('the Customer requests queue', () => {
     expect(service.pace).toEqual(pace);
   });
 
+  it('sorts a request solved and opened again by since when it waited, not by its met solve due time', async () => {
+    const again = await raise('Solved and open again');
+    await rows(sql`update service_request set
+      created_at = now() - interval '10 days', waiting_since = now() - interval '1 minute',
+      solve_due_at = now() - interval '9 days', solved_at = now() - interval '9 days 1 hour',
+      solve_minutes = 1380, first_reply_minutes = 60
+      where issue_id = ${again.id}::uuid`);
+    const read = await queue();
+    expect(read.waiting.map((row) => row.key)).toEqual(
+      [
+        'Waiting five days',
+        'Late by two hours',
+        'Solved and open again',
+        'Due in forty minutes',
+      ].map((title) => keys.get(title)),
+    );
+    expect(read.waiting[2]?.clock).toMatchObject({ kind: 'waiting' });
+  });
+
   it('is not there while Customer Service is off', async () => {
     await client(d.app, d.anna)
       .post('/projects/DSP/service/off', { version: (await d.service('DSP')).version })
