@@ -5,7 +5,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore, type SessionStatus } from '../session/session.store';
 import { LEAVE_APP, SignInFlow } from './sign-in-flow';
 
-function setUp(query: Record<string, string> = {}) {
+function setUp(query: Record<string, string> = {}, customer = false) {
   let finish = () => undefined as void;
   const held = new Promise<void>((resolve) => (finish = resolve));
   const client = {
@@ -14,20 +14,21 @@ function setUp(query: Record<string, string> = {}) {
     googleUrl: vi.fn(() => Promise.resolve('https://accounts.example.com/start')),
   };
   const status = signal<SessionStatus>('signedOut');
+  const leave = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       SignInFlow,
       provideRouter([]),
       { provide: SessionClient, useValue: client },
-      { provide: SessionStore, useValue: { status, refresh: vi.fn() } },
-      { provide: LEAVE_APP, useValue: vi.fn() },
+      { provide: SessionStore, useValue: { status, customer: () => customer, refresh: vi.fn() } },
+      { provide: LEAVE_APP, useValue: leave },
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
       },
     ],
   });
-  return { flow: TestBed.inject(SignInFlow), client, finish };
+  return { flow: TestBed.inject(SignInFlow), client, finish, leave };
 }
 
 describe('SignInFlow', () => {
@@ -44,6 +45,13 @@ describe('SignInFlow', () => {
     ]);
     // The attempt is over and says why it failed.
     expect([flow.pending(), flow.sentence()]).toEqual([null, 'Sign-in failed. Try again.']);
+  });
+
+  it('opens the support portal as a fresh page for a customer signed in with the development sign-in', async () => {
+    const { flow, client, leave } = setUp({}, true);
+    client.devSignIn.mockImplementation(() => Promise.resolve('ok' as never));
+    await flow.devSignIn('lena@northwind.example', 'Lena P.');
+    expect([leave.mock.calls, flow.sentence()]).toEqual([[['/support']], null]);
   });
 
   it('returns to `next` after Google, and does not say a session ended', async () => {

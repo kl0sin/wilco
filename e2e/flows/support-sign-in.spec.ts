@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { addCustomer } from '../customers.js';
 import { stampNow } from '../stamp.js';
 
 // The portal's sign-in (Customer Service web plan, Task 2). The stack prints mail to its log, so no real link is followed here: the form's answer, and a made-up link that the API refuses.
@@ -65,4 +66,30 @@ test('a customer asks for a link, and a link that does not work says so', async 
   await expect(
     page.getByText(`Ask your contact at ${organisation} to let you in again.`),
   ).toBeVisible();
+});
+
+test('a customer through the team’s development sign-in lands in the portal', async ({
+  page,
+  browser,
+}) => {
+  const lena = { name: `Lena P. ${run}`, email: `lena.dev.${run}@northwind.example` };
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await addCustomer(page, { company: `Northwind Logistics ${run}`, ...lena, projects: [] });
+
+  const context = await browser.newContext();
+  try {
+    const customer = await context.newPage();
+    await customer.goto('/sign-in');
+    await customer.getByLabel('Email', { exact: true }).fill(lena.email);
+    await customer.getByLabel('Name', { exact: true }).fill(lena.name);
+    await customer.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(customer).toHaveURL((url) => url.pathname.startsWith('/support'));
+    await expect(customer.getByText('Sign-in failed. Try again.')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
