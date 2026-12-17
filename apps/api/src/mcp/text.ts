@@ -927,6 +927,7 @@ const VIA: Record<Via, string> = {
   form: 'through the form',
   automation: 'automation',
   import: 'imported',
+  portal: 'through support',
 };
 
 // A stored time as history's text shows it: `2026-11-20 14:02 UTC`.

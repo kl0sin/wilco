@@ -616,6 +616,7 @@ describe('ActivityList', () => {
     ['form', 'through the form'],
     ['automation', 'automation'],
     ['import', 'imported'],
+    ['portal', 'through support'],
   ] as const)('names the channel %s as %j', async (via, words) => {
     expect((await render([entry([change('created', null)], { via })])).text('.via')).toEqual([
       words,

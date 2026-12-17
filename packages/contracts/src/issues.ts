@@ -17,7 +17,16 @@ export const prioritySchema = z.enum(['highest', 'high', 'medium', 'low', 'lowes
 export type Priority = z.infer<typeof prioritySchema>;
 export const sizeSchema = z.enum(['XS', 'S', 'M', 'L', 'XL']);
 export type Size = z.infer<typeof sizeSchema>;
-export const viaSchema = z.enum(['web', 'api', 'mcp', 'email', 'form', 'automation', 'import']);
+export const viaSchema = z.enum([
+  'web',
+  'api',
+  'mcp',
+  'email',
+  'form',
+  'automation',
+  'import',
+  'portal',
+]);
 export type Via = z.infer<typeof viaSchema>;
 
 // Ids in a body are compared with the lower-case ids the database answers.

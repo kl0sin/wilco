@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { TEST_APP_URL, freshDatabase, rows } from './support/db.js';
 
-// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. 0027's attachments are added through named columns (a picture with its size in pixels) and then change only where they are used, whether they are held, their thumbnail, their delete and their purge: never deleted, never moved to another issue or uploader. 0028 lets a token's last client name be stamped, as its last use is. 0029's release planning inserts a release planned only and cuts, ships, renames and re-targets it by update; its issues move between releases and leave planned ones; a take-out and a suggestion are written, answered and removed through named columns. 0036's code rules are added, changed, switched off and removed through named columns; a rule's run is written once and then only worked or put back to pending. 0037 lets a run's failures be counted. 0038 needs none (its checks only widen). A change here is a change to what the API may write.
+// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0023: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id), and 0013's links (a link is written and removed through named columns, never hard-deleted nor changed in kind, ends or creator, and history gains its link_id); 0014's epics and 0015's index of deleted issues need none (the role updates issue at the table level); 0016's Ideas board gives a comment its health on insert only (a status update's health never changes) and a person's view of a board, written, changed and reset (deleted) through named columns, its board and person never changed; 0017's For you stamps a person's last look and what they opened, the time only, as board_visit; 0018's mentions are written once and never changed. 0022's saved views are written and changed through named columns and never hard-deleted. 0023's follow choice is written, changed and removed by named columns, and what a person opened gains its released_at. 0024's code tables are written through named columns: a connection made again replaces its App in place, commits, links and deliveries are written once, a project's repositories are ticked (inserted) and unticked (deleted), and the project gains its branch prefix. 0025's environments are added, changed and removed (with their arrivals) through named columns, an arrival only moves earlier, a release is cut once and then changes only its last commit, shipping, description and version, its issues are written once, and a branch's commit gains the push's time. 0027's attachments are added through named columns (a picture with its size in pixels) and then change only where they are used, whether they are held, their thumbnail, their delete and their purge: never deleted, never moved to another issue or uploader. 0028 lets a token's last client name be stamped, as its last use is. 0029's release planning inserts a release planned only and cuts, ships, renames and re-targets it by update; its issues move between releases and leave planned ones; a take-out and a suggestion are written, answered and removed through named columns. 0036's code rules are added, changed, switched off and removed through named columns; a rule's run is written once and then only worked or put back to pending. 0037 lets a run's failures be counted. 0038 needs none (its checks only widen). 0040's Customer Service tables are written through named columns, as each entry below says, and a comment's visibility and a customer's file are set on insert only. A change here is a change to what the API may write.
 describe('the rights of the application role', () => {
   beforeAll(() => freshDatabase());
 
@@ -257,6 +257,7 @@ describe('the rights of the application role', () => {
         table: ['SELECT'],
         INSERT: [
           'comment_id',
+          'from_customer',
           'height',
           'held_until',
           'id',
@@ -311,6 +312,21 @@ describe('the rights of the application role', () => {
         INSERT: ['project_id', 'seen_at', 'user_id'],
         UPDATE: ['seen_at'],
       },
+      // Customer Service (0040): a company is added, renamed and archived, never deleted, and its counter of request numbers moves; a person is added, moved to another company and removed; access, watchers and request kinds are given and taken.
+      customer_company: {
+        table: ['SELECT'],
+        INSERT: ['email_domain', 'name', 'org_id', 'short_name'],
+        UPDATE: ['archived_at', 'email_domain', 'name', 'next_request_number', 'short_name'],
+      },
+      customer_company_project: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['company_id', 'granted_by', 'project_id'],
+      },
+      customer_person: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['added_by', 'company_id', 'user_id'],
+        UPDATE: ['added_by', 'company_id', 'created_at'],
+      },
       custom_field: {
         table: ['SELECT'],
         INSERT: ['created_by', 'name', 'options', 'org_id', 'position', 'type'],
@@ -333,7 +349,7 @@ describe('the rights of the application role', () => {
       issue: ['INSERT', 'SELECT', 'UPDATE'],
       issue_comment: {
         table: ['SELECT'],
-        INSERT: ['author_id', 'body', 'health', 'id', 'issue_id', 'project_id'],
+        INSERT: ['author_id', 'body', 'health', 'id', 'issue_id', 'project_id', 'visibility'],
         UPDATE: ['body', 'deleted_at', 'deleted_by', 'edited_at', 'version'],
       },
       issue_environment: {
@@ -412,6 +428,12 @@ describe('the rights of the application role', () => {
       },
       kysely_migration: ['SELECT'],
       kysely_migration_lock: [],
+      // A mail is queued once, then sent, retried, emptied (a sign-in link once sent) and pruned (0040).
+      mail_outbox: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['html', 'issue_id', 'kind', 'subject', 'text', 'to'],
+        UPDATE: ['attempts', 'html', 'last_error', 'next_attempt_at', 'sent_at', 'text'],
+      },
       // MCP sign-in's clients and codes: registered, consumed and cleaned up by the app (0030).
       oauth_client: all,
       oauth_code: all,
@@ -434,8 +456,70 @@ describe('the rights of the application role', () => {
         INSERT: ['created_by', 'name', 'page', 'position', 'project_id', 'query', 'updated_by'],
         UPDATE: ['name', 'position', 'query', 'removed_at', 'updated_at', 'updated_by', 'version'],
       },
+      project_service: {
+        table: ['SELECT'],
+        INSERT: [
+          'contact',
+          'enabled',
+          'first_reply_target_minutes',
+          'info',
+          'link',
+          'project_id',
+          'public_name',
+          'solve_target_minutes',
+          'support_hours',
+          'time_zone',
+          'working_hours',
+        ],
+        UPDATE: [
+          'contact',
+          'enabled',
+          'first_reply_target_minutes',
+          'info',
+          'link',
+          'public_name',
+          'solve_target_minutes',
+          'support_hours',
+          'time_zone',
+          'version',
+          'working_hours',
+        ],
+      },
+      project_service_watcher: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['added_by', 'project_id', 'user_id'],
+      },
       project_repository: { table: ['DELETE', 'SELECT'], INSERT: ['project_id', 'repository_id'] },
       role_binding: { table: ['DELETE', 'INSERT', 'SELECT'], UPDATE: ['role'] },
+      // A request's row is written once at arrival; afterwards only its clocks move (0040).
+      service_request: {
+        table: ['SELECT'],
+        INSERT: [
+          'clock',
+          'company_id',
+          'first_reply_due_at',
+          'follows_issue_id',
+          'issue_id',
+          'message',
+          'number',
+          'solve_due_at',
+          'title',
+          'waiting_since',
+        ],
+        UPDATE: [
+          'first_replied_at',
+          'first_reply_minutes',
+          'late_notified',
+          'solve_minutes',
+          'solved_at',
+          'waiting_since',
+        ],
+      },
+      service_request_kind: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['description', 'issue_type_id', 'label', 'position', 'project_id'],
+        UPDATE: ['description', 'issue_type_id', 'label', 'position'],
+      },
       session: all,
       sprint: {
         table: ['SELECT'],
