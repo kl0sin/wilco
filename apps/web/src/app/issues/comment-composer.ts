@@ -1,5 +1,6 @@
-import { Component, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { CommentForm } from './comment-form';
@@ -9,9 +10,19 @@ import { IssueStore } from './issue.store';
 const LABEL = $localize`Comment`;
 const SEND = $localize`Comment`;
 const SENDING = $localize`Sending the comment…`;
+const PLACEHOLDER = $localize`Write a comment`;
 /** A tool click this soon after, and this near, the click that opened the form is that click's second (comments design, variant A). */
 const DOUBLE_CLICK_MS = 500;
 const DOUBLE_CLICK_PX = 8;
+
+/** Who a reply to the customer goes to (Customer Service design, "Reply to customer"). */
+export interface ReplyTo {
+  /** The person the button names: "Send to Lena P.". */
+  first: string;
+  /** Everyone it is emailed to: "Marek D. and Lena P.". */
+  people: string;
+  company: string;
+}
 
 interface Point {
   x: number;
@@ -52,7 +63,7 @@ function slide(
 /** The first row of the issue's Activity card (comments design "The composer" and "The read-only line"; plan Task 3.6), on the rows' grid and inset so its face and text line up with every row under it, with the rows' hairline below it while the list has a row. Collapsed (variant A, "Quiet field"): the person's face and "Write a comment", a button drawn as a quiet field over the body and time columns; a click, Enter, Space or a printed key opens it; pointing at it or focusing it starts the editor's chunk, and only opening it mounts the editor, so reading an issue never loads it. While a draft Escape closed waits, "Draft kept" stands at the closed field's end, as text with the restored line's clock (issue preview design, "Drafts"). Opened: `CommentForm` with Comment and its key cap (Escape closes it keeping the draft, Cancel throws it away), drawn from the same surface: the Activity card calls `place` before and `settle` after, and leads the rows below. For a person who may not comment, while it is closed: the lock and one quiet line saying why. An open form stays whatever the role turns to (plan decision 27): the page passes `readOnly`, and only Close lets the line show. Sends nothing itself. */
 @Component({
   selector: 'app-comment-composer',
-  imports: [CommentForm, Face, Icon],
+  imports: [ButtonDirective, CommentForm, Face, Icon],
   host: {
     '[class.divided]': 'rows()',
     '[class.open]': 'open()',
@@ -61,14 +72,54 @@ function slide(
   template: `
     @if (open() || may() === 'write') {
       <span class="face"><app-face [person]="person()" [size]="24" decorative /></span>
+      @if (reply(); as to) {
+        <!-- On a live customer's request: two named modes, the internal note first and by default (Customer Service design, "Words"). -->
+        <div class="modes span">
+          <div class="wl-segmented" role="group" aria-label="Write as" i18n-aria-label>
+            <button
+              type="button"
+              appButton="ghost"
+              size="sm"
+              [attr.aria-pressed]="mode() === 'note'"
+              (click)="modeChange.emit('note')"
+            >
+              <app-icon name="lock" [size]="12" /><ng-container i18n>Internal note</ng-container>
+            </button>
+            <button
+              type="button"
+              appButton="ghost"
+              size="sm"
+              [attr.aria-pressed]="mode() === 'reply'"
+              (click)="modeChange.emit('reply')"
+            >
+              <app-icon name="mail" [size]="12" /><ng-container i18n
+                >Reply to customer</ng-container
+              >
+            </button>
+          </div>
+        </div>
+        @if (mode() === 'reply') {
+          <p class="to span">
+            <app-icon name="mail" [size]="14" /><span i18n
+              ><b>{{ to.people }}</b> get it by email: they opened the request or wrote on it.
+              Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
+            >
+          </p>
+        }
+      }
       <div class="field span">
         <span class="fill" aria-hidden="true"></span>
         @if (open()) {
           <app-comment-form
             #form
-            [label]="label"
-            [action]="sendText"
-            [busyLabel]="sendingText"
+            [label]="text().label"
+            [action]="text().send"
+            [busyLabel]="text().sending"
+            [placeholderText]="text().placeholder"
+            [note]="text().note"
+            [tone]="replying() || !reply() ? 'accent' : 'ink'"
+            [shortcut]="!replying()"
+            [mentions]="!replying()"
             [value]="draft()"
             [busy]="sending()"
             [restored]="restored()"
@@ -90,7 +141,9 @@ function slide(
             (click)="press($event)"
             (keydown)="key($event)"
           >
-            @if (first()) {
+            @if (reply()) {
+              <span #words>{{ text().placeholder }}</span>
+            } @else if (first()) {
               <span #words i18n>Write the first comment</span>
             } @else {
               <span #words i18n>Write a comment</span>
@@ -148,6 +201,37 @@ function slide(
     }
     .field {
       position: relative;
+    }
+    /* The modes on the face's line, the reply's line under them, the field under both (Customer Service prototype, screen 8). */
+    .modes {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--control-md);
+    }
+    .modes button {
+      gap: var(--space-6);
+    }
+    .to,
+    .modes + .field,
+    .to + .field {
+      margin-block-start: var(--space-10);
+    }
+    .to {
+      display: flex;
+      gap: var(--space-8);
+      margin-block-end: 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .to app-icon {
+      flex: none;
+      margin-block-start: var(--space-2);
+      color: var(--text3);
+    }
+    .to b {
+      font-weight: var(--fw-semibold);
+      color: var(--text);
     }
     /* Closed, a quiet field (comments design "The composer", variant A): a soft fill with no ring, 8 px into the gutter so its words sit on the rows' text column, its right edge the time's. A second field look, on purpose: a ring would be a box inside the card's box. Opening fades it where it is. */
     .fill {
@@ -283,6 +367,38 @@ export class CommentComposer {
   readonly rows = input(false);
   /** The issue has no comment yet: the closed field asks for the first one (empty-states take A). */
   readonly first = input(false);
+  /** On a live customer's request, who a reply goes to: the composer offers Reply to customer beside the internal note. Null elsewhere. */
+  readonly reply = input<ReplyTo | null>(null);
+  readonly mode = input<'note' | 'reply'>('note');
+  readonly modeChange = output<'note' | 'reply'>();
+  protected readonly replying = computed(() => !!this.reply() && this.mode() === 'reply');
+  /** The form's words by mode: the plain comment's off a request; an internal note's, or a reply's naming who gets it (the one orange on the page). */
+  protected readonly text = computed(() => {
+    const reply = this.reply();
+    if (!reply)
+      return {
+        label: LABEL,
+        send: SEND,
+        sending: SENDING,
+        placeholder: PLACEHOLDER,
+        note: null as string | null,
+      };
+    if (this.mode() === 'reply')
+      return {
+        label: $localize`Reply to customer`,
+        send: $localize`Send to ${reply.first}:name:`,
+        sending: $localize`Sending the reply…`,
+        placeholder: $localize`Write a reply to the customer`,
+        note: $localize`Mentions work in notes only.`,
+      };
+    return {
+      label: $localize`Internal note`,
+      send: SEND,
+      sending: SENDING,
+      placeholder: $localize`Write an internal note`,
+      note: $localize`Only the team sees this`,
+    };
+  });
   readonly opened = output();
   readonly typed = output<string>();
   readonly send = output();
@@ -290,9 +406,6 @@ export class CommentComposer {
   readonly cancelled = output();
   /** Escape: close, keeping the draft. */
   readonly escaped = output();
-  protected readonly label = LABEL;
-  protected readonly sendText = SEND;
-  protected readonly sendingText = SENDING;
   private readonly load = inject(DESCRIPTION_EDITOR);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly write = viewChild<ElementRef<HTMLButtonElement>>('write');

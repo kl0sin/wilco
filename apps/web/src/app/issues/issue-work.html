@@ -138,7 +138,11 @@
                 (toggleFollow)="toggleFollow()"
                 [branchName]="branchNameOf(top.issue)"
                 [here]="lookers()"
+                [requestOf]="requestOf()"
               >
+                @if (!isIdea() && !top.held && store.issue()?.request; as request) {
+                  <app-request-line [request]="request" />
+                }
                 @if (isIdea() && store.issue(); as issue) {
                   @defer (on immediate) {
                     <app-idea-head
@@ -292,6 +296,7 @@
               }
               <app-activity-section
                 [idea]="isIdea()"
+                [request]="store.issue()?.request ?? null"
                 [style.view-transition-name]="linksSliding() ? 'links-after' : null"
                 [items]="store.activity()"
                 [show]="store.show()"
@@ -314,6 +319,7 @@
                 (composeSend)="sendComment()"
                 (composeCancel)="closeComposer()"
                 (composeEscape)="keepComposer()"
+                (composeMode)="composeMode($event)"
                 (edit)="editComment($event)"
                 (remove)="removeComment($event)"
                 (editTyped)="editor.typeEdit($event)"

@@ -147,6 +147,29 @@ describe('CommentEntry', () => {
     ]).toEqual(['OL', `comment-${ID}`, '-1', null]);
   });
 
+  it('marks a reply the customer sees, and draws a customer’s comment with their company and its text as written (Customer Service plan, Task 7)', async () => {
+    const reply = await render(comment({ visibility: 'public' }));
+    expect(reply.text(reply.row.querySelector('.first'))).toBe(
+      'Anna K. replied to the customer The customer sees this web',
+    );
+    const theirs = await render(
+      comment({
+        via: 'portal',
+        visibility: 'public',
+        customer: { company: 'Northwind Logistics' },
+        body: '@Piotr see **this** [link](https://example.com)',
+      }),
+    );
+    expect(theirs.text(theirs.row.querySelector('.first'))).toBe(
+      'Anna K. · Northwind Logistics wrote in the portal The customer sees this',
+    );
+    expect(theirs.row.querySelector('app-markdown')).toBeNull();
+    expect(theirs.text(theirs.row.querySelector('.plain'))).toBe(
+      '@Piotr see **this** [link](https://example.com)',
+    );
+    expect(theirs.row.querySelector('.plain a')).toBeNull();
+  });
+
   it('says who commented and over which channel, with the client when there is one', async () => {
     const web = await render(comment());
     expect([

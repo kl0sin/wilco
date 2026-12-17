@@ -108,6 +108,10 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
           [color]="issue().epicColor"
         />
         <app-issue-key [key]="issue().key" size="sm" />
+        @if (requestOf(); as words) {
+          <!-- A customer's request (Customer Service design): its number for its company, as the customer knows it. -->
+          <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
+        }
       }
       @if (!idea() && issue().parent; as parent) {
         <!-- Its epic (epics design, "Where the tag goes"): "· in" and the tag, a link to the epic's page, named by the words the tag stands for. -->
@@ -517,6 +521,8 @@ export class IssueHeader implements OnChanges {
   /** Who else has the issue open now (presence), by first arrival; never the reader. */
   readonly here = input<readonly PersonRef[]>([]);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
+  /** "Request 14 of Northwind Logistics" after the key, on a customer's request; null on a team issue. */
+  readonly requestOf = input<string | null>(null);
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;
   protected readonly moreLabel = computed(() => $localize`More for ${this.issue().key}:key:`);

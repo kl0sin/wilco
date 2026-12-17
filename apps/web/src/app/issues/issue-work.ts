@@ -62,6 +62,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { FOOT_LINES } from '../session/for-you.client';
 import { followSaid, releaseWords } from '../session/for-you-words';
 import { IssueHeader, type HeaderIssue } from './issue-header';
+import { RequestLine } from './request-line';
 import type { IssueSeed } from '../commands/issue-seed';
 import { IssueSkeleton } from './issue-skeleton';
 import {
@@ -123,6 +124,9 @@ const UNDO = $localize`Undo`;
 const epicGone = (epic: string) =>
   $localize`${epic}:epic: was deleted or is no longer an epic. The issue was updated.`;
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
+/** An edit of a reply to the customer that adds a mention (422 `reply_mentions`). */
+const REPLY_MENTIONS = $localize`Not saved: a reply to the customer mentions nobody. Take the mention out, or write it as a note.`;
+
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
 const CONFLICT_LINE = $localize`Not saved: this comment changed meanwhile.`;
@@ -187,6 +191,7 @@ let frames = 0;
     LinkDirective,
     PageState,
     IssueHeader,
+    RequestLine,
     MovePanel,
     DescriptionCard,
     LinksSection,
@@ -573,6 +578,32 @@ export class IssueWork {
   /** The kept edit draft has been opened again (or let be): only then does a link land, so the two never read the stream at once. */
   private readonly settled = signal(false);
   /** The composer row (comments plan Task 3.8): the person's face and "Write a comment", the open form, or why this person cannot comment. An open form stays whatever the role becomes, read-only with Close (plan decision 27). */
+  /** "Request 14 of Northwind Logistics": a customer's request's number for its company, beside the key. */
+  protected readonly requestOf = computed(() => {
+    const request = this.store.issue()?.request;
+    return request
+      ? $localize`Request ${request.number}:number: of ${request.company.name}:company:`
+      : null;
+  });
+  /** On a live request, who a reply goes to (Customer Service design, "Reply to customer"): the person who raised it and every customer who wrote on it, by email, and the company that sees it in the portal; null where there is no Reply mode. */
+  protected readonly replyTo = computed(() => {
+    const request = this.store.issue()?.request;
+    if (!request?.live) return null;
+    const names = new Map<string, string>();
+    if (request.requester) names.set(request.requester.id, request.requester.name);
+    for (const item of [...this.store.activity()].reverse())
+      if (item.type === 'comment' && item.customer) names.set(item.author.id, item.author.name);
+    const people = [...names.values()];
+    const first = people[0] ?? request.company.name;
+    return {
+      first,
+      people:
+        people.length > 1
+          ? $localize`${people.slice(0, -1).join(', ')}:names: and ${people.at(-1)}:last:`
+          : first,
+      company: request.company.name,
+    };
+  });
   protected readonly composer = computed<ComposerState | null>(() => {
     const person = this.session.person();
     const project = this.store.project();
@@ -589,6 +620,8 @@ export class IssueWork {
       sending: this.editor.sending(),
       status: this.composerStatus(),
       readOnly: may !== 'write' || this.composerStop() !== null,
+      reply: this.replyTo(),
+      mode: this.replyTo() ? this.editor.composerMode() : 'note',
     };
   });
   /** Edit and Delete… by plan decision 27 (Edit for the writer who may work, Delete… for the writer or a project Admin who may work), and the one open edit: read-only with Close once the role is lost, the comment deleted or gone, or it is not this person's. */
@@ -1565,6 +1598,13 @@ export class IssueWork {
     this.app.tick();
   }
 
+  /** Internal note or Reply to customer: each keeps its own draft; an open form keeps the caret. */
+  protected composeMode(mode: 'note' | 'reply'): void {
+    this.composerStatus.set(null);
+    this.editor.setComposerMode(mode);
+    if (this.editor.composerOpen()) this.soon(() => this.activity()?.composerRow()?.focusForm());
+  }
+
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
   protected async sendComment(): Promise<void> {
     const key = this.key();
@@ -1675,6 +1715,9 @@ export class IssueWork {
       }
       case 'too_large':
         this.editStatus.set(TOO_LARGE);
+        break;
+      case 'reply_mentions':
+        this.editStatus.set(REPLY_MENTIONS);
         break;
       case 'not_saved':
         this.toasts.show(SAVE_MESSAGES.not_saved);

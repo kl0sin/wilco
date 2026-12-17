@@ -35,12 +35,13 @@ const WRITTEN = /\S/;
       #field
       look="comment"
       [label]="label()"
-      [placeholder]="placeholder"
+      [placeholder]="placeholderText()"
       [readOnly]="readOnly()"
       [locked]="busy()"
       [files]="files ? target() : null"
+      [mentions]="mentions()"
       [(value)]="value"
-      (commit)="commit()"
+      (commit)="shortcut() && commit()"
       (escaped)="escape()"
     />
     @if (files && target() === 'comment') {
@@ -50,12 +51,14 @@ const WRITTEN = /\S/;
       [length]="value().length"
       [limit]="limit"
       [restored]="restored()"
-      [status]="status() ?? footLine()"
+      [status]="status() ?? footLine() ?? (restored() ? null : note())"
       [action]="action()"
       [busyLabel]="busyLabel()"
       [busy]="busy()"
       [blank]="blank()"
       [readOnly]="readOnly()"
+      [tone]="tone()"
+      [shortcut]="shortcut()"
       (act)="commit()"
       (cancelled)="cancelled.emit()"
     />
@@ -86,12 +89,21 @@ export class CommentForm {
   readonly readOnly = input(false);
   /** Where a file put in the text goes: the comment being written (any file but a picture as a row) or a comment's edit (all in the text); null where none goes. */
   readonly target = input<FileTarget | null>(null);
+  /** The field's words while empty: "Write a comment", "Write an internal note", "Write a reply to the customer". */
+  readonly placeholderText = input(PLACEHOLDER);
+  /** A quiet line in the foot when nothing else stands there: "Only the team sees this", "Mentions work in notes only." */
+  readonly note = input<string | null>(null);
+  /** The action's look (`EditorFoot.tone`). */
+  readonly tone = input<'accent' | 'ink'>('accent');
+  /** Ctrl/⌘+Enter acts as the action does; off for a reply to a customer. */
+  readonly shortcut = input(true);
+  /** The @ picker: off in a reply to a customer, which mentions nobody. */
+  readonly mentions = input(true);
   readonly act = output();
   /** Cancel, or Close when read-only (named as the house names it: `cancel` is a DOM event). */
   readonly cancelled = output();
   /** Escape: close, keeping the draft. */
   readonly escaped = output();
-  protected readonly placeholder = PLACEHOLDER;
   protected readonly limit = LIMIT;
   private readonly field = viewChild.required<DescriptionField>('field');
   private readonly injector = inject(Injector);

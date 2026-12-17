@@ -11,15 +11,25 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import type { ActivityItem, ActivityShow, PersonRef, ProjectField, Status } from '@wilco/contracts';
+import type {
+  ActivityItem,
+  ActivityShow,
+  IssueRequest,
+  PersonRef,
+  ProjectField,
+  Status,
+} from '@wilco/contracts';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
+import { CustomerFace } from '../ui/atoms/customer-face';
+import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
+import { DatePipe } from '../ui/format/date';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { foldOrderMoves } from './activity-fold';
 import { ActivityList, type CommentWriting } from './activity-list';
-import { CommentComposer, type ComposerPlace } from './comment-composer';
+import { CommentComposer, type ComposerPlace, type ReplyTo } from './comment-composer';
 import type { CommentEntry } from './comment-entry';
 
 export type { CommentWriting } from './activity-list';
@@ -37,6 +47,10 @@ export interface ComposerState {
   sending: boolean;
   status: string | null;
   readOnly: boolean;
+  /** On a live customer's request (Customer Service design): who a reply goes to; null without Reply to customer. */
+  reply?: ReplyTo | null;
+  /** What the composer writes: an internal note, or a reply to the customer. */
+  mode?: 'note' | 'reply';
 }
 
 const CHOICES: readonly { show: ActivityShow; label: string }[] = [
@@ -95,7 +109,17 @@ function release(card: HTMLElement, shrunk: number): void {
 /** The issue's Activity (issue-c frames 01 and 08; comments design "The page", variant A newest first): a heading row with the h2 and the filter (Everything, Comments, Changes: toggles in a group named "Show", in the segmented look, wrapping under the heading below 640), a lead that says the history is kept, and the page card (`.wl-card`, clipping its corners without being a scroll container) holding the one stream of comments and changes with "Show earlier …" in its foot, worded by the filter, while there are more (no number: no totals). While another filter's first page is on its way the list stays and the card says it is busy; focus stays on the pressed button. While a page is on its way the foot (`app-entries-foot`, shared with a project's settings changes) keeps its place, shows it is busy and, when the wait lasts, says so politely. Sends nothing itself. With a composer (comments plan Task 3.8) the card is always drawn and its first row is the composer, or the read-only line for a person who may not comment; the rows offer Edit and Delete… by the rules the page passes, and the one open edit stands in its row. Without one (delivery 2's samples) the card is left out under a filter with nothing in it. */
 @Component({
   selector: 'app-activity-section',
-  imports: [ButtonDirective, LinkDirective, RouterLink, EntriesFoot, ActivityList, CommentComposer],
+  imports: [
+    ButtonDirective,
+    LinkDirective,
+    RouterLink,
+    EntriesFoot,
+    ActivityList,
+    CommentComposer,
+    CustomerFace,
+    DatePipe,
+    Icon,
+  ],
   template: `
     <div class="head">
       @if (idea()) {
@@ -117,7 +141,9 @@ function release(card: HTMLElement, shrunk: number): void {
         </div>
       }
     </div>
-    @if (!idea()) {
+    @if (request()) {
+      <p i18n>Comments are internal unless they say “The customer sees this”.</p>
+    } @else if (!idea()) {
       <p i18n>Every change is kept with who made it, when and how.</p>
     }
     <!-- With a composer the card is always drawn: its first row is where one writes, or why one cannot (comments plan Task 3.8). -->
@@ -136,6 +162,9 @@ function release(card: HTMLElement, shrunk: number): void {
             [sending]="writer.sending"
             [status]="writer.status"
             [readOnly]="writer.readOnly"
+            [reply]="writer.reply ?? null"
+            [mode]="writer.mode ?? 'note'"
+            (modeChange)="composeMode.emit($event)"
             [rows]="items().length > 0"
             [first]="noComment()"
             (opened)="ask()"
@@ -170,6 +199,38 @@ function release(card: HTMLElement, shrunk: number): void {
             [undoable]="undoable()"
             (putBack)="putBack.emit($event)"
           />
+          @if (request(); as sent) {
+            @if (!hasMore() && show() !== 'changes') {
+              <!-- The customer's message as they sent it: the stream's first entry, at its end (Customer Service design). Text as written, never Markdown. -->
+              <ol class="wl-entries first-entry" [class.after]="drawn().length > 0">
+                <li>
+                  <span class="face"
+                    ><app-customer-face
+                      [name]="sent.requester?.name ?? sent.company.name"
+                      [size]="24"
+                  /></span>
+                  <div class="body">
+                    <p class="first">
+                      @if (sent.requester; as person) {
+                        <b>{{ person.name }}</b>&ngsp;
+                      }
+                      <span class="line" i18n
+                        >· {{ sent.company.name }} raised this in the portal</span
+                      >&ngsp;<span class="sees"
+                        ><app-icon name="eye" [size]="12" /><ng-container i18n
+                          >The customer sees this</ng-container
+                        ></span
+                      >
+                    </p>
+                    <p class="message">{{ sent.message }}</p>
+                  </div>
+                  <time [attr.datetime]="sent.sentAt">{{
+                    sent.sentAt | date: 'EEE d MMM, HH:mm'
+                  }}</time>
+                </li>
+              </ol>
+            }
+          }
           @if (toPage(); as to) {
             <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
             <p class="to-page">
@@ -195,6 +256,44 @@ function release(card: HTMLElement, shrunk: number): void {
     }
   `,
   styles: `
+    .first-entry {
+      position: relative;
+    }
+    .first-entry.after::before {
+      content: '';
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: var(--entries-inset);
+      block-size: var(--entries-rule);
+      background: var(--hairline2);
+    }
+    .first-entry .face {
+      display: flex;
+    }
+    .first-entry p {
+      margin: 0;
+    }
+    .first-entry b {
+      font-weight: var(--fw-semibold);
+    }
+    .first-entry .line {
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+    .first-entry .sees {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-4);
+      margin-inline-start: var(--space-8);
+      font-size: var(--fs-caption);
+      font-weight: var(--fw-semibold);
+      white-space: nowrap;
+    }
+    .first-entry .message {
+      margin-block-start: var(--space-4);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     :host {
       display: block;
       min-inline-size: 0;
@@ -275,6 +374,8 @@ export class ActivitySection {
   readonly show = input<ActivityShow>('everything');
   /** An idea's page (ideas design, "Comments"): headed Comments, no filter, its comments shown and "Show the history" (the Everything view) as the fold at the card's foot. */
   readonly idea = input(false);
+  /** A customer's request: the lead says how comments are seen, and the customer's message is the stream's first entry. */
+  readonly request = input<IssueRequest | null>(null);
   protected readonly showHistory = $localize`Show the history`;
   protected readonly hideHistory = $localize`Hide the history`;
   readonly statuses = input.required<Status[]>();
@@ -300,6 +401,8 @@ export class ActivitySection {
   readonly composeSend = output();
   readonly composeCancel = output();
   readonly composeEscape = output();
+  /** Internal note or Reply to customer picked. */
+  readonly composeMode = output<'note' | 'reply'>();
   readonly edit = output<string>();
   readonly remove = output<string>();
   readonly editTyped = output<string>();

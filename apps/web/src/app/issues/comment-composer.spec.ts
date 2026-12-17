@@ -294,3 +294,72 @@ describe('CommentComposer', () => {
     expect([document.activeElement, area.selectionStart]).toEqual([area, 4]);
   });
 });
+
+@Component({
+  imports: [CommentComposer],
+  template: `<app-comment-composer
+    [person]="person"
+    [may]="'write'"
+    [projectName]="'Dispatch'"
+    [open]="open()"
+    [draft]="''"
+    [reply]="reply"
+    [mode]="mode()"
+    (modeChange)="mode.set($event)"
+    (send)="events.push('send')"
+  />`,
+})
+class ReplyHost {
+  readonly person = ANNA;
+  readonly open = signal(true);
+  readonly mode = signal<'note' | 'reply'>('note');
+  readonly reply = {
+    first: 'Lena P.',
+    people: 'Lena P. and Marek D.',
+    company: 'Northwind Logistics',
+  };
+  readonly events: string[] = [];
+}
+
+describe('CommentComposer on a request (Customer Service plan, Task 7)', () => {
+  it('writes an internal note by default; Reply to customer names who gets it, sends by its button only, and mentions nobody', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) }],
+    });
+    const fixture = TestBed.createComponent(ReplyHost);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+    const pressed = () =>
+      [...el.querySelectorAll('.modes button')].map((b) => [
+        text(b),
+        b.getAttribute('aria-pressed'),
+      ]);
+    expect(pressed()).toEqual([
+      ['Internal note', 'true'],
+      ['Reply to customer', 'false'],
+    ]);
+    expect(el.querySelector('.to')).toBeNull();
+    expect(text(el.querySelector('app-editor-foot'))).toContain('Only the team sees this');
+    el.querySelectorAll<HTMLButtonElement>('.modes button')[1]!.click();
+    await fixture.whenStable();
+    expect(text(el.querySelector('.to'))).toBe(
+      'Lena P. and Marek D. get it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
+    );
+    const send = [...el.querySelectorAll('app-editor-foot button')].at(-1)!;
+    expect([
+      text(send),
+      send.getAttribute('aria-keyshortcuts'),
+      send.getAttribute('data-variant') ?? send.className,
+    ]).toEqual(expect.arrayContaining(['Send to Lena P.', null]));
+    expect(text(el.querySelector('app-editor-foot'))).toContain('Mentions work in notes only.');
+    const form = el.querySelector('app-description-field textarea') as HTMLTextAreaElement;
+    form.value = 'It goes out on Thursday.';
+    form.dispatchEvent(new Event('input'));
+    form.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(fixture.componentInstance.events).toEqual([]);
+  });
+});
