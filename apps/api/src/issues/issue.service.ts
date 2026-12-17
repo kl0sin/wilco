@@ -91,8 +91,8 @@ import { afterEnteredDone } from '../service/request-hooks.js';
 import { issueRequest } from '../service/request-reads.js';
 
 // A customer's request and its mark, or null for both on a team issue.
-const requestOf = async (db: Kysely<DB>, issueId: string) => {
-  const found = await issueRequest(db, issueId);
+const requestOf = async (db: Kysely<DB>, access: Access, issueId: string) => {
+  const found = await issueRequest(db, access, issueId);
   return { request: found?.request ?? null, customer: found?.mark ?? null };
 };
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
@@ -1827,7 +1827,7 @@ export class IssueService {
         customValues,
         projectKind: row.project_kind as ProjectKind,
         delivers: await deliversFor(db, access, row.id),
-        ...(await requestOf(db, row.id)),
+        ...(await requestOf(db, access, row.id)),
       },
       ...(deleted &&
       row.deleted_at &&

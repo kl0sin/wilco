@@ -3,6 +3,7 @@ import {
   type IssueListItem,
   issueListSchema,
   issueSchema,
+  portalRequestSchema,
   projectViewSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -112,6 +113,39 @@ describe('request marks', () => {
       ).body,
     );
     expect(view.query).toBe('customer=1');
+  });
+
+  it('names the request it follows by its key only to a reader of that project', async () => {
+    const kind = (await d.service('DPF')).kinds[0]!.id;
+    const earlier = portalRequestSchema.parse(
+      (
+        await d
+          .portal(d.lena)
+          .post('/requests', { project: d.dpf.id, kind, title: 'Bay 7 scale', message: 'Zero.' })
+          .expect(201)
+      ).body,
+    );
+    const dspKind = (await d.service('DSP')).kinds[0]!.id;
+    const next = portalRequestSchema.parse(
+      (
+        await d
+          .portal(d.lena)
+          .post('/requests', {
+            project: d.dsp.id,
+            kind: dspKind,
+            title: 'Bay 7 scale again',
+            message: 'Still zero.',
+            follows: earlier.number,
+          })
+          .expect(201)
+      ).body,
+    );
+    const key = await keyOf(next.number);
+    const as = async (who: typeof d.anna) =>
+      issueSchema.parse((await client(d.app, who).get(`/issues/${key}`).expect(200)).body).request
+        ?.follows;
+    expect(await as(d.anna)).toEqual({ number: earlier.number, key: 'DPF-1' });
+    expect(await as(d.jan)).toEqual({ number: earlier.number, key: null });
   });
 
   it('reads what the customer sent on the issue, and no clock once the project switches off', async () => {

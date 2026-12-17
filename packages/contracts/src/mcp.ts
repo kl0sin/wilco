@@ -426,6 +426,7 @@ export const getIssueOutput = z.object({
     z.nullable(
       z.object({
         number: z.int(),
+        note: z.string(), // the text's warning, for a client that reads only this part
         requester: z.nullable(mcpPerson),
         customerCompany: z.string(),
         message: z.string(),

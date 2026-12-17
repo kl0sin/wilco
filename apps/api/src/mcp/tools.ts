@@ -142,6 +142,7 @@ import {
   ideaListLines,
   issueLines,
   issueText,
+  REQUEST_NOTE,
   linkSentence,
   namedMentions,
   oneLine,
@@ -260,6 +261,7 @@ export function shown(
             request: issue.request
               ? {
                   number: issue.request.number,
+                  note: REQUEST_NOTE,
                   requester: issue.request.requester,
                   customerCompany: issue.request.company.name,
                   message: issue.request.message,

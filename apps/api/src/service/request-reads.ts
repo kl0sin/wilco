@@ -1,5 +1,7 @@
 import type { IssueRequest, PortalFile, RequestMark, StatusCategory } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
+import type { Access } from '../access/access.js';
+import { visibleProjectIds } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { portalState, requestClock } from './request-clock.js';
@@ -62,9 +64,10 @@ export function markOf(row: MarkColumns): RequestMark | null {
   };
 }
 
-// The issue page's request: what the customer sent (its first message's files with it), and its times. Null on a team issue.
+// The issue page's request: what the customer sent (its first message's files with it), and its times; the request it follows by its key only when the reader sees that project. Null on a team issue.
 export async function issueRequest(
   db: Kysely<DB>,
+  access: Access,
   issueId: string,
 ): Promise<{ request: IssueRequest; mark: RequestMark } | null> {
   const row = await db
@@ -99,6 +102,8 @@ export async function issueRequest(
       'requester.image as requester_image',
       'earlier_req.number as follows_number',
       sql<string | null>`earlier_project.key || '-' || earlier.number`.as('follows_key'),
+      // The earlier request's key only when the reader may see its project, as a link's other end.
+      (eb) => eb('earlier.project_id', 'in', visibleProjectIds(db, access)).as('follows_visible'),
       requestLive.as('live'),
     ])
     .where('req.issue_id', '=', issueId)
@@ -155,7 +160,9 @@ export async function issueRequest(
       })),
       sentAt: row.created_at.toISOString(),
       follows:
-        row.follows_number === null ? null : { number: row.follows_number, key: row.follows_key },
+        row.follows_number === null
+          ? null
+          : { number: row.follows_number, key: row.follows_visible ? row.follows_key : null },
       clock: shown,
       waitingSince: row.waiting_since?.toISOString() ?? null,
       firstReplyDueAt: row.first_reply_due_at?.toISOString() ?? null,
