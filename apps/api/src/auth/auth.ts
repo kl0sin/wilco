@@ -10,7 +10,7 @@ import type { DB } from '../db/db.types.js';
 import { Limiter } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
 import { signInMail, welcomeMail } from '../mail/mail-texts.js';
-import { queueMail } from '../mail/outbox.js';
+import { LINK_SECONDS, queueMail } from '../mail/outbox.js';
 import { devSignIn } from './dev-sign-in.js';
 import type { InvitationsService } from '../people/invitations.service.js';
 import { CUSTOMER_SESSION_SECONDS, customerStanding } from '../service/customer-rows.js';
@@ -449,7 +449,7 @@ export function createAuth({ db, config, audit, invitations, beforeSession }: Au
       ...(config.devSignIn ? [devSignIn({ audit, admission, markDomain })] : []),
       // 15 minutes, single use (the plugin consumes a token on its first check), stored hashed in `verification`; never a new account.
       magicLink({
-        expiresIn: 15 * 60,
+        expiresIn: LINK_SECONDS,
         storeToken: 'hashed',
         disableSignUp: true,
         sendMagicLink: sendPortalLink,

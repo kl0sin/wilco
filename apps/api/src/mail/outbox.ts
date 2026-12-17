@@ -17,6 +17,8 @@ export type MailKind = 'sign_in' | 'welcome' | 'replied' | 'solved';
 // What a mail queued deep in a command needs of the settings (a request's reply or solve is queued inside applyTransition, which has no config): whether mail is set up, and the address its links start with. Set once at start. ponytail: one value per process; pass it down if two apps with other addresses ever share one.
 export const mailSite = { ready: false, baseUrl: 'http://localhost:3000' };
 
+// How long a sign-in or welcome link lives (the magic link's `expiresIn`); a mail holding an older one is given up, never sent stale.
+export const LINK_SECONDS = 15 * 60;
 // After this many failed sends a mail is given up (`next_attempt_at` null).
 const MAX_ATTEMPTS = 8;
 const EVERY = 30_000;
@@ -96,10 +98,22 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
     clearInterval(this.timer);
   }
 
-  // One pass: the mails due by `now` (the database's clock when not given), sent; answers how many were sent.
+  // One pass: a sign-in or welcome mail whose link has expired given up, then the mails due by `now` (the database's clock when not given) sent; answers how many were sent.
   async run(now?: Date): Promise<number> {
     if (!this.config.mail) return 0;
     const at = now ?? null;
+    await this.db
+      .updateTable('mail_outbox')
+      .set({ next_attempt_at: null, text: '', html: '' })
+      .where('sent_at', 'is', null)
+      .where('next_attempt_at', 'is not', null)
+      .where('kind', 'in', ['sign_in', 'welcome'])
+      .where(
+        'created_at',
+        '<=',
+        sql<Date>`coalesce(${at}::timestamptz, now()) - make_interval(secs => ${LINK_SECONDS})`,
+      )
+      .execute();
     let sent = 0;
     for (let claimed = 0; claimed < BATCH; claimed++) {
       const outcome = await this.db.transaction().execute(async (trx) => {

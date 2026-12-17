@@ -131,6 +131,20 @@ describe('the mail outbox', () => {
     expect(await outbox.run(new Date(Date.now() + 365 * 86_400_000))).toBe(0);
   });
 
+  it('gives up a sign-in mail once its link has expired, and still sends a reply that old', async () => {
+    await queue('lena@northwind.example');
+    await queue('marek@northwind.example', 'replied');
+    expect(await outbox.run(new Date(Date.now() + 16 * 60_000))).toBe(1);
+    expect(sent.map((mail) => mail.to)).toEqual(['marek@northwind.example']);
+    expect((await outboxRows())[0]).toMatchObject({
+      kind: 'sign_in',
+      text: '',
+      html: '',
+      sent_at: null,
+      next_attempt_at: null,
+    });
+  });
+
   it('never sends a mail whose transaction rolled back', async () => {
     await expect(
       db.transaction().execute(async (trx) => {
