@@ -1,10 +1,13 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { APIError } from 'better-auth/api';
+import type { Kysely } from 'kysely';
 import type { Auth } from '../auth/auth.js';
 import type { Config } from '../config/config.js';
+import type { DB } from '../db/db.types.js';
 import type { MembershipService } from '../people/membership.service.js';
 import { AuthGuard, originAllowed } from './auth.guard.js';
+import { Portal, type PortalReads, portalCaller, previewOf } from './portal.js';
 
 describe('originAllowed', () => {
   it.each([
@@ -33,6 +36,7 @@ describe('AuthGuard', () => {
       { api: { getSession: () => Promise.reject(failure) } } as unknown as Auth,
       { baseUrl: 'http://localhost:3000' } as Config,
       {} as MembershipService,
+      {} as Kysely<DB>,
     );
     const context = {
       getHandler: () => () => undefined,
@@ -48,6 +52,7 @@ describe('AuthGuard', () => {
       { api: { getSession: () => Promise.reject(gone) } } as unknown as Auth,
       { baseUrl: 'http://localhost:3000' } as Config,
       {} as MembershipService,
+      {} as Kysely<DB>,
     );
     const context = {
       getHandler: () => () => undefined,
@@ -105,6 +110,7 @@ describe('AuthGuard', () => {
         auth,
         { baseUrl: 'http://localhost:3000' } as Config,
         membership,
+        {} as Kysely<DB>,
       );
       const set: string[] = [];
       const context = {
@@ -139,5 +145,170 @@ describe('AuthGuard', () => {
       });
       expect(set).toEqual([DEAD]);
     });
+  });
+});
+
+// The separation (Customer Service design, "The separation, in the API"): a customer session passes only a route marked Portal(), and a portal route admits a customer, or a team member's read-only preview of a company, with the allowlist of projects every portal read is scoped by.
+describe('AuthGuard and the portal', () => {
+  const NORTHWIND = '0190b5a0-0000-7000-8000-00000000c0a1';
+  const OAKLINE = '0190b5a0-0000-7000-8000-00000000c0a2';
+  const LENA = '0190b5a0-0000-7000-8000-00000000c1e1';
+  const DSP = '0190b5a0-0000-7000-8000-00000000d5f1';
+  const DPF = '0190b5a0-0000-7000-8000-00000000d9f1';
+  const reads: PortalReads = {
+    standing: (userId) => Promise.resolve(userId === LENA ? { companyId: NORTHWIND } : 'removed'),
+    projectsOf: (companyId) =>
+      Promise.resolve(companyId === NORTHWIND ? [DSP, DPF] : companyId === OAKLINE ? [DSP] : null),
+    // Jan S. reads DSP only.
+    readable: (access, ids) =>
+      Promise.resolve(access.caller.userId === 'jan' ? ids.filter((id) => id === DSP) : ids),
+    isPersonOf: (personId, companyId) =>
+      Promise.resolve(personId === LENA && companyId === NORTHWIND),
+  };
+  class Routes {
+    @Portal()
+    portal(): void {}
+    team(): void {}
+  }
+  function guarded(
+    user: { id: string; kind: 'customer' | 'internal' },
+    route: 'portal' | 'team',
+    headers: Record<string, string> = {},
+  ) {
+    const session = {
+      session: {
+        id: 's1',
+        token: 't',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 7 * 86_400_000),
+      },
+      user: {
+        ...user,
+        name: 'Someone',
+        email: 'x@example.com',
+        disabledAt: null,
+        lastSeenAt: new Date().toISOString(),
+      },
+    };
+    const bindingsRead: string[] = [];
+    const membership = {
+      bindingsOf: (id: string) => {
+        bindingsRead.push(id);
+        return Promise.resolve([{ scopeType: 'organisation', scopeId: 'o1', role: 'Member' }]);
+      },
+      seen: () => Promise.resolve(),
+    } as unknown as MembershipService;
+    const auth = {
+      api: { getSession: () => Promise.resolve({ response: session, headers: new Headers() }) },
+      options: { session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 } },
+    } as unknown as Auth;
+    const guard = new AuthGuard(
+      new Reflector(),
+      auth,
+      { baseUrl: 'http://localhost:3000' } as Config,
+      membership,
+      {} as Kysely<DB>,
+    );
+    Object.assign(guard, { reads });
+    const request = { method: 'GET', url: '/api/v1/portal/me', headers };
+    const context = {
+      getHandler: () => Routes.prototype[route],
+      getClass: () => Routes,
+      switchToHttp: () => ({
+        getRequest: () => request,
+        getResponse: () => ({ appendHeader: () => undefined }),
+      }),
+    } as unknown as ExecutionContext;
+    return { run: () => guard.canActivate(context), request, bindingsRead };
+  }
+
+  it('admits a customer with their company and its projects, through the portal', async () => {
+    const { run, request } = guarded({ id: LENA, kind: 'customer' }, 'portal');
+    expect(await run()).toBe(true);
+    expect(portalCaller(request as never)).toMatchObject({
+      personId: LENA,
+      companyId: NORTHWIND,
+      projectIds: [DSP, DPF],
+      preview: false,
+      cut: false,
+      caller: { userId: LENA, via: 'portal' },
+    });
+  });
+  it('keeps a customer who sends a preview header a customer of their own company', async () => {
+    const { run, request } = guarded({ id: LENA, kind: 'customer' }, 'portal', {
+      'x-wilco-preview': OAKLINE,
+    });
+    expect(await run()).toBe(true);
+    expect(portalCaller(request as never)).toMatchObject({ companyId: NORTHWIND, preview: false });
+  });
+  it('refuses a customer on a team route before reading any binding', async () => {
+    const { run, bindingsRead } = guarded({ id: LENA, kind: 'customer' }, 'team');
+    await expect(run()).rejects.toMatchObject({ status: 403, response: { code: 'portal_only' } });
+    expect(bindingsRead).toEqual([]);
+  });
+  it('refuses a customer who left their company', async () => {
+    const { run } = guarded({ id: 'gone', kind: 'customer' }, 'portal');
+    await expect(run()).rejects.toMatchObject({ status: 401 });
+  });
+  it('refuses a team member on a portal route without a preview', async () => {
+    const { run } = guarded({ id: 'anna', kind: 'internal' }, 'portal');
+    await expect(run()).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'portal_only_customers' },
+    });
+  });
+  it('lets a team member preview a company, narrowed to the projects they read', async () => {
+    const anna = guarded({ id: 'anna', kind: 'internal' }, 'portal', {
+      'x-wilco-preview': `${NORTHWIND}:${LENA}`,
+    });
+    expect(await anna.run()).toBe(true);
+    expect(portalCaller(anna.request as never)).toMatchObject({
+      personId: LENA,
+      companyId: NORTHWIND,
+      projectIds: [DSP, DPF],
+      preview: true,
+      cut: false,
+      caller: { userId: 'anna', via: 'web' },
+    });
+    const jan = guarded({ id: 'jan', kind: 'internal' }, 'portal', {
+      'x-wilco-preview': NORTHWIND,
+    });
+    expect(await jan.run()).toBe(true);
+    expect(portalCaller(jan.request as never)).toMatchObject({
+      personId: null,
+      projectIds: [DSP],
+      preview: true,
+      cut: true,
+    });
+  });
+  it('names no person of another company in a preview, and refuses an unknown company', async () => {
+    const other = guarded({ id: 'anna', kind: 'internal' }, 'portal', {
+      'x-wilco-preview': `${OAKLINE}:${LENA}`,
+    });
+    expect(await other.run()).toBe(true);
+    expect(portalCaller(other.request as never)).toMatchObject({
+      companyId: OAKLINE,
+      personId: null,
+    });
+    const unknown = guarded({ id: 'anna', kind: 'internal' }, 'portal', {
+      'x-wilco-preview': '0190b5a0-0000-7000-8000-00000000ffff',
+    });
+    await expect(unknown.run()).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('previewOf', () => {
+  const C = '0190b5a0-0000-7000-8000-00000000c0a1';
+  const P = '0190b5a0-0000-7000-8000-00000000c1e1';
+  it.each([
+    ['GET', C, '/x', { companyId: C, personId: null }],
+    ['POST', `${C}:${P}`, '/x', { companyId: C, personId: P }],
+    ['GET', undefined, `/x?preview=${C}`, { companyId: C, personId: null }],
+    ['POST', undefined, `/x?preview=${C}`, null],
+    ['GET', 'not-a-uuid', '/x', null],
+    ['GET', `${C}:${P}:x`, '/x', null],
+    ['GET', undefined, '/x', null],
+  ] as const)('%s with %s and %s', (method, header, url, expected) => {
+    expect(previewOf(method, header, url)).toEqual(expected);
   });
 });
