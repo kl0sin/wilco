@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
-import { PortalClient } from './portal.client';
+import { FakeXhr } from '../attachments/testing';
+import { PORTAL_XHR, PortalClient } from './portal.client';
 import { PortalStore } from './portal.store';
 import { readPreview } from './preview';
 import { LENA_ME, NORTHWIND_ID, PREVIEW_ME, PRODUCTS, ROWS } from './testing';
@@ -15,7 +16,14 @@ function setup(routes: Record<string, Reply>, url = '/support') {
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   history.replaceState(null, '', url);
-  TestBed.configureTestingModule({ providers: [provideRouter([]), PortalStore] });
+  FakeXhr.made = [];
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      PortalStore,
+      { provide: PORTAL_XHR, useValue: () => new FakeXhr() as unknown as XMLHttpRequest },
+    ],
+  });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   return { store: TestBed.inject(PortalStore), calls: server.calls, navigate };
 }
@@ -92,5 +100,51 @@ describe('PortalStore', () => {
     expect(store.hasMore()).toBe(true);
     await store.more();
     expect([store.requests(), store.hasMore()]).toEqual([ROWS, false]);
+  });
+  it('sends files one at a time to their message, and keeps each refusal with its reason', async () => {
+    const { store } = setup({});
+    const tick = () => new Promise((done) => setTimeout(done));
+    const file = (name: string) => new File(['x'], name);
+    store.upload(14, [file('a.png'), file('b.png'), file('c.png'), file('d.png')], 'm-1');
+    await tick();
+    expect(FakeXhr.made.length).toBe(1);
+    expect(FakeXhr.made[0]!.url).toContain('/api/v1/portal/requests/14/files');
+    expect(FakeXhr.made[0]!.query()).toEqual({ name: 'a.png', message: 'm-1' });
+    FakeXhr.made[0]!.progress(0.5);
+    expect(store.uploads()[0]!.progress).toBe(0.5);
+    FakeXhr.made[0]!.answer(201, {
+      id: '019aa0c0-0000-7000-8000-0000000f0009',
+      name: 'a.png',
+      kind: 'image',
+      size: 1,
+    });
+    await tick();
+    expect([store.filesSent(), store.uploads().length]).toEqual([1, 3]);
+    FakeXhr.made[1]!.answer(413, { statusCode: 413, code: 'too_large', message: 'Too large.' });
+    await tick();
+    FakeXhr.made[2]!.answer(500, { statusCode: 500, code: 'internal', message: 'Oops.' });
+    await tick();
+    FakeXhr.made[3]!.answer(409, { statusCode: 409, code: 'request_solved', message: 'Solved.' });
+    await tick();
+    expect(store.uploads().map(({ file, reason, again }) => [file.name, reason, again])).toEqual([
+      ['b.png', 'Too large to send.', false],
+      ['c.png', 'Could not be sent.', true],
+      ['d.png', 'Not sent: the request is finished.', false],
+    ]);
+    store.retry(store.uploads()[1]!.key);
+    await tick();
+    expect(FakeXhr.made[4]!.query()).toEqual({ name: 'c.png', message: 'm-1' });
+    FakeXhr.made[4]!.answer(201, {
+      id: '019aa0c0-0000-7000-8000-0000000f0009',
+      name: 'c.png',
+      kind: 'image',
+      size: 1,
+    });
+    await tick();
+    store.dropUpload(store.uploads()[0]!.key);
+    expect([store.filesSent(), store.uploads().map((each) => each.file.name)]).toEqual([
+      2,
+      ['d.png'],
+    ]);
   });
 });
