@@ -190,9 +190,25 @@ function runsOf(item: ForYouItem, me: string): Run[] {
 /** An act without a person is wilco's own: a code rule's move or a sprint's end (code rules design, decision 6, option A: wilco stays visible). */
 const WILCO = $localize`wilco`;
 
-/** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". */
+/** A customer's request that passed a due time, said by the newest `late` act (Customer Service design, "Late"): "DSP-234, Northwind’s request, is late for its first reply"; null when the row has none. Nobody did it, so it is no person's run. */
+function lateOf(item: ForYouItem): string | null {
+  const late = [...item.acts].reverse().find((act) => act.kind === 'late');
+  if (!late) return null;
+  const key = item.issue.key;
+  const company = item.issue.customer;
+  if (late.target === 'solve')
+    return company
+      ? $localize`${key}:key:, ${company}:company:’s request, is late to be solved`
+      : $localize`${key}:key:, a customer’s request, is late to be solved`;
+  return company
+    ? $localize`${key}:key:, ${company}:company:’s request, is late for its first reply`
+    : $localize`${key}:key:, a customer’s request, is late for its first reply`;
+}
+
+/** The row's reason: the acts oldest first, one run per person in a row, the runs joined by "; " and cut after three people; the newest comment's words after the run that holds them; the person's own token as "You …, over MCP". A late request is said after them. */
 export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
   const runs = runsOf(item, me);
+  const late = lateOf(item);
   const quote = item.quote?.text;
   const sentences = runs.slice(0, 3).map((run, index) => {
     // The read sent only the newest acts: the others are said once, at the end.
@@ -203,7 +219,8 @@ export function reasonOf(item: ForYouItem, me: string): ReasonPart[] {
     return run.quoted && quote ? $localize`${said}:act:: “${quote}:quote:”` : said;
   });
   const sentence =
-    sentences.join('; ') + (runs.length > 3 ? $localize`; others changed it too` : '');
+    [...sentences, ...(late === null ? [] : [late])].join('; ') +
+    (runs.length > 3 ? $localize`; others changed it too` : '');
   return parts(sentence);
 }
 
@@ -254,7 +271,9 @@ export function footOf(
     );
   }
   const run = runsOf(item, me).at(-1);
-  if (!run) return [];
+  const late = lateOf(item);
+  if (!run)
+    return late === null ? [] : parts(`${strong(late)} · ${clockOrDay(item.at, now, relative)}`);
   const time = clockOrDay(item.at, now, relative);
   const acts = joined(run.phrases, run.clauses, false);
   if (run.mine)

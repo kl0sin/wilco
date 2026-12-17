@@ -25,6 +25,7 @@ export const forYouActKindSchema = z.enum([
   'delivered',
   'created',
   'restored',
+  'late', // a customer's request passed a due time (Customer Service design): to its assignee and the project's watchers, by nobody
 ]);
 export type ForYouActKind = z.infer<typeof forYouActKindSchema>;
 
@@ -45,6 +46,7 @@ export const forYouActSchema = z.strictObject({
   blocker: z.optional(keyRef),
   health: z.optional(ideaHealthSchema),
   delivery: z.optional(keyRef),
+  target: z.optional(z.enum(['reply', 'solve'])), // a `late` act's: the first reply or the solve
 });
 export type ForYouAct = z.infer<typeof forYouActSchema>;
 

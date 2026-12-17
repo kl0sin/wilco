@@ -702,6 +702,15 @@ export function forYouReason(item: ForYouItem, me: string): string {
     item.acts.map((act) => [act.actor?.id ?? null, act.actor?.name ?? 'wilco']),
   );
   const quote = item.quote === null ? null : oneLine(item.quote.text);
+  // A request past a due time is nobody's act (Customer Service design, "Late"); said after the people's, as the web says it.
+  const late = item.acts.findLast((act) => act.kind === 'late');
+  const company = item.issue.customer ? `${oneLine(item.issue.customer)}’s` : 'a customer’s';
+  const lateWords =
+    late === undefined
+      ? []
+      : [
+          `${item.issue.key}, ${company} request, is late ${late.target === 'solve' ? 'to be solved' : 'for its first reply'}`,
+        ];
   const clauses = runs.slice(0, 3).map((run, index) => {
     const acts = forYouJoined(run.phrases, item.more && index === runs.length - 1);
     const said = run.mine
@@ -709,7 +718,7 @@ export function forYouReason(item: ForYouItem, me: string): string {
       : `${oneLine(names.get(run.actor) ?? '')} ${acts}`;
     return run.quoted && quote ? `${said}: “${quote}”` : said;
   });
-  return clauses.join('; ') + (runs.length > 3 ? '; others changed it too' : '');
+  return [...clauses, ...lateWords].join('; ') + (runs.length > 3 ? '; others changed it too' : '');
 }
 
 /** get_for_you's text (design "MCP"): "Needs you:" and "On what you follow:", one line per issue, `DSP-221 Route sheet prints the old depot: Piotr commented: “…” (2026-11-30 08:52 UTC)`, "waiting on your answer" where a mention waits; the parts' cut said in words, never as a number. */

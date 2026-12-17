@@ -766,6 +766,14 @@ export {
   type SwitchServiceOn,
   type UpdateProjectService,
   type WorkingHours,
+  type Pace,
+  paceSchema,
+  type Queue,
+  type QueueQuery,
+  queueQuery,
+  type QueueRow,
+  queueRowSchema,
+  queueSchema,
 } from './service.js';
 export {
   type IssueRequest,

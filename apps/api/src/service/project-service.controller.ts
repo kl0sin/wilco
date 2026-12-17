@@ -1,6 +1,20 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   type ProjectService,
+  type Queue,
+  type QueueQuery,
+  queueQuery,
   type SwitchServiceOff,
   switchServiceOffSchema,
   type SwitchServiceOn,
@@ -12,6 +26,7 @@ import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
 import { uuidParam, ZodPipe } from '../http/zod.pipe.js';
 import { ProjectServiceService } from './project-service.service.js';
+import { QueueService } from './queue.service.js';
 
 // Project › Settings › Customer Service (Customer Service design).
 @Controller('projects/:key/service')
@@ -86,5 +101,20 @@ export class ProjectServiceController {
     @Param('userId', uuidParam) userId: string,
   ): Promise<ProjectService> {
     return this.service.setWatcher(access, key, userId, false);
+  }
+}
+
+// The Customer requests queue (Customer Service design, "The Customer requests queue").
+@Controller('projects/:key/requests')
+export class RequestQueueController {
+  constructor(private readonly queue: QueueService) {}
+
+  @Get()
+  read(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(queueQuery)) query: QueueQuery,
+  ): Promise<Queue> {
+    return this.queue.read(access, key, query);
   }
 }

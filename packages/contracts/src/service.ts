@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
+import { requestClockSchema } from './requests.js';
 import { timeZoneSchema } from './settings.js';
 
 // A project's Customer Service (Customer Service design, "Project › Settings › Customer Service" and "Keeping requests in sight"): the switch, the information for customers, request kinds, the companies with access, who hears about requests, and the response targets.
@@ -42,6 +43,17 @@ export type ServiceTargets = z.infer<typeof serviceTargetsSchema>;
 
 const companyRefSchema = z.object({ id, name: z.string(), shortName: z.nullable(z.string()) });
 
+// How the team kept pace over the last 30 days (Customer Service design, "Pace"): medians in working minutes of the requests' own clocks, and how many in ten met their target, only while the project has a target. Null under 5 requests answered or solved in the window: too few to say.
+export const paceSchema = z.nullable(
+  z.object({
+    firstReplyMinutes: z.nullable(z.int()),
+    solveMinutes: z.nullable(z.int()),
+    onTimeInTen: z.nullable(z.int()),
+    dayMinutes: z.int(),
+  }),
+);
+export type Pace = z.infer<typeof paceSchema>;
+
 export const projectServiceSchema = z.object({
   enabled: z.boolean(),
   publicName: z.nullable(z.string()),
@@ -59,6 +71,7 @@ export const projectServiceSchema = z.object({
   watching: z.boolean(),
   mailReady: z.boolean(),
   dayMinutes: z.int(),
+  pace: paceSchema,
   version: z.int(),
 });
 export type ProjectService = z.infer<typeof projectServiceSchema>;
@@ -91,3 +104,24 @@ export const switchServiceOnSchema = z.strictObject({
 export type SwitchServiceOn = z.infer<typeof switchServiceOnSchema>;
 export const switchServiceOffSchema = z.strictObject({ version: z.int().check(z.positive()) });
 export type SwitchServiceOff = z.infer<typeof switchServiceOffSchema>;
+
+// `GET /projects/:key/requests` (Customer Service design, "The Customer requests queue"): the open live requests, those waiting for the team by one key (the shown due time, else since when they waited), earliest first, and those the team replied to by newest activity.
+export const queueRowSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  company: z.object({ id, name: z.string(), mark: z.string() }),
+  requester: z.nullable(personRefSchema),
+  assignee: z.nullable(personRefSchema),
+  clock: z.nullable(requestClockSchema),
+  lastActivityAt: z.iso.datetime(),
+});
+export type QueueRow = z.infer<typeof queueRowSchema>;
+export const queueSchema = z.object({
+  waiting: z.array(queueRowSchema),
+  replied: z.array(queueRowSchema),
+  pace: paceSchema,
+  companies: z.array(z.object({ id, name: z.string() })),
+});
+export type Queue = z.infer<typeof queueSchema>;
+export const queueQuery = z.strictObject({ company: z.optional(z.uuid().check(z.toLowerCase())) });
+export type QueueQuery = z.infer<typeof queueQuery>;

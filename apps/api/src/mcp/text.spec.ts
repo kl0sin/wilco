@@ -1704,6 +1704,26 @@ describe('For you in the text (get_for_you, get_issue)', () => {
     ]);
   });
 
+  it('says a late request by its company, after what people did', () => {
+    const late = (target: 'reply' | 'solve', customer: string | null) =>
+      item('DSP-234', 'Gate 3 scanner offline', {
+        issue: { ...item('DSP-234', 'Gate 3 scanner offline', {}).issue, customer },
+        acts: [act('late', null as never, { actor: null, target })],
+      });
+    const read: ForYou = {
+      readAt: AT,
+      look: null,
+      needs: [late('reply', 'Northwind'), late('solve', null)],
+      follow: [],
+      older: { needs: false, follow: false },
+    };
+    expect(forYouLines(read, ANNA.id).split('\n')).toEqual([
+      'Needs you:',
+      'DSP-234 Gate 3 scanner offline: DSP-234, Northwind’s request, is late for its first reply (2026-11-30 08:52 UTC)',
+      'DSP-234 Gate 3 scanner offline: DSP-234, a customer’s request, is late to be solved (2026-11-30 08:52 UTC)',
+    ]);
+  });
+
   it('says the mentions as the row says them, and where one waits on an answer', () => {
     const read: ForYou = {
       readAt: '2026-11-30T09:00:00.000Z',

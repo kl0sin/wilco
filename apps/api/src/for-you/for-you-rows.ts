@@ -64,6 +64,8 @@ export type ActRow = {
   status_name: string;
   status_color: string;
   status_category: StatusCategory;
+  /** A `late` act's target, from its event's meta. */
+  late_target: 'reply' | 'solve' | null;
   /** A request's company mark (Customer Service design); null on a team issue. */
   customer: string | null;
 };
@@ -92,6 +94,8 @@ function actOf(row: ActRow): ForYouAct {
       return { ...act, blocker: { key: row.on_key } };
     case 'delivered':
       return { ...act, delivery: { key: row.on_key } };
+    case 'late':
+      return row.late_target === null ? act : { ...act, target: row.late_target };
     case 'health':
     case 'updated':
       return row.health === null ? act : { ...act, health: row.health };

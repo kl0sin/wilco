@@ -66,10 +66,15 @@ import { ViewsController } from './views/views.controller.js';
 import { PortalSignInController } from './service/portal-sign-in.controller.js';
 import { CustomersController } from './service/customers.controller.js';
 import { CustomersService } from './service/customers.service.js';
-import { ProjectServiceController } from './service/project-service.controller.js';
+import {
+  ProjectServiceController,
+  RequestQueueController,
+} from './service/project-service.controller.js';
 import { PortalController } from './service/portal.controller.js';
 import { PortalService } from './service/portal.service.js';
 import { ProjectServiceService } from './service/project-service.service.js';
+import { LateWatch } from './service/late-watch.js';
+import { QueueService } from './service/queue.service.js';
 import { ViewsService } from './views/views.service.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
@@ -101,6 +106,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     PortalSignInController,
     CustomersController,
     ProjectServiceController,
+    RequestQueueController,
     PortalController,
   ],
   providers: [
@@ -141,6 +147,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     MailOutbox,
     CustomersService,
     ProjectServiceService,
+    QueueService,
+    LateWatch,
     PortalService,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },

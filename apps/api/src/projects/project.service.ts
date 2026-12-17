@@ -399,7 +399,7 @@ export class ProjectService {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
     // Comments are not activity here: only the issue page's stream shows them (comments design, open question 11).
-    const notComment = sql`e.kind not in ('commented', 'comment_edited', 'comment_deleted')`;
+    const notComment = sql`e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late')`;
     // Nor are links, which would also move a project for a link to an issue its reader cannot see (links design, open question 8).
     const notLink = sql`e.link_id is null`;
     const { rows } = await sql<{

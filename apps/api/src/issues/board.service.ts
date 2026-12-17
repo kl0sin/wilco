@@ -225,7 +225,7 @@ export class BoardService {
         select from issue_event e
         where e.issue_id = i.id and e.occurred_at > ${since}::timestamptz
           and e.field_key is distinct from 'rank' and e.actor_id is distinct from ${access.caller.userId}::uuid
-          and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null)
+          and e.kind not in ('commented', 'comment_edited', 'comment_deleted', 'request_late') and e.link_id is null)
       limit 200`.execute(db);
     if (rows.length === 0) return false;
     const ids = rows.map((row) => row.id);

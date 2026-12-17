@@ -203,6 +203,24 @@ describe('For you words: one sentence per kind (design "Every sentence a person 
   });
 });
 
+describe('For you words: a late request', () => {
+  const late = (target: 'reply' | 'solve', customer: string | null) =>
+    read(
+      reasonOf(
+        { ...item([act('late', null, { target })]), issue: { ...item([]).issue, customer } },
+        ME,
+      ),
+    );
+
+  it('says the request is late for its first reply or to be solved, by its company', () => {
+    expect(late('reply', 'Northwind')).toBe(
+      'DSP-221, Northwind’s request, is late for its first reply',
+    );
+    expect(late('solve', 'Northwind')).toBe('DSP-221, Northwind’s request, is late to be solved');
+    expect(late('reply', null)).toBe('DSP-221, a customer’s request, is late for its first reply');
+  });
+});
+
 describe('For you words: the joiners', () => {
   it('joins one person’s two and three acts, and more than three as other changes', () => {
     expect(say([act('moved', JAN, { status: 'Review' }), act('commented', JAN)], 'Read it?')).toBe(

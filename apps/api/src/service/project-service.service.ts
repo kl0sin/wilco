@@ -26,6 +26,7 @@ import { apiError, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { configCommandAnswering, type ConfigProject } from '../projects/config-command.js';
 import { setCompanyAccess } from './customers.service.js';
+import { paceOf } from './pace.js';
 import { orgZone } from '../issues/sprint-settle.js';
 import { type Clock, dayMinutes } from './working-time.js';
 
@@ -424,6 +425,7 @@ export class ProjectServiceService {
       shortName: company.short_name,
     });
     const workingHours = (row?.working_hours ?? null) as WorkingHours | null;
+    const clock = await projectClock(db, row);
     return {
       enabled: row?.enabled ?? false,
       publicName: row?.public_name ?? null,
@@ -452,7 +454,12 @@ export class ProjectServiceService {
       })),
       watching: watchers.some((person) => person.id === access.caller.userId),
       mailReady: this.config.mail !== undefined,
-      dayMinutes: dayMinutes(await projectClock(db, row)),
+      dayMinutes: dayMinutes(clock),
+      pace: await paceOf(db, projectId, {
+        firstReplyTarget: row?.first_reply_target_minutes != null,
+        solveTarget: row?.solve_target_minutes != null,
+        clock,
+      }),
       version: row?.version ?? 1,
     };
   }

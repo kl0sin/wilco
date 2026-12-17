@@ -1371,8 +1371,8 @@ export class IssueService {
       .selectFrom('issue_event')
       .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
       .where('issue_id', '=', issueId)
-      // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind.
-      .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted'])
+      // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind. A request's late notice is For you's, never a change.
+      .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted', 'request_late'])
       // A link event only when the reader may see its other end, filtered here so pages stay full.
       .where(visibleLinkEvent(db, access, 'issue_event'))
       .where(visibleAttachmentEvent('issue_event'))
@@ -1969,7 +1969,7 @@ export function activityPageQuery(
     from issue_event e
     left join issue_comment c on c.id = e.comment_id
     where e.issue_id = ${issueId}::uuid
-      and e.kind not in ('comment_edited', 'comment_deleted')
+      and e.kind not in ('comment_edited', 'comment_deleted', 'request_late')
       and ${visibleLinkEvent(db, access, 'e')}
       and ${visibleAttachmentEvent('e')}
       ${shown}
