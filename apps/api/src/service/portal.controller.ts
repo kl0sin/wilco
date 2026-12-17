@@ -129,6 +129,17 @@ export class PortalController {
     sendStored(this.portal.dir, response, file, file.id, TYPES[file.kind], look === 'video');
   }
 
+  // The original as a download, as the team's `/download`: the viewer's Download, never the re-encoded picture under the original's name.
+  @Get('files/:id/download')
+  async download(
+    @CurrentPortal() portal: PortalCaller,
+    @Param('id', fileId) id: string,
+    @Res() response: FileResponse,
+  ): Promise<void> {
+    const file = await this.portal.file(portal, id);
+    sendStored(this.portal.dir, response, file, file.id, TYPES[file.kind], false);
+  }
+
   @Get('files/:id/thumb')
   async thumb(
     @CurrentPortal() portal: PortalCaller,

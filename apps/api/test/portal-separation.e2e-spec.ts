@@ -33,6 +33,7 @@ const OPEN: Record<string, string> = {
     'portal: a customer sends a file with their request',
   'GET /api/v1/portal/files/:id': "portal: a file of the company's request the customer may open",
   'GET /api/v1/portal/files/:id/thumb': "portal: a picture's thumbnail, by the same rule",
+  'GET /api/v1/portal/files/:id/download': 'portal: the original of such a file, as a download',
 };
 
 const ID = '0190b5a0-0000-7000-8000-000000000000';

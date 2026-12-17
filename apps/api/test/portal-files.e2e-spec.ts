@@ -44,6 +44,18 @@ describe('portal files', () => {
       await one(sql`select from_customer, comment_id from attachment where id = ${sent.id}::uuid`),
     ).toEqual({ from_customer: true, comment_id: null });
     await fetch(d.marek, sent.id).expect(200).expect('Content-Type', 'image/webp');
+    // Download gives the original under its name, by the same rule.
+    const original = (path: string, who: Person, preview?: string) =>
+      request(d.app.getHttpServer())
+        .get(`/api/v1/portal/files/${path}${preview ? `?preview=${preview}` : ''}`)
+        .set('Cookie', who.cookie);
+    await original(`${sent.id}/download`, d.marek)
+      .expect(200)
+      .expect('Content-Type', 'image/png')
+      .expect('Content-Disposition', /^attachment; filename="?gate\.png"?$/);
+    await original(`${sent.id}/download`, d.kasia).expect(404);
+    await original(`${sent.id}/download`, d.anna, d.northwind).expect(200);
+    await original(`${sent.id}/download`, d.anna).expect(403);
     await fetch(d.kasia, sent.id).expect(404);
     await fetch(d.anna, sent.id, d.northwind).expect(200);
     await fetch(d.anna, sent.id).expect(403);
