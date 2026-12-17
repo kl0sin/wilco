@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { addCustomer, finishIssue, serviceOn, signInCustomer, teamReply } from '../customers.js';
+import {
+  addCustomer,
+  finishIssue,
+  raiseRequest,
+  serviceOn,
+  signInCustomer,
+  teamReply,
+} from '../customers.js';
 import { stampNow } from '../stamp.js';
 
 const PICTURE = new URL('../fixtures/attachments/pad-after-fix.png', import.meta.url);
@@ -12,6 +19,20 @@ const KEY = `P${tail}`;
 const PUBLIC = `Route planner ${tail}`;
 const COMPANY = `Northwind Logistics ${tail}`;
 const LENA = { name: `Lena P. ${run}`, email: `lena.${run}@northwind.example` };
+
+/** Moves the tab to `path` inside the open app, as its back button would: the same document, so whatever the app keeps in memory stays. */
+async function sameDocument(page: Page, path: string): Promise<void> {
+  await page.evaluate((to) => {
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+}
+
+/** The tab shows the team's own sign-in page, not the portal's. */
+async function onTeamSignIn(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/sign-in(\?|$)/);
+  expect(new URL(page.url()).pathname).toBe('/sign-in');
+}
 
 async function signInAnna(page: Page): Promise<void> {
   await page.goto('/sign-in');
@@ -48,8 +69,10 @@ test('a customer sees the company’s products and requests, and the team views 
   try {
     const lena = await customer.newPage();
     await signInCustomer(lena, LENA.email, LENA.name);
-    // One product: its own page, by the name customers see, never its key.
+    // One product: its own page, by the name customers see, never its key. Lena is her company's only person.
     await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
+    await expect(lena.getByRole('heading', { level: 2, name: 'Your requests' })).toBeVisible();
+    await expect(lena.getByText(/^Only you and .+ see these requests\.$/)).toBeVisible();
     await expect(lena.getByText('No requests yet.')).toBeVisible();
     await expect(lena.getByRole('link', { name: 'New request' })).toBeVisible();
     await expect(lena.getByRole('link', { name: '22 555 01 20' })).toHaveAttribute(
@@ -65,10 +88,15 @@ test('a customer sees the company’s products and requests, and the team views 
     );
     await checkAccessibility(lena, 'the portal’s start at 390');
 
-    // A customer who opens the team's app is sent back to the portal.
+    // A customer who opens the team's app, an old bookmark of it or an unknown portal address is sent to the portal's start.
     await lena.goto('/');
     await expect(lena).toHaveURL(/\/support$/);
     await lena.setViewportSize({ width: 1440, height: 900 });
+    for (const address of [`/projects/${KEY}/old/bookmark`, '/support/nope']) {
+      await lena.goto(address);
+      await expect(lena).toHaveURL(/\/support$/);
+      await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
+    }
 
     // She raises a request with a picture.
     await lena.getByRole('link', { name: 'New request' }).click();
@@ -92,6 +120,15 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(lena.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Request 1');
     await expect(lena.getByRole('link', { name: 'pad-after-fix.png' })).toBeVisible();
     await expect(lena.getByText('With the team', { exact: true })).toBeVisible();
+    await expect(lena.getByText(/^Something is broken · opened by you /)).toBeVisible();
+    await expect(lena.getByText(/^Only you and .+\.$/)).toBeVisible();
+    await expect(lena.locator('app-message-entry .head b')).toHaveText(['You']);
+    // Her text as she wrote it, and her file as a link to read.
+    await expect(lena.locator('app-message-entry .text')).toHaveCSS('white-space', 'pre-wrap');
+    await expect(lena.getByRole('link', { name: 'pad-after-fix.png' })).toHaveCSS(
+      'text-decoration-line',
+      'underline',
+    );
     await expect(lena.locator('body')).not.toContainText(`${KEY}-1`);
     await checkAccessibility(lena, 'a request with the team');
 
@@ -115,7 +152,7 @@ test('a customer sees the company’s products and requests, and the team views 
     // Anna finishes it: no box, and a way to follow it up.
     await finishIssue(page, `${KEY}-1`);
     await lena.reload();
-    await expect(lena.getByText('Solved.')).toBeVisible();
+    await expect(lena.getByText('Solved today.')).toBeVisible();
     await expect(lena.getByLabel('Add a message')).toHaveCount(0);
     await lena.getByRole('link', { name: 'Raise a new request' }).click();
     await expect(
@@ -126,8 +163,48 @@ test('a customer sees the company’s products and requests, and the team views 
       true,
     );
     await checkAccessibility(lena, 'New request following another at 390');
+    await lena.setViewportSize({ width: 1440, height: 900 });
+    // A request still with the team, for the preview below.
+    expect(await raiseRequest(lena, PUBLIC, 'Driver app signs out at noon', 'Since Monday.')).toBe(
+      2,
+    );
+
+    // She opens the team's app, then signs out in that same tab: the team's sign-in is the team's, not the portal's.
+    await lena.goto('/');
+    await expect(lena).toHaveURL(/\/support$/);
+    await lena.getByRole('button', { name: LENA.name }).click();
+    await lena.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(lena.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    await lena.getByRole('link', { name: 'Team members: sign in with Google' }).click();
+    await onTeamSignIn(lena);
   } finally {
     await customer.close();
+  }
+
+  // The mirror: a tab that showed the team's sign-in, in which she then signs in with her link, opens a team address afterwards and lands in the portal.
+  const mirror = await browser.newContext();
+  try {
+    const lena = await mirror.newPage();
+    await lena.goto('/');
+    await onTeamSignIn(lena);
+    await sameDocument(lena, '/support/sign-in/link?token=from-the-mail');
+    await expect(lena.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    // The stack sends no mail to follow: the session is the development sign-in's, the link's answer is played.
+    const signedIn = await lena.request.post('/api/auth/dev/sign-in', {
+      data: { email: LENA.email, name: LENA.name },
+      headers: { origin: new URL(lena.url()).origin },
+    });
+    expect(signedIn.status()).toBe(200);
+    await lena.route('**/api/v1/portal/sign-in', (route) =>
+      route.fulfill({ json: { next: '/support' } }),
+    );
+    await lena.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
+    await sameDocument(lena, `/projects/${KEY}/issues`);
+    await expect(lena).toHaveURL(/\/support$/);
+    await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
+  } finally {
+    await mirror.close();
   }
 
   // Anna views the portal as the company, read-only.
@@ -141,10 +218,18 @@ test('a customer sees the company’s products and requests, and the team views 
   await checkAccessibility(view, 'the portal viewed as a customer');
   await view.getByRole('button', { name: 'Finished' }).click();
   await view.getByRole('link', { name: /Route export leaves out the last stop/ }).click();
+  await expect(view).toHaveURL(/\/support\/requests\/1$/);
   await view.reload();
-  await expect(view.getByText('Solved.')).toBeVisible();
+  await expect(view.getByText('Solved today.')).toBeVisible();
   await expect(view.getByRole('link', { name: 'Raise a new request' })).toHaveCount(0);
   await expect(view.getByLabel('Add a message')).toHaveCount(0);
+  // A live request, after a reload, offers nothing to send either.
+  await view.goto('/support/requests/2');
+  await view.reload();
+  await expect(view.getByText('With the team', { exact: true })).toBeVisible();
+  await expect(view.getByLabel('Add a message')).toHaveCount(0);
+  await expect(view.locator('input[type="file"]')).toHaveCount(0);
+  await expect(view.getByRole('button', { name: 'Attach files' })).toHaveCount(0);
   await view.goto('/support/new');
   await expect(view).toHaveURL(/\/support$/);
   await view.getByRole('button', { name: 'Back to wilco' }).click();

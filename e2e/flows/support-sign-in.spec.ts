@@ -1,9 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { stampNow } from '../stamp.js';
 
 // The portal's sign-in (Customer Service web plan, Task 2). The stack prints mail to its log, so no real link is followed here: the form's answer, and a made-up link that the API refuses.
 const run = stampNow().toString(36);
+
+/** The organisation's possessive as the page's own header names it (another flow may rename the organisation meanwhile): "Harbor Systems’", "Northwind’s". */
+async function owner(page: Page): Promise<string> {
+  const name = (await page.locator('app-auth-frame .org b').textContent())!.trim();
+  return /s$/i.test(name) ? `${name}’` : `${name}’s`;
+}
 
 test('a customer asks for a link, and a link that does not work says so', async ({ page }) => {
   const hello = await page.request.get('/api/v1/portal/hello');
@@ -31,7 +37,7 @@ test('a customer asks for a link, and a link that does not work says so', async 
   });
   await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
   await expect(
-    page.getByText(`If ${address} may use ${organisation}’s support, a link is on its way.`),
+    page.getByText(`If ${address} may use ${await owner(page)} support, a link is on its way.`),
   ).toBeVisible();
   await checkAccessibility(page, 'Check your email');
 
@@ -40,7 +46,7 @@ test('a customer asks for a link, and a link that does not work says so', async 
     `/support/sign-in/link?token=made-up-${run}&as=${encodeURIComponent(address)}&next=%2Fsupport%2Frequests%2F14`,
   );
   await expect(
-    page.getByRole('heading', { level: 1, name: `Sign in to ${organisation}’s support` }),
+    page.getByRole('heading', { level: 1, name: `Sign in to ${await owner(page)} support` }),
   ).toBeVisible();
   await expect(page.getByText(`As ${address}.`)).toBeVisible();
   await checkAccessibility(page, 'the link’s page');
