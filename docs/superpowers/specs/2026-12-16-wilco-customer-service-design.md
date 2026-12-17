@@ -106,13 +106,13 @@ All under `/api/v1/portal`, all scoped to the caller's company and the projects 
 
 **The state in words**, never a workflow's status names (they are internal): "Solved" when the issue's status is in the done category, or "Closed" when it got there with a resolution of the won't-do kind; otherwise "The team replied" when the last public comment is the team's (it never claims the customer owes an answer); otherwise "With the team".
 
-**No team numbering reaches a customer** (reviews, my call pending the owner): a request has a number per company ("Request 14", `service_request.number`, counted per company), shown in the portal, in emails and beside the issue key on the team's issue page. The portal never shows an issue key, and shows each project by its "name customers see" (`project_service.public_name`, default the project's name), never its key.
+**No team numbering reaches a customer** (reviews; owner, 2026-12-17): a request has a number per company ("Request 14", `service_request.number`, counted per company), shown in the portal, in emails and beside the issue key on the team's issue page. The portal never shows an issue key, and shows each project by its "name customers see" (`project_service.public_name`, default the project's name), never its key.
 
 A customer request whose issue is moved to a project without Customer Service, or deleted, or whose company loses access, disappears from the portal (the API answers 404, my call: the same answer as an unknown key).
 
 ## Data
 
-- `customer_company`: id, organisation, name, created_at, archived_at.
+- `customer_company`: id, organisation, name, short_name (optional, for the marks; the name when empty; owner 2026-12-17), created_at, archived_at.
 - `customer_person`: user_id (a `user` of kind customer), company_id, added_by, created_at. A person is removed by deleting this row and disabling the user (their requests keep their name).
 - `customer_company_project`: company_id, project_id, granted_by, granted_at.
 - `project_service`: project_id, enabled (default false), public_name (optional), info (Markdown, short), support_hours (text), contact (text), link (url, optional), first_reply_target_minutes and solve_target_minutes (both null by default), working_hours (jsonb, null for around the clock: days of the week, from, to), time_zone (null for the organisation's), version.
@@ -137,9 +137,12 @@ The application role gets the grants it needs in the migration, as earlier migra
 
 A request is an ordinary issue, so it lands in Issues, the backlog and the board among the team's own work. Four things keep it from getting lost there (owner, 2026-12-17).
 
-- **The mark.** Every request carries its company's name as a quiet mark ("Northwind") on the board card, the backlog row, the issue list row, the issue page and For you. Never orange; not a label (nobody can take it off).
-- **Waiting.** "Waiting 2 days": the time since the oldest customer message the team has not answered with a reply (the request itself is the first such message). It shows on the card, the row and in the queue, and goes away while the team spoke last; the customer's next message starts it again. Internal notes and status moves do not stop it. It is plain elapsed time, in words.
-- **The queue.** "Customer requests" in the project's sidebar (only while Customer Service is on), beside Issues, Backlog and Board, with no count. Open requests in two groups: "Waiting for the team" (late first, then the soonest due, then the longest waiting) and "The team replied" (newest activity first). Each row: the key, the title, the company, who raised it, who has it, and the waiting or due time. A company filter, and "Notify me about requests" in its header. Solved requests are not in the queue; the issue list's "From customers" filter finds them.
+- **The mark.** Every request carries its company's short name as a quiet mark ("Northwind") on the board card, the backlog row, the issue list row, the issue page and For you. Never orange; not a label (nobody can take it off). The screens stay as they are today; only the mark and the time are added (owner, 2026-12-17, prototype round 3):
+  - On a board card (option B): the mark on the key row, the time as a chip on the chip line right after "Blocked by". On a full line the labels give way first, then the stuck chip, then the time takes its short form ("By Mon 09:12"); the mark and the time never go.
+  - On a backlog or issue list row: the mark and the time take the place the row gives to labels, right after the title, before the labels; the labels give way first (to "+N", then nothing), the title stays on one line. Below 640 px they follow the title's last word, as a row's epic glyph does.
+  - The issue list and the backlog get "From customers" at the end of their filter bar.
+- **Waiting.** One time per request: with targets the due time below replaces it. "Waiting 2 days": the time since the oldest customer message the team has not answered with a reply (the request itself is the first such message). It shows on the card, the row and in the queue, and goes away while the team spoke last; the customer's next message starts it again. Internal notes and status moves do not stop it. It is plain elapsed time, in words.
+- **The queue.** "Customer requests" in the project's sidebar (only while Customer Service is on), beside Issues, Backlog and Board, with no count. Open requests in two groups: "Waiting for the team" (by one key, the due time, or for a request without one the moment it started waiting, earliest first: late requests lead, and a request older than the project's targets sorts by how long it has waited, owner 2026-12-17) and "The team replied" (newest activity first). Each row: the key, the title, the company, who raised it, who has it, and the waiting or due time. A company filter, and "Notify me about requests" in its header. Solved requests are not in the queue; the issue list's "From customers" filter finds them.
 - **The pace.** One line in the queue's header and beside the targets in settings: "Last 30 days: first reply in 3 h · solved in 2 days · 9 in 10 on time". Medians over the requests that got their first reply or were solved in the last 30 days; "on time" only when the project has targets; "Not enough requests yet to show the pace." under 5. A ratio, never a total that grows.
 
 **Targets, per project** (owner, 2026-12-17). Project › Settings › Customer Service › Response targets, set by project Admins, both optional and empty by default:
@@ -168,7 +171,7 @@ A request is an ordinary issue, so it lands in Issues, the backlog and the board
 
 ## The look
 
-From the approved prototype `.superpowers/prototypes/customer-service/` (round 1 pending the owner's choice of dashboard option). The portal uses the app's tokens and parts with its own slim header (the organisation's name, the person's menu), the page widths of the app, light and dark, and the UI rules in `CLAUDE.md`.
+From the approved prototype `.superpowers/prototypes/customer-service/` (round 3, approved 2026-12-17): the portal's dashboard is option C, the board card option B; the backlog, issue list and board are today's screens with only the mark, the time and the filter added. The portal uses the app's tokens and parts with its own slim header (the organisation's name, the person's menu), the page widths of the app, light and dark, and the UI rules in `CLAUDE.md`.
 
 ## Testing
 
@@ -181,6 +184,8 @@ From the approved prototype `.superpowers/prototypes/customer-service/` (round 1
 - Flows: the portal (sign in through the dev route, dashboard, new request, conversation), the team's reply vs note, the Customer requests queue and the marks on the board and backlog, the response targets, View as customer, Organisation › Customers, the project's Customer Service settings; styleguide categories for the new parts.
 
 ## Calls made while writing (the owner may overrule)
+
+Approved by the owner on 2026-12-17 ("Super. Zajebiście" to the list): dashboard C, card option B, a short name per company, per-company request numbers, targets per project only, a request without a due time sorted by its waiting time.
 
 - Per-company request numbers and a "name customers see" instead of issue keys and project names (reviews of the prototype, 2026-12-16).
 - The composer keeps a separate draft per mode, and the keyboard shortcut sends internal notes only; a reply needs its button.
