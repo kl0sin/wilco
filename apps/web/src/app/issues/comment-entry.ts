@@ -170,12 +170,8 @@ const SAVING = $localize`Saving the comment…`;
           (escaped)="editEscape.emit()"
         />
       } @else {
-        @if (shown.customer) {
-          <!-- A customer's text as they wrote it, never read as Markdown: what looks like a mention or a link stays text. -->
-          <p class="text plain">{{ shown.body }}</p>
-        } @else {
-          <app-markdown class="text" [source]="shown.body" />
-        }
+        <!-- A customer's text too: they write it in the same description editor (owner, 2026-12-17), as their request's description. -->
+        <app-markdown class="text" [source]="shown.body" />
         @if (files?.carries(shown.id)) {
           <app-comment-files class="text files" [comment]="shown.id" [body]="shown.body" />
         }
@@ -261,11 +257,6 @@ const SAVING = $localize`Saving the comment…`;
     }
     .sees app-icon {
       color: var(--text2);
-    }
-    .plain {
-      margin: 0;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
     }
     .via {
       margin-inline-start: var(--space-4);

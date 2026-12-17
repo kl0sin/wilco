@@ -87,6 +87,16 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await show.getByRole('button', { name: 'Everything', exact: true }).click();
     await checkAccessibility(page, 'A request, the customer’s words and files');
 
+    // A customer's message, written in the same editor, reads as Markdown on the team's side too.
+    const replied = await customer.post(`/api/v1/portal/requests/${number}/replies`, {
+      data: { text: 'Gate 3 is **still** dark.' },
+    });
+    expect(replied.ok()).toBe(true);
+    await page.reload();
+    await expect(
+      page.locator('app-activity-section li').filter({ hasText: 'Gate 3 is' }).locator('strong'),
+    ).toHaveText('still');
+
     // An internal note by default: the customer sees nothing new.
     await page.getByRole('button', { name: 'Write an internal note' }).click();
     await page.getByRole('textbox', { name: 'Internal note' }).fill('Release is Thursday 18:00.');
