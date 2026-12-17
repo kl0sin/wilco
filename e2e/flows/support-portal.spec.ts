@@ -144,7 +144,9 @@ test('a customer sees the company’s products and requests, and the team views 
     await lena.keyboard.type('last stop');
     await lena.keyboard.press('ControlOrMeta+b');
     await lena.keyboard.type('. Both morning routes.');
-    await lena.locator('input[type="file"]').setInputFiles([PICTURE.pathname, SHEET.pathname]);
+    await lena
+      .locator('.attach input[type="file"]')
+      .setInputFiles([PICTURE.pathname, SHEET.pathname]);
     await expect(lena.getByText('pad-after-fix.png')).toBeVisible();
     await lena.getByRole('button', { name: 'Send request' }).click();
     await expect(
