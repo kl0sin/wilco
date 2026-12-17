@@ -1,4 +1,4 @@
-import type { Comment, IdeaHealth, Via } from '@wilco/contracts';
+import type { Comment, CommentVisibility, IdeaHealth, Via } from '@wilco/contracts';
 import { type Kysely, type RawBuilder, type SqlBool, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
@@ -23,9 +23,22 @@ export async function readComments(
       .where('kind', 'in', ['commented', 'comment_edited', 'comment_deleted'])
       .execute(),
     db
-      .selectFrom('issue_comment')
-      .select(['id', 'author_id', 'body', 'version', 'edited_at', 'deleted_at', 'health'])
-      .where(sql<SqlBool>`id = any(${ids}::uuid[])`)
+      .selectFrom('issue_comment as c')
+      // A customer's comment carries their company's mark: its short name, else its name.
+      .leftJoin('customer_person as p', 'p.user_id', 'c.author_id')
+      .leftJoin('customer_company as cc', 'cc.id', 'p.company_id')
+      .select([
+        'c.id',
+        'c.author_id',
+        'c.body',
+        'c.version',
+        'c.edited_at',
+        'c.deleted_at',
+        'c.health',
+        'c.visibility',
+        sql<string | null>`coalesce(cc.short_name, cc.name)`.as('company'),
+      ])
+      .where(sql<SqlBool>`c.id = any(${ids}::uuid[])`)
       .execute(),
   ]);
   const people = await peopleById(db, [
@@ -76,6 +89,8 @@ export async function readComments(
             clientName: removed.client_name,
           },
           health: row.health as IdeaHealth | null, // a status update's, kept when it is deleted
+          visibility: row.visibility as CommentVisibility,
+          customer: row.company === null ? null : { company: row.company },
         },
       ];
     }),

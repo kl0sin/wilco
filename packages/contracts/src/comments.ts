@@ -20,10 +20,14 @@ export const commentBodySchema = z.string().check(
   z.refine((body) => /\S/.test(body), { message: 'blank' }),
   z.overwrite(lowerMentionIds),
 );
+// An internal note (the team's) or a reply the customer sees (Customer Service design, "Words"). A customer's own comment is public.
+export const commentVisibilitySchema = z.enum(['internal', 'public']);
+export type CommentVisibility = z.infer<typeof commentVisibilitySchema>;
 export const createCommentSchema = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())), // a retry with the same id and body answers the first comment
   body: commentBodySchema,
   attachments: z.optional(attachmentIdsSchema), // the caller's held files the comment carries as rows (attachments design); a pasted picture is bound by its link in the body
+  visibility: z.optional(commentVisibilitySchema), // 'public': a reply to the customer, on a request only (Customer Service design); an internal note by default
 });
 export type CreateComment = z.infer<typeof createCommentSchema>;
 export const updateCommentSchema = z.strictObject({
@@ -50,6 +54,9 @@ export const commentSchema = z.object({
   edited: z.optional(z.object(channel)), // the newest comment_edited event's channel and client; absent on a comment never edited
   deleted: z.nullable(z.object({ at: z.iso.datetime(), by: personRefSchema, ...channel })), // the comment_deleted event
   health: z.nullable(ideaHealthSchema), // set: a status update on an idea; a deleted one keeps it
+  // Optional while the web's fixtures are older; the API always sends them. `customer`: a comment by a customer, with their company's mark.
+  visibility: z.optional(commentVisibilitySchema),
+  customer: z.optional(z.nullable(z.object({ company: z.string() }))),
 });
 export type Comment = z.infer<typeof commentSchema>;
 

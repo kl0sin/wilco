@@ -2,6 +2,7 @@ import { type ExpressionBuilder, type Kysely, sql } from 'kysely';
 import type { Caller } from '../access/caller.js';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
+import { afterEnteredDone } from '../service/request-hooks.js';
 import { type Automation, actorColumns, automationColumns, json } from './history-rows.js';
 
 export type Moving = {
@@ -142,4 +143,6 @@ export async function applyTransition(
           ]),
     ])
     .execute();
+  // A request entering done is solved, and its people told (Customer Service design, "Email").
+  if (done && from.category !== 'done') await afterEnteredDone(trx, [current.id]);
 }

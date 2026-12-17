@@ -58,6 +58,8 @@ export {
 } from './boards.js';
 export {
   COMMENT_MAX,
+  commentVisibilitySchema,
+  type CommentVisibility,
   UPDATE_MAX,
   activityItemSchema,
   activityPageSchema,

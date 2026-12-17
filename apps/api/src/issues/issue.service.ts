@@ -87,6 +87,7 @@ import {
   settleSprints,
   stillMay,
 } from './sprint-settle.js';
+import { afterEnteredDone } from '../service/request-hooks.js';
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
 // Also the board's: one body for an issue that is missing, hidden or of another project.
@@ -673,7 +674,7 @@ export class IssueService {
         : from.category === 'done'
           ? sql`i.resolved_at`
           : sql`now()`;
-    const { rows } = await sql<{ moved: number }>`
+    const { rows } = await sql<{ id: string }>`
       with old as (
         select id, resolution from issue
         where project_id = ${projectId} and status_id = ${from.id} and deleted_at is null
@@ -693,9 +694,15 @@ export class IssueService {
         where row.n = 1 or moved.old_resolution is distinct from moved.new_resolution
         order by moved.id, row.n
       )
-      select count(*)::int as moved from moved
+      select id from moved
     `.execute(trx);
-    return rows[0]?.moved ?? 0;
+    // The requests among them that entered done are solved (Customer Service design, "Email").
+    if (to.category === 'done' && from.category !== 'done')
+      await afterEnteredDone(
+        trx,
+        rows.map((row) => row.id),
+      );
+    return rows.length;
   }
 
   // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.

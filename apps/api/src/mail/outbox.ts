@@ -14,6 +14,9 @@ import { Sender } from './sender.js';
 
 export type MailKind = 'sign_in' | 'welcome' | 'replied' | 'solved';
 
+// What a mail queued deep in a command needs of the settings (a request's reply or solve is queued inside applyTransition, which has no config): whether mail is set up, and the address its links start with. Set once at start. ponytail: one value per process; pass it down if two apps with other addresses ever share one.
+export const mailSite = { ready: false, baseUrl: 'http://localhost:3000' };
+
 // After this many failed sends a mail is given up (`next_attempt_at` null).
 const MAX_ATTEMPTS = 8;
 const EVERY = 30_000;
@@ -67,7 +70,10 @@ export class MailOutbox implements OnApplicationBootstrap, OnApplicationShutdown
     @Inject(KYSELY) private readonly db: Kysely<DB>,
     @Inject(CONFIG) private readonly config: Config,
     private readonly sender: Sender,
-  ) {}
+  ) {
+    mailSite.ready = config.mail !== undefined;
+    mailSite.baseUrl = config.baseUrl;
+  }
 
   onApplicationBootstrap(): void {
     // The tests run a pass themselves, when they mean to.

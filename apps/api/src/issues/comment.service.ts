@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type Comment,
+  type CommentVisibility,
   type CreateComment,
   commentBodySchema,
   type IdeaHealth,
@@ -11,6 +12,8 @@ import {
   updateBodySchema,
 } from '@wilco/contracts';
 import { type Kysely, type Transaction, sql } from 'kysely';
+import { afterTeamReply } from '../service/request-hooks.js';
+import { isLiveRequest } from './requests.js';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { type Locked, mayRead } from '../access/may-read.js';
@@ -37,6 +40,14 @@ import { idConflict, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
 
 export { commentNotFound } from './comment-rows.js';
+const notARequest = () =>
+  apiError(422, 'not_a_request', 'Only a request has replies to the customer.');
+const replyMentions = () =>
+  apiError(
+    422,
+    'reply_mentions',
+    'A reply to the customer mentions nobody. Mention people in a note.',
+  );
 const commentDeleted = () => apiError(409, 'comment_deleted', 'This comment was deleted.');
 const versionConflict = (version: number) =>
   apiError(409, 'version_conflict', 'This comment has changed since you loaded it.', { version });
@@ -77,8 +88,10 @@ export class CommentService {
       body: string;
       health: IdeaHealth | null;
       attachments?: string[] | undefined;
+      visibility?: CommentVisibility | undefined;
     },
   ): Promise<{ comment: Comment; created: boolean }> {
+    const reply = input.visibility === 'public';
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw issueNotFound();
@@ -112,12 +125,17 @@ export class CommentService {
           throw this.denied(access, { action: 'comment_added', details: { key } }, issue.id);
         if (input.health !== null && project.kind !== 'ideas')
           throw validationFailed({ key: 'not_idea' });
+        // A reply to the customer (Customer Service design, "Words"): only on a live request, never with a mention (mentions belong in notes).
+        if (reply) {
+          if (!(await isLiveRequest(trx, issue.id))) throw notARequest();
+          if (addedMentions(input.body).length > 0) throw replyMentions();
+        }
 
         // The same create again: the stored comment, nothing written. Read in any project, not through visibleProjectIds: an id used anywhere, by a comment or an issue, is a clash, and the 409 says nothing about where.
         const repeat = async (id: string) => {
           const used = await trx
             .selectFrom('issue_comment')
-            .select(['issue_id', 'author_id', 'body', 'health', 'deleted_at'])
+            .select(['issue_id', 'author_id', 'body', 'health', 'deleted_at', 'visibility'])
             .where('id', '=', id)
             .executeTakeFirst();
           if (!used) return undefined;
@@ -127,7 +145,8 @@ export class CommentService {
             used.issue_id !== issue.id ||
             used.author_id !== caller.userId ||
             used.health !== input.health ||
-            used.body !== input.body
+            used.body !== input.body ||
+            used.visibility !== (input.visibility ?? 'internal')
           )
             throw idConflict();
           return { comment: await this.readOne(trx, id, key), created: false };
@@ -154,6 +173,7 @@ export class CommentService {
             author_id: caller.userId,
             body: input.body,
             ...(input.health === null ? {} : { health: input.health }),
+            ...(reply ? { visibility: 'public' } : {}),
           })
           .onConflict((conflict) => conflict.column('id').doNothing())
           .returning('id')
@@ -184,7 +204,10 @@ export class CommentService {
         });
         // The files it carries and the pictures its text took (attachments design, "Routes"), after the repeat rule: a retry answered above has them already.
         await bindToComment(trx, caller, issue.id, inserted.id, input.body, input.attachments);
-        return { comment: await this.readOne(trx, inserted.id, key), created: true };
+        const comment = await this.readOne(trx, inserted.id, key);
+        if (reply)
+          await afterTeamReply(trx, issue.id, { by: comment.author.name, body: input.body });
+        return { comment, created: true };
       }),
     );
   }
@@ -242,6 +265,8 @@ export class CommentService {
       if (project.archived_at !== null) throw settingsError.archived();
       if (current.deleted_at !== null) throw commentDeleted();
       if (input.version !== current.version) throw versionConflict(current.version);
+      // A reply stays a reply when edited, and still names nobody.
+      if (current.visibility === 'public' && addedMentions(body).length > 0) throw replyMentions();
       if (body !== current.body) {
         await trx
           .updateTable('issue_comment')
@@ -326,6 +351,7 @@ export class CommentService {
             'issue_comment.version',
             'issue_comment.deleted_at',
             'issue_comment.health',
+            'issue_comment.visibility',
             'issue.number',
           ])
           .where('issue_comment.id', '=', commentId)
@@ -408,5 +434,6 @@ type Current = {
   version: number;
   deleted_at: Date | null;
   health: string | null;
+  visibility: string;
   number: number;
 };

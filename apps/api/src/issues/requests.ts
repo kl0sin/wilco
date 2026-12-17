@@ -269,3 +269,21 @@ export async function addCustomerFile(
   await place(file.tmp, path, file.image);
   return { id, path };
 }
+
+// A request the team may still reply to: Customer Service on in its project, its company live and still with access.
+export async function isLiveRequest(trx: Kysely<DB>, issueId: string): Promise<boolean> {
+  const found = await trx
+    .selectFrom('service_request as r')
+    .innerJoin('issue as i', 'i.id', 'r.issue_id')
+    .innerJoin('project_service as s', 's.project_id', 'i.project_id')
+    .innerJoin('customer_company as c', 'c.id', 'r.company_id')
+    .innerJoin('customer_company_project as a', (join) =>
+      join.onRef('a.company_id', '=', 'r.company_id').onRef('a.project_id', '=', 'i.project_id'),
+    )
+    .select('r.issue_id')
+    .where('r.issue_id', '=', issueId)
+    .where('s.enabled', '=', true)
+    .where('c.archived_at', 'is', null)
+    .executeTakeFirst();
+  return found !== undefined;
+}
