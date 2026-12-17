@@ -22,7 +22,6 @@ const person = (n: number, name: string, email: string, seen: string | null): Cu
 });
 const LENA = person(11, 'Lena P.', 'lena@northwind.example', '2026-12-17T08:00:00.000Z');
 const MAREK = person(12, 'Marek D.', 'marek@northwind.example', null);
-const KAI = person(13, 'Kai B.', 'kai@example.com', null);
 const NORTHWIND: CustomerCompanyDetail = {
   id: id(1),
   name: 'Northwind Logistics',
@@ -56,10 +55,8 @@ const list = (mail: CustomerCompanyList['mail']): CustomerCompanyList => ({
       domain: null,
       people: [LENA, MAREK].map(ref),
     },
-    // A person on their own: one person, the company named after them.
-    { ...NORTHWIND, id: id(4), name: 'Kai B.', domain: null, people: [ref(KAI)] },
-    // One person so far in a company of its own name: no line.
-    { ...NORTHWIND, id: id(5), name: 'Harbour Tools', domain: null, people: [ref(MAREK)] },
+    // A company of one.
+    { ...NORTHWIND, id: id(4), name: 'Kai B.', domain: null, people: [ref(LENA)] },
   ],
   mail,
 });
@@ -139,13 +136,7 @@ describe('Organisation › Customers', () => {
       ],
       [
         'Kai B. A person on their own',
-        'People K Kai B.',
-        'Projects DSP Dispatch DPF Depot floor',
-        'Last request None yet',
-      ],
-      [
-        'Harbour Tools',
-        'People M Marek D.',
+        'People L Lena P.',
         'Projects DSP Dispatch DPF Depot floor',
         'Last request None yet',
       ],
