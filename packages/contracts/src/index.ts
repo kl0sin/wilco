@@ -707,6 +707,12 @@ export {
 } from './help.js';
 export { presenceSchema, type Presence } from './live.js';
 export {
+  createPortalReplySchema,
+  createPortalRequestSchema,
+  portalUploadQuery,
+  type CreatePortalReply,
+  type CreatePortalRequest,
+  type PortalUploadQuery,
   portalFileSchema,
   portalHelloSchema,
   portalMeSchema,

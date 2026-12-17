@@ -1,5 +1,11 @@
+import type { IncomingHttpHeaders } from 'node:http';
+import type { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  CreatePortalRequest,
+  AttachmentKind,
+  PortalMessage,
+  PortalUploadQuery,
   PortalFile,
   PortalMe,
   PortalProject,
@@ -9,7 +15,13 @@ import type {
 import { type Kysely, sql, type SqlBool } from 'kysely';
 import * as z from 'zod';
 import { type PortalCaller, refusePortal } from '../access/portal.js';
+import { removeAll } from '../attachments/storage.js';
+import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
+import { apiError } from '../http/api-error.js';
+import { receiveUpload } from '../issues/attachment.service.js';
+import { addCustomerComment, addCustomerFile, createRequestIssue } from '../issues/requests.js';
+import { afterCustomerMessage } from './request-hooks.js';
 import type { DB } from '../db/db.types.js';
 import { decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
@@ -26,41 +38,150 @@ const PAGE = 50;
 const listCursor = z.tuple([z.iso.datetime(), z.number().int().positive()]);
 
 // A request of the caller's company that the portal may show now: its issue live and in a project of `portal.projectIds` (its company's, with Customer Service on). Anything else (another company's, deleted, moved out, its project switched off or its access taken) is not found, the same answer as a number that never was.
-export async function liveRequest(db: Kysely<DB>, portal: PortalCaller, number: number) {
+export async function liveRequest(
+  db: Kysely<DB>,
+  portal: PortalCaller,
+  number: number,
+  lock = false,
+) {
   if (portal.projectIds.length === 0) return undefined;
-  return db
-    .selectFrom('service_request as r')
-    .innerJoin('issue as i', 'i.id', 'r.issue_id')
-    .innerJoin('status as s', 's.id', 'i.status_id')
-    .innerJoin('project as p', 'p.id', 'i.project_id')
-    .leftJoin('project_service as ps', 'ps.project_id', 'p.id')
-    .innerJoin('user as u', 'u.id', 'i.requester_id')
-    .select([
-      'r.issue_id',
-      'r.number',
-      'r.title',
-      'r.message',
-      'r.created_at',
-      'r.waiting_since',
-      'i.project_id',
-      'i.resolution',
-      's.category',
-      'u.name as raised_by',
-      'u.image as raised_by_image',
-      sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
-    ])
-    .where('r.company_id', '=', portal.companyId)
-    .where('r.number', '=', number)
-    .where('i.deleted_at', 'is', null)
-    .where(sql<SqlBool>`i.project_id = any(${[...portal.projectIds]}::uuid[])`)
-    .executeTakeFirst();
+  return (
+    db
+      .selectFrom('service_request as r')
+      .innerJoin('issue as i', 'i.id', 'r.issue_id')
+      .innerJoin('status as s', 's.id', 'i.status_id')
+      .innerJoin('project as p', 'p.id', 'i.project_id')
+      .leftJoin('project_service as ps', 'ps.project_id', 'p.id')
+      .innerJoin('user as u', 'u.id', 'i.requester_id')
+      .select([
+        'r.issue_id',
+        'r.number',
+        'r.title',
+        'r.message',
+        'r.created_at',
+        'r.waiting_since',
+        'i.project_id',
+        'i.resolution',
+        's.category',
+        'u.name as raised_by',
+        'u.image as raised_by_image',
+        sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
+      ])
+      .where('r.company_id', '=', portal.companyId)
+      .where('r.number', '=', number)
+      .where('i.deleted_at', 'is', null)
+      .where(sql<SqlBool>`i.project_id = any(${[...portal.projectIds]}::uuid[])`)
+      // A write holds the issue as an issue command does, so a move into done waits for it or is seen by it.
+      .$if(lock, (query) => query.forNoKeyUpdate('i'))
+      .executeTakeFirst()
+  );
 }
 export type LiveRequest = NonNullable<Awaited<ReturnType<typeof liveRequest>>>;
 
 // The support portal's reads (Customer Service design, "The portal API"): scoped by the caller's company and `portal.projectIds`, answered through the portal's own mappers. Nothing of the issue's title, description, status names, fields, labels or history is read: what the customer sent is kept on `service_request`, the conversation is the public comments.
 @Injectable()
 export class PortalService {
-  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
+
+  get maxBytes(): number {
+    return this.config.attachments.maxBytes;
+  }
+  get dir(): string {
+    return this.config.attachments.dir;
+  }
+
+  // A new request, answered as the portal reads it.
+  async create(portal: PortalCaller, body: CreatePortalRequest): Promise<PortalRequest> {
+    const { number } = await this.db
+      .transaction()
+      .execute((trx) => createRequestIssue(trx, portal, body));
+    return this.request(portal, number);
+  }
+
+  // The customer writes on their request; a solved or closed one takes no more (design: "Raise a new request" instead).
+  async reply(portal: PortalCaller, number: number, text: string): Promise<PortalMessage> {
+    const id = await this.db.transaction().execute(async (trx) => {
+      const request = await liveRequest(trx, portal, number, true);
+      if (!request) throw refusePortal.notFound();
+      if (request.category === 'done')
+        throw apiError(409, 'request_solved', 'This request is solved. Raise a new request.');
+      const comment = await addCustomerComment(
+        trx,
+        portal,
+        { issueId: request.issue_id, projectId: request.project_id },
+        text,
+      );
+      await afterCustomerMessage(trx, request.issue_id);
+      return comment;
+    });
+    const message = (await this.request(portal, number)).messages.find((m) => m.id === id);
+    if (!message) throw new Error('The reply just written cannot be read back.');
+    return message;
+  }
+
+  // A file the customer side sends with its request or one of its messages: refused before a byte is read when the request is not theirs, received and checked as any upload, stored in one transaction with its event.
+  async upload(
+    portal: PortalCaller,
+    number: number,
+    query: PortalUploadQuery,
+    body: Readable & { headers: IncomingHttpHeaders },
+  ): Promise<PortalFile> {
+    if (!(await liveRequest(this.db, portal, number))) throw refusePortal.notFound();
+    const received = await receiveUpload(this.config.attachments, body, query.name, this.maxBytes);
+    let placed: string | undefined;
+    try {
+      const id = await this.db.transaction().execute(async (trx) => {
+        const request = await liveRequest(trx, portal, number, true);
+        if (!request) throw refusePortal.notFound();
+        const stored = await addCustomerFile(
+          trx,
+          portal,
+          { issueId: request.issue_id, projectId: request.project_id },
+          { ...received, name: query.name, message: query.message, dir: this.dir },
+        );
+        placed = stored.path;
+        return stored.id;
+      });
+      return toPortalFile({ id, name: query.name, kind: received.kind, size: received.size });
+    } catch (error) {
+      if (placed !== undefined) await removeAll(placed);
+      throw error;
+    } finally {
+      await removeAll(received.tmp);
+    }
+  }
+
+  // A file the portal serves: of a request of the caller's company it may show now, sent by the customer side or on a live public comment (a team reply). Anything else is not found.
+  async file(
+    portal: PortalCaller,
+    id: string,
+  ): Promise<{ id: string; name: string; kind: AttachmentKind; thumb: boolean }> {
+    if (portal.projectIds.length === 0) throw refusePortal.notFound();
+    const found = await this.db
+      .selectFrom('attachment as a')
+      .innerJoin('service_request as r', 'r.issue_id', 'a.issue_id')
+      .innerJoin('issue as i', 'i.id', 'a.issue_id')
+      .leftJoin('issue_comment as c', 'c.id', 'a.comment_id')
+      .select(['a.id', 'a.name', 'a.kind', 'a.thumb'])
+      .where('a.id', '=', id)
+      .where('a.deleted_at', 'is', null)
+      .where('a.held_until', 'is', null)
+      .where('r.company_id', '=', portal.companyId)
+      .where('i.deleted_at', 'is', null)
+      .where(sql<SqlBool>`i.project_id = any(${[...portal.projectIds]}::uuid[])`)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('a.comment_id', 'is', null), eb('a.from_customer', '=', true)]),
+          eb.and([eb('c.visibility', '=', 'public'), eb('c.deleted_at', 'is', null)]),
+        ]),
+      )
+      .executeTakeFirst();
+    if (!found) throw refusePortal.notFound();
+    return { ...found, kind: found.kind as AttachmentKind };
+  }
 
   async me(portal: PortalCaller): Promise<PortalMe> {
     const [company, organisation] = await Promise.all([

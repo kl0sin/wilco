@@ -27,6 +27,12 @@ const OPEN: Record<string, string> = {
   'GET /api/v1/portal/projects': "portal: the products the customer's company may ask about",
   'GET /api/v1/portal/requests': "portal: the company's requests",
   'GET /api/v1/portal/requests/:number': "portal: one of the company's requests",
+  'POST /api/v1/portal/requests': 'portal: a customer raises a request',
+  'POST /api/v1/portal/requests/:number/replies': 'portal: a customer writes on their request',
+  'POST /api/v1/portal/requests/:number/files':
+    'portal: a customer sends a file with their request',
+  'GET /api/v1/portal/files/:id': "portal: a file of the company's request the customer may open",
+  'GET /api/v1/portal/files/:id/thumb': "portal: a picture's thumbnail, by the same rule",
 };
 
 const ID = '0190b5a0-0000-7000-8000-000000000000';

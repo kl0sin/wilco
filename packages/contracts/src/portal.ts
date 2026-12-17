@@ -1,4 +1,8 @@
 import * as z from 'zod/mini';
+import { attachmentNameSchema } from './attachments.js';
+import { COMMENT_MAX } from './comments.js';
+import { titleSchema } from './issues.js';
+import { storable } from './projects.js';
 
 // The support portal's contracts (Customer Service design, "The portal API"): a customer's answers are built from these alone, never from the team's.
 
@@ -92,3 +96,25 @@ export const portalRequestSchema = z.object({
   messages: z.array(portalMessageSchema),
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;
+
+// A new request: a product and a kind of the company's, the title and the first message as the customer writes them; `follows` names an earlier request of the company ("Need more help with this?").
+export const createPortalRequestSchema = z.strictObject({
+  project: z.uuid().check(z.toLowerCase()),
+  kind: z.uuid().check(z.toLowerCase()),
+  title: titleSchema,
+  message: z.string().check(z.trim(), z.minLength(1), z.maxLength(COMMENT_MAX), storable()),
+  follows: z.optional(z.int().check(z.positive())),
+});
+export type CreatePortalRequest = z.infer<typeof createPortalRequestSchema>;
+
+export const createPortalReplySchema = z.strictObject({
+  text: z.string().check(z.trim(), z.minLength(1), z.maxLength(COMMENT_MAX), storable()),
+});
+export type CreatePortalReply = z.infer<typeof createPortalReplySchema>;
+
+// `POST /portal/requests/:number/files?name=…[&message=…]`, the file as the raw body (`application/octet-stream`), as the team's uploads are. `message`: the customer side's message it goes with; without it, the request's first message.
+export const portalUploadQuery = z.strictObject({
+  name: attachmentNameSchema,
+  message: z.optional(z.uuid().check(z.toLowerCase())),
+});
+export type PortalUploadQuery = z.infer<typeof portalUploadQuery>;
