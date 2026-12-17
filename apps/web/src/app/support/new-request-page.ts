@@ -16,6 +16,7 @@ import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
 import { FormField } from '../ui/molecules/form-field';
 import { ProjectTile } from '../ui/atoms/project-tile';
+import { DescriptionField } from '../issues/description-field';
 import { PageHeader } from '../ui/molecules/page-header';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { PortalFiles } from './message-entry';
@@ -26,11 +27,12 @@ import { PortalStore } from './portal.store';
 import { ProductFacts } from './product-card';
 import { ChosenFiles } from './reply-box';
 
-/** New request (Customer Service design, "The portal"; customer-service prototype screen 3): the product (a choice where the company has several; `?product=` picks one), the kind (a choice where the product offers several), the title, the message as written, and files, sent one by one once the request exists. `?follows=14` names the earlier request it follows ("Need more help with this?"). A refused field says why beside it. Never in a team member's preview: that opens the portal's start instead. */
+/** New request (Customer Service design, "The portal"; customer-service prototype screen 3): the product (a choice where the company has several; `?product=` picks one), the kind (a choice where the product offers several), the title, the description in the team's description editor (Markdown, no mentions; a picture goes in through Attach files, not by pasting: the portal has no request to hold it before Send), and files, sent one by one once the request exists; the title and description become the issue's own. `?follows=14` names the earlier request it follows ("Need more help with this?"). A refused field says why beside it. Never in a team member's preview: that opens the portal's start instead. */
 @Component({
   selector: 'app-portal-new-request-page',
   imports: [
     ButtonDirective,
+    DescriptionField,
     FormField,
     Icon,
     InputDirective,
@@ -123,16 +125,26 @@ import { ChosenFiles } from './reply-box';
             (input)="titleError.set(null)"
           />
         </app-form-field>
-        <app-form-field
-          #textField
-          label="Describe it"
-          i18n-label
-          hint="The more you tell us, the faster we can help."
-          i18n-hint
-          [error]="textError()"
-        >
-          <textarea #text appInput name="message" rows="6" (input)="textError.set(null)"></textarea>
-        </app-form-field>
+        <div class="describe">
+          <p class="wl-label" i18n>Describe it</p>
+          <p class="wl-hint" i18n>The more you tell us, the faster we can help.</p>
+          <app-description-field
+            #textField
+            look="dialog"
+            label="Describe it"
+            i18n-label
+            placeholder="What happened, and what did you expect?"
+            i18n-placeholder
+            [mentions]="false"
+            [locked]="busy()"
+            [value]="message()"
+            (valueChange)="message.set($event); textError.set(null)"
+            (commit)="send()"
+          />
+          @if (textError(); as error) {
+            <p class="wl-error" role="alert">{{ error }}</p>
+          }
+        </div>
         <div class="files">
           <p class="wl-label" i18n>Files <span class="optional">(optional)</span></p>
           @if (files.lines().length) {
@@ -253,9 +265,14 @@ import { ChosenFiles } from './reply-box';
       color: var(--text);
       font-weight: var(--fw-semibold);
     }
-    textarea {
-      --input-height: auto;
-      resize: vertical;
+    .describe {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+      min-inline-size: 0;
+    }
+    .describe p {
+      margin: 0;
     }
     .files {
       display: flex;
@@ -389,9 +406,10 @@ export class PortalNewRequestPage {
   private readonly productField = viewChild<RadioTiles>('productField');
   private readonly kindField = viewChild<RadioTiles>('kindField');
   private readonly titleField = viewChild.required<FormField>('titleField');
-  private readonly textField = viewChild.required<FormField>('textField');
+  private readonly textField = viewChild.required<DescriptionField>('textField');
   private readonly title = viewChild.required<{ nativeElement: HTMLInputElement }>('title');
-  private readonly text = viewChild.required<{ nativeElement: HTMLTextAreaElement }>('text');
+  /** What the customer writes: the issue's description once sent (one source; owner, 2026-12-17), as Markdown. */
+  protected readonly message = signal('');
 
   constructor() {
     // A preview sends nothing: its New request is the portal's start.
@@ -399,11 +417,12 @@ export class PortalNewRequestPage {
       void this.router.navigate(['/support'], { replaceUrl: true });
   }
 
-  protected async send(event: Event): Promise<void> {
-    event.preventDefault();
+  protected async send(event?: Event): Promise<void> {
+    event?.preventDefault();
     if (this.busy()) return;
+    this.textField().flush();
     const title = this.title().nativeElement.value.trim();
-    const message = this.text().nativeElement.value.trim();
+    const message = this.message().trim();
     this.productError.set(this.product() ? null : $localize`Choose the product.`);
     this.kindError.set(!this.product() || this.kind() ? null : $localize`Choose what kind it is.`);
     this.titleError.set(title ? null : $localize`Give it a title.`);

@@ -29,12 +29,8 @@ const REQUEST: IssueRequest = {
     name: 'Northwind Logistics',
     mark: 'Northwind',
   },
-  title: 'Route export leaves out the last stop',
-  message:
-    'Since Friday the route export leaves out the last stop of each route. We export at 6:00 for the morning vans.',
   emailed: [LENA, MAREK],
   seenBy: [LENA, MAREK, OLA],
-  files: [],
   sentAt: at(-160),
   follows: null,
   clock: { kind: 'due', target: 'reply', at: at(40), soonAt: at(-20) },
@@ -47,6 +43,9 @@ const REQUEST: IssueRequest = {
   dayMinutes: 480,
   live: true,
 };
+/** What Lena wrote in New request: the issue's description. */
+const DESCRIPTION =
+  'Since Friday the route export leaves out the last stop of each route. We export at **6:00** for the morning vans.';
 const LATE: IssueRequest = {
   ...REQUEST,
   clock: { kind: 'due', target: 'reply', at: at(-120), soonAt: at(-170) },
@@ -103,7 +102,7 @@ const STREAM: ActivityItem[] = [
   },
 ];
 
-/** A customer's request on the team's issue page (Customer Service prototype round 3, screen 8): the line under the title in each of its times, the Description's lock line, the Details rail's request rows with View as customer, and the Activity with the composer's two modes and the customer's first message as sent. Invented data only. */
+/** A customer's request on the team's issue page (Customer Service prototype round 3, screen 8): the line under the title in each of its times, the Description the customer wrote with its lock line, the Details rail's request rows with View as customer, and the Activity with the composer's two modes. Invented data only. */
 @Component({
   selector: 'app-request-parts',
   imports: [ActivitySection, DescriptionCard, DetailsRail, RequestLine],
@@ -118,10 +117,7 @@ const STREAM: ActivityItem[] = [
 
     <h3 i18n>The Description and the Details rail of a request</h3>
     <div class="page">
-      <app-description-card
-        [description]="'Cause: the export cuts the day at 18:00 UTC. Fix in dispatch-api.'"
-        [teamOnly]="true"
-      />
+      <app-description-card [description]="description" [customer]="'Northwind Logistics'" />
       <app-details-rail
         [narrow]="narrow()"
         [issue]="issue"
@@ -181,6 +177,7 @@ export class RequestParts {
   protected readonly narrow = narrowWindow();
   protected readonly project = FLEET;
   protected readonly request = REQUEST;
+  protected readonly description = DESCRIPTION;
   protected readonly lines = [REQUEST, LATE, REPLIED, WAITING];
   protected readonly stream = STREAM;
   protected readonly issue = fleetIssue({

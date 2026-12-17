@@ -5,6 +5,7 @@ import type { PortalMe, PortalProject, PortalRequest } from '@wilco/contracts';
 import { FakeXhr } from '../attachments/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { NOW } from '../ui/format/now';
+import { DESCRIPTION_EDITOR } from '../issues/description-field';
 import { PortalDashboardPage } from './dashboard-page';
 import { PortalNewRequestPage } from './new-request-page';
 import { PORTAL_XHR } from './portal.client';
@@ -104,6 +105,8 @@ async function open(
       ]),
       { provide: NOW, useValue: () => new Date('2026-12-16T15:00:00.000Z') },
       { provide: PORTAL_XHR, useValue: () => new FakeXhr() as unknown as XMLHttpRequest },
+      // The editor's chunk never comes: its field stays the plain Markdown text area it starts as.
+      { provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -113,11 +116,15 @@ async function open(
   const text = (el: Element | null = host) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   const button = (name: string) =>
     [...host.querySelectorAll<HTMLElement>('button, a')].find((each) => text(each) === name);
+  // A form field by its label, or the description editor's field by the name it gives itself.
   const field = (label: string) => {
     const id = [...host.querySelectorAll('label')].find((each) =>
       text(each).startsWith(label),
     )?.htmlFor;
-    return host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`)!;
+    return (
+      host.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${id}`) ??
+      host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!
+    );
   };
   const type = (label: string, value: string) => {
     const control = field(label);
@@ -231,7 +238,7 @@ describe('A request’s page', () => {
     vi.restoreAllMocks();
     sessionStorage.clear();
   });
-  it('shows "Request 14", its state in words and the conversation oldest first, a customer’s text as written', async () => {
+  it('shows "Request 14", its state in words and the conversation oldest first, a customer’s text as Markdown', async () => {
     const { host, text } = await open('/support/requests/14');
     expect(text(host.querySelector('nav'))).toMatch(/^Requests ?Request 14$/);
     expect(host.querySelector('h1')?.textContent?.trim()).toBe(
@@ -251,15 +258,15 @@ describe('A request’s page', () => {
     expect(text(host.querySelector('aside .names'))).toBe(
       'Everyone at Northwind Logistics: you, Marek D., and Ola S., and Harbor Systems.',
     );
-    // A customer's text keeps its spaces and line breaks; their files read as links.
-    expect(getComputedStyle(messages[0]!.querySelector('.text')!).whiteSpace).toBe('pre-wrap');
+    // A customer's text is the app's Markdown, as they wrote it in the description editor, its line breaks kept; their files read as links.
+    expect(messages[0]!.querySelector('.prose br')).not.toBeNull();
     expect(
       getComputedStyle(messages[0]!.querySelector('app-portal-files a')!).textDecorationLine,
     ).toBe('underline');
     expect(text(messages[1]!.querySelector('.from'))).toContain('Harbor Systems');
     expect(messages[1]!.querySelector('.prose strong')?.textContent).toBe('18:00');
-    expect(messages[0]!.querySelector('.text')?.textContent).toContain(
-      'last stop of each route.\nWe export',
+    expect(messages[0]!.querySelector('.prose')?.innerHTML).toContain(
+      'last stop of each route.<br>We export',
     );
     expect(messages[0]!.querySelector('a')?.getAttribute('href')).toBe(
       '/api/v1/portal/files/019aa0c0-0000-7000-8000-0000000f0001',

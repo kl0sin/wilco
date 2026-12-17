@@ -167,7 +167,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
     <app-issue-title
       [class.idea]="idea()"
       [title]="issue().title"
-      [canEdit]="canUpdate()"
+      [canEdit]="canUpdate() && requestOf() === null"
       [editing]="editingTitle()"
       [draft]="titleDraft()"
       [note]="titleNote()"
@@ -527,7 +527,7 @@ export class IssueHeader implements OnChanges {
   /** Who else has the issue open now (presence), by first arrival; never the reader. */
   readonly here = input<readonly PersonRef[]>([]);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
-  /** "Request 14 of Northwind Logistics" after the key, on a customer's request; null on a team issue. */
+  /** "Request 14 of Northwind Logistics" after the key, on a customer's request (whose title is the customer's: no inline edit); null on a team issue. */
   readonly requestOf = input<string | null>(null);
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;

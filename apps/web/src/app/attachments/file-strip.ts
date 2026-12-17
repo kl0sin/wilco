@@ -8,6 +8,7 @@ import {
   computed,
   effect,
   inject,
+  input,
 } from '@angular/core';
 import {
   attachmentDownloadPath,
@@ -25,6 +26,8 @@ import { fadeOut } from './glide';
 
 /** One tile or row as drawn: a stored file, or an upload on its way. */
 export type Shown = { up: false; file: Attachment } | { up: true; file: Upload };
+
+const uploaderOf = (shown: Shown): string => (shown.up ? '' : shown.file.uploader.name);
 
 /**
  * Take B's strip under the description (attachments design, "The description card"): past a hairline, one tile per picture (the thumbnail, or the type glyph on the lane colour until a PDF's or video's poster comes; a video's play mark), 128 × 96, wrapping, never a "+3"; then every other file as a row (glyph, name that downloads, size, " · in Tom R.'s comment", the uploader's face, the time, "⋯" on hover with Download, Copy link and Delete). An upload stands in its final size from the first moment, its 2 px accent bar growing by scale; "×" stops it. Nothing at all while the issue has no file. Delete fades the file out, its neighbours glide, focus moves on.
@@ -65,6 +68,26 @@ export class FileStrip {
       .map((file) => ({ up: true as const, file })),
     ...this.files.rows().map((file) => ({ up: false as const, file })),
   ]);
+  /** On a customer's request, their company's name: the customer's files stand in a group of their own under the team's, headed by who sent them. */
+  readonly customer = input<string | null>(null);
+  /** The team's files (no heading), then the customer's ("From the customer: Lena P., Northwind Logistics"); a group with no file is left out. */
+  protected readonly groups = computed(() => {
+    const theirs = (shown: Shown) => !shown.up && !!shown.file.fromCustomer;
+    const team = {
+      heading: '',
+      tiles: this.tiles().filter((shown) => !theirs(shown)),
+      rows: this.rows().filter((shown) => !theirs(shown)),
+    };
+    const sent = [...this.tiles(), ...this.rows()].filter(theirs);
+    const who = [...new Set(sent.map(uploaderOf))];
+    const company = this.customer();
+    const customer = {
+      heading: $localize`From the customer: ${[...who, ...(company ? [company] : [])].join(', ')}:who:`,
+      tiles: this.tiles().filter(theirs),
+      rows: this.rows().filter(theirs),
+    };
+    return [team, customer].filter((group) => group.tiles.length || group.rows.length);
+  });
   private readonly root = inject(EnvironmentInjector);
 
   constructor() {

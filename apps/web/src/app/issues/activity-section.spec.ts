@@ -67,14 +67,8 @@ async function render(
 }
 
 describe('ActivitySection', () => {
-  it('ends a request’s stream with the message as sent, folding the portal’s own rows into it; under Changes they stay (review I3)', async () => {
+  it('keeps the customer raising a request as its one row in the stream, with no copy of their words (one source)', async () => {
     const lena = { id: '019aa0c0-0000-7000-8000-000000000911', name: 'Lena P.', image: null };
-    const file = {
-      id: '019aa0c0-0000-7000-8000-000000000921',
-      name: 'scan.png',
-      kind: 'image',
-      size: 2048,
-    };
     const raised: HistoryEntry = {
       ...created,
       requestId: '019aa0c0-0000-7000-8000-000000000690',
@@ -86,13 +80,13 @@ describe('ActivitySection', () => {
           kind: 'attachment_added',
           field: null,
           oldId: null,
-          newId: file.id,
+          newId: '019aa0c0-0000-7000-8000-000000000921',
           oldDisplay: null,
           newDisplay: 'scan.png',
         },
       ],
     };
-    const { fixture, el, text } = await render(
+    const { fixture, el } = await render(
       false,
       [comment(1, '2026-11-10T10:00:00.000Z'), raised],
       'everything',
@@ -105,11 +99,8 @@ describe('ActivitySection', () => {
         name: 'Northwind Logistics',
         mark: 'Northwind',
       },
-      title: 'Gate 3 scanner offline',
-      message: 'It shows nothing since this morning.',
       emailed: [lena],
       seenBy: [lena],
-      files: [file],
       sentAt: raised.occurredAt,
       follows: null,
       clock: null,
@@ -123,14 +114,10 @@ describe('ActivitySection', () => {
       live: true,
     });
     await fixture.whenStable();
-    expect(text(el.querySelector('.first-entry .as-sent'))).toBe('As sent: Gate 3 scanner offline');
-    // The portal's "created" and its file are said by the first entry, not twice.
-    expect(el.textContent).not.toContain('created this issue');
-    expect(el.querySelectorAll('.wl-entries:not(.first-entry) > li')).toHaveLength(1);
-    fixture.componentRef.setInput('show', 'changes');
-    await fixture.whenStable();
-    expect(el.querySelector('.first-entry')).toBeNull();
+    expect(el.querySelectorAll('.wl-entries > li')).toHaveLength(2);
+    expect(el.textContent).toContain('created this issue');
     expect(el.textContent).toContain('scan.png');
+    expect(el.textContent).not.toContain('As sent');
   });
 
   it('shows the heading, the lead and the list', async () => {

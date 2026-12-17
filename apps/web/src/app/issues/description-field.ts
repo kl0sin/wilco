@@ -18,7 +18,7 @@ import {
   type OutputRef,
   type Type,
 } from '@angular/core';
-import type { FileTarget } from '../attachments/attachments.store';
+import type { FileTarget } from '../attachments/file-target';
 import { linkProse } from '../ui/atoms/prose-styles';
 import { restoreEndings, toLF } from './line-endings';
 

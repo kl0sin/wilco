@@ -1,0 +1,2 @@
+/** Where a file was put: the issue itself (Attach a file, a drop or a paste outside the fields), the open description editor, the comment being written or a comment's edit. A file put in an editor is sent `held`, so only its uploader sees it until the text that took it is saved or sent. A leaf, so the description's field (which the portal uses too) names it without reaching the attachments' store. */
+export type FileTarget = 'issue' | 'description' | 'comment' | 'edit';

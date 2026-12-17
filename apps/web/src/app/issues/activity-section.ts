@@ -21,12 +21,7 @@ import type {
 } from '@wilco/contracts';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
-import { AttachmentsStore } from '../attachments/attachments.store';
-import { CommentFiles } from '../attachments/comment-files';
-import { CustomerFace } from '../ui/atoms/customer-face';
-import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
-import { DatePipe } from '../ui/format/date';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { foldOrderMoves } from './activity-fold';
@@ -111,18 +106,7 @@ function release(card: HTMLElement, shrunk: number): void {
 /** The issue's Activity (issue-c frames 01 and 08; comments design "The page", variant A newest first): a heading row with the h2 and the filter (Everything, Comments, Changes: toggles in a group named "Show", in the segmented look, wrapping under the heading below 640), a lead that says the history is kept, and the page card (`.wl-card`, clipping its corners without being a scroll container) holding the one stream of comments and changes with "Show earlier …" in its foot, worded by the filter, while there are more (no number: no totals). While another filter's first page is on its way the list stays and the card says it is busy; focus stays on the pressed button. While a page is on its way the foot (`app-entries-foot`, shared with a project's settings changes) keeps its place, shows it is busy and, when the wait lasts, says so politely. Sends nothing itself. With a composer (comments plan Task 3.8) the card is always drawn and its first row is the composer, or the read-only line for a person who may not comment; the rows offer Edit and Delete… by the rules the page passes, and the one open edit stands in its row. Without one (delivery 2's samples) the card is left out under a filter with nothing in it. */
 @Component({
   selector: 'app-activity-section',
-  imports: [
-    ButtonDirective,
-    LinkDirective,
-    RouterLink,
-    EntriesFoot,
-    ActivityList,
-    CommentComposer,
-    CommentFiles,
-    CustomerFace,
-    DatePipe,
-    Icon,
-  ],
+  imports: [ButtonDirective, LinkDirective, RouterLink, EntriesFoot, ActivityList, CommentComposer],
   template: `
     <div class="head">
       @if (idea()) {
@@ -202,44 +186,6 @@ function release(card: HTMLElement, shrunk: number): void {
             [undoable]="undoable()"
             (putBack)="putBack.emit($event)"
           />
-          @if (request(); as sent) {
-            @if (!hasMore() && show() !== 'changes') {
-              <!-- The customer's message as they sent it: the stream's first entry, at its end (Customer Service design). Text as written, never Markdown. -->
-              <ol class="wl-entries first-entry" [class.after]="drawn().length > 0">
-                <li>
-                  <span class="face"
-                    ><app-customer-face
-                      [name]="sent.requester?.name ?? sent.company.name"
-                      [size]="24"
-                  /></span>
-                  <div class="body">
-                    <p class="first">
-                      @if (sent.requester; as person) {
-                        <b>{{ person.name }}</b>&ngsp;
-                      }
-                      <span class="line" i18n
-                        >· {{ sent.company.name }} raised this in the portal</span
-                      >&ngsp;<span class="sees"
-                        ><app-icon name="eye" [size]="12" /><ng-container i18n
-                          >Customer sees this</ng-container
-                        ></span
-                      >
-                    </p>
-                    <p class="as-sent">
-                      <ng-container i18n>As sent:</ng-container>&ngsp;<b>{{ sent.title }}</b>
-                    </p>
-                    <p class="message">{{ sent.message }}</p>
-                    @if (files && sent.files.length) {
-                      <app-comment-files [ids]="fileIds(sent)" />
-                    }
-                  </div>
-                  <time [attr.datetime]="sent.sentAt">{{
-                    sent.sentAt | date: 'EEE d MMM, HH:mm'
-                  }}</time>
-                </li>
-              </ol>
-            }
-          }
           @if (toPage(); as to) {
             <!-- A frame's three (issue preview design, "Activity in a frame"): the rest is on the issue's page, never a number; the frame sends a link marked data-to-page to the page. -->
             <p class="to-page">
@@ -265,52 +211,6 @@ function release(card: HTMLElement, shrunk: number): void {
     }
   `,
   styles: `
-    .first-entry {
-      position: relative;
-    }
-    .first-entry.after::before {
-      content: '';
-      position: absolute;
-      inset-block-start: 0;
-      inset-inline: var(--entries-inset);
-      block-size: var(--entries-rule);
-      background: var(--hairline2);
-    }
-    .first-entry .face {
-      display: flex;
-    }
-    .first-entry p {
-      margin: 0;
-    }
-    .first-entry b {
-      font-weight: var(--fw-semibold);
-    }
-    .first-entry .line {
-      font-size: var(--fs-small);
-      color: var(--text2);
-    }
-    .first-entry .sees {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-4);
-      margin-inline-start: var(--space-8);
-      font-size: var(--fs-caption);
-      font-weight: var(--fw-semibold);
-      white-space: nowrap;
-    }
-    .first-entry .as-sent {
-      margin-block-start: var(--space-4);
-      font-size: var(--fs-small);
-      color: var(--text2);
-    }
-    .first-entry .as-sent b {
-      color: var(--text);
-    }
-    .first-entry .message {
-      margin-block-start: var(--space-4);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-    }
     :host {
       display: block;
       min-inline-size: 0;
@@ -391,7 +291,7 @@ export class ActivitySection {
   readonly show = input<ActivityShow>('everything');
   /** An idea's page (ideas design, "Comments"): headed Comments, no filter, its comments shown and "Show the history" (the Everything view) as the fold at the card's foot. */
   readonly idea = input(false);
-  /** A customer's request: the lead says how comments are seen, and the customer's message is the stream's first entry. */
+  /** A customer's request: the lead says how comments are seen. */
   readonly request = input<IssueRequest | null>(null);
   protected readonly showHistory = $localize`Show the history`;
   protected readonly hideHistory = $localize`Hide the history`;
@@ -448,29 +348,8 @@ export class ActivitySection {
   readonly limit = input<number | null>(null);
   /** In a frame, the issue whose page holds the rest: "Earlier entries are on DSP-221's page." in place of "Show earlier …" when there is more. */
   readonly foot = input<{ key: string } | null>(null);
-  /** The stream as drawn: while a request's first entry stands at its end, the rows of the customer raising it in the portal (its "created" and its own files) fold into that entry, which already says them (review I3); under Changes they stay. */
-  private readonly stream = computed(() => {
-    const items = this.items();
-    const sent = this.request();
-    if (!sent || this.hasMore() || this.show() === 'changes') return items;
-    const own = new Set(sent.files.map((file) => file.name));
-    return items.filter(
-      (item) =>
-        item.type !== 'change' ||
-        item.via !== 'portal' ||
-        !item.changes.every(
-          (change) =>
-            change.kind === 'created' ||
-            (change.kind === 'attachment_added' && own.has(change.newDisplay ?? '')),
-        ),
-    );
-  });
-  protected fileIds(sent: IssueRequest): string[] {
-    return sent.files.map((file) => file.id);
-  }
-  protected readonly files = inject(AttachmentsStore, { optional: true });
   protected readonly drawn = computed(() => {
-    const items = this.stream();
+    const items = this.items();
     const limit = this.limit();
     if (limit === null) return items;
     const shown = foldOrderMoves(items);
@@ -484,7 +363,7 @@ export class ActivitySection {
   });
   protected readonly toPage = computed(() => {
     const foot = this.foot();
-    return foot && (this.drawn().length < this.stream().length || this.hasMore()) ? foot : null;
+    return foot && (this.drawn().length < this.items().length || this.hasMore()) ? foot : null;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
@@ -581,7 +460,7 @@ export class ActivitySection {
 
   /** The row of the entry at this place in the list, to put focus on (the first of a page that arrived), or null. Order moves fold into the newest of their run (plan decision 40), so this is the first shown row from that entry on, or the row an entry there folded into. Only the stream's own rows count, never a list inside a comment. */
   row(index: number): HTMLElement | null {
-    const items = this.stream();
+    const items = this.items();
     const shown = foldOrderMoves(items);
     const from = items.slice(index).find((item) => shown.includes(item));
     // None shown from there on: those entries folded into the last row shown.

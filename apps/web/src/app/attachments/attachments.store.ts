@@ -28,8 +28,9 @@ import { ToastService, type ToastPart } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
 import type { ViewerFiles } from './file-viewer';
 
-/** Where a file was put: the issue itself (Attach a file, a drop or a paste outside the fields), the open description editor, the comment being written or a comment's edit. A file put in an editor is sent `held`, so only its uploader sees it until the text that took it is saved or sent. */
-export type FileTarget = 'issue' | 'description' | 'comment' | 'edit';
+import type { FileTarget } from './file-target';
+
+export type { FileTarget } from './file-target';
 export type RefusalReason = 'too_large' | 'kind_not_allowed';
 
 /** A file on its way: drawn at once in its final place, its bar by `progress` (0 to 1). `preview`: the local file's `blob:` address for an image or a video, for the tile and the editor's NodeView only, never stored. `done` answers the stored file, or null when it was stopped or refused. `kept`: put in a text before its issue existed and not sent yet (`keepUnsent`). */
@@ -117,26 +118,24 @@ export class AttachmentsStore implements ViewerFiles {
   );
   /** The files everyone reading the issue sees: not held. */
   readonly shown = computed(() => this.items().filter((each) => !each.held));
-  /** A customer's request's own files (Customer Service design, "kept as sent"): drawn under the customer's first message, so the strip leaves them out. The page sets it from the issue. */
-  readonly apart = signal<ReadonlySet<string>>(new Set());
-  /** The strip's tiles (pictures, PDFs, videos) and rows (any other file), newest first; the description's own files and a request's own left out, so nothing shows twice. Uploads to the issue stand first. */
+  /** The strip's tiles (pictures, PDFs, videos) and rows (any other file), newest first; the description's own files left out, so nothing shows twice. Uploads to the issue stand first. The strip shows the customer's files (`fromCustomer`) in a group of their own. */
   readonly tiles = computed(() =>
-    this.shown().filter(
-      (each) => !each.inDescription && !this.apart().has(each.id) && each.look !== 'file',
-    ),
+    this.shown().filter((each) => !each.inDescription && each.look !== 'file'),
   );
   readonly rows = computed(() =>
-    this.shown().filter(
-      (each) => !each.inDescription && !this.apart().has(each.id) && each.look === 'file',
-    ),
+    this.shown().filter((each) => !each.inDescription && each.look === 'file'),
   );
   readonly issueUploads = computed(() => this.uploads().filter((each) => each.target === 'issue'));
   /** Whether a comment carries a file. */
   carries(commentId: string): boolean {
     return this.shown().some((each) => each.commentId === commentId);
   }
-  /** The viewer's walk: the issue's pictures, PDFs and videos in the strip's order, the description's included. */
-  readonly walk = computed(() => this.shown().filter((each) => each.look !== 'file'));
+  /** The viewer's walk: the issue's pictures, PDFs and videos in the strip's order, the description's included, the customer's group after the team's. */
+  readonly walk = computed(() =>
+    this.shown()
+      .filter((each) => each.look !== 'file')
+      .sort((a, b) => Number(!!a.fromCustomer) - Number(!!b.fromCustomer)),
+  );
 
   /** Reads the issue's files; another issue's answer that lands late is dropped. */
   async load(key: string): Promise<void> {

@@ -185,7 +185,8 @@ export function issueCommands(
       icon: 'copy',
       open: () => handlers.copy(),
     });
-  if (sources.canUpdate && !sources.editing)
+  // A customer's request keeps the words they wrote (Customer Service design).
+  if (sources.canUpdate && !sources.editing && !issue.request)
     verbs.push({
       id: 'edit',
       label: $localize`Edit the description`,

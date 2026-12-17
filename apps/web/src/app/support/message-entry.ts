@@ -202,7 +202,7 @@ export class PortalFiles {
   protected readonly removeLabel = (name: string) => $localize`Remove ${name}:name:`;
 }
 
-/** One message of a request's conversation (customer-service prototype, screen 4): the writer's mark (a team member's face, a customer's plain disc), their name, whom they write for (the organisation, or the company) and when; the text as written, with its line breaks (a team member's reply as the app's Markdown, links and pictures only); the files under it, a picture as its thumbnail as the team's strip draws it (attachments design, take B), any other file as a line; a picture its text shows is not repeated. A picture, PDF or video, under the text or in it, opens the viewer (`open`); any other file downloads. */
+/** One message of a request's conversation (customer-service prototype, screen 4): the writer's mark (a team member's face, a customer's plain disc), their name, whom they write for (the organisation, or the company) and when; the text as the app's Markdown (written in the team's description editor on either side), links and pictures only, its line breaks kept; the files under it, a picture as its thumbnail as the team's strip draws it (attachments design, take B), any other file as a line; a picture its text shows is not repeated. A picture, PDF or video, under the text or in it, opens the viewer (`open`); any other file downloads. */
 @Component({
   selector: 'app-message-entry',
   imports: [Face, LastChangePipe, PersonDisc, PortalFiles],
@@ -225,12 +225,8 @@ export class PortalFiles {
       >
     </p>
     <div class="body">
-      @if (message.by.team) {
-        @if (prose()) {
-          <div class="prose" [innerHTML]="html()"></div>
-        }
-      } @else {
-        <p class="text">{{ message.text }}</p>
+      @if (prose()) {
+        <div class="prose" [innerHTML]="html()"></div>
       }
       @if (pictures().length) {
         <ul class="tiles" [attr.aria-label]="picturesLabel">
@@ -290,12 +286,6 @@ export class PortalFiles {
       gap: var(--space-12);
       max-inline-size: var(--measure-prose);
       min-inline-size: 0;
-    }
-    .text {
-      margin: var(--space-4) 0 0;
-      line-height: var(--lh-long);
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
     }
     .prose {
       margin-block-start: var(--space-4);
@@ -360,7 +350,7 @@ export class MessageEntry {
   /** The files under the text: a picture its text shows is left out. */
   private readonly under = computed(() => {
     const message = this.message();
-    const inText = message.by.team ? picturesIn(message.text) : new Set<string>();
+    const inText = picturesIn(message.text);
     return message.files.filter((file) => !inText.has(file.id.toLowerCase()));
   });
   protected readonly pictures = computed(() =>

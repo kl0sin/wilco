@@ -135,9 +135,15 @@ test('a customer sees the company’s products and requests, and the team views 
     await checkAccessibility(lena, 'New request, refused');
     await lena.getByRole('radio', { name: 'Something is broken' }).check();
     await lena.getByLabel('Title').fill('Route export leaves out the last stop');
-    await lena
-      .getByLabel('Describe it')
-      .fill('Since Friday the export drops the last stop.\nBoth morning routes.');
+    // The team's description editor, its toolbar on top (owner, 2026-12-17).
+    await expect(lena.getByRole('toolbar').first()).toBeVisible();
+    const describe = lena.getByRole('textbox', { name: 'Describe it' });
+    await describe.click();
+    await lena.keyboard.type('Since Friday the export drops the ');
+    await lena.keyboard.press('ControlOrMeta+b');
+    await lena.keyboard.type('last stop');
+    await lena.keyboard.press('ControlOrMeta+b');
+    await lena.keyboard.type('. Both morning routes.');
     await lena.locator('input[type="file"]').setInputFiles([PICTURE.pathname, SHEET.pathname]);
     await expect(lena.getByText('pad-after-fix.png')).toBeVisible();
     await lena.getByRole('button', { name: 'Send request' }).click();
@@ -149,8 +155,8 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(lena.getByText(/^Something is broken · opened by you /)).toBeVisible();
     await expect(lena.getByText(/^Only you and .+\.$/)).toBeVisible();
     await expect(lena.locator('app-message-entry .head b')).toHaveText(['You']);
-    // Her text as she wrote it; her picture as a picture, which opens in the viewer; her PDF as a line, whose pages the viewer draws.
-    await expect(lena.locator('app-message-entry .text')).toHaveCSS('white-space', 'pre-wrap');
+    // Her text as she wrote it, its Markdown drawn; her picture as a picture, which opens in the viewer; her PDF as a line, whose pages the viewer draws.
+    await expect(lena.locator('app-message-entry .prose strong')).toHaveText('last stop');
     await pictureOpens(lena, 'pad-after-fix.png');
     await lena.getByRole('button', { name: 'handover-sheet-riverside.pdf', exact: true }).click();
     const sheet = lena.getByRole('dialog', { name: 'handover-sheet-riverside.pdf, PDF' });

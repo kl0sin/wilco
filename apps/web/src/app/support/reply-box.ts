@@ -1,6 +1,5 @@
 import {
   Component,
-  ElementRef,
   booleanAttribute,
   computed,
   input,
@@ -8,9 +7,8 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { DescriptionField } from '../issues/description-field';
 import { ButtonDirective } from '../ui/atoms/button';
-import { InputDirective } from '../ui/atoms/input';
-import { FormField } from '../ui/molecules/form-field';
 import { PortalFiles, type PortalFileLine } from './message-entry';
 import { PortalGlyph } from './portal-glyph';
 
@@ -49,22 +47,32 @@ export class ChosenFiles {
   }
 }
 
-/** The reply box under a request's conversation (customer-service prototype, screen 4): "Add a message", a line that says where the request stands, the text, Attach files and Send. A blank message is refused beside the field. Emits the text and the files; the page sends them and calls `clear()` once they went. */
+/** The reply box under a request's conversation (customer-service prototype, screen 4): "Add a message", a line that says where the request stands, the text in the team's description editor (owner, 2026-12-17: Markdown, no mentions, files through Attach files only), Attach files and Send (or Ctrl/⌘+Enter). A blank message is refused under the field. Emits the text and the files; the page sends them and calls `clear()` once they went. */
 @Component({
   selector: 'app-reply-box',
-  imports: [ButtonDirective, FormField, InputDirective, PortalFiles, PortalGlyph],
+  imports: [ButtonDirective, DescriptionField, PortalFiles, PortalGlyph],
   template: `
     <form novalidate (submit)="submit($event)">
-      <app-form-field #field label="Add a message" i18n-label [hint]="say()" [error]="error()">
-        <textarea
-          #text
-          appInput
-          name="reply"
-          rows="4"
+      <div class="field">
+        <p class="wl-label" i18n>Add a message</p>
+        <p class="wl-hint">{{ say() }}</p>
+        <app-description-field
+          #field
+          look="comment"
+          label="Add a message"
+          i18n-label
+          placeholder="Write your message"
+          i18n-placeholder
+          [mentions]="false"
+          [locked]="busy()"
           [value]="draft()"
-          (input)="draft.set(text.value); error.set(null)"
-        ></textarea>
-      </app-form-field>
+          (valueChange)="draft.set($event); error.set(null)"
+          (commit)="submit()"
+        />
+        @if (error(); as error) {
+          <p class="wl-error" role="alert">{{ error }}</p>
+        }
+      </div>
       @if (chosen.lines().length) {
         <app-portal-files
           [files]="chosen.lines()"
@@ -104,7 +112,6 @@ export class ChosenFiles {
   `,
   styles: `
     :host {
-      --reply-height: 112px;
       display: block;
     }
     form {
@@ -112,10 +119,14 @@ export class ChosenFiles {
       flex-direction: column;
       gap: var(--space-12);
     }
-    textarea {
-      --input-height: auto;
-      min-block-size: var(--reply-height);
-      resize: vertical;
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-6);
+      min-inline-size: 0;
+    }
+    .field p {
+      margin: 0;
     }
     .row {
       display: flex;
@@ -139,13 +150,13 @@ export class ReplyBox {
   protected readonly error = signal<string | null>(null);
   protected readonly chosen = new ChosenFiles();
   protected readonly filesLabel = $localize`Files to send`;
-  private readonly field = viewChild.required<FormField>('field');
-  private readonly text = viewChild.required<ElementRef<HTMLTextAreaElement>>('text');
+  private readonly field = viewChild.required<DescriptionField>('field');
 
-  protected submit(event: Event): void {
-    event.preventDefault();
+  protected submit(event?: Event): void {
+    event?.preventDefault();
     if (this.busy()) return;
-    const text = this.text().nativeElement.value.trim();
+    this.field().flush();
+    const text = this.draft().trim();
     if (!text) {
       this.error.set($localize`Write your message first.`);
       this.field().focus();
@@ -157,7 +168,6 @@ export class ReplyBox {
   /** Empties the box once its message went. */
   clear(): void {
     this.draft.set('');
-    this.text().nativeElement.value = '';
     this.chosen.clear();
   }
 }

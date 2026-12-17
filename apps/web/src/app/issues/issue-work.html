@@ -219,7 +219,7 @@
             ) {
               <app-description-card
                 [description]="issue.description"
-                [teamOnly]="!!issue.request"
+                [customer]="issue.request?.company?.name ?? null"
                 [canEdit]="canUpdate()"
                 [editing]="editor.editingDescription()"
                 [draft]="editor.descriptionDraft()"

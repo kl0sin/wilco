@@ -48,6 +48,54 @@ describe('FileStrip', () => {
     expect(text(el)).not.toMatch(/\+\d|\d+ files|\bof \d/);
   });
 
+  it('on a request, draws the customer’s files in a group of their own under the team’s, headed by who sent them', async () => {
+    const { el, files, fixture } = await render();
+    const lena = { id: '019ad2c0-0000-7000-8000-00000000a011', name: 'Lena P.', image: null };
+    const scan: Attachment = {
+      ...PAD_SIZES,
+      id: '019ad2c0-0000-7000-8000-000000000051',
+      name: 'gate-3-scan.png',
+      kind: 'png',
+      look: 'image',
+      thumb: true,
+      uploader: lena,
+      fromCustomer: true,
+    };
+    const log: Attachment = {
+      ...PAD_SIZES,
+      id: '019ad2c0-0000-7000-8000-000000000052',
+      name: 'scanner.log',
+      kind: 'text',
+      uploader: lena,
+      fromCustomer: true,
+    };
+    files.items.set([PAD_SIZES, scan, log]);
+    fixture.componentRef.setInput('customer', 'Northwind Logistics');
+    await fixture.whenStable();
+    const groups = [...el.querySelectorAll('.group')];
+    expect(
+      groups.map((group) => [
+        text(group.querySelector('.from')),
+        [...group.querySelectorAll('.tile, .row a.name')].map(
+          (each) => each.getAttribute('title') ?? text(each),
+        ),
+      ]),
+    ).toEqual([
+      [undefined, ['pad-sizes.csv']],
+      [
+        'From the customer: Lena P., Northwind Logistics',
+        ['Open gate-3-scan.png, image, 4 KB', 'scanner.log'],
+      ],
+    ]);
+    // The viewer walks the team’s, then the customer’s.
+    expect(files.walk().map((each) => each.name)).toEqual(['gate-3-scan.png']);
+    // A team issue has one group, with no heading.
+    files.items.set([PAD_SIZES]);
+    fixture.componentRef.setInput('customer', null);
+    await fixture.whenStable();
+    expect([el.querySelectorAll('.group').length, el.querySelector('.from')]).toEqual([1, null]);
+  });
+
   it('says where a comment’s file is used, after its size', async () => {
     const { el, files, fixture } = await render();
     files.items.set([{ ...PAD_SIZES, commentId: TOM_COMMENT }]);

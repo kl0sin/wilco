@@ -53,30 +53,31 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     const key = await keyOf(page, KEY, TITLE);
     await page.goto(`/issues/${key}`);
 
-    // The request line and the customer's message as the first entry, with the file they sent; the Description's files and the stream's other rows do not repeat it (review I3).
+    // The request line; the customer's words are the issue's title and description, which the team reads but cannot edit; the file they sent is one of the issue's, in a group of the customer's own under the description (owner, 2026-12-17: one source).
     await expect(page.getByText(`Request ${number} of ${COMPANY}`)).toBeVisible();
     await expect(page.locator('app-request-line .raised')).toContainText(
       `Raised by ${LENA.name}, ${COMPANY}, through support`,
     );
-    await expect(page.locator('.first-entry')).toContainText('It shows nothing since 9:00.');
-    await expect(page.locator('.first-entry')).toContainText(FILE);
-    await expect(page.locator('app-description-card')).not.toContainText(FILE);
-    await expect(
-      page
-        .locator('app-activity-section li')
-        .filter({ hasText: FILE })
-        .filter({
-          hasNot: page.locator('.as-sent'),
-        }),
-    ).toHaveCount(0);
-    // Under Changes the portal's rows stand on their own.
-    const show = page.getByRole('group', { name: 'Show' });
-    await show.getByRole('button', { name: 'Changes', exact: true }).click();
-    await expect(page.locator('app-activity-section li').filter({ hasText: FILE })).not.toHaveCount(
-      0,
+    const card = page.locator('app-description-card');
+    await expect(card.locator('.prose')).toContainText('It shows nothing since 9:00.');
+    await expect(card).toContainText(
+      'The customer wrote this. Link a new issue for the team’s own work.',
     );
-    await show.getByRole('button', { name: 'Everything', exact: true }).click();
-    await expect(page.locator('.first-entry')).toContainText(FILE);
+    await expect(card.getByRole('button', { name: 'Edit description' })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Attach a file' })).toBeVisible();
+    await expect(page.locator('app-issue-title .title-button')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible();
+    const theirs = card.locator('app-file-strip .group').filter({ hasText: FILE });
+    await expect(theirs.locator('.from')).toHaveText(`From the customer: ${LENA.name}, ${COMPANY}`);
+    // E opens no editor on a request.
+    await page.locator('body').press('e');
+    await expect(card.getByRole('textbox')).toHaveCount(0);
+    // Activity keeps one line of the customer raising it, and no copy of their words.
+    await expect(page.locator('app-activity-section')).not.toContainText('As sent');
+    await expect(
+      page.locator('app-activity-section li').filter({ hasText: 'It shows nothing since 9:00.' }),
+    ).toHaveCount(0);
+    await checkAccessibility(page, 'A request, the customer’s words and files');
 
     // An internal note by default: the customer sees nothing new.
     await page.getByRole('button', { name: 'Write an internal note' }).click();

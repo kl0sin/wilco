@@ -9,11 +9,8 @@ const REQUEST: IssueRequest = {
   number: 14,
   requester: { id: id(1), name: 'Lena P.', image: null },
   company: { id: id(2), name: 'Northwind Logistics', mark: 'Northwind' },
-  title: 'Gate 3 scanner offline',
-  message: 'Gate 3 scanner offline.',
   emailed: [{ id: id(1), name: 'Lena P.', image: null }],
   seenBy: [{ id: id(1), name: 'Lena P.', image: null }],
-  files: [],
   sentAt: '2026-12-17T09:20:00.000Z',
   follows: null,
   clock: {

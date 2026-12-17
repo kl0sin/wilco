@@ -909,10 +909,6 @@ export class IssueWork {
   }
 
   constructor() {
-    // A request's own files stand under the customer's first message, not in the description's strip (review I3).
-    effect(() =>
-      this.files.apart.set(new Set(this.store.issue()?.request?.files.map((file) => file.id))),
-    );
     // prose.css starts with the page, before the issue arrives, so its description and comments are seldom held back for it.
     inject(PROSE_STYLES)();
     // Another person's change to this issue shows as it happens (live updates design): a nudge naming its key reads it again; an epic hears its whole project, so its issues follow too. The stream's `ready` is the return-to-tab read.

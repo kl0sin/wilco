@@ -16,7 +16,7 @@ async function render(
     restored?: boolean;
     kept?: boolean;
     saving?: boolean;
-    teamOnly?: boolean;
+    customer?: string | null;
   } = {},
 ) {
   const fixture = TestBed.createComponent(DescriptionCard);
@@ -72,14 +72,30 @@ describe('DescriptionCard', () => {
     ]);
   });
 
-  it('says only the team sees a request’s description, and where the customer’s message is (review I3)', async () => {
-    const { el, text } = await render({ teamOnly: true });
-    expect(text(el.querySelector('.team-only'))).toBe('Only the team sees the description');
-    expect(el.textContent).toContain(
-      'The customer’s message, as they sent it, is the activity’s first entry',
-    );
+  it('on a request, shows the customer’s words with no Edit and says why, Attach a file kept', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const { el, text, button, edit } = await render({
+      canEdit: true,
+      customer: 'Northwind Logistics',
+    });
+    expect([
+      text(el.querySelector('.prose p')),
+      button('Edit'),
+      el.querySelector('app-key-cap'),
+      text(el.querySelector('.locked')),
+      !!button('Attach a file'),
+    ]).toEqual([
+      'Sign in on a tablet.',
+      undefined,
+      null,
+      'The customer wrote this. Link a new issue for the team’s own work.',
+      true,
+    ]);
+    // E opens nothing there.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+    expect(edit).not.toHaveBeenCalled();
     TestBed.resetTestingModule();
-    expect((await render()).el.querySelector('.team-only')).toBeNull();
+    expect((await render({ canEdit: true })).el.querySelector('.locked')).toBeNull();
   });
 
   it('says No description. when there is none, with Edit still there', async () => {
