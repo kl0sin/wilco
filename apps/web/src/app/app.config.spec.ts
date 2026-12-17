@@ -53,6 +53,8 @@ describe('appConfig', () => {
       ['projects/:key/issues', 'resolver', 1, true],
       ['projects/:key/backlog', 'resolver', 1, true],
       ['projects/:key/board', 'resolver', 1, true],
+      // The Customer requests queue (Customer Service design).
+      ['projects/:key/requests', 'resolver', 1, true],
       ['projects/:key/releases', 'resolver', 1, true],
       ['projects/:key/releases/:name', 'resolver', 1, true],
       ['projects/:key/ideas', 'resolver', 1, true],
@@ -67,6 +69,8 @@ describe('appConfig', () => {
       ['ideas', 'Ideas – wilco', 1, true],
       ['for-you', 'For you – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
+      // A customer company's page (Customer Service design, Organisation › Customers).
+      ['settings/customers/:id', 'Customers – wilco', 1, true],
       // The organisation's settings, General and Custom fields (M7 Task 22) its sections.
       ['settings', 'Organisation settings – wilco', 1, true],
       // Help (help prototype): the home and a page of the guide.
@@ -107,6 +111,7 @@ describe('appConfig', () => {
       ['projects/:key/issues', 'views/filter-the-issue-list'],
       ['projects/:key/backlog', 'plan/order-the-backlog'],
       ['projects/:key/board', 'views/work-on-the-board'],
+      ['projects/:key/requests', 'issues/answer-a-customer'],
       ['projects/:key/releases', 'plan/plan-and-ship-a-release'],
       ['projects/:key/releases/:name', 'plan/plan-and-ship-a-release'],
       ['projects/:key/ideas', 'ideas/put-in-an-idea'],
@@ -117,6 +122,7 @@ describe('appConfig', () => {
       ['projects/:key/settings/workflow', 'admin/change-statuses-types-and-workflow'],
       ['projects/:key/settings/fields', 'admin/add-custom-fields'],
       ['projects/:key/settings/code', 'admin/connect-github-and-environments'],
+      ['projects/:key/settings/service', 'admin/run-customer-service'],
       ['projects/:key/settings/changes', 'admin/change-statuses-types-and-workflow'],
       ['projects/:key/settings/deleted', 'issues/delete-and-restore-an-issue'],
       ['issues/:key', 'issues/change-an-issues-details'],
@@ -126,9 +132,11 @@ describe('appConfig', () => {
       ['ideas', 'ideas/put-in-an-idea'],
       ['for-you', 'start/see-what-needs-you'],
       ['people', 'admin/manage-people'],
+      ['settings/customers/:id', 'admin/run-customer-service'],
       ['settings', 'admin/set-the-organisation-name-and-time-zone'],
       ['settings/fields', 'admin/add-custom-fields'],
       ['settings/github', 'admin/connect-github-and-environments'],
+      ['settings/customers', 'admin/run-customer-service'],
     ]);
   });
   it('titles the Connected page by its result, and draws it without the shell', () => {
@@ -219,6 +227,8 @@ describe('appConfig', () => {
       ['fields', true, 0],
       // Code and environments (code and releases design): GitHub, the repositories, the branch prefix; unsaved repository ticks ask before leaving.
       ['code', true, 1],
+      // Customer Service: the switch, what customers see, targets; unsaved edits ask before leaving.
+      ['service', true, 1],
       ['changes', true, 0],
       // Deleted issues (deleted issues design): its own chunk, for the project's Admins.
       ['deleted', true, 0],
@@ -237,6 +247,7 @@ describe('appConfig', () => {
       ['', true, 1, null],
       ['fields', true, 0, 'Custom fields – wilco'],
       ['github', true, 0, 'GitHub – wilco'],
+      ['customers', true, 0, 'Customers – wilco'],
     ]);
   });
   it('hands the key in the address to the settings', async () => {

@@ -110,9 +110,9 @@ export const routes: Routes = [
     title: boardTitle,
   },
   {
-    // The Customer requests queue (Customer Service design, "The Customer requests queue"); its help page is the comments' until the guide's own (plan Task 10).
+    // The Customer requests queue (Customer Service design, "The Customer requests queue").
     path: 'projects/:key/requests',
-    data: { help: 'issues/comment-and-mention-people' },
+    data: { help: 'issues/answer-a-customer' },
     loadComponent: () => import('./issues/requests-page').then((m) => m.RequestsPage),
     canActivate: [signedIn],
     title: requestsTitle,
@@ -187,9 +187,9 @@ export const routes: Routes = [
         canDeactivate: [leaveDraft],
       },
       {
-        // Customer Service (Customer Service design, "Project › Settings › Customer Service"). The guide's page comes with the guide (plan Task 10).
+        // Customer Service (Customer Service design, "Project › Settings › Customer Service").
         path: 'service',
-        data: { help: 'admin/who-sees-what' },
+        data: { help: 'admin/run-customer-service' },
         loadComponent: () => import('./settings/service-section').then((m) => m.ServiceSection),
         canDeactivate: [leaveDraft],
       },
@@ -274,7 +274,7 @@ export const routes: Routes = [
   {
     // A customer company (Customer Service prototype, screen 6): its own page with its own header, under Organisation › Customers.
     path: 'settings/customers/:id',
-    data: { help: 'admin/manage-people' },
+    data: { help: 'admin/run-customer-service' },
     loadComponent: () =>
       import('./settings/customer-company-page').then((m) => m.CustomerCompanyPage),
     canActivate: [signedIn],
@@ -308,9 +308,9 @@ export const routes: Routes = [
         title: $localize`GitHub – wilco`,
       },
       {
-        // Organisation › Customers (Customer Service design, "Who manages what"): customer companies, apart from People. The guide's page comes with the guide (plan Task 10).
+        // Organisation › Customers (Customer Service design, "Who manages what"): customer companies, apart from People.
         path: 'customers',
-        data: { help: 'admin/manage-people' },
+        data: { help: 'admin/run-customer-service' },
         loadComponent: () =>
           import('./settings/org-customers-section').then((m) => m.OrgCustomersSection),
         title: $localize`Customers – wilco`,
