@@ -131,11 +131,8 @@ export const portalAddress = (origin: string) => `${origin}/support`;
                         @if (company.archivedAt) {
                           <app-chip tone="quiet" i18n>Archived</app-chip>
                         }
-                        @if (
-                          company.domain ?? (company.people.length === 1 ? alone : null);
-                          as line
-                        ) {
-                          <!-- "A person on their own" only for a company of one person (review I7). -->
+                        @if (company.domain ?? (onTheirOwn(company) ? alone : null); as line) {
+                          <!-- "A person on their own" only for one person in a company named after them (review I7, prototype screen 6). -->
                           <small>{{ line }}</small>
                         }
                       </td>
@@ -394,6 +391,9 @@ export class OrgCustomersSection {
   protected readonly retry = new Retry();
   protected readonly find = signal('');
   protected readonly alone = $localize`A person on their own`;
+  protected onTheirOwn(company: { name: string; people: readonly { name: string }[] }): boolean {
+    return company.people.length === 1 && company.people[0]!.name === company.name;
+  }
   protected readonly portal = portalAddress(inject(DOCUMENT).location.origin);
   protected readonly orgName = computed(
     () => this.organisation.organisation()?.name ?? $localize`the organisation`,
