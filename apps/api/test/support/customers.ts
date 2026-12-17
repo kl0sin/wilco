@@ -58,3 +58,26 @@ export async function customerSession(
   await seedCustomer({ company, email, name });
   return signInAs(app, email, name);
 }
+
+// A request as rows, on an issue the team already has: the issue marked as raised by the customer, and its `service_request` with what was sent and waiting since now.
+export async function seedRequest({
+  issueId,
+  userId,
+  companyId,
+  number,
+  title,
+  message,
+}: {
+  issueId: string;
+  userId: string;
+  companyId: string;
+  number: number;
+  title: string;
+  message: string;
+}): Promise<void> {
+  await rows(
+    sql`update issue set requester_id = ${userId}::uuid, customer_company_id = ${companyId}::uuid where id = ${issueId}::uuid`,
+  );
+  await rows(sql`insert into service_request (issue_id, company_id, number, title, message, waiting_since)
+    values (${issueId}::uuid, ${companyId}::uuid, ${number}, ${title}, ${message}, now())`);
+}

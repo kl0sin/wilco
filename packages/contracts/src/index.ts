@@ -707,12 +707,29 @@ export {
 } from './help.js';
 export { presenceSchema, type Presence } from './live.js';
 export {
+  portalFileSchema,
   portalHelloSchema,
+  portalMeSchema,
+  portalMessageSchema,
+  portalProjectListSchema,
+  portalProjectSchema,
+  portalRequestListSchema,
+  portalRequestRowSchema,
+  portalRequestSchema,
   portalSignedInSchema,
   portalSignInSchema,
+  portalStateSchema,
+  type PortalFile,
   type PortalHello,
+  type PortalMe,
+  type PortalMessage,
+  type PortalProject,
+  type PortalRequest,
+  type PortalRequestList,
+  type PortalRequestRow,
   type PortalSignedIn,
   type PortalSignIn,
+  type PortalState,
 } from './portal.js';
 export {
   addCustomerPersonSchema,

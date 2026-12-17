@@ -1,0 +1,263 @@
+import type { INestApplication } from '@nestjs/common';
+import {
+  type Issue,
+  issueSchema,
+  portalMeSchema,
+  portalProjectListSchema,
+  portalRequestListSchema,
+  portalRequestSchema,
+  projectDetailSchema,
+} from '@wilco/contracts';
+import { sql } from 'kysely';
+import request from 'supertest';
+import { signInAs } from './support/auth.js';
+import { seedCustomer, seedRequest } from './support/customers.js';
+import { freshDatabase, one, rows } from './support/db.js';
+import { startApp, TEST_ORIGIN } from './support/env.js';
+import { client, type Person } from './support/http.js';
+
+// The portal's reads (Customer Service design, "The portal API"): a customer of a company sees exactly that company's requests in its projects with Customer Service on, built from what the customer sent and the public conversation, never a note, a key, a status name, a label or anyone's address; a team member's preview shows the same, narrowed to what they read.
+describe('portal reads', () => {
+  let app: INestApplication;
+  let anna: Person; // Owner
+  let jan: Person; // Member: reads DSP, not DPF
+  let lena: Person; // Northwind
+  let northwind: { userId: string; companyId: string };
+  let oakline: { userId: string; companyId: string };
+  let gate: Issue; // Northwind's request 1 in DSP
+  let dsp: string;
+  const as = (who: Person) => client(app, who);
+  const portal = (who: Person, path: string, preview?: string) => {
+    const pending = request(app.getHttpServer())
+      .get(`/api/v1/portal${path}`)
+      .set('Cookie', who.cookie)
+      .set('Origin', TEST_ORIGIN);
+    return preview ? pending.set('X-Wilco-Preview', preview) : pending;
+  };
+  const list = async (who: Person = lena, preview?: string) =>
+    portalRequestListSchema.parse((await portal(who, '/requests', preview).expect(200)).body);
+  const switchOn = async (key: string) => {
+    const { version } = (await as(anna).get(`/projects/${key}/service`).expect(200)).body as {
+      version: number;
+    };
+    await as(anna).post(`/projects/${key}/service/on`, { version, defaults: true }).expect(200);
+  };
+  const issue = async (key: string, title: string) =>
+    issueSchema.parse(
+      (
+        await as(anna)
+          .post(`/projects/${key}/issues`, { title, labels: ['gate'] })
+          .expect(201)
+      ).body,
+    );
+  const transition = async (key: string, status: string, resolution?: string) => {
+    const current = issueSchema.parse((await as(anna).get(`/issues/${key}`).expect(200)).body);
+    const detail = projectDetailSchema.parse(
+      (
+        await as(anna)
+          .get(`/projects/${key.split('-')[0]}`)
+          .expect(200)
+      ).body,
+    );
+    const target = detail.statuses.find((candidate) => candidate.name === status)!;
+    await as(anna)
+      .post(`/issues/${key}/transition`, {
+        version: current.version,
+        toStatusId: target.id,
+        ...(resolution ? { resolution } : {}),
+      })
+      .expect(200);
+  };
+
+  beforeAll(async () => {
+    await freshDatabase();
+    app = await startApp();
+    anna = await signInAs(app, 'anna@example.com', 'Anna K.');
+    jan = await signInAs(app, 'jan@example.com', 'Jan S.');
+    await as(anna)
+      .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'software' })
+      .expect(201);
+    await as(anna)
+      .post('/projects', {
+        key: 'DPF',
+        name: 'Depot floor',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await as(anna)
+      .post('/projects', { key: 'IDEA', name: 'Ideas board', template: 'software' })
+      .expect(201);
+    dsp = projectDetailSchema.parse((await as(anna).get('/projects/DSP').expect(200)).body).id;
+    await switchOn('DSP');
+    await switchOn('IDEA');
+    const { version } = (await as(anna).get('/projects/DSP/service').expect(200)).body as {
+      version: number;
+    };
+    await as(anna)
+      .patch('/projects/DSP/service', { version, publicName: 'Dispatch app', info: 'We help.' })
+      .expect(200);
+    northwind = await seedCustomer({
+      company: 'Northwind Logistics',
+      shortName: 'Northwind',
+      email: 'lena@northwind.example',
+      name: 'Lena P.',
+      projectKeys: ['DSP', 'DPF'],
+    });
+    oakline = await seedCustomer({
+      company: 'Oakline Freight',
+      email: 'kasia@oakline.example',
+      name: 'Kasia',
+      projectKeys: ['DSP'],
+    });
+    lena = await signInAs(app, 'lena@northwind.example', 'Lena P.');
+    gate = await issue('DSP', 'Gate 3 scanner offline');
+    await seedRequest({
+      issueId: gate.id,
+      ...northwind,
+      number: 1,
+      title: 'Gate 3 scanner offline',
+      message: 'The scanner at gate 3 shows nothing since 7:00.',
+    });
+    const theirs = await issue('DSP', 'Invoices late');
+    await seedRequest({
+      issueId: theirs.id,
+      ...oakline,
+      number: 1,
+      title: 'Invoices late',
+      message: 'Our invoices did not come.',
+    });
+    const depot = await issue('DPF', 'Forklift app');
+    await seedRequest({
+      issueId: depot.id,
+      ...northwind,
+      number: 2,
+      title: 'Forklift app',
+      message: 'It crashes.',
+    });
+    // The team's side: a note, a description of its own, history.
+    await as(anna)
+      .post(`/issues/${gate.key}/comments`, { body: 'Internal: the vendor owes us a part.' })
+      .expect(201);
+    await as(anna)
+      .patch(`/issues/${gate.key}`, {
+        version: gate.version,
+        description: 'Team notes: replace the board.',
+      })
+      .expect(200);
+    await transition(gate.key, 'In progress');
+  });
+  afterAll(() => app?.close());
+
+  it("shows a customer exactly their company's requests in its products with Customer Service on", async () => {
+    expect((await list()).items).toEqual([
+      expect.objectContaining({
+        number: 1,
+        title: 'Gate 3 scanner offline',
+        project: { id: dsp, name: 'Dispatch app' },
+        raisedBy: 'Lena P.',
+        state: 'with_team',
+        lastBy: 'Lena P.',
+      }),
+    ]);
+    const projects = portalProjectListSchema.parse(
+      (await portal(lena, '/projects').expect(200)).body,
+    );
+    expect(projects.map((project) => project.name)).toEqual(['Dispatch app']);
+    expect(projects[0]!.info).toBe('We help.');
+    expect(projects[0]!.kinds.map((kind) => Object.keys(kind).sort())).toEqual(
+      Array(3).fill(['description', 'id', 'label']),
+    );
+    const me = portalMeSchema.parse((await portal(lena, '/me').expect(200)).body);
+    expect(me).toEqual({
+      person: { id: northwind.userId, name: 'Lena P.', image: null },
+      email: 'lena@northwind.example',
+      company: { name: 'Northwind Logistics' },
+      organisation: { name: expect.any(String) },
+      preview: null,
+    });
+    await portal(lena, '/requests?project=' + dsp).expect(200);
+    await portal(lena, '/requests/2').expect(404);
+    await portal(lena, '/requests/7').expect(404);
+    await portal(lena, '/requests/x').expect(404);
+  });
+
+  it('shows what the customer sent and the public conversation, nothing of the team', async () => {
+    await as(anna)
+      .post(`/issues/${gate.key}/comments`, { body: 'We are on it.' })
+      .expect(201)
+      .then(({ body }) =>
+        rows(sql`update issue_comment set visibility = 'public' where id = ${body.id}::uuid`),
+      );
+    await rows(
+      sql`update service_request set waiting_since = null where issue_id = ${gate.id}::uuid`,
+    );
+    await as(anna)
+      .patch(`/issues/${gate.key}`, {
+        version: issueSchema.parse((await as(anna).get(`/issues/${gate.key}`)).body).version,
+        title: 'Replace gate 3 scanner board',
+      })
+      .expect(200);
+    const answer = (await portal(lena, '/requests/1').expect(200)).body as unknown;
+    const one = portalRequestSchema.parse(answer);
+    expect(one).toMatchObject({
+      number: 1,
+      title: 'Gate 3 scanner offline',
+      state: 'team_replied',
+      messages: [
+        {
+          by: { name: 'Lena P.', team: false },
+          text: 'The scanner at gate 3 shows nothing since 7:00.',
+        },
+        { by: { name: 'Anna K.', team: true }, text: 'We are on it.' },
+      ],
+    });
+    const text = JSON.stringify(answer);
+    for (const secret of ['DSP', 'In progress', 'Internal', 'Team notes', 'gate"', '@', 'Replace'])
+      expect([secret, text.includes(secret)]).toEqual([secret, false]);
+    expect((await list()).items[0]).toMatchObject({ state: 'team_replied', lastBy: 'Anna K.' });
+  });
+
+  it('says solved and closed in words', async () => {
+    await transition(gate.key, 'Done');
+    expect((await list()).items[0]!.state).toBe('solved');
+    await transition(gate.key, 'Closed', "Won't do");
+    expect((await list()).items[0]!.state).toBe('closed');
+    await transition(gate.key, 'To do');
+  });
+
+  it("previews as the customer would, narrowed to what the viewer reads; a customer's preview header is ignored", async () => {
+    await switchOn('DPF');
+    const own = await list();
+    // Request 1 has the newest activity: the team's reply.
+    expect(own.items.map((row) => row.number)).toEqual([1, 2]);
+    expect(await list(anna, northwind.companyId)).toEqual(own);
+    expect(
+      portalMeSchema.parse((await portal(anna, '/me', northwind.companyId).expect(200)).body),
+    ).toMatchObject({ person: { name: 'Lena P.' }, email: null, preview: { cut: false } });
+    expect((await list(jan, northwind.companyId)).items.map((row) => row.number)).toEqual([1]);
+    expect(
+      portalMeSchema.parse((await portal(jan, '/me', northwind.companyId).expect(200)).body)
+        .preview,
+    ).toEqual({ cut: true });
+    expect((await list(lena, oakline.companyId)).items.map((row) => row.number)).toEqual([1, 2]);
+    await portal(anna, '/requests').expect(403);
+  });
+
+  // wilco has no move of an issue between projects yet: a request leaves the portal when its project is no longer one of the company's with Customer Service on, which is what a move would make it.
+  it('answers 404 once its project switches off, or the company loses access', async () => {
+    const { version } = (await as(anna).get('/projects/DSP/service').expect(200)).body as {
+      version: number;
+    };
+    await as(anna).post('/projects/DSP/service/off', { version }).expect(200);
+    await portal(lena, '/requests/1').expect(404);
+    expect((await list()).items.map((row) => row.number)).toEqual([2]);
+    await switchOn('DSP');
+    await portal(lena, '/requests/1').expect(200);
+    await as(anna).delete(`/customers/${northwind.companyId}/projects/DSP`).expect(204);
+    await portal(lena, '/requests/1').expect(404);
+    expect(await one(sql<{ n: number }>`select count(*)::int as n from service_request`)).toEqual({
+      n: 3,
+    });
+  });
+});

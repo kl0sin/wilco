@@ -15,3 +15,80 @@ export type PortalSignedIn = z.infer<typeof portalSignedInSchema>;
 // What the sign-in pages show before anyone is signed in.
 export const portalHelloSchema = z.object({ organisation: z.string() });
 export type PortalHello = z.infer<typeof portalHelloSchema>;
+
+// The state of a request in words, never a workflow's status names (design, "The state in words").
+export const portalStateSchema = z.enum(['solved', 'closed', 'team_replied', 'with_team']);
+export type PortalState = z.infer<typeof portalStateSchema>;
+
+const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };
+
+// Who is signed in, or whom a team member's preview shows (`preview`; `cut` when products the viewer cannot read are left out). `email` is the caller's own, null in a preview.
+export const portalMeSchema = z.object({
+  person: z.nullable(z.object({ id: z.uuid(), ...nameAndFace })),
+  email: z.nullable(z.string()),
+  company: z.object({ name: z.string() }),
+  organisation: z.object({ name: z.string() }),
+  preview: z.nullable(z.object({ cut: z.boolean() })),
+});
+export type PortalMe = z.infer<typeof portalMeSchema>;
+
+// A product the company may ask about, by the name customers see; its kinds by label, never the issue type behind them.
+export const portalProjectSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  info: z.string(),
+  supportHours: z.string(),
+  contact: z.string(),
+  link: z.nullable(z.string()),
+  kinds: z.array(z.object({ id: z.uuid(), label: z.string(), description: z.string() })),
+});
+export type PortalProject = z.infer<typeof portalProjectSchema>;
+export const portalProjectListSchema = z.array(portalProjectSchema);
+
+const portalProjectRefSchema = z.object({ id: z.uuid(), name: z.string() });
+
+// A request in the company's list: its number per company, never an issue key.
+export const portalRequestRowSchema = z.object({
+  number: z.int(),
+  title: z.string(),
+  project: portalProjectRefSchema,
+  raisedBy: z.string(),
+  state: portalStateSchema,
+  lastBy: z.string(),
+  lastAt: z.iso.datetime(),
+});
+export type PortalRequestRow = z.infer<typeof portalRequestRowSchema>;
+export const portalRequestListSchema = z.object({
+  items: z.array(portalRequestRowSchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type PortalRequestList = z.infer<typeof portalRequestListSchema>;
+
+export const portalFileSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  kind: z.string(),
+  size: z.number(),
+});
+export type PortalFile = z.infer<typeof portalFileSchema>;
+
+// One message of the conversation: the customer side's, or a team member's reply (`team`), never an internal note.
+export const portalMessageSchema = z.object({
+  id: z.uuid(),
+  by: z.object({ ...nameAndFace, team: z.boolean() }),
+  at: z.iso.datetime(),
+  text: z.string(),
+  files: z.array(portalFileSchema),
+});
+export type PortalMessage = z.infer<typeof portalMessageSchema>;
+
+// One request: what the customer sent, kept as sent, first, then the conversation.
+export const portalRequestSchema = z.object({
+  number: z.int(),
+  title: z.string(),
+  project: portalProjectRefSchema,
+  raisedBy: z.string(),
+  state: portalStateSchema,
+  messages: z.array(portalMessageSchema),
+});
+export type PortalRequest = z.infer<typeof portalRequestSchema>;

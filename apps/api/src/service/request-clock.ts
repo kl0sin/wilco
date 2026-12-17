@@ -1,13 +1,10 @@
-import type { StatusCategory } from '@wilco/contracts';
+import type { PortalState, StatusCategory } from '@wilco/contracts';
 import { addWorkingMinutes, type Clock, workingMinutesBetween } from './working-time.js';
 
 // The one time a request shows (Customer Service design, "Keeping requests in sight"): the due time of the target not yet met, or, without one, how long it has waited. `soonAt`: from then the due time turns orange, the last quarter of the target and at least its last working hour. ponytail: declared here until the contracts carry it (plan, Task 12).
 export type RequestClock =
   | { kind: 'waiting'; since: string }
   | { kind: 'due'; target: 'reply' | 'solve'; at: string; soonAt: string };
-
-// The state in words a customer sees, never a workflow's status names (design, "The state in words"). ponytail: declared here until the portal's contracts carry it (plan, Task 9).
-export type PortalState = 'solved' | 'closed' | 'team_replied' | 'with_team';
 
 export function requestClock(r: {
   resolvedAt: Date | null;
