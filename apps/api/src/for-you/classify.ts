@@ -71,7 +71,7 @@ export function classified(
   const meText = sql`${user}::text`;
   return sql`
     select x.row_id, x.rel, x.id as event_id, x.issue_id as on_id, x.occurred_at as at, x.actor_id,
-      x.via = 'mcp' as via_mcp, x.field_key, x.new_display, x.old_display, x.new_v, x.old_v, x.comment_id, x.late_target,
+      x.via = 'mcp' as via_mcp, x.via = 'portal' as via_portal, x.field_key, x.new_display, x.old_display, x.new_v, x.old_v, x.comment_id, x.late_target,
       cm.health,
       -- A mention with a move names the status it was moved to: the writer's newest move at or before it.
       case when k.kind = 'mentioned' and mn.source = 'comment_with_move' then (

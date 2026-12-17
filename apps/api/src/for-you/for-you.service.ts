@@ -86,7 +86,7 @@ export class ForYouService {
             from picked group by row_id, part
           )
           select a.row_id, a.part, w.n, w.row_at, w.opened as row_opened, a.pending, a.moved_to,
-            a.event_id, a.kind, a.at, a.via_mcp, a.field_key, a.new_display, a.old_display, a.health,
+            a.event_id, a.kind, a.at, a.via_mcp, a.via_portal, a.field_key, a.new_display, a.old_display, a.health,
             a.actor_id, actor.name as actor_name, actor.image as actor_image,
             a.new_v, nu.name as new_name, nu.image as new_image,
             a.old_v, ou.name as old_name, ou.image as old_image,

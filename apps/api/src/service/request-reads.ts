@@ -5,6 +5,7 @@ import { visibleProjectIds } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { portalState, requestClock } from './request-clock.js';
+import { emailedAbout } from './request-hooks.js';
 import { type Clock, dayMinutes, workingMinutesBetween } from './working-time.js';
 
 // A request as the team's reads show it (Customer Service design, "Keeping requests in sight"). The clock is computed here from the row's columns, never in SQL.
@@ -67,6 +68,9 @@ export function markOf(row: MarkColumns): RequestMark | null {
   };
 }
 
+// The names "Who sees it" says at most: past them, "and the rest of <company>".
+const SEEN_BY_CAP = 4;
+
 // The issue page's request: what the customer sent (its first message's files with it), and its times; the request it follows by its key only when the reader sees that project. Null on a team issue.
 export async function issueRequest(
   db: Kysely<DB>,
@@ -86,6 +90,7 @@ export async function issueRequest(
     .leftJoin('service_request as earlier_req', 'earlier_req.issue_id', 'req.follows_issue_id')
     .select([
       'req.number',
+      'req.title',
       'req.message',
       'req.created_at',
       'req.waiting_since',
@@ -123,6 +128,32 @@ export async function issueRequest(
     .where('held_until', 'is', null)
     .orderBy('added_at')
     .execute();
+  // `limit` null: everyone (Postgres reads `limit null` as no limit).
+  const people = (where: ReturnType<typeof sql<boolean>>, limit: number | null) =>
+    sql<{ id: string; name: string; image: string | null }>`
+      select u.id, u.name, u.image from "user" u where ${where}
+      order by lower(u.name), u.id limit ${limit}`
+      .execute(db)
+      .then((found) =>
+        found.rows.map((person) => ({ ...person, image: httpsImage(person.image) })),
+      );
+  const [emailed, seenBy] = await Promise.all([
+    people(
+      emailedAbout({
+        company_id: row.company_id,
+        issue_id: issueId,
+        requester_id: row.requester_id,
+      }),
+      null,
+    ),
+    // Everyone active at the company reads it in the portal while it is live; a few names, never a count.
+    row.live
+      ? people(
+          sql<boolean>`u.disabled_at is null and exists (select from customer_person p where p.user_id = u.id and p.company_id = ${row.company_id}::uuid)`,
+          SEEN_BY_CAP,
+        )
+      : Promise.resolve([]),
+  ]);
   const clock = row.clock as Clock;
   const times = {
     resolvedAt: row.resolved_at,
@@ -156,7 +187,10 @@ export async function issueRequest(
               image: httpsImage(row.requester_image),
             },
       company: { id: row.company_id, name: row.company_name, mark: row.company_mark },
+      title: row.title,
       message: row.message,
+      emailed,
+      seenBy,
       files: files.map((file): PortalFile => ({
         id: file.id,
         name: file.name,

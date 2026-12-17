@@ -21,6 +21,15 @@ describe('late requests', () => {
         where r.company_id = ${d.northwind}::uuid and r.number = ${sent.number}`,
     );
   };
+  const numberOf = async (key: string) =>
+    (
+      await one(
+        sql<{
+          number: number;
+        }>`select r.number from service_request r join issue i on i.id = r.issue_id join project p on p.id = i.project_id
+          where p.key || '-' || i.number = ${key}`,
+      )
+    ).number;
   const lateRows = (id: string) =>
     rows(
       sql<{
@@ -65,6 +74,25 @@ describe('late requests', () => {
     const history = (await client(d.app, d.anna).get(`/issues/${key}/history`).expect(200))
       .body as { items: { changes: { kind: string }[] }[] };
     expect(JSON.stringify(history)).not.toContain('request_late');
+  });
+
+  it("tells a customer's acts as the portal's: raised and wrote, never a colleague's", async () => {
+    const { key } = await raise('Labels print blank');
+    await d
+      .portal(d.marek)
+      .post('/requests/' + (await numberOf(key)) + '/replies', { text: 'Same here.' })
+      .expect(201);
+    const acts = rowOf(await forYou(d.app, d.piotr), key)?.item.acts ?? [];
+    expect(acts.map((act) => [act.kind, act.actor?.name, act.viaPortal ?? false])).toEqual([
+      ['created', 'Lena P.', true],
+      ['commented', 'Marek D.', true],
+    ]);
+    await client(d.app, d.anna)
+      .post(`/issues/${key}/comments`, { body: 'Looking.', visibility: 'public' })
+      .expect(201);
+    const after = rowOf(await forYou(d.app, d.piotr), key)?.item.acts.at(-1);
+    expect(after).toMatchObject({ kind: 'commented', actor: { name: 'Anna K.' } });
+    expect(after).not.toHaveProperty('viaPortal');
   });
 
   it('writes one entry when two passes run together, and none for a request answered in time', async () => {

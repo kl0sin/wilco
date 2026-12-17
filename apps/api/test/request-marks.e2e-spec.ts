@@ -164,12 +164,30 @@ describe('request marks', () => {
       number: 1,
       requester: { name: 'Lena P.' },
       company: { id: d.northwind, name: 'Northwind Logistics', mark: 'Northwind' },
+      title: 'Gate 3 scanner offline',
       message: 'It shows nothing since 7:00.',
       files: [],
       follows: null,
       live: true,
     });
+    // Kept as sent: the team's rename is the issue's alone.
+    const { version } = await issue(key);
+    await client(d.app, d.anna)
+      .patch(`/issues/${key}`, { version, title: 'Scanner at gate 3 shows nothing' })
+      .expect(200);
+    expect((await issue(key)).request?.title).toBe('Gate 3 scanner offline');
     expect((await issue(team.key)).request).toBeNull();
+    const names = (people: readonly { name: string }[] | undefined) =>
+      (people ?? []).map((person) => person.name);
+    // A reply is emailed to the requester alone until another person of the company writes on it; everyone at the company reads it in the portal.
+    expect(names((await issue(key)).request?.emailed)).toEqual(['Lena P.']);
+    expect(names((await issue(key)).request?.seenBy)).toEqual(['Lena P.', 'Marek D.']);
+    await d.portal(d.marek).post('/requests/1/replies', { text: 'Same at Gdańsk.' }).expect(201);
+    // A note mentions nobody to the customer and adds nobody to the email.
+    await client(d.app, d.anna)
+      .post(`/issues/${key}/comments`, { body: 'Checking the depot logs.' })
+      .expect(201);
+    expect(names((await issue(key)).request?.emailed)).toEqual(['Lena P.', 'Marek D.']);
     // Request 1 came before the targets: it shows how long it has waited.
     await d.portal(d.lena).post('/requests/1/replies', { text: 'Again.' }).expect(201);
     expect((await issue(key)).request?.clock).toMatchObject({ kind: 'waiting' });
@@ -178,7 +196,7 @@ describe('request marks', () => {
     await client(d.app, d.anna)
       .delete(`/projects/DSP/service/companies/${d.northwind}`)
       .expect(200);
-    expect((await issue(key)).request).toMatchObject({ live: false, clock: null });
+    expect((await issue(key)).request).toMatchObject({ live: false, clock: null, seenBy: [] });
     expect((await rowOf(key)).customer).toMatchObject({ company: 'Northwind', clock: null });
     await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
     expect((await issue(key)).request).toMatchObject({ live: true, clock: { kind: 'waiting' } });

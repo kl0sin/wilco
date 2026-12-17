@@ -32,12 +32,18 @@ export const requestMarkSchema = z.object({
 });
 export type RequestMark = z.infer<typeof requestMarkSchema>;
 
-// A request on the team's issue page: what the customer sent, kept as sent, and its times. `live` false once its project's Customer Service is off or its company has no access; then no clock. Minutes are working minutes of the request's own clock; `dayMinutes` is its day.
+// A request on the team's issue page: what the customer sent, kept as sent, who hears of it, and its times. `live` false once its project's Customer Service is off or its company has no access; then no clock. Minutes are working minutes of the request's own clock; `dayMinutes` is its day.
 export const issueRequestSchema = z.object({
   number: z.int(),
   requester: z.nullable(personRefSchema),
   company: z.object({ id: z.uuid(), name: z.string(), mark: z.string() }),
+  // The title as the customer sent it; the issue's own title is the team's.
+  title: z.string(),
   message: z.string(),
+  // Who a reply is emailed to: the requester and every active person of the company who wrote on it, by name (the mail's own rule).
+  emailed: z.array(personRefSchema),
+  // Who reads it in the portal while it is live: the company's active people, at most four by name (more: "and the rest of" the company); empty once it is not live.
+  seenBy: z.array(personRefSchema).check(z.maxLength(4)),
   files: z.array(portalFileSchema),
   sentAt: at,
   follows: z.nullable(z.object({ number: z.int(), key: z.nullable(z.string()) })),

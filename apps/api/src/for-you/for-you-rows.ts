@@ -34,6 +34,8 @@ export type ActRow = {
   kind: ForYouActKind;
   at: Date;
   via_mcp: boolean;
+  /** A customer's act in the portal. */
+  via_portal: boolean;
   field_key: string | null;
   new_display: string | null;
   old_display: string | null;
@@ -80,6 +82,7 @@ function actOf(row: ActRow): ForYouAct {
     kind: row.kind,
     actor: person(row.actor_id, row.actor_name, row.actor_image),
     viaMcp: row.via_mcp,
+    ...(row.via_portal ? { viaPortal: true as const } : {}),
     at: row.at.toISOString(),
   };
   const next = person(row.new_v, row.new_name, row.new_image);

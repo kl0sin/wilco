@@ -414,6 +414,7 @@ export class ProjectService {
       activity: number[];
       lastChangeAt: Date | null;
       recentActors: PersonRef[] | null;
+      customerService: boolean;
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
       select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at,
@@ -438,7 +439,8 @@ export class ProjectService {
             where e.project_id = p.id and ${notDeleted} and ${notComment} and ${notLink}
               and e.occurred_at >= now() - interval '30 days' and e.actor_id is not null
             group by e.actor_id order by last desc, e.actor_id limit 3
-          ) r join "user" u on u.id = r.actor_id) as "recentActors"
+          ) r join "user" u on u.id = r.actor_id) as "recentActors",
+        exists (select from project_service ps where ps.project_id = p.id and ps.enabled) as "customerService"
       from project p cross join today
       where p.id in (${visibleProjectIds(this.db, access)})
         ${options.includeArchived ? sql`` : sql`and p.archived_at is null`}
@@ -461,6 +463,7 @@ export class ProjectService {
         name: person.name,
         image: httpsImage(person.image),
       })),
+      customerService: row.customerService,
     }));
   }
 

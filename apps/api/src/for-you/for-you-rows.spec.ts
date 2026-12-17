@@ -20,6 +20,7 @@ const act = (over: Partial<ActRow> = {}): ActRow => ({
   kind: 'commented',
   at: new Date(Date.UTC(2026, 10, 30, 8, serial % 60)),
   via_mcp: false,
+  via_portal: false,
   field_key: null,
   new_display: null,
   old_display: null,

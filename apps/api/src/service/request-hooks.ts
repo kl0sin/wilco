@@ -45,16 +45,22 @@ async function liveRequests(trx: Kysely<DB>, issueIds: readonly string[]): Promi
   return rows;
 }
 
-// Who hears about a request: its requester and each person of its company who wrote on it, while they are still active people of that company. One row each, so nobody sees another's address.
+// Who hears about a request, over a `user` aliased `u`: its requester and each person of its company who wrote on it, while they are still active people of that company. The issue page's "… get it by email" reads the same rule.
+export const emailedAbout = (request: {
+  company_id: string;
+  issue_id: string;
+  requester_id: string | null;
+}) => sql<boolean>`u.disabled_at is null
+  and exists (select from customer_person p where p.user_id = u.id and p.company_id = ${request.company_id}::uuid)
+  and (u.id = ${request.requester_id}::uuid or exists (
+    select 1 from issue_comment c
+    where c.issue_id = ${request.issue_id}::uuid and c.author_id = u.id
+      and c.visibility = 'public' and c.deleted_at is null))`;
+
+// One row each, so nobody sees another's address.
 async function recipients(trx: Kysely<DB>, request: Live): Promise<string[]> {
   const { rows } = await sql<{ email: string }>`
-    select u.email from "user" u
-    join customer_person p on p.user_id = u.id and p.company_id = ${request.company_id}::uuid
-    where u.disabled_at is null
-      and (u.id = ${request.requester_id}::uuid or exists (
-        select 1 from issue_comment c
-        where c.issue_id = ${request.issue_id}::uuid and c.author_id = u.id
-          and c.visibility = 'public' and c.deleted_at is null))
+    select u.email from "user" u where ${emailedAbout(request)}
     order by u.email`.execute(trx);
   return rows.map((row) => row.email);
 }

@@ -37,6 +37,7 @@ export const forYouActSchema = z.strictObject({
   kind: forYouActKindSchema,
   actor: z.nullable(personRefSchema),
   viaMcp: z.boolean(),
+  viaPortal: z.optional(z.literal(true)), // a customer's act in the portal (they raised it, they wrote); absent otherwise
   at: z.iso.datetime(),
   status: z.optional(z.string()),
   field: z.optional(z.string()),

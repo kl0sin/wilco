@@ -72,6 +72,8 @@ export const projectListItemSchema = z.extend(projectSchema, {
   recentActors: z.array(personRefSchema).check(z.maxLength(3)),
   // The caller's effective role here, so the web can hide what the server would refuse.
   role: projectRoleSchema,
+  // Customer Service is on: the sidebar shows "Customer requests" without a read of its own. The API always sends it; optional so the web's older fixtures still parse.
+  customerService: z.optional(z.boolean()),
 });
 export type ProjectListItem = z.infer<typeof projectListItemSchema>;
 export const projectListSchema = z.array(projectListItemSchema);
