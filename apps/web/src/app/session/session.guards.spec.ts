@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, type CanActivateFn, type UrlTree } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { SessionClient } from './session.client';
-import { signedIn, signedOut } from './session.guards';
+import { customerToPortal, signedIn, signedOut } from './session.guards';
 import { ANNA } from './testing';
 
 // Nothing is loaded beforehand, so a guard that did not wait for the first load would see nobody.
@@ -43,4 +43,13 @@ describe('route guards', () => {
   });
   it('send a customer who opens the team sign-in to the support portal', async () =>
     expect(await run(signedOut, 'customer')).toBe('/support'));
+  it('send a customer who opens an unknown address to the support portal', async () => {
+    expect(await run(customerToPortal, 'customer', '/projects/DSP/old/bookmark')).toBe('/support');
+  });
+  it.each([
+    ['a team member', ANNA],
+    ['nobody signed in', null],
+  ] as const)('show %s the Page not found', async (_who, me) =>
+    expect(await run(customerToPortal, me)).toBe(true),
+  );
 });

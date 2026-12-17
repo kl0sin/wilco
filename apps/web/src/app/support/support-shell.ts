@@ -4,6 +4,7 @@ import { SessionClient } from '../session/session.client';
 import { Mark } from '../ui/atoms/mark';
 import { PageState } from '../ui/molecules/page-state';
 import { PortalHeader } from './portal-header';
+import { PORTAL_LOAD } from './portal.client';
 import { PortalStore } from './portal.store';
 import { PreviewBar } from './preview-bar';
 
@@ -126,6 +127,7 @@ export class SupportShell {
   protected readonly store = inject(PortalStore);
   private readonly session = inject(SessionClient);
   private readonly router = inject(Router);
+  private readonly load = inject(PORTAL_LOAD);
   protected readonly signOutFailed = signal(false);
   constructor() {
     void this.store.load();
@@ -137,7 +139,8 @@ export class SupportShell {
       this.signOutFailed.set(true);
       return;
     }
-    await this.router.navigateByUrl('/support/sign-in');
+    // A full load: nothing of the person stays in the tab's memory, and the team's app, opened next, reads its own session.
+    this.load('/support/sign-in');
   }
 
   /** "Back to wilco": the tab leaves the preview for the team's app. */

@@ -7,6 +7,10 @@ export function initials(name: string, one = false): string {
   return letters.join('') || '?';
 }
 
+/** A name's possessive in English: "Harbor Systems’", "Northwind’s". */
+export const possessive = (name: string): string =>
+  /s$/i.test(name.trim()) ? `${name}’` : `${name}’s`;
+
 /** The organisation's mark in the portal's header and on its sign-in pages (customer-service prototype): its initials in the display face, on ink. Decorative: the name beside it says who it is. */
 @Component({
   selector: 'app-org-mark',

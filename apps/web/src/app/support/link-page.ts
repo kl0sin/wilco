@@ -5,7 +5,8 @@ import { trackPending } from '../api/pending';
 import { ButtonDirective } from '../ui/atoms/button';
 import { PageState } from '../ui/molecules/page-state';
 import { AuthFrame } from './auth-frame';
-import { PortalClient } from './portal.client';
+import { PORTAL_LOAD, PortalClient } from './portal.client';
+import { possessive } from './portal-marks';
 import { portalNext } from './sign-in-page';
 
 /** The page a sign-in link opens (Customer Service design, "Sign-in for customers"): "Sign in to <Org>’s support", the address, and one button. The session starts only on its click, so a mail scanner that opens links cannot use one up. A used or expired link, or an address that may not sign in, goes back to the sign-in page with its state; signed in, the page the link names (`next`, a portal page) or the portal's start. */
@@ -15,7 +16,7 @@ import { portalNext } from './sign-in-page';
   template: `
     @if (hello(); as hello) {
       <app-auth-frame [organisation]="hello.organisation">
-        <h1 class="wl-page-title" i18n>Sign in to {{ hello.organisation }}’s support</h1>
+        <h1 class="wl-page-title" i18n>Sign in to {{ possessive(hello.organisation) }} support</h1>
         @if (address) {
           <p i18n>
             As <b>{{ address }}</b>.
@@ -88,6 +89,8 @@ export class PortalLinkPage {
   private readonly client = inject(PortalClient);
   private readonly tasks = inject(PendingTasks);
   private readonly router = inject(Router);
+  private readonly fullLoad = inject(PORTAL_LOAD);
+  protected readonly possessive = possessive;
   private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly token = this.query.get('token') ?? '';
   private readonly next = portalNext(this.query.get('next'));
@@ -122,7 +125,8 @@ export class PortalLinkPage {
       ),
     );
     if (answer.ok) {
-      await this.router.navigateByUrl(answer.data.next);
+      // A full load of a portal page only: a team page the tab showed before reads the session afresh, and no answer leads off the portal.
+      this.fullLoad(portalNext(answer.data.next) ?? '/support');
       return;
     }
     this.busy.set(false);

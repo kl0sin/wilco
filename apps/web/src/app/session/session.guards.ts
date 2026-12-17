@@ -19,6 +19,14 @@ export const signedIn: CanActivateFn = async (_route, state) => {
   return store.status() === 'ready' ? true : signInFor(router, store, state?.url);
 };
 
+/** The not-found page's: waits for the first load and sends a customer to the support portal, whatever address they opened (an old bookmark); anyone else sees the page. */
+export const customerToPortal: CanActivateFn = async () => {
+  const store = inject(SessionStore);
+  const router = inject(Router);
+  await store.load();
+  return store.customer() ? router.createUrlTree(['/support']) : true;
+};
+
 /** Waits for the first load; somebody signed in goes to the app, a customer to the support portal. */
 export const signedOut: CanActivateFn = async () => {
   const store = inject(SessionStore);

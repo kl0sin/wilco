@@ -8,7 +8,7 @@ import {
   type Routes,
 } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
-import { signedIn, signedOut } from './session/session.guards';
+import { customerToPortal, signedIn, signedOut } from './session/session.guards';
 import { SessionStore } from './session/session.store';
 
 /** A page of the support portal: drawn without the team's shell (App's `bare`). */
@@ -346,6 +346,8 @@ export const routes: Routes = [
         title: (route) =>
           $localize`Request ${route.paramMap.get('number') ?? ''}:number: – Support`,
       },
+      // Any other portal address (an old link, a typo) opens the portal's start, never the team's Page not found.
+      { path: '**', redirectTo: '' },
     ],
     title: $localize`Support`,
   },
@@ -354,6 +356,8 @@ export const routes: Routes = [
   {
     path: '**',
     loadComponent: () => import('./not-found/not-found-page').then((m) => m.NotFoundPage),
+    // A customer's old bookmark of a team page lands in the portal.
+    canActivate: [customerToPortal],
     title: $localize`Page not found – wilco`,
   },
 ];

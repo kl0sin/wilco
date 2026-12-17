@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Component } from '@angular/core';
 import { fakeServer } from '../api/testing';
 import { SessionClient } from '../session/session.client';
+import { PORTAL_LOAD } from './portal.client';
 import { SupportShell } from './support-shell';
 import { LENA_ME, NORTHWIND_ID, PREVIEW_ME, PRODUCTS, ROWS } from './testing';
 
@@ -18,6 +19,7 @@ async function setup(me = LENA_ME, url = '/support') {
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   const signOut = vi.fn(() => Promise.resolve(true));
+  const load = vi.fn();
   history.replaceState(null, '', url);
   TestBed.configureTestingModule({
     providers: [
@@ -27,12 +29,13 @@ async function setup(me = LENA_ME, url = '/support') {
         { path: '', component: Page },
       ]),
       { provide: SessionClient, useValue: { signOut } },
+      { provide: PORTAL_LOAD, useValue: load },
     ],
   });
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl(url);
   await harness.fixture.whenStable();
-  return { harness, host: harness.routeNativeElement as HTMLElement, signOut };
+  return { harness, host: harness.routeNativeElement as HTMLElement, signOut, load };
 }
 
 describe('SupportShell', () => {
@@ -51,8 +54,8 @@ describe('SupportShell', () => {
       'Questions about your access go to your contact at Harbor Systems.',
     );
   });
-  it('signs out from the person’s menu, then shows the portal’s sign-in', async () => {
-    const { harness, host, signOut } = await setup();
+  it('signs out from the person’s menu, then loads the portal’s sign-in afresh, so no session stays in the tab', async () => {
+    const { harness, host, signOut, load } = await setup();
     (host.querySelector('app-portal-header button') as HTMLButtonElement).click();
     await harness.fixture.whenStable();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
@@ -61,7 +64,7 @@ describe('SupportShell', () => {
     item.click();
     await harness.fixture.whenStable();
     expect(signOut).toHaveBeenCalledOnce();
-    expect(TestBed.inject(Router).url).toBe('/support/sign-in');
+    expect(load.mock.calls).toEqual([['/support/sign-in']]);
   });
   it('in a preview: the bar, Sign out unavailable, and Back to wilco leaves the preview', async () => {
     const { harness, host, signOut } = await setup(PREVIEW_ME, `/support?preview=${NORTHWIND_ID}`);

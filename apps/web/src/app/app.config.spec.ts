@@ -36,7 +36,7 @@ describe('appConfig', () => {
       history.replaceState(null, '', before);
     }
   });
-  it('keeps the routes in order, each with a title, the not-found page last and without a guard', () => {
+  it('keeps the routes in order, each with a title, the not-found page last', () => {
     expect(
       routes.map((route) => [
         route.path,
@@ -81,9 +81,15 @@ describe('appConfig', () => {
       ['support', 'Support', 0, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],
-      // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts.
-      ['**', 'Page not found – wilco', 0, true],
+      // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts. Its guard sends a customer to the portal.
+      ['**', 'Page not found – wilco', 1, true],
     ]);
+  });
+  it('opens the portal’s start on any other portal address, never the team’s Page not found', () => {
+    expect(routes.find((route) => route.path === 'support')?.children?.at(-1)).toEqual({
+      path: '**',
+      redirectTo: '',
+    });
   });
   it('names the guide page of each screen that has one, for its header’s help and ?', () => {
     // Help in the app (help prototype, recommendation 8); scripts/guide.test.mjs checks each page is in docs/guide.

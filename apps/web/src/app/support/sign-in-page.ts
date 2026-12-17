@@ -19,6 +19,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { PageState } from '../ui/molecules/page-state';
 import { AuthFrame } from './auth-frame';
 import { PortalClient } from './portal.client';
+import { possessive } from './portal-marks';
 
 /** What the page shows: the form, the form after an expired link (`?state=expired`), "Check your email" after sending, or an address that may not sign in (`?state=blocked`). */
 export type SignInState = 'form' | 'expired' | 'sent' | 'blocked';
@@ -41,8 +42,8 @@ export const portalNext = (next: string | null): string | null =>
           @case ('sent') {
             <h1 class="wl-page-title" tabindex="-1" #heading i18n>Check your email</h1>
             <p i18n>
-              If <b>{{ sentTo() }}</b> may use {{ org }}’s support, a link is on its way. It works
-              once, for 15 minutes.
+              If <b>{{ sentTo() }}</b> may use {{ possessive(org) }} support, a link is on its way.
+              It works once, for 15 minutes.
             </p>
             <p i18n>
               Nothing after a few minutes? Look in spam. Still nothing? Your address may not be on
@@ -159,6 +160,7 @@ export class PortalSignInPage {
   private readonly email = viewChild<ElementRef<HTMLInputElement>>('email');
   protected readonly hello = signal<PortalHello | null>(null);
   protected readonly helloFailed = signal(false);
+  protected readonly possessive = possessive;
   protected readonly state = signal<SignInState>(
     this.query.get('state') === 'expired'
       ? 'expired'

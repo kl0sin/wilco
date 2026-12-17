@@ -1,11 +1,10 @@
 import { Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { OrgMark } from './portal-marks';
 
 /** The frame of the portal's sign-in pages (customer-service prototype screen 1): the organisation's line ("HS Harbor Systems Support") over one card in the middle of the screen, the way in for team members and "Runs on wilco" under it. The card's content is the page's. */
 @Component({
   selector: 'app-auth-frame',
-  imports: [OrgMark, RouterLink],
+  imports: [OrgMark],
   template: `
     <div class="in">
       <p class="org">
@@ -18,7 +17,8 @@ import { OrgMark } from './portal-marks';
         <ng-content />
       </section>
       <div class="foot">
-        <a routerLink="/sign-in" i18n>Team members: sign in with Google</a>
+        <!-- A full page load: the team's app starts from its own session, never one the portal's tab left behind. -->
+        <a href="/sign-in" i18n>Team members: sign in with Google</a>
         <span i18n>Runs on wilco</span>
       </div>
     </div>

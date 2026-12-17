@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Call, type Reply } from '../api/testing';
 import { PortalLinkPage } from './link-page';
+import { PORTAL_LOAD } from './portal.client';
 import { PortalSignInPage, portalNext } from './sign-in-page';
 
 const HELLO = { status: 200, body: { organisation: 'Harbor Systems' } };
@@ -14,8 +15,10 @@ async function open(url: string, routes: Record<string, Reply> = {}) {
     ...routes,
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  const load = vi.fn();
   TestBed.configureTestingModule({
     providers: [
+      { provide: PORTAL_LOAD, useValue: load },
       provideRouter([
         { path: 'support/sign-in', component: PortalSignInPage },
         { path: 'support/sign-in/link', component: PortalLinkPage },
@@ -28,7 +31,7 @@ async function open(url: string, routes: Record<string, Reply> = {}) {
   await harness.fixture.whenStable();
   const host = () => harness.routeNativeElement as HTMLElement;
   const text = () => host().textContent?.replace(/\s+/g, ' ').trim() ?? '';
-  return { harness, host, text, calls: server.calls };
+  return { harness, host, text, calls: server.calls, load };
 }
 const button = (host: HTMLElement, name: string) =>
   [...host.querySelectorAll('button')].find((each) => each.textContent?.trim() === name)!;
@@ -48,6 +51,16 @@ describe('the portal’s sign-in', () => {
       a.textContent?.includes('Team members'),
     );
     expect(team?.getAttribute('href')).toBe('/sign-in');
+    // A plain link, not the router's: the team's app loads afresh and reads its own session.
+    let routed: boolean | undefined;
+    const stop = (event: Event) => {
+      routed = event.defaultPrevented;
+      event.preventDefault();
+    };
+    document.addEventListener('click', stop);
+    team!.click();
+    document.removeEventListener('click', stop);
+    expect(routed).toBe(false);
     expect(text()).toContain('Runs on wilco');
   });
   it('refuses a blank or malformed address beside the field, and focuses it', async () => {
@@ -74,7 +87,7 @@ describe('the portal’s sign-in', () => {
     ]);
     expect(host().querySelector('h1')?.textContent).toBe('Check your email');
     expect(text()).toContain(
-      'If lena@northwind.example may use Harbor Systems’s support, a link is on its way. It works once, for 15 minutes.',
+      'If lena@northwind.example may use Harbor Systems’ support, a link is on its way. It works once, for 15 minutes.',
     );
     button(host(), 'Use another address').click();
     await harness.fixture.whenStable();
@@ -124,11 +137,11 @@ describe('the page a sign-in link opens', () => {
   afterEach(() => vi.restoreAllMocks());
   const LINK =
     '/support/sign-in/link?token=t1&as=lena%40northwind.example&next=%2Fsupport%2Frequests%2F14';
-  it('signs in only on the click, then opens the page the link names', async () => {
-    const { harness, host, text, calls } = await open(LINK, {
+  it('signs in only on the click, then loads the page the link names afresh', async () => {
+    const { harness, host, text, calls, load } = await open(LINK, {
       'POST /portal/sign-in': { status: 200, body: { next: '/support/requests/14' } },
     });
-    expect(host().querySelector('h1')?.textContent).toBe('Sign in to Harbor Systems’s support');
+    expect(host().querySelector('h1')?.textContent).toBe('Sign in to Harbor Systems’ support');
     expect(text()).toContain('As lena@northwind.example.');
     expect(text()).toContain('Not you, or did not ask for it? Close this page; nothing happens.');
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
@@ -141,7 +154,15 @@ describe('the page a sign-in link opens', () => {
         body: { token: 't1', next: '/support/requests/14' },
       },
     ]);
-    expect(TestBed.inject(Router).url).toBe('/support/requests/14');
+    expect(load.mock.calls).toEqual([['/support/requests/14']]);
+  });
+  it('never loads a page off the portal, whatever the answer names', async () => {
+    const { harness, host, load } = await open(LINK, {
+      'POST /portal/sign-in': { status: 200, body: { next: 'https://evil.example/support' } },
+    });
+    button(host(), 'Sign in').click();
+    await harness.fixture.whenStable();
+    expect(load.mock.calls).toEqual([['/support']]);
   });
   it.each([
     [

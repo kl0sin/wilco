@@ -13,6 +13,15 @@ export const PORTAL_XHR = new InjectionToken<() => XMLHttpRequest>('the portal u
   factory: () => () => new XMLHttpRequest(),
 });
 
+/** Opens an address of this site as a fresh page, where the tab crosses between the portal and the team's app (a sign-in, a sign-out): whichever side opens next starts from its own session, never one the other left in memory. Replaced in tests. */
+export const PORTAL_LOAD = new InjectionToken<(url: string) => void>(
+  'the portal’s full page load',
+  {
+    providedIn: 'root',
+    factory: () => (url) => location.assign(url),
+  },
+);
+
 const OFFLINE = (): ApiResult<never> => ({
   ok: false,
   status: 0,
