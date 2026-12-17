@@ -1,4 +1,4 @@
-import { Component, booleanAttribute, computed, inject, input } from '@angular/core';
+import { Component, LOCALE_ID, booleanAttribute, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { EpicRef, IssueListItem, ProjectDetail } from '@wilco/contracts';
 import type { IssueSeed } from '../commands/issue-seed';
@@ -8,10 +8,14 @@ import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
+import { RequestMark } from '../ui/atoms/request-mark';
+import { RequestTime } from '../ui/atoms/request-time';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { NOW } from '../ui/format/now';
+import { requestSentence, requestStateWords, requestTime } from '../ui/format/request-time';
 import { ListRow } from '../ui/molecules/list-row';
 import { FootLine } from './foot-line';
 import { LabelChips, labelSentence } from './label-chips';
@@ -47,6 +51,8 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     LabelChips,
     EpicTag,
     FootLine,
+    RequestMark,
+    RequestTime,
   ],
   template: `
     @let item = this.item();
@@ -86,13 +92,38 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
             <!-- A sprint's row: the epic's glyph after the title's last word, so it never takes a line of its own. -->
             <app-epic-tag class="after" [epic]="parent" name="hidden" />
           }
+          @if (item.customer; as request) {
+            <!-- Under 640 px the mark and the time follow the title's last word, as the epic's glyph does. -->
+            <span class="request narrow-request" aria-hidden="true"
+              ><app-request-mark [mark]="request.company" />
+              @if (requestTime(); as time) {
+                <app-request-time [time]="time" />
+              }
+            </span>
+          }
         </span>
-        @if (labelled() || epicColumn()) {
+        @if (labelled() || epicColumn() || item.customer) {
           <!-- The meta after the title (labels, then the Epic column): at the cell's end while the title keeps its measure beside it, else on a line of its own under the title. -->
           <span class="meta">
+            @if (item.customer; as request) {
+              <!-- A request's mark and time lead the meta (Customer Service design, "Keeping requests in sight"); the labels give way before them, which never go. On the issue list a request with no time says its state. -->
+              <span class="request" aria-hidden="true"
+                ><app-request-mark [mark]="request.company" />
+                @if (requestTime(); as time) {
+                  <app-request-time [time]="time" />
+                } @else if (showStatus()) {
+                  <span class="request-state">{{ stateWords(request.state) }}</span>
+                }
+              </span>
+            }
             @if (labelled()) {
               <!-- Words after the title, out of the link's name (hidden from screen readers), said in its description. -->
-              <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
+              <app-label-chips
+                class="labels"
+                [labels]="item.labels"
+                [issueKey]="item.key"
+                [giveWay]="!!item.customer"
+              />
             }
             @if (epicColumn()) {
               <!-- The Epic column (epics design): the meta's last box, as wide on every row, so the tags line up. A row with no epic keeps it empty only beside labels, so the labels line up; an epic's own row has none. -->
@@ -114,6 +145,9 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     }
     @if (labelled()) {
       <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
+    }
+    @if (item.customer; as request) {
+      <span class="tw:sr-only" [id]="ids.request">{{ requestWords() }}</span>
     }
     <!-- A part the list puts in the row (the backlog's Move to button, plan decision 28): after the link, so the tab order is link then button and it paints over the link's stretched hit area. -->
     <ng-content select="[issueRowLead]" />&ngsp;
@@ -219,6 +253,26 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
     .labels {
       max-inline-size: var(--row-labels);
     }
+    /* Beside a request's mark the labels shrink first, to "+N", then nothing. */
+    .request + .labels {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+    }
+    .request {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: var(--space-8);
+    }
+    .request-state {
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+      color: var(--text3);
+      white-space: nowrap;
+    }
+    .narrow-request {
+      display: none;
+    }
     .epic {
       flex: none;
       display: flex;
@@ -318,6 +372,13 @@ export function rowSeed(item: IssueListItem, project: ProjectDetail): IssueSeed 
       .after {
         display: none;
       }
+      .narrow-request {
+        display: inline;
+      }
+      .narrow-request > * {
+        margin-inline-start: var(--space-6);
+        vertical-align: middle;
+      }
       .narrow {
         display: inline-flex;
         grid-area: 1 / key;
@@ -385,6 +446,18 @@ export class IssueRow {
     () => this.epic() === 'column' && !this.ownEpic() && (!!this.item().parent || this.labelled()),
   );
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  protected readonly stateWords = requestStateWords;
+  protected readonly requestTime = computed(() => {
+    const request = this.item().customer;
+    return request ? requestTime(request, this.now(), this.locale) : null;
+  });
+  /** "Request of Northwind. Waiting 19 h.": the mark and the time, drawn hidden from screen readers. */
+  protected readonly requestWords = computed(() => {
+    const request = this.item().customer;
+    return request ? requestSentence(request, this.now(), this.locale) : '';
+  });
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** The epic page's rows: every row leads with its status glyph (epics design "The web: the epic page"), and draws no priority. */
   readonly statusLead = input(false, { transform: booleanAttribute });
@@ -416,8 +489,10 @@ export class IssueRow {
       labels: `${base}-labels`,
       epic: `${base}-epic`,
       foot: `${base}-foot`,
+      request: `${base}-request`,
     };
     const details = [
+      this.item().customer ? ids.request : null,
       this.epic() && this.item().parent ? ids.epic : null,
       this.showStatus() || this.doneLead() ? ids.status : null,
       this.statusLead() ? null : ids.priority,

@@ -65,12 +65,20 @@
     "preview-backlog",
     "views-backlog-ideas"
   ],
-  "apps/web/src/app/issues/board": ["board", "epics-page", "preview-board", "views-board"],
+  "apps/web/src/app/issues/board": [
+    "board",
+    "epics-page",
+    "preview-board",
+    "views-board",
+    "customer-marks"
+  ],
   "apps/web/src/app/issues/comment": ["issue-comments", "mentions-*", "attachments"],
   "apps/web/src/app/issues/custom": ["custom-fields"],
   "apps/web/src/app/issues/description": ["description-*", "mentions-*", "attachments"],
   "apps/web/src/app/issues/epic": ["epics-*"],
-  "apps/web/src/app/issues/filter": ["filters", "backlog-filters", "views-board"],
+  "apps/web/src/app/issues/filter": ["filters", "backlog-filters", "views-board", "customer-marks"],
+  "apps/web/src/app/issues/notify-requests": ["customer-marks"],
+  "apps/web/src/app/issues/issue-row": ["issue-*", "backlog", "customer-marks"],
   "apps/web/src/app/issues/link": ["issue-links"],
   "apps/web/src/app/issues/markdown": ["description-*", "mentions-text", "attachments"],
   "apps/web/src/app/issues/mention": ["mentions-*"],

@@ -44,6 +44,16 @@
   flex: 1;
 }
 
+/* The company's mark (Customer Service design, card B): after the key, shrinking only after the epic's tag. */
+.request-mark {
+  flex: 0 1 auto;
+  margin-inline-start: var(--space-4);
+}
+
+.meta > app-epic-shortcut {
+  flex-shrink: 1000;
+}
+
 /* The key keeps its width: the epic's tag after it shrinks first (app-epic-shortcut). */
 .meta > app-issue-key {
   flex: none;

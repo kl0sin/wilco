@@ -32,6 +32,7 @@ import {
   type FilterKey,
   type Filters,
 } from './filters';
+import { NotifyRequests } from './notify-requests';
 import { sprintPlace } from './property-options';
 
 /** The next filters, and whether the change starts a history entry (milestone 6 decision 42: one per gesture). */
@@ -63,6 +64,7 @@ const NO_EPIC = $localize`No epic`;
     PriorityGlyph,
     PersonLabel,
     EpicTag,
+    NotifyRequests,
   ],
   template: `
     <app-search-field
@@ -190,6 +192,18 @@ const NO_EPIC = $localize`No epic`;
         [values]="filters().sprint"
         (valuesChange)="set('sprint', $event, true)"
       />
+    }
+    <!-- From customers (Customer Service design, "Keeping requests in sight"): at the end, while the project has Customer Service on or the address asks for it; "Notify me about requests" beside it while it is pressed. -->
+    @if (project().customerService || filters().customer.length) {
+      <app-filter-pill
+        label="From customers"
+        i18n-label
+        [pressed]="filters().customer.length > 0"
+        (pressedChange)="set('customer', $event ? ['1'] : [], true)"
+      />
+      @if (filters().customer.length && project().customerService) {
+        <app-notify-requests [projectKey]="project().key" />
+      }
     }
     <!-- A filter of the page's own after the pills (the board's "Changed since my last visit"). -->
     <ng-content />
