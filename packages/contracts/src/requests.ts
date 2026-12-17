@@ -35,6 +35,9 @@ export type RequestMark = z.infer<typeof requestMarkSchema>;
 // A request on the team's issue page: who raised it for which company, who hears of it, and its times (its words are the issue's title and description, which the team cannot edit; its files are the issue's attachments marked `fromCustomer`). `live` false once its project's Customer Service is off or its company has no access; then no clock. Minutes are working minutes of the request's own clock; `dayMinutes` is its day.
 export const issueRequestSchema = z.object({
   number: z.int(),
+  // The kind the customer chose, by its label; null once the project dropped it.
+  kind: z.nullable(z.string()),
+  state: portalStateSchema,
   requester: z.nullable(personRefSchema),
   company: z.object({ id: z.uuid(), name: z.string(), mark: z.string() }),
   // Who a reply is emailed to: the requester and every active person of the company who wrote on it, by name (the mail's own rule).
@@ -50,6 +53,9 @@ export const issueRequestSchema = z.object({
   firstReplyMinutes: z.nullable(z.int()),
   firstReplyTargetMinutes: z.nullable(z.int()),
   solveDueAt: z.nullable(at),
+  // What solving took and the target it had, in the request's own clock, once solved.
+  solveMinutes: z.nullable(z.int()),
+  solveTargetMinutes: z.nullable(z.int()),
   dayMinutes: z.int(),
   live: z.boolean(),
 });

@@ -63,6 +63,8 @@ export const portalRequestRowSchema = z.object({
   state: portalStateSchema,
   lastBy: z.string(),
   lastByYou: z.boolean(),
+  // The last message is a team member's reply.
+  lastByTeam: z.boolean(),
   lastAt: z.iso.datetime(),
 });
 export type PortalRequestRow = z.infer<typeof portalRequestRowSchema>;
@@ -82,7 +84,7 @@ export const portalMessageSchema = z.object({
 });
 export type PortalMessage = z.infer<typeof portalMessageSchema>;
 
-// One request: what the customer sent, kept as sent, first, then the conversation. `kind`: the label of the kind it is now, null when no kind of the product names it any more; `finishedAt`: when it was solved or closed, null while it is not.
+// One request: what the customer sent first, then the conversation. `kind`: the label of the kind the customer chose, null once the product dropped it; `finishedAt`: when it was solved or closed, null while it is not.
 export const portalRequestSchema = z.object({
   number: z.int(),
   title: z.string(),
@@ -90,6 +92,8 @@ export const portalRequestSchema = z.object({
   raisedBy: z.string(),
   raisedByYou: z.boolean(),
   kind: z.nullable(z.string()),
+  // The earlier request of the company this one follows ("Need more help with this?").
+  follows: z.nullable(z.int()),
   state: portalStateSchema,
   finishedAt: z.nullable(z.iso.datetime()),
   messages: z.array(portalMessageSchema),

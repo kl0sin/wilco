@@ -45,11 +45,23 @@ const refuse = {
   notFound: () => apiError(404, 'not_found', 'Not found'),
 };
 
-// The three kinds the switch offers (design, "Data"), each on a type of that name, else the first live standard type.
+// The three kinds the switch offers (design, "Data"), each on a type of that name, else the first live standard type, with the prototype's one-line help.
 const DEFAULT_KINDS = [
-  { label: 'Something is broken', description: '', type: 'Bug' },
-  { label: 'I have a question', description: '', type: 'Task' },
-  { label: "I'd like something new", description: '', type: 'Story' },
+  {
+    label: 'Something is broken',
+    description: 'It worked before, or it should work and does not.',
+    type: 'Bug',
+  },
+  {
+    label: 'I have a question',
+    description: 'How to do something, or what something means.',
+    type: 'Task',
+  },
+  {
+    label: "I'd like something new",
+    description: 'An idea that would help your work.',
+    type: 'Story',
+  },
 ] as const;
 
 // A target in working hours that would take more than about five years of calendar days: every request's due time walks there day by day (`addWorkingMinutes` gives up at ten).
@@ -136,7 +148,7 @@ export class ProjectServiceService {
     );
   }
 
-  // Switching on needs mail (the customer hears through it) and at least one kind; `defaults` makes the three offered kinds when there are none.
+  // Switching on needs mail (the customer hears through it) and at least one kind; `defaults` makes the three offered kinds when there are none. The person who switches it on hears about requests.
   switchOn(access: Access, key: string, body: SwitchServiceOn): Promise<ProjectService> {
     return this.command(
       access,
@@ -159,6 +171,16 @@ export class ProjectServiceService {
           .updateTable('project_service')
           .set({ enabled: true })
           .where('project_id', '=', project.id)
+          .execute();
+        // Somebody hears about the first request (team review I1): the person who switched it on, until they leave the list.
+        await trx
+          .insertInto('project_service_watcher')
+          .values({
+            project_id: project.id,
+            user_id: access.caller.userId,
+            added_by: access.caller.userId,
+          })
+          .onConflict((conflict) => conflict.doNothing())
           .execute();
         await record({ action: 'customer_service_switched', details: { enabled: true } });
         return true;

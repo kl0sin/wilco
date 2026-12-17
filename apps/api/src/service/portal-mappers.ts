@@ -79,6 +79,7 @@ export type PortalRowSource = RequestStateRow & {
   raised_by_id: string;
   last_by: string;
   last_by_id: string;
+  last_by_team: boolean;
   last_at: Date;
 };
 // `viewer`: the customer person the portal shows (the caller, or the person a preview shows), whose rows say "You".
@@ -91,6 +92,7 @@ export const toPortalRow = (row: PortalRowSource, viewer: string | null): Portal
   state: stateOf(row),
   lastBy: row.last_by,
   lastByYou: row.last_by_id === viewer,
+  lastByTeam: row.last_by_team,
   lastAt: row.last_at.toISOString(),
 });
 
@@ -119,7 +121,7 @@ export const toPortalMessage = (
   files: row.files,
 });
 
-// A request's head: the kind's label as the customer chose it (null when no kind of the product names its type now), and when it was finished, while it is.
+// A request's head: the kind's label as the customer chose it (null once the product dropped it), the earlier request it follows, and when it was finished, while it is.
 export type PortalRequestSource = RequestStateRow & {
   number: number;
   title: string;
@@ -128,6 +130,7 @@ export type PortalRequestSource = RequestStateRow & {
   raised_by: string;
   requester_id: string | null;
   kind: string | null;
+  follows: number | null;
   resolved_at: Date | null;
 };
 export const toPortalRequest = (
@@ -141,6 +144,7 @@ export const toPortalRequest = (
   raisedBy: row.raised_by,
   raisedByYou: row.requester_id !== null && row.requester_id === viewer,
   kind: row.kind,
+  follows: row.follows,
   state: stateOf(row),
   finishedAt:
     row.category === 'done' && row.resolved_at !== null ? row.resolved_at.toISOString() : null,

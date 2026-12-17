@@ -644,6 +644,7 @@ export interface ServiceRequest {
   first_reply_minutes: number | null;
   follows_issue_id: string | null;
   issue_id: string;
+  kind_id: string | null;
   late_notified: Generated<string[]>;
   number: number;
   solve_due_at: Timestamp | null;

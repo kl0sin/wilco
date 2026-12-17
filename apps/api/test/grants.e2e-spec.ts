@@ -500,6 +500,7 @@ describe('the rights of the application role', () => {
           'first_reply_due_at',
           'follows_issue_id',
           'issue_id',
+          'kind_id',
           'number',
           'solve_due_at',
           'waiting_since',

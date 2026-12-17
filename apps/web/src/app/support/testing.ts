@@ -105,6 +105,7 @@ const row = (
   state,
   lastBy,
   lastByYou: lastBy === 'Lena P.',
+  lastByTeam: !['Lena P.', 'Marek D.', 'Ola S.'].includes(lastBy),
   lastAt,
 });
 export const ROWS: readonly PortalRequestRow[] = [
@@ -172,6 +173,7 @@ export const REQUEST_14: PortalRequest = {
   raisedBy: 'Marek D.',
   raisedByYou: false,
   kind: 'Something is broken',
+  follows: null,
   state: 'team_replied',
   finishedAt: null,
   messages: [

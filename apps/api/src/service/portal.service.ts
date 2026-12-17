@@ -54,6 +54,9 @@ export async function liveRequest(
       .innerJoin('project as p', 'p.id', 'i.project_id')
       .leftJoin('project_service as ps', 'ps.project_id', 'p.id')
       .innerJoin('user as u', 'u.id', 'i.requester_id')
+      // The kind the customer chose (0042), null once the product dropped it.
+      .leftJoin('service_request_kind as k', 'k.id', 'r.kind_id')
+      .leftJoin('service_request as earlier', 'earlier.issue_id', 'r.follows_issue_id')
       .select([
         'r.issue_id',
         'r.number',
@@ -69,12 +72,8 @@ export async function liveRequest(
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
-        // ponytail: the kind is read back from the issue's type, and only when exactly one kind of the project names that type (kinds may share one), so a request the team retypes shows its new type's kind, and one whose type two kinds share shows none; a kind column on service_request when the chosen kind must always show.
-        sql<string | null>`(
-          select min(k.label) from service_request_kind k
-          where k.project_id = i.project_id and k.issue_type_id = i.type_id
-          having count(*) = 1
-        )`.as('kind'),
+        'k.label as kind',
+        'earlier.number as follows',
       ])
       .where('r.company_id', '=', portal.companyId)
       .where('r.number', '=', number)
@@ -310,6 +309,7 @@ export class PortalService {
       raised_by_id: string;
       last_by: string;
       last_by_id: string;
+      last_by_team: boolean;
       last_at: Date;
       category: string;
       resolution: string | null;
@@ -319,6 +319,7 @@ export class PortalService {
         select r.number, i.title, i.project_id, coalesce(ps.public_name, p.name) as project_name,
           requester.name as raised_by, requester.id as raised_by_id,
           coalesce(author.name, requester.name) as last_by, coalesce(author.id, requester.id) as last_by_id,
+          coalesce(author.kind <> 'customer', false) as last_by_team,
           coalesce(last.occurred_at, r.created_at) as last_at,
           s.category, i.resolution, r.waiting_since
         from service_request r

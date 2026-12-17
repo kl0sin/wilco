@@ -61,9 +61,12 @@ describe('portal writes', () => {
       await one(sql`select via from issue_event where issue_id = ${id}::uuid and kind = 'created'`),
     ).toEqual({ via: 'portal' });
     expect((await requestRow(id)).waiting_since).not.toBeNull();
-    expect(await rows(sql`select user_id from issue_follow where issue_id = ${id}::uuid`)).toEqual([
-      { user_id: d.piotr.userId },
-    ]);
+    // Who hears about DSP's requests: Anna, who switched it on, and Piotr.
+    expect(
+      await rows(
+        sql`select user_id from issue_follow where issue_id = ${id}::uuid order by user_id`,
+      ),
+    ).toEqual([d.anna.userId, d.piotr.userId].sort().map((user_id) => ({ user_id })));
     expect((await d.raise(d.kasia, 'Invoices late')).number).toBe(1);
   });
 
@@ -126,7 +129,8 @@ describe('portal writes', () => {
     expect(written.messages[0]).toMatchObject({ text, files: [] });
     expect(await rows(sql`select 1 from issue_mention`)).toEqual([]);
     const { key: mentioned } = await issueOf(written.number, d.northwind);
-    expect(rowOf(await forYou(d.app, d.anna), mentioned)).toBeNull();
+    // Anna follows it as the one who switched Customer Service on, never as mentioned.
+    expect(rowOf(await forYou(d.app, d.anna), mentioned)).toMatchObject({ part: 'follow' });
     expect(await one(sql`select comment_id from attachment where id = ${team.id}::uuid`)).toEqual({
       comment_id: null,
     });
@@ -136,7 +140,8 @@ describe('portal writes', () => {
     const dpfKind = (await d.service('DPF')).kinds[0]!.id;
     const body = { project: d.dsp.id, kind: dpfKind, title: 'X', message: 'Y' };
     await d.portal(d.lena).post('/requests', body).expect(422);
-    const kind = (await d.service('DSP')).kinds[0]!.id;
+    const chosen = (await d.service('DSP')).kinds[0]!;
+    const kind = chosen.id;
     await d
       .portal(d.kasia)
       .post('/requests', { ...body, kind, follows: 2 })
@@ -162,6 +167,8 @@ describe('portal writes', () => {
       await one(sql`select f.number from service_request r join service_request f on f.issue_id = r.follows_issue_id
         where r.company_id = ${d.northwind}::uuid and r.number = ${followed.number}`),
     ).toEqual({ number: 1 });
+    // The portal names the request it follows and the kind the customer chose (customer review M2, M3).
+    expect(followed).toMatchObject({ follows: 1, kind: chosen.label });
   });
 
   it('refuses a reply on a solved request, and on another company’s', async () => {

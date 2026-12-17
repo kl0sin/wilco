@@ -69,6 +69,15 @@ describe('customer service settings', () => {
       ['I have a question', 'Task'],
       ["I'd like something new", 'Task'],
     ]);
+    // Each with the prototype's one-line help (customer review M4).
+    expect(on.kinds.map((kind) => kind.description)).toEqual([
+      'It worked before, or it should work and does not.',
+      'How to do something, or what something means.',
+      'An idea that would help your work.',
+    ]);
+    // Who switched it on hears about requests (team review I1).
+    expect(on.watchers.map((person) => person.name)).toEqual(['Anna K.']);
+    expect(on.watching).toBe(true);
     expect(detail.customerService).toBe(true);
     expect((await auditRows('customer_service_switched')).at(-1)).toMatchObject({
       outcome: 'success',
@@ -185,14 +194,18 @@ describe('customer service settings', () => {
     const mine = projectServiceSchema.parse(
       (await as(piotr).put(`/projects/DSP/service/watchers/${piotr.userId}`).expect(200)).body,
     );
+    // Anna is on the list since she switched it on.
     expect(mine).toMatchObject({
       watching: true,
-      watchers: [{ id: piotr.userId, name: 'Piotr', image: null }],
+      watchers: [
+        { id: anna.userId, name: 'Anna K.', image: null },
+        { id: piotr.userId, name: 'Piotr', image: null },
+      ],
     });
     await as(piotr).put(`/projects/DSP/service/watchers/${anna.userId}`).expect(403);
     await as(piotr).delete(`/projects/DSP/service/watchers/${piotr.userId}`).expect(200);
     await as(anna).put(`/projects/DSP/service/watchers/${piotr.userId}`).expect(200);
-    expect((await read()).watchers.map((person) => person.id)).toEqual([piotr.userId]);
+    expect((await read()).watchers.map((person) => person.id)).toEqual([anna.userId, piotr.userId]);
   });
 
   it('gives a company access from the project, never an archived one', async () => {

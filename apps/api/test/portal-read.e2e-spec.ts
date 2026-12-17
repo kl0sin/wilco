@@ -160,6 +160,7 @@ describe('portal reads', () => {
         state: 'with_team',
         lastBy: 'Lena P.',
         lastByYou: true,
+        lastByTeam: false,
       }),
     ]);
     const projects = portalProjectListSchema.parse(
@@ -206,8 +207,9 @@ describe('portal reads', () => {
       number: 1,
       title: 'Gate 3 scanner offline',
       raisedByYou: true,
-      // The software template has no Story: "I have a question" and "I'd like something new" both make a Task, so which one the customer chose is not known, and neither is said.
+      // Raised before requests kept their kind (0042), with no kind to read back.
       kind: null,
+      follows: null,
       state: 'team_replied',
       finishedAt: null,
       messages: [
@@ -234,15 +236,19 @@ describe('portal reads', () => {
       state: 'team_replied',
       lastBy: 'Anna K.',
       lastByYou: false,
+      lastByTeam: true,
     });
-    // Once only one kind names the type, it is said.
-    await rows(sql`update service_request_kind k set issue_type_id = b.issue_type_id
-      from service_request_kind b
-      where k.project_id = ${dsp}::uuid and k.label = 'I''d like something new'
-        and b.project_id = k.project_id and b.label = 'Something is broken'`);
-    expect(
-      portalRequestSchema.parse((await portal(lena, '/requests/1').expect(200)).body).kind,
-    ).toBe('I have a question');
+    // The kind the customer chose is said whatever type the team gives the issue, and no more once the product drops it.
+    const kindOf = async () =>
+      portalRequestSchema.parse((await portal(lena, '/requests/1').expect(200)).body).kind;
+    await rows(sql`update service_request set kind_id = (
+        select id from service_request_kind where project_id = ${dsp}::uuid and label = 'I have a question')
+      where issue_id = ${gate.id}::uuid`);
+    expect(await kindOf()).toBe('I have a question');
+    await rows(
+      sql`delete from service_request_kind where project_id = ${dsp}::uuid and label = 'I have a question'`,
+    );
+    expect(await kindOf()).toBeNull();
   });
 
   it('says solved and closed in words, and since when', async () => {

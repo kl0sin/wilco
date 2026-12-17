@@ -163,6 +163,7 @@ export async function createRequestIssue(
       issue_id: issueId,
       company_id: portal.companyId,
       number: nextNumber,
+      kind_id: input.kind,
       waiting_since: now,
       first_reply_due_at: due(service.first_reply_target_minutes),
       solve_due_at: due(service.solve_target_minutes),

@@ -88,8 +88,10 @@ export async function issueRequest(
     )
     .leftJoin('project as earlier_project', 'earlier_project.id', 'earlier.project_id')
     .leftJoin('service_request as earlier_req', 'earlier_req.issue_id', 'req.follows_issue_id')
+    .leftJoin('service_request_kind as kind', 'kind.id', 'req.kind_id')
     .select([
       'req.number',
+      'kind.label as kind',
       'req.created_at',
       'req.waiting_since',
       'req.first_reply_due_at',
@@ -154,18 +156,19 @@ export async function issueRequest(
     clock,
   };
   const shown = row.live ? clockOf(times) : null;
+  const state = portalState({
+    category: row.category as StatusCategory,
+    resolution: row.resolution,
+    waitingSince: row.waiting_since,
+  });
+  const targetMinutes = (due: Date | null) =>
+    due === null ? null : workingMinutesBetween(row.created_at, due, clock);
   return {
-    mark: {
-      company: row.company_mark,
-      state: portalState({
-        category: row.category as StatusCategory,
-        resolution: row.resolution,
-        waitingSince: row.waiting_since,
-      }),
-      clock: shown,
-    },
+    mark: { company: row.company_mark, state, clock: shown },
     request: {
       number: row.number,
+      kind: row.kind,
+      state,
       requester:
         row.requester_id === null
           ? null
@@ -187,11 +190,10 @@ export async function issueRequest(
       firstReplyDueAt: row.first_reply_due_at?.toISOString() ?? null,
       firstRepliedAt: row.first_replied_at?.toISOString() ?? null,
       firstReplyMinutes: row.first_reply_minutes,
-      firstReplyTargetMinutes:
-        row.first_reply_due_at === null
-          ? null
-          : workingMinutesBetween(row.created_at, row.first_reply_due_at, clock),
+      firstReplyTargetMinutes: targetMinutes(row.first_reply_due_at),
       solveDueAt: row.solve_due_at?.toISOString() ?? null,
+      solveMinutes: row.solve_minutes,
+      solveTargetMinutes: targetMinutes(row.solve_due_at),
       dayMinutes: dayMinutes(clock),
       live: row.live,
     },

@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the request text kept on the issue (0041)', () => {
-    expect(migrationNames().at(-1)).toBe('0041_request_text');
+  it('ends with the kind a request was raised as (0042)', () => {
+    expect(migrationNames().at(-1)).toBe('0042_request_kind');
   });
 
   it('applies nothing the second time', async () => {
@@ -141,6 +141,7 @@ describe('the next release of projects made before 0029', () => {
       '0039_invitations',
       '0040_customer_service',
       '0041_request_text',
+      '0042_request_kind',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -212,6 +213,7 @@ describe('last seen of people made before 0033', () => {
       '0039_invitations',
       '0040_customer_service',
       '0041_request_text',
+      '0042_request_kind',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -304,6 +306,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0039_invitations',
       '0040_customer_service',
       '0041_request_text',
+      '0042_request_kind',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -379,7 +382,10 @@ describe('a request raised before 0041', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0041_request_text']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0041_request_text',
+      '0042_request_kind',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows } = await sql<{ title: string; description: string }>`
@@ -394,6 +400,98 @@ describe('a request raised before 0041', () => {
         check,
       );
       expect(columns).toEqual([]);
+    } finally {
+      await check.destroy();
+    }
+  });
+});
+
+// After 0041 (reviews of 2026-12-17): a request keeps the kind its customer chose (read back where exactly one kind maps its type), the default kinds get their one-line help, and a team file the replaced description drew comes back to the strip.
+describe('requests raised before 0042', () => {
+  beforeEach(resetTestDatabase);
+
+  it("reads back their kind, fills the default kinds' help and frees team files from the description", async () => {
+    const db = connect(TEST_MIGRATION_URL);
+    const ids: Record<string, string> = {};
+    try {
+      const before = migrations('wilco_app');
+      for (const name of migrationNames()) if (name >= '0042') delete before[name];
+      const { error } = await new Migrator({
+        db,
+        provider: { getMigrations: () => Promise.resolve(before) },
+      }).migrateToLatest();
+      if (error) throw error;
+      const one = async <T>(statement: ReturnType<typeof sql<T>>) =>
+        (await statement.execute(db)).rows[0]!;
+      const id = async (statement: ReturnType<typeof sql<{ id: string }>>) =>
+        (await one(statement)).id;
+      const org = await id(sql`insert into organisation (name) values ('Dispatch') returning id`);
+      const anna = await id(
+        sql`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+      );
+      const dsp = await id(
+        sql`insert into project (org_id, key, name, kind, created_by) values (${org}, 'DSP', 'Dispatch', 'delivery', ${anna}) returning id`,
+      );
+      const type = (name: string, position: number) =>
+        id(
+          sql`insert into issue_type (project_id, name, icon, level, position) values (${dsp}, ${name}, 'task', 'standard', ${position}) returning id`,
+        );
+      const bug = await type('Bug', 0);
+      const task = await type('Task', 1);
+      const todo = await id(
+        sql`insert into status (project_id, name, category, color, position) values (${dsp}, 'To do', 'todo', 'st-todo', 0) returning id`,
+      );
+      const company = await id(
+        sql`insert into customer_company (org_id, name) values (${org}, 'Northwind Logistics') returning id`,
+      );
+      const kind = (label: string, description: string, typeId: string, position: number) =>
+        id(
+          sql`insert into service_request_kind (project_id, label, description, issue_type_id, position) values (${dsp}, ${label}, ${description}, ${typeId}, ${position}) returning id`,
+        );
+      ids.broken = await kind('Something is broken', '', bug, 0);
+      await kind('I have a question', 'Ask us.', task, 1);
+      await kind("I'd like something new", '', task, 2);
+      const request = async (number: number, typeId: string) => {
+        const issue = await id(
+          sql`insert into issue (project_id, number, type_id, status_id, title, description, reporter_id, rank) values (${dsp}, ${number}, ${typeId}, ${todo}, ${`Request ${number}`}, 'It stopped at 9.', ${anna}, ${`a${number}`}) returning id`,
+        );
+        await sql`insert into service_request (issue_id, company_id, number) values (${issue}, ${company}, ${number})`.execute(
+          db,
+        );
+        return issue;
+      };
+      ids.one = await request(1, bug);
+      ids.two = await request(2, task);
+      // A team picture the request's description drew before 0041 replaced it.
+      await sql`insert into attachment (issue_id, project_id, name, kind, size, sha256, uploader_id, in_description) values (${ids.one}, ${dsp}, 'plan.png', 'png', 10, sha256('x'), ${anna}, true)`.execute(
+        db,
+      );
+    } finally {
+      await db.destroy();
+    }
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0042_request_kind']);
+    const check = connect(TEST_MIGRATION_URL);
+    try {
+      const { rows: requests } = await sql<{ number: number; kind_id: string | null }>`
+        select number, kind_id from service_request order by number`.execute(check);
+      // Request 2's type is mapped by two kinds: which one was chosen is not known.
+      expect(requests).toEqual([
+        { number: 1, kind_id: ids.broken },
+        { number: 2, kind_id: null },
+      ]);
+      const { rows: kinds } = await sql<{ label: string; description: string }>`
+        select label, description from service_request_kind order by position`.execute(check);
+      expect(kinds).toEqual([
+        {
+          label: 'Something is broken',
+          description: 'It worked before, or it should work and does not.',
+        },
+        { label: 'I have a question', description: 'Ask us.' },
+        { label: "I'd like something new", description: 'An idea that would help your work.' },
+      ]);
+      const { rows: files } = await sql<{ in_description: boolean }>`
+        select in_description from attachment`.execute(check);
+      expect(files).toEqual([{ in_description: false }]);
     } finally {
       await check.destroy();
     }

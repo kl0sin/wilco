@@ -97,6 +97,12 @@ describe('request marks', () => {
       })
       .expect(200);
     expect((await rowOf(key)).customer).toMatchObject({ state: 'solved', clock: null });
+    // Solved: what it took and its target, for "Solved in …, target …" (team review I2).
+    expect((await issue(key)).request).toMatchObject({
+      state: 'solved',
+      solveMinutes: expect.any(Number),
+      solveTargetMinutes: 960,
+    });
     // Moved out of done again: the solve target was met, so it shows nothing.
     const progress = d.dsp.statuses.find((status) => status.name === 'In progress')!;
     await client(d.app, d.anna)
@@ -205,6 +211,10 @@ describe('request marks', () => {
       follows: null,
       live: true,
     });
+    // The kind its customer chose, whatever type the team gives it (customer review M3).
+    const chosen = (await d.service('DSP')).kinds[0]!.label;
+    const raised = await keyOf((await d.raise(d.lena, 'Gate 5 scanner', undefined, 0)).number);
+    expect((await issue(raised)).request).toMatchObject({ kind: chosen, state: 'with_team' });
     expect((await issue(team.key)).request).toBeNull();
     const names = (people: readonly { name: string }[] | undefined) =>
       (people ?? []).map((person) => person.name);
