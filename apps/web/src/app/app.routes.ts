@@ -309,6 +309,19 @@ export const routes: Routes = [
     title: $localize`Sign in – wilco`,
   },
   {
+    // The support portal's sign-in (Customer Service design, "Sign-in for customers"): a page of its own, without the portal's header, and the page a sign-in link opens.
+    path: 'support/sign-in',
+    loadComponent: () => import('./support/sign-in-page').then((m) => m.PortalSignInPage),
+    data: PORTAL,
+    title: $localize`Sign in – Support`,
+  },
+  {
+    path: 'support/sign-in/link',
+    loadComponent: () => import('./support/link-page').then((m) => m.PortalLinkPage),
+    data: PORTAL,
+    title: $localize`Sign in – Support`,
+  },
+  {
     // The support portal (Customer Service design, "The look"): a customer's pages under its own header, never the team's shell or session (`bare: 'portal'`, App). Its sections inline, each its own chunk, as settings' are. No help: the guide is the team's.
     path: 'support',
     loadComponent: () => import('./support/support-shell').then((m) => m.SupportShell),

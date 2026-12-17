@@ -76,6 +76,8 @@ describe('appConfig', () => {
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],
       // The support portal (Customer Service web plan, Task 1): no team guard, its own client.
+      ['support/sign-in', 'Sign in – Support', 0, true],
+      ['support/sign-in/link', 'Sign in – Support', 0, true],
       ['support', 'Support', 0, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],

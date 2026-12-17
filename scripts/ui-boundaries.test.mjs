@@ -106,6 +106,7 @@ const STYLEGUIDE_SHOWS = [
   'connect/connected-card.ts',
   'connect/testing.ts',
   // The support portal's presentational parts and their invented fixtures (Customer Service web plan).
+  'support/auth-frame.ts',
   'support/portal-header.ts',
   'support/preview-bar.ts',
   'support/testing.ts',
