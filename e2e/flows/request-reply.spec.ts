@@ -62,7 +62,7 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await page.getByRole('button', { name: 'Reply to customer' }).click();
     await page.getByRole('button', { name: 'Write a reply to the customer' }).click();
     await expect(page.locator('app-comment-composer .to')).toContainText(
-      `${LENA.name} get it by email`,
+      `${LENA.name} gets it by email`,
     );
     const reply = page.getByRole('textbox', { name: 'Reply to customer' });
     await reply.fill('It goes out in Thursday’s release.');

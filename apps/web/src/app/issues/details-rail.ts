@@ -340,7 +340,14 @@ export class DetailsRail {
     const requester = issue.request?.requester;
     return requester && issue.reporter?.id === requester.id ? requester.name : null;
   });
-  protected readonly stateWords = requestStateWords;
+  /** "14 · Waiting for the team": the request's number for its company and its state. */
+  protected readonly requestWords = computed(() => {
+    const { request, customer } = this.issue();
+    if (!request) return '';
+    return customer
+      ? `${request.number} · ${requestStateWords(customer.state)}`
+      : `${request.number}`;
+  });
   protected readonly seenBy = seenByWords;
   protected readonly preview = previewOf;
   protected requestedBy(request: IssueRequest): string {

@@ -147,6 +147,11 @@ export function previewOf(request: IssueRequest): string {
       margin: 0;
       min-inline-size: 0;
     }
+    /* The face stays beside the words, which wrap under themselves at 390 (screen 8). */
+    .raised {
+      flex-wrap: nowrap;
+      align-items: start;
+    }
     .words {
       min-inline-size: 0;
       overflow-wrap: anywhere;

@@ -368,10 +368,7 @@
           <dt i18n>Requested by</dt>
           <dd>
             <span class="value"
-              ><app-customer-face
-                [name]="request.requester?.name ?? request.company.name"
-                [size]="20"
-              /><span class="said">{{ requestedBy(request) }}</span></span
+              ><span class="said">{{ requestedBy(request) }}</span></span
             >
           </dd>
         </div>
@@ -379,12 +376,7 @@
           <dt i18n>Request</dt>
           <dd>
             <span class="value"
-              ><span class="said"
-                >{{ request.number }}
-                @if (issue().customer; as mark) {
-                  · {{ stateWords(mark.state) }}
-                }
-              </span></span
+              ><span class="said">{{ requestWords() }}</span></span
             >
           </dd>
         </div>

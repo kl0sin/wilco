@@ -599,6 +599,7 @@ export class IssueWork {
     return {
       first,
       people: people.length ? namesWords(people.map((person) => person.name)) : first,
+      one: people.length < 2,
       company: request.company.name,
     };
   });

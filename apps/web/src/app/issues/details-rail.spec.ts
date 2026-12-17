@@ -229,13 +229,13 @@ describe('DetailsRail', () => {
       expect.arrayContaining([
         // The dashed face's initial, then the name.
         ['Reporter', 'L Lena P.'],
-        ['Requested by', 'L Lena P., Northwind Logistics'],
+        ['Requested by', 'Lena P., Northwind Logistics'],
         ['Request', '14 · Waiting for the team'],
         ['Who sees it', 'Lena P. and Marek D.'],
       ]),
     );
-    // The customer's face, never a colleague's, in Reporter and Requested by.
-    expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(2);
+    // The customer's face, never a colleague's, in Reporter; Requested by names them, as screen 8 does.
+    expect(el.querySelectorAll('dd app-customer-face')).toHaveLength(1);
     const link = [...el.querySelectorAll('a')].find((a) =>
       a.textContent?.includes('View as customer'),
     )!;

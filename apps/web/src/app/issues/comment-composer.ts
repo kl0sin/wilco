@@ -21,6 +21,8 @@ export interface ReplyTo {
   first: string;
   /** Everyone it is emailed to: "Marek D. and Lena P.". */
   people: string;
+  /** Whether `people` is one person ("Lena P. gets it by email"). */
+  one?: boolean;
   company: string;
 }
 
@@ -103,10 +105,18 @@ function slide(
         </div>
         @if (mode() === 'reply') {
           <p class="to span">
-            <app-icon name="mail" [size]="14" /><span i18n
-              ><b>{{ to.people }}</b> get it by email: they opened the request or wrote on it.
-              Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
-            >
+            <app-icon name="mail" [size]="14" />
+            @if (to.one) {
+              <span i18n
+                ><b>{{ to.people }}</b> gets it by email: they opened the request or wrote on it.
+                Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
+              >
+            } @else {
+              <span i18n
+                ><b>{{ to.people }}</b> get it by email: they opened the request or wrote on it.
+                Everyone at <b>{{ to.company }}</b> sees it in the portal.</span
+              >
+            }
           </p>
         }
       }

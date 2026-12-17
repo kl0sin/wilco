@@ -1,7 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { PersonRef } from '@wilco/contracts';
-import { CommentComposer } from './comment-composer';
+import { CommentComposer, type ReplyTo } from './comment-composer';
 import { DESCRIPTION_EDITOR } from './description-field';
 
 const ANNA: PersonRef = {
@@ -303,7 +303,7 @@ describe('CommentComposer', () => {
     [projectName]="'Dispatch'"
     [open]="open()"
     [draft]="''"
-    [reply]="reply"
+    [reply]="reply()"
     [mode]="mode()"
     [sending]="sending()"
     (modeChange)="mode.set($event)"
@@ -316,11 +316,11 @@ class ReplyHost {
   readonly open = signal(true);
   readonly sending = signal(false);
   readonly mode = signal<'note' | 'reply'>('note');
-  readonly reply = {
+  readonly reply = signal<ReplyTo>({
     first: 'Lena P.',
     people: 'Lena P. and Marek D.',
     company: 'Northwind Logistics',
-  };
+  });
   readonly events: string[] = [];
 }
 
@@ -348,6 +348,16 @@ describe('CommentComposer on a request (Customer Service plan, Task 7)', () => {
     await fixture.whenStable();
     expect(text(el.querySelector('.to'))).toBe(
       'Lena P. and Marek D. get it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
+    );
+    fixture.componentInstance.reply.set({
+      first: 'Lena P.',
+      people: 'Lena P.',
+      one: true,
+      company: 'Northwind Logistics',
+    });
+    await fixture.whenStable();
+    expect(text(el.querySelector('.to'))).toBe(
+      'Lena P. gets it by email: they opened the request or wrote on it. Everyone at Northwind Logistics sees it in the portal.',
     );
     const send = [...el.querySelectorAll('app-editor-foot button')].at(-1)!;
     expect([
