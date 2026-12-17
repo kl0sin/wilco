@@ -118,6 +118,24 @@ describe('customer service settings', () => {
     });
     // A Member reads it all the same.
     expect((await read(piotr)).publicName).toBe('Dispatch app');
+    // Five minutes on Mondays: a year of working time would take centuries to reach.
+    await as(anna)
+      .patch('/projects/DSP/service', {
+        version: saved.version,
+        targets: {
+          firstReplyMinutes: 60,
+          solveMinutes: 366 * 1440,
+          workingHours: { days: [1], from: '09:00', to: '09:05' },
+          timeZone: null,
+        },
+      })
+      .expect(422)
+      .expect((response) =>
+        expect(response.body).toMatchObject({
+          code: 'validation_failed',
+          fields: { 'targets.solveMinutes': 'too_long' },
+        }),
+      );
   });
 
   it('keeps at least one kind while on, each on a live type', async () => {
@@ -136,6 +154,16 @@ describe('customer service settings', () => {
     await one(
       sql`update issue_type set retired_at = null where id = ${bug.typeId}::uuid returning id`,
     );
+    // A customer's request is a standard issue, never an epic.
+    const epic = projectDetailSchema
+      .parse((await as(anna).get('/projects/DSP').expect(200)).body)
+      .types.find((type) => type.level === 'epic')!;
+    await as(anna)
+      .patch('/projects/DSP/service', {
+        version: service.version,
+        kinds: [{ ...bug, typeId: epic.id }],
+      })
+      .expect(422);
     const kept = projectServiceSchema.parse(
       (
         await as(anna)
@@ -184,6 +212,20 @@ describe('customer service settings', () => {
     await as(piotr).delete(`/projects/DSP/service/companies/${companyId}`).expect(403);
     await rows(sql`update customer_company set archived_at = now() where id = ${companyId}::uuid`);
     await as(anna).delete(`/projects/DSP/service/companies/${companyId}`).expect(404);
+  });
+
+  it('is never switched on, nor given a company, in an Ideas project', async () => {
+    await as(anna).post('/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' }).expect(201);
+    await as(anna).post('/projects/IDEA/service/on', { version: 1, defaults: true }).expect(404);
+    const { companyId } = await seedCustomer({
+      company: 'Oakline Freight',
+      email: 'kasia@oakline.example',
+      name: 'Kasia',
+    });
+    await as(anna).put(`/projects/IDEA/service/companies/${companyId}`).expect(404);
+    expect(
+      await rows(sql`select from customer_company_project where company_id = ${companyId}::uuid`),
+    ).toEqual([]);
   });
 
   it('switches off', async () => {

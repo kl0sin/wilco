@@ -52,6 +52,12 @@ const DEFAULT_KINDS = [
   { label: "I'd like something new", description: '', type: 'Story' },
 ] as const;
 
+// A target in working hours that would take more than about five years of calendar days: every request's due time walks there day by day (`addWorkingMinutes` gives up at ten).
+const tooLong = (minutes: number | null, hours: WorkingHours | null): boolean =>
+  minutes !== null &&
+  hours !== null &&
+  (Math.ceil(minutes / dayMinutes({ ...hours, zone: 'UTC' })) * 7) / hours.days.length > 5 * 366;
+
 // The clock a project's targets count in: its working hours in its zone (else the organisation's), or null around the clock. Fixed onto each request when it arrives.
 export async function projectClock(
   db: Kysely<DB>,
@@ -89,6 +95,13 @@ export class ProjectServiceService {
       { action: 'customer_service_changed', details: { fields } },
       body.version,
       async (trx, project, row, record) => {
+        if (body.targets !== undefined) {
+          const { workingHours } = body.targets;
+          const fields: Record<string, string> = {};
+          for (const field of ['firstReplyMinutes', 'solveMinutes'] as const)
+            if (tooLong(body.targets[field], workingHours)) fields[`targets.${field}`] = 'too_long';
+          if (Object.keys(fields).length > 0) throw validationFailed(fields);
+        }
         if (body.kinds !== undefined) {
           if (row.enabled && body.kinds.length === 0) throw refuse.noKinds();
           await this.replaceKinds(trx, project.id, body.kinds);
@@ -268,6 +281,13 @@ export class ProjectServiceService {
       key,
       { version: null, refused },
       async (trx, project, _live, record) => {
+        // Customer Service is a delivery project's, as a company's access is (CustomersService.setAccess).
+        const { kind } = await trx
+          .selectFrom('project')
+          .select('kind')
+          .where('id', '=', project.id)
+          .executeTakeFirstOrThrow();
+        if (kind !== 'delivery') throw refuse.notFound();
         await trx
           .insertInto('project_service')
           .values({ project_id: project.id })
@@ -293,7 +313,7 @@ export class ProjectServiceService {
     );
   }
 
-  // Kinds replaced as a list, in its order: a kind sent with its id is changed, one without is new, one not sent goes. Each on a live type of the project.
+  // Kinds replaced as a list, in its order: a kind sent with its id is changed, one without is new, one not sent goes. Each on a live standard type of the project (a request is never an epic or a subtask).
   private async replaceKinds(
     trx: Transaction<DB>,
     projectId: string,
@@ -306,6 +326,7 @@ export class ProjectServiceService {
           .select('id')
           .where('project_id', '=', projectId)
           .where('retired_at', 'is', null)
+          .where('level', '=', 'standard')
           .execute()
       ).map((type) => type.id),
     );
