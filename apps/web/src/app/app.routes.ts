@@ -253,6 +253,15 @@ export const routes: Routes = [
     title: $localize`People – wilco`,
   },
   {
+    // A customer company (Customer Service prototype, screen 6): its own page with its own header, under Organisation › Customers.
+    path: 'settings/customers/:id',
+    data: { help: 'admin/manage-people' },
+    loadComponent: () =>
+      import('./settings/customer-company-page').then((m) => m.CustomerCompanyPage),
+    canActivate: [signedIn],
+    title: $localize`Customers – wilco`,
+  },
+  {
     // The organisation's settings (org-settings prototype, variant B): General, Custom fields and GitHub as sections, each its own chunk, as a project's settings.
     path: 'settings',
     loadComponent: () => import('./settings/org-settings-page').then((m) => m.OrgSettingsPage),
@@ -278,6 +287,14 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./settings/org-github-section').then((m) => m.OrgGithubSection),
         title: $localize`GitHub – wilco`,
+      },
+      {
+        // Organisation › Customers (Customer Service design, "Who manages what"): customer companies, apart from People. The guide's page comes with the guide (plan Task 10).
+        path: 'customers',
+        data: { help: 'admin/manage-people' },
+        loadComponent: () =>
+          import('./settings/org-customers-section').then((m) => m.OrgCustomersSection),
+        title: $localize`Customers – wilco`,
       },
     ],
     canActivate: [signedIn],

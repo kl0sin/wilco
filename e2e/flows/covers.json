@@ -39,6 +39,8 @@
     "releases",
     "ideas-per-project"
   ],
+  "apps/web/src/app/settings/customer": ["customers"],
+  "apps/web/src/app/settings/org-customers": ["customers"],
   "apps/web/src/app/issues/": [
     "issue-*",
     "description-*",
@@ -89,7 +91,7 @@
   "apps/api/src/tokens/": ["connect", "connect-authorize"],
   "apps/api/src/oauth/": ["connect", "connect-authorize"],
   "apps/api/src/views/": ["views-*"],
-  "apps/api/src/service/": [],
+  "apps/api/src/service/": ["customers"],
   "apps/api/src/mail/": [],
   "apps/api/test/": [],
   "packages/contracts/": "*",

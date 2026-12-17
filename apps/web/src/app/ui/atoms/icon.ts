@@ -62,7 +62,8 @@ export type IconName =
   | 'download'
   | 'external'
   | 'key'
-  | 'book';
+  | 'book'
+  | 'mail';
 
 /** The drawings as data, one loop draws them all: a case per icon in the template cost the initial bundle some 4 kB more (measured 2026-11-28). The shell's are in `shell-icon.ts`. */
 const DRAWINGS: Record<IconName, readonly Shape[]> = {
@@ -140,6 +141,8 @@ const DRAWINGS: Record<IconName, readonly Shape[]> = {
   external: [
     p('M8.5 2.5h3v3M11.5 2.5 6.8 7.2M10 8.5v2a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2'),
   ],
+  // An envelope: an email goes out (Customer Service, "Email them the portal address").
+  mail: [r(1.5, 3, 11, 8, 1.6), p('m2 4 5 3.6 5-3.6')],
   key: [c(4.5, 9.5, 2.5), p('M6.3 7.7 11.5 2.5M9.6 4.4l1.6 1.6')],
   branch: [
     c(4.5, 3.5, 1.6),
