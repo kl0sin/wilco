@@ -206,7 +206,13 @@ function slide(
     .modes {
       display: flex;
       align-items: center;
+      min-inline-size: 0;
       min-block-size: var(--control-md);
+    }
+    /* At 390 the two modes may not fit beside the face: they wrap rather than push the page sideways. */
+    .modes .wl-segmented {
+      flex-wrap: wrap;
+      max-inline-size: 100%;
     }
     .modes button {
       gap: var(--space-6);

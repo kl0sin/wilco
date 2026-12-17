@@ -98,7 +98,7 @@ const SAVING = $localize`Saving the comment…`;
           @if (shown.visibility === 'public' || shown.customer) {
             &ngsp;<span class="sees"
               ><app-icon name="eye" [size]="12" /><ng-container i18n
-                >The customer sees this</ng-container
+                >Customer sees this</ng-container
               ></span
             >
           }

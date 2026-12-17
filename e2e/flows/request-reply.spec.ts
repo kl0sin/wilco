@@ -71,7 +71,7 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await page.getByRole('button', { name: `Send to ${LENA.name}` }).click();
     const sent = page.locator('li', { hasText: 'It goes out in Thursday’s release.' });
     await expect(sent).toContainText('replied to the customer');
-    await expect(sent).toContainText('The customer sees this');
+    await expect(sent).toContainText('Customer sees this');
     expect(await portalTexts(customer, number)).toContain('It goes out in Thursday’s release.');
     // Back on the internal note after the send.
     await expect(page.getByRole('button', { name: 'Internal note', exact: true })).toHaveAttribute(

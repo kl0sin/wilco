@@ -142,7 +142,7 @@ function release(card: HTMLElement, shrunk: number): void {
       }
     </div>
     @if (request()) {
-      <p i18n>Comments are internal unless they say “The customer sees this”.</p>
+      <p i18n>Comments are internal unless they say “Customer sees this”.</p>
     } @else if (!idea()) {
       <p i18n>Every change is kept with who made it, when and how.</p>
     }
@@ -218,7 +218,7 @@ function release(card: HTMLElement, shrunk: number): void {
                         >· {{ sent.company.name }} raised this in the portal</span
                       >&ngsp;<span class="sees"
                         ><app-icon name="eye" [size]="12" /><ng-container i18n
-                          >The customer sees this</ng-container
+                          >Customer sees this</ng-container
                         ></span
                       >
                     </p>

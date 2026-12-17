@@ -110,7 +110,7 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
         <app-issue-key [key]="issue().key" size="sm" />
         @if (requestOf(); as words) {
           <!-- A customer's request (Customer Service design): its number for its company, as the customer knows it. -->
-          <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
+          <span class="dot" aria-hidden="true">·</span><span class="in of">{{ words }}</span>
         }
       }
       @if (!idea() && issue().parent; as parent) {
@@ -315,6 +315,12 @@ import { Enter, Leave } from '../ui/atoms/enter-leave';
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       color: var(--text3);
+    }
+    /* A request's "Request 14 of Northwind Logistics" gives way to the line's end: a long company name wraps. */
+    .in.of {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
     }
     /* The "⋯" keeps the line's end and its size; the tag gives way first. It is the page's help button's square (32, radius-md), centred on the 20 px line by its negative block margin, so the two stand on one line and nothing under it moves. Its ink is the comment's "⋯" (the text colour), not the line's quiet --text3. */
     .more {

@@ -150,7 +150,7 @@ describe('CommentEntry', () => {
   it('marks a reply the customer sees, and draws a customer’s comment with their company and its text as written (Customer Service plan, Task 7)', async () => {
     const reply = await render(comment({ visibility: 'public' }));
     expect(reply.text(reply.row.querySelector('.first'))).toBe(
-      'Anna K. replied to the customer The customer sees this web',
+      'Anna K. replied to the customer Customer sees this web',
     );
     const theirs = await render(
       comment({
@@ -161,7 +161,7 @@ describe('CommentEntry', () => {
       }),
     );
     expect(theirs.text(theirs.row.querySelector('.first'))).toBe(
-      'Anna K. · Northwind Logistics wrote in the portal The customer sees this',
+      'Anna K. · Northwind Logistics wrote in the portal Customer sees this',
     );
     expect(theirs.row.querySelector('app-markdown')).toBeNull();
     expect(theirs.text(theirs.row.querySelector('.plain'))).toBe(
