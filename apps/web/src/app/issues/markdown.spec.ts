@@ -201,3 +201,44 @@ describe('files in the text (attachments design, "The link in stored text")', ()
     expect(renderMarkdown(source)).not.toContain('/api/v1/attachments/');
   });
 });
+
+describe('text a customer wrote (Customer Service design; review of the evening, I1)', () => {
+  const ANNA = '019ad2c0-0000-7000-8000-000000000001';
+
+  it('never loads a picture from another host, whatever the install allows', () => {
+    allowRemoteImages(true);
+    try {
+      const html = renderMarkdown(
+        '![](https://tracker.example/x.png?r=14)',
+        new Map(),
+        new Set(),
+        new Map(),
+        true,
+      );
+      expect(html).not.toContain('<img');
+      expect(html).toContain(
+        '<a href="https://tracker.example/x.png?r=14" rel="noopener noreferrer">',
+      );
+    } finally {
+      allowRemoteImages(false);
+    }
+  });
+
+  it('draws a hand-written mention as its words, never a chip', () => {
+    const html = renderMarkdown(
+      `Ask [@Anna K.](mention:user/${ANNA})`,
+      new Map([[ANNA, 'Anna Kowal']]),
+      new Set(),
+      new Map(),
+      true,
+    );
+    expect(html).toBe('<p>Ask @Anna K.</p>\n');
+  });
+
+  it('keeps a single line break, as the portal draws it', () => {
+    expect(renderMarkdown('Van 4\nstopped at 9', new Map(), new Set(), new Map(), true)).toBe(
+      '<p>Van 4<br>stopped at 9</p>\n',
+    );
+    expect(renderMarkdown('Van 4\nstopped at 9')).toBe('<p>Van 4\nstopped at 9</p>\n');
+  });
+});

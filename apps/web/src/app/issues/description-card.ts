@@ -133,7 +133,7 @@ const SAVING = $localize`Saving the description…`;
           (cancelled)="closeEditor.emit()"
         />
       } @else if (shown() ?? description(); as source) {
-        <app-markdown [source]="source" />
+        <app-markdown [source]="source" [outside]="customer() !== null" />
       } @else {
         <!-- A release's card puts its own empty state here ("No description yet." and "Draft from the issues"). -->
         <ng-content select="[empty]"><p class="none" i18n>No description.</p></ng-content>

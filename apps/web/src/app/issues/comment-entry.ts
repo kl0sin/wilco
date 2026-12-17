@@ -171,7 +171,7 @@ const SAVING = $localize`Saving the comment…`;
         />
       } @else {
         <!-- A customer's text too: they write it in the same description editor (owner, 2026-12-17), as their request's description. -->
-        <app-markdown class="text" [source]="shown.body" />
+        <app-markdown class="text" [source]="shown.body" [outside]="!!shown.customer" />
         @if (files?.carries(shown.id)) {
           <app-comment-files class="text files" [comment]="shown.id" [body]="shown.body" />
         }
