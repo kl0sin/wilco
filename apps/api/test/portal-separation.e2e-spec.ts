@@ -21,6 +21,8 @@ const OPEN: Record<string, string> = {
   'GET /readyz': 'public: readiness',
   'POST /api/v1/oauth/register': "public: MCP sign-in's client registration",
   'POST /api/v1/oauth/token': "public: MCP sign-in's token exchange, by code",
+  'GET /api/v1/portal/hello': "public: the organisation's name on the portal's sign-in pages",
+  'POST /api/v1/portal/sign-in': "public: a sign-in link's token starts a customer's session",
 };
 
 const ID = '0190b5a0-0000-7000-8000-000000000000';

@@ -706,3 +706,11 @@ export {
   type HelpPage,
 } from './help.js';
 export { presenceSchema, type Presence } from './live.js';
+export {
+  portalHelloSchema,
+  portalSignedInSchema,
+  portalSignInSchema,
+  type PortalHello,
+  type PortalSignedIn,
+  type PortalSignIn,
+} from './portal.js';

@@ -479,6 +479,7 @@ describe('the Better Auth surface', () => {
       'POST /sign-out',
       'GET /error',
       'POST /dev/sign-in',
+      'POST /sign-in/magic-link',
     ]);
     const api = app.get<Auth>(AUTH).api as Record<
       string,

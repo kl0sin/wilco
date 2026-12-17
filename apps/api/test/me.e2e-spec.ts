@@ -17,10 +17,13 @@ const PUBLIC_ROUTES = [
   'GET /api/v1/auth/methods',
   // The MCP file links carry their own signed ticket instead of a session (attachments design, "Over MCP").
   'GET /api/v1/mcp-files/:ticket',
+  // The support portal's sign-in pages (Customer Service design, "Sign-in for customers").
+  'GET /api/v1/portal/hello',
   'GET /healthz',
   'GET /readyz',
   'POST /api/v1/oauth/register',
   'POST /api/v1/oauth/token',
+  'POST /api/v1/portal/sign-in',
   'PUT /api/v1/mcp-files/:ticket',
 ];
 
