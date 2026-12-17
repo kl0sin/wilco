@@ -89,7 +89,11 @@ export class CustomersStore {
       if (company.ok) {
         this.companyFailed.set(null);
         this.shown.set(company.data);
-      } else this.companyFailed.set(company.status === 404 ? 'missing' : 'failed');
+        // A company a Member may not open reads as one that is not there (review minor 14).
+      } else
+        this.companyFailed.set(
+          company.status === 404 || company.status === 403 ? 'missing' : 'failed',
+        );
     });
   }
 

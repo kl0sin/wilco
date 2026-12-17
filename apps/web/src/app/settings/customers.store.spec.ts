@@ -75,6 +75,15 @@ describe('CustomersStore', () => {
     expect(store.companyState()).toBe('missing');
   });
 
+  it('says missing, not failed, for a company a Member may not open (review minor 14)', async () => {
+    const { store } = setup({
+      'GET /customers': refusal(403, 'forbidden'),
+      [`GET /customers/${id(9)}`]: refusal(403, 'forbidden'),
+    });
+    await store.loadCompany(id(9));
+    expect(store.companyState()).toBe('missing');
+  });
+
   it('adds a person to the company it shows, once the server answered', async () => {
     const kasia: CustomerPerson = {
       ...LENA,

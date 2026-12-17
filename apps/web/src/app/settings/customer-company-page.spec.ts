@@ -47,6 +47,16 @@ const list = (mail: CustomerCompanyList['mail']): CustomerCompanyList => ({
       people: [],
     },
     { ...NORTHWIND, people: [LENA, MAREK].map(ref) },
+    // Added without a domain, two people: no "on their own" (review I7).
+    {
+      ...NORTHWIND,
+      id: id(3),
+      name: 'Oakline Freight',
+      domain: null,
+      people: [LENA, MAREK].map(ref),
+    },
+    // A company of one.
+    { ...NORTHWIND, id: id(4), name: 'Kai B.', domain: null, people: [ref(LENA)] },
   ],
   mail,
 });
@@ -119,7 +129,19 @@ describe('Organisation › Customers', () => {
         'Last request None yet',
       ],
       [
-        'Baltic Cold Chain Archived A person on their own',
+        'Oakline Freight',
+        'People L Lena P. M Marek D.',
+        'Projects DSP Dispatch DPF Depot floor',
+        'Last request None yet',
+      ],
+      [
+        'Kai B. A person on their own',
+        'People L Lena P.',
+        'Projects DSP Dispatch DPF Depot floor',
+        'Last request None yet',
+      ],
+      [
+        'Baltic Cold Chain Archived',
         'People Nobody yet',
         'Projects DSP Dispatch DPF Depot floor',
         'Last request None yet',
