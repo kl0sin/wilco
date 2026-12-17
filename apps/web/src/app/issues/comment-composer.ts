@@ -67,6 +67,7 @@ function slide(
   host: {
     '[class.divided]': 'rows()',
     '[class.open]': 'open()',
+    '[class.request]': '!!reply()',
     '(mousedown)': 'keepCaret($event)',
   },
   template: `
@@ -81,7 +82,8 @@ function slide(
               appButton="ghost"
               size="sm"
               [attr.aria-pressed]="mode() === 'note'"
-              (click)="modeChange.emit('note')"
+              [disabled]="sending()"
+              (click)="pick('note')"
             >
               <app-icon name="lock" [size]="12" /><ng-container i18n>Internal note</ng-container>
             </button>
@@ -90,7 +92,8 @@ function slide(
               appButton="ghost"
               size="sm"
               [attr.aria-pressed]="mode() === 'reply'"
-              (click)="modeChange.emit('reply')"
+              [disabled]="sending()"
+              (click)="pick('reply')"
             >
               <app-icon name="mail" [size]="12" /><ng-container i18n
                 >Reply to customer</ng-container
@@ -110,27 +113,30 @@ function slide(
       <div class="field span">
         <span class="fill" aria-hidden="true"></span>
         @if (open()) {
-          <app-comment-form
-            #form
-            [label]="text().label"
-            [action]="text().send"
-            [busyLabel]="text().sending"
-            [placeholderText]="text().placeholder"
-            [note]="text().note"
-            [tone]="replying() || !reply() ? 'accent' : 'ink'"
-            [shortcut]="!replying()"
-            [mentions]="!replying()"
-            [value]="draft()"
-            [busy]="sending()"
-            [restored]="restored()"
-            [status]="status()"
-            [readOnly]="readOnly()"
-            [target]="'comment'"
-            (valueChange)="typed.emit($event)"
-            (act)="send.emit()"
-            (cancelled)="cancelled.emit()"
-            (escaped)="escaped.emit()"
-          />
+          <!-- A form of its own per mode: each starts from that mode's draft under that mode's name, and what the other mode's editor writes as it goes is never taken (B1). -->
+          @for (shown of [mode()]; track shown) {
+            <app-comment-form
+              #form
+              [label]="text().label"
+              [action]="text().send"
+              [busyLabel]="text().sending"
+              [placeholderText]="text().placeholder"
+              [note]="text().note"
+              [tone]="replying() || !reply() ? 'accent' : 'ink'"
+              [shortcut]="!replying()"
+              [mentions]="!replying()"
+              [value]="draft()"
+              [busy]="sending()"
+              [restored]="restored()"
+              [status]="status()"
+              [readOnly]="readOnly()"
+              [target]="'comment'"
+              (valueChange)="shown === mode() && typed.emit($event)"
+              (act)="send.emit()"
+              (cancelled)="cancelled.emit()"
+              (escaped)="escaped.emit()"
+            />
+          }
         } @else {
           <button
             #write
@@ -209,10 +215,11 @@ function slide(
       min-inline-size: 0;
       min-block-size: var(--control-md);
     }
-    /* At 390 the two modes may not fit beside the face: they wrap rather than push the page sideways. */
+    /* The two modes on one line, never wrapped inside their outline; under 640 the composer of a request gives them the face's column (below). */
     .modes .wl-segmented {
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       max-inline-size: 100%;
+      white-space: nowrap;
     }
     .modes button {
       gap: var(--space-6);
@@ -343,6 +350,13 @@ function slide(
       :host(.divided)::after {
         inset-inline: var(--entries-inset, var(--space-16));
       }
+      /* On a request the composer takes the whole width, without the face, so both modes stand on one line (Customer Service prototype, screen 8 at 390). */
+      :host(.request) .face {
+        display: none;
+      }
+      :host(.request) .span {
+        grid-column: 1 / -1;
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -352,6 +366,13 @@ function slide(
       }
       :host(.divided)::after {
         inset-inline: var(--entries-inset, var(--space-16));
+      }
+      /* On a request the composer takes the whole width, without the face, so both modes stand on one line (Customer Service prototype, screen 8 at 390). */
+      :host(.request) .face {
+        display: none;
+      }
+      :host(.request) .span {
+        grid-column: 1 / -1;
       }
     }
   `,
@@ -439,6 +460,13 @@ export class CommentComposer {
       },
       { capture: true },
     );
+  }
+
+  /** Internal note or Reply to customer: what the open editor holds is written to the mode it was typed in first, then the mode changes. */
+  protected pick(mode: 'note' | 'reply'): void {
+    if (mode === this.mode()) return;
+    this.form()?.flush();
+    this.modeChange.emit(mode);
   }
 
   /** The collapsed button: after a send or a cancel. */

@@ -130,6 +130,11 @@ export class CommentForm {
       plain.setSelectionRange(plain.value.length, plain.value.length);
   }
 
+  /** What is in the editor now goes out as `value` at once, not after the typing rests. */
+  flush(): void {
+    this.field().flush();
+  }
+
   protected escape(): void {
     this.field().flush();
     this.escaped.emit();

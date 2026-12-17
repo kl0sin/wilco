@@ -566,6 +566,14 @@ export class IssueEditor {
     const kept = WRITTEN.test(this.composerDraft()) && this.storeComposer(true);
     if (!kept && person) dropDraft(person, this.composerKey());
     this.shutComposer();
+    if (this.composerMode() === 'reply') {
+      // A reply closed by Escape waits as the reply's draft; the composer is back on the internal note, its own kept draft said.
+      this.composerMode.set('note');
+      this.composerKept.set(
+        WRITTEN.test(this.keptComposer()?.markdown ?? '') && !!this.keptComposer()?.closed,
+      );
+      return kept;
+    }
     this.composerKept.set(kept);
     return kept;
   }

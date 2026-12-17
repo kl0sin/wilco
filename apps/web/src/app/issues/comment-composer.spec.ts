@@ -305,13 +305,16 @@ describe('CommentComposer', () => {
     [draft]="''"
     [reply]="reply"
     [mode]="mode()"
+    [sending]="sending()"
     (modeChange)="mode.set($event)"
+    (typed)="events.push('typed ' + mode() + ': ' + $event)"
     (send)="events.push('send')"
   />`,
 })
 class ReplyHost {
   readonly person = ANNA;
   readonly open = signal(true);
+  readonly sending = signal(false);
   readonly mode = signal<'note' | 'reply'>('note');
   readonly reply = {
     first: 'Lena P.',
@@ -360,6 +363,30 @@ describe('CommentComposer on a request (Customer Service plan, Task 7)', () => {
       new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
     );
     await fixture.whenStable();
-    expect(fixture.componentInstance.events).toEqual([]);
+    expect(fixture.componentInstance.events).not.toContain('send');
+  });
+
+  it('mounts a form of its own per mode, named by it, takes nothing the other mode wrote, and holds the modes while sending (review B1, minor 2)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) }],
+    });
+    const fixture = TestBed.createComponent(ReplyHost);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const field = () => el.querySelector('app-description-field textarea') as HTMLTextAreaElement;
+    const note = field();
+    expect(note.getAttribute('aria-label')).toBe('Internal note');
+    note.value = 'A note for the team only';
+    note.dispatchEvent(new Event('input'));
+    el.querySelectorAll<HTMLButtonElement>('.modes button')[1]!.click();
+    await fixture.whenStable();
+    expect(field()).not.toBe(note);
+    expect([field().getAttribute('aria-label'), field().value]).toEqual(['Reply to customer', '']);
+    expect(fixture.componentInstance.events).toEqual(['typed note: A note for the team only']);
+    fixture.componentInstance.sending.set(true);
+    await fixture.whenStable();
+    expect(
+      [...el.querySelectorAll<HTMLButtonElement>('.modes button')].map((b) => b.disabled),
+    ).toEqual([true, true]);
   });
 });
