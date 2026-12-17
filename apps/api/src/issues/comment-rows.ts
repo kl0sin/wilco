@@ -24,9 +24,12 @@ export async function readComments(
       .execute(),
     db
       .selectFrom('issue_comment as c')
-      // A customer's comment carries their company's mark: its short name, else its name.
-      .leftJoin('customer_person as p', 'p.user_id', 'c.author_id')
-      .leftJoin('customer_company as cc', 'cc.id', 'p.company_id')
+      // A customer's comment carries the mark of the request's company (its short name, else its name), by where the text came from: it stays theirs after the person leaves the company or moves to another.
+      .innerJoin('user as a', 'a.id', 'c.author_id')
+      .innerJoin('issue as i', 'i.id', 'c.issue_id')
+      .leftJoin('customer_company as cc', (join) =>
+        join.onRef('cc.id', '=', 'i.customer_company_id').on('a.kind', '=', 'customer'),
+      )
       .select([
         'c.id',
         'c.author_id',

@@ -105,7 +105,7 @@ describe('request replies and solves', () => {
     ).toMatchObject({ visibility: 'public', customer: { company: 'Northwind' } });
   });
 
-  it('refuses a reply on an issue that is no request, one with a mention, and one after the company lost access', async () => {
+  it('refuses a reply on an issue that is no request, one with a mention written or edited in, and one after the company lost access', async () => {
     const team = await seedIssue('DSP', 'Rotate the dock keys', d.anna.userId);
     await comment(team.key, 'Hello', 'public')
       .expect(422)
@@ -114,10 +114,34 @@ describe('request replies and solves', () => {
     await comment(key, `${mentionForm(d.anna.userId, 'Anna K.')} look`, 'public')
       .expect(422)
       .expect((answer) => expect(answer.body.code).toBe('reply_mentions'));
+    const reply = commentSchema.parse(
+      (await comment(key, 'On our list.', 'public').expect(201)).body,
+    );
+    await client(d.app, d.piotr)
+      .patch(`/comments/${reply.id}`, {
+        body: `${mentionForm(d.anna.userId, 'Anna K.')} on our list.`,
+        version: reply.version,
+      })
+      .expect(422)
+      .expect((answer) => expect(answer.body.code).toBe('reply_mentions'));
+    expect(
+      commentSchema.parse((await client(d.app, d.anna).get(`/comments/${reply.id}`)).body).body,
+    ).toBe('On our list.');
     await client(d.app, d.anna)
       .delete(`/projects/DSP/service/companies/${d.northwind}`)
       .expect(200);
     await comment(key, 'Still there?', 'public').expect(422);
+    await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
+  });
+
+  it('marks nothing solved and mails nobody once the company lost access', async () => {
+    const lost = await requestOf((await d.raise(d.lena, 'Forklift 2 battery flat')).number);
+    await client(d.app, d.anna)
+      .delete(`/projects/DSP/service/companies/${d.northwind}`)
+      .expect(200);
+    await move(lost.key, 'Done');
+    expect(await mails(lost.id, 'solved')).toEqual([]);
+    expect((await clocks(lost.id)).solved_at).toBeNull();
     await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
   });
 
@@ -197,5 +221,37 @@ describe('request replies and solves', () => {
       })
       .expect(200);
     expect(await mails(retired.id, 'solved')).toHaveLength(1);
+  });
+
+  // A person removed from the company, then added to another: their message stays the first company's, and its replies reach only the people still in it.
+  it('keeps a removed customer’s message theirs and mails only the people still in the company', async () => {
+    const sent = await d.raise(d.lena, 'Gate 5 barrier stuck');
+    const { id, key } = await requestOf(sent.number);
+    const marek = portalMessageSchema.parse(
+      (
+        await d
+          .portal(d.marek)
+          .post(`/requests/${sent.number}/replies`, { text: 'Gate 6 too.' })
+          .expect(201)
+      ).body,
+    );
+    const read = async () =>
+      commentSchema.parse((await client(d.app, d.anna).get(`/comments/${marek.id}`)).body);
+    await client(d.app, d.anna)
+      .delete(`/customers/${d.northwind}/people/${d.marek.userId}`)
+      .expect(204);
+    expect(await read()).toMatchObject({
+      visibility: 'public',
+      customer: { company: 'Northwind' },
+    });
+    await client(d.app, d.anna)
+      .post(`/customers/${d.oakline}/people`, {
+        email: 'marek@northwind.example',
+        name: 'Marek D.',
+      })
+      .expect(201);
+    expect(await read()).toMatchObject({ customer: { company: 'Northwind' } });
+    await comment(key, 'The barrier is fixed.', 'public').expect(201);
+    expect((await mails(id, 'replied')).map((mail) => mail.to)).toEqual(['lena@northwind.example']);
   });
 });

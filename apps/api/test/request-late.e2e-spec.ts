@@ -80,6 +80,18 @@ describe('late requests', () => {
     expect(await lateRows(answered.id)).toEqual([]);
   });
 
+  it('writes none for a company that lost access, and one once it has it again', async () => {
+    const lost = await raise('Scale reads zero');
+    await client(d.app, d.anna)
+      .delete(`/projects/DSP/service/companies/${d.northwind}`)
+      .expect(200);
+    expect(await watch.run(later())).toBe(0);
+    expect(await lateRows(lost.id)).toEqual([]);
+    await client(d.app, d.anna).put(`/projects/DSP/service/companies/${d.northwind}`).expect(200);
+    expect(await watch.run(later())).toBe(1);
+    expect(await lateRows(lost.id)).toHaveLength(1);
+  });
+
   it('writes none for a project that switched Customer Service off', async () => {
     const off = await raise('Printer jams');
     await client(d.app, d.anna)
