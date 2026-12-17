@@ -15,6 +15,7 @@ const KEY = `Q${run.toUpperCase().slice(-7)}`;
 const COMPANY = `Northwind ${run}`;
 const LENA = { name: `Lena P. ${run}`, email: `lena.${run}@northwind.example` };
 const TITLE = 'Gate 3 scanner offline';
+const FILE = 'gate-3-log.csv';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/sign-in');
@@ -40,15 +41,42 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
   const customer = await customerSession(page, LENA);
   try {
     const number = await raiseRequest(customer, project, TITLE, 'It shows nothing since 9:00.');
+    // The customer's file with the request itself.
+    const uploaded = await customer.post(
+      `/api/v1/portal/requests/${number}/files?name=${encodeURIComponent(FILE)}`,
+      {
+        headers: { 'content-type': 'application/octet-stream' },
+        data: Buffer.from('stop,time\n1,06:00\n'),
+      },
+    );
+    expect(uploaded.ok(), `upload: ${uploaded.status()} ${await uploaded.text()}`).toBe(true);
     const key = await keyOf(page, KEY, TITLE);
     await page.goto(`/issues/${key}`);
 
-    // The request line and the customer's message as the first entry.
+    // The request line and the customer's message as the first entry, with the file they sent; the Description's files and the stream's other rows do not repeat it (review I3).
     await expect(page.getByText(`Request ${number} of ${COMPANY}`)).toBeVisible();
     await expect(page.locator('app-request-line .raised')).toContainText(
       `Raised by ${LENA.name}, ${COMPANY}, through support`,
     );
     await expect(page.locator('.first-entry')).toContainText('It shows nothing since 9:00.');
+    await expect(page.locator('.first-entry')).toContainText(FILE);
+    await expect(page.locator('app-description-card')).not.toContainText(FILE);
+    await expect(
+      page
+        .locator('app-activity-section li')
+        .filter({ hasText: FILE })
+        .filter({
+          hasNot: page.locator('.as-sent'),
+        }),
+    ).toHaveCount(0);
+    // Under Changes the portal's rows stand on their own.
+    const show = page.getByRole('group', { name: 'Show' });
+    await show.getByRole('button', { name: 'Changes', exact: true }).click();
+    await expect(page.locator('app-activity-section li').filter({ hasText: FILE })).not.toHaveCount(
+      0,
+    );
+    await show.getByRole('button', { name: 'Everything', exact: true }).click();
+    await expect(page.locator('.first-entry')).toContainText(FILE);
 
     // An internal note by default: the customer sees nothing new.
     await page.getByRole('button', { name: 'Write an internal note' }).click();

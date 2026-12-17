@@ -52,6 +52,8 @@ test('customer service settings: an Admin turns it on, sets targets, gives a com
   await expect(on).toContainText('I have a question: becomes a Task.');
   await on.getByRole('button', { name: 'Turn on' }).click();
   await expect(service).toHaveAttribute('aria-checked', 'true');
+  // The sidebar's row comes at once, with no reload (review I6).
+  await expect(page.getByRole('link', { name: 'Customer requests', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Kinds of request' })).toBeVisible();
   await expect(page.getByLabel('Label', { exact: true })).toHaveValue('Something is broken');
 
