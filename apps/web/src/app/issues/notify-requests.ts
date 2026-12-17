@@ -42,6 +42,8 @@ export class NotifyRequests {
   private readonly toasts = inject(ToastService);
   protected readonly id = `wl-notify-requests-${++switches}`;
   protected readonly watching = signal<boolean | null>(null);
+  /** Nobody is on the list: a new or late request reaches nobody's For you (team review I1). */
+  readonly nobody = signal(false);
   protected readonly busy = signal(false);
 
   private get path(): string {
@@ -56,6 +58,7 @@ export class NotifyRequests {
           void trackPending(this.tasks, async () => {
             const answer = await this.api.get(this.path, projectServiceSchema);
             this.watching.set(answer.ok ? answer.data.watching : null);
+            this.nobody.set(answer.ok && answer.data.watchers.length === 0);
           }),
       );
     });
@@ -70,7 +73,9 @@ export class NotifyRequests {
       ? await this.api.put(path, {}, projectServiceSchema)
       : await this.api.delete(path, projectServiceSchema);
     this.busy.set(false);
-    if (answer.ok) this.watching.set(answer.data.watching);
-    else this.toasts.show($localize`Notifying was not changed. Try again.`);
+    if (answer.ok) {
+      this.watching.set(answer.data.watching);
+      this.nobody.set(answer.data.watchers.length === 0);
+    } else this.toasts.show($localize`Notifying was not changed. Try again.`);
   }
 }

@@ -96,6 +96,44 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     expect(el.textContent).not.toMatch(/\b[23] (requests|waiting)\b/);
   });
 
+  it('says when nobody hears about requests, until the viewer switches on Notify me (team review I1)', async () => {
+    const service = {
+      enabled: true,
+      publicName: null,
+      info: '',
+      supportHours: '',
+      contact: '',
+      link: null,
+      targets: { firstReplyMinutes: null, solveMinutes: null, workingHours: null, timeZone: null },
+      kinds: [],
+      companies: [],
+      others: [],
+      watchers: [] as { id: string; name: string; image: null }[],
+      watching: false,
+      mailReady: true,
+      dayMinutes: 1440,
+      pace: null,
+      version: 1,
+    };
+    const me = { id: id(1), name: 'Anna K.', image: null };
+    const { el, text, harness } = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(QUEUE),
+      'GET /projects/FLT/service': ok(service),
+    });
+    expect(text(el.querySelector('.nobody'))).toBe(
+      'Nobody hears about new or late requests. Switch on Notify me about requests.',
+    );
+    harness.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const heard = await render('/projects/FLT/requests', {
+      'GET /projects/FLT/requests': ok(QUEUE),
+      'GET /projects/FLT/service': ok({ ...service, watchers: [me], watching: true }),
+    });
+    expect(heard.el.querySelector('app-notify-requests')?.textContent).toContain('Notify me');
+    expect(heard.el.querySelector('.nobody')).toBeNull();
+  });
+
   it('filters by company from the address and says when nothing from it waits', async () => {
     const { el, text, harness } = await render(`/projects/FLT/requests?company=${id(82)}`, {
       [`GET /projects/FLT/requests?company=${id(82)}`]: ok({ ...QUEUE, waiting: [], replied: [] }),

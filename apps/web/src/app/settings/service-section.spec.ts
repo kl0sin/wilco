@@ -210,6 +210,26 @@ describe('ServiceSection', () => {
     );
   });
 
+  it('says when nobody hears about requests, with the way to fix it, and nothing once somebody does (team review I1)', async () => {
+    const admin = await render(SERVICE);
+    expect(text(admin.el.querySelector('.nobody'))).toBe(
+      'Nobody hears about new or late requests. Switch on Notify me about requests, or add a person of the team.',
+    );
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const member = await render(SERVICE, { settings: settingsAs('Member') });
+    expect(text(member.el.querySelector('.nobody'))).toBe(
+      'Nobody hears about new or late requests. Switch on Notify me about requests.',
+    );
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const heard = await render({
+      ...SERVICE,
+      watchers: [{ id: id(91), name: 'Piotr', image: null }],
+    });
+    expect(heard.el.querySelector('.nobody')).toBeNull();
+  });
+
   it('shows a Member the page to read, with only “Notify me about requests” to switch', async () => {
     const { el, fixture, calls } = await render(SERVICE, {
       settings: settingsAs('Member'),

@@ -296,6 +296,22 @@ function keep<T>(
                   They follow each new request as it arrives, and hear of every customer message in
                   For you.
                 </p>
+                @if (!service.watchers.length) {
+                  <!-- Nobody would hear about a new or late request (team review I1): said, with the way to fix it. -->
+                  <p class="lead nobody">
+                    @if (editable()) {
+                      <ng-container i18n
+                        >Nobody hears about new or late requests. Switch on Notify me about
+                        requests, or add a person of the team.</ng-container
+                      >
+                    } @else {
+                      <ng-container i18n
+                        >Nobody hears about new or late requests. Switch on Notify me about
+                        requests.</ng-container
+                      >
+                    }
+                  </p>
+                }
                 <div class="wl-card card">
                   <div class="switch-row">
                     <div>

@@ -83,9 +83,15 @@ import { RequestsStore } from './requests.store';
               [values]="company() ? [company()!] : []"
               (valuesChange)="choose($event[0] ?? null)"
             />
-            <app-notify-requests class="notify" [projectKey]="key()" />
+            <app-notify-requests #notify class="notify" [projectKey]="key()" />
           </div>
         </app-page-header>
+        @if (notify.nobody()) {
+          <!-- Nobody would hear about a new or late request (team review I1): said, with the way to fix it. -->
+          <p class="nobody" i18n>
+            Nobody hears about new or late requests. Switch on Notify me about requests.
+          </p>
+        }
         @if (store.state() === 'failed') {
           <app-page-state
             kind="failed"
@@ -307,6 +313,10 @@ import { RequestsStore } from './requests.store';
     }
     .none {
       margin: 0;
+    }
+    .nobody {
+      margin: 0 0 var(--space-16);
+      color: var(--text2);
     }
     .hint {
       margin: var(--space-32) 0 0;
