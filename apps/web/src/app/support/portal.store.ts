@@ -1,4 +1,12 @@
-import { DOCUMENT, Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
+import {
+  DOCUMENT,
+  Injectable,
+  LOCALE_ID,
+  PendingTasks,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   portalMeSchema,
   portalProjectListSchema,
@@ -42,6 +50,16 @@ export class PortalStore {
   /** A team member's preview: nothing can be sent. Unknown until the portal has answered, so no write is drawn before. */
   readonly preview = computed(() => this.answer()?.preview ?? null);
   readonly mayWrite = computed(() => this.answer() !== null && this.preview() === null);
+  /** Nobody else of the company can sign in: "Your requests", "Only you and <Org> see it". */
+  readonly alone = computed(() => this.answer()?.company.alone ?? false);
+  private readonly locale = inject(LOCALE_ID);
+  /** Who of the company sees its requests, the person first ("you, Marek D. and Ola S."), "others" for those beyond three: names, never a count. */
+  readonly people = computed(() => {
+    const company = this.answer()?.company;
+    if (!company) return '';
+    const names = [$localize`you`, ...company.others, ...(company.more ? [$localize`others`] : [])];
+    return new Intl.ListFormat(this.locale, { type: 'conjunction' }).format(names);
+  });
   private seq = 0;
   /** The files on their way or failed, in the order given. */
   readonly uploads = signal<readonly PortalUpload[]>([]);

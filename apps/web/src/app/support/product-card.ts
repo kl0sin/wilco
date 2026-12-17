@@ -9,14 +9,24 @@ import { PortalGlyph } from './portal-glyph';
 import { portalMarkdown } from './portal-markdown';
 import { initials } from './portal-marks';
 
-/** A phone number in a contact line: seven digits or more, with spaces, dashes or brackets between, a + before. */
-const PHONE = /\+?\d[\d ()-]{5,}\d/g;
+/** A run of digit groups, brackets allowed around a group, spaces or dashes between, a + before. */
+const DIGITS = /\+?\(?\d+\)?(?:[ -]\(?\d+\)?)*/g;
+/** A date written with dashes (2026-12-17, 17-12-2026). */
+const DATE = /^(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}-\d{1,2}-\d{4})$/;
+
+/** A phone number: 7 to 15 digits, either after a + or in three groups or more, and not a date. A bare run of digits (an order number) or two groups is not one. */
+function isPhone(run: string): boolean {
+  const digits = run.replace(/\D/g, '').length;
+  const groups = run.split(/[ -]/).length;
+  return digits >= 7 && digits <= 15 && (run.startsWith('+') || groups >= 3) && !DATE.test(run);
+}
 
 /** A contact line cut into words and phone numbers, each number with its `tel:` address. */
 export function contactParts(line: string): { text: string; tel: string | null }[] {
   const parts: { text: string; tel: string | null }[] = [];
   let at = 0;
-  for (const match of line.matchAll(PHONE)) {
+  for (const match of line.matchAll(DIGITS)) {
+    if (!isPhone(match[0])) continue;
     if (match.index > at) parts.push({ text: line.slice(at, match.index), tel: null });
     parts.push({ text: match[0], tel: `tel:${match[0].replace(/[^\d+]/g, '')}` });
     at = match.index + match[0].length;

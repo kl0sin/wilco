@@ -11,7 +11,16 @@ import { PORTAL_XHR } from './portal.client';
 import { portalMarkdown } from './portal-markdown';
 import { PortalRequestPage } from './request-page';
 import { SupportShell } from './support-shell';
-import { DEPOT, DISPATCH, LENA_ME, PREVIEW_ME, PRODUCTS, REQUEST_14, ROWS } from './testing';
+import {
+  DEPOT,
+  DISPATCH,
+  IZA_ME,
+  LENA_ME,
+  PREVIEW_ME,
+  PRODUCTS,
+  REQUEST_14,
+  ROWS,
+} from './testing';
 
 const FILE = '019aa0c0-0000-7000-8000-0000000f0002';
 const PICTURE_REPLY: PortalRequest = {
@@ -20,7 +29,7 @@ const PICTURE_REPLY: PortalRequest = {
     ...REQUEST_14.messages,
     {
       id: '019aa0c0-0000-7000-8000-00000000f104',
-      by: { name: 'Piotr', image: null, team: true },
+      by: { name: 'Piotr', image: null, team: true, you: false },
       at: '2026-12-15T09:00:00.000Z',
       text: `The fix is in. ![The export](/api/v1/portal/files/${FILE}) [Old picture](javascript:alert(1)) <b>raw</b>`,
       files: [],
@@ -147,6 +156,32 @@ describe('New request', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/support/requests/16');
   });
+  it('offers the products and kinds as many across as fit, each product with its tile', async () => {
+    const { harness, host } = await open('/support/new');
+    const products = host.querySelector('app-radio-tiles')!;
+    expect(
+      [...products.querySelectorAll('.heading')].map((heading) => [
+        heading.querySelector('app-project-tile')?.textContent?.trim(),
+        heading.querySelector('.name')?.textContent,
+      ]),
+    ).toEqual([
+      ['D', 'Dispatch'],
+      ['DF', 'Depot floor'],
+      ['YC', 'Yard check'],
+    ]);
+    expect(getComputedStyle(products).getPropertyValue('--radio-tiles-columns')).toContain(
+      'auto-fit',
+    );
+    (host.querySelector(`input[value="${DISPATCH.id}"]`) as HTMLInputElement).click();
+    await harness.fixture.whenStable();
+    expect(host.querySelectorAll('app-radio-tiles').length).toBe(2);
+  });
+  it('for a company of one: nobody else will see it', async () => {
+    const { text } = await open('/support/new', { me: IZA_ME });
+    expect(text()).toContain('Harbor Systems answers here.');
+    expect(text()).toContain('Answer on the request’s page.');
+    expect(text()).not.toContain('Everyone at');
+  });
   it('in a preview, opens the portal’s start instead', async () => {
     sessionStorage.setItem(
       'wilco.portal-preview',
@@ -170,13 +205,24 @@ describe('A request’s page', () => {
       'Route export leaves out the last stop',
     );
     expect(text()).toContain('The team replied');
-    expect(text()).toContain('Opened by Marek D. on Mon 14 Dec');
+    expect(text(host.querySelector('.line'))).toContain(
+      'Something is broken · opened by Marek D. on Mon 14 Dec',
+    );
     const messages = [...host.querySelectorAll('app-message-entry')];
+    // Lena's own message: "You".
     expect(messages.map((each) => text(each.querySelector('.head b')))).toEqual([
       'Marek D.',
       'Piotr',
-      'Lena P.',
+      'You',
     ]);
+    expect(text(host.querySelector('aside .names'))).toBe(
+      'Everyone at Northwind Logistics: you, Marek D., and Ola S., and Harbor Systems.',
+    );
+    // A customer's text keeps its spaces and line breaks; their files read as links.
+    expect(getComputedStyle(messages[0]!.querySelector('.text')!).whiteSpace).toBe('pre-wrap');
+    expect(
+      getComputedStyle(messages[0]!.querySelector('app-portal-files a')!).textDecorationLine,
+    ).toBe('underline');
     expect(text(messages[1]!.querySelector('.from'))).toContain('Harbor Systems');
     expect(messages[1]!.querySelector('.prose strong')?.textContent).toBe('18:00');
     expect(messages[0]!.querySelector('.text')?.textContent).toContain(
@@ -222,16 +268,23 @@ describe('A request’s page', () => {
     expect(calls.filter((call) => call.path === '/portal/requests/14').length).toBe(2);
   });
   it.each([
-    ['solved', 'Solved.'],
-    ['closed', 'Closed.'],
+    ['solved', '2026-12-16T09:00:00.000Z', 'Solved today.'],
+    ['closed', '2026-12-15T09:00:00.000Z', 'Closed yesterday.'],
+    ['solved', '2026-12-14T09:00:00.000Z', 'Solved on Mon 14 Dec.'],
+    ['closed', null, 'Closed.'],
   ] as const)(
-    'a %s request has no box, but Raise a new request that follows it',
-    async (state, said) => {
+    'a %s request (%s) has no box, but Raise a new request that follows it',
+    async (state, finishedAt, said) => {
       const { host, text, button } = await open('/support/requests/14', {
-        routes: { 'GET /portal/requests/14': { status: 200, body: { ...REQUEST_14, state } } },
+        routes: {
+          'GET /portal/requests/14': {
+            status: 200,
+            body: { ...REQUEST_14, state, finishedAt },
+          },
+        },
       });
       expect(host.querySelector('textarea')).toBeNull();
-      expect(text()).toContain(said);
+      expect(text(host.querySelector('.said'))).toBe(said);
       expect(button('Raise a new request')?.getAttribute('href')).toBe(
         `/support/new?product=${DISPATCH.id}&follows=14`,
       );
@@ -264,6 +317,19 @@ describe('A request’s page', () => {
     const { host, text } = await open('/support/requests/14', { me: PREVIEW_ME });
     expect(host.querySelector('textarea')).toBeNull();
     expect(text()).not.toContain('Raise a new request');
+  });
+  it('for a company of one: “you” opened it, and only the organisation sees it besides', async () => {
+    const { host, text } = await open('/support/requests/14', {
+      me: IZA_ME,
+      routes: {
+        'GET /portal/requests/14': {
+          status: 200,
+          body: { ...REQUEST_14, raisedBy: 'Iza K.', raisedByYou: true, kind: null },
+        },
+      },
+    });
+    expect(text(host.querySelector('.line'))).toContain('Opened by you on Mon 14 Dec');
+    expect(text(host.querySelector('aside .names'))).toBe('Only you and Harbor Systems.');
   });
   it('a number that is not the company’s is not found', async () => {
     const { host } = await open('/support/requests/99');

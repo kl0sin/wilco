@@ -8,17 +8,19 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { portalRequestSchema } from '@wilco/contracts';
+import { portalRequestSchema, type PortalProject } from '@wilco/contracts';
 import { trackPending } from '../api/pending';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
 import { FormField } from '../ui/molecules/form-field';
+import { ProjectTile } from '../ui/atoms/project-tile';
 import { PageHeader } from '../ui/molecules/page-header';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { PortalFiles } from './message-entry';
 import { PortalGlyph } from './portal-glyph';
+import { initials } from './portal-marks';
 import { PortalClient } from './portal.client';
 import { PortalStore } from './portal.store';
 import { ProductFacts } from './product-card';
@@ -37,6 +39,7 @@ import { ChosenFiles } from './reply-box';
     PortalFiles,
     PortalGlyph,
     ProductFacts,
+    ProjectTile,
     RadioTile,
     RadioTiles,
     RouterLink,
@@ -48,10 +51,16 @@ import { ChosenFiles } from './reply-box';
       <a crumb appLink tone="crumb" routerLink="/support"
         ><app-icon name="chevron-left" [size]="12" />{{ back() }}</a
       >
-      <span lead i18n
-        >Everyone at {{ me.company.name }} will see it. {{ me.organisation.name }} answers
-        here.</span
-      >
+      <span lead>
+        @if (store.alone()) {
+          <ng-container i18n>{{ me.organisation.name }} answers here.</ng-container>
+        } @else {
+          <ng-container i18n
+            >Everyone at {{ me.company.name }} will see it. {{ me.organisation.name }} answers
+            here.</ng-container
+          >
+        }
+      </span>
     </app-page-header>
     <div class="two">
       <form class="wl-card form" novalidate (submit)="send($event)">
@@ -75,12 +84,16 @@ import { ChosenFiles } from './reply-box';
             (valueChange)="productError.set(null); kindError.set(null)"
           >
             @for (each of products; track each.id) {
-              <app-radio-tile [value]="each.id" [heading]="each.name" />
+              <app-radio-tile [value]="each.id" [heading]="each.name">
+                <app-project-tile lead [project]="tile(each)" [size]="24" />
+              </app-radio-tile>
             }
           </app-radio-tiles>
         } @else if (chosen(); as only) {
-          <p class="fixed" i18n>
-            About <b>{{ only.name }}</b>
+          <p class="fixed">
+            <app-project-tile [project]="tile(only)" [size]="24" /><span i18n
+              >About <b>{{ only.name }}</b></span
+            >
           </p>
         }
         @if (kinds().length > 1) {
@@ -174,8 +187,15 @@ import { ChosenFiles } from './reply-box';
             }
           </li>
           <li i18n>Someone answers here, in support hours. You get an email.</li>
-          <li i18n>
-            Answer on the request’s page. Everyone at {{ me.company.name }} can follow it.
+          <li>
+            @if (store.alone()) {
+              <ng-container i18n>Answer on the request’s page.</ng-container>
+            } @else {
+              <ng-container i18n
+                >Answer on the request’s page. Everyone at {{ me.company.name }} can follow
+                it.</ng-container
+              >
+            }
           </li>
         </ol>
         @if (chosen(); as product) {
@@ -188,7 +208,15 @@ import { ChosenFiles } from './reply-box';
   styles: `
     :host {
       --step: 22px;
+      --choice-min: 200px;
       display: block;
+    }
+    /* The choices as the approved screen draws them: as many across as fit (three products, three kinds), the product's tile beside its name. */
+    app-radio-tiles {
+      --radio-tiles-columns: repeat(auto-fit, minmax(var(--choice-min), 1fr));
+    }
+    app-radio-tile {
+      --radio-tile-heading-line: var(--space-24);
     }
     .two {
       display: grid;
@@ -215,6 +243,9 @@ import { ChosenFiles } from './reply-box';
       color: var(--text3);
     }
     .fixed {
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
       margin: 0;
       color: var(--text2);
     }
@@ -319,6 +350,10 @@ export class PortalNewRequestPage {
   private readonly tasks = inject(PendingTasks);
   private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
   protected readonly files = new ChosenFiles();
+  protected readonly tile = (product: PortalProject) => ({
+    id: product.id,
+    key: initials(product.name),
+  });
   protected readonly filesLabel = $localize`Files to send`;
   /** The chosen product's id: `?product=` when it is one of the company's, the only one, else none yet. */
   protected readonly product = linkedSignal(() => {

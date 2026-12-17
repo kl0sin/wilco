@@ -30,7 +30,7 @@ import { StateWords, finished } from './state-words';
                     @if (!oneProduct()) {
                       <app-project-tile
                         [project]="{ id: row.project.id, key: tileKey(row.project.name) }"
-                        [size]="16"
+                        [size]="24"
                       />
                       <span>{{ row.project.name }} ·</span>
                     }
@@ -53,23 +53,31 @@ import { StateWords, finished } from './state-words';
                       }
                     }
                     <span>
+                      @let last = row.lastByYou ? you : row.lastBy;
                       @if (row.state === 'team_replied') {
                         <ng-container i18n
-                          ><b>{{ row.lastBy }}</b> replied</ng-container
+                          ><b>{{ last }}</b> replied</ng-container
                         >
                       } @else if (!done(row)) {
                         <ng-container i18n
-                          ><b>{{ row.lastBy }}</b> wrote</ng-container
+                          ><b>{{ last }}</b> wrote</ng-container
                         >
                       } @else {
-                        <b>{{ row.lastBy }}</b>
+                        <b>{{ last }}</b>
                       }
                       · {{ row.lastAt | lastChange }}
                     </span>
                   </span>
                   @if (!oneProduct()) {
                     <span class="by"
-                      ><span class="narrow" i18n>Opened by </span><b>{{ row.raisedBy }}</b></span
+                      ><span class="narrow" i18n>Opened by </span
+                      ><b>
+                        @if (row.raisedByYou) {
+                          <span class="wide" i18n>You</span><span class="narrow" i18n>you</span>
+                        } @else {
+                          {{ row.raisedBy }}
+                        }
+                      </b></span
                     >
                   }
                 </span>
@@ -161,10 +169,6 @@ import { StateWords, finished } from './state-words';
     .meta {
       display: contents;
     }
-    .state {
-      font-size: var(--fs-small);
-      color: var(--text2);
-    }
     .last,
     .by {
       font-size: var(--fs-small);
@@ -208,6 +212,9 @@ import { StateWords, finished } from './state-words';
       .narrow {
         display: inline;
       }
+      .wide {
+        display: none;
+      }
     }
   `,
 })
@@ -219,4 +226,5 @@ export class RequestList {
   readonly oneProduct = input(false, { transform: booleanAttribute });
   protected readonly tileKey = (name: string) => initials(name);
   protected readonly done = (row: PortalRequestRow) => finished(row.state);
+  protected readonly you = $localize`You`;
 }

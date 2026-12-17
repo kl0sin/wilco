@@ -77,6 +77,7 @@ export interface PortalFileLine {
   styles: `
     :host {
       --bar-h: 2px;
+      --file-link-offset: 3px;
       display: block;
     }
     ul {
@@ -116,6 +117,9 @@ export interface PortalFileLine {
       display: inline-flex;
       align-items: center;
       min-block-size: var(--space-24);
+      text-decoration: underline;
+      text-decoration-color: var(--hairline2);
+      text-underline-offset: var(--file-link-offset);
     }
     .size {
       color: var(--text3);
@@ -176,7 +180,7 @@ export class PortalFiles {
       <app-person-disc [name]="message.by.name" [size]="28" />
     }
     <p class="head">
-      <b>{{ message.by.name }}</b>
+      <b>{{ message.by.you ? you : message.by.name }}</b>
       <span class="from"
         >{{ message.by.team ? organisation() : company() }} · {{ message.at | lastChange }}</span
       >
@@ -231,7 +235,7 @@ export class PortalFiles {
     .text {
       margin: var(--space-4) 0 0;
       line-height: var(--lh-long);
-      white-space: pre-line;
+      white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     .prose {
@@ -250,6 +254,7 @@ export class MessageEntry {
   /** A file's address: `PortalClient.fileUrl`, with the preview in a preview. */
   readonly fileUrl = input.required<(id: string) => string>();
   protected readonly filesLabel = $localize`Files`;
+  protected readonly you = $localize`You`;
   protected readonly html = computed(() => portalMarkdown(this.message().text, this.fileUrl()));
   protected readonly files = computed<PortalFileLine[]>(() =>
     this.message().files.map((file) => ({

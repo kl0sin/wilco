@@ -171,6 +171,37 @@ describe('RadioTiles', () => {
   imports: [RadioTiles, RadioTile],
   template: `
     <app-radio-tiles [legend]="text.legend" [(value)]="value">
+      <app-radio-tile value="a" [heading]="text.a"><i lead></i></app-radio-tile>
+    </app-radio-tiles>
+  `,
+})
+class Led {
+  readonly value = signal('');
+  protected readonly text = { legend: 'Product', a: 'Dispatch' };
+}
+
+describe('RadioTile’s lead and the columns', () => {
+  it('puts a projected lead between the dot and the heading, and draws two across unless told', async () => {
+    const fixture = TestBed.createComponent(Led);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const heading = el.querySelector('.heading')!;
+    expect([...heading.children].map((child) => child.className || child.tagName)).toEqual([
+      'dot',
+      'I',
+      'name',
+    ]);
+    expect(el.querySelector('.body')?.textContent?.trim()).toBe('');
+    expect(declared(el.querySelector('.tiles')!, 'grid-template-columns')).toBe(
+      'var(--radio-tiles-columns, repeat(2, minmax(0, 1fr)))',
+    );
+  });
+});
+
+@Component({
+  imports: [RadioTiles, RadioTile],
+  template: `
+    <app-radio-tiles [legend]="text.legend" [(value)]="value">
       <app-radio-tile value="a" [heading]="text.a">
         @if (shown()) {
           {{ text.body }}

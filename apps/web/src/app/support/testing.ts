@@ -10,12 +10,25 @@ export const YARD_ID = '019aa0c0-0000-7000-8000-00000000d003';
 export const LENA_ME: PortalMe = {
   person: { id: LENA_ID, name: 'Lena P.', image: null },
   email: 'lena@northwind.example',
-  company: { name: 'Northwind Logistics' },
+  company: {
+    name: 'Northwind Logistics',
+    alone: false,
+    others: ['Marek D.', 'Ola S.'],
+    more: false,
+  },
   organisation: { name: 'Harbor Systems' },
   preview: null,
 };
 /** Anna K.'s preview of Northwind as Lena P. sees it. */
 export const PREVIEW_ME: PortalMe = { ...LENA_ME, email: null, preview: { cut: false } };
+/** Iza K., a company of one. */
+export const IZA_ME: PortalMe = {
+  person: { id: '019aa0c0-0000-7000-8000-00000000c102', name: 'Iza K.', image: null },
+  email: 'iza@iza.example',
+  company: { name: 'Iza K.', alone: true, others: [], more: false },
+  organisation: { name: 'Harbor Systems' },
+  preview: null,
+};
 
 const kind = (id: string, label: string, description: string) => ({ id, label, description });
 export const KINDS = [
@@ -88,8 +101,10 @@ const row = (
   title,
   project: { id: project.id, name: project.name },
   raisedBy,
+  raisedByYou: raisedBy === 'Lena P.',
   state,
   lastBy,
+  lastByYou: lastBy === 'Lena P.',
   lastAt,
 });
 export const ROWS: readonly PortalRequestRow[] = [
@@ -155,11 +170,14 @@ export const REQUEST_14: PortalRequest = {
   title: 'Route export leaves out the last stop',
   project: { id: DISPATCH_ID, name: 'Dispatch' },
   raisedBy: 'Marek D.',
+  raisedByYou: false,
+  kind: 'Something is broken',
   state: 'team_replied',
+  finishedAt: null,
   messages: [
     {
       id: '019aa0c0-0000-7000-8000-00000000f101',
-      by: { name: 'Marek D.', image: null, team: false },
+      by: { name: 'Marek D.', image: null, team: false, you: false },
       at: '2026-12-14T08:12:00.000Z',
       text: 'Since Friday the route export leaves out the last stop of each route.\nWe export at 6:00 for the morning vans. Today’s export is attached.',
       files: [
@@ -173,14 +191,14 @@ export const REQUEST_14: PortalRequest = {
     },
     {
       id: '019aa0c0-0000-7000-8000-00000000f102',
-      by: { name: 'Piotr', image: null, team: true },
+      by: { name: 'Piotr', image: null, team: true, you: false },
       at: '2026-12-14T10:40:00.000Z',
       text: 'Thanks, Marek. We see it too: a stop after **18:00** drops out of the export. Until then, the [PDF export](https://help.harbor.example/pdf) has every stop.',
       files: [],
     },
     {
       id: '019aa0c0-0000-7000-8000-00000000f103',
-      by: { name: 'Lena P.', image: null, team: false },
+      by: { name: 'Lena P.', image: null, team: false, you: true },
       at: '2026-12-14T12:05:00.000Z',
       text: 'Same at the Gdańsk depot: both morning routes miss their last stop.',
       files: [],

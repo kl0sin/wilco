@@ -18,6 +18,7 @@ import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
+import { calendarDays, lastChange } from '../ui/format/last-change';
 import { sentenceTime } from '../ui/format/relative-time';
 import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
@@ -89,13 +90,7 @@ import { StateWords, finished } from './state-words';
                     The request was finished before your message went. It was not sent.
                   </p>
                 }
-                <p class="said">
-                  @if (request.state === 'solved') {
-                    <ng-container i18n>Solved.</ng-container>
-                  } @else {
-                    <ng-container i18n>Closed.</ng-container>
-                  }
-                </p>
+                <p class="said">{{ finishedWords() }}</p>
                 @if (store.mayWrite()) {
                   <p class="more">
                     <ng-container i18n>Need more help with this?</ng-container>&ngsp;<a
@@ -134,8 +129,15 @@ import { StateWords, finished } from './state-words';
           </section>
           <section class="wl-card side" aria-labelledby="portal-who">
             <h2 id="portal-who" i18n>Who sees this</h2>
-            <p class="names" i18n>
-              Everyone at {{ me.company.name }}, and {{ me.organisation.name }}.
+            <p class="names">
+              @if (store.alone()) {
+                <ng-container i18n>Only you and {{ me.organisation.name }}.</ng-container>
+              } @else {
+                <ng-container i18n
+                  >Everyone at {{ me.company.name }}: <b>{{ store.people() }}</b>, and
+                  {{ me.organisation.name }}.</ng-container
+                >
+              }
             </p>
           </section>
         </aside>
@@ -277,6 +279,10 @@ import { StateWords, finished } from './state-words';
       font-size: var(--fs-small);
       color: var(--text2);
     }
+    .names b {
+      font-weight: var(--fw-medium);
+      color: var(--text);
+    }
     @container sheet (width < 1000px) {
       .two {
         grid-template-columns: minmax(0, 1fr);
@@ -329,15 +335,35 @@ export class PortalRequestPage {
   protected readonly back = computed(() =>
     this.store.projects().length === 1 ? this.store.projects()[0]!.name : $localize`Requests`,
   );
-  /** "Opened by Marek D. on 3 Nov", or "… 2 hours ago" while it is recent. */
+  /** "Something is broken · opened by Marek D. on 3 Nov" (the kind first while one names it; "you" for the person's own), or "… 2 hours ago" while it is recent. */
   protected readonly opened = computed(() => {
     const request = this.request();
     const first = request?.messages[0];
     if (!request || !first) return '';
     const { words, on } = sentenceTime(new Date(first.at), this.now(), this.locale);
+    const by = request.raisedByYou ? $localize`you` : request.raisedBy;
+    const kind = request.kind;
+    if (kind)
+      return on
+        ? $localize`${kind}:kind: · opened by ${by}:name: on ${words}:day:`
+        : $localize`${kind}:kind: · opened by ${by}:name: ${words}:time:`;
     return on
-      ? $localize`Opened by ${request.raisedBy}:name: on ${words}:day:`
-      : $localize`Opened by ${request.raisedBy}:name: ${words}:time:`;
+      ? $localize`Opened by ${by}:name: on ${words}:day:`
+      : $localize`Opened by ${by}:name: ${words}:time:`;
+  });
+  /** "Solved today.", "Closed yesterday.", "Solved on Mon 14 Dec.": when it was finished, in the viewer's days. */
+  protected readonly finishedWords = computed(() => {
+    const request = this.request();
+    if (!request) return '';
+    const solved = request.state === 'solved';
+    const at = request.finishedAt ? new Date(request.finishedAt) : null;
+    if (!at) return solved ? $localize`Solved.` : $localize`Closed.`;
+    const now = this.now();
+    const days = calendarDays(at, now);
+    if (days <= 0) return solved ? $localize`Solved today.` : $localize`Closed today.`;
+    if (days === 1) return solved ? $localize`Solved yesterday.` : $localize`Closed yesterday.`;
+    const day = lastChange(at, now, this.locale);
+    return solved ? $localize`Solved on ${day}:day:.` : $localize`Closed on ${day}:day:.`;
   });
   protected readonly say = computed(() => {
     const request = this.request();

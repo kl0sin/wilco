@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { PortalProject, PortalRequestRow } from '@wilco/contracts';
+import { Lexer, type Token } from 'marked';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -12,6 +13,18 @@ import { PortalStore } from './portal.store';
 import { ProductCard, ProductFacts } from './product-card';
 import { RequestList } from './request-list';
 import { finished } from './state-words';
+
+/** The first block of a product's information as plain words: its Markdown marks and link addresses dropped. Read with the lexer the information is drawn with. */
+export function firstLine(info: string): string {
+  const first = Lexer.lex(info).find((token) => token.type !== 'space');
+  const plain = (list: readonly Token[]): string =>
+    list
+      .map((token) =>
+        'tokens' in token && token.tokens ? plain(token.tokens) : 'text' in token ? token.text : '',
+      )
+      .join('');
+  return first ? plain([first]).replace(/\s+/g, ' ').trim() : '';
+}
 
 /** The status filter's choices (customer-service prototype): open (not finished), the team replied, with the team, finished. No counts. */
 export type ShowFilter = 'open' | 'team_replied' | 'with_team' | 'done';
@@ -49,8 +62,8 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
         <app-project-tile [project]="tile(product)" [size]="48" />
         <div class="text">
           <h1 class="wl-page-title">{{ product.name }}</h1>
-          @if (product.info.trim()) {
-            <p class="lead">{{ firstLine(product.info) }}</p>
+          @if (firstLine(product.info); as lead) {
+            <p class="lead">{{ lead }}</p>
           }
         </div>
         @if (store.mayWrite()) {
@@ -65,7 +78,11 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
       </div>
       <div class="two help-first">
         <div class="main">
-          <h2 class="wl-heading-section" i18n>Requests from {{ me.company.name }}</h2>
+          @if (store.alone()) {
+            <h2 class="wl-heading-section" i18n>Your requests</h2>
+          } @else {
+            <h2 class="wl-heading-section" i18n>Requests from {{ me.company.name }}</h2>
+          }
           <ng-container *ngTemplateOutlet="filters" />
           <app-request-list [rows]="rows()" [label]="listLabel" [none]="none()" oneProduct />
           <ng-container *ngTemplateOutlet="more" />
@@ -73,8 +90,17 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
         <aside class="wl-card side" aria-labelledby="portal-help">
           <h2 id="portal-help" i18n>Getting help</h2>
           <app-product-facts [product]="product" />
-          <p class="names" i18n>
-            Everyone at {{ me.company.name }} sees these requests, and {{ me.organisation.name }}.
+          <p class="names">
+            @if (store.alone()) {
+              <ng-container i18n
+                >Only you and {{ me.organisation.name }} see these requests.</ng-container
+              >
+            } @else {
+              <ng-container i18n
+                >Everyone at {{ me.company.name }} sees these requests:
+                <b>{{ stopped(store.people()) }}</b></ng-container
+              >
+            }
           </p>
         </aside>
       </div>
@@ -82,9 +108,15 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
       <div class="two" [class.with-rail]="products.length > 0">
         <div class="main">
           <app-page-header heading="Requests" i18n-heading>
-            <span lead i18n
-              >Everything {{ me.company.name }} asked {{ me.organisation.name }}.</span
-            >
+            <span lead>
+              @if (store.alone()) {
+                <ng-container i18n>Everything you asked {{ me.organisation.name }}.</ng-container>
+              } @else {
+                <ng-container i18n
+                  >Everything {{ me.company.name }} asked {{ me.organisation.name }}.</ng-container
+                >
+              }
+            </span>
             @if (store.mayWrite()) {
               <a actions appButton="ink" size="xl" routerLink="/support/new"
                 ><app-icon name="plus" [size]="14" /><span i18n>New request</span></a
@@ -235,6 +267,10 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
       font-size: var(--fs-small);
       color: var(--text2);
     }
+    .names b {
+      font-weight: var(--fw-medium);
+      color: var(--text);
+    }
     .product-head {
       display: flex;
       flex-wrap: wrap;
@@ -360,8 +396,8 @@ export class PortalDashboardPage {
     return { id: product.id, key: initials(product.name) };
   }
 
-  /** The information's first paragraph, as plain words, under the product's name. */
-  protected firstLine(info: string): string {
-    return (info.trim().split(/\n\s*\n/)[0] ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
-  }
+  /** A sentence's end: a name that ends in its own full stop ("Ola S.") keeps just that one. */
+  protected readonly stopped = (words: string) => (words.endsWith('.') ? words : `${words}.`);
+  /** The information's first block, as plain words, under the product's name. */
+  protected readonly firstLine = firstLine;
 }

@@ -4,9 +4,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { PortalMe, PortalProject, PortalRequestRow } from '@wilco/contracts';
 import { fakeServer } from '../api/testing';
 import { NOW } from '../ui/format/now';
-import { PortalDashboardPage } from './dashboard-page';
+import { PortalDashboardPage, firstLine } from './dashboard-page';
+import { contactParts } from './product-card';
 import { SupportShell } from './support-shell';
-import { DISPATCH, EIGHT, LENA_ME, PREVIEW_ME, PRODUCTS, ROWS } from './testing';
+import { DISPATCH, EIGHT, IZA_ME, LENA_ME, PREVIEW_ME, PRODUCTS, ROWS } from './testing';
 
 async function open(
   options: {
@@ -74,8 +75,11 @@ describe('the portal’s dashboard', () => {
     expect(first.getAttribute('href')).toBe('/support/requests/15');
     expect(text(first)).toMatch(/Dispatch ·\s?Request 15/);
     expect(text(first)).toContain('With the team');
-    expect(text(first)).toContain('Lena P. wrote · Today, ');
+    // Lena's own: "You".
+    expect(text(first)).toContain('You wrote · Today, ');
+    expect(text(first.querySelector('.by .wide'))).toBe('You');
     expect(text(host.querySelectorAll('.req')[1]!)).toContain('Piotr replied · Today, ');
+    expect(text(host.querySelectorAll('.req')[1]!.querySelector('.by'))).toContain('Marek D.');
     expect(text()).not.toMatch(/DSP|DPF/);
     expect(button('New request')?.getAttribute('href')).toBe('/support/new');
   });
@@ -137,8 +141,22 @@ describe('the portal’s dashboard', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Dispatch');
     expect(text()).toContain('Requests from Northwind Logistics');
     expect(text()).toContain('Getting help');
+    expect(text(host.querySelector('.names'))).toBe(
+      'Everyone at Northwind Logistics sees these requests: you, Marek D., and Ola S.',
+    );
     expect(text(host.querySelector('.req'))).not.toContain('Dispatch');
     expect(button('New request')?.getAttribute('href')).toBe(`/support/new?product=${DISPATCH.id}`);
+  });
+  it('a company of one reads “Your requests”, and nobody but the organisation sees them', async () => {
+    const one = await open({ me: IZA_ME, products: [DISPATCH], rows: [] });
+    expect(one.text(one.host.querySelector('h2'))).toBe('Your requests');
+    expect(one.text(one.host.querySelector('.names'))).toBe(
+      'Only you and Harbor Systems see these requests.',
+    );
+    TestBed.resetTestingModule();
+    const many = await open({ me: IZA_ME, rows: [] });
+    expect(many.text()).toContain('Everything you asked Harbor Systems.');
+    expect(many.text()).not.toContain('Iza K. asked');
   });
   it('says so when the company has no request yet', async () => {
     const { text, button } = await open({ rows: [] });
@@ -171,5 +189,39 @@ describe('the portal’s dashboard', () => {
     expect(button('New request')).toBeUndefined();
     expect(text()).not.toContain('Ask about');
     expect(text()).toContain('Nothing open.');
+  });
+});
+
+describe('firstLine', () => {
+  it('reads the information’s first block as plain words', () => {
+    expect(firstLine('Route **planning** and the [driver app](https://x.example).\n\nMore.')).toBe(
+      'Route planning and the driver app.',
+    );
+    expect(firstLine('## For your vans\n\nMore.')).toBe('For your vans');
+    expect(firstLine('')).toBe('');
+  });
+});
+
+describe('contactParts', () => {
+  const tels = (line: string) =>
+    contactParts(line)
+      .filter((part) => part.tel)
+      .map((part) => [part.text, part.tel]);
+  it.each([
+    ['Call the duty line, 22 555 01 20.', [['22 555 01 20', 'tel:225550120']]],
+    ['Abroad: +48 22 555 01 20', [['+48 22 555 01 20', 'tel:+48225550120']]],
+    ['Or +48225550120', [['+48225550120', 'tel:+48225550120']]],
+    ['Desk (22) 555-01-40', [['(22) 555-01-40', 'tel:225550140']]],
+    ['Closed on 2026-12-24 and 24-12-2026.', []],
+    ['Quote your order 12345678.', []],
+    ['Order 1234 5678, please.', []],
+    ['Mon to Fri, 8:00 to 18:00 CET', []],
+  ])('finds the numbers to call in “%s”', (line, expected) => {
+    expect(tels(line)).toEqual(expected);
+    expect(
+      contactParts(line)
+        .map((part) => part.text)
+        .join(''),
+    ).toBe(line);
   });
 });
