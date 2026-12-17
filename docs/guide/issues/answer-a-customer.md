@@ -17,7 +17,7 @@ Open it from the board, the backlog, the issue list or the **Customer requests**
 - Under the title: "Raised by Lena P., Northwind Logistics, through support", and the request's time (see below).
 - In **Details**: **Requested by**, **Request** with its number and state, **Who sees it**, and **View as customer**.
 
-The description says "Only the team sees the description": the portal never shows it, so you may rewrite the issue into a task. The customer's message, as they sent it, is the first entry of the activity, at the bottom of the list. Their files are there too.
+The title and the description are what the customer wrote, and the portal shows them. Nobody in the team can change them: the description says "The customer wrote this. Link a new issue for the team's own work." The files they sent are under the description, below the team's, headed "From the customer". Everything else on the issue is the team's: status, fields, links, comments and your own files.
 
 ## Write a note or a reply
 
