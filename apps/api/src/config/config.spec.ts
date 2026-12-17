@@ -56,6 +56,49 @@ describe('loadConfig', () => {
         maxBytes: 25 * 1024 * 1024,
         minFreeBytes: 1024 * 1024 * 1024,
       },
+      mail: undefined,
+    });
+  });
+
+  // Email for Customer Service (Customer Service design, "Email"): both settings or neither.
+  describe('mail', () => {
+    const SMTP = 'smtps://user:pass@smtp.example:465';
+    const FROM = 'Harbor Systems support <support@example.com>';
+    it('takes SMTP_URL with MAIL_FROM', () => {
+      expect(loadConfig({ ...production, SMTP_URL: SMTP, MAIL_FROM: FROM }).mail).toEqual({
+        smtpUrl: SMTP,
+        from: FROM,
+      });
+      expect(
+        loadConfig({
+          ...valid,
+          SMTP_URL: 'smtp://smtp.example:587',
+          MAIL_FROM: 'support@example.com',
+        }).mail,
+      ).toEqual({ smtpUrl: 'smtp://smtp.example:587', from: 'support@example.com' });
+    });
+    it('refuses one without the other, naming the other', () => {
+      expect(failure({ ...production, SMTP_URL: SMTP })).toBe(
+        'MAIL_FROM: is required when SMTP_URL is set',
+      );
+      expect(failure({ ...production, MAIL_FROM: FROM })).toBe(
+        'SMTP_URL: is required when MAIL_FROM is set',
+      );
+    });
+    it('takes log: only with the development sign-in, and never echoes a value', () => {
+      expect(loadConfig({ ...valid, SMTP_URL: 'log:', MAIL_FROM: FROM }).mail).toEqual({
+        smtpUrl: 'log:',
+        from: FROM,
+      });
+      expect(failure({ ...production, SMTP_URL: 'log:', MAIL_FROM: FROM })).toBe(
+        'SMTP_URL: must not be log: unless DEV_SIGN_IN=true',
+      );
+      expect(failure({ ...production, SMTP_URL: 'https://hunter2@x', MAIL_FROM: FROM })).toBe(
+        'SMTP_URL: must start with smtp:// or smtps://, or be log: in development',
+      );
+      expect(failure({ ...production, SMTP_URL: SMTP, MAIL_FROM: 'hunter2' })).toBe(
+        'MAIL_FROM: must be an address, such as Support <support@example.com>',
+      );
     });
   });
   it('reads the attachments limit in MB, 1 to 1024, and the directory as an absolute path', () => {

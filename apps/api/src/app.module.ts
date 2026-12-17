@@ -31,6 +31,8 @@ import { IdeasService } from './ideas/ideas.service.js';
 import { ReadinessService } from './health/readiness.service.js';
 import { FileLinkService } from './mcp/file-links.js';
 import { LiveHub } from './live/live-hub.js';
+import { MailOutbox } from './mail/outbox.js';
+import { Sender } from './mail/sender.js';
 import { LiveController } from './live/live.controller.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
@@ -124,6 +126,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     McpHandler,
     Guide,
     LiveHub,
+    Sender,
+    MailOutbox,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
     // Every Nest route needs a session unless it is marked Public().

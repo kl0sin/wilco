@@ -89,6 +89,7 @@
   "apps/api/src/oauth/": ["connect", "connect-authorize"],
   "apps/api/src/views/": ["views-*"],
   "apps/api/src/service/": [],
+  "apps/api/src/mail/": [],
   "apps/api/test/": [],
   "packages/contracts/": "*",
   "packages/contracts/src/attachments": ["attachments"],

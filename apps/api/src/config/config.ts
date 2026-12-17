@@ -39,6 +39,8 @@ export type Config = {
   github: { url: string; apiUrl: string };
   // Where the files of attachments are kept, how large one may be and how much free space an upload must leave there (attachments design, "Volume and backups"): the directory absolute, the sizes in bytes.
   attachments: { dir: string; maxBytes: number; minFreeBytes: number };
+  // Email for Customer Service (Customer Service design, "Email"): an SMTP address and the From of every mail, both or neither. Without it a project cannot switch Customer Service on. `log:` (development only) sends nothing and logs each mail's kind.
+  mail: { smtpUrl: string; from: string } | undefined;
 };
 
 export class ConfigError extends Error {
@@ -245,6 +247,21 @@ const schema = z.object({
     .string()
     .default('.data/attachments')
     .transform((path) => resolve(path)),
+  SMTP_URL: z
+    .string()
+    .refine(
+      (value) => value === 'log:' || /^smtps?:\/\/[^\s]+$/.test(value),
+      'must start with smtp:// or smtps://, or be log: in development',
+    )
+    .optional(),
+  MAIL_FROM: z
+    .string()
+    .refine(
+      (value) => /^(?:[^<>@\r\n]*<[^<>\s@]+@[^<>\s@]+>|[^<>\s@]+@[^<>\s@]+)$/.test(value.trim()),
+      'must be an address, such as Support <support@example.com>',
+    )
+    .transform((value) => value.trim())
+    .optional(),
   // The migration role's credentials stay with the migrate command.
   MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
   // Better Auth reads these on its own, past the settings: the first replaces the secret, the second adds trusted origins, the third lets telemetry send.
@@ -312,6 +329,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       'no sign-in method is on: set DEV_SIGN_IN=true, or both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
     );
   }
+  if (raw.SMTP_URL && !raw.MAIL_FROM) add('MAIL_FROM', 'is required when SMTP_URL is set');
+  if (raw.MAIL_FROM && !raw.SMTP_URL) add('SMTP_URL', 'is required when MAIL_FROM is set');
+  if (raw.SMTP_URL === 'log:' && raw.DEV_SIGN_IN !== 'true')
+    add('SMTP_URL', 'must not be log: unless DEV_SIGN_IN=true');
   // Only when domains are set: without them, OWNER_EMAIL is any address.
   if (raw.OWNER_EMAIL && raw.ALLOWED_EMAIL_DOMAINS?.trim()) {
     const domain = raw.OWNER_EMAIL.slice(raw.OWNER_EMAIL.lastIndexOf('@') + 1).toLowerCase();
@@ -353,5 +374,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
       maxBytes: data.ATTACHMENT_MAX_MB * 1024 * 1024,
       minFreeBytes: data.ATTACHMENTS_MIN_FREE_MB * 1024 * 1024,
     },
+    mail:
+      data.SMTP_URL && data.MAIL_FROM
+        ? { smtpUrl: data.SMTP_URL, from: data.MAIL_FROM }
+        : undefined,
   };
 }
