@@ -27,10 +27,11 @@ import { decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import {
   replyText,
-  stateOf,
+  toPortalCompany,
   toPortalFile,
   toPortalMessage,
   toPortalProject,
+  toPortalRequest,
   toPortalRow,
 } from './portal-mappers.js';
 
@@ -62,10 +63,23 @@ export async function liveRequest(
         'r.waiting_since',
         'i.project_id',
         'i.resolution',
+        'i.resolved_at',
+        'i.requester_id',
         's.category',
         'u.name as raised_by',
         'u.image as raised_by_image',
         sql<string>`coalesce(ps.public_name, p.name)`.as('project_name'),
+        // ponytail: the kind is read back from the issue's type, so a request the team retypes shows the kind of its new type (or none); a kind column on service_request if that matters.
+        (eb) =>
+          eb
+            .selectFrom('service_request_kind as k')
+            .select('k.label')
+            .whereRef('k.project_id', '=', 'i.project_id')
+            .whereRef('k.issue_type_id', '=', 'i.type_id')
+            .orderBy('k.position')
+            .orderBy('k.id')
+            .limit(1)
+            .as('kind'),
       ])
       .where('r.company_id', '=', portal.companyId)
       .where('r.number', '=', number)
@@ -193,17 +207,9 @@ export class PortalService {
     return { ...found, kind: found.kind as AttachmentKind };
   }
 
-  async me(portal: PortalCaller): Promise<PortalMe> {
-    const [company, organisation] = await Promise.all([
-      this.db
-        .selectFrom('customer_company')
-        .select('name')
-        .where('id', '=', portal.companyId)
-        .executeTakeFirstOrThrow(),
-      this.db.selectFrom('organisation').select('name').executeTakeFirstOrThrow(),
-    ]);
-    // A preview naming nobody shows the company's first active person by name.
-    const person = await this.db
+  // The person the portal shows: the caller, or the one a preview names; a preview naming nobody shows the company's first active person by name.
+  private shownPerson(portal: PortalCaller) {
+    return this.db
       .selectFrom('customer_person as p')
       .innerJoin('user as u', 'u.id', 'p.user_id')
       .select(['u.id', 'u.name', 'u.image', 'u.email'])
@@ -214,10 +220,38 @@ export class PortalService {
       .orderBy('u.id')
       .limit(1)
       .executeTakeFirst();
+  }
+
+  // The id of the person whose messages and requests the portal calls "you".
+  private async viewer(portal: PortalCaller): Promise<string | null> {
+    return portal.personId ?? (await this.shownPerson(portal))?.id ?? null;
+  }
+
+  async me(portal: PortalCaller): Promise<PortalMe> {
+    const [company, organisation, person, people] = await Promise.all([
+      this.db
+        .selectFrom('customer_company')
+        .select('name')
+        .where('id', '=', portal.companyId)
+        .executeTakeFirstOrThrow(),
+      this.db.selectFrom('organisation').select('name').executeTakeFirstOrThrow(),
+      this.shownPerson(portal),
+      // Enough of the company's people who can sign in to name three besides the one shown and tell whether there are more.
+      this.db
+        .selectFrom('customer_person as p')
+        .innerJoin('user as u', 'u.id', 'p.user_id')
+        .select(['u.id', 'u.name'])
+        .where('p.company_id', '=', portal.companyId)
+        .where('u.disabled_at', 'is', null)
+        .orderBy(sql`lower(u.name)`)
+        .orderBy('u.id')
+        .limit(5)
+        .execute(),
+    ]);
     return {
       person: person ? { id: person.id, name: person.name, image: httpsImage(person.image) } : null,
       email: portal.preview ? null : (person?.email ?? null),
-      company: { name: company.name },
+      company: toPortalCompany(company.name, people, person?.id ?? null),
       organisation: { name: organisation.name },
       preview: portal.preview ? { cut: portal.cut } : null,
     };
@@ -271,13 +305,16 @@ export class PortalService {
         ? [...portal.projectIds]
         : portal.projectIds.filter((id) => id === project.toLowerCase());
     if (ids.length === 0) return { items: [], nextCursor: null };
+    const viewer = await this.viewer(portal);
     const { rows } = await sql<{
       number: number;
       title: string;
       project_id: string;
       project_name: string;
       raised_by: string;
+      raised_by_id: string;
       last_by: string;
+      last_by_id: string;
       last_at: Date;
       category: string;
       resolution: string | null;
@@ -285,7 +322,8 @@ export class PortalService {
     }>`
       select * from (
         select r.number, r.title, i.project_id, coalesce(ps.public_name, p.name) as project_name,
-          requester.name as raised_by, coalesce(author.name, requester.name) as last_by,
+          requester.name as raised_by, requester.id as raised_by_id,
+          coalesce(author.name, requester.name) as last_by, coalesce(author.id, requester.id) as last_by_id,
           coalesce(last.occurred_at, r.created_at) as last_at,
           s.category, i.resolution, r.waiting_since
         from service_request r
@@ -313,7 +351,7 @@ export class PortalService {
     const page = rows.slice(0, PAGE);
     const last = page.at(-1);
     return {
-      items: page.map(toPortalRow),
+      items: page.map((row) => toPortalRow(row, viewer)),
       nextCursor:
         rows.length > PAGE && last ? encodeCursor([last.last_at.toISOString(), last.number]) : null,
     };
@@ -323,13 +361,14 @@ export class PortalService {
   async request(portal: PortalCaller, number: number): Promise<PortalRequest> {
     const request = await liveRequest(this.db, portal, number);
     if (!request) throw refusePortal.notFound();
+    const viewer = await this.viewer(portal);
     const comments = await this.db
       .selectFrom('issue_comment as c')
       .innerJoin('issue_event as e', (join) =>
         join.onRef('e.comment_id', '=', 'c.id').on('e.kind', '=', 'commented'),
       )
       .innerJoin('user as u', 'u.id', 'c.author_id')
-      .select(['c.id', 'c.body', 'e.occurred_at', 'u.name', 'u.image', 'u.kind'])
+      .select(['c.id', 'c.author_id', 'c.body', 'e.occurred_at', 'u.name', 'u.image', 'u.kind'])
       .where('c.issue_id', '=', request.issue_id)
       .where('c.visibility', '=', 'public')
       .where('c.deleted_at', 'is', null)
@@ -343,27 +382,27 @@ export class PortalService {
     );
     const filesOf = (commentId: string | null) =>
       files.filter((file) => file.comment_id === commentId).map(toPortalFile);
-    return {
-      number: request.number,
-      title: request.title,
-      project: { id: request.project_id, name: request.project_name },
-      raisedBy: request.raised_by,
-      state: stateOf(request),
-      messages: [
-        toPortalMessage({
+    return toPortalRequest(request, viewer, [
+      toPortalMessage(
+        {
           id: request.issue_id,
+          author_id: request.requester_id ?? '',
           name: request.raised_by,
           image: request.raised_by_image,
           team: false,
           at: request.created_at,
           text: request.message,
           files: filesOf(null),
-        }),
-        ...comments.map((comment) => {
-          const own = filesOf(comment.id);
-          const team = comment.kind !== 'customer';
-          return toPortalMessage({
+        },
+        viewer,
+      ),
+      ...comments.map((comment) => {
+        const own = filesOf(comment.id);
+        const team = comment.kind !== 'customer';
+        return toPortalMessage(
+          {
             id: comment.id,
+            author_id: comment.author_id,
             name: comment.name,
             image: comment.image,
             team,
@@ -372,10 +411,11 @@ export class PortalService {
               ? replyText(comment.body, new Set(own.map((file) => file.id)))
               : comment.body,
             files: own,
-          });
-        }),
-      ],
-    };
+          },
+          viewer,
+        );
+      }),
+    ]);
   }
 }
 

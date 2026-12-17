@@ -156,8 +156,10 @@ describe('portal reads', () => {
         title: 'Gate 3 scanner offline',
         project: { id: dsp, name: 'Dispatch app' },
         raisedBy: 'Lena P.',
+        raisedByYou: true,
         state: 'with_team',
         lastBy: 'Lena P.',
+        lastByYou: true,
       }),
     ]);
     const projects = portalProjectListSchema.parse(
@@ -172,7 +174,7 @@ describe('portal reads', () => {
     expect(me).toEqual({
       person: { id: northwind.userId, name: 'Lena P.', image: null },
       email: 'lena@northwind.example',
-      company: { name: 'Northwind Logistics' },
+      company: { name: 'Northwind Logistics', alone: true, others: [], more: false },
       organisation: { name: expect.any(String) },
       preview: null,
     });
@@ -203,27 +205,102 @@ describe('portal reads', () => {
     expect(one).toMatchObject({
       number: 1,
       title: 'Gate 3 scanner offline',
+      raisedByYou: true,
+      kind: 'I have a question',
       state: 'team_replied',
+      finishedAt: null,
       messages: [
         {
-          by: { name: 'Lena P.', team: false },
+          by: { name: 'Lena P.', team: false, you: true },
           text: 'The scanner at gate 3 shows nothing since 7:00.',
         },
-        { by: { name: 'Anna K.', team: true }, text: 'We are on it.' },
+        { by: { name: 'Anna K.', team: true, you: false }, text: 'We are on it.' },
       ],
     });
     const text = JSON.stringify(answer);
-    for (const secret of ['DSP', 'In progress', 'Internal', 'Team notes', 'gate"', '@', 'Replace'])
+    for (const secret of [
+      'DSP',
+      'In progress',
+      'Internal',
+      'Team notes',
+      'gate"',
+      '@',
+      'Replace',
+      'Task',
+    ])
       expect([secret, text.includes(secret)]).toEqual([secret, false]);
-    expect((await list()).items[0]).toMatchObject({ state: 'team_replied', lastBy: 'Anna K.' });
+    expect((await list()).items[0]).toMatchObject({
+      state: 'team_replied',
+      lastBy: 'Anna K.',
+      lastByYou: false,
+    });
   });
 
-  it('says solved and closed in words', async () => {
+  it('says solved and closed in words, and since when', async () => {
+    const finished = async () =>
+      portalRequestSchema.parse((await portal(lena, '/requests/1').expect(200)).body).finishedAt;
     await transition(gate.key, 'Done');
     expect((await list()).items[0]!.state).toBe('solved');
+    const solved = await finished();
+    expect(Date.now() - Date.parse(solved!)).toBeLessThan(60_000);
     await transition(gate.key, 'Closed', "Won't do");
     expect((await list()).items[0]!.state).toBe('closed');
+    expect(await finished()).toBe(solved);
     await transition(gate.key, 'To do');
+    expect(await finished()).toBeNull();
+  });
+
+  it('names the company’s other people, and says “you” only of the person the portal shows', async () => {
+    const marek = await seedCustomer({
+      company: 'Northwind Logistics',
+      email: 'marek@northwind.example',
+      name: 'Marek D.',
+    });
+    const marekIn = await signInAs(app, 'marek@northwind.example', 'Marek D.');
+    await request(app.getHttpServer())
+      .post('/api/v1/portal/requests/1/replies')
+      .set('Cookie', marekIn.cookie)
+      .set('Origin', TEST_ORIGIN)
+      .send({ text: 'Gate 4 too.' })
+      .expect(201);
+    const me = (who: Person, preview?: string) =>
+      portal(who, '/me', preview)
+        .expect(200)
+        .then(({ body }) => portalMeSchema.parse(body).company);
+    const ones = (who: Person, preview?: string) =>
+      portal(who, '/requests/1', preview)
+        .expect(200)
+        .then(({ body }) => portalRequestSchema.parse(body));
+    const yous = async (who: Person, preview?: string) => {
+      const answer = await ones(who, preview);
+      return [answer.raisedByYou, ...answer.messages.map((message) => message.by.you)];
+    };
+    expect(await me(lena)).toEqual({
+      name: 'Northwind Logistics',
+      alone: false,
+      others: ['Marek D.'],
+      more: false,
+    });
+    expect((await me(marekIn)).others).toEqual(['Lena P.']);
+    // Lena's request, Anna's reply, Marek's message.
+    expect(await yous(lena)).toEqual([true, true, false, false]);
+    expect(await yous(marekIn)).toEqual([false, false, false, true]);
+    expect((await list(marekIn)).items[0]).toMatchObject({
+      raisedByYou: false,
+      lastBy: 'Marek D.',
+      lastByYou: true,
+    });
+    // A preview naming nobody shows Lena (first by name); the previewing team member's own reply is never theirs.
+    expect(await yous(anna, northwind.companyId)).toEqual([true, true, false, false]);
+    expect(await yous(anna, `${northwind.companyId}:${marek.userId}`)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    expect(await me(anna, `${northwind.companyId}:${marek.userId}`)).toMatchObject({
+      others: ['Lena P.'],
+    });
   });
 
   it("previews as the customer would, narrowed to what the viewer reads; a customer's preview header is ignored", async () => {

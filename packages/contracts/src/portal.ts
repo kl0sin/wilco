@@ -23,11 +23,16 @@ export type PortalHello = z.infer<typeof portalHelloSchema>;
 
 const nameAndFace = { name: z.string(), image: z.nullable(z.string()) };
 
-// Who is signed in, or whom a team member's preview shows (`preview`; `cut` when products the viewer cannot read are left out). `email` is the caller's own, null in a preview.
+// Who is signed in, or whom a team member's preview shows (`preview`; `cut` when products the viewer cannot read are left out). `email` is the caller's own, null in a preview. `company.alone`: nobody else of the company can sign in ("Your requests"); `company.others`: the names of up to three others who can, by name, and `more` when there are further ones (never a count).
 export const portalMeSchema = z.object({
   person: z.nullable(z.object({ id: z.uuid(), ...nameAndFace })),
   email: z.nullable(z.string()),
-  company: z.object({ name: z.string() }),
+  company: z.object({
+    name: z.string(),
+    alone: z.boolean(),
+    others: z.array(z.string()),
+    more: z.boolean(),
+  }),
   organisation: z.object({ name: z.string() }),
   preview: z.nullable(z.object({ cut: z.boolean() })),
 });
@@ -48,14 +53,16 @@ export const portalProjectListSchema = z.array(portalProjectSchema);
 
 const portalProjectRefSchema = z.object({ id: z.uuid(), name: z.string() });
 
-// A request in the company's list: its number per company, never an issue key.
+// A request in the company's list: its number per company, never an issue key. `raisedByYou` and `lastByYou`: the person the portal shows opened it, or wrote last.
 export const portalRequestRowSchema = z.object({
   number: z.int(),
   title: z.string(),
   project: portalProjectRefSchema,
   raisedBy: z.string(),
+  raisedByYou: z.boolean(),
   state: portalStateSchema,
   lastBy: z.string(),
+  lastByYou: z.boolean(),
   lastAt: z.iso.datetime(),
 });
 export type PortalRequestRow = z.infer<typeof portalRequestRowSchema>;
@@ -65,23 +72,26 @@ export const portalRequestListSchema = z.object({
 });
 export type PortalRequestList = z.infer<typeof portalRequestListSchema>;
 
-// One message of the conversation: the customer side's, or a team member's reply (`team`), never an internal note.
+// One message of the conversation: the customer side's, or a team member's reply (`team`), never an internal note. `you`: written by the person the portal shows.
 export const portalMessageSchema = z.object({
   id: z.uuid(),
-  by: z.object({ ...nameAndFace, team: z.boolean() }),
+  by: z.object({ ...nameAndFace, team: z.boolean(), you: z.boolean() }),
   at: z.iso.datetime(),
   text: z.string(),
   files: z.array(portalFileSchema),
 });
 export type PortalMessage = z.infer<typeof portalMessageSchema>;
 
-// One request: what the customer sent, kept as sent, first, then the conversation.
+// One request: what the customer sent, kept as sent, first, then the conversation. `kind`: the label of the kind it is now, null when no kind of the product names it any more; `finishedAt`: when it was solved or closed, null while it is not.
 export const portalRequestSchema = z.object({
   number: z.int(),
   title: z.string(),
   project: portalProjectRefSchema,
   raisedBy: z.string(),
+  raisedByYou: z.boolean(),
+  kind: z.nullable(z.string()),
   state: portalStateSchema,
+  finishedAt: z.nullable(z.iso.datetime()),
   messages: z.array(portalMessageSchema),
 });
 export type PortalRequest = z.infer<typeof portalRequestSchema>;
