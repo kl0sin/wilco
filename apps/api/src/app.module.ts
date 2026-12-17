@@ -66,6 +66,8 @@ import { ViewsController } from './views/views.controller.js';
 import { PortalSignInController } from './service/portal-sign-in.controller.js';
 import { CustomersController } from './service/customers.controller.js';
 import { CustomersService } from './service/customers.service.js';
+import { ProjectServiceController } from './service/project-service.controller.js';
+import { ProjectServiceService } from './service/project-service.service.js';
 import { ViewsService } from './views/views.service.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
@@ -96,6 +98,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     LiveController,
     PortalSignInController,
     CustomersController,
+    ProjectServiceController,
   ],
   providers: [
     ReadinessService,
@@ -134,6 +137,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     Sender,
     MailOutbox,
     CustomersService,
+    ProjectServiceService,
     // How long before a comment an assignment or a move still comes with it (For you design, call 43); the end-to-end module sets it.
     { provide: COMES_WITH, useValue: COMES_WITH_SECONDS },
     // Every Nest route needs a session unless it is marked Public().

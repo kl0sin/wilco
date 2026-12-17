@@ -68,6 +68,21 @@ describe('changeSentence', () => {
     ],
     ['code_rule_removed', { action: 'code_rule_removed', subject: null }, 'removed a rule'],
     ['code_rules_reordered', { action: 'code_rules_reordered' }, 'reordered the rules'],
+    [
+      'customer_service_switched',
+      { action: 'customer_service_switched', enabled: true },
+      'turned Customer Service on',
+    ],
+    [
+      'customer_service_switched off',
+      { action: 'customer_service_switched', enabled: false },
+      'turned Customer Service off',
+    ],
+    [
+      'customer_service_changed',
+      { action: 'customer_service_changed', fields: ['info'] },
+      'changed the Customer Service settings',
+    ],
     ['project_created', { action: 'project_created' }, 'created Fleet'],
     [
       'project_updated',

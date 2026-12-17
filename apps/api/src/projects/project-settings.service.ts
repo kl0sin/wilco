@@ -362,7 +362,9 @@ function toChange(
     from: action === 'project_visibility_changed' ? (details.from ?? null) : null,
     to: action === 'project_visibility_changed' ? (details.to ?? null) : null,
     enabled:
-      (action === 'project_field_changed' || action === 'code_rule_changed') &&
+      (action === 'project_field_changed' ||
+        action === 'code_rule_changed' ||
+        action === 'customer_service_switched') &&
       typeof details.enabled === 'boolean'
         ? details.enabled
         : null,

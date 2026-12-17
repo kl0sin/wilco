@@ -107,6 +107,13 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
       return $localize`removed ${theRule(change)}:rule:`;
     case 'code_rules_reordered':
       return $localize`reordered the rules`;
+    // Customer Service (Customer Service design): its switch, and what customers see or how requests are counted.
+    case 'customer_service_switched':
+      return change.enabled
+        ? $localize`turned Customer Service on`
+        : $localize`turned Customer Service off`;
+    case 'customer_service_changed':
+      return $localize`changed the Customer Service settings`;
   }
 }
 

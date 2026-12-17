@@ -730,3 +730,19 @@ export {
   type CustomerPerson,
   type UpdateCustomerCompany,
 } from './customers.js';
+export {
+  projectServiceSchema,
+  requestKindSchema,
+  serviceTargetsSchema,
+  switchServiceOffSchema,
+  switchServiceOnSchema,
+  updateProjectServiceSchema,
+  workingHoursSchema,
+  type ProjectService,
+  type RequestKind,
+  type ServiceTargets,
+  type SwitchServiceOff,
+  type SwitchServiceOn,
+  type UpdateProjectService,
+  type WorkingHours,
+} from './service.js';

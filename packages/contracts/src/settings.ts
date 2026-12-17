@@ -216,6 +216,9 @@ export const CONFIG_ACTIONS = [
   'code_rule_changed',
   'code_rule_removed',
   'code_rules_reordered',
+  // Customer Service (Customer Service design): who switched it and changed what customers see.
+  'customer_service_changed',
+  'customer_service_switched',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;

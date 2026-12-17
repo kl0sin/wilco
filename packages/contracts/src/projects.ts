@@ -174,6 +174,8 @@ export const projectDetailSchema = z.extend(projectSchema, {
   fields: z.array(projectFieldSchema),
   configVersion: z.int().check(z.positive()),
   role: projectRoleSchema,
+  // Customer Service is on (Customer Service design): the project's "Customer requests" queue shows. Optional while the web's fixtures are older; the API always sends it.
+  customerService: z.optional(z.boolean()),
 });
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;
 

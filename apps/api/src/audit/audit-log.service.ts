@@ -159,8 +159,14 @@ export type AuditDetails = {
   customer_person_disabled: { userId?: string };
   customer_person_enabled: { userId?: string };
   customer_person_removed: { userId?: string };
-  customer_access_given: { projectId?: string };
-  customer_access_taken: { projectId?: string };
+  // From the company (target the company, the project by id) or from the project (target the project, the company by id).
+  customer_access_given: { projectId?: string; companyId?: string };
+  customer_access_taken: { projectId?: string; companyId?: string };
+  // A project's Customer Service settings (target the project): which parts changed, never a value; its switch; who hears about requests, by id.
+  customer_service_changed: { fields?: string[] };
+  customer_service_switched: { enabled?: boolean };
+  request_watcher_added: { userId?: string };
+  request_watcher_removed: { userId?: string };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -277,8 +283,12 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   customer_person_disabled: ['userId'],
   customer_person_enabled: ['userId'],
   customer_person_removed: ['userId'],
-  customer_access_given: ['projectId'],
-  customer_access_taken: ['projectId'],
+  customer_access_given: ['projectId', 'companyId'],
+  customer_access_taken: ['projectId', 'companyId'],
+  customer_service_changed: ['fields'],
+  customer_service_switched: ['enabled'],
+  request_watcher_added: ['userId'],
+  request_watcher_removed: ['userId'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

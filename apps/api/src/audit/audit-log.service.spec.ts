@@ -105,8 +105,12 @@ describe('audit details', () => {
       customer_person_disabled: ['userId'],
       customer_person_enabled: ['userId'],
       customer_person_removed: ['userId'],
-      customer_access_given: ['projectId'],
-      customer_access_taken: ['projectId'],
+      customer_access_given: ['projectId', 'companyId'],
+      customer_access_taken: ['projectId', 'companyId'],
+      customer_service_changed: ['fields'],
+      customer_service_switched: ['enabled'],
+      request_watcher_added: ['userId'],
+      request_watcher_removed: ['userId'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([
