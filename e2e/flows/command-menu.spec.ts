@@ -88,6 +88,14 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/backlog$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeFocused();
 
+  // 3b. Releases, as the sidebar shows it (flow fixes 2026-12-18): "releases ↵" opens the project's Releases.
+  await jump.click();
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('releases');
+  await expect(selected(page)).toContainText('Releases');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/releases$`));
+
   // 4. On the board, the other project's key opens its board: the same view.
   await openBoard(page, DSP);
   await page.keyboard.press('ControlOrMeta+k');

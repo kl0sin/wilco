@@ -228,6 +228,7 @@ describe('CommandMenu', () => {
       '> Issues',
       'Backlog',
       'Board Current',
+      'Releases',
       'Members',
       'Settings',
       'Depot floor DPF',
@@ -661,7 +662,7 @@ describe('CommandMenu', () => {
   it('counts the results for the live region, and says the count once the list has settled', async () => {
     const { type, searched } = await at('/projects/DSP/board');
     const count = () => document.querySelector('app-command-menu > [hidden]')?.textContent?.trim();
-    expect(count()).toBe('8 results');
+    expect(count()).toBe('9 results');
     await type('conn');
     expect(count()).toBe('1 result');
     await searched();

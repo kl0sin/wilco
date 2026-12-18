@@ -48,7 +48,7 @@ function empty(rows: RootRow[]) {
 }
 const find = (rows: RootRow[], label: string) => rows.find((row) => row.view.label === label);
 
-const DSP_PAGES = ['Issues', 'Backlog', 'Board', 'Members', 'Settings'];
+const DSP_PAGES = ['Issues', 'Backlog', 'Board', 'Releases', 'Members', 'Settings'];
 const marked = (current: string) =>
   DSP_PAGES.map((page) => (page === current ? `${page} (Current)` : page));
 
@@ -124,7 +124,7 @@ describe('rootRows, a project’s own Ideas', () => {
     (url, current) => {
       const rows = rootRows(sources(url, { projectKey: 'DSP', projectIdeas: 'DSPI' }));
       const project = empty(rows).find(([group]) => group === 'project')?.[1] as string[];
-      const pages = ['Issues', 'Backlog', 'Board', 'Ideas', 'Members', 'Settings'];
+      const pages = ['Issues', 'Backlog', 'Board', 'Releases', 'Ideas', 'Members', 'Settings'];
       expect(project.filter((row) => pages.some((page) => row.startsWith(page)))).toEqual(
         pages.map((page) => (page === current ? `${page} (Current)` : page)),
       );
@@ -203,8 +203,9 @@ describe('rootRows', () => {
   it('keeps the current project’s pages while the project list is not known or could not be read, named by its key', () => {
     for (const more of [{ projects: null }, { projects: null, projectsFailed: true }]) {
       const rows = rootRows(sources('/projects/DSP/board', more));
+      // Releases waits for the list, as in the sidebar: whether the project is a delivery project is the list's to say.
       expect(empty(rows)).toEqual([
-        ['project', marked('Board')],
+        ['project', marked('Board').filter((page) => page !== 'Releases')],
         ['general', ['Switch to the dark theme', 'Connect your assistant']],
       ]);
     }
@@ -461,6 +462,42 @@ describe('rootRows', () => {
       'in Depot floor',
       { kind: 'navigate', url: '/projects/DPF/board' },
     ]);
+  });
+
+  // Flow fixes 2026-12-18, item 7: Releases and Customer requests were in the sidebar but not in ⌘K.
+  it('offers Releases and Customer requests as the sidebar shows them, per project, and never a page a project does not have', () => {
+    const yard = projectItem({
+      id: '019aa0c0-0000-7000-8000-000000000220',
+      key: 'YRD',
+      name: 'Yard check',
+      customerService: true,
+    });
+    const rows = rootRows(
+      sources('/projects/YRD/releases/2.6', {
+        projectKey: 'YRD',
+        projects: [yard, DISPATCH],
+      }),
+    );
+    const project = empty(rows).find(([group]) => group === 'project')?.[1] as string[];
+    expect(project).toEqual(
+      expect.arrayContaining([
+        'Issues',
+        'Backlog',
+        'Board',
+        'Customer requests',
+        'Releases (Current)',
+        'Members',
+        'Settings',
+      ]),
+    );
+    expect(find(rows, 'Customer requests')?.run).toEqual({
+      kind: 'navigate',
+      url: '/projects/YRD/requests',
+    });
+    // Another project's Releases by typing; its Customer requests only with Customer Service on.
+    const typed = rows.filter((row) => row.typedOnly).map((row) => row.text);
+    expect(typed).toContain('Releases in Dispatch');
+    expect(typed).not.toContain('Customer requests in Dispatch');
   });
 
   it('finds For you by typing, everywhere, as a page row to its address', () => {

@@ -172,7 +172,7 @@ One fixed order of groups on every page. A group with no rows is left out.
 
 With a current project:
 1. **What you are on.** The issue you are looking at, with its verbs in this fixed order: Move, Assign, Add to a sprint, Copy the line, Edit the description.
-2. **The current project** (labelled with its name). Its verbs in this fixed order (New issue, Plan a sprint), then its pages in sidebar order: Issues, Backlog, Board, Members, Settings.
+2. **The current project** (labelled with its name). Its verbs in this fixed order (New issue, Plan a sprint), then its pages in sidebar order: Issues, Backlog, Board, Members, Settings. Since 2026-12-18 (flow fixes) the pages are exactly the sidebar's, from the same `projectViews`: Customer requests and Releases after Board when the project has them (a delivery project; Customer Service on), the project's own Ideas; another project's pages, by typing, by the same rule from its row in the project list. A single release and a sprint are not pages of the sidebar and are not offered.
 3. **Recent.** Up to 4 issues you opened lately, newest first, from any project, leaving out the issue you are on.
 4. **Other projects.** `switcherRows(projects, recent, '')` with the current project filtered out, then the first 4: your recent projects, topped up from the project list as the switcher does, archived ones left out.
 5. **General.** "Switch to the dark theme" (or light), and "Connect your assistant".
