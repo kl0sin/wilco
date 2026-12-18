@@ -60,6 +60,8 @@ describe('appConfig', () => {
       ['projects/:key/ideas', 'resolver', 1, true],
       ['projects/:key/members', 'resolver', 1, true],
       ['projects/:key/settings', 'resolver', 1, true],
+      // The epic's branch (epic branch design).
+      ['issues/:key/branch', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect/authorize', 'Connect an assistant – wilco', 1, true],
       ['connect/done', 'resolver', 1, true],
@@ -125,6 +127,7 @@ describe('appConfig', () => {
       ['projects/:key/settings/service', 'admin/run-customer-service'],
       ['projects/:key/settings/changes', 'admin/change-statuses-types-and-workflow'],
       ['projects/:key/settings/deleted', 'issues/delete-and-restore-an-issue'],
+      ['issues/:key/branch', 'plan/follow-an-epics-branch'],
       ['issues/:key', 'issues/change-an-issues-details'],
       ['connect/authorize', 'assistants/connect-an-assistant'],
       ['connect', 'assistants/connect-an-assistant'],

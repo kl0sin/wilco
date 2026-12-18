@@ -1,5 +1,6 @@
 import type {
   CodeActor,
+  CodePullRequestState,
   CodeEpicBranch,
   CodeEpicPart,
   CodeEpicRepository,
@@ -130,6 +131,8 @@ export type NeedsKind = 'into-main' | 'open' | 'draft' | 'branch' | 'closed' | '
 /** One row of Needs action. `words` is the bold lead ("Waits for Tom R.’s review", "Draft", "No code yet:"); `detail` what follows it ("nothing names it", "last commit 21 hours ago"); `branchName` in mono for a branch; `number` the pull request's ("#N" after the words; the key column for the branch's own). `who` is the child's assignee, the person who must act, drawn with a face; null with `person` true is "nobody assigned". A reviewer is a GitHub person and is only named in `words`. */
 export interface NeedsRow {
   kind: NeedsKind;
+  /** The pull request's state, for its glyph (the branch's own and the children's); null for a branch or no code. */
+  state: CodePullRequestState | null;
   key: string | null;
   number: number | null;
   title: string;
@@ -174,6 +177,7 @@ function repositoryRows(
     rows.push({
       ...base,
       kind: 'into-main',
+      state: r.intoMain.state,
       key: null,
       number: r.intoMain.number,
       title: $localize`The epic’s branch into main`,
@@ -188,6 +192,7 @@ function repositoryRows(
       key: child.key,
       title: child.title,
       number: part.pullRequest?.number ?? null,
+      state: part.pullRequest?.state ?? null,
     };
     const who = { person: true, who: child.assignee };
     if (part.standing === 'way' && part.pullRequest?.state === 'draft')
@@ -204,6 +209,7 @@ function repositoryRows(
         ...who,
         kind: 'branch',
         number: null,
+        state: null,
         words: $localize`Has a branch, no pull request yet`,
         branchName: part.branchName,
         detail: $localize`last commit ${ago(part.at, now, locale)}:ago:`,
@@ -220,6 +226,7 @@ export function needs(b: CodeEpicBranch, now: Date, locale = 'en-US'): NeedsPart
     .filter((child) => !child.done && !child.named)
     .map((child) => ({
       kind: 'no-code',
+      state: null,
       key: child.key,
       number: null,
       title: child.title,

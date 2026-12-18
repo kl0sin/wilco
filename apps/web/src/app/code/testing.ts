@@ -1263,3 +1263,19 @@ export const mergedEpicBranch = (): CodeEpicBranch =>
     ],
     kids([...ALL, 'DSP-229'], []),
   );
+
+/** Mid with a 60-character branch name and a 120-character title on a child in Needs action: both wrap whole at 390. */
+export const longEpicBranch = (): CodeEpicBranch => {
+  const mid = midEpicBranch();
+  mid.repositories[0]!.branch = 'feature/dsp-180-driver-app-works-offline-in-tunnel-car-parks';
+  mid.children = mid.children.map((child) =>
+    child.key === 'DSP-224'
+      ? {
+          ...child,
+          title:
+            'Show “Offline” in the app’s top bar while the phone has no signal, and say how many stops wait to be sent once it is on',
+        }
+      : child,
+  );
+  return mid;
+};

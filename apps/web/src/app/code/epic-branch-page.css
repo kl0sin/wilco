@@ -1,0 +1,59 @@
+/* The epic's branch's page (prototype H5): the kicker under the crumbs and the skeleton while it reads; the rest is the view's. */
+:host {
+  display: block;
+  --sk-crumbs: 18rem;
+  --sk-crumbs-line: 20px;
+  --sk-title: 22rem;
+  --sk-title-line: 40px;
+  --sk-line: 26rem;
+  --sk-line-line: 16px;
+  --sk-h2: 9rem;
+  --sk-row: 14px;
+}
+p {
+  margin: 0;
+}
+.kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-8);
+  margin-block-start: var(--space-16);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+/* While it reads: the head and two cards hold their room. */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+}
+.sk-crumbs {
+  inline-size: var(--sk-crumbs);
+  block-size: var(--sk-crumbs-line);
+}
+.sk-title {
+  inline-size: var(--sk-title);
+  max-inline-size: 100%;
+  block-size: var(--sk-title-line);
+  margin-block: var(--space-40) var(--space-16);
+}
+.sk-line {
+  inline-size: var(--sk-line);
+  max-inline-size: 100%;
+  block-size: var(--sk-line-line);
+}
+.sk-h2 {
+  inline-size: var(--sk-h2);
+  block-size: var(--sk-crumbs-line);
+  margin-block: var(--space-40) var(--space-12);
+}
+.sk-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding: var(--space-20);
+}
+.sk-row {
+  block-size: var(--sk-row);
+}

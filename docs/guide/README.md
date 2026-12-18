@@ -47,6 +47,7 @@ New here? Start with [Sign in and find your way](start/sign-in-and-find-your-way
 - [Plan a sprint](plan/plan-a-sprint.md)
 - [Order the backlog](plan/order-the-backlog.md)
 - [Group work into epics](plan/group-work-into-epics.md)
+- [Follow an epic's branch](plan/follow-an-epics-branch.md)
 - [Plan and ship a release](plan/plan-and-ship-a-release.md)
 - [See the code of an issue](plan/see-the-code-of-an-issue.md): pull requests, branches, commits, environments.
 

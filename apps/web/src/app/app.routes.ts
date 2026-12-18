@@ -18,6 +18,10 @@ const PORTAL = { bare: 'portal' };
 const keyTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
 
+/** The epic's branch's title: `DSP-180 · The epic’s branch – wilco`. */
+const epicBranchTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: · The epic’s branch – wilco`;
+
 /** The settings' title: `FLT settings – wilco`. */
 const settingsTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: settings – wilco`;
@@ -206,6 +210,14 @@ export const routes: Routes = [
     ],
     canActivate: [signedIn],
     title: settingsTitle,
+  },
+  {
+    // The epic's branch (epic branch design, "The page"): a page of its own, so a link can be sent and Back works.
+    path: 'issues/:key/branch',
+    data: { help: 'plan/follow-an-epics-branch' },
+    loadComponent: () => import('./code/epic-branch-page').then((m) => m.EpicBranchPage),
+    canActivate: [signedIn],
+    title: epicBranchTitle,
   },
   {
     path: 'issues/:key',

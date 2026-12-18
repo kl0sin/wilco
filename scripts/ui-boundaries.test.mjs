@@ -87,6 +87,8 @@ const STYLEGUIDE_SHOWS = [
   'code/release-suggestion.ts',
   'code/release-issues.ts',
   'code/ship-dialog.ts',
+  // The epic's branch as its page draws it (epic branch design).
+  'code/epic-branch-view.ts',
   'code/testing.ts',
   'settings/code-environments.ts',
   'settings/second-environment-dialog.ts',
@@ -227,6 +229,8 @@ const FEATURE_DOORS = [
   { from: 'code/release-page.ts', to: 'issues/description-card.ts' },
   { from: 'code/release-page.ts', to: 'projects/projects.store.ts' },
   { from: 'code/releases-page.ts', to: 'projects/projects.store.ts' },
+  // The epic's branch's crumbs draw the project's tile from the shell's project list (epic branch design, "The page").
+  { from: 'code/epic-branch-page.ts', to: 'projects/projects.store.ts' },
   // For you's all-clear stage offers the person's projects as the way on, read from the shell's list (empty-states prototype, take A).
   { from: 'for-you/for-you-page.ts', to: 'projects/projects.store.ts' },
 ];

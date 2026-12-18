@@ -1,0 +1,273 @@
+@let b = branch();
+@let two = b.repositories.length > 1;
+<ul class="sum">
+  @if (sameName()) {
+    @let first = b.repositories[0]!;
+    <li>
+      <app-icon name="branch" [size]="14" /><span class="mono strong">{{ first.branch }}</span>
+      @if (!two) {
+        <span class="state">
+          @if (first.intoMain; as into) {
+            <app-code-glyph [name]="into.state" [label]="prState[into.state]" />
+          }
+          <span>{{ headState(first) }}</span>
+        </span>
+      }
+    </li>
+    @if (two) {
+      @for (r of b.repositories; track r.repository) {
+        <li>
+          <app-code-glyph name="repo" /><span class="strong">{{ short(r.repository) }}</span>
+          <span class="state">
+            @if (r.intoMain; as into) {
+              <app-code-glyph [name]="into.state" [label]="prState[into.state]" />
+            }
+            <span>{{ headState(r) }}</span>
+          </span>
+        </li>
+      }
+    }
+  } @else {
+    @for (r of b.repositories; track r.repository) {
+      <li>
+        <app-icon name="branch" [size]="14" /><span class="mono strong">{{ r.branch }}</span
+        ><span class="quiet">{{ short(r.repository) }}</span>
+        <span class="state">
+          @if (r.intoMain; as into) {
+            <app-code-glyph [name]="into.state" [label]="prState[into.state]" />
+          }
+          <span>{{ headState(r) }}</span>
+        </span>
+      </li>
+    }
+  }
+</ul>
+@if (share(); as share) {
+  <p class="share" role="img" [attr.aria-label]="share.words">
+    <span class="bar" aria-hidden="true"
+      ><i class="m" [style.--a]="0" [style.--b]="share.main / 100"></i
+      ><i class="b" [style.--a]="share.main / 100" [style.--b]="share.branch / 100"></i
+    ></span>
+    <span aria-hidden="true">
+      @for (part of share.parts; track part.part; let last = $last) {
+        <b>{{ part.percent }}%</b> {{ shareLabel[part.part] }}
+        @if (!last) {
+          <span class="sep">·</span>
+        }
+      }
+    </span>
+  </p>
+}
+
+<section class="sec" aria-labelledby="eb-needs">
+  <h2 id="eb-needs" i18n>Needs action</h2>
+  <div class="wl-card">
+    @for (part of parts(); track $index) {
+      <section class="part" [attr.aria-label]="part.repository">
+        @if (two && part.repository) {
+          <h3 class="repo"><app-code-glyph name="repo" />{{ part.repository }}</h3>
+        } @else if (two && part.rows.length) {
+          <h3 class="repo" i18n>No code in any repository</h3>
+        }
+        @if (part.rows.length) {
+          <ul class="rows">
+            @for (row of part.rows; track row.kind + row.key + row.number) {
+              <li class="row wl-row" [attr.data-kind]="row.kind">
+                <span class="g">
+                  @if (row.state; as state) {
+                    <app-code-glyph [name]="state" [label]="prState[state]" />
+                  } @else if (row.kind === 'branch') {
+                    <app-icon name="branch" [size]="14" />
+                  } @else {
+                    <span class="none" aria-hidden="true"></span>
+                  }
+                </span>
+                <span class="key">
+                  @if (row.key) {
+                    <app-issue-key [key]="row.key" size="sm" />
+                  } @else {
+                    <span class="mono">#{{ row.number }}</span>
+                  }
+                </span>
+                <span class="title">
+                  @if (row.key) {
+                    <a class="wl-row-link" [routerLink]="['/issues', row.key]">{{ row.title }}</a>
+                  } @else {
+                    <span class="strong">{{ row.title }}</span>
+                  }
+                </span>
+                <span class="what"
+                  ><b>{{ row.words }}</b>
+                  @if (row.branchName) {
+                    &ngsp;<span class="dot">·</span>&ngsp;<span class="mono">{{
+                      row.branchName
+                    }}</span>
+                  }
+                  @if (row.detail) {
+                    @if (row.kind !== 'no-code') {
+                      &ngsp;<span class="dot">·</span>
+                    }
+                    &ngsp;{{ row.detail }}
+                  }
+                  @if (row.person) {
+                    &ngsp;<span class="dot">·</span>&ngsp;
+                    @if (row.who; as who) {
+                      <span class="who"
+                        ><app-face [person]="who" [size]="18" decorative />{{ who.name }}</span
+                      >
+                    } @else {
+                      <ng-container i18n>nobody assigned</ng-container>
+                    }
+                  }
+                  @if (row.number && row.key && row.kind !== 'branch') {
+                    &ngsp;<span class="quiet">#{{ row.number }}</span>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        }
+        @switch (part.closing) {
+          @case ('ready') {
+            <p class="closing ok">
+              <app-icon name="check" [size]="14" /><span i18n
+                >Ready to go into main: nothing holds #{{ part.readyNumber }} back.</span
+              >
+            </p>
+          }
+          @case ('all-in') {
+            <p class="closing ok">
+              <app-icon name="check" [size]="14" /><span i18n
+                >Everything is in main. Nothing needs action.</span
+              >
+            </p>
+          }
+          @case ('none') {
+            @if (part.repository) {
+              <p class="closing" i18n>Nothing needs action here.</p>
+            } @else {
+              <p class="closing" i18n>Nothing needs action.</p>
+            }
+          }
+        }
+      </section>
+    }
+  </div>
+</section>
+
+<section class="sec" aria-labelledby="eb-history">
+  <h2 id="eb-history" i18n>History, newest first</h2>
+  <div class="wl-card">
+    @for (history of histories(); track history.name) {
+      <section class="graph" [attr.aria-label]="history.name">
+        @if (two) {
+          <h3 class="repo"><app-code-glyph name="repo" />{{ history.name }}</h3>
+        }
+        <ol class="lanes" [attr.aria-label]="rowsLabel(history.name)">
+          <li class="legend" aria-hidden="true">
+            <span class="gut"><i class="lm from-mid"></i><i class="tick t-main"></i></span>
+            <span class="lab" i18n>main</span>
+          </li>
+          <li class="legend" aria-hidden="true">
+            <span class="gut"
+              ><i class="lm"></i><i class="le from-mid"></i><i class="tick t-epic"></i
+            ></span>
+            <span class="lab epic"
+              ><app-type-icon [icon]="'epic'" name="" [color]="b.epic.color" /><ng-container i18n
+                >the epic’s branch</ng-container
+              ></span
+            >
+          </li>
+          @for (stretch of history.stretches; track $index) {
+            <li class="head" [attr.data-kind]="stretch.kind">
+              <span class="gut" aria-hidden="true">
+                <i class="lm"></i><i class="le" [class.to-mid]="stretch.kind === 'start'"></i>
+                @switch (stretch.kind) {
+                  @case ('merge') {
+                    <span class="vn on-main ink big"></span>
+                    <svg class="vc" width="40" height="44">
+                      <path d="M26 44 C26 32 10 34 10 26" />
+                    </svg>
+                  }
+                  @case ('skip') {
+                    <span class="vn on-main ink big"></span>
+                  }
+                  @case ('start') {
+                    <span class="vn on-epic ring"></span>
+                    <svg class="vc" width="40" height="44">
+                      <path d="M10 44 C10 34 26 34 26 22" />
+                    </svg>
+                  }
+                  @default {
+                    @if (stretch.pending) {
+                      <span class="vn on-main open"></span>
+                      <svg class="vc" width="40" height="44">
+                        <path d="M26 44 C26 32 10 34 10 26" stroke-dasharray="3 3" />
+                      </svg>
+                    }
+                  }
+                }
+              </span>
+              <div class="ht">
+                <h3>{{ stretch.head }}</h3>
+                @if (stretch.sub) {
+                  <p>{{ stretch.sub }}</p>
+                }
+              </div>
+            </li>
+            @for (row of stretch.rows; track row.key) {
+              <li class="srow wl-row" [attr.data-kind]="row.kind">
+                <span class="gut" aria-hidden="true"
+                  ><i class="lm"></i><i class="le"></i
+                  ><span
+                    class="vn"
+                    [class.on-main]="row.skip"
+                    [class.on-epic]="!row.skip"
+                    [class.ink]="row.skip"
+                    [class.fill]="row.kind === 'in'"
+                    [class.commit]="row.kind === 'pushed'"
+                  ></span
+                ></span>
+                <span class="key"><app-issue-key [key]="row.key" size="sm" /></span>
+                <span class="title"
+                  ><a class="wl-row-link" [routerLink]="['/issues', row.key]">{{
+                    row.title
+                  }}</a></span
+                >
+                <span class="st">
+                  @if (row.skip) {
+                    <b>{{ row.state }}</b>
+                  } @else {
+                    {{ row.state }}
+                  }
+                  @if (row.sha) {
+                    &ngsp;<span class="dot">·</span>&ngsp;<span class="chip">{{ row.sha }}</span>
+                  }
+                </span>
+              </li>
+            }
+          }
+        </ol>
+      </section>
+    }
+    @if (loose().length) {
+      <app-disclosure class="loose" heading="Commits that name no issue" i18n-heading>
+        <ul class="rows">
+          @for (c of loose(); track c.sha) {
+            <li class="row commit">
+              <span class="g"><app-code-glyph name="commit" /></span>
+              <span class="key"
+                ><span class="chip">{{ c.sha.slice(0, 7) }}</span></span
+              >
+              <span class="title plain">{{ c.firstLine }}</span>
+              <span class="what"
+                ><b>{{ looseWhere(c) }}</b
+                >&ngsp;<span class="dot">·</span>&ngsp;{{ looseBy(c) }}</span
+              >
+            </li>
+          }
+        </ul>
+      </app-disclosure>
+    }
+  </div>
+</section>
