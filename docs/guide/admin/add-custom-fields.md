@@ -35,6 +35,8 @@ Each switch saves at once.
 
 A required field is asked for when someone clears it. Issues that have no value yet are not blocked, and nobody is asked to fill it on old issues.
 
+The project's **Changes** says who showed or hid a field, who made it required or not required, and who changed which issue types show it.
+
 Turning a field off hides it in this project. The values on its issues are kept, and come back if you turn it on again.
 
 A **Select** or **Multi-select** with no options yet offers nothing on an issue. To Owners and Admins its menu says "Nothing to choose from. Add options in Organisation › Custom fields."

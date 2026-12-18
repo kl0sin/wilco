@@ -221,6 +221,12 @@ export class ProjectSettingsService {
         )
           return false;
         const values = { enabled: body.enabled, required: body.required, type_ids: typeIds };
+        // Which parts changed, so Changes can say "made the field required" (flow scan 2026-12-18).
+        const fields = [
+          ...(was.enabled === body.enabled ? [] : (['enabled'] as const)),
+          ...(was.required === body.required ? [] : (['required'] as const)),
+          ...(sameTypes(was.type_ids, typeIds) ? [] : (['typeIds'] as const)),
+        ];
         // ON CONFLICT DO UPDATE needs the update grant on exactly these columns (0008).
         await trx
           .insertInto('custom_field_project')
@@ -229,7 +235,7 @@ export class ProjectSettingsService {
           .execute();
         await record({
           action: 'project_field_changed',
-          details: { fieldId, enabled: body.enabled, required: body.required, typeIds },
+          details: { fieldId, enabled: body.enabled, required: body.required, typeIds, fields },
         });
         return true;
       },
@@ -309,6 +315,7 @@ type Details = {
   from?: Visibility;
   to?: Visibility;
   enabled?: boolean;
+  required?: boolean;
   // board_view_default_changed: the view as stored, ids only.
   columns?: string[];
   group?: string;
@@ -331,7 +338,7 @@ type Names = Record<
 const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null =>
   typeof id === 'string' ? (names.get(id) ?? null) : null;
 
-// One entry of the changes list: its subject and movedTo by the names looked up now; from, to and enabled only on the actions that hold them.
+// One entry of the changes list: its subject and movedTo by the names looked up now; from, to, enabled and required only on the actions that hold them.
 function toChange(
   row: ChangeRow,
   { statuses, types, fields, views, rules }: Names,
@@ -361,6 +368,10 @@ function toChange(
     fields: Array.isArray(details.fields) ? details.fields : [],
     from: action === 'project_visibility_changed' ? (details.from ?? null) : null,
     to: action === 'project_visibility_changed' ? (details.to ?? null) : null,
+    required:
+      action === 'project_field_changed' && typeof details.required === 'boolean'
+        ? details.required
+        : null,
     enabled:
       (action === 'project_field_changed' ||
         action === 'code_rule_changed' ||

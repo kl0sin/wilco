@@ -96,11 +96,13 @@ export type AuditDetails = {
   status_retired: { statusId?: string; movedTo?: string | null; issuesMoved?: number };
   statuses_reordered: Record<string, never>;
   workflow_changed: { statusIds?: string[] };
+  // `fields`: which of the three the change made (since 2026-12-18); an older entry has none.
   project_field_changed: {
     fieldId?: string;
     enabled?: boolean;
     required?: boolean;
     typeIds?: string[] | null;
+    fields?: ('enabled' | 'required' | 'typeIds')[];
   };
   custom_field_created: { type?: CustomFieldType };
   custom_field_changed: { fields?: ChangedFields; optionIds?: string[] };
@@ -245,7 +247,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   status_retired: ['statusId', 'movedTo', 'issuesMoved'],
   statuses_reordered: [],
   workflow_changed: ['statusIds'],
-  project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds'],
+  project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds', 'fields'],
   custom_field_created: ['type'],
   custom_field_changed: ['fields', 'optionIds'],
   custom_field_retired: [],

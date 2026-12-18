@@ -176,7 +176,13 @@ export class ProjectWorkflowService {
             .execute();
           await record({
             action: 'project_field_changed',
-            details: { fieldId: s.field_id, enabled, required: s.required, typeIds },
+            details: {
+              fieldId: s.field_id,
+              enabled,
+              required: s.required,
+              typeIds,
+              fields: enabled === s.enabled ? ['typeIds'] : ['enabled', 'typeIds'],
+            },
           });
         }
         return true;

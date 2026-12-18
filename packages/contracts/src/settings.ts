@@ -233,6 +233,7 @@ export const configChangeSchema = z.object({
   from: z.nullable(visibilitySchema),
   to: z.nullable(visibilitySchema),
   enabled: z.nullable(z.boolean()),
+  required: z.nullable(z.boolean()), // a field switch's Required after it (project_field_changed); null on every other action
   // The view made the Ideas board's default: column, group and sort ids as stored, and the fields they name, as named now (Ideas design, "API"). Null on every other action.
   view: z.nullable(
     z.object({

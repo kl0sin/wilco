@@ -84,7 +84,7 @@ describe("the changes list of a project's settings", () => {
         c.enabled,
       ]),
     ).toEqual([
-      ['project_field_changed', 'Anna K.', 'Customer', null, [], true],
+      ['project_field_changed', 'Anna K.', 'Customer', null, ['enabled'], true],
       ['status_retired', 'Anna K.', 'In QA', 'Done', [], null],
       ['issue_type_changed', 'Anna K.', 'Defect', null, ['name'], null],
       ['project_created', 'Anna K.', null, null, [], null],
@@ -209,5 +209,47 @@ describe("the changes list of a project's settings", () => {
     const sec = (await auditRows('project_created')).at(-1);
     // SEC's entry is newer than every one of FLT, so the page after it is FLT's first page.
     expect(await page(cursorOf([sec?.id]))).toEqual(await page());
+  });
+
+  it('says which part of a field switch changed and the Required it set; an entry written before the parts says only the switch (flow scan 2026-12-18)', async () => {
+    current = await f.settings();
+    const reason = customFieldSchema.parse(
+      (await as(f.anna).post('/fields', { name: 'Return reason', type: 'text' }).expect(201)).body,
+    );
+    const type = current.project.types[0]?.id ?? '';
+    const put = async (body: object) =>
+      parsed(
+        (
+          await as(f.anna)
+            .put(`/projects/FLT/fields/${reason.id}`, {
+              version: version(),
+              enabled: true,
+              required: false,
+              typeIds: null,
+              ...body,
+            })
+            .expect(200)
+        ).body,
+      );
+    await put({});
+    await put({ required: true });
+    await put({ required: false });
+    await put({ typeIds: [type] });
+    await put({ enabled: false, typeIds: [type] });
+    // An entry from before the parts were recorded: the state after it, nothing about what changed.
+    await one(
+      sql`insert into audit_log (org_id, actor_id, actor_kind, via, action, target_type, target_id, outcome, request_id, details)
+        select o.id, ${f.anna.userId}, 'user', 'web', 'project_field_changed', 'project', ${f.fleet.id}, 'success', uuidv7(), ${JSON.stringify({ fieldId: reason.id, enabled: true, required: true, typeIds: null })}::jsonb
+        from organisation o returning id`,
+    );
+    const changes = (await page()).items.slice(0, 6);
+    expect(changes.map((c) => [c.action, c.subject, c.fields, c.enabled, c.required])).toEqual([
+      ['project_field_changed', 'Return reason', [], true, true],
+      ['project_field_changed', 'Return reason', ['enabled'], false, false],
+      ['project_field_changed', 'Return reason', ['typeIds'], true, false],
+      ['project_field_changed', 'Return reason', ['required'], true, false],
+      ['project_field_changed', 'Return reason', ['required'], true, true],
+      ['project_field_changed', 'Return reason', ['enabled'], true, false],
+    ]);
   });
 });

@@ -75,7 +75,14 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
     case 'workflow_changed':
       return $localize`changed the workflow`;
     case 'project_field_changed':
-      // ponytail: an entry that changed only Required or the types reads "showed the field Customer" too (its details do not say which part changed); add the parts to its details when a person finds this too vague.
+      // The part that changed (`fields`, since 2026-12-18): Required, then the types; a switch shown or hidden, and an entry written before the parts were (no `fields`), say the switch.
+      if (change.fields.length > 0 && !change.fields.includes('enabled')) {
+        if (change.fields.includes('required'))
+          return change.required
+            ? $localize`made ${theField(change)}:field: required`
+            : $localize`made ${theField(change)}:field: not required`;
+        return $localize`changed which issue types show ${theField(change)}:field:`;
+      }
       return change.enabled
         ? $localize`showed ${theField(change)}:field:`
         : $localize`hid ${theField(change)}:field:`;

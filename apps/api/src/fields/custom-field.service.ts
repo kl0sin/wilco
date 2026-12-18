@@ -135,7 +135,13 @@ export class CustomFieldService {
             outcome: 'success',
             ...byCaller(access.caller),
             target: { type: 'project', id: board.id },
-            details: { fieldId: done.field.id, enabled: true, required: false, typeIds },
+            details: {
+              fieldId: done.field.id,
+              enabled: true,
+              required: false,
+              typeIds,
+              fields: typeIds ? ['enabled', 'typeIds'] : ['enabled'],
+            },
           },
           trx,
         );

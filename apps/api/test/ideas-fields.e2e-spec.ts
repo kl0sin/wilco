@@ -132,7 +132,13 @@ describe('the fields of the Ideas board', () => {
         jan.userId,
         'project',
         projectId,
-        { fieldId: region.id, enabled: true, required: false, typeIds: [ideaType] },
+        {
+          fieldId: region.id,
+          enabled: true,
+          required: false,
+          typeIds: [ideaType],
+          fields: ['enabled', 'typeIds'],
+        },
       ],
     ]);
     // The board's own history of its fields is in Settings › Changes.
