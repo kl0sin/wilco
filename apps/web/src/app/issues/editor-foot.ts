@@ -66,12 +66,6 @@ const RESTORED = $localize`Restored what you were writing.`;
     [aria-busy='true'] app-key-cap {
       animation: wl-fade-out var(--dur-fast) var(--delay-busy) both;
     }
-    /* No key to press on a phone or a touch screen: the key cap goes, as the New issue dialog's Esc does under 640. */
-    @media (width < 640px), (hover: none) {
-      app-key-cap {
-        display: none;
-      }
-    }
     .restored,
     .status {
       display: inline-flex;

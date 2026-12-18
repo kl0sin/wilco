@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 
-/** A key cap (design system 5.1 "Later atoms": kbd; board-c frame 01): the key a shortcut answers to, drawn after a control's words ("Next changed J"). Hidden from screen readers: the control carries `aria-keyshortcuts`, and its name says what it does. Beside a control it is ringed; inside one (a button's words, the command field) it takes the `bare` attribute and draws the glyph alone in `--key-cap-ink` (`--text3` unless the control sets it, as the accent button does to `--on-accent`), so no box stands inside the control's box (owner, 2026-11-28). */
+/** A key cap (design system 5.1 "Later atoms": kbd; board-c frame 01): the key a shortcut answers to, drawn after a control's words ("Next changed J"), and never on a touch screen (`hover: none`). Hidden from screen readers: the control carries `aria-keyshortcuts`, and its name says what it does. Beside a control it is ringed; inside one (a button's words, the command field) it takes the `bare` attribute and draws the glyph alone in `--key-cap-ink` (`--text3` unless the control sets it, as the accent button does to `--on-accent`), so no box stands inside the control's box (owner, 2026-11-28). */
 @Component({
   selector: 'app-key-cap',
   host: { 'aria-hidden': 'true' },
@@ -9,6 +9,12 @@ import { Component, input } from '@angular/core';
     :host {
       --key-cap-size: var(--space-18);
       display: inline-flex;
+    }
+    /* No keys to press on a touch screen: every key cap goes (comments design, issue links design: "hidden on touch as every key cap is"; flow scan 2026-12-18 found E, L and ⌘↵ on a phone). */
+    @media (hover: none) {
+      :host {
+        display: none;
+      }
     }
     kbd {
       display: inline-flex;
