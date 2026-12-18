@@ -21,7 +21,7 @@ The epic's page shows nothing else about branches: **Issues in this epic** stays
 
 ## Set the branch by hand
 
-When the branch does not name the epic's key, a project Member or Admin sets it: in the epic's **Code** card, click **⋯** › **Set the epic's branch…**, choose the **Repository** and the **Branch**, and click **Set the branch**. The branches offered are the ones pull requests already go into. **Find it by the key** takes the setting away again.
+When the branch does not name the epic's key, a project Member or Admin sets it: in the epic's **Code** card, click **⋯** › **Set the epic's branch…**, choose the **Repository** and the **Branch**, and click **Set the branch**. The branches offered are the ones pull requests of this project's issues already go into. **Find it by the key** takes the setting away again.
 
 A branch set by hand shows the pull requests into it at once. Commits pushed to it that name no issue are kept only from the moment it is set.
 
@@ -37,9 +37,10 @@ At the top, under the epic's key and title, is the branch and its pull request i
 - pull requests into the branch that wait for a review, or are drafts;
 - issues that have a branch and no pull request yet, with the last commit;
 - pull requests into the branch closed without merging;
+- **Code outside the epic's branch**: issues whose code goes somewhere else, such as a pull request into `develop` or a commit pushed straight to `main`;
 - **No code yet**: issues nothing names yet.
 
-When nothing is left, it says "Ready to go into main: nothing holds #152 back." or "Everything is in main. Nothing needs action."
+When nothing is left, it says "Ready to go into main: nothing holds #152 back." or "Everything is in main. Nothing needs action." It does not say so while an issue's code is only in a repository where the epic has no branch.
 
 **History, newest first** has two lanes, `main` and the epic's branch in the epic's colour. It is cut by each merge into `main` ("Into main with #158"), with the issues each merge took. What came into the branch since is at the top. An issue whose pull request went straight into `main` is on a line of its own, marked **Skipped the epic's branch**. **Commits that name no issue**, folded at the end, lists the branch's other commits and whether each is in `main` yet.
 
@@ -49,6 +50,8 @@ When nothing is left, it says "Ready to go into main: nothing holds #152 back." 
 - Reviews are what GitHub last said about the pull request: "Waits for Tom R.'s review" can stay until the next push after Tom reviewed.
 - A merge into `main` without a pull request is not seen. What it took shows as only in the branch until a pull request into `main` merges.
 - Nothing from before GitHub was connected is known.
+- A second pull request for an issue that is already partly in the branch is not listed until the first one's place changes; its issue's Code section shows it.
+- An issue's branch merged into the epic's branch on a computer with a fast-forward (no pull request, no merge commit) still reads as not in yet.
 
 ## Related
 
