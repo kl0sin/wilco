@@ -317,6 +317,20 @@ let frames = 0;
     .code-room {
       min-block-size: var(--space-56);
     }
+    /* An epic's room with its branch's row once the branch is known (epic branch design): the row's 48, or its lines (one per repository) between its 8 and 8. */
+    .code-room.with-row {
+      min-block-size: calc(
+        var(--space-56) +
+          max(
+            var(--space-48),
+            var(--space-16) +
+              max(
+                var(--control-md),
+                var(--row-lines) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+              )
+          )
+      );
+    }
     .epic-room.headed {
       --epic-head: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
     }
@@ -334,6 +348,13 @@ let frames = 0;
       .code-room {
         min-block-size: calc(var(--space-56) + var(--space-14));
       }
+      /* Under 640 the row is its label, then its lines in one column, a repository's lines close together and the repositories 2 apart. */
+      .code-room.with-row {
+        min-block-size: calc(
+          var(--space-56) + var(--space-14) + var(--space-16) + var(--lh-body) + var(--space-4) +
+            var(--row-lines-narrow) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+        );
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -342,6 +363,13 @@ let frames = 0;
       }
       .code-room {
         min-block-size: calc(var(--space-56) + var(--space-14));
+      }
+      /* Under 640 the row is its label, then its lines in one column, a repository's lines close together and the repositories 2 apart. */
+      .code-room.with-row {
+        min-block-size: calc(
+          var(--space-56) + var(--space-14) + var(--space-16) + var(--lh-body) + var(--space-4) +
+            var(--row-lines-narrow) * var(--lh-small) + (var(--row-lines) - 1) * var(--space-2)
+        );
       }
     }
     /* Activity sits 36 under the description (28 and 8). */
@@ -751,6 +779,12 @@ export class IssueWork {
     return key && this.railProject() ? this.code.environments(key) : null;
   });
   /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
+  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them). */
+  protected rowLinesNarrow(epicBranch: CodeEpicBranch | null | undefined): number {
+    const n = epicBranch?.repositories.length ?? 0;
+    return n * (n > 1 ? 3 : 2);
+  }
+
   /** An epic's branch for its Code card: undefined while an epic's is read, null on a standard issue (and when the read failed: no row). */
   protected epicBranchOf(key: string): CodeEpicBranch | null | undefined {
     return this.store.issue()?.type.level === 'epic' ? this.code.epicBranch(key) : null;
@@ -963,9 +997,15 @@ export class IssueWork {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
           void this.code.loadEnvironments(key);
-          // An epic's branch (epic branch design): its Code card's row and "Set the epic's branch…"; never for a standard issue.
-          if (this.store.issue()?.type.level === 'epic') void this.code.loadEpicBranch(key);
         });
+    });
+    // An epic's branch (epic branch design): its Code card's row and "Set the epic's branch…"; never for a standard issue. Keyed on the key and the level, so an issue whose type change makes it an epic reads it then.
+    const epicKey = computed(() =>
+      this.store.issue()?.type.level === 'epic' ? this.codeKey() : null,
+    );
+    effect(() => {
+      const key = epicKey();
+      if (key) untracked(() => void this.code.loadEpicBranch(key));
     });
     // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
     const filesKey = computed(() =>

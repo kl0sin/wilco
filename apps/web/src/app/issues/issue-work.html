@@ -295,12 +295,22 @@
                       [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
-                    <div class="code-room"></div>
+                    <div
+                      class="code-room"
+                      [class.with-row]="!!epicBranch?.repositories?.length"
+                      [style.--row-lines]="epicBranch?.repositories?.length ?? 0"
+                      [style.--row-lines-narrow]="rowLinesNarrow(epicBranch)"
+                    ></div>
                   }
                 } @else if (
                   (code === undefined || epicBranch === undefined) && codeRoom(issue.key)
                 ) {
-                  <div class="code-room"></div>
+                  <div
+                    class="code-room"
+                    [class.with-row]="!!epicBranch?.repositories?.length"
+                    [style.--row-lines]="epicBranch?.repositories?.length ?? 0"
+                    [style.--row-lines-narrow]="rowLinesNarrow(epicBranch)"
+                  ></div>
                 }
               }
               <app-activity-section

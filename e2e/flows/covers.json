@@ -18,7 +18,7 @@
   "apps/web/src/app/attachments/file-viewer": ["attachments", "support-portal"],
   "apps/web/src/app/code/": ["code", "code-rules", "releases"],
   "apps/web/src/app/code/epic-branch": ["epic-branch"],
-  "apps/web/src/app/code/code-section": ["epic-branch"],
+  "apps/web/src/app/code/code-section": ["code", "code-rules", "releases", "epic-branch"],
   "apps/web/src/app/commands/": ["command-menu*", "preview-*"],
   "apps/web/src/app/connect/": ["connect", "connect-authorize"],
   "apps/web/src/app/for-you/": ["for-you", "following", "foot-line"],

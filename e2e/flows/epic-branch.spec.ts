@@ -55,6 +55,28 @@ async function shot(page: Page, name: string, colorScheme: 'light' | 'dark'): Pr
   await page.screenshot({ path: `${folder}/${name}-${width}-${colorScheme}.png`, fullPage: true });
 }
 
+/** Opens the epic with its code held until its branch is read: the room holds the row, so Activity does not move when the card comes (owner's rule: nothing jumps). */
+async function openSteady(page: Page, epic: string): Promise<void> {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(`**/api/v1/issues/${epic}/code`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const branchRead = page.waitForResponse((answer) =>
+    answer.url().endsWith(`/issues/${epic}/epic-branch`),
+  );
+  await page.goto(`/issues/${epic}`);
+  await branchRead;
+  await expect(page.locator('.code-room.with-row')).toBeVisible();
+  const activity = page.locator('app-activity-section');
+  const before = (await activity.boundingBox())!.y;
+  release();
+  await expect(page.locator('app-code-section a.branch-row')).toBeVisible();
+  expect(Math.abs((await activity.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+}
+
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 interface Seeded {
@@ -186,6 +208,8 @@ test('the epic leads to its branch and back', async ({ browser }) => {
     await expect(page).toHaveURL(new RegExp(`/issues/${s.epic}/branch$`));
     await expect(page).toHaveTitle(`${s.epic} · The epic’s branch – wilco`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('The epic’s branch');
+    // The app's move to another page: focus on its heading.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveText(
       new RegExp(`Dispatch\\s*Issues\\s*${s.epic}\\s*The epic’s branch`),
     );
@@ -282,7 +306,7 @@ for (const [width, height] of [
       await signIn(page);
       const s = await seed(page);
       key = s.key;
-      await page.goto(`/issues/${s.epic}`);
+      await openSteady(page, s.epic);
       const row = page.getByRole('link', { name: /^The epic’s branch/ });
       await expect(row).toBeVisible();
       await row.scrollIntoViewIfNeeded();
