@@ -64,8 +64,9 @@ describe('standingOf', () => {
       ],
     }),
     closed: rows({ pullRequests: [pull({ number: 144, state: 'closed', closed_at: at(9) })] }),
+    outside: rows({ pullRequests: [pull({ number: 212, base_branch: 'develop' })] }),
   };
-  const order = ['in', 'pushed', 'skipped', 'way', 'branch', 'closed'] as const;
+  const order = ['in', 'pushed', 'skipped', 'way', 'branch', 'closed', 'outside'] as const;
 
   it('takes each standing alone', () => {
     for (const name of order) expect(standing(each[name])).toBe(name);
@@ -118,8 +119,47 @@ describe('standingOf', () => {
   it('never counts a merge commit, a copy, or a commit first seen elsewhere as pushed', () => {
     expect(standing(rows({ commits: [commit({ merge_commit: true })] }))).toBeNull();
     expect(standing(rows({ commits: [commit({ copy: true })] }))).toBeNull();
-    expect(standing(rows({ commits: [commit({ first_branch: 'feature/dsp-226' })] }))).toBeNull();
+    expect(standing(rows({ commits: [commit({ first_push: false })] }))).toBeNull();
     expect(standing(rows({ commits: [commit({ first_push: null })] }))).toBe('pushed');
+  });
+
+  it('says where a child’s own code goes when it goes elsewhere: a pull request into another branch, else a commit on another branch', () => {
+    const elsewhere = (r: ChildRows) => {
+      const s = standingOf(r, EPIC, 'main');
+      return [s?.standing, s?.pullRequest?.number ?? s?.commit?.sha.slice(0, 7), s?.branchName];
+    };
+    expect(
+      elsewhere(rows({ pullRequests: [pull({ number: 212, base_branch: 'develop' })] })),
+    ).toEqual(['outside', 212, 'develop']);
+    // Open straight into main: not yet skipped, but outside.
+    expect(elsewhere(rows({ pullRequests: [pull({ number: 213, base_branch: 'main' })] }))).toEqual(
+      ['outside', 213, 'main'],
+    );
+    expect(
+      elsewhere(
+        rows({ commits: [commit({ sha: 'a3f9c1e'.padEnd(40, '0'), first_branch: 'main' })] }),
+      ),
+    ).toEqual(['outside', 'a3f9c1e', 'main']);
+    expect(elsewhere(rows({ commits: [commit({ first_branch: 'wip-gates' })] }))).toEqual([
+      'outside',
+      'a91c3e2',
+      'wip-gates',
+    ]);
+    // Never the branch's own way into main, a sync, a merge commit or a copy.
+    expect(
+      standing(
+        rows({
+          pullRequests: [
+            merged({ number: 158, head_branch: EPIC, base_branch: 'main' }),
+            pull({ number: 160, head_branch: 'main' }),
+          ],
+          commits: [
+            commit({ first_branch: 'main', merge_commit: true }),
+            commit({ first_branch: 'main', copy: true }),
+          ],
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('gives a branch with a pull request from it, or deleted, no standing', () => {

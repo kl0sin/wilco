@@ -35,7 +35,7 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
-import { epicBranch, epicBranchChoices, setEpicBranch } from './epic-branch.js';
+import { epicBranch, epicBranchChoices, epicRow, setEpicBranch } from './epic-branch.js';
 import { branchMatches } from './environments.service.js';
 import {
   appJwt,
@@ -98,7 +98,10 @@ export class CodeService {
   /** `GET /issues/:key/code`: a reader of the issue; a hidden, missing or deleted issue, or an Ideas project's, is the missing issue's 404. */
   async issue(access: Access, key: string): Promise<CodeIssue> {
     const { id } = await readerIssue(this.db, access, key);
-    return issueCode(this.db, id);
+    const code = await issueCode(this.db, id);
+    // An epic's Code card row comes with its code (epic branch design), so the card is drawn once, with its row.
+    const row = code.connected ? await epicRow(this.db, id) : null;
+    return row === null ? code : { ...code, epicBranch: row };
   }
 
   /** `GET /issues/:key/epic-branch`: a reader of the epic; a standard issue, a hidden, missing or deleted one, or an Ideas project's, is the missing issue's 404. */

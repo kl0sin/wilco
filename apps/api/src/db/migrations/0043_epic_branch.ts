@@ -23,6 +23,8 @@ export function epicBranch(appRole: string): Migration {
         sql`revoke insert, update, truncate on epic_branch from ${app}`,
         sql`grant insert (issue_id, repository_id, branch, set_by) on epic_branch to ${app}`,
         sql`grant update (branch, set_by, set_at) on epic_branch to ${app}`,
+        // The read's rebase-copy check looks a commit up by its author time in its repository ("copyElsewhere"): without this it read every commit of the repository once per commit on the epic's branch.
+        sql`create index code_commit_authored on code_commit (repository_id, authored_at)`,
         sql`alter table code_branch_commit add column first_push boolean`,
         sql`grant insert (first_push) on code_branch_commit to ${app}`,
       ];

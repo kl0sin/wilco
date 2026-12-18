@@ -261,6 +261,29 @@ export const codeDirectCommitsSchema = z.strictObject({
 export type CodeDirectCommits = z.infer<typeof codeDirectCommitsSchema>;
 
 /** `GET /issues/:key/code` (every reader of the issue; 404 for a deleted issue or an Ideas project's). `connected`: the project uses a repository; false, the page draws no Code section. `counts`: exactly the rows answered (each commit once, under its first branch); at most 500 commits, the newest. Never a direct commit: a merge commit GitHub made, a commit whose SHA is a pull request's `merge_commit_sha` in the same repository (a squash or merge of a pull request; a join at read time, so it holds when the push arrived first), or a copy of a branch commit of the same issue (same author, first line and author time: a rebase merge). `branchName`: what "Copy branch name" copies. */
+/** An epic's Code card row (epic branch design, "The epic page: one row"), read with the epic's code so the row comes with the card: per used repository where the epic has a branch, its name, how it was found, its open or draft pull request into the default branch and its newest merge into it (`merges`, at most one); `unbranched`, the used repositories without one, for the card's ⋯. */
+export const codeEpicRowSchema = z.strictObject({
+  repositories: z.array(
+    z.strictObject({
+      repository: z.string(),
+      branch: z.string(),
+      found: z.enum(['key', 'hand']),
+      intoMain: z.nullable(
+        z.strictObject({
+          number: z.int().check(z.positive()),
+          state: z.enum(['open', 'draft']),
+        }),
+      ),
+      merges: z.array(
+        z.strictObject({ number: z.int().check(z.positive()), mergedAt: dbDateTime }),
+      ),
+    }),
+  ),
+  unbranched: z.array(z.string()),
+});
+export type CodeEpicRow = z.infer<typeof codeEpicRowSchema>;
+
+/** `epicBranch`: an epic's row, only on an epic of a connected project. */
 export const codeIssueSchema = z.strictObject({
   connected: z.boolean(),
   branchName: z.string(),
@@ -268,12 +291,13 @@ export const codeIssueSchema = z.strictObject({
   pullRequests: z.array(codePullRequestSchema),
   branches: z.array(codeBranchSchema),
   direct: z.array(codeDirectCommitsSchema),
+  epicBranch: z.optional(codeEpicRowSchema),
 });
 export type CodeIssue = z.infer<typeof codeIssueSchema>;
 
 /* ===== The epic's branch: GET /issues/:key/epic-branch (design 2026-12-18-wilco-epic-branch) ===== */
 
-/** A child's standing in one repository, the first that holds: `in` (a pull request naming it merged into the epic's branch), `pushed` (a commit naming it first pushed to the epic's branch), `skipped` (a pull request naming it merged straight into the default branch), `way` (an open or draft pull request into the epic's branch), `branch` (a branch named with it, no pull request from it), `closed` (a pull request into the epic's branch closed without merging). A pull request whose head is the epic's branch or the default branch is never a child's. */
+/** A child's standing in one repository, the first that holds: `in` (a pull request naming it merged into the epic's branch), `pushed` (a commit naming it first pushed to the epic's branch), `skipped` (a pull request naming it merged straight into the default branch), `way` (an open or draft pull request into the epic's branch), `branch` (a branch named with it, no pull request from it), `closed` (a pull request into the epic's branch closed without merging), `outside` (its own code goes elsewhere: a pull request into another branch, or a commit on another branch with no pull request; `branchName` says where). A pull request whose head is the epic's branch or the default branch is never a child's, nor is such a pull request's merge commit. */
 export const codeEpicStandingSchema = z.enum([
   'in',
   'pushed',
@@ -281,10 +305,11 @@ export const codeEpicStandingSchema = z.enum([
   'way',
   'branch',
   'closed',
+  'outside',
 ]);
 export type CodeEpicStanding = z.infer<typeof codeEpicStandingSchema>;
 
-/** A child's part in one repository. `at`: the merge (in, skipped), the push (pushed), the opening (way), the branch's last commit (branch) or the closing (closed). `pullRequest`: the one the standing names (`mergedBy` for a merged one: "Straight into main with #139 · 14 Dec by Olek B."), `commit` for `pushed`, `branchName` for `branch`. `inMain`: for `in` and `pushed`, the number of the first merge of the epic's branch into the default branch at or after `at`, or null (only in the branch). */
+/** A child's part in one repository. `at`: the merge (in, skipped), the push (pushed), the opening (way), the branch's last commit (branch), the closing (closed), or the pull request's last change or the commit's push (outside). `pullRequest`: the one the standing names (`mergedBy` for a merged one: "Straight into main with #139 · 14 Dec by Olek B."), `commit` for `pushed` (and `outside` with no pull request), `branchName` for `branch` (and for `outside`: the pull request's base or the commit's branch). `inMain`: for `in` and `pushed`, the number of the first merge of the epic's branch into the default branch at or after `at`, or null (only in the branch). */
 export const codeEpicPartSchema = z.strictObject({
   key: issueKey,
   standing: codeEpicStandingSchema,
@@ -366,7 +391,7 @@ export const codeEpicBranchSchema = z.strictObject({
 });
 export type CodeEpicBranch = z.infer<typeof codeEpicBranchSchema>;
 
-/** `PUT /issues/:key/epic-branch` (whoever may edit the epic; 409 `project_archived` in an archived project): sets the epic's branch in a repository the project uses, or clears the setting (`branch: null`) so it is found by the key again. Refused 422 `validation_failed` with `repository: 'not_used'` or `branch: 'default_branch'`. Answers `codeEpicBranchSchema`. */
+/** `PUT /issues/:key/epic-branch` (whoever may edit the epic; 409 `project_archived` in an archived project): sets the epic's branch in a repository the project uses, or clears the setting (`branch: null`) so it is found by the key again. Refused 422 `validation_failed` with `repository: 'not_used'`, `branch: 'default_branch'`, or `branch: 'not_offered'` (a branch the choices do not offer, unless it is the one already set). Answers `codeEpicBranchSchema`. */
 export const codeEpicBranchSetSchema = z.strictObject({
   repository: z.string().check(z.minLength(1), z.maxLength(200)),
   branch: z.nullable(
@@ -380,7 +405,7 @@ export const codeEpicBranchSetSchema = z.strictObject({
 });
 export type CodeEpicBranchSet = z.infer<typeof codeEpicBranchSetSchema>;
 
-/** `GET /issues/:key/epic-branch/choices` (every reader of the epic): per repository the project uses, the branch set by hand or null, and the branches the form offers: the base branches of its pull requests other than its default branch, newest pull request first, at most 50. */
+/** `GET /issues/:key/epic-branch/choices` (every reader of the epic): per repository the project uses, the branch set by hand or null, and the branches the form offers: the base branches of its pull requests that name an issue of the epic's own project, other than its default branch, newest pull request first, at most 50. */
 export const codeEpicBranchChoicesSchema = z.strictObject({
   repositories: z.array(
     z.strictObject({

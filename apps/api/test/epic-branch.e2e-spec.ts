@@ -3,11 +3,15 @@ import {
   type CodeEpicPart,
   codeEpicBranchChoicesSchema,
   codeEpicBranchSchema,
+  codeIssueSchema,
   type Issue,
   issueSchema,
   projectDetailSchema,
 } from '@wilco/contracts';
-import { sql } from 'kysely';
+import { CompiledQuery, type Kysely, sql } from 'kysely';
+import pg from 'pg';
+import { KYSELY } from '../src/db/db.module.js';
+import type { DB } from '../src/db/db.types.js';
 import { signInAs } from './support/auth.js';
 import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
@@ -435,6 +439,146 @@ describe("the epic's branch", () => {
       expect(answer.children).toMatchObject([{ key: child.key, named: true }]);
     });
 
+    it('the branch’s own pull request into main, a sync from main and a squash of the branch name no child', async () => {
+      const lights = await makeEpic('Depot lights at night');
+      const fit = await create({ title: 'Fit the yard lights', parentId: lights.id });
+      const dim = await create({ title: 'Dim the lights at dawn', parentId: lights.id });
+      const branch = branchOf(lights, 'lights');
+      await push(DISPATCH_WEB, branch, [{ message: 'Start the lights' }]);
+      await pull(DISPATCH_WEB, {
+        number: 901,
+        title: `${fit.key} Fit the yard lights`,
+        head: branchOf(fit, 'fit'),
+        base: branch,
+        merged: { at: '2026-12-15T09:00:00Z', by: 'piotr', sha: sha('merge:901') },
+      });
+      const named = (answer: CodeEpicBranch) => answer.children.map((c) => [c.key, c.named]);
+      expect(named(await read(lights.key))).toEqual([
+        [fit.key, true],
+        [dim.key, false],
+      ]);
+      // The branch's way into main lists both, its squash on main names both, a sync from main names the other.
+      await pull(DISPATCH_WEB, {
+        number: 902,
+        title: 'The lights into main',
+        body: `Brings ${fit.key} and ${dim.key}.`,
+        head: branch,
+        base: 'main',
+        merged: { at: '2026-12-16T09:00:00Z', by: 'anna-k', sha: sha('merge:902') },
+      });
+      await push(DISPATCH_WEB, 'main', [
+        {
+          sha: sha('merge:902'),
+          message: `The lights into main (#902)\n\n* ${fit.key} Fit the yard lights\n* ${dim.key} Dim the lights`,
+        },
+      ]);
+      await pull(DISPATCH_WEB, {
+        number: 903,
+        title: `Sync main into the lights for ${dim.key}`,
+        head: 'main',
+        base: branch,
+      });
+      const answer = await read(lights.key);
+      expect(named(answer)).toEqual([
+        [fit.key, true],
+        [dim.key, false],
+      ]);
+      expect([...partsOf(answer).keys()]).toEqual([fit.key]);
+    });
+
+    it('a child whose own code goes elsewhere in the repository is outside the branch, and says where', async () => {
+      const gates = await makeEpic('Depot gate barriers');
+      const lift = await create({ title: 'Lift the barrier on a scan', parentId: gates.id });
+      const close = await create({ title: 'Close it after a truck', parentId: gates.id });
+      const sense = await create({ title: 'Barrier sensors', parentId: gates.id });
+      await push(DISPATCH_WEB, branchOf(gates, 'gates'), [{ message: 'Start the barriers' }]);
+      await push(
+        DISPATCH_WEB,
+        'main',
+        [{ sha: sha('gates:direct'), message: `${lift.key} Lift the barrier on a scan` }],
+        '2026-12-15T09:00:00Z',
+      );
+      await push(DISPATCH_WEB, 'wip-gates', [
+        { sha: sha('gates:wip'), message: `${close.key} Close the barrier after a truck` },
+      ]);
+      await pull(DISPATCH_WEB, {
+        number: 904,
+        title: `${sense.key} Barrier sensors`,
+        head: 'feature/barrier-sensors',
+        base: 'develop',
+        merged: { at: '2026-12-16T09:00:00Z', by: 'piotr', sha: sha('merge:904') },
+      });
+      const answer = await read(gates.key);
+      const parts = partsOf(answer);
+      expect(
+        [lift, close, sense].map((c) => {
+          const p = parts.get(c.key);
+          return [p?.standing, p?.pullRequest?.number ?? p?.commit?.sha, p?.branchName];
+        }),
+      ).toEqual([
+        ['outside', sha('gates:direct'), 'main'],
+        ['outside', sha('gates:wip'), 'wip-gates'],
+        ['outside', 904, 'develop'],
+      ]);
+      expect(parts.get(sense.key)?.pullRequest).toMatchObject({ state: 'merged' });
+      expect(answer.children.every((c) => c.named)).toBe(true);
+    });
+
+    it('the epic’s code carries its Code card row; a standard issue’s does not', async () => {
+      const code = codeIssueSchema.parse(
+        (await as(f.anna).get('/issues/DSP-180/code').expect(200)).body,
+      );
+      expect(code.epicBranch).toEqual({
+        repositories: [
+          {
+            repository: DISPATCH_WEB.fullName,
+            branch: BRANCH,
+            found: 'key',
+            intoMain: { number: 160, state: 'open' },
+            merges: [{ number: 158, mergedAt: '2026-12-17T10:00:00.000Z' }],
+          },
+        ],
+        unbranched: [DISPATCH_API.fullName],
+      });
+      const child = codeIssueSchema.parse(
+        (await as(f.anna).get('/issues/DSP-221/code').expect(200)).body,
+      );
+      expect(child.epicBranch).toBeUndefined();
+    });
+
+    it('checks a rebase copy by its author time, not the whole repository', async () => {
+      // A repository whose main an environment reads keeps every commit: 3,000 of them, and the epic's branch's newest commits checked against them (review of the build, I2: 1.6 s at 30,000 commits without the index, 2.6 ms with it).
+      await rows(sql`
+        insert into code_commit (repository_id, sha, first_line, author_login, author_name, authored_at, url)
+        select r.id, md5('volume:' || n) || substr(md5('more:' || n), 1, 8), 'Volume ' || n, 'jan-s', 'Jan S.',
+          timestamptz '2026-11-01' + n * interval '1 minute', 'https://github.com/dispatch-team/dispatch-web/commit/' || n
+        from code_repository r, generate_series(1, 3000) n where r.github_id = ${DISPATCH_WEB.id}`);
+      await rows(sql`analyze code_commit`);
+      const spy = vi.spyOn(pg.Client.prototype, 'query');
+      let calls: unknown[][];
+      try {
+        await read('DSP-180');
+      } finally {
+        calls = [...spy.mock.calls];
+        spy.mockRestore();
+      }
+      const sent = calls
+        .map(([text, values]) => ({
+          text: typeof text === 'string' ? text : (text as { text: string }).text,
+          values: (values ?? []) as unknown[],
+        }))
+        .find((call) => call.text.includes('first_push is not false'));
+      if (!sent) throw new Error('The statement of the commits that name no issue was not sent.');
+      const db = f.app.get<Kysely<DB>>(KYSELY);
+      const [plan] = (
+        await db.executeQuery<{ 'QUERY PLAN': unknown }>(
+          CompiledQuery.raw(`explain (format json) ${sent.text}`, sent.values),
+        )
+      ).rows.map((row) => JSON.stringify(row['QUERY PLAN']));
+      expect(plan).toContain('code_commit_authored');
+      expect(plan).not.toMatch(/"Seq Scan"[^}]*"Relation Name":"code_commit"/);
+    });
+
     it('a standard issue, a deleted epic and an unknown key are 404', async () => {
       const missing = await as(f.anna).get('/issues/DSP-9999/epic-branch').expect(404);
       expect(missing.body).toMatchObject({ code: 'issue_not_found' });
@@ -446,6 +590,22 @@ describe("the epic's branch", () => {
       expect((await as(f.anna).get(`/issues/${gone.key}/epic-branch`).expect(404)).body).toEqual(
         missing.body,
       );
+    });
+
+    it('an Ideas project’s issue is 404 on the read, the choices and the set', async () => {
+      await as(f.anna).post('/projects/DSP/ideas').expect(201);
+      const idea = await create({ title: 'Charge the vans overnight' }, 'DSPI');
+      const body = { repository: DISPATCH_WEB.fullName, branch: 'release/x' };
+      const missing = [
+        (await as(f.anna).get('/issues/DSPI-9999/epic-branch').expect(404)).body,
+        (await as(f.anna).get('/issues/DSPI-9999/epic-branch/choices').expect(404)).body,
+        (await as(f.anna).put('/issues/DSPI-9999/epic-branch', body).expect(404)).body,
+      ];
+      expect([
+        (await as(f.anna).get(`/issues/${idea.key}/epic-branch`).expect(404)).body,
+        (await as(f.anna).get(`/issues/${idea.key}/epic-branch/choices`).expect(404)).body,
+        (await as(f.anna).put(`/issues/${idea.key}/epic-branch`, body).expect(404)).body,
+      ]).toEqual(missing);
     });
 
     it('an epic without repositories is not connected', async () => {
@@ -537,8 +697,13 @@ describe("the epic's branch", () => {
       const cleared = codeEpicBranchSchema.parse(
         (await put(yard.key, { repository: DISPATCH_WEB.fullName, branch: null }).expect(200)).body,
       );
+      // Cleared: the branch named with the key again, where the gate's pull request goes elsewhere.
       expect(cleared.repositories).toMatchObject([
-        { branch: branchOf(yard, 'yard'), found: 'key', parts: [] },
+        {
+          branch: branchOf(yard, 'yard'),
+          found: 'key',
+          parts: [{ key: gate.key, standing: 'outside', branchName: 'release/yard-sync' }],
+        },
       ]);
       await put(yard.key, { repository: DISPATCH_WEB.fullName, branch: null }).expect(200);
       const audit = (await auditRows('epic_branch_set')).slice(before);
@@ -566,14 +731,12 @@ describe("the epic's branch", () => {
       const tiles = await makeEpic('Map tiles for the night routes');
       const trim = await create({ title: 'Trim the tile cache', parentId: tiles.id });
       const BRANCH_BY_HAND = 'release/tiles-sync';
-      await put(tiles.key, { repository: DISPATCH_WEB.fullName, branch: BRANCH_BY_HAND }).expect(
-        200,
-      );
       const at = '2026-12-10T09:00:00+01:00';
       // The original of a rebase merge, on the child's own branch.
       await push(DISPATCH_WEB, branchOf(trim, 'tiles'), [
         { sha: sha('tiles:original'), message: 'Trim the tile cache', at },
       ]);
+      // Its pull request into the branch first: only then does the form offer the branch.
       await pull(DISPATCH_WEB, {
         number: 501,
         title: `${trim.key} Trim the tile cache`,
@@ -581,6 +744,9 @@ describe("the epic's branch", () => {
         base: BRANCH_BY_HAND,
         merged: { at: '2026-12-11T09:00:00Z', by: 'piotr', sha: sha('merge:501') },
       });
+      await put(tiles.key, { repository: DISPATCH_WEB.fullName, branch: BRANCH_BY_HAND }).expect(
+        200,
+      );
       await push(DISPATCH_WEB, BRANCH_BY_HAND, [
         { sha: sha('tiles:control'), message: 'Bump the tile cache size' },
         { sha: sha('merge:501'), message: 'Merge pull request #501 from dispatch-team/fix/tiles' },
@@ -605,6 +771,12 @@ describe("the epic's branch", () => {
       });
       for (const branch of ['a b', 'a..b', ''])
         expect(Object.keys((await fields({ repository: web, branch })).fields)).toEqual(['branch']);
+      // A branch no pull request of Dispatch goes into is not offered, so it is not set.
+      expect(await fields({ repository: web, branch: 'release/nobody-merges-here' })).toMatchObject(
+        {
+          fields: { branch: 'not_offered' },
+        },
+      );
       await put('DSP-221', { repository: web, branch: 'release/x' }).expect(404);
       await as(tom).get('/issues/DSP-221/epic-branch/choices').expect(404);
 

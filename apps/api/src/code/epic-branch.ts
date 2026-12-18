@@ -5,6 +5,7 @@ import {
   type CodeEpicBranchSet,
   type CodeEpicPart,
   type CodeEpicRepository,
+  type CodeEpicRow,
   type CodeEpicStanding,
   EPIC_COLORS,
   type EpicColor,
@@ -78,7 +79,7 @@ const newest = <T>(items: readonly T[], time: (item: T) => Date): T | undefined 
 export const firstPushedTo = (c: CommitRow, branch: string): boolean =>
   c.first_branch === branch && c.first_push !== false && !c.merge_commit && !c.copy;
 
-/** A child's standing in one repository (design, "A child's standing", the first that holds), or null: it has no part there. A pull request whose head is the epic's branch (its way into main) or the default branch (a sync) is never a child's, whatever it names. */
+/** A child's standing in one repository (design, "A child's standing", the first that holds), or null: it has no part there. A pull request whose head is the epic's branch (its way into main) or the default branch (a sync) is never a child's, whatever it names. `commits`: every commit naming the child in the repository, with the branch it was first seen on. */
 export function standingOf(
   rows: ChildRows,
   branch: string,
@@ -123,6 +124,19 @@ export function standingOf(
     (p) => p.closed_at ?? p.opened_at,
   );
   if (closed) return part('closed', closed.closed_at ?? closed.opened_at, { pullRequest: closed });
+  // Its own code that goes elsewhere: a pull request into another branch (all into the epic's branch were taken above), else a commit on another branch with no pull request.
+  const elsewhere = newest(own, (p) => p.merged_at ?? p.closed_at ?? p.opened_at);
+  if (elsewhere)
+    return part('outside', elsewhere.merged_at ?? elsewhere.closed_at ?? elsewhere.opened_at, {
+      pullRequest: elsewhere,
+      branchName: elsewhere.base_branch,
+    });
+  const loose = newest(
+    rows.commits.filter((c) => c.first_branch !== branch && !c.merge_commit && !c.copy),
+    (c) => c.pushed_at,
+  );
+  if (loose)
+    return part('outside', loose.pushed_at, { commit: loose, branchName: loose.first_branch });
   return null;
 }
 
@@ -193,6 +207,156 @@ async function liveEpic(db: Kysely<DB>, epicId: string) {
 const usedByName = async (db: Kysely<DB>, projectId: string) =>
   (await usedRepositories(db, projectId)).sort((a, b) => a[1].localeCompare(b[1]));
 
+type Head = {
+  repositoryId: string;
+  fullName: string;
+  defaultBranch: string;
+  /** The epic's branch there, or null. */
+  branch: string | null;
+  found: 'key' | 'hand';
+  /** The pull requests from the branch into the default branch, newest first. */
+  toMain: Awaited<ReturnType<typeof pullsToMain>>;
+};
+
+const pullsToMain = (db: Kysely<DB>, repositoryId: string, branch: string, defaultBranch: string) =>
+  db
+    .selectFrom('code_pull_request')
+    .selectAll()
+    .where('repository_id', '=', repositoryId)
+    .where('head_branch', '=', branch)
+    .where('base_branch', '=', defaultBranch)
+    .orderBy('opened_at', 'desc')
+    .orderBy('number', 'desc')
+    .execute();
+
+/** The epic's branch per repository the project uses: a branch set by hand wins; else the branch named with the epic's key that is the base of the most pull requests, then the first heard (a deleted one counts); with its pull requests into the default branch. `unbranched`: the used repositories with none. */
+async function epicHeads(
+  db: Kysely<DB>,
+  epicId: string,
+  used: readonly (readonly [string, string])[],
+): Promise<{ heads: Head[]; unbranched: string[] }> {
+  const usedIds = used.map(([id]) => id);
+  const defaults = new Map(
+    (
+      await db
+        .selectFrom('code_repository')
+        .select(['id', 'default_branch'])
+        .where('id', 'in', usedIds)
+        .execute()
+    ).map((r) => [r.id, r.default_branch ?? 'main']),
+  );
+  const hand = new Map(
+    (
+      await db
+        .selectFrom('epic_branch')
+        .select(['repository_id', 'branch'])
+        .where('issue_id', '=', epicId)
+        .where('repository_id', 'in', usedIds)
+        .execute()
+    ).map((r) => [r.repository_id, r.branch]),
+  );
+  const candidates = (
+    await sql<{ repository_id: string; name: string; created_at: Date; based: number }>`
+      select distinct b.repository_id, b.name, b.created_at,
+        (select count(*) from code_pull_request p where p.repository_id = b.repository_id and p.base_branch = b.name)::int as based
+      from code_branch b join code_issue_link l on l.branch_id = b.id
+      where l.issue_id = ${epicId}::uuid and l.source = 'branch_name' and b.repository_id = any(${usedIds}::uuid[])`.execute(
+      db,
+    )
+  ).rows;
+  const heads: Head[] = [];
+  const unbranched: string[] = [];
+  for (const [repositoryId, fullName] of used) {
+    const defaultBranch = defaults.get(repositoryId)!;
+    const set = hand.get(repositoryId);
+    const branch =
+      set ??
+      pickBranch(
+        candidates
+          .filter((c) => c.repository_id === repositoryId)
+          .map((c) => ({ name: c.name, based: c.based, firstHeard: c.created_at })),
+      );
+    if (branch === null) unbranched.push(fullName);
+    heads.push({
+      repositoryId,
+      fullName,
+      defaultBranch,
+      branch,
+      found: set === undefined ? 'key' : 'hand',
+      toMain: branch === null ? [] : await pullsToMain(db, repositoryId, branch, defaultBranch),
+    });
+  }
+  return { heads, unbranched };
+}
+
+/** The children something of their own names in a used repository (design, "No code yet"): a branch, a commit or a pull request naming them, never a pull request whose head is the default branch or the epic's branch there (the branch's way into main, a sync), nor such a pull request's merge commit (a squash may list the children). */
+async function namedChildren(
+  db: Kysely<DB>,
+  childIds: readonly string[],
+  heads: readonly Head[],
+): Promise<Set<string>> {
+  const named = new Set<string>();
+  if (childIds.length === 0) return named;
+  for (const { repositoryId, defaultBranch, branch } of heads) {
+    const notChildren = branch === null ? [defaultBranch] : [defaultBranch, branch];
+    const { rows } = await sql<{ issue_id: string }>`
+      select distinct l.issue_id from code_issue_link l
+      left join code_pull_request p on p.id = l.pull_request_id
+      left join code_branch b on b.id = l.branch_id
+      left join code_commit c on c.id = l.commit_id
+      where l.issue_id = any(${childIds}::uuid[])
+        and coalesce(p.repository_id, b.repository_id, c.repository_id) = ${repositoryId}::uuid
+        and (p.id is null or p.head_branch <> all(${notChildren}::text[]))
+        and (c.id is null or not exists (
+          select 1 from code_pull_request mp
+          where mp.repository_id = c.repository_id and mp.merge_commit_sha = c.sha
+            and mp.head_branch = any(${notChildren}::text[])
+        ))`.execute(db);
+    for (const row of rows) named.add(row.issue_id);
+  }
+  return named;
+}
+
+/** The epic's Code card row (`codeEpicRowSchema`), read with the issue's code: null for anything but a live epic of a delivery project that uses a repository. */
+export async function epicRow(db: Kysely<DB>, issueId: string): Promise<CodeEpicRow | null> {
+  const issue = await db
+    .selectFrom('issue as i')
+    .innerJoin('project as p', 'p.id', 'i.project_id')
+    .innerJoin('issue_type as t', 't.id', 'i.type_id')
+    .select(['p.id as project_id', 'p.kind', 't.level', 'i.deleted_at'])
+    .where('i.id', '=', issueId)
+    .executeTakeFirstOrThrow();
+  if (issue.kind !== 'delivery' || issue.level !== 'epic' || issue.deleted_at !== null) return null;
+  const used = await usedByName(db, issue.project_id);
+  if (used.length === 0) return null;
+  const { heads, unbranched } = await epicHeads(db, issueId, used);
+  return {
+    repositories: heads.flatMap(({ fullName, branch, found, toMain }) => {
+      if (branch === null) return [];
+      const open = toMain.find((p) => p.state === 'open' && p.merged_at === null);
+      const last = toMain
+        .filter((p) => p.merged_at !== null)
+        .sort((a, b) => b.merged_at!.getTime() - a.merged_at!.getTime() || b.number - a.number)[0];
+      return [
+        {
+          repository: fullName,
+          branch,
+          found,
+          intoMain:
+            open === undefined
+              ? null
+              : { number: open.number, state: open.draft ? ('draft' as const) : ('open' as const) },
+          merges:
+            last === undefined
+              ? []
+              : [{ number: last.number, mergedAt: last.merged_at!.toISOString() }],
+        },
+      ];
+    }),
+    unbranched,
+  };
+}
+
 /** `codeEpicBranchSchema` for a live epic of a delivery project (anything else is the missing issue's 404). */
 export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEpicBranch> {
   const epic = await liveEpic(db, epicId);
@@ -237,22 +401,9 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
     .execute();
   const childIds = children.map((c) => c.id);
   const keyOf = new Map(children.map((c) => [c.id, `${epic.key}-${c.number}`]));
-  const named =
-    childIds.length === 0
-      ? new Set<string>()
-      : new Set(
-          (
-            await sql<{ issue_id: string }>`
-              select distinct l.issue_id from code_issue_link l
-              left join code_pull_request p on p.id = l.pull_request_id
-              left join code_branch b on b.id = l.branch_id
-              left join code_commit c on c.id = l.commit_id
-              where l.issue_id = any(${childIds}::uuid[])
-                and coalesce(p.repository_id, b.repository_id, c.repository_id) = any(${usedIds}::uuid[])`.execute(
-              db,
-            )
-          ).rows.map((r) => r.issue_id),
-        );
+  const { heads, unbranched } = await epicHeads(db, epicId, used);
+  answer.unbranched = unbranched;
+  const named = await namedChildren(db, childIds, heads);
   answer.children = children.map((c) => ({
     key: keyOf.get(c.id)!,
     title: c.title,
@@ -263,36 +414,6 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
         ? null
         : { id: c.assignee_id, name: c.assignee_name!, image: c.assignee_image },
   }));
-
-  // The epic's branch per repository: a branch set by hand wins; else the branch named with the epic's key that is the base of the most pull requests, then the first heard (a deleted one counts).
-  const defaults = new Map(
-    (
-      await db
-        .selectFrom('code_repository')
-        .select(['id', 'default_branch'])
-        .where('id', 'in', usedIds)
-        .execute()
-    ).map((r) => [r.id, r.default_branch ?? 'main']),
-  );
-  const hand = new Map(
-    (
-      await db
-        .selectFrom('epic_branch')
-        .select(['repository_id', 'branch'])
-        .where('issue_id', '=', epicId)
-        .where('repository_id', 'in', usedIds)
-        .execute()
-    ).map((r) => [r.repository_id, r.branch]),
-  );
-  const candidates = (
-    await sql<{ repository_id: string; name: string; created_at: Date; based: number }>`
-      select distinct b.repository_id, b.name, b.created_at,
-        (select count(*) from code_pull_request p where p.repository_id = b.repository_id and p.base_branch = b.name)::int as based
-      from code_branch b join code_issue_link l on l.branch_id = b.id
-      where l.issue_id = ${epicId}::uuid and l.source = 'branch_name' and b.repository_id = any(${usedIds}::uuid[])`.execute(
-      db,
-    )
-  ).rows;
 
   const logins: (string | null)[] = [];
   type Pending = {
@@ -310,20 +431,8 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
     }[];
   };
   const pending: Pending[] = [];
-  for (const [repositoryId, fullName] of used) {
-    const defaultBranch = defaults.get(repositoryId)!;
-    const set = hand.get(repositoryId);
-    const branch =
-      set ??
-      pickBranch(
-        candidates
-          .filter((c) => c.repository_id === repositoryId)
-          .map((c) => ({ name: c.name, based: c.based, firstHeard: c.created_at })),
-      );
-    if (branch === null) {
-      answer.unbranched.push(fullName);
-      continue;
-    }
+  for (const { repositoryId, fullName, defaultBranch, branch, found, toMain } of heads) {
+    if (branch === null) continue;
     // Keyed on (repository, name): a branch set by hand may have no stored row.
     const row = await db
       .selectFrom('code_branch')
@@ -337,15 +446,6 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
       .where('repository_id', '=', repositoryId)
       .where('base_branch', '=', branch)
       .executeTakeFirst();
-    const toMain = await db
-      .selectFrom('code_pull_request')
-      .selectAll()
-      .where('repository_id', '=', repositoryId)
-      .where('head_branch', '=', branch)
-      .where('base_branch', '=', defaultBranch)
-      .orderBy('opened_at', 'desc')
-      .orderBy('number', 'desc')
-      .execute();
     const merges = toMain
       .filter((p) => p.merged_at !== null)
       .map((p) => ({ number: p.number, url: p.url, mergedAt: p.merged_at!, by: p.merged_by_login }))
@@ -379,8 +479,9 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
                 from code_branch_commit bc join code_branch b on b.id = bc.branch_id
                 where bc.commit_id = c.id order by bc.first_seen_at, b.name limit 1
               ) seen
-              where l.issue_id = any(${childIds}::uuid[]) and c.repository_id = ${repositoryId}::uuid
-                and seen.name = ${branch}`.execute(db)
+              where l.issue_id = any(${childIds}::uuid[]) and c.repository_id = ${repositoryId}::uuid`.execute(
+              db,
+            )
           ).rows;
     const branches =
       childIds.length === 0
@@ -449,7 +550,7 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
       repository: {
         repository: fullName,
         branch,
-        found: set === undefined ? 'key' : 'hand',
+        found,
         deleted: row?.deleted_at != null,
         startedAt: iso(row?.created_at ?? firstInto?.at ?? null),
         defaultBranch,
@@ -574,8 +675,17 @@ const copyElsewhere = (c: ReturnType<typeof sql.ref>, seenAt: ReturnType<typeof 
       and obc.first_seen_at < ${seenAt}
   )`;
 
-// The branches the form offers in one repository: the base branches of its pull requests other than its default branch, newest pull request first.
+// The branches the form offers in one repository: the base branches of its pull requests that name an issue of the epic's own project, other than its default branch, newest pull request first (design, "Permissions and privacy": a repository another project shares never tells this project's readers that project's branch names).
 const OFFERED = 50;
+
+/** The pull requests whose base branches a project's epics may be set to: in the repository, into another branch than its default, naming an issue of the project. */
+const offeredPulls = (repositoryId: string, projectId: string) => sql`
+  select p.base_branch, p.opened_at from code_pull_request p join code_repository r on r.id = p.repository_id
+  where p.repository_id = ${repositoryId}::uuid and p.base_branch <> coalesce(r.default_branch, 'main')
+    and exists (
+      select 1 from code_issue_link l join issue i on i.id = l.issue_id
+      where l.pull_request_id = p.id and i.project_id = ${projectId}::uuid
+    )`;
 
 /** `codeEpicBranchChoicesSchema`: per repository the project uses, the branch set by hand and the branches offered. */
 export async function epicBranchChoices(
@@ -593,9 +703,8 @@ export async function epicBranchChoices(
       .where('repository_id', '=', repositoryId)
       .executeTakeFirst();
     const { rows } = await sql<{ base_branch: string }>`
-      select p.base_branch from code_pull_request p join code_repository r on r.id = p.repository_id
-      where p.repository_id = ${repositoryId}::uuid and p.base_branch <> coalesce(r.default_branch, 'main')
-      group by p.base_branch order by max(p.opened_at) desc, p.base_branch limit ${OFFERED}`.execute(
+      select o.base_branch from (${offeredPulls(repositoryId, epic.project_id)}) o
+      group by o.base_branch order by max(o.opened_at) desc, o.base_branch limit ${OFFERED}`.execute(
       db,
     );
     repositories.push({
@@ -607,7 +716,7 @@ export async function epicBranchChoices(
   return { repositories };
 }
 
-/** `PUT /issues/:key/epic-branch`: whoever may edit the epic sets its branch in a repository the project uses, or clears the setting (`branch: null`). Refusals in order: not an epic 404, no `update` on it 403 (recorded), an archived project 409, a repository the project does not use or its default branch 422. One audit row per change, none when nothing changes. Under the project's key share and the epic's row lock, as an issue edit. */
+/** `PUT /issues/:key/epic-branch`: whoever may edit the epic sets its branch in a repository the project uses, or clears the setting (`branch: null`). Refusals in order: not an epic 404, no `update` on it 403 (recorded), an archived project 409, a repository the project does not use, its default branch, or a branch the form does not offer (`not_offered`, unless it is the one already set) 422. One audit row per change, none when nothing changes. Under the project's key share and the epic's row lock, as an issue edit. */
 export async function setEpicBranch(
   db: Kysely<DB>,
   audit: AuditLogService,
@@ -673,6 +782,14 @@ export async function setEpicBranch(
         .executeTakeFirst();
       const { branch } = body;
       if ((stored?.branch ?? null) === branch) return;
+      // Only a branch the form offers: the same answer for another project's branch and a name nobody uses, so it tells nothing.
+      if (branch !== null) {
+        const { rows: offered } = await sql`
+          select 1 from (${offeredPulls(repositoryId, project.id)}) o where o.base_branch = ${branch} limit 1`.execute(
+          trx,
+        );
+        if (offered.length === 0) throw validationFailed({ branch: 'not_offered' });
+      }
       if (branch === null)
         await trx
           .deleteFrom('epic_branch')
