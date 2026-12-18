@@ -130,6 +130,7 @@ const NO_EPIC = $localize`No epic`;
       i18n-clearLabel
       [values]="shown().assignee"
       [faces]="faces()"
+      [words]="filters().assignee.includes('none') ? [unassigned] : []"
       [menu]="assigneeMenu.menu()"
       (opened)="opened('assignee')"
       (toggled)="toggle($event)"
@@ -452,7 +453,7 @@ export class FilterBar {
       })),
       assignee: [
         ...(me ? [{ value: 'me', label: $localize`Me` }] : []),
-        { value: 'none', label: $localize`Unassigned` },
+        { value: 'none', label: this.unassigned },
         ...people
           .filter((person) => person.id !== me?.id || chosen.includes(person.id))
           .map((person) => ({ value: person.id, label: person.name })),
@@ -503,7 +504,7 @@ export class FilterBar {
     const ids = filters.assignee.filter((value) => value !== 'me' && value !== 'none');
     const assignee = filters.assignee.flatMap((value) => {
       if (value === 'me') return [$localize`Me`];
-      if (value === 'none') return [$localize`Unassigned`];
+      if (value === 'none') return [this.unassigned];
       if (people === null) return [];
       return [this.nameOf(value) ?? notFound($localize`Unknown person`)];
     });
@@ -531,6 +532,8 @@ export class FilterBar {
     };
   });
 
+  /** The group pill's word for "Unassigned" chosen, which no face stands for. */
+  protected readonly unassigned = $localize`Unassigned`;
   /** The group pill: "Me", then each chosen person (filters frame 02). */
   protected readonly faces = computed<readonly FilterFace[]>(() => {
     const me = this.me();

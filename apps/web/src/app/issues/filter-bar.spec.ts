@@ -468,6 +468,32 @@ describe('FilterBar', () => {
     ]);
   });
 
+  // Flow fixes 2026-12-18, item 5: "Unassigned" chosen read as "Me" (the active ring beside the viewer's face), while the list showed issues nobody is assigned to.
+  it('shows "Unassigned" in the group pill when it is chosen, beside the "Me" toggle as it is', async () => {
+    const { el, host, settle } = await render({ assignee: ['none'] });
+    host.people.set([ANNA, PIOTR]);
+    await settle();
+    const group = () => el.querySelector<HTMLElement>('[role="group"][aria-label="Assignee"]')!;
+    // The words a sighted person reads, one text at a time.
+    const seen = () => {
+      const texts: string[] = [];
+      const walk = document.createTreeWalker(group(), NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) texts.push(walk.currentNode.textContent?.trim() ?? '');
+      return texts.filter(Boolean).join(' ');
+    };
+    const pressed = () =>
+      [...group().querySelectorAll('button[aria-pressed]')].map((each) =>
+        each.getAttribute('aria-pressed'),
+      );
+    expect([seen(), pressed()]).toEqual(['Assignee Unassigned Me', ['false']]);
+    host.filters.set({ ...NO_FILTERS, assignee: ['me', 'none'] });
+    await settle();
+    expect([seen(), pressed()]).toEqual(['Assignee Unassigned Me', ['true']]);
+    host.filters.set({ ...NO_FILTERS, assignee: ['me'] });
+    await settle();
+    expect(seen()).toBe('Assignee Me');
+  });
+
   it('keeps the text field’s draft when its own filter comes back, and takes a new one from the address', async () => {
     const { field, host, fixture } = await render({ text: 'sso' });
     vi.useFakeTimers();

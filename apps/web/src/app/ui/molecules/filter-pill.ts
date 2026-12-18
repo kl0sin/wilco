@@ -24,6 +24,10 @@ const SHOWN_FACES = 3;
     @if (faces().length) {
       <div class="pill" role="group" [class.on]="active()" [attr.aria-label]="label()">
         <span class="label" aria-hidden="true">{{ label() }}</span>
+        @if (words().length) {
+          <!-- Chosen values no face stands for ("Unassigned"), said in the chevron's name. -->
+          <span class="values words" aria-hidden="true">{{ words().join(', ') }}</span>
+        }
         @for (face of shownFaces(); track face.person.id) {
           <button
             type="button"
@@ -167,6 +171,9 @@ const SHOWN_FACES = 3;
       text-overflow: ellipsis;
       font-weight: var(--fw-strong);
     }
+    .words {
+      margin-inline-end: var(--space-4);
+    }
     .count,
     .more {
       font-weight: var(--fw-strong);
@@ -233,6 +240,8 @@ export class FilterPill {
   readonly pressedChange = output<boolean>();
   /** A group pill when given (assignee): "Me" and the people already chosen. */
   readonly faces = input<readonly FilterFace[]>([]);
+  /** The chosen values of a group pill that no face stands for ("Unassigned"), shown as words after its label. */
+  readonly words = input<readonly string[]>([]);
   /** A face's person id. */
   readonly toggled = output<string>();
   readonly cleared = output<void>();
