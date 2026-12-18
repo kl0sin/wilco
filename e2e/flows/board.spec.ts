@@ -1474,28 +1474,39 @@ test('scrolls the strip down and sideways while a card is dragged near its edges
     await page.mouse.up();
     expect(sentBody).toBeNull();
 
-    // Pushed past the strip's edge, onto the folded Done rail and beyond it to the window's edge: the strip scrolls on (flow scan 2026-12-18). Let go past the rail, the card goes home and nothing is written; only a release on the rail itself is a drop into Done.
+    // Pushed past the strip's edge, onto the folded Done rail, into the gap before it, the gutter after it or to the window's edge: the strip scrolls on (flow scan 2026-12-18). Only the rail itself lights and takes the card; let go anywhere else past the strip, the card goes home and nothing is written.
     await page.getByRole('button', { name: 'Fold the Done column' }).click();
-    await expect(page.getByRole('button', { name: 'Show the Done column' })).toBeVisible();
+    const railButton = page.getByRole('button', { name: 'Show the Done column' });
+    await expect(railButton).toBeVisible();
     expect(
       await strip.evaluate((element) => element.scrollWidth - element.clientWidth),
     ).toBeGreaterThan(100);
-    const rail = (await page.getByRole('button', { name: 'Show the Done column' }).boundingBox())!;
+    const lanes = (await strip.boundingBox())!;
+    const rail = (await railButton.boundingBox())!;
     expect(rail.width).toBeLessThan(80);
-    for (const x of [rail.x + rail.width / 2, page.viewportSize()!.width - 2]) {
+    const host = page.locator('app-board-done-rail');
+    const y = lanes.y + lanes.height / 2;
+    for (const [x, onRail] of [
+      [rail.x + rail.width / 2, true],
+      [(lanes.x + lanes.width + rail.x) / 2, false],
+      [rail.x + rail.width + 14, false],
+      [page.viewportSize()!.width - 2, false],
+    ] as const) {
       sentBody = null;
       await strip.evaluate((element) => element.scrollTo(0, 0));
       await lift(`${KEY}-3`);
-      await page.mouse.move(x, box.y + box.height / 2, { steps: 15 });
+      await page.mouse.move(x, y, { steps: 15 });
       await expect.poll(async () => (await scrolled()).left).toBeGreaterThan(50);
-      if (x > rail.x + rail.width) {
-        await page.mouse.up();
-        await expect(page.locator('.wl-lifted')).toHaveCount(0);
-        await expect(card(page, `${KEY}-3`)).toBeVisible();
-      } else {
+      if (onRail) {
+        await expect(host).toHaveClass(/wl-lit/);
         await page.keyboard.press('Escape');
         await expect(page.locator('.wl-lifted')).toHaveCount(0);
         await page.mouse.up();
+      } else {
+        await expect(host).not.toHaveClass(/wl-lit/);
+        await page.mouse.up();
+        await expect(page.locator('.wl-lifted')).toHaveCount(0);
+        await expect(card(page, `${KEY}-3`)).toBeVisible();
       }
       await page.waitForTimeout(300);
       expect(sentBody).toBeNull();
