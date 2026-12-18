@@ -227,6 +227,12 @@ let adders = 0;
         display: none;
       }
     }
+    /* No key to press on a touch screen: "↵ puts it in" goes whole, as the key cap does (flow fix review I2). */
+    @media (hover: none) {
+      .hint {
+        display: none;
+      }
+    }
   `,
 })
 export class IdeaAdder {

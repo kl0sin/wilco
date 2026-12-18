@@ -146,3 +146,16 @@ for (const width of [1440, 390]) {
     });
   }
 }
+
+// A sentence built around a key cap goes whole on a touch screen, where the atom draws no cap (flow fix review I2): a tablet keeps the room, so only the hover rule takes it.
+test.describe('touch at 1024', () => {
+  test.use({ hasTouch: true });
+  test('the name field’s "↵ saves it for everyone" hint is not drawn', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto('/styleguide/backlog');
+    await parts(page).locator('.line.save').getByRole('button', { name: 'Save as a view' }).click();
+    await expect(parts(page).getByRole('textbox', { name: 'A name for this view' })).toBeFocused();
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    await expect(parts(page).locator('.line.save .hint')).toBeHidden();
+  });
+});

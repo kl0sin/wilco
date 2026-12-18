@@ -55,6 +55,12 @@ import { LinkDirective } from '../ui/atoms/link';
       font-size: var(--fs-small);
       line-height: var(--lh-small);
     }
+    /* No key to press on a touch screen: the sentence goes whole, as the key cap does (flow fix review I2). */
+    @media (hover: none) {
+      .or {
+        display: none;
+      }
+    }
     .assist {
       display: grid;
       align-self: stretch;
