@@ -325,7 +325,7 @@ J and K walk while a frame is open, with focus in the frame or on the view's row
 
 A walk replaces the address (above), keeps the frame's scroll at the top of the new issue, keeps focus where it was (the modal, the pane's control, or the row, which moves to the new row when focus was on a row), and says the preview's sentence.
 
-A pick in a frame's picker (an option of a Details select, a move in the status menu, chosen by a click, Enter or Space) gives focus to the frame itself, not back to the picker's trigger, which keeps its letters: J and K go on at once (flow fixes 2026-12-18). Escape and Tab out of a picker leave focus on its trigger, as before. An issue a pick takes out of a filtered list (the list's live read drops its row) keeps its place in the frozen order, so J and K go on from it.
+A pick in a frame's picker (an option of a Details select, a move in the status menu, chosen by a click, Enter or Space, and Move pressed in the move panel that a status opens, once the move is answered) gives focus to the frame itself, not back to the picker's trigger, which keeps its letters: J and K go on at once (flow fixes 2026-12-18). Escape and Tab out of a picker leave focus on its trigger, as before. An issue a pick takes out of a filtered list (the list's live read drops its row) keeps its place in the frozen order, so J and K go on from it.
 
 ### Full editing in a frame
 
