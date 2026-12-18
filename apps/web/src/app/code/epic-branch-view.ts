@@ -25,10 +25,10 @@ import {
  */
 @Component({
   selector: 'app-epic-branch-view',
-  host: { '[style.--eb-ink]': 'ink()' },
+  host: { '[style.--eb-ink]': 'ink()', '[style.--eb-key-chars]': 'keyChars()' },
   imports: [CodeGlyph, Disclosure, Face, Icon, IssueKey, RouterLink, TypeIcon],
   templateUrl: './epic-branch-view.html',
-  styleUrl: './epic-branch-view.css',
+  styleUrls: ['./epic-branch-view.css', './epic-branch-lanes.css', './epic-branch-rows.css'],
 })
 export class EpicBranchView {
   /** An epic with a branch in at least one repository. */
@@ -37,6 +37,15 @@ export class EpicBranchView {
   private readonly locale = inject(LOCALE_ID);
   /** The epic's colour, its tag's ink: the lane of the epic's branch, its dots and joins, the share's "only in the branch". */
   protected readonly ink = computed(() => `var(--epic-${this.branch().epic.color}-ink)`);
+  /** The longest key (or the number of the pull request into main) the rows show, in letters. */
+  protected readonly keyChars = computed(() => {
+    const b = this.branch();
+    const numbers = b.repositories.map((r) => `#${r.intoMain?.number ?? ''}`);
+    return Math.max(
+      7,
+      ...[...b.children.map((child) => child.key), ...numbers].map((key) => key.length),
+    );
+  });
   protected readonly share = computed(() => epicShare(this.branch()));
   protected readonly parts = computed(() => needs(this.branch(), this.now(), this.locale));
   protected readonly histories = computed(() => {

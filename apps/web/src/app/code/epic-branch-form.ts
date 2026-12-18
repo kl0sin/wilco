@@ -106,6 +106,10 @@ function refusal(outcome: Exclude<CodeOutcome, { ok: true }>): string {
       gap: var(--space-12) var(--space-16);
       align-items: end;
     }
+    /* Each select takes its column, so a long branch name stays on one line where it fits. */
+    .fields app-select {
+      --select-width: 100%;
+    }
     .error {
       color: var(--danger-text);
     }

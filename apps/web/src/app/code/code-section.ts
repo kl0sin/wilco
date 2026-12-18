@@ -11,7 +11,7 @@ import {
   input,
   linkedSignal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { CodeBranch, CodeEpicBranch, CodeIssue } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -31,6 +31,8 @@ import { EpicBranchForm } from './epic-branch-form';
 import { rowState, shortRepository } from './epic-branch-words';
 
 let sections = 0;
+/** The epic whose branch row was followed: Back to its page puts focus on the row again. */
+let followed: string | null = null;
 
 /** The issue's Code section (code-and-releases design, "The Code section"; round 2 of the prototype): one card between Linked issues and Activity, loaded with `@defer` from its own chunk. With code, its head is one line and the toggle (a real button in the heading, `aria-expanded`): the chevron, "Code", "Pull requests 2 · Commits 7" (the second known exception to "no counts", bounded by this issue and equal to the rows below; a part only when not zero) and at the right the newest pull request's state in words. It starts folded on every issue. Unfolded, under a hairline: the pull requests, then "Commits" with "Show all commits" (or "Fold all commits"), the branches by repository, each a fold of its commits, and the direct commits. A fold opens at once, its chevron turns and its body fades in (opacity only); nothing animates height. With no code: one line, "Code", "No code yet." and "Copy branch name" (the name only in the toast). Commit lines are plain text: a key in one never becomes a link. Presentational: it reads nothing; the page hands it the issue's code. */
 @Component({
@@ -49,7 +51,7 @@ let sections = 0;
     RouterLink,
   ],
   templateUrl: './code-section.html',
-  styleUrls: ['./code-section.css', './code-commits.css'],
+  styleUrls: ['./code-section.css', './code-commits.css', './epic-branch-row.css'],
 })
 export class CodeSection {
   readonly code = input.required<CodeIssue>();
@@ -137,6 +139,21 @@ export class CodeSection {
 
   protected foldAll(): void {
     this.folds.set(this.allOpen() ? new Set() : new Set(this.code().branches.map(foldKey)));
+  }
+
+  constructor() {
+    // Back from the branch's page (or past it): the row it was opened from takes focus again, once the card is drawn with it.
+    const router = inject(Router);
+    afterNextRender(() => {
+      if (followed !== this.issueKey()) return;
+      followed = null;
+      if (router.lastSuccessfulNavigation()?.trigger === 'popstate')
+        this.host.querySelector<HTMLElement>('a.branch-row')?.focus();
+    });
+  }
+
+  protected follow(): void {
+    followed = this.issueKey();
   }
 
   /** Saved: focus on the row (now there); cancelled: back on ⋯. */
