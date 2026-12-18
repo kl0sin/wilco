@@ -16,6 +16,7 @@ import {
   type PortalRequestRow,
 } from '@wilco/contracts';
 import { trackPending } from '../api/pending';
+import { keepOnlyDraftsOf } from '../session/drafts-sweep';
 import { PortalClient } from './portal.client';
 import { clearPreview, readPreview } from './preview';
 
@@ -92,6 +93,8 @@ export class PortalStore {
         this.client.preview.set(null);
       }
       this.answer.set(me.data);
+      // Somebody else signed in on this tab: no draft another person typed is theirs to see (as the team's session does).
+      if (me.data.preview === null && me.data.person) keepOnlyDraftsOf(me.data.person.id);
       this.projects.set(projects.data);
       this.requests.set(requests.data.items);
       this.next.set(requests.data.nextCursor);

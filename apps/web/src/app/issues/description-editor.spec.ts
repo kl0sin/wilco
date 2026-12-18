@@ -20,6 +20,7 @@ Range.prototype.getBoundingClientRect = () => new DOMRect();
     [(value)]="value"
     [readOnly]="readOnly()"
     [locked]="locked()"
+    [slim]="slim()"
     (commit)="commits = commits + 1"
     (escaped)="escapes = escapes + 1"
   />`,
@@ -28,6 +29,7 @@ class Host {
   readonly value = signal('');
   readonly readOnly = signal(false);
   readonly locked = signal(false);
+  readonly slim = signal(false);
   readonly field = viewChild.required(DescriptionField);
   commits = 0;
   escapes = 0;
@@ -667,6 +669,24 @@ describe('the description editor', () => {
     key(tool('Markdown source')!, { key: 'Home' });
     await fixture.whenStable();
     expect([document.activeElement === tool('Bold'), tool('Bold')?.tabIndex]).toEqual([true, 0]);
+  });
+
+  it('draws the portal’s few tools where slim, with its one tab stop among them (Customer Service, item 11)', async () => {
+    const { el, host, ready, tool, key } = await render('text');
+    host.slim.set(true);
+    await ready();
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')];
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Bold',
+      'Italic',
+      'Link',
+      'Bulleted list',
+      'Numbered list',
+    ]);
+    expect(buttons.filter((button) => button.tabIndex === 0)).toEqual([tool('Bold')]);
+    tool('Bold')?.focus();
+    key(tool('Bold')!, { key: 'End' });
+    expect(document.activeElement).toBe(tool('Numbered list'));
   });
 
   it('offers no block action while the caret is in a table cell, which holds one line of Markdown (STRUCTURE-4)', async () => {

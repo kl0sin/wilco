@@ -136,6 +136,7 @@ export class MentionDirectory {
         [source]="source()"
         [readOnly]="readOnly()"
         [attach]="!!filesTarget()"
+        [slim]="slim()"
         (link)="openLink($event)"
         (attachPressed)="picker.click()"
         (sourceToggled)="toggleSource()"
@@ -217,6 +218,8 @@ export class DescriptionEditor {
   readonly files = input<FileTarget | null>(null);
   /** The @ picker: off in a reply to a customer (Customer Service design: a reply mentions nobody), where @ stays text. */
   readonly mentions = input(true);
+  /** The toolbar's few tools (`DescriptionToolbar.slim`): the portal's. */
+  readonly slim = input(false);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
   readonly commit = output();

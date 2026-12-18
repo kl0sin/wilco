@@ -10,6 +10,7 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { portalRequestSchema, type PortalProject } from '@wilco/contracts';
 import { trackPending } from '../api/pending';
+import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
@@ -26,6 +27,9 @@ import { PortalClient } from './portal.client';
 import { PortalStore } from './portal.store';
 import { ProductFacts } from './product-card';
 import { ChosenFiles } from './reply-box';
+
+/** Where a new request's draft is kept, for the person (`session/drafts.ts`). */
+const DRAFT = 'portal-new-request';
 
 /** New request (Customer Service design, "The portal"; customer-service prototype screen 3): the product (a choice where the company has several; `?product=` picks one), the kind (a choice where the product offers several), the title, the description in the team's description editor (Markdown, no mentions; a picture goes in through Attach files, not by pasting: the portal has no request to hold it before Send), and files, sent one by one once the request exists; the title and description become the issue's own. `?follows=14` names the earlier request it follows ("Need more help with this?"). A refused field says why beside it. Never in a team member's preview: that opens the portal's start instead. */
 @Component({
@@ -114,7 +118,8 @@ import { ChosenFiles } from './reply-box';
             }
           </app-radio-tiles>
         }
-        <app-form-field #titleField label="Title" i18n-label [error]="titleError()">
+        <!-- The three refusals of an empty form drawn alike, each with the warning sign (customer review M6). -->
+        <app-form-field #titleField label="Title" i18n-label errorSign [error]="titleError()">
           <input
             #title
             appInput
@@ -122,7 +127,8 @@ import { ChosenFiles } from './reply-box';
             autocomplete="off"
             placeholder="In a few words"
             i18n-placeholder
-            (input)="titleError.set(null)"
+            [value]="kept?.title ?? ''"
+            (input)="titleError.set(null); keepTyped()"
           />
         </app-form-field>
         <div class="describe">
@@ -136,13 +142,14 @@ import { ChosenFiles } from './reply-box';
             placeholder="What happened, and what did you expect?"
             i18n-placeholder
             [mentions]="false"
+            [slim]="true"
             [locked]="busy()"
             [value]="message()"
-            (valueChange)="message.set($event); textError.set(null)"
+            (valueChange)="message.set($event); textError.set(null); keepTyped()"
             (commit)="send()"
           />
           @if (textError(); as error) {
-            <p class="wl-error" role="alert">{{ error }}</p>
+            <p class="wl-error" role="alert"><app-icon name="warning" [size]="12" />{{ error }}</p>
           }
         </div>
         <div class="files">
@@ -408,13 +415,42 @@ export class PortalNewRequestPage {
   private readonly titleField = viewChild.required<FormField>('titleField');
   private readonly textField = viewChild.required<DescriptionField>('textField');
   private readonly title = viewChild.required<{ nativeElement: HTMLInputElement }>('title');
+  /** The signed-in customer's draft of a new request, kept in the tab (customer review I1): its title and description come back when they return. */
+  private readonly person =
+    this.store.preview() === null ? (this.store.me()?.person?.id ?? null) : null;
+  protected readonly kept = this.readKept();
   /** What the customer writes: the issue's description once sent (one source; owner, 2026-12-17), as Markdown. */
-  protected readonly message = signal('');
+  protected readonly message = signal(this.kept?.message ?? '');
 
   constructor() {
     // A preview sends nothing: its New request is the portal's start.
     if (this.store.preview() !== null)
       void this.router.navigate(['/support'], { replaceUrl: true });
+  }
+
+  private readKept(): { title: string; message: string } | null {
+    const kept = this.person ? readDraft(this.person, DRAFT) : null;
+    try {
+      const draft = kept === null ? null : (JSON.parse(kept) as Partial<Record<string, unknown>>);
+      return draft
+        ? {
+            title: typeof draft['title'] === 'string' ? draft['title'] : '',
+            message: typeof draft['message'] === 'string' ? draft['message'] : '',
+          }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keeps what is typed, or drops the draft once both fields are empty again. */
+  protected keepTyped(): void {
+    if (!this.person) return;
+    const title = this.title().nativeElement.value;
+    const message = this.message();
+    if (title.trim() || message.trim())
+      keepDraft(this.person, DRAFT, JSON.stringify({ title, message }));
+    else dropDraft(this.person, DRAFT);
   }
 
   protected async send(event?: Event): Promise<void> {
@@ -449,6 +485,7 @@ export class PortalNewRequestPage {
     );
     this.busy.set(false);
     if (answer.ok) {
+      if (this.person) dropDraft(this.person, DRAFT);
       this.store.upload(answer.data.number, this.files.files());
       void this.store.refresh();
       await this.router.navigate(['/support/requests', answer.data.number]);

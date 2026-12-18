@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
+import { keepOnlyDraftsOf } from '../session/drafts-sweep';
 import { SessionClient } from '../session/session.client';
 import { Mark } from '../ui/atoms/mark';
 import { PageState } from '../ui/molecules/page-state';
@@ -139,6 +140,7 @@ export class SupportShell {
       this.signOutFailed.set(true);
       return;
     }
+    keepOnlyDraftsOf(null);
     // A full load: nothing of the person stays in the tab's memory, and the team's app, opened next, reads its own session.
     this.load('/support/sign-in');
   }

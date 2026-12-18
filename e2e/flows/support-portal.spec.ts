@@ -133,11 +133,21 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(lena.getByText('Choose what kind it is.')).toBeVisible();
     await expect(lena.getByText('Give it a title.')).toBeVisible();
     await checkAccessibility(lena, 'New request, refused');
-    await lena.getByRole('radio', { name: 'Something is broken' }).check();
+    // What she typed waits for her when she leaves at once and comes back (customer review I1).
     await lena.getByLabel('Title').fill('Route export leaves out the last stop');
-    // The team's description editor, its toolbar on top (owner, 2026-12-17).
-    await expect(lena.getByRole('toolbar').first()).toBeVisible();
     const describe = lena.getByRole('textbox', { name: 'Describe it' });
+    await describe.click();
+    await lena.keyboard.type('Since Friday');
+    await lena.locator('a[crumb]').click();
+    await lena.getByRole('link', { name: 'New request' }).first().click();
+    await expect(lena.getByLabel('Title')).toHaveValue('Route export leaves out the last stop');
+    await expect(describe).toHaveText('Since Friday');
+    await describe.click();
+    await lena.keyboard.press('ControlOrMeta+a');
+    await lena.keyboard.press('Backspace');
+    await lena.getByRole('radio', { name: 'Something is broken' }).check();
+    // The team's description editor with the portal's few tools on top: Bold, Italic, Link and the two lists (the owner's choice, 2026-12-17).
+    await expect(lena.getByRole('toolbar').first().getByRole('button')).toHaveCount(5);
     await describe.click();
     await lena.keyboard.type('Since Friday the export drops the ');
     await lena.keyboard.press('ControlOrMeta+b');

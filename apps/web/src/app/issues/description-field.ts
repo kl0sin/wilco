@@ -180,6 +180,8 @@ export class DescriptionField {
   readonly files = input<FileTarget | null>(null);
   /** The @ picker (`DescriptionEditor.mentions`). */
   readonly mentions = input(true);
+  /** The toolbar's few tools (`DescriptionEditor.slim`): the portal's. */
+  readonly slim = input(false);
   /** Ctrl/⌘+Enter in the text. */
   readonly commit = output();
   /** Escape in the text (the link popover takes its own Escape first). */
@@ -260,6 +262,7 @@ export class DescriptionField {
         editor.setInput('leadLine', this.leadLine());
         editor.setInput('files', this.files());
         editor.setInput('mentions', this.mentions());
+        editor.setInput('slim', this.slim());
       },
       { injector: this.injector },
     );

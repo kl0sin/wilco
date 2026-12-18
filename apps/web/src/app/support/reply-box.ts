@@ -2,13 +2,17 @@ import {
   Component,
   booleanAttribute,
   computed,
+  effect,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DescriptionField } from '../issues/description-field';
+import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
 import { PortalFiles, type PortalFileLine } from './message-entry';
 import { PortalGlyph } from './portal-glyph';
 
@@ -47,10 +51,10 @@ export class ChosenFiles {
   }
 }
 
-/** The reply box under a request's conversation (customer-service prototype, screen 4): "Add a message", a line that says where the request stands, the text in the team's description editor (owner, 2026-12-17: Markdown, no mentions, files through Attach files only), Attach files and Send (or Ctrl/⌘+Enter). A blank message is refused under the field. Emits the text and the files; the page sends them and calls `clear()` once they went. */
+/** The reply box under a request's conversation (customer-service prototype, screen 4): "Add a message", a line that says where the request stands, the text in the team's description editor (owner, 2026-12-17: Markdown, no mentions, the few tools, files through Attach files only), Attach files and Send (or Ctrl/⌘+Enter). A blank message is refused under the field. What is typed is kept in the tab as a draft (`keep`: the person and the place), so leaving the page loses nothing (customer review I1). Emits the text and the files; the page sends them and calls `clear()` once they went, which drops the draft. */
 @Component({
   selector: 'app-reply-box',
-  imports: [ButtonDirective, DescriptionField, PortalFiles, PortalGlyph],
+  imports: [ButtonDirective, DescriptionField, Icon, PortalFiles, PortalGlyph],
   template: `
     <form novalidate (submit)="submit($event)">
       <div class="field">
@@ -64,13 +68,14 @@ export class ChosenFiles {
           placeholder="Write your message"
           i18n-placeholder
           [mentions]="false"
+          [slim]="true"
           [locked]="busy()"
           [value]="draft()"
-          (valueChange)="draft.set($event); error.set(null)"
+          (valueChange)="type($event)"
           (commit)="submit()"
         />
         @if (error(); as error) {
-          <p class="wl-error" role="alert">{{ error }}</p>
+          <p class="wl-error" role="alert"><app-icon name="warning" [size]="12" />{{ error }}</p>
         }
       </div>
       @if (chosen.lines().length) {
@@ -145,12 +150,32 @@ export class ReplyBox {
   readonly busy = input(false, { transform: booleanAttribute });
   /** The server's refusal of the last try, said above the buttons. */
   readonly refusal = input<string | null>(null);
+  /** Who writes and where, for the draft kept in the tab; null keeps none. */
+  readonly keep = input<readonly [person: string, place: string] | null>(null);
   readonly sent = output<{ text: string; files: File[] }>();
   protected readonly draft = signal('');
   protected readonly error = signal<string | null>(null);
   protected readonly chosen = new ChosenFiles();
   protected readonly filesLabel = $localize`Files to send`;
   private readonly field = viewChild.required<DescriptionField>('field');
+
+  constructor() {
+    // A draft kept for this person and place comes back with the box.
+    effect(() => {
+      const keep = this.keep();
+      const kept = keep ? readDraft(...keep) : null;
+      untracked(() => this.draft.set(kept ?? ''));
+    });
+  }
+
+  protected type(text: string): void {
+    this.draft.set(text);
+    this.error.set(null);
+    const keep = this.keep();
+    if (!keep) return;
+    if (text.trim()) keepDraft(...keep, text);
+    else dropDraft(...keep);
+  }
 
   protected submit(event?: Event): void {
     event?.preventDefault();
@@ -165,9 +190,11 @@ export class ReplyBox {
     this.sent.emit({ text, files: this.chosen.files() });
   }
 
-  /** Empties the box once its message went. */
+  /** Empties the box once its message went, and drops its draft. */
   clear(): void {
     this.draft.set('');
     this.chosen.clear();
+    const keep = this.keep();
+    if (keep) dropDraft(...keep);
   }
 }

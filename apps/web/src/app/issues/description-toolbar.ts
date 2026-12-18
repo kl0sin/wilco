@@ -178,6 +178,16 @@ const TOOLS: readonly Tool[] = [
   },
 ];
 
+/** The slim set's tools (`DescriptionToolbar.slim`). */
+const SLIM: ReadonlySet<string> = new Set([
+  'bold',
+  'italic',
+  'link',
+  'bullets',
+  'numbers',
+  'attach',
+]);
+
 /** Tooltips sit above their button, or below when there is no room. */
 const ABOVE: ConnectedPosition[] = [
   { originX: 'center', originY: 'top', overlayX: 'center', overlayY: 'bottom', offsetY: -6 },
@@ -199,7 +209,7 @@ const ABOVE: ConnectedPosition[] = [
     '(scroll)': 'tip.set(null)',
   },
   template: `
-    @let tools = attach() ? withAttach : this.tools;
+    @let tools = shown();
     @for (tool of tools; track tool.id; let i = $index) {
       @if (i > 0 && tool.group !== tools[i - 1]?.group && !tool.end) {
         <span class="sep" aria-hidden="true"></span>
@@ -355,19 +365,26 @@ export class DescriptionToolbar {
   readonly back = output();
   /** Ctrl/⌘+Enter on a button: save or create, as from the text. */
   readonly commit = output();
-  protected readonly tools = TOOLS.filter((tool) => tool.id !== 'attach');
-  protected readonly withAttach = TOOLS;
+  /** The portal's few tools (Customer Service, the owner's choice of 2026-12-17): Bold, Italic, Link and the two lists; the team's editor keeps them all. The editor itself is the same, so its keys and Markdown shortcuts still work. */
+  readonly slim = input(false);
+  /** The buttons drawn: the clip only where the editor takes files, the few where `slim`. */
+  protected readonly shown = computed(() =>
+    TOOLS.filter(
+      (tool) => (tool.id !== 'attach' || this.attach()) && (!this.slim() || SLIM.has(tool.id)),
+    ),
+  );
   protected readonly label = $localize`Formatting`;
   protected readonly description = $localize`Alt+F10 in the text comes here, Escape goes back.`;
   protected readonly above = ABOVE;
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly tip = signal<{ tool: Tool; at: HTMLElement } | null>(null);
   private readonly chosen = signal(TOOLS[0]?.id ?? '');
-  /** The tab stop: the last button pressed or arrived at, or the first one that can be pressed. */
+  /** The tab stop: the last button pressed or arrived at, or the first drawn one that can be pressed. */
   protected readonly stop = computed(() => {
-    const chosen = TOOLS.find((tool) => tool.id === this.chosen());
+    const tools = this.shown();
+    const chosen = tools.find((tool) => tool.id === this.chosen());
     if (chosen && this.can(chosen)) return chosen.id;
-    return TOOLS.find((tool) => this.can(tool))?.id ?? '';
+    return tools.find((tool) => this.can(tool))?.id ?? '';
   });
 
   protected aria = (keys: string) => shortcutAria(keys);
