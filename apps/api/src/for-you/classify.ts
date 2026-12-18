@@ -98,6 +98,8 @@ export function classified(
         -- P's own act: only one made with P's token on P's work, which P should look at.
         when x.actor_id = ${me} then
           case when x.via = 'mcp' and f.assigned then 'needs' else 'never' end
+        -- An assignment of an issue that is done by now needs nothing: the work is finished (flow scan 2026-12-18). A reopen makes it count again.
+        when k.kind in ('assigned_you', 'created_assigned_you') and x.resolved_at is not null then 'never'
         when k.kind in ('assigned_you', 'created_assigned_you', 'answered', 'mentioned', 'mentioned_in_description') then 'needs'
         when k.kind in ('commented', 'updated', 'health') and f.assigned then 'needs'
         when k.kind = 'health' and f.idea and f.reported then 'needs'

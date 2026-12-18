@@ -22,7 +22,7 @@ Each row shows the issue, who did what, such as "Jan S. assigned it to you", and
 
 An issue is under **Needs you** when someone:
 
-- assigns it to you, or creates it assigned to you;
+- assigns it to you, or creates it assigned to you, while the issue is not done;
 - mentions you in a comment or in the description;
 - comments on an issue assigned to you, or answers your comment;
 - finishes an issue that blocks one assigned to you;
