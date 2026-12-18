@@ -18,11 +18,12 @@ export function personOption(person: PersonRef): PersonOption {
   return { value: person.id, label: person.name, face: person };
 }
 
-/** Unassigned first (`unset`: an empty pill), then the people in the order the store gives. */
-export function assigneeOptions(people: readonly PersonRef[]): PersonOption[] {
+/** Unassigned first (`unset`: an empty pill), then you (`me`, when you are among the people), then the others in the order the store gives: the command menu's Assign order. */
+export function assigneeOptions(people: readonly PersonRef[], me?: string | null): PersonOption[] {
+  const you = people.filter((person) => person.id === me);
   return [
     { value: null, label: $localize`Unassigned`, face: null, unset: true },
-    ...people.map(personOption),
+    ...[...you, ...people.filter((person) => person.id !== me)].map(personOption),
   ];
 }
 

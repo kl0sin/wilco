@@ -353,6 +353,20 @@ describe('DetailsRail', () => {
     ]);
   });
 
+  it('offers you right after Unassigned, as the command menu’s Assign does (flow scan 2026-12-18)', async () => {
+    const { open } = await render(fleetIssue({ assignee: null }), {
+      people: [ANNA_REF, LONG, PIOTR],
+      me: PIOTR_ME,
+    });
+    await open('Assignee');
+    expect(options().map((option) => tidy(spoken(option)))).toEqual([
+      'Unassigned',
+      'Piotr',
+      'Anna K.',
+      LONG.name,
+    ]);
+  });
+
   it('shows a person no longer offered as the assignee, and offers Unassigned alone without people', async () => {
     const { open, control } = await render(issue, { people: [] });
     const name = nameOf(control('Assignee'));

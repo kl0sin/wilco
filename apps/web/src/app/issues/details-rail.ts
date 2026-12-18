@@ -417,7 +417,9 @@ export class DetailsRail {
       ? { ...option, shownAs: `${option.size}, ${option.label}` }
       : option,
   );
-  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  protected readonly assignees = computed(() =>
+    assigneeOptions(this.people(), this.injector.get(SessionStore).person()?.id),
+  );
   protected readonly types = computed(() => typeOptions(this.project()?.types ?? []));
   /** The assignee and the type as the trigger shows them when the pickers no longer offer them (a person who left, a type the project dropped). */
   protected readonly assigneeShown = computed(() => {

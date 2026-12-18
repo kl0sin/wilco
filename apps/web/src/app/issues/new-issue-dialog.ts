@@ -27,6 +27,7 @@ import {
   type SprintList,
 } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
+import { SessionStore } from '../session/session.store';
 import { AttachmentsStore } from '../attachments/attachments.store';
 import { DropVeil } from '../attachments/drop-veil';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -231,7 +232,9 @@ export class NewIssueDialog {
   protected readonly types = typeOptions(this.project.types);
   protected readonly priorities = priorityOptions();
   protected readonly sizes = sizeOptions();
-  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  private readonly me = inject(SessionStore).person;
+  /** You first after Unassigned, as in every assignee picker. */
+  protected readonly assignees = computed(() => assigneeOptions(this.people(), this.me()?.id));
   protected readonly sprintChoices = computed(() => {
     const list = this.sprints();
     return list && list.sprints.length > 0 ? sprintOptions(list) : null;

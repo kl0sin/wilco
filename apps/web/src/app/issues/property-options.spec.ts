@@ -26,6 +26,16 @@ describe('property options', () => {
     expect(assigneeOptions([]).map((option) => option.label)).toEqual(['Unassigned']);
   });
 
+  it('puts you after Unassigned, as the command menu’s Assign does, then the others in their order (flow scan 2026-12-18)', () => {
+    expect(assigneeOptions([TOM, PIOTR], PIOTR.id).map(({ value }) => value)).toEqual([
+      null,
+      PIOTR.id,
+      TOM.id,
+    ]);
+    // Someone who cannot be assigned here is not added.
+    expect(assigneeOptions([TOM], PIOTR.id).map(({ value }) => value)).toEqual([null, TOM.id]);
+  });
+
   it('lists the five priorities from highest', () => {
     expect(priorityOptions().map(({ value, label }) => [value, label])).toEqual([
       ['highest', 'Highest'],
