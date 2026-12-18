@@ -88,7 +88,7 @@ export class BoardService {
     const { rows: clock } = await sql<{ now: Date }>`select now() as now`.execute(db);
     const now = clock[0]?.now;
     if (!now) throw new Error('The database answered no time.');
-    const { today, sprints } = await sprintList(db, project.id);
+    const { today, sprints, lastEnded } = await sprintList(db, project.id);
     const active = sprints.find((sprint) => sprint.state === 'active') ?? null;
     const next = sprints.find((sprint) => sprint.state === 'planned') ?? null;
     const scope = query.scope ?? (active ? 'sprint' : 'open');
@@ -117,6 +117,7 @@ export class BoardService {
         scope === 'sprint' && !active && next
           ? { number: next.number, name: next.name, startDate: next.startDate }
           : null,
+      runsSprints: sprints.length > 0 || lastEnded !== null,
       today,
       lastVisit,
       readAt: now.toISOString(),

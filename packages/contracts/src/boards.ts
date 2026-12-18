@@ -61,6 +61,7 @@ export const boardSchema = z.object({
   scope: boardScopeSchema, // the scope served: the one asked for, or the API's choice (decision 3)
   sprint: z.nullable(boardSprintSchema), // the active sprint, on either scope (the scope switch names it: decision 3)
   nextSprint: z.nullable(z.object({ number: z.int(), name: z.string(), startDate: isoDateSchema })), // when none runs (decision 5)
+  runsSprints: z.boolean(), // the project has a sprint, running, planned or ended: only then does the web draw the scope switch (flow scan 2026-12-18)
   today: isoDateSchema,
   lastVisit: z.nullable(z.iso.datetime()), // the stored visit; the web keeps it as `since` for the whole page entry (decision 18)
   readAt: z.iso.datetime(), // the database's now() before the cards were read: the web sends it back as the visit's stamp (decision 18)

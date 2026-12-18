@@ -61,6 +61,8 @@ describe('reading the board', () => {
       scope: 'open',
       sprint: null,
       nextSprint: null,
+      // A project with no sprint at all, running, planned or ended: the web draws no scope switch (flow scan 2026-12-18).
+      runsSprints: false,
       lastVisit: null,
       nextCursor: null,
       done: [],
@@ -71,6 +73,8 @@ describe('reading the board', () => {
     expect(answer.today).toBe(await day(0));
     // A read writes nothing: no visit is stamped by a GET.
     expect(await seenAt(f.anna.userId)).toBeUndefined();
+    // An old address asking for the sprint still answers, with no sprint.
+    expect(await board(f, '?scope=sprint')).toMatchObject({ sprint: null, runsSprints: false });
   });
 
   it('chooses the sprint when one runs, and shows its open issues in the one order and its done ones in the panel', async () => {
@@ -89,6 +93,7 @@ describe('reading the board', () => {
     expect(keys(open.cards)).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-4']);
     // The active sprint is answered on both scopes: the scope switch names it (decision 3).
     expect(open.sprint).toMatchObject({ number: 1, name: 'Sprint 1' });
+    expect([answer.runsSprints, open.runsSprints]).toEqual([true, true]);
   });
 
   it("filters the cards and the panel by the issue list's keys, and refuses status", async () => {
@@ -275,6 +280,8 @@ describe('reading the board', () => {
       (await client(f.app, f.piotr).get('/projects/HRB/board').expect(200)).body,
     );
     expect([answer.scope, answer.sprint, keys(answer.cards)]).toEqual(['open', null, ['HRB-1']]);
+    // Its sprints have all ended: it still runs sprints, so the switch stays.
+    expect(answer.runsSprints).toBe(true);
     expect(
       (
         await one(
@@ -318,8 +325,14 @@ describe('reading the board before a sprint begins', () => {
       nextCursor: null,
       doneMore: false,
     });
+    expect(answer.runsSprints).toBe(true);
     // Without a scope the API chooses the open issues, and names no next sprint there.
-    expect(await board(f)).toMatchObject({ scope: 'open', sprint: null, nextSprint: null });
+    expect(await board(f)).toMatchObject({
+      scope: 'open',
+      sprint: null,
+      nextSprint: null,
+      runsSprints: true,
+    });
   });
 
   it('refuses a cursor it did not make on an empty Scrum view too', async () => {

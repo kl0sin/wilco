@@ -339,6 +339,7 @@ export const BOARD: Board = {
     endDate: '2026-11-26',
   },
   nextSprint: null,
+  runsSprints: true,
   today: '2026-11-23',
   lastVisit: '2026-11-23T05:00:00.000Z',
   changedOutside: false,
