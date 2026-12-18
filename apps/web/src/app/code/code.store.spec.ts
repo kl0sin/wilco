@@ -208,6 +208,7 @@ describe('CodeStore', () => {
       state: 'open',
       next: false,
       target: null,
+      byFact: false,
     });
     expect(await store.loadReleases('DSP')).toBe(200);
     expect(await store.loadRelease('DSP', '2.4')).toBe(200);

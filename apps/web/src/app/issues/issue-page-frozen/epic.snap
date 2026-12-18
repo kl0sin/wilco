@@ -65,10 +65,10 @@
                         "50% done"
                   <button appbutton="line" class="send wl-btn wl-btn--line wl-btn--md" size="md" type="button">
                     <app-status-glyph>
-                      <svg aria-hidden="true" data-glyph="st-reopened" data-step="1" fill="none" height="14" viewBox="0 0 14 14" width="14">
-                        <circle cx="7" cy="7" r="5.4" stroke-width="1.5" style="stroke: var(--st-reopened);">
-                        <circle cx="7" cy="7" r="2" style="fill: var(--st-reopened);">
-                    "Send to Reopened"
+                      <svg aria-hidden="true" data-glyph="st-progress" data-step="0" fill="none" height="14" viewBox="0 0 14 14" width="14">
+                        <circle cx="7" cy="7" r="5.4" stroke-width="1.5" style="stroke: var(--st-progress);">
+                        <path d="M7 7V3.4A3.6 3.6 0 0 1 10.60 7.00Z" style="fill: var(--st-progress);">
+                    "Send to In progress"
                   <span class="copies">
                     <button appbutton="ghost" class="wl-btn wl-btn--ghost wl-btn--md" size="md" type="button">
                       <app-icon aria-hidden="true" name="copy">
