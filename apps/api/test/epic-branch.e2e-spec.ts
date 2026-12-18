@@ -562,6 +562,36 @@ describe("the epic's branch", () => {
       ]);
     });
 
+    it('keeps merge commits, rebase copies and merges of main out of the commits that name no issue', async () => {
+      const tiles = await makeEpic('Map tiles for the night routes');
+      const trim = await create({ title: 'Trim the tile cache', parentId: tiles.id });
+      const BRANCH_BY_HAND = 'release/tiles-sync';
+      await put(tiles.key, { repository: DISPATCH_WEB.fullName, branch: BRANCH_BY_HAND }).expect(
+        200,
+      );
+      const at = '2026-12-10T09:00:00+01:00';
+      // The original of a rebase merge, on the child's own branch.
+      await push(DISPATCH_WEB, branchOf(trim, 'tiles'), [
+        { sha: sha('tiles:original'), message: 'Trim the tile cache', at },
+      ]);
+      await pull(DISPATCH_WEB, {
+        number: 501,
+        title: `${trim.key} Trim the tile cache`,
+        head: 'fix/tiles',
+        base: BRANCH_BY_HAND,
+        merged: { at: '2026-12-11T09:00:00Z', by: 'piotr', sha: sha('merge:501') },
+      });
+      await push(DISPATCH_WEB, BRANCH_BY_HAND, [
+        { sha: sha('tiles:control'), message: 'Bump the tile cache size' },
+        { sha: sha('merge:501'), message: 'Merge pull request #501 from dispatch-team/fix/tiles' },
+        { sha: sha('tiles:copy'), message: 'Trim the tile cache', at },
+        { message: "Merge branch 'main' into release/tiles-sync" },
+      ]);
+      const [web] = (await read(tiles.key)).repositories;
+      expect(web!.loose.map((c) => c.firstLine)).toEqual(['Bump the tile cache size']);
+      expect(web!.parts).toMatchObject([{ key: trim.key, standing: 'in' }]);
+    });
+
     it('refusals', async () => {
       const web = DISPATCH_WEB.fullName;
       const fields = async (body: object) =>

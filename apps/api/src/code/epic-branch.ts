@@ -213,7 +213,7 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
   answer.connected = true;
   const usedIds = used.map(([id]) => id);
 
-  // The epic's live children of standard level, in the epic list's order.
+  // The epic's live children of standard level, in the epic list's order: open ones first, each by rank.
   const children = await db
     .selectFrom('issue as c')
     .innerJoin('issue_type as t', 't.id', 'c.type_id')
@@ -232,6 +232,7 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
     .where('c.parent_id', '=', epicId)
     .where('c.deleted_at', 'is', null)
     .where('t.level', '=', 'standard')
+    .orderBy(sql`c.resolved_at is not null`)
     .orderBy('c.rank')
     .execute();
   const childIds = children.map((c) => c.id);

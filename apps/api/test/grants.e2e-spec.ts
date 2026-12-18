@@ -36,7 +36,10 @@ describe('the rights of the application role', () => {
         INSERT: ['deleted_at', 'forced_at', 'head_sha', 'name', 'repository_id'],
         UPDATE: ['deleted_at', 'forced_at', 'head_sha'],
       },
-      code_branch_commit: { table: ['SELECT'], INSERT: ['branch_id', 'commit_id', 'pushed_at'] },
+      code_branch_commit: {
+        table: ['SELECT'],
+        INSERT: ['branch_id', 'commit_id', 'first_push', 'pushed_at'],
+      },
       code_branch_commit_seen_seq: ['USAGE'],
       code_commit: {
         table: ['SELECT'],
@@ -335,6 +338,11 @@ describe('the rights of the application role', () => {
       custom_field_project: {
         table: ['INSERT', 'SELECT'],
         UPDATE: ['enabled', 'required', 'type_ids'],
+      },
+      epic_branch: {
+        table: ['DELETE', 'SELECT'],
+        INSERT: ['branch', 'issue_id', 'repository_id', 'set_by'],
+        UPDATE: ['branch', 'set_at', 'set_by'],
       },
       for_you_look: {
         table: ['SELECT'],
