@@ -196,6 +196,24 @@ describe('quoteOf', () => {
     ).toBe('Plan Can you read route_sheet and the note? one two');
   });
 
+  it('reads an escaped character as itself, never as a mark, and code as written (flow scan 2026-12-18)', () => {
+    const names = new Map([[PIOTR, 'Maja W.']]);
+    // The editor escapes the brackets of "[power]"; the quote showed "\[power\]".
+    expect(
+      quoteOf(`\\[power\\] [@Maja W.](mention:user/${PIOTR}) could you check it?`, ANNA, names),
+    ).toBe('[power] @Maja W. could you check it?');
+    expect(quoteOf('Use \\*only\\* the \\_main\\_ gate, not \\#3 or a \\\\ b')).toBe(
+      'Use *only* the _main_ gate, not #3 or a \\ b',
+    );
+    expect(quoteOf('Run `a\\*b **c**` first,\\\nthen \\`not code\\`')).toBe(
+      'Run a\\*b **c** first, then `not code`',
+    );
+    // A name is words too: its marks are not taken for emphasis.
+    expect(quoteOf(`ask [@x](mention:user/${PIOTR}) now`, ANNA, new Map([[PIOTR, '_Ola_']]))).toBe(
+      'ask @_Ola_ now',
+    );
+  });
+
   it('cuts at 280 characters at a word, with an ellipsis', () => {
     const quote = quoteOf(`${'word '.repeat(70)}tail`);
     expect(quote.length).toBeLessThanOrEqual(281);

@@ -118,15 +118,26 @@ function actOf(row: ActRow): ForYouAct {
   }
 }
 
-/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks dropped, a mention as "@" and the person's current name from `names` (the readers of the row's project, as the issue draws them), or its stored words for a person who has left, been disabled or no longer reads it (For you design, "The sentence on each row"); at most 280 characters, cut at a word with "…". */
+// The ASCII punctuation the marks are made of, and that a backslash escapes (CommonMark 2.4): hidden from the marks' patterns as private-use characters, and given back at the end, so an escaped character, a code span and a name read as written.
+const hide = (text: string) =>
+  text.replace(/[!-/:-@[-`{-~]/g, (char) => String.fromCharCode(0xe000 + char.charCodeAt(0)));
+const shown = (text: string) =>
+  text.replace(/[\ue021-\ue07e]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xe000));
+
+/** A comment's words as plain text: a leading mention of the reader (`me`) dropped, Markdown marks and escapes dropped (an escaped character is itself, code is as written), a mention as "@" and the person's current name from `names` (the readers of the row's project, as the issue draws them), or its stored words for a person who has left, been disabled or no longer reads it (For you design, "The sentence on each row"); at most 280 characters, cut at a word with "…". */
 export function quoteOf(
   markdown: string,
   me?: string,
   names: ReadonlyMap<string, string> = new Map(),
 ): string {
   const kept = me ? markdown.replace(leadingMention(me), '') : markdown;
-  const text = withMentions(kept, (id, label) => `@${names.get(id) ?? label}`)
+  const text = withMentions(kept, (id, label) => `@${hide(names.get(id) ?? label)}`)
     .replace(/```[^\n]*\n?/g, ' ')
+    // A code span as its text, an escaped character as itself, a backslash's line break as a space.
+    .replace(
+      /(`+)([\s\S]*?)\1|\\([!-/:-@[-`{-~])|\\\n/g,
+      (_, _ticks, code?: string, char?: string) => hide(code ?? char ?? ' '),
+    )
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
@@ -134,8 +145,9 @@ export function quoteOf(
     .replace(/(^|\W)[*_](\S[^*_]*?)[*_](?=\W|$)/g, '$1$2')
     .replace(/\s+/g, ' ')
     .trim();
-  if (text.length <= QUOTE_MAX) return text;
-  const cut = text.slice(0, QUOTE_MAX);
+  const said = shown(text);
+  if (said.length <= QUOTE_MAX) return said;
+  const cut = said.slice(0, QUOTE_MAX);
   const space = cut.lastIndexOf(' ');
   return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
