@@ -440,10 +440,9 @@ export class LinkPicker {
       case 'Escape':
         event.preventDefault();
         event.stopPropagation();
+        // The field itself too, through `clear`: text typed but not yet drawn leaves the binding at "" (flow fix review I3).
         if (this.text()) {
-          this.text.set('');
-          this.held.set(false);
-          this.said.set(null);
+          this.clear();
           this.query.emit('');
         } else {
           this.dismiss.emit();

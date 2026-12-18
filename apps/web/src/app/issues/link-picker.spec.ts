@@ -340,6 +340,19 @@ describe('LinkPicker', () => {
     expect(host.closes).toEqual([true]);
   });
 
+  it('empties the field on Escape even before the typed text was drawn (flow fix review I3)', async () => {
+    const { host, field, settle } = await render();
+    const input = field()!;
+    // Typed (a paste, a fast last key) and Escape at once: the binding still holds the "" it last drew.
+    input.value = 'NKQ-21';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect([field()?.value, host.queries.at(-1), host.closes]).toEqual(['', '', []]);
+  });
+
   it('draws the wordings as one radio group in the prototype order, the chosen one checked', async () => {
     const { el, host, settle } = await render((host) => host.wording.set('blocks'));
     const radios = [...el.querySelectorAll<HTMLInputElement>('fieldset input')];
