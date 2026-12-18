@@ -104,7 +104,7 @@ import { ReleaseMoves } from '../code/release-moves';
 import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { IdeaPageState } from '../ideas/idea-page-state';
 import { ideaShapeOf } from './idea-skeleton-head';
-import { opensOnKey } from './new-issue';
+import { LOAD_FAILED, opensOnKey } from './new-issue';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { type LiveRead, LiveUpdates } from '../live/live-updates';
 import { Presence } from '../live/presence';
@@ -1596,6 +1596,37 @@ export class IssueWork {
     this.editor.openComposer();
     this.soon(() => this.activity()?.composerRow()?.focusForm());
     this.app.tick();
+  }
+
+  /** "Link a new issue" under a request's locked text (team review I5): New issue in this project, each issue it creates linked as blocking this request, so the team's own work is one click away. A link that fails is said; the issue stays created. */
+  protected async newLinkedIssue(opener: HTMLElement): Promise<void> {
+    const project = this.store.project();
+    const request = this.store.issue()?.key;
+    if (!project || !request || !this.canUpdate() || this.dialogs.openDialogs.length) return;
+    let openNewIssue: (typeof import('./new-issue-dialog'))['openNewIssue'];
+    try {
+      ({ openNewIssue } = await import('./new-issue-dialog'));
+    } catch {
+      this.toasts.show(LOAD_FAILED);
+      return;
+    }
+    openNewIssue(this.dialogs, opener, {
+      project,
+      sprint: null,
+      preset: $localize`It will block ${request}:key:, the customer’s request.`,
+      submit: (body) => this.store.createIssue(body),
+      created: ({ key }) =>
+        void this.store
+          .addLink('blocked_by', key)
+          .then((linked) =>
+            this.toasts.show(
+              linked.ok
+                ? $localize`Created ${key}:key:, blocking this request.`
+                : $localize`Created ${key}:key:, but it could not be linked. Link it from Linked issues.`,
+            ),
+          ),
+      refused: (message) => this.toasts.show(message),
+    });
   }
 
   /** Internal note or Reply to customer: each keeps its own draft. Chosen by the person (`write`), the mode's editor opens with the caret in it, so the next letters are typed there and never act as the page's shortcuts (team review I4); View as customer only puts the note back. */

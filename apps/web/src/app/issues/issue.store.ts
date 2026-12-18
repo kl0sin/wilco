@@ -19,6 +19,7 @@ import {
   type ActivityShow,
   type ChildCounts,
   type Comment,
+  type CreateIssue,
   type Deletion,
   type Follow,
   type FollowBody,
@@ -501,6 +502,14 @@ export class IssueStore {
     const own = this.project();
     if (own && (own.archivedAt !== null || projectOf(otherKey) === own.key)) return own.name;
     return this.projects()?.find((project) => project.key === projectOf(otherKey))?.name ?? null;
+  }
+
+  /** Creates an issue in this issue's project (the New issue dialog a request's "Link a new issue" opens); the page links it afterwards. */
+  createIssue(body: CreateIssue & { id: string }): Promise<ApiResult<{ key: string }>> {
+    const project = this.project()?.key ?? projectOf(this.key);
+    return trackPending(this.tasks, () =>
+      this.api.post(`/projects/${encodeURIComponent(project)}/issues`, body, issueSchema),
+    );
   }
 
   /** Links this issue to `key` as `as`, said from this issue. On success the link is put where the order puts it (in place of a row of the same other end, so a 200 repeat leaves one row) and Activity is read again; the issue is not, a link changes no version. Never rejects. */

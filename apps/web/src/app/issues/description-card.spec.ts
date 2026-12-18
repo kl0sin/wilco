@@ -28,12 +28,14 @@ async function render(
     save: vi.fn(),
     close: vi.fn(),
     escaped: vi.fn(),
+    newLinked: vi.fn(),
   };
   fixture.componentInstance.edit.subscribe(spies.edit);
   fixture.componentInstance.typed.subscribe(spies.typed);
   fixture.componentInstance.save.subscribe(spies.save);
   fixture.componentInstance.closeEditor.subscribe(spies.close);
   fixture.componentInstance.escaped.subscribe(spies.escaped);
+  fixture.componentInstance.newLinked.subscribe(spies.newLinked);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   // A key cap beside a button's words is hidden from screen readers (Edit E, Save ⌘↵): left out, as the name leaves it.
@@ -74,7 +76,7 @@ describe('DescriptionCard', () => {
 
   it('on a request, shows the customer’s words with no Edit and says why, Attach a file kept', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
-    const { el, text, button, edit } = await render({
+    const { el, text, button, edit, newLinked } = await render({
       canEdit: true,
       customer: 'Northwind Logistics',
     });
@@ -94,6 +96,16 @@ describe('DescriptionCard', () => {
     // E opens nothing there.
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
     expect(edit).not.toHaveBeenCalled();
+    // "Link a new issue" is a button for someone who may add issues (team review I5), words only for anyone else.
+    const linkNew = button('Link a new issue')!;
+    linkNew.click();
+    expect(newLinked).toHaveBeenCalledWith(linkNew);
+    TestBed.resetTestingModule();
+    const reader = await render({ customer: 'Northwind Logistics' });
+    expect([
+      text(reader.el.querySelector('.locked')),
+      reader.el.querySelector('.locked button'),
+    ]).toEqual(['The customer wrote this. Link a new issue for the team’s own work.', null]);
     TestBed.resetTestingModule();
     expect((await render({ canEdit: true })).el.querySelector('.locked')).toBeNull();
   });

@@ -231,6 +231,7 @@
                 [shown]="isIdea() ? (idea()?.why ?? '') : null"
                 [hint]="isIdea() ? whyHint : null"
                 (edit)="editDescription()"
+                (newLinked)="newLinkedIssue($event)"
                 (typed)="editor.typeDescription($event)"
                 (save)="saveDescription()"
                 (closeEditor)="closeDescription()"

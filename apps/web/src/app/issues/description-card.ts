@@ -20,6 +20,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+import { LinkDirective } from '../ui/atoms/link';
 import { DescriptionField } from './description-field';
 import { EditorFoot } from './editor-foot';
 import { MarkdownView } from './markdown-view';
@@ -42,6 +43,7 @@ const SAVING = $localize`Saving the description…`;
     FileStrip,
     Icon,
     KeyCap,
+    LinkDirective,
     MarkdownView,
   ],
   host: { '(document:keydown)': 'shortcut($event)' },
@@ -141,9 +143,18 @@ const SAVING = $localize`Saving the description…`;
       @if (customer() !== null && !editing()) {
         <!-- A customer's request (Customer Service design): the title and description are the customer's words; the portal shows them. -->
         <p class="note locked">
-          <app-icon name="lock" [size]="12" /><span i18n
-            >The customer wrote this. Link a new issue for the team’s own work.</span
-          >
+          <app-icon name="lock" [size]="12" />
+          @if (canEdit()) {
+            <!-- The team's own work one click away (team review I5): New issue, created blocking this request. -->
+            <span i18n
+              >The customer wrote this.
+              <button #linkNew type="button" appLink (click)="newLinked.emit(linkNew)">
+                Link a new issue</button
+              >&ngsp;for the team’s own work.</span
+            >
+          } @else {
+            <span i18n>The customer wrote this. Link a new issue for the team’s own work.</span>
+          }
         </p>
       }
       @if (files && (files.tiles().length || files.rows().length || files.issueUploads().length)) {
@@ -337,6 +348,8 @@ export class DescriptionCard {
   /** Who changed the description while it is written here, in words; null says nothing. */
   readonly note = input<string | null>(null);
   readonly edit = output();
+  /** "Link a new issue" under a request's locked text, with the button that opens New issue (focus goes back to it). */
+  readonly newLinked = output<HTMLElement>();
   readonly typed = output<string>();
   readonly save = output();
   /** Cancel, or Close when read-only: the page throws the draft away (or keeps it for a person who may no longer save it). */

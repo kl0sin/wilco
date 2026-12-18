@@ -72,6 +72,17 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     // E opens no editor on a request.
     await page.locator('body').press('e');
     await expect(card.getByRole('textbox')).toHaveCount(0);
+    // The team's own work one click away (team review I5): "Link a new issue" opens New issue, and the issue it creates blocks the request.
+    await card.getByRole('button', { name: 'Link a new issue' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New issue' });
+    await expect(dialog).toContainText(`It will block ${key}, the customer’s request.`);
+    await checkAccessibility(page, 'A request, New issue linked to it');
+    await dialog.getByRole('textbox', { name: 'Title' }).fill('Gate scanner firmware');
+    await dialog.getByRole('button', { name: /^Create issue/ }).click();
+    await expect(dialog).toHaveCount(0);
+    const links = page.locator('app-links-section');
+    await expect(links).toContainText('Blocked by');
+    await expect(links).toContainText('Gate scanner firmware');
     // Activity keeps one line of the customer raising it, and no copy of their words.
     await expect(page.locator('app-activity-section')).not.toContainText('As sent');
     await expect(
@@ -170,7 +181,10 @@ test('request reply: a note stays with the team, a reply reaches the customer', 
     await replyMode.click();
     const tab = page.context().waitForEvent('page');
     await page.getByRole('link', { name: 'View as customer' }).click();
-    await (await tab).close();
+    // From a request it opens that request (team review I3, as the prototype does).
+    const view = await tab;
+    await expect(view).toHaveURL(new RegExp(`/support/requests/${number}\\?preview=`));
+    await view.close();
     await expect(noteMode).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await customer.dispose();
