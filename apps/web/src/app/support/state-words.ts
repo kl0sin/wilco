@@ -92,3 +92,6 @@ export class StateWords {
   readonly state = input.required<PortalState>();
   protected readonly words = computed(() => stateWords(this.state()));
 }
+
+/** A sentence's end: a name that ends in its own full stop ("Ola S.") keeps just that one. */
+export const stopped = (words: string): string => (words.endsWith('.') ? words : `${words}.`);

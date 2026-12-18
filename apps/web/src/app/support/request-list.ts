@@ -5,7 +5,7 @@ import { Face } from '../ui/atoms/face';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { LastChangePipe } from '../ui/format/last-change';
 import { PersonDisc, initials } from './portal-marks';
-import { StateWords, finished } from './state-words';
+import { StateWords } from './state-words';
 
 /** The company's requests (customer-service prototype, option C): a real table on a wide sheet (Request, Status, Latest, Opened by) and stacked lines on a narrow one. Each row opens the request: its title, its product's name and "Request 14" (the company's own number, never a key), its state in words, who wrote last and when, and who opened it. With `oneProduct` the product and Opened by are left out, as on a product's own page. `none` is said when there is no row. */
 @Component({
@@ -32,7 +32,8 @@ import { StateWords, finished } from './state-words';
                         [project]="{ id: row.project.id, key: tileKey(row.project.name) }"
                         [size]="24"
                       />
-                      <span>{{ row.project.name }} ·</span>
+                      <!-- The dot in a span of its own: the row's gap falls on both sides of it (design review minor 4). -->
+                      <span>{{ row.project.name }}</span><span aria-hidden="true">·</span>
                     }
                     <span i18n>Request {{ row.number }}</span>
                   </small>
@@ -40,30 +41,26 @@ import { StateWords, finished } from './state-words';
                 <span class="meta">
                   <span class="state"><app-state-words [state]="row.state" /></span>
                   <span class="last">
-                    @switch (row.state) {
-                      @case ('team_replied') {
-                        <app-face
-                          [person]="{ id: row.lastBy, name: row.lastBy, image: null }"
-                          [size]="20"
-                          decorative
-                        />
-                      }
-                      @case ('with_team') {
-                        <app-person-disc [name]="row.lastBy" [size]="20" />
-                      }
+                    <!-- Who wrote last, with their face and verb, finished rows too (customer review M1): a team reply by its face, a customer's message by the disc. -->
+                    @if (row.lastByTeam) {
+                      <app-face
+                        [person]="{ id: row.lastBy, name: row.lastBy, image: null }"
+                        [size]="20"
+                        decorative
+                      />
+                    } @else {
+                      <app-person-disc [name]="row.lastBy" [size]="20" />
                     }
                     <span>
                       @let last = row.lastByYou ? you : row.lastBy;
-                      @if (row.state === 'team_replied') {
+                      @if (row.lastByTeam) {
                         <ng-container i18n
                           ><b>{{ last }}</b> replied</ng-container
                         >
-                      } @else if (!done(row)) {
+                      } @else {
                         <ng-container i18n
                           ><b>{{ last }}</b> wrote</ng-container
                         >
-                      } @else {
-                        <b>{{ last }}</b>
                       }
                       · {{ row.lastAt | lastChange }}
                     </span>
@@ -225,6 +222,5 @@ export class RequestList {
   readonly none = input.required<string>();
   readonly oneProduct = input(false, { transform: booleanAttribute });
   protected readonly tileKey = (name: string) => initials(name);
-  protected readonly done = (row: PortalRequestRow) => finished(row.state);
   protected readonly you = $localize`You`;
 }

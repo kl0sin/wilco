@@ -73,7 +73,7 @@ describe('the portal’s dashboard', () => {
     ]);
     const first = host.querySelector('.req')!;
     expect(first.getAttribute('href')).toBe('/support/requests/15');
-    expect(text(first)).toMatch(/Dispatch ·\s?Request 15/);
+    expect(text(first)).toMatch(/Dispatch\s?·\s?Request 15/);
     expect(text(first)).toContain('With the team');
     // Lena's own: "You".
     expect(text(first)).toContain('You wrote · Today, ');
@@ -95,6 +95,10 @@ describe('the portal’s dashboard', () => {
     expect(
       [...host.querySelectorAll('app-state-words')].map((each) => each.textContent?.trim()),
     ).toEqual(['Solved', 'Closed']);
+    // A finished row says who did what, with the face, as an open one does (customer review M1).
+    const done = host.querySelectorAll('.req')[0]!;
+    expect(done.textContent?.replace(/\s+/g, ' ')).toContain('Piotr replied · 1 Dec');
+    expect(done.querySelector('.last app-face')).not.toBeNull();
     button('The team replied')!.click();
     await harness.fixture.whenStable();
     expect(titles()).toEqual([

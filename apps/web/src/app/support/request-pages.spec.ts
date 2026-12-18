@@ -196,6 +196,29 @@ describe('New request', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/support/requests/16');
   });
+  it('keeps what is typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
+    const routes = {
+      'POST /portal/requests': { status: 201, body: { ...REQUEST_14, number: 16 } },
+      'GET /portal/requests/16': { status: 200, body: { ...REQUEST_14, number: 16 } },
+    };
+    const first = await open(`/support/new?product=${DEPOT.id}`, { routes });
+    first.type('Title', 'Scanner beeps twice');
+    first.type('Describe it', 'At the Gdańsk depot.');
+    first.harness.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const back = await open(`/support/new?product=${DEPOT.id}`, { routes });
+    expect(back.field('Title').value).toBe('Scanner beeps twice');
+    expect(back.field('Describe it').value).toBe('At the Gdańsk depot.');
+    back.button('Send request')!.click();
+    for (let i = 0; i < 10 && TestBed.inject(Router).url !== '/support/requests/16'; i++)
+      await tick();
+    expect(back.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      title: 'Scanner beeps twice',
+      message: 'At the Gdańsk depot.',
+    });
+    expect(Object.keys(sessionStorage).filter((key) => key.includes('portal-'))).toEqual([]);
+  });
   it('offers the products and kinds as many across as fit, each product with its tile', async () => {
     const { harness, host } = await open('/support/new');
     const products = host.querySelector('app-radio-tiles')!;
@@ -256,7 +279,7 @@ describe('A request’s page', () => {
       'You',
     ]);
     expect(text(host.querySelector('aside .names'))).toBe(
-      'Everyone at Northwind Logistics: you, Marek D., and Ola S., and Harbor Systems.',
+      'Harbor Systems and everyone at Northwind Logistics: you, Marek D., and Ola S.',
     );
     // A customer's text is the app's Markdown, as they wrote it in the description editor, its line breaks kept; their files read as links.
     expect(messages[0]!.querySelector('.prose br')).not.toBeNull();
@@ -388,6 +411,27 @@ describe('A request’s page', () => {
     ]);
     expect(calls.filter((call) => call.path === '/portal/requests/14').length).toBe(2);
   });
+  it('keeps a reply typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
+    const routes = {
+      'POST /portal/requests/14/replies': {
+        status: 201,
+        body: { ...REQUEST_14.messages[2]!, id: '019aa0c0-0000-7000-8000-00000000f109' },
+      },
+    };
+    const first = await open('/support/requests/14', { routes });
+    first.type('Add a message', 'Van 4 again.');
+    first.harness.fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const back = await open('/support/requests/14', { routes });
+    expect(back.field('Add a message').value).toBe('Van 4 again.');
+    back.button('Send')!.click();
+    await back.harness.fixture.whenStable();
+    expect(back.calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      { text: 'Van 4 again.' },
+    ]);
+    expect(Object.keys(sessionStorage).filter((key) => key.includes('portal-'))).toEqual([]);
+  });
   it.each([
     ['solved', '2026-12-16T09:00:00.000Z', 'Solved today.'],
     ['closed', '2026-12-15T09:00:00.000Z', 'Closed yesterday.'],
@@ -451,6 +495,30 @@ describe('A request’s page', () => {
     });
     expect(text(host.querySelector('.line'))).toContain('Opened by you on Mon 14 Dec');
     expect(text(host.querySelector('aside .names'))).toBe('Only you and Harbor Systems.');
+  });
+  it('names the request it follows, a time as its messages write it, and whose message the team has (customer review M2, M5; design review minor 7)', async () => {
+    const { host, text } = await open('/support/requests/14', {
+      routes: {
+        'GET /portal/requests/14': {
+          status: 200,
+          body: {
+            ...REQUEST_14,
+            state: 'with_team',
+            follows: 6,
+            messages: [{ ...REQUEST_14.messages[0]!, at: '2026-12-16T09:05:00.000Z' }],
+          },
+        },
+      },
+    });
+    const line = host.querySelector('.line')!;
+    const at = new Date('2026-12-16T09:05:00.000Z');
+    const pad = (value: number) => String(value).padStart(2, '0');
+    expect(text(line)).toContain(
+      `Something is broken · opened by Marek D. today at ${pad(at.getHours())}:${pad(at.getMinutes())} · follows request 6`,
+    );
+    expect(line.querySelector('a')?.getAttribute('href')).toBe('/support/requests/6');
+    // Marek wrote last, not Lena who reads it.
+    expect(text()).toContain('The team has Marek D.’s last message. Add anything that helps.');
   });
   it('a number that is not the company’s is not found', async () => {
     const { host } = await open('/support/requests/99');

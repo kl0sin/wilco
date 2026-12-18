@@ -26,7 +26,6 @@ import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { PROSE_STYLES } from '../ui/atoms/prose-styles';
 import { calendarDays, lastChange } from '../ui/format/last-change';
-import { sentenceTime } from '../ui/format/relative-time';
 import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
 import {
@@ -42,7 +41,7 @@ import { PortalClient } from './portal.client';
 import { PortalStore } from './portal.store';
 import { ProductFacts } from './product-card';
 import { ReplyBox } from './reply-box';
-import { StateWords, finished } from './state-words';
+import { StateWords, finished, stopped } from './state-words';
 
 /** A request's page (Customer Service design, "The portal"; customer-service prototype screen 4): "Request 14" in the crumb, never a key; the title, the state in words and who opened it when; the conversation oldest first; the reply box while the request is not finished, else "Need more help with this? Raise a new request". Beside it, the product and who sees the request. Read-only in a team member's preview: no box, no Raise a new request. */
 @Component({
@@ -74,7 +73,15 @@ import { StateWords, finished } from './state-words';
           <h1 class="wl-page-title">{{ request.title }}</h1>
           <p class="line">
             <span class="state"><app-state-words [state]="request.state" /></span>
-            <span>{{ opened() }}</span>
+            <span
+              >{{ opened() }}
+              @if (request.follows !== null) {
+                ·
+                <a appLink [routerLink]="['/support/requests', request.follows]" i18n
+                  >follows request {{ request.follows }}</a
+                >
+              }
+            </span>
           </p>
           <section class="wl-card talk" aria-label="Conversation" i18n-aria-label>
             <ol>
@@ -125,6 +132,7 @@ import { StateWords, finished } from './state-words';
                 [say]="say()"
                 [busy]="sending()"
                 [refusal]="refusal()"
+                [keep]="keep()"
                 (sent)="reply($event)"
               />
             }
@@ -149,9 +157,10 @@ import { StateWords, finished } from './state-words';
               @if (store.alone()) {
                 <ng-container i18n>Only you and {{ me.organisation.name }}.</ng-container>
               } @else {
+                <!-- The organisation first, so the people's list keeps the sentence's only "and" (design review minor 7). -->
                 <ng-container i18n
-                  >Everyone at {{ me.company.name }}: <b>{{ store.people() }}</b>, and
-                  {{ me.organisation.name }}.</ng-container
+                  >{{ me.organisation.name }} and everyone at {{ me.company.name }}:
+                  <b>{{ stopped(store.people()) }}</b></ng-container
                 >
               }
             </p>
@@ -334,7 +343,19 @@ export class PortalRequestPage implements ViewerFiles {
   /** The request was finished while the customer wrote. */
   protected readonly late = signal(false);
   protected readonly sendingLabel = $localize`Files on their way`;
+  protected readonly stopped = stopped;
   private readonly box = viewChild(ReplyBox);
+  /** The reply's draft: the signed-in customer's, for this request (customer review I1). */
+  protected readonly keep = computed(
+    () => {
+      const person = this.store.preview() === null ? this.store.me()?.person?.id : null;
+      const number = this.request()?.number;
+      return person && number !== undefined
+        ? ([person, `portal-request-${number}`] as const)
+        : null;
+    },
+    { equal: (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1] },
+  );
   protected readonly fileUrl = (id: string, part?: 'thumb') => this.client.fileUrl(id, part);
   /** The viewer (the team's, attachments design "The viewer"), fed with the portal's own addresses: no Copy link, no Delete. */
   readonly viewing = signal<{ id: string; opener: HTMLElement | null } | null>(null);
@@ -372,21 +393,26 @@ export class PortalRequestPage implements ViewerFiles {
   protected readonly back = computed(() =>
     this.store.projects().length === 1 ? this.store.projects()[0]!.name : $localize`Requests`,
   );
-  /** "Something is broken · opened by Marek D. on 3 Nov" (the kind first while one names it; "you" for the person's own), or "… 2 hours ago" while it is recent. */
+  /** "Something is broken · opened by Marek D. on Mon 14 Dec" (the kind first while one names it; "you" for the person's own), "… today at 23:05" or "… yesterday" while it is recent: the page's one way of writing a time, as its messages write theirs (`lastChange`; design review minor 7). */
   protected readonly opened = computed(() => {
     const request = this.request();
     const first = request?.messages[0];
     if (!request || !first) return '';
-    const { words, on } = sentenceTime(new Date(first.at), this.now(), this.locale);
+    const at = new Date(first.at);
+    const now = this.now();
     const by = request.raisedByYou ? $localize`you` : request.raisedBy;
-    const kind = request.kind;
-    if (kind)
-      return on
-        ? $localize`${kind}:kind: · opened by ${by}:name: on ${words}:day:`
-        : $localize`${kind}:kind: · opened by ${by}:name: ${words}:time:`;
-    return on
-      ? $localize`Opened by ${by}:name: on ${words}:day:`
-      : $localize`Opened by ${by}:name: ${words}:time:`;
+    const head = request.kind
+      ? $localize`${request.kind}:kind: · opened by ${by}:name:`
+      : $localize`Opened by ${by}:name:`;
+    const days = calendarDays(at, now);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const when =
+      days <= 0
+        ? $localize`today at ${`${pad(at.getHours())}:${pad(at.getMinutes())}`}:time:`
+        : days === 1
+          ? $localize`yesterday`
+          : $localize`on ${lastChange(at, now, this.locale)}:day:`;
+    return `${head} ${when}`;
   });
   /** "Solved today.", "Closed yesterday.", "Solved on Mon 14 Dec.": when it was finished, in the viewer's days. */
   protected readonly finishedWords = computed(() => {
@@ -402,12 +428,16 @@ export class PortalRequestPage implements ViewerFiles {
     const day = lastChange(at, now, this.locale);
     return solved ? $localize`Solved on ${day}:day:.` : $localize`Closed on ${day}:day:.`;
   });
+  /** Where the request stands, over the box: who of the team replied, or that the team has the last message, "your" only when the reader wrote it (customer review M5). */
   protected readonly say = computed(() => {
-    const request = this.request();
-    const lastTeam = [...(request?.messages ?? [])].reverse().find((message) => message.by.team);
-    return request?.state === 'team_replied' && lastTeam
-      ? $localize`${lastTeam.by.name}:name: replied. Write here if you need anything else.`
-      : $localize`The team has your last message. Add anything that helps.`;
+    const messages = this.request()?.messages ?? [];
+    const lastTeam = [...messages].reverse().find((message) => message.by.team);
+    if (this.request()?.state === 'team_replied' && lastTeam)
+      return $localize`${lastTeam.by.name}:name: replied. Write here if you need anything else.`;
+    const last = messages.at(-1);
+    return !last || last.by.you || last.by.team
+      ? $localize`The team has your last message. Add anything that helps.`
+      : $localize`The team has ${last.by.name}:name:’s last message. Add anything that helps.`;
   });
 
   constructor() {

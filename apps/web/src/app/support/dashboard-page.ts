@@ -12,7 +12,7 @@ import { initials } from './portal-marks';
 import { PortalStore } from './portal.store';
 import { ProductCard, ProductFacts } from './product-card';
 import { RequestList } from './request-list';
-import { finished } from './state-words';
+import { finished, stopped } from './state-words';
 
 /** The first block of a product's information as plain words: its Markdown marks and link addresses dropped. Read with the lexer the information is drawn with. */
 export function firstLine(info: string): string {
@@ -58,16 +58,15 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
     @let me = store.me()!;
     @let products = store.projects();
     @if (single(); as product) {
-      <div class="product-head">
-        <app-project-tile [project]="tile(product)" [size]="48" />
-        <div class="text">
+      <!-- The portal's one page header, as the dashboard and New request have it (design review I1): the product's tile and name, the rule, the information's first line, New request. -->
+      <app-page-header [lead]="firstLine(product.info) || undefined">
+        <div heading class="product-title">
+          <app-project-tile [project]="tile(product)" [size]="48" />
           <h1 class="wl-page-title">{{ product.name }}</h1>
-          @if (firstLine(product.info); as lead) {
-            <p class="lead">{{ lead }}</p>
-          }
         </div>
         @if (store.mayWrite()) {
           <a
+            actions
             appButton="ink"
             size="xl"
             [routerLink]="['/support/new']"
@@ -75,7 +74,7 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
             ><app-icon name="plus" [size]="14" /><span i18n>New request</span></a
           >
         }
-      </div>
+      </app-page-header>
       <div class="two help-first">
         <div class="main">
           @if (store.alone()) {
@@ -271,22 +270,10 @@ export function shown(rows: readonly PortalRequestRow[], show: ShowFilter): Port
       font-weight: var(--fw-medium);
       color: var(--text);
     }
-    .product-head {
-      display: flex;
-      flex-wrap: wrap;
+    .product-title {
+      display: inline-flex;
       align-items: center;
-      gap: var(--space-16) var(--space-20);
-      margin-block-end: var(--space-28);
-    }
-    /* The button goes under the name where the two do not fit side by side. */
-    .product-head .text {
-      flex: 1 1 calc(var(--side-panel) / 2);
-      min-inline-size: 0;
-    }
-    .lead {
-      margin: var(--space-2) 0 0;
-      max-inline-size: 72ch;
-      color: var(--text2);
+      gap: var(--space-12);
     }
     .fold {
       display: none;
@@ -396,8 +383,7 @@ export class PortalDashboardPage {
     return { id: product.id, key: initials(product.name) };
   }
 
-  /** A sentence's end: a name that ends in its own full stop ("Ola S.") keeps just that one. */
-  protected readonly stopped = (words: string) => (words.endsWith('.') ? words : `${words}.`);
+  protected readonly stopped = stopped;
   /** The information's first block, as plain words, under the product's name. */
   protected readonly firstLine = firstLine;
 }
