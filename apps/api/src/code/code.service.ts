@@ -11,6 +11,7 @@ import {
   type CodeGithub,
   type CodeGithubHealth,
   type CodeDirectCommits,
+  type CodeEpicBranch,
   type CodeIssue,
   type CodeProject,
   type CodePullRequest,
@@ -32,6 +33,7 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
+import { epicBranch } from './epic-branch.js';
 import { branchMatches } from './environments.service.js';
 import {
   appJwt,
@@ -95,6 +97,12 @@ export class CodeService {
   async issue(access: Access, key: string): Promise<CodeIssue> {
     const { id } = await readerIssue(this.db, access, key);
     return issueCode(this.db, id);
+  }
+
+  /** `GET /issues/:key/epic-branch`: a reader of the epic; a standard issue, a hidden, missing or deleted one, or an Ideas project's, is the missing issue's 404. */
+  async epicBranch(access: Access, key: string): Promise<CodeEpicBranch> {
+    const { id } = await readerIssue(this.db, access, key);
+    return epicBranch(this.db, id);
   }
 
   /** `GET /projects/:key/code`: every reader of a delivery project; an Ideas project is the missing project's 404. */

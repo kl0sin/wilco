@@ -104,6 +104,7 @@ describe('a private project leaks nowhere', () => {
     ['POST', '/issues/SEC-1/release', '/issues/NOPE-1/release', undefined],
     ['POST', '/issues/SEC-1/release/undo', '/issues/NOPE-1/release/undo', { previous: null }],
     ['GET', '/issues/SEC-1/code', '/issues/NOPE-1/code', undefined],
+    ['GET', '/issues/SEC-1/epic-branch', '/issues/NOPE-1/epic-branch', undefined],
     ['GET', '/projects/SEC/code', '/projects/NOPE/code', undefined],
     ['PATCH', '/projects/SEC/code', '/projects/NOPE/code', { version: 1, branchPrefix: 'x/' }],
     [

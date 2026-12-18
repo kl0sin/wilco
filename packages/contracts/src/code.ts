@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
-import { ISSUE_KEY, descriptionSchema, versionSchema } from './issues.js';
+import { ISSUE_KEY, descriptionSchema, epicColorSchema, versionSchema } from './issues.js';
 import { projectKeySchema, statusCategorySchema, storable, typeIconSchema } from './projects.js';
 import { dbDateTime, eachOnce, isoDateSchema } from './sprints.js';
 
@@ -270,6 +270,101 @@ export const codeIssueSchema = z.strictObject({
   direct: z.array(codeDirectCommitsSchema),
 });
 export type CodeIssue = z.infer<typeof codeIssueSchema>;
+
+/* ===== The epic's branch: GET /issues/:key/epic-branch (design 2026-12-18-wilco-epic-branch) ===== */
+
+/** A child's standing in one repository, the first that holds: `in` (a pull request naming it merged into the epic's branch), `pushed` (a commit naming it first pushed to the epic's branch), `skipped` (a pull request naming it merged straight into the default branch), `way` (an open or draft pull request into the epic's branch), `branch` (a branch named with it, no pull request from it), `closed` (a pull request into the epic's branch closed without merging). A pull request whose head is the epic's branch or the default branch is never a child's. */
+export const codeEpicStandingSchema = z.enum([
+  'in',
+  'pushed',
+  'skipped',
+  'way',
+  'branch',
+  'closed',
+]);
+export type CodeEpicStanding = z.infer<typeof codeEpicStandingSchema>;
+
+/** A child's part in one repository. `at`: the merge (in, skipped), the push (pushed), the opening (way), the branch's last commit (branch) or the closing (closed). `pullRequest`: the one the standing names (`mergedBy` for a merged one: "Straight into main with #139 · 14 Dec by Olek B."), `commit` for `pushed`, `branchName` for `branch`. `inMain`: for `in` and `pushed`, the number of the first merge of the epic's branch into the default branch at or after `at`, or null (only in the branch). */
+export const codeEpicPartSchema = z.strictObject({
+  key: issueKey,
+  standing: codeEpicStandingSchema,
+  at: dbDateTime,
+  pullRequest: z.nullable(
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      state: codePullRequestStateSchema,
+      url,
+      waitingFor: z.array(codeActorSchema),
+      mergedBy: z.nullable(codeActorSchema),
+    }),
+  ),
+  commit: z.nullable(z.strictObject({ sha, url })),
+  branchName: z.nullable(z.string()),
+  inMain: z.nullable(z.int().check(z.positive())),
+});
+export type CodeEpicPart = z.infer<typeof codeEpicPartSchema>;
+
+/** The epic's branch in one repository the project uses. `found`: by the epic's key in its name, or set by hand. `startedAt`: when wilco first heard of it (else the first pull request into it), or null. `defaultBranch`: the repository's (`main` when GitHub has not said). `intoMain`: the open or draft pull request from it into the default branch; `merges`: the merged ones, newest first. `parts`: the children's parts here. `loose`: commits first pushed to it that name no issue ("Commits that name no issue"), newest first, at most 100. */
+export const codeEpicRepositorySchema = z.strictObject({
+  repository: z.string(),
+  branch: z.string(),
+  found: z.enum(['key', 'hand']),
+  deleted: z.boolean(),
+  startedAt: z.nullable(dbDateTime),
+  defaultBranch: z.string(),
+  intoMain: z.nullable(
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      state: z.enum(['open', 'draft']),
+      url,
+      openedAt: dbDateTime,
+      waitingFor: z.array(codeActorSchema),
+    }),
+  ),
+  merges: z.array(
+    z.strictObject({
+      number: z.int().check(z.positive()),
+      url,
+      mergedAt: dbDateTime,
+      mergedBy: z.nullable(codeActorSchema),
+    }),
+  ),
+  parts: z.array(codeEpicPartSchema),
+  loose: z.array(
+    z.strictObject({
+      sha,
+      firstLine: z.string(),
+      author: codeActorSchema,
+      at: dbDateTime,
+      url,
+      inMain: z.nullable(z.int().check(z.positive())),
+    }),
+  ),
+});
+export type CodeEpicRepository = z.infer<typeof codeEpicRepositorySchema>;
+
+/** `GET /issues/:key/epic-branch` (every reader of the issue; 404 for a standard issue, a deleted one or an Ideas project's, as the issue's code). `connected` false (the project uses no repository): every array empty and the web draws nothing. `repositories`: one per used repository where the epic has a branch; `unbranched`: the used repositories where it has none. `children`: every live child in the epic list's order; `named`: something in a used repository names it ("No code yet" is a child not named). The API answers data; the web builds the words and the share. */
+export const codeEpicBranchSchema = z.strictObject({
+  connected: z.boolean(),
+  epic: z.strictObject({
+    key: issueKey,
+    title: z.string(),
+    color: epicColorSchema,
+    project: z.strictObject({ key: projectKeySchema, name: z.string() }),
+  }),
+  repositories: z.array(codeEpicRepositorySchema),
+  unbranched: z.array(z.string()),
+  children: z.array(
+    z.strictObject({
+      key: issueKey,
+      title: z.string(),
+      done: z.boolean(),
+      named: z.boolean(),
+      assignee: z.nullable(personRefSchema),
+    }),
+  ),
+});
+export type CodeEpicBranch = z.infer<typeof codeEpicBranchSchema>;
 
 /* ===== Where the issue is: GET /issues/:key/environments ===== */
 

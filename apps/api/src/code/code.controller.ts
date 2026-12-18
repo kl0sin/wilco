@@ -25,6 +25,7 @@ import {
   codeRulePreviewSchema,
   type CodeEnvironmentCreate,
   type CodeEnvironmentPatch,
+  type CodeEpicBranch,
   type CodeGithub,
   type CodeGithubHealth,
   type CodeIssue,
@@ -78,6 +79,11 @@ export class CodeController {
   @Get('issues/:key/code')
   issue(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeIssue> {
     return this.code.issue(access, key);
+  }
+
+  @Get('issues/:key/epic-branch')
+  epicBranch(@CurrentAccess() access: Access, @Param('key') key: string): Promise<CodeEpicBranch> {
+    return this.code.epicBranch(access, key);
   }
 
   @Get('code/github')

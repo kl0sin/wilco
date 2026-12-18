@@ -1,4 +1,10 @@
-import { codeIssueSchema, codeProjectSchema } from '@wilco/contracts';
+import {
+  codeEpicBranchSchema,
+  codeIssueSchema,
+  codeProjectSchema,
+  issueSchema,
+  projectDetailSchema,
+} from '@wilco/contracts';
 import { sql } from 'kysely';
 import type request from 'supertest';
 import { signInAs } from './support/auth.js';
@@ -105,6 +111,33 @@ describe('code leaks', () => {
     await as(jan)
       .patch('/projects/HRB/code', { version: await version('HRB'), branchPrefix: 'x/' })
       .expect(403);
+  });
+
+  it("answers a hidden epic's branch exactly as a missing one, and lets its Viewer read it", async () => {
+    const epicType = projectDetailSchema
+      .parse((await as(f.anna).get('/projects/HRB').expect(200)).body)
+      .types.find((type) => type.level === 'epic')!.id;
+    const epic = issueSchema.parse(
+      (
+        await as(f.anna)
+          .post('/projects/HRB/issues', { title: 'Berths for the night shift', typeId: epicType })
+          .expect(201)
+      ).body,
+    );
+    const answers = [];
+    for (const path of [
+      `/issues/${epic.key}/epic-branch`,
+      '/issues/HRB-9999/epic-branch',
+      '/issues/NOPE-1/epic-branch',
+    ])
+      answers.push(seen(await as(tom).get(path)));
+    expect(answers[0]?.status).toBe(404);
+    for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]);
+    expect(
+      codeEpicBranchSchema.parse(
+        (await as(f.piotr).get(`/issues/${epic.key}/epic-branch`).expect(200)).body,
+      ),
+    ).toMatchObject({ connected: true, epic: { key: epic.key } });
   });
 
   it("never links a private project's key through a repository only Dispatch uses", async () => {
