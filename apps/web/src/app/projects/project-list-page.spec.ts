@@ -37,7 +37,9 @@ async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects
     [...el.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
   /** The names of the project links: the text each shows. */
   const names = () =>
-    [...el.querySelectorAll('app-project-list a')].map((link) => link.textContent?.trim());
+    [...el.querySelectorAll('app-project-list a.wl-row-link')].map((link) =>
+      link.textContent?.trim(),
+    );
   return { fixture, el, text, names, create: el.querySelector('a[href="/projects/new"]') };
 }
 
@@ -187,7 +189,9 @@ describe('ProjectListPage', () => {
     const lists = el.querySelectorAll('app-project-list');
     expect(lists).toHaveLength(2);
     expect(
-      [...(lists[0]?.querySelectorAll('a') ?? [])].map((link) => link.textContent?.trim()),
+      [...(lists[0]?.querySelectorAll('a.wl-row-link') ?? [])].map((link) =>
+        link.textContent?.trim(),
+      ),
     ).toEqual(['Fleet']);
     const archived = el.querySelector('app-disclosure');
     const toggle = archived?.querySelector('button');
@@ -200,7 +204,7 @@ describe('ProjectListPage', () => {
     toggle?.click();
     await fixture.whenStable();
     const row = archived?.querySelector('.wl-row');
-    expect(row?.querySelector('a')?.getAttribute('href')).toBe('/projects/HRB');
+    expect(row?.querySelector('a.wl-row-link')?.getAttribute('href')).toBe('/projects/HRB');
     expect(row?.querySelector('.archived')?.textContent?.trim()).toBe('Archived 13 Nov');
     // Quiet: the tile greyed by its own input (frame 13); the name's second text colour is checked in Chrome (jsdom resolves no colour tokens).
     const tile = row?.querySelector('app-project-tile svg');

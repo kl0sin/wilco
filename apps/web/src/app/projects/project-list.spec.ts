@@ -63,7 +63,7 @@ async function render(projects: readonly ProjectListItem[] | null, stagger = fal
   fixture.componentRef.setInput('stagger', stagger);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
-  const links = [...el.querySelectorAll<HTMLAnchorElement>('a')];
+  const links = [...el.querySelectorAll<HTMLAnchorElement>('a.wl-row-link')];
   const byId = (id: string) => el.querySelector(`[id="${id}"]`);
   const squash = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').trim();
   /** The link's name and description, as its aria references say them. */
@@ -134,6 +134,18 @@ describe('ProjectList', () => {
         chip.textContent?.replace(/\s+/g, ' ').trim(),
       ),
     ).toEqual(['1 assigned to you', '99 assigned to you', '99+ assigned to you']);
+  });
+  // Flow fixes 2026-12-18, item 8: the count was not a link. The list has no "open" choice, so it opens the project's issues assigned to you.
+  it('makes "N assigned to you" a link to the project’s issues assigned to you, over the row’s link; nothing assigned is no link', async () => {
+    const { el } = await render([FLT, OPS]);
+    const mine = [...el.querySelectorAll<HTMLAnchorElement>('.mine a')];
+    expect(
+      mine.map((link) => [
+        link.getAttribute('href'),
+        link.textContent?.replace(/\s+/g, ' ').trim(),
+      ]),
+    ).toEqual([['/projects/FLT/issues?assignee=me', '3 assigned to you']]);
+    expect(mine[0]?.querySelector('app-chip')).not.toBeNull();
   });
   it('keeps a long name whole as the link name and the time machine-readable', async () => {
     const name = 'Projektverwaltungsübersichtsseite für Außendienstmitarbeiter und Lagerlogistik';

@@ -33,7 +33,7 @@ A description or comment you were writing is kept in that browser tab, and comes
 
 ## Open a project
 
-After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", and when the project last changed. Click a project to open it. The first time, it opens on **Issues**. After that, it opens on the page you used last in it, such as its **Board** or **Backlog**. Your browser remembers this until you sign out; a link to a page always opens that page.
+After you sign in, **Projects** lists every project you can see. Each row says how much is assigned to you, such as "4 assigned to you", and when the project last changed. Click "4 assigned to you" to open the project's **Issues** with **Assignee: Me**. The number counts your open issues; the list shows your done ones too. Click a project to open it. The first time, it opens on **Issues**. After that, it opens on the page you used last in it, such as its **Board** or **Backlog**. Your browser remembers this until you sign out; a link to a page always opens that page.
 
 Members, Settings and an issue's page do not count: the project keeps the page you used before them. A saved view counts as its page, but the project opens it later without the view. Each browser keeps its own.
 
