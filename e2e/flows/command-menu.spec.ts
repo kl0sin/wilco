@@ -594,7 +594,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(selected(page)).toContainText(`Move ${handoverKey} to`);
   await page.keyboard.press('Enter');
   await expect(crumbs).toHaveText(`Move ${handoverKey} to`);
-  await expect(selected(page)).toContainText('Reopened');
+  await expect(selected(page)).toContainText('In progress');
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();
   await expect(

@@ -416,7 +416,10 @@ test('the New issue dialog writes its description in the same editor, toolbar on
   ]);
   expect(bar && text && bar.y + bar.height <= text.y + 1).toBe(true);
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Depot gate scanner');
+  // Tab from the title goes on into the description's text, so what is typed next lands there (flow scan 2026-12-18); the toolbar is a Shift+Tab back.
   await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('textbox', { name: 'Description', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(
     dialog.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Bold' }),
   ).toBeFocused();
