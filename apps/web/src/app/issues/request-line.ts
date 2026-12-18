@@ -189,6 +189,41 @@ export function previewOf(request: IssueRequest): string {
     .dot {
       color: var(--text3);
     }
+    @media (width < 640px) {
+      .targets {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        justify-items: start;
+        row-gap: var(--space-4);
+      }
+      .targets:not(:has(> app-icon)) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .part {
+        grid-column: -2;
+      }
+      .dot {
+        display: none;
+      }
+    }
+    /* The same in a preview, by its frame's width (as the editor's toolbar does). */
+    @container frame (width < 640px) {
+      .targets {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        justify-items: start;
+        row-gap: var(--space-4);
+      }
+      .targets:not(:has(> app-icon)) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .part {
+        grid-column: -2;
+      }
+      .dot {
+        display: none;
+      }
+    }
   `,
 })
 export class RequestLine {
