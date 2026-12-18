@@ -43,6 +43,7 @@
         [value]="title()"
         (input)="typeTitle(titleInput.value)"
         (keydown.enter)="titleKey($event)"
+        (keydown.tab)="$event.preventDefault(); descriptionRef.focus()"
       ></textarea>
     </app-form-field>
     <app-description-field

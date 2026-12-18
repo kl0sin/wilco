@@ -496,6 +496,62 @@ describe('NewIssueButton and its dialog', () => {
     await dialogClosed();
   });
 
+  it('after Create another, closes on Escape at once while nothing new was typed: the kept properties are not lost (flow scan 2026-12-18)', async () => {
+    const { host, open, typeLabels, fixture } = await render();
+    const dialog = await open();
+    (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+    await fixture.whenStable();
+    await typeLabels(dialog, 'maps');
+    createInDialog(dialog, 'First');
+    await vi.waitFor(() => expect(host.made.length).toBe(1));
+    createInDialog(dialog, 'Second');
+    await vi.waitFor(() => expect(host.made.length).toBe(2));
+    await fixture.whenStable();
+    escape(dialog);
+    await dialogClosed();
+    expect(document.querySelector('app-confirm-dialog')).toBeNull();
+  });
+
+  it('after Create another, still asks on Escape when a kept property was changed for the next one', async () => {
+    const { host, open, typeLabels, fixture } = await render();
+    const dialog = await open();
+    (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+    await fixture.whenStable();
+    createInDialog(dialog, 'First');
+    await vi.waitFor(() => expect(host.made.length).toBe(1));
+    await fixture.whenStable();
+    await typeLabels(dialog, 'maps');
+    escape(dialog);
+    await vi.waitFor(() =>
+      expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+        'Discard this issue?',
+      ),
+    );
+  });
+
+  it('Tab from the title puts the caret in the description, so nothing typed next is lost; Shift+Tab is left to the browser', async () => {
+    const { open, fixture } = await render();
+    const dialog = await open();
+    const title = dialog.querySelector('textarea.title') as HTMLTextAreaElement;
+    title.focus();
+    const tab = (shiftKey: boolean) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      title.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(tab(true)).toBe(false);
+    expect(tab(false)).toBe(true);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(
+      dialog.querySelector('app-description-field textarea[aria-label="Description"]'),
+    );
+  });
+
   it('shows Labels as a pill that turns into the comma field in place, and back into its labels when focus leaves', async () => {
     const { open, type, fixture } = await render();
     const dialog = await open();
@@ -807,6 +863,36 @@ describe('NewIssueButton and its dialog', () => {
       expect(host.sent.map((body) => [body.title, body.description])).toEqual([
         ['Formatted', 'Steps: **one**'],
       ]);
+    });
+
+    it('Tab from the title puts the caret in the editor’s text, past its toolbar (flow scan 2026-12-18)', async () => {
+      const { open, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      await editorIn(dialog, fixture);
+      const title = dialog.querySelector('textarea.title') as HTMLTextAreaElement;
+      title.focus();
+      title.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      );
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(dialog.querySelector('.ProseMirror'));
+    });
+
+    it('after Create another with a description, closes on Escape at once: the emptied editor holds nothing typed', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog, fixture);
+      (dialog.querySelector('[role="switch"]') as HTMLElement).click();
+      await fixture.whenStable();
+      type(dialog, 'textarea.title', 'First');
+      editor.commands.insertContent('<p>Steps to reproduce: open the pad</p>');
+      (dialog.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(host.made.length).toBe(1));
+      await fixture.whenStable();
+      expect(host.sent[0]!.description).toBe('Steps to reproduce: open the pad');
+      escape(dialog);
+      await dialogClosed();
+      expect(document.querySelector('app-confirm-dialog')).toBeNull();
     });
 
     /** A file pasted into the editor, as the browser's paste hands it. */
