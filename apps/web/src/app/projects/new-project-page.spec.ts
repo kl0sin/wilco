@@ -284,6 +284,17 @@ describe('NewProjectPage', () => {
       },
       'Only Owners and Admins create projects.',
     ],
+    [
+      {
+        status: 409,
+        body: {
+          statusCode: 409,
+          code: 'ideas_board_exists',
+          message: 'This organisation already has an Ideas board.',
+        },
+      },
+      'The organisation already has its Ideas board. Pick another template.',
+    ],
     ['offline', 'The project could not be created. Try again.'],
   ] as const)('says in a toast what no field explains', async (reply, sentence) => {
     const { type, submit } = await render(reply);
