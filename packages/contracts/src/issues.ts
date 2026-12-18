@@ -130,6 +130,8 @@ export const issueSchema = z.object({
   children: z.nullable(childCountsSchema), // an epic's counts; null for a standard issue
   // Optional only while the web's fixtures are older than this field; the API always sends it (decision 24).
   sprint: z.optional(z.nullable(sprintRefSchema)),
+  // The ended sprint the issue still points at, null otherwise: a done issue stays in the sprint it was finished in (P2A decision 38), and its Details name it with "· ended" (flow scan 2026-12-18); an open one there is in the backlog (decision 18). `sprint` keeps meaning the open sprint. Optional as `sprint` is: the API always sends it.
+  endedSprint: z.optional(z.nullable(sprintRefSchema)),
   version: z.int(),
   createdVia: viaSchema,
   createdAt: z.iso.datetime(),

@@ -630,6 +630,14 @@ describe('DetailsRail', () => {
       ]);
     });
 
+    it('names the ended sprint a done issue stays in, and an open one there shows in the backlog (flow scan 2026-12-18)', async () => {
+      const ended = { number: 1, name: 'Sprint 1' };
+      const doneThere = await render({ ...done, sprint: null, endedSprint: ended });
+      expect(sprintRow(doneThere.rows)).toEqual(['Sprint', 'Sprint 1 · ended']);
+      const reopened = await render(fleetIssue({ sprint: null, endedSprint: ended }));
+      expect(sprintRow(reopened.rows)).toEqual(['Sprint', 'Backlog']);
+    });
+
     it('offers the Sprint row as plain text to a Viewer and for a done issue', async () => {
       const said = async (
         shown: Issue,

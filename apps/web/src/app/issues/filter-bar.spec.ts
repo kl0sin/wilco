@@ -25,6 +25,7 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
       [me]="me"
       [withStatus]="withStatus()"
       [sprints]="sprints()"
+      [endedSprints]="endedSprints()"
       [withSprint]="withSprint()"
       [epics]="epics()"
       [epicsComplete]="epicsComplete()"
@@ -41,6 +42,7 @@ class Host {
   readonly labels = signal<readonly string[] | null>(null);
   readonly withStatus = signal(true);
   readonly sprints = signal<readonly Sprint[] | null>(null);
+  readonly endedSprints = signal<readonly { number: number; name: string }[]>([]);
   readonly withSprint = signal(true);
   readonly epics = signal<readonly EpicRef[] | null>(null);
   readonly epicsComplete = signal(true);
@@ -262,6 +264,25 @@ describe('FilterBar', () => {
     host.filters.set({ ...NO_FILTERS, sprint: ['15'] });
     await settle();
     expect(pills().at(-1)).toBe('Sprint: Depot floor');
+  });
+
+  it('names an ended sprint the address keeps as ended, not as not found, and offers it only as chosen (flow scan 2026-12-18)', async () => {
+    const { pills, host, settle, open } = await render({ sprint: ['9'] });
+    host.sprints.set(SPRINTS);
+    host.endedSprints.set([{ number: 9, name: 'Yard week' }]);
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Yard week · ended');
+    await open(/^Sprint/);
+    expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Backlog',
+      'Route stability · active',
+      'Depot floor',
+      'Yard week · ended',
+    ]);
+    // A number that is no sprint at all stays not found.
+    host.filters.set({ ...NO_FILTERS, sprint: ['8'] });
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Sprint 8 (not found)');
   });
 
   it('clears the sprint filter from its pill', async () => {

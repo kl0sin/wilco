@@ -61,7 +61,7 @@ A sprint lasts at most four weeks.
 
 When a sprint ends, early or on its last day:
 
-- Its Done issues stay in it.
+- Its Done issues stay in it. Their **Sprint** row in Details then says, for example, "Sprint 1 · ended".
 - Its unfinished issues move to the next sprint. With no next sprint, they go back to the backlog.
 - After **End sprint now**, the next sprint begins today, and every later sprint moves earlier by the same number of days.
 

@@ -33,7 +33,7 @@ import {
   type Filters,
 } from './filters';
 import { NotifyRequests } from './notify-requests';
-import { sprintPlace } from './property-options';
+import { SPRINT_ENDED as ENDED, sprintPlace } from './property-options';
 
 /** The next filters, and whether the change starts a history entry (milestone 6 decision 42: one per gesture). */
 export interface FilterChange {
@@ -324,6 +324,8 @@ export class FilterBar {
   readonly me = input<PersonRef | null>(null);
   /** The project's open sprints, null until loaded. */
   readonly sprints = input<readonly Pick<Sprint, 'number' | 'name' | 'state'>[] | null>(null);
+  /** The project's ended sprints, read with the open ones: never a choice, only the name of one the address keeps ("Sprint 1 · ended", flow scan 2026-12-18). */
+  readonly endedSprints = input<readonly Pick<Sprint, 'number' | 'name'>[]>([]);
   /** Offers the Status pill: the board leaves it out (plan P2B decision 28). */
   readonly withStatus = input(true);
   /** Offers the Sprint pill: the board leaves it out, its scope is the sprint. */
@@ -483,7 +485,7 @@ export class FilterBar {
           ? []
           : this.filters()
               .sprint.filter((value) => value !== 'backlog' && this.sprintNamed(value) === null)
-              .map((value) => ({ value, label: notFound(sprintNumbered(value)) }))),
+              .map((value) => ({ value, label: this.notOpen(value) }))),
       ],
     };
   });
@@ -524,7 +526,7 @@ export class FilterBar {
         if (value === 'backlog') return BACKLOG;
         const name = this.sprintNamed(value);
         if (name !== null) return name;
-        return this.sprints() === null ? sprintNumbered(value) : notFound(sprintNumbered(value));
+        return this.sprints() === null ? sprintNumbered(value) : this.notOpen(value);
       }),
     };
   });
@@ -691,6 +693,12 @@ export class FilterBar {
 
   private nameOf(id: string): string | null {
     return nameIn(this.people(), id);
+  }
+
+  /** A sprint the address names that is not open: "Sprint 1 · ended" for an ended one, else not found. */
+  private notOpen(value: string): string {
+    const ended = this.endedSprints().find((sprint) => String(sprint.number) === value);
+    return ended ? `${ended.name} ${ENDED}` : notFound(sprintNumbered(value));
   }
 
   /** An open sprint's name by its number in the address, or null. */

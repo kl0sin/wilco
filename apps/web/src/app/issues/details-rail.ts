@@ -60,6 +60,7 @@ import {
   priorityOptions,
   sizeOptions,
   SPRINT_ACTIVE,
+  SPRINT_ENDED,
   sprintOption,
   sprintOptions,
   typeOption,
@@ -435,12 +436,19 @@ export class DetailsRail {
   protected readonly sprintEditable = computed(
     () => this.canUpdate() && this.sprints() !== null && this.issue().resolvedAt === null,
   );
-  /** What the row says: the issue's open sprint, else where it shows: the backlog when open, nowhere ("None") when done (plan decision 35). */
+  /** What the row says: the issue's open sprint, else where it shows: the backlog when open, and when done the ended sprint it stays in (plan decision 38; `endedWord` after it, flow scan 2026-12-18) or nowhere ("None", plan decision 35). */
   protected readonly sprintText = computed(() => {
     const issue = this.issue();
-    return issue.sprint?.name ?? (issue.resolvedAt !== null ? $localize`None` : $localize`Backlog`);
+    if (issue.sprint) return issue.sprint.name;
+    if (issue.resolvedAt === null) return $localize`Backlog`;
+    return issue.endedSprint?.name ?? $localize`None`;
   });
+  /** A done issue's ended sprint: its name is followed by this word, quiet, as "· active" is. */
+  protected readonly sprintEnded = computed(
+    () => !this.issue().sprint && this.issue().resolvedAt !== null && !!this.issue().endedSprint,
+  );
   protected readonly activeWord = SPRINT_ACTIVE;
+  protected readonly endedWord = SPRINT_ENDED;
   /** An open sprint the list does not hold yet, drawn in the trigger as the issue has it. Drawn without "· active": the issue's sprint reference carries no state, so a sprint that began after the list was read says so once the list is read again. */
   protected readonly sprintShown = computed(() => {
     const sprint = this.issue().sprint;

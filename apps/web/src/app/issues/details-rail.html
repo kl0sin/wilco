@@ -223,10 +223,15 @@
               </ng-template>
             </app-select>
           } @else {
-            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17). -->
-            <span class="value" [class.quiet]="!issue().sprint && issue().resolvedAt !== null">{{
-              sprintText()
-            }}</span>
+            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17); a done issue's ended sprint is its name, then "· ended" quiet, as "· active" is. -->
+            <span
+              class="value"
+              [class.quiet]="!issue().sprint && issue().resolvedAt !== null && !sprintEnded()"
+              >{{ sprintText() }}
+              @if (sprintEnded()) {
+                &ngsp;<span class="quiet">{{ endedWord }}</span>
+              }
+            </span>
           }
         </dd>
         @for (tag of whoOf('sprint'); track tag) {

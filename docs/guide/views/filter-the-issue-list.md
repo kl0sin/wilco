@@ -60,7 +60,7 @@ To keep a filtered list in the sidebar for everyone in the project, save it as a
 ## Limits
 
 - The words filter looks at titles and keys, not descriptions or comments. ⌘K (Ctrl+K on Windows and Linux) searches titles across every project. See [Find anything with ⌘K](../start/find-anything.md).
-- A filter that names something that no longer exists, such as a removed label, shows it as "(not found)". Untick it to take it away.
+- A filter that names something that no longer exists, such as a removed label, shows it as "(not found)". Untick it to take it away. A sprint that has ended shows as "Sprint 1 · ended".
 - The list shows no total of matching issues.
 
 ## With an assistant

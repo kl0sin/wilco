@@ -65,6 +65,7 @@ export class IssueListStore {
   readonly epicsComplete = this.choices.epicsComplete.asReadonly();
   /** The project's open sprints for the sprint filter, null until asked for. */
   readonly sprints = this.choices.sprints.asReadonly();
+  readonly endedSprints = this.choices.endedSprints.asReadonly();
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
   private run = 0;

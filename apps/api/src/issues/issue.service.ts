@@ -1705,7 +1705,8 @@ export class IssueService {
       .innerJoin('status', 'status.id', 'issue.status_id')
       .innerJoin('user as reporter', 'reporter.id', 'issue.reporter_id')
       .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-      .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
+      // Any sprint it points at: the open one is its `sprint`, an ended one its `endedSprint` (decision 24; flow scan 2026-12-18).
+      .leftJoin('sprint', 'sprint.id', 'issue.sprint_id')
       .select([
         'issue.id',
         'issue.project_id',
@@ -1742,6 +1743,7 @@ export class IssueService {
         'assignee.image as assignee_image',
         'sprint.number as sprint_number',
         'sprint.name as sprint_name',
+        openSprint.as('sprint_open'),
       ])
       .$if(deleted, (query) =>
         query
@@ -1834,7 +1836,11 @@ export class IssueService {
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
         sprint:
-          row.sprint_number === null || row.sprint_name === null
+          row.sprint_number === null || row.sprint_name === null || !row.sprint_open
+            ? null
+            : { number: row.sprint_number, name: row.sprint_name },
+        endedSprint:
+          row.sprint_number === null || row.sprint_name === null || row.sprint_open
             ? null
             : { number: row.sprint_number, name: row.sprint_name },
         version: row.version,
