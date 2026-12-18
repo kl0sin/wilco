@@ -12,6 +12,7 @@ import {
   DSP_221_WHERE,
   DSP_247_WHERE,
   ENVIRONMENTS,
+  midEpicBranch,
   RELEASES,
   RELEASE_24,
   RELEASE_24_WRITTEN,
@@ -356,5 +357,56 @@ describe('CodeStore', () => {
       // The API reads a removal's version from the query, never from a body (a DELETE body was refused with 400 against the real API).
       ['DELETE', undefined],
     ]);
+  });
+
+  it('reads an epic’s branch and its choices; a set keeps the answer, a refused one says why with its fields', async () => {
+    const mid = midEpicBranch();
+    const set = { ...mid, repositories: [{ ...mid.repositories[0]!, found: 'hand' as const }] };
+    const choices = {
+      repositories: [
+        { repository: 'dispatch-team/dispatch-web', set: null, offered: ['release/offline-sync'] },
+      ],
+    };
+    const { store, calls } = setup({
+      'GET /issues/DSP-180/epic-branch': ok(mid),
+      'GET /issues/DSP-180/epic-branch/choices': ok(choices),
+      'PUT /issues/DSP-180/epic-branch': [
+        ok(set),
+        {
+          status: 422,
+          body: {
+            statusCode: 422,
+            code: 'validation_failed',
+            message: 'x',
+            fields: { branch: 'default_branch' },
+          },
+        },
+        { status: 409, body: { statusCode: 409, code: 'project_archived', message: 'x' } },
+      ],
+    });
+    expect(await store.loadEpicBranch('DSP-180')).toBe(200);
+    expect(store.epicBranch('DSP-180')?.repositories[0]?.found).toBe('key');
+    expect(await store.epicBranchChoices('DSP-180')).toEqual(choices);
+    const body = { repository: 'dispatch-team/dispatch-web', branch: 'release/offline-sync' };
+    expect((await store.setEpicBranch('DSP-180', body)).ok).toBe(true);
+    expect(store.epicBranch('DSP-180')?.repositories[0]?.found).toBe('hand');
+    expect(await store.setEpicBranch('DSP-180', { ...body, branch: 'main' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      fields: { branch: 'default_branch' },
+    });
+    expect(await store.setEpicBranch('DSP-180', { ...body, branch: null })).toEqual({
+      ok: false,
+      reason: 'refused',
+      code: 'project_archived',
+    });
+    expect(store.epicBranch('DSP-180')?.repositories[0]?.found).toBe('hand');
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
+      body,
+      { ...body, branch: 'main' },
+      { ...body, branch: null },
+    ]);
+    expect(await store.loadEpicBranch('DSP-9')).toBe(404);
+    expect(store.epicBranch('DSP-9')).toBeNull();
   });
 });

@@ -2,6 +2,9 @@ import type {
   CodeActor,
   CodeBranch,
   CodeCommit,
+  CodeEpicBranch,
+  CodeEpicPart,
+  CodeEpicRepository,
   CodeEnvironment,
   CodeGithub,
   CodeIssue,
@@ -986,3 +989,277 @@ export const CODE_RULES: CodeRules = {
     },
   ],
 };
+
+/* ===== The epic's branch (design 2026-12-18-wilco-epic-branch, prototype H5): DSP-180 "Driver app works offline in tunnels and car parks" and its nine children, read on Fri 18 Dec 2026 at 15:00. `mid`, `multi`, `two`, `ready` and `merged` are the prototype's states. ===== */
+
+export const EPIC_NOW = new Date(2026, 11, 18, 15, 0);
+/** A local time on `day` December 2026 at `hhmm`, as the API answers it. */
+const dec = (day: number, hhmm: string): string => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return new Date(2026, 11, day, h, m).toISOString();
+};
+export const OLEK = person('olek-b', 'Olek B.');
+const epicRef = (id: number, name: string) => ({
+  id: `019aa0c0-0000-7000-8000-0000000001${String(id).padStart(2, '0')}`,
+  name,
+  image: null,
+});
+const KID = {
+  anna: epicRef(1, 'Anna K.'),
+  piotr: epicRef(2, 'Piotr'),
+  jan: epicRef(3, 'Jan S.'),
+  tom: epicRef(4, 'Tom R.'),
+  maja: epicRef(5, 'Maja W.'),
+  olek: epicRef(6, 'Olek B.'),
+};
+export const EPIC_BRANCH = 'feature/dsp-180-driver-app-offline';
+const ebPr = (
+  repo: string,
+  number: number,
+  state: CodePullRequest['state'],
+  extra: { waitingFor?: CodeActor[]; mergedBy?: CodeActor | null } = {},
+): NonNullable<CodeEpicPart['pullRequest']> => ({
+  number,
+  state,
+  url: gh(`${repo}/pull/${number}`),
+  waitingFor: extra.waitingFor ?? [],
+  mergedBy: extra.mergedBy ?? null,
+});
+const part = (
+  key: string,
+  standing: CodeEpicPart['standing'],
+  when: string,
+  extra: Partial<CodeEpicPart> = {},
+): CodeEpicPart => ({
+  key,
+  standing,
+  at: when,
+  pullRequest: null,
+  commit: null,
+  branchName: null,
+  inMain: null,
+  ...extra,
+});
+const merged = (
+  key: string,
+  n: number,
+  when: string,
+  by: CodeActor,
+  inMain: number | null = null,
+  repo = WEB,
+) => part(key, 'in', when, { pullRequest: ebPr(repo, n, 'merged', { mergedBy: by }), inMain });
+const pushed = (key: string, short: string, when: string, inMain: number | null = null) =>
+  part(key, 'pushed', when, {
+    commit: { sha: sha40(short), url: gh(`${WEB}/commit/${sha40(short)}`) },
+    inMain,
+  });
+const skipped = part('DSP-228', 'skipped', dec(14, '09:12'), {
+  pullRequest: ebPr(WEB, 139, 'merged', { mergedBy: OLEK }),
+});
+const loose = (
+  short: string,
+  firstLine: string,
+  author: CodeActor,
+  when: string,
+  inMain: number | null = null,
+) => ({
+  sha: sha40(short),
+  firstLine,
+  author,
+  at: when,
+  url: gh(`${WEB}/commit/${sha40(short)}`),
+  inMain,
+});
+const ebRepo = (extra: Partial<CodeEpicRepository> = {}): CodeEpicRepository => ({
+  repository: WEB,
+  branch: EPIC_BRANCH,
+  found: 'key',
+  deleted: false,
+  startedAt: dec(7, '10:00'),
+  defaultBranch: 'main',
+  intoMain: null,
+  merges: [],
+  parts: [],
+  loose: [],
+  ...extra,
+});
+const kid = (
+  key: string,
+  title: string,
+  assignee: keyof typeof KID | null,
+  done = false,
+  named = true,
+) => ({
+  key,
+  title,
+  done,
+  named,
+  assignee: assignee ? KID[assignee] : null,
+});
+/** The children in the epic list's order; `done` lists the done ones. */
+const kids = (done: readonly string[], unnamed: readonly string[] = ['DSP-227']) =>
+  (
+    [
+      ['DSP-221', 'Keep the day’s stop list on the phone', 'maja'],
+      ['DSP-222', 'Queue proof-of-delivery photos until the phone is online', 'jan'],
+      ['DSP-223', 'Sync endpoint takes scans that arrive late', 'piotr'],
+      ['DSP-224', 'Show “Offline” in the app’s top bar', 'olek'],
+      ['DSP-225', 'Settle two edits of one stop made offline', 'tom'],
+      ['DSP-226', 'Keep the map tiles of the day’s route', 'maja'],
+      ['DSP-227', 'Retry rules for uploads that fail', null],
+      ['DSP-228', 'Offline banner unreadable in dark mode', 'olek'],
+      ['DSP-229', 'Store scans in the phone’s database', 'piotr'],
+    ] as const
+  ).map(([key, title, who]) => kid(key, title, who, done.includes(key), !unnamed.includes(key)));
+const epicOf = (
+  repositories: CodeEpicRepository[],
+  children: CodeEpicBranch['children'],
+): CodeEpicBranch => ({
+  connected: true,
+  epic: {
+    key: 'DSP-180',
+    title: 'Driver app works offline in tunnels and car parks',
+    color: 'violet',
+    project: { key: 'DSP', name: 'Dispatch' },
+  },
+  repositories,
+  unbranched: [],
+  children,
+});
+const way = (
+  key: string,
+  n: number,
+  state: 'open' | 'draft',
+  when: string,
+  waitingFor: CodeActor[] = [],
+  repo = WEB,
+) => part(key, 'way', when, { pullRequest: ebPr(repo, n, state, { waitingFor }) });
+const MID_PARTS = (): CodeEpicPart[] => [
+  merged('DSP-221', 141, dec(15, '10:12'), MAJA),
+  merged('DSP-222', 143, dec(16, '16:40'), JAN),
+  merged('DSP-223', 145, dec(17, '09:05'), PIOTR),
+  way('DSP-224', 146, 'open', dec(18, '13:00'), [TOM]),
+  way('DSP-225', 147, 'draft', dec(17, '16:40')),
+  pushed('DSP-226', 'a91c3e2', dec(17, '18:02')),
+  skipped,
+  part('DSP-229', 'closed', dec(16, '11:20'), { pullRequest: ebPr(WEB, 144, 'closed') }),
+];
+const MID_LOOSE = () => [
+  loose('c7e41a9', 'Fix lint after the merge', PIOTR, dec(18, '08:31')),
+  loose('3f0b2d1', 'Bump the map library to 4.2', JAN, dec(16, '09:12')),
+];
+
+/** Mid: three children in the branch, one pushed straight to it, one open and one draft on their way, one closed, one with no code, one that skipped the branch with pull request 139; no pull request into main yet. */
+export const midEpicBranch = (): CodeEpicBranch =>
+  epicOf(
+    [ebRepo({ parts: MID_PARTS(), loose: MID_LOOSE() })],
+    kids(['DSP-221', 'DSP-223', 'DSP-228']),
+  );
+
+/** Multi: the branch went into main twice (pull request 150 Tue by Anna K. took DSP-221; pull request 158 yesterday by Piotr took DSP-222 and DSP-223); since then DSP-229 (pull request 161) and DSP-226 (pushed) came in, DSP-224 is on its way, DSP-225 has a branch and no pull request. */
+export const multiEpicBranch = (): CodeEpicBranch =>
+  epicOf(
+    [
+      ebRepo({
+        merges: [
+          { number: 158, url: gh(`${WEB}/pull/158`), mergedAt: dec(17, '17:00'), mergedBy: PIOTR },
+          { number: 150, url: gh(`${WEB}/pull/150`), mergedAt: dec(15, '10:30'), mergedBy: ANNA },
+        ],
+        parts: [
+          merged('DSP-221', 141, dec(14, '11:05'), MAJA, 150),
+          merged('DSP-222', 143, dec(16, '10:40'), JAN, 158),
+          merged('DSP-223', 145, dec(16, '15:10'), PIOTR, 158),
+          way('DSP-224', 146, 'open', dec(18, '13:00'), [TOM]),
+          part('DSP-225', 'branch', dec(17, '18:00'), { branchName: 'feature/dsp-225-two-edits' }),
+          pushed('DSP-226', 'a91c3e2', dec(17, '18:02')),
+          skipped,
+          merged('DSP-229', 161, dec(18, '09:40'), PIOTR),
+        ],
+        loose: [
+          loose('c7e41a9', 'Fix lint after the merge', PIOTR, dec(18, '08:31')),
+          loose('3f0b2d1', 'Bump the map library to 4.2', JAN, dec(16, '09:12'), 158),
+        ],
+      }),
+    ],
+    kids(['DSP-221', 'DSP-222', 'DSP-223', 'DSP-228']),
+  );
+
+/** Two: DSP-223's server half went into dispatch-api's branch with #88, whose own #93 into main waits for Piotr; its web half pull request 149 waits for Maja W. in dispatch-web. */
+export const twoEpicBranch = (): CodeEpicBranch => {
+  const web = MID_PARTS().map((one) =>
+    one.key === 'DSP-223' ? way('DSP-223', 149, 'open', dec(17, '11:02'), [MAJA]) : one,
+  );
+  return epicOf(
+    [
+      ebRepo({ parts: web, loose: MID_LOOSE() }),
+      ebRepo({
+        repository: API,
+        startedAt: dec(8, '09:00'),
+        intoMain: {
+          number: 93,
+          state: 'open',
+          url: gh(`${API}/pull/93`),
+          openedAt: dec(18, '14:20'),
+          waitingFor: [PIOTR],
+        },
+        parts: [merged('DSP-223', 88, dec(17, '09:05'), PIOTR, null, API)],
+      }),
+    ],
+    kids(['DSP-221', 'DSP-223', 'DSP-228']),
+  );
+};
+
+const READY_PARTS = (inMain: number | null): CodeEpicPart[] => [
+  merged('DSP-221', 141, dec(15, '10:12'), MAJA, inMain),
+  merged('DSP-222', 143, dec(16, '16:40'), JAN, inMain),
+  merged('DSP-223', 145, dec(17, '09:05'), PIOTR, inMain),
+  merged('DSP-224', 146, dec(17, '15:30'), TOM, inMain),
+  merged('DSP-225', 147, dec(17, '17:02'), TOM, inMain),
+  merged('DSP-226', 148, dec(17, '12:15'), JAN, inMain),
+  merged('DSP-227', 150, dec(18, '10:05'), MAJA, inMain),
+  skipped,
+  merged('DSP-229', 151, dec(18, '09:40'), PIOTR, inMain),
+];
+const ALL = [
+  'DSP-221',
+  'DSP-222',
+  'DSP-223',
+  'DSP-224',
+  'DSP-225',
+  'DSP-226',
+  'DSP-227',
+  'DSP-228',
+];
+
+/** Ready: every child is in the branch and pull request 152 into main waits for Anna K.'s review. */
+export const readyEpicBranch = (): CodeEpicBranch =>
+  epicOf(
+    [
+      ebRepo({
+        intoMain: {
+          number: 152,
+          state: 'open',
+          url: gh(`${WEB}/pull/152`),
+          openedAt: dec(18, '13:00'),
+          waitingFor: [ANNA],
+        },
+        parts: READY_PARTS(null),
+      }),
+    ],
+    kids(ALL, []),
+  );
+
+/** Merged: pull request 152 took everything into main today and GitHub deleted the branch. */
+export const mergedEpicBranch = (): CodeEpicBranch =>
+  epicOf(
+    [
+      ebRepo({
+        deleted: true,
+        merges: [
+          { number: 152, url: gh(`${WEB}/pull/152`), mergedAt: dec(18, '14:02'), mergedBy: ANNA },
+        ],
+        parts: READY_PARTS(152),
+      }),
+    ],
+    kids([...ALL, 'DSP-229'], []),
+  );
