@@ -1135,7 +1135,7 @@ describe('IssueWork, where its code has landed', () => {
         'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
         'GET /issues/FLT-449/environments': ok({
           environments: [],
-          release: { name: '1.0', state: 'shipped', next: false, target: null },
+          release: { name: '1.0', state: 'shipped', next: false, target: null, byFact: false },
           planned: [],
           suggestion: null,
           openPullRequests: [],
@@ -1220,7 +1220,7 @@ describe('IssueWork, where its code has landed', () => {
         'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
         'GET /issues/FLT-450/environments': ok({
           environments: [],
-          release: { name: '1.0', state: 'shipped', next: false, target: null },
+          release: { name: '1.0', state: 'shipped', next: false, target: null, byFact: false },
           planned: [],
           suggestion: null,
           openPullRequests: [],

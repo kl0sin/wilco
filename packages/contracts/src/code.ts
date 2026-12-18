@@ -716,7 +716,7 @@ export function releaseRisk(
   return days === 0 || days === 1 || days === 2 ? days : null;
 }
 
-/** `GET /issues/:key/environments` (every reader of the issue): every environment in order (empty when the project has none), the release that holds the issue (`next`: it is the project's next release; `target` its target day), the planned releases for the Details picker (oldest first, the next one first), the issue's pending or kept suggestion (by environments only), and its open pull requests (the hover card's last line). */
+/** `GET /issues/:key/environments` (every reader of the issue): every environment in order (empty when the project has none), the release that holds the issue (`next`: it is the project's next release; `target` its target day; `byFact`: no stored row holds it, it is in the next release's fact set, by Done or on `cutFrom`, as the release page lists it: release planning design, "Plan versus fact"), the planned releases for the Details picker (oldest first, the next one first), the issue's pending or kept suggestion (by environments only), and its open pull requests (the hover card's last line). */
 export const codeIssueEnvironmentsSchema = z.strictObject({
   environments: z.array(codeIssueEnvironmentSchema),
   release: z.nullable(
@@ -725,6 +725,7 @@ export const codeIssueEnvironmentsSchema = z.strictObject({
       state: codeReleaseStateSchema,
       next: z.boolean(),
       target: z.nullable(isoDateSchema),
+      byFact: z.boolean(),
     }),
   ),
   planned: z.array(

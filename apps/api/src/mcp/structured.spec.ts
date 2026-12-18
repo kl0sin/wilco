@@ -197,7 +197,7 @@ describe('every fact a text says is in the structured part', () => {
         env('dev', '2026-12-01T16:00:00.000Z'),
         env('staging', '2026-12-02T09:40:00.000Z'),
       ],
-      release: { name: '2.4', state: 'open', next: false, target: null },
+      release: { name: '2.4', state: 'open', next: false, target: null, byFact: false },
       planned: [],
       suggestion: null,
       openPullRequests: [],
@@ -257,7 +257,7 @@ describe('every fact a text says is in the structured part', () => {
       null,
       {
         environments: [env('staging', '2026-12-02T09:40:00.000Z')],
-        release: { name: '2.6', state: 'planned', next: false, target: null },
+        release: { name: '2.6', state: 'planned', next: false, target: null, byFact: false },
         planned: [],
         suggestion,
         openPullRequests: [],
@@ -280,7 +280,13 @@ describe('every fact a text says is in the structured part', () => {
     for (const where of [
       {
         environments: [],
-        release: { name: '1.0', state: 'shipped' as const, next: false, target: null },
+        release: {
+          name: '1.0',
+          state: 'shipped' as const,
+          next: false,
+          target: null,
+          byFact: false,
+        },
         planned: [],
         suggestion: null,
         openPullRequests: [],
@@ -309,7 +315,7 @@ describe('every fact a text says is in the structured part', () => {
     }
     const shipped = shown(issue, undefined, undefined, [], null, new Map(), null, null, {
       environments: [],
-      release: { name: '1.0', state: 'shipped', next: false, target: null },
+      release: { name: '1.0', state: 'shipped', next: false, target: null, byFact: false },
       planned: [],
       suggestion: null,
       openPullRequests: [],

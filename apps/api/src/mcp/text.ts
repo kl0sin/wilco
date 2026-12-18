@@ -384,10 +384,17 @@ export function codeLines(code: CodeIssue): string[] {
   return [parts.length === 0 ? 'Code: none yet.' : `Code: ${parts.join('; ')}`, branchLine];
 }
 
-/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its open or shipped release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; in a project without environments (design, "The issue's release without environments") only the release that holds it, "Release 1.0, shipped.", and nothing while none does. A planned release is its own line, "Planned for release 2.6.", then the code's pending suggestion (release planning design, "The issue"). */
+/** get_issue's environment line (design, "The hover card"): the furthest environment the issue reached and since when, with its open or shipped release: "On staging since 2026-12-02 09:40 UTC (release 2.4, open)"; "Not on any environment yet."; in a project without environments (design, "The issue's release without environments") only the release that holds it, "Release 1.0, shipped.", and nothing while none does. A planned release is its own line, "Planned for release 2.6." ("In release 1.1: it joined when Done." when it holds the issue by fact), then the code's pending suggestion (release planning design, "The issue"). */
 export function whereLines(where: CodeIssueEnvironments): string[] {
   const planned = where.release?.state === 'planned';
-  const plan = planned ? [`Planned for release ${oneLine(where.release!.name)}.`] : [];
+  // In the next release by fact (no stored row): joined when Done, or on the environment it is cut from.
+  const joinedOn =
+    where.environments.length > 1 ? `on ${oneLine(where.environments.at(-2)!.name)}` : 'when Done';
+  const plan = !planned
+    ? []
+    : where.release!.byFact
+      ? [`In release ${oneLine(where.release!.name)}: it joined ${joinedOn}.`]
+      : [`Planned for release ${oneLine(where.release!.name)}.`];
   const suggestion =
     where.suggestion?.answer === null ? [suggestionSentence(where.suggestion)] : [];
   if (where.environments.length === 0)

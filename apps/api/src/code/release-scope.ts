@@ -127,15 +127,20 @@ export function cutSet(db: Kysely<DB>, projectId: string, cutFrom: string, ships
     );
 }
 
-/** The fact set of the next release: by Done the Done issues; by environments what is on `cutFrom` and not on `shipsTo`, but nothing while a release is open (it joins that one as `after`). */
+/** The fact set of the next release: by Done the Done issues; by environments what is on `cutFrom` and not on `shipsTo`, but nothing while a release is open (it joins that one as `after`). With `issueId`, that issue alone when it is in the set. */
 export async function factSetOf(
   db: Kysely<DB>,
   projectId: string,
   mode: Mode,
+  issueId?: string,
 ): Promise<{ id: string; reached_at: Date | null }[]> {
-  if (mode.kind === 'done') return doneSet(db, projectId).execute();
+  if (mode.kind === 'done') {
+    const set = doneSet(db, projectId);
+    return (issueId === undefined ? set : set.where('i.id', '=', issueId)).execute();
+  }
   if (await openReleaseOf(db, projectId)) return [];
-  return cutSet(db, projectId, mode.cutFrom.id, mode.shipsTo.id).execute();
+  const set = cutSet(db, projectId, mode.cutFrom.id, mode.shipsTo.id);
+  return (issueId === undefined ? set : set.where('i.id', '=', issueId)).execute();
 }
 
 /** A release's scope: its stored rows, then the fact set's issues that have none (the plan wins). */

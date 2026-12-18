@@ -19,7 +19,7 @@ Open **Releases** in the project's sidebar.
 ## How an issue gets into a release
 
 - **Someone plans it.** A planned issue stays in its release until a person moves it or takes it out. It stays there if it is reopened.
-- **It joins by itself.** An issue in no release joins the next release when it is Done. If it is reopened before the release ships, it leaves again.
+- **It joins by itself.** An issue in no release joins the next release when it is Done, and its **Release** row names it. Reopened before the ship, it leaves.
 
 ## Give the next release a target and a line
 

@@ -138,7 +138,7 @@ describe('IssuePage, its commands for the command menu', () => {
         release:
           release === null
             ? null
-            : { name: release, state: 'planned', next: false, target: '2026-12-18' },
+            : { name: release, state: 'planned', next: false, target: '2026-12-18', byFact: false },
       }),
     });
 

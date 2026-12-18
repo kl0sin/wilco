@@ -1939,7 +1939,7 @@ describe('where an issue is in the text (get_issue)', () => {
           env('staging', '2026-12-02T09:40:00.000Z'),
           env('production', null),
         ],
-        release: { name: '2.4', state: 'open', next: false, target: null },
+        release: { name: '2.4', state: 'open', next: false, target: null, byFact: false },
         planned: [],
         suggestion: null,
         openPullRequests: [],
@@ -1978,7 +1978,7 @@ describe('where an issue is in the text (get_issue)', () => {
     expect(
       whereLines({
         environments: [],
-        release: { name: '1.0', state: 'shipped', next: false, target: null },
+        release: { name: '1.0', state: 'shipped', next: false, target: null, byFact: false },
         planned: [],
         suggestion: null,
         openPullRequests: [],
@@ -2020,7 +2020,7 @@ describe('releases in the text', () => {
     expect(
       whereLines({
         environments: [],
-        release: { name: '2.6', state: 'planned', next: false, target: null },
+        release: { name: '2.6', state: 'planned', next: false, target: null, byFact: false },
         planned: [],
         suggestion: null,
         openPullRequests: [],
@@ -2043,7 +2043,7 @@ describe('releases in the text', () => {
             },
           },
         ],
-        release: { name: '2.6', state: 'planned', next: false, target: null },
+        release: { name: '2.6', state: 'planned', next: false, target: null, byFact: false },
         planned: [],
         suggestion: suggestion('strong', 'planned'),
         openPullRequests: [],
@@ -2053,6 +2053,53 @@ describe('releases in the text', () => {
       'Planned for release 2.6.',
       'Planned for 2.6, but its code is on staging. Cutting 2.5 takes the code, not the issue.',
     ]);
+  });
+
+  it('says a release that holds the issue by fact as joined, never as planned (flow scan 2026-12-18)', () => {
+    const joined = {
+      name: '1.1',
+      state: 'planned',
+      next: true,
+      target: null,
+      byFact: true,
+    } as const;
+    expect(
+      whereLines({
+        environments: [],
+        release: joined,
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      }),
+    ).toEqual(['In release 1.1: it joined when Done.']);
+    const env = (id: string, name: string, at: string | null) => ({
+      id,
+      name,
+      branch: name,
+      url: null,
+      reached:
+        at === null
+          ? null
+          : {
+              at,
+              sha: 'a'.repeat(40),
+              how: 'key_in_message' as const,
+              pullRequest: null,
+              by: null,
+            },
+    });
+    expect(
+      whereLines({
+        environments: [
+          env('00000000-0000-4000-8000-000000000007', 'staging', '2026-12-03T10:00:00.000Z'),
+          env('00000000-0000-4000-8000-000000000008', 'production', null),
+        ],
+        release: joined,
+        planned: [],
+        suggestion: null,
+        openPullRequests: [],
+      }),
+    ).toEqual(['On staging since 2026-12-03 10:00 UTC', 'In release 1.1: it joined on staging.']);
   });
 
   it('words each suggestion by strength and its target’s state, a weak one as maybe stray', () => {
