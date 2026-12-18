@@ -21,7 +21,7 @@ import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
 import { By } from '@angular/platform-browser';
 import { LinksSection } from './links-section';
-import { CODE_PROJECT, DSP_221_CODE } from '../code/testing';
+import { CODE_PROJECT, DSP_221_CODE, midEpicBranch } from '../code/testing';
 import {
   CUSTOMER,
   DUE,
@@ -4778,6 +4778,26 @@ describe('IssuePage, the code that names the issue', () => {
       el.querySelector('app-code-section .counts')?.textContent?.replace(/\s+/g, ' ').trim(),
     ).toBe('Pull requests 2 · Commits 7');
     expect(codeCalls(server)).toEqual(['/projects/FLT/code', '/issues/FLT-449/code']);
+    // A standard issue never asks for an epic's branch.
+    expect(server.calls.some((call) => call.path.endsWith('/epic-branch'))).toBe(false);
+  });
+
+  it('on an epic reads its branch once and draws the row in the Code card, a link to the branch’s page', async () => {
+    const epicType = FLEET.types.find((type) => type.level === 'epic')!;
+    const { el, server } = await render({
+      ...codeRoutes(),
+      'GET /issues/FLT-449': ok({ ...issue, type: epicType }),
+      'GET /issues/FLT-449/epic-branch': ok({
+        ...midEpicBranch(),
+        epic: { ...midEpicBranch().epic, key: 'FLT-449', project: { key: 'FLT', name: 'Fleet' } },
+      }),
+    });
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/epic-branch')).toHaveLength(
+      1,
+    );
+    expect(el.querySelector('app-code-section a.branch-row')?.getAttribute('href')).toBe(
+      '/issues/FLT-449/branch',
+    );
   });
 
   it('draws nothing, and holds no room, when the issue’s code says it is not connected', async () => {

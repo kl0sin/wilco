@@ -223,3 +223,28 @@ for (const width of [1440, 390] as const)
       width,
     );
   });
+
+// The epic's Code card (epic branch design, "The epic page: one row"): one row, a real link to the branch's page, a line per repository; ⋯ "More for Code" with its one item in the empty head; nothing scrolls sideways at 390.
+for (const width of [1440, 390] as const)
+  test(`the epic’s Code card and its row at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide/code');
+    const row = page.locator('app-code-section.epic-row a.branch-row');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toHaveAttribute('href', '/issues/DSP-180/branch');
+    await expect(row).toHaveAccessibleName(
+      /^The epic’s branch feature\/dsp-180-driver-app-offline Last into main: #158 /,
+    );
+    expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    await expect(page.locator('app-code-section.epic-two .branch-line')).toHaveCount(2);
+    await expect(page.locator('app-code-section.epic-row button.more')).toHaveCount(0);
+    const more = page.locator('app-code-section.epic-menu .head.none button.more');
+    await expect(more).toHaveAccessibleName('More for Code');
+    await more.click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Set the epic’s branch…']);
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });

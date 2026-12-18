@@ -283,17 +283,23 @@
               @if (codeKey()) {
                 <!-- The Code section (code-and-releases design, "The issue page"): its own chunk, on a delivery project's issue whose project uses a repository; absent on a deleted issue. -->
                 @let code = this.code.issue(issue.key);
-                @if (code?.connected && code; as shown) {
+                <!-- An epic's Code card waits for its branch too (epic branch design), so its row does not push what is under it. -->
+                @let epicBranch = epicBranchOf(issue.key);
+                @if (code?.connected && code && epicBranch !== undefined) {
                   @defer (on immediate) {
                     <app-code-section
-                      [code]="shown"
+                      [code]="code"
                       [issueKey]="issue.key"
-                      [branchName]="branchNameOf(issue) ?? shown.branchName"
+                      [branchName]="branchNameOf(issue) ?? code.branchName"
+                      [epicBranch]="epicBranch"
+                      [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
                     <div class="code-room"></div>
                   }
-                } @else if (code === undefined && codeRoom(issue.key)) {
+                } @else if (
+                  (code === undefined || epicBranch === undefined) && codeRoom(issue.key)
+                ) {
                   <div class="code-room"></div>
                 }
               }

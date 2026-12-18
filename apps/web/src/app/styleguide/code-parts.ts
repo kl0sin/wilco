@@ -43,9 +43,34 @@ import { ANSWER_MS } from './pretend-server';
 /** The epic's branch (epic branch design, prototype H5), as its page draws it under the page header, on Fri 18 Dec 2026 at 15:00: mid (nothing into main yet), multi (into main twice), two repositories, ready (its pull request into main waits), merged (everything in main), and a 60-character branch with a 120-character title. Invented data only. */
 @Component({
   selector: 'app-epic-branch-parts',
-  imports: [EpicBranchView],
+  imports: [CodeSection, EpicBranchView],
   providers: [{ provide: NOW, useValue: () => EPIC_NOW }],
   template: `
+    <h3 i18n>An epic’s Code card with the row to its branch, one repository and two</h3>
+    <app-code-section
+      class="epic-row"
+      [code]="dsp221"
+      [issueKey]="'DSP-180'"
+      [branchName]="dsp221.branchName"
+      [epicBranch]="multi"
+      [canSetBranch]="true"
+    />
+    <app-code-section
+      class="epic-two"
+      [code]="dsp221"
+      [issueKey]="'DSP-180'"
+      [branchName]="dsp221.branchName"
+      [epicBranch]="two"
+    />
+    <h3 i18n>An epic’s empty Code card, its branch not found, with More for Code</h3>
+    <app-code-section
+      class="epic-menu"
+      [code]="dsp224"
+      [issueKey]="'DSP-180'"
+      [branchName]="dsp224.branchName"
+      [epicBranch]="unfound"
+      [canSetBranch]="true"
+    />
     @for (sample of samples; track sample.name) {
       <h3>{{ sample.heading }}</h3>
       <app-epic-branch-view [class]="sample.name" [branch]="sample.branch" />
@@ -60,6 +85,15 @@ import { ANSWER_MS } from './pretend-server';
   `,
 })
 export class EpicBranchParts {
+  protected readonly dsp221 = DSP_221_CODE;
+  protected readonly dsp224 = DSP_224_CODE;
+  protected readonly multi = multiEpicBranch();
+  protected readonly two = twoEpicBranch();
+  protected readonly unfound = {
+    ...midEpicBranch(),
+    repositories: [],
+    unbranched: ['dispatch-team/dispatch-web'],
+  };
   protected readonly samples = [
     {
       name: 'mid',

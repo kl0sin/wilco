@@ -1,9 +1,22 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { Component, LOCALE_ID, computed, inject, input, linkedSignal } from '@angular/core';
-import type { CodeBranch, CodeIssue } from '@wilco/contracts';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  LOCALE_ID,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { CodeBranch, CodeEpicBranch, CodeIssue } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
+import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { NOW } from '../ui/format/now';
 import { CodeGlyph } from './code-glyph';
 import {
@@ -14,6 +27,8 @@ import {
   newestWords,
   prWords,
 } from './code-words';
+import { EpicBranchForm } from './epic-branch-form';
+import { rowState, shortRepository } from './epic-branch-words';
 
 let sections = 0;
 
@@ -21,7 +36,18 @@ let sections = 0;
 @Component({
   selector: 'app-code-section',
   host: { class: 'wl-code-section' },
-  imports: [ButtonDirective, CodeGlyph, Icon],
+  imports: [
+    ButtonDirective,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
+    CodeGlyph,
+    EpicBranchForm,
+    Icon,
+    MenuItem,
+    MenuPanel,
+    RouterLink,
+  ],
   templateUrl: './code-section.html',
   styleUrls: ['./code-section.css', './code-commits.css'],
 })
@@ -31,6 +57,10 @@ export class CodeSection {
   readonly issueKey = input.required<string>();
   /** What "Copy branch name" copies (`branchName` of the contracts, with the project's prefix). */
   readonly branchName = input.required<string>();
+  /** An epic's branch (epic branch design, "The epic page: one row"): with a branch in a repository, one row under the head, "The epic's branch", a line per repository, a link to its page. Null on a standard issue: the card is as it was. */
+  readonly epicBranch = input<CodeEpicBranch | null>(null);
+  /** Whoever may edit the epic, in a project that is not archived: the head's ⋯ offers "Set the epic's branch…" while a repository has none found, or one was set by hand. */
+  readonly canSetBranch = input(false);
   private readonly clipboard = inject(Clipboard);
   private readonly toasts = inject(ToastService);
   private readonly now = inject(NOW);
@@ -65,6 +95,31 @@ export class CodeSection {
   protected readonly allOpen = computed(() =>
     this.code().branches.every((branch) => this.folds().has(foldKey(branch))),
   );
+  /** The row's lines: the branch, the repository's name when there are two, and where it stands against main. */
+  protected readonly branchLines = computed(() => {
+    const repositories = this.epicBranch()?.repositories ?? [];
+    return repositories.map((r) => ({
+      branch: r.branch,
+      repository: repositories.length > 1 ? shortRepository(r.repository) : null,
+      state: rowState(r, this.now(), this.locale),
+    }));
+  });
+  protected readonly menu = computed(() => {
+    const epic = this.epicBranch();
+    return (
+      this.canSetBranch() &&
+      !!epic?.connected &&
+      (epic.unbranched.length > 0 || epic.repositories.some((r) => r.found === 'hand'))
+    );
+  });
+  /** "Set the epic's branch…" open; closed again on another issue. */
+  protected readonly setting = linkedSignal({
+    source: () => this.issueKey(),
+    computation: () => false,
+  });
+  protected readonly positions = MENU_POSITIONS;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   protected readonly prState = PR_STATE;
   protected readonly short = short;
   protected readonly foldKey = foldKey;
@@ -82,6 +137,15 @@ export class CodeSection {
 
   protected foldAll(): void {
     this.folds.set(this.allOpen() ? new Set() : new Set(this.code().branches.map(foldKey)));
+  }
+
+  /** Saved: focus on the row (now there); cancelled: back on ⋯. */
+  protected closeSetting(saved: boolean): void {
+    this.setting.set(false);
+    afterNextRender(
+      () => this.host.querySelector<HTMLElement>(saved ? 'a.branch-row' : 'button.more')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected copy(): void {

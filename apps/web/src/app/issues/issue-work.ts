@@ -27,6 +27,7 @@ import {
   CODE_BRANCH_PREFIX_DEFAULT,
   branchName,
   type ActivityShow,
+  type CodeEpicBranch,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -750,6 +751,10 @@ export class IssueWork {
     return key && this.railProject() ? this.code.environments(key) : null;
   });
   /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
+  /** An epic's branch for its Code card: undefined while an epic's is read, null on a standard issue (and when the read failed: no row). */
+  protected epicBranchOf(key: string): CodeEpicBranch | null | undefined {
+    return this.store.issue()?.type.level === 'epic' ? this.code.epicBranch(key) : null;
+  }
   protected readonly codeRoom = (key: string): boolean => {
     const project = this.code.project(projectOf(key));
     return project === undefined || project?.repositories.some((repo) => repo.used) === true;
@@ -958,6 +963,8 @@ export class IssueWork {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
           void this.code.loadEnvironments(key);
+          // An epic's branch (epic branch design): its Code card's row and "Set the epic's branch…"; never for a standard issue.
+          if (this.store.issue()?.type.level === 'epic') void this.code.loadEpicBranch(key);
         });
     });
     // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
