@@ -498,6 +498,21 @@ test.describe('the pane on the issue list', () => {
     await expect(page).toHaveURL(new RegExp(`peek=${mid}$`));
     await expect(pane(page).locator('app-details-rail')).toBeVisible();
 
+    // A status picked from its menu and moved through the panel: the move's answer gives focus to the pane, and J walks on.
+    await pane(page).locator('[id$="status-button"]').click();
+    await page.getByRole('menuitem', { name: 'In progress' }).click();
+    const panel = pane(page).getByRole('region', { name: /^Move/ });
+    await expect(panel.getByRole('textbox')).toBeFocused();
+    const moved = answered(page, 'POST', `/issues/${mid}/transition`);
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    expect((await moved).ok()).toBe(true);
+    await expect(pane(page)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(page).toHaveURL(new RegExp(`peek=${after}$`));
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`peek=${mid}$`));
+    await expect(pane(page).locator('app-details-rail')).toBeVisible();
+
     // Assigned: the issue leaves "nobody is assigned", the pane stays on it, and J and K walk on from the place it had.
     await pick(/^Assignee: /, new RegExp(`^${PIOTR.name}`));
     await expect(row(page, mid)).toHaveCount(0);
@@ -518,6 +533,17 @@ test.describe('the pane on the issue list', () => {
       headers: origin(page),
     });
     expect(undone.ok()).toBe(true);
+    const { statuses } = (await (await page.request.get(`/api/v1/projects/${DSP}`)).json()) as {
+      statuses: { id: string; name: string }[];
+    };
+    const back = await page.request.post(`/api/v1/issues/${mid}/transition`, {
+      data: {
+        version: version + 1,
+        toStatusId: statuses.find((status) => status.name === 'To do')!.id,
+      },
+      headers: origin(page),
+    });
+    expect(back.ok()).toBe(true);
     await context.close();
   });
 

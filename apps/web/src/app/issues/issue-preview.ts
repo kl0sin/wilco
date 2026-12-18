@@ -97,10 +97,13 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
   return true;
 }
 
-/** A pick in a picker's list, which the CDK draws outside the frame (an option or a menu item pressed, or Enter or Space in the list or its search field): its trigger in the frame gets focus back from it. Escape and Tab are not picks. */
+/** A pick in a picker's list, which the CDK draws outside the frame (an option or a menu item pressed, or Enter or Space in the list or its search field): its trigger in the frame gets focus back from it. Move pressed in the frame's move panel (a status picked from its menu) is one too: the move's answer gives focus back to the status's trigger. Escape and Tab are not picks. */
 function picks(event: Event): boolean {
   const target = event.target as Element | null;
-  if (!target?.closest?.('.cdk-overlay-pane') || target.closest('[data-key-holder]')) return false;
+  if (!target?.closest) return false;
+  // A key on Move presses it: the click that follows is the pick.
+  if (target.closest('[data-key-holder] [data-move]')) return !(event instanceof KeyboardEvent);
+  if (!target.closest('.cdk-overlay-pane') || target.closest('[data-key-holder]')) return false;
   const item = target.closest('[role="option"], [role^="menuitem"]');
   if (event instanceof KeyboardEvent)
     return event.key === 'Enter' || (event.key === ' ' && item !== null);
@@ -446,7 +449,7 @@ export class IssuePreview {
   /** Counts closes and reopens: a close's wait that a reopen overtook drops nothing. */
   private leaves = 0;
   private readonly closeModalOnDestroy = inject(DestroyRef).onDestroy(() => this.modalRef?.close());
-  /** A pick is on its way (`picks`), until its event has run. */
+  /** A pick is on its way (`picks`): until the next focus in the frame, or the next press. */
   private picking = false;
 
   constructor() {
@@ -469,16 +472,12 @@ export class IssuePreview {
       pane?.addEventListener('focusin', (event) => this.picked(event, pane), true);
     });
     // Seen before the picker's own handlers, which hand focus back to its trigger at once.
-    const pick = (event: Event) => {
-      if (!this.key() || !picks(event)) return;
-      this.picking = true;
-      setTimeout(() => (this.picking = false));
-    };
-    document.addEventListener('click', pick, true);
-    document.addEventListener('keydown', pick, true);
+    // Every press decides again, so a pick is never taken for a later one: a pointer or a key on something else ends it.
+    const pick = (event: Event) => (this.picking = !!this.key() && picks(event));
+    const presses = ['pointerdown', 'click', 'keydown'];
+    for (const press of presses) document.addEventListener(press, pick, true);
     inject(DestroyRef).onDestroy(() => {
-      document.removeEventListener('click', pick, true);
-      document.removeEventListener('keydown', pick, true);
+      for (const press of presses) document.removeEventListener(press, pick, true);
       this.destroyed = true;
       this.sayAfter?.stop();
       cancelAnimationFrame(this.docking);
@@ -684,8 +683,10 @@ export class IssuePreview {
   /** A picker of the frame handing focus back to its trigger after a pick (an assignee, a priority, a size, a move): the frame itself takes it, where J and K walk, so a walk through the list goes on at once (flow fixes 2026-12-18). The trigger keeps its letters (`page-keys.ts`); Escape and Tab leave focus on it. */
   private picked(event: FocusEvent, frame: HTMLElement | null): void {
     const target = event.target as Element | null;
-    if (!this.picking || !frame || !target?.matches('[aria-haspopup]')) return;
+    if (!this.picking) return;
+    // The first focus in the frame after a pick ends it, wherever it lands.
     this.picking = false;
+    if (!frame || !target?.matches('[aria-haspopup]')) return;
     // Once the picker's own handlers have run, and only while its trigger still holds focus.
     queueMicrotask(() => {
       if (document.activeElement === target) frame.focus({ preventScroll: true });
