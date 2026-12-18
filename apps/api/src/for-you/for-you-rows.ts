@@ -121,6 +121,7 @@ function actOf(row: ActRow): ForYouAct {
 // The ASCII punctuation the marks are made of, and that a backslash escapes (CommonMark 2.4): hidden from the marks' patterns as private-use characters, and given back at the end, so an escaped character, a code span and a name read as written.
 const hide = (text: string) =>
   text.replace(/[!-/:-@[-`{-~]/g, (char) => String.fromCharCode(0xe000 + char.charCodeAt(0)));
+const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', amp: '&' };
 const shown = (text: string) =>
   text.replace(/[\ue021-\ue07e]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xe000));
 
@@ -137,6 +138,15 @@ export function quoteOf(
     .replace(
       /(`+)([\s\S]*?)\1|\\([!-/:-@[-`{-~])|\\\n/g,
       (_, _ticks, code?: string, char?: string) => hide(code ?? char ?? ' '),
+    )
+    // The editor writes & < > outside code as entities (tiptap's encodeHtmlEntities): each as its character, hidden like an escaped one; one pass, so "&amp;lt;" reads "&lt;" (review 2026-12-18).
+    .replace(
+      /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(lt|gt|quot|amp));/g,
+      (entity, dec?: string, hex?: string, name?: string) => {
+        const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
+        if (name) return hide(ENTITIES[name]!);
+        return code > 0 && code <= 0x10ffff ? hide(String.fromCodePoint(code)) : entity;
+      },
     )
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

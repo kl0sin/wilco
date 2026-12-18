@@ -212,6 +212,13 @@ describe('quoteOf', () => {
     expect(quoteOf(`ask [@x](mention:user/${PIOTR}) now`, ANNA, new Map([[PIOTR, '_Ola_']]))).toBe(
       'ask @_Ola_ now',
     );
+    // The editor writes & < > outside code as entities, and code as typed: each reads as its character, once (review 2026-12-18).
+    expect(
+      quoteOf('a &lt; b &amp; c &gt; d, R&amp;D, &quot;x&quot; &#39;y&#39; &#x2192; &#8212;'),
+    ).toBe('a < b & c > d, R&D, "x" \'y\' → —');
+    expect(quoteOf('&amp;lt; is written, `&amp;` in code, &amp;*not* a mark')).toBe(
+      '&lt; is written, &amp; in code, &not a mark',
+    );
   });
 
   it('cuts at 280 characters at a word, with an ellipsis', () => {
