@@ -16,8 +16,6 @@ wilco keeps no Google token after sign-in. A refused attempt is logged with Goog
 
 A person is tied to the Google account they first signed in with. Another Google account with the same address, such as one made after the first was deleted and its address given out again, is refused (`account_not_linked`, logged without the address), so it never takes over the old person and their role. The app has no way yet to move a person to a new Google account. An address first used through the development sign-in cannot sign in with Google either.
 
-Google sign-in has been tested only against a stubbed token endpoint, never against real Google.
-
 ## Who gets in
 
 At every Google sign-in, a person gets in when one of these holds, and is refused otherwise ("This Google account has no access to this wilco. Ask an Owner or Admin to invite it."):
