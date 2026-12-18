@@ -76,8 +76,8 @@ test('customer requests: the queue a team opens in the morning', async ({ page }
     // A reply moves the request to "The team replied".
     await rowsOf(page, 'requests-waiting').first().click();
     await expect(page).toHaveURL(new RegExp(`/issues/${await keyOf(page, KEY, FIRST)}`));
+    // Choosing Reply to customer opens its editor with the caret in it (team review I4).
     await page.getByRole('button', { name: 'Reply to customer' }).click();
-    await page.getByRole('button', { name: 'Write a reply to the customer' }).click();
     await page
       .getByRole('textbox', { name: 'Reply to customer' })
       .fill('Fixed in tonight’s release.');
