@@ -42,7 +42,7 @@ An issue type is what an issue is, such as Bug. A type is **Standard** or an **E
 
 ## The workflow
 
-The workflow says which moves people are offered. For each status, it lists where issues may come from.
+The workflow says which moves people are offered. For each status, it lists where issues may come from. Statuses stand in the board's order: the open ones, then the done ones.
 
 ![Workflow of Yard checks: the line Rules in Code and environments can move issues too, Allow every move, the statuses in order, then Can reach … from for each one in two columns, with Can reach Done from opened to show Any status checked.](../images/workflow-reach.png)
 

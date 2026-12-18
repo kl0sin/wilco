@@ -142,6 +142,25 @@ describe('WorkflowSection', () => {
     expect(bar()).toBeNull();
   });
 
+  it('draws the statuses in the board’s order: a status added after Closed stands among the open ones, before Done', async () => {
+    const waiting: Status = {
+      ...IN_QA,
+      id: '019aa0c0-0000-7000-8000-000000000409',
+      name: 'Waiting for customer',
+    };
+    const statuses = [...ALL, waiting];
+    const { el } = await render(loaded(withRows(statuses.map(any), statuses)));
+    const board = [TO_DO, REOPENED, IN_PROGRESS, CODE_REVIEW, READY_FOR_QA, IN_QA, waiting, DONE, CLOSED];
+    expect([...el.querySelectorAll('app-status-flow [role="listitem"]')].map(text)).toEqual(
+      board.map((status) => status.name),
+    );
+    expect(
+      [...el.querySelectorAll('button')]
+        .map(text)
+        .filter((name) => name?.startsWith('Can reach')),
+    ).toEqual(board.map((status) => `Can reach ${status.name} from`));
+  });
+
   it('shows the save bar once changed and sends every target once, then says Saved', async () => {
     const narrowed = withRows([
       ...ALL.filter((s) => s !== IN_QA).map(any),

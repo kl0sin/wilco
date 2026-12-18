@@ -171,6 +171,8 @@ const FEATURE_DOORS = [
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
   // An empty board field's menu on the list says where options are added, in the words the issue page's Details uses (one place for both).
   { from: 'ideas/idea-row.ts', to: 'issues/add-options.ts' },
+  // The Workflow page stands the statuses in the board's order, open then done, with the board's own function (flow scan 2026-12-18).
+  { from: 'settings/workflow-section.ts', to: 'issues/board.ts' },
   // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
   { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
   // The Ideas page defers the issue preview's pane over its rows (issue preview design, "Constraints"; plan 4b.2).
