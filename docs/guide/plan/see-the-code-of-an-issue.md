@@ -37,6 +37,8 @@ With nothing linked yet, the section says "No code yet." and offers **Copy branc
 
 The section is not shown on an issue of a project that is not connected.
 
+On an epic whose issues go into one shared branch, the section has one more row, **The epic's branch**. See [Follow an epic's branch](follow-an-epics-branch.md).
+
 ## Where the issue's code is
 
 When the project has environments, **Details** shows an **Environment** row, such as "staging · since yesterday", or **None yet**. Point at it, or tap it on a phone, to see every environment in order:
@@ -71,4 +73,5 @@ An assistant reads the same through `get_issue`: an issue's code and the environ
 
 - [Connect GitHub and set environments](../admin/connect-github-and-environments.md)
 - [Plan and ship a release](plan-and-ship-a-release.md)
+- [Follow an epic's branch](follow-an-epics-branch.md)
 - [Change an issue's details](../issues/change-an-issues-details.md)

@@ -485,6 +485,10 @@
     "plan/plan-and-ship-a-release.md",
     "images/release-ship-dialog.png"
   ],
+  "apps/web/src/app/code/epic-branch": [
+    "plan/follow-an-epics-branch.md",
+    "images/epic-branch-page.png"
+  ],
   "apps/web/src/app/projects/": [
     "start/sign-in-and-find-your-way.md"
   ],
@@ -618,6 +622,9 @@
   ],
   "apps/api/src/code/rule": [
     "admin/move-issues-with-their-code.md"
+  ],
+  "apps/api/src/code/epic-branch": [
+    "plan/follow-an-epics-branch.md"
   ],
   "apps/api/src/db/migrations/": [
     "../self-host/backups-and-upgrades.md"

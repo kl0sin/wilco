@@ -27,6 +27,8 @@ A branch set by hand shows the pull requests into it at once. Commits pushed to 
 
 ## Read the page
 
+![The epic's branch of DSP-29: the branch, last into main with #158, the share 33% in main · 33% only in the branch · 33% not in yet, Needs action with DSP-6 waiting for Tom R.'s review and DSP-9 with a branch and no pull request yet, then History, newest first: since #158, into main with #158, into main with #150, and where the branch started.](../images/epic-branch-page.png)
+
 At the top, under the epic's key and title, is the branch and its pull request into `main`, or its last merge into `main`. The line under it shares out the epic's issues: "44% in main · 22% only in the branch · 33% not in yet". A part at 0% is left out. Done issues that needed no code are not counted. An issue with code in two repositories counts by the one that is behind.
 
 **Needs action** lists what holds the epic back, with the person who must act:
@@ -47,3 +49,9 @@ When nothing is left, it says "Ready to go into main: nothing holds #152 back." 
 - Reviews are what GitHub last said about the pull request: "Waits for Tom R.'s review" can stay until the next push after Tom reviewed.
 - A merge into `main` without a pull request is not seen. What it took shows as only in the branch until a pull request into `main` merges.
 - Nothing from before GitHub was connected is known.
+
+## Related
+
+- [Group work into epics](group-work-into-epics.md)
+- [See the code of an issue](see-the-code-of-an-issue.md)
+- [Connect GitHub and set environments](../admin/connect-github-and-environments.md)
