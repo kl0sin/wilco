@@ -488,7 +488,8 @@ export class PortalNewRequestPage {
       if (this.person) dropDraft(this.person, DRAFT);
       this.store.upload(answer.data.number, this.files.files());
       void this.store.refresh();
-      await this.router.navigate(['/support/requests', answer.data.number]);
+      // The sent form leaves the history: Back from the request goes where the customer came from, never to an empty New request.
+      await this.router.navigate(['/support/requests', answer.data.number], { replaceUrl: true });
       return;
     }
     const fields = answer.error.fields ?? {};

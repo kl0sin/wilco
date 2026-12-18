@@ -155,6 +155,7 @@ describe('New request', () => {
     expect(text()).toContain('Choose what kind it is.');
   });
   it('a product with one kind asks no kind; sends, then the files one by one, then opens the request', async () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate');
     const { harness, host, text, button, type, calls } = await open(
       `/support/new?product=${DEPOT.id}&follows=14`,
       {
@@ -195,6 +196,8 @@ describe('New request', () => {
     FakeXhr.made[1]!.answer(201, { id: FILE, name: 'log.txt', kind: 'text', size: 2 });
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/support/requests/16');
+    // The sent form left the history: Back never shows an empty New request.
+    expect(navigate.mock.calls.at(-1)?.[1]).toEqual({ replaceUrl: true });
   });
   it('keeps what is typed when the customer leaves, gives it back, and drops it once sent (customer review I1)', async () => {
     const routes = {

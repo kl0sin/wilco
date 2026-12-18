@@ -208,6 +208,7 @@ test('a customer sees the company’s products and requests, and the team views 
     await box.click();
     await lena.keyboard.type('Thanks, that is it.');
     await lena.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').first().click();
+    await expect(lena.getByRole('heading', { level: 1, name: PUBLIC })).toBeVisible();
     await lena.goBack();
     await expect(box).toHaveText('Thanks, that is it.');
     await lena.getByRole('button', { name: 'Send', exact: true }).click();
