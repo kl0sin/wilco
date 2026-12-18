@@ -300,6 +300,59 @@ test('the filter menus pass axe open, keep the search field outside the menu, an
   await expect(label).toBeFocused();
 });
 
+test('the group pill cuts long names with an ellipsis and keeps the faces, "Me" and the chevron whole (flow fixes review B1)', async ({
+  page,
+}) => {
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/styleguide/controls');
+    const pill = page.locator('li.narrow [role="group"]');
+    await expect(pill).toBeVisible();
+    const look = await pill.evaluate((group) => {
+      const box = group.getBoundingClientRect();
+      const parts = [...group.children].map((part) => part.getBoundingClientRect());
+      const words = [...group.querySelectorAll<HTMLElement>('.word')];
+      const chevron = group.querySelector('.chevron')?.getBoundingClientRect();
+      return {
+        narrow: box.width <= 342,
+        fits: group.scrollWidth <= group.clientWidth,
+        apart: parts.every(
+          (part, at) => at === 0 || part.left >= (parts[at - 1]?.right ?? 0) - 0.5,
+        ),
+        chevron: !!chevron && chevron.right <= box.right + 0.5 && chevron.width >= 24,
+        faces: [...group.querySelectorAll('app-face')].map(
+          (face) => face.getBoundingClientRect().width,
+        ),
+        words: words.map((word) => word.textContent?.trim()),
+        cut: words.map((word) => word.scrollWidth > word.clientWidth),
+        // Each word stays inside its own toggle: no name runs under the next face.
+        inside: words.every(
+          (word) =>
+            word.getBoundingClientRect().right <=
+            (word.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
+        ),
+      };
+    });
+    expect(look).toEqual({
+      narrow: true,
+      fits: true,
+      apart: true,
+      chevron: true,
+      faces: [24, 24, 24],
+      words: [
+        'Me',
+        'Jan S. – test account for the maintenance crew',
+        'Olek Bartłomiejczyk-Wiśniewski',
+      ],
+      cut: [false, true, true],
+      inside: true,
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
 test('the confirm dialog keeps the narrow gutter on both sides at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/styleguide/controls');

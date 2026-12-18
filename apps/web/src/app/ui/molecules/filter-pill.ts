@@ -5,7 +5,7 @@ import { Face } from '../atoms/face';
 import { Icon } from '../atoms/icon';
 import { MENU_POSITIONS_START } from '../atoms/menu';
 
-/** A face toggle of a group pill: the person, whether their filter is on, and an optional word shown beside the face ("Me"). */
+/** A face toggle of a group pill: the person, whether their filter is on, and an optional word shown beside the face ("Me", or the person's name, which gives way with an ellipsis when the pill runs out of room). */
 export interface FilterFace {
   person: PersonRef;
   pressed: boolean;
@@ -32,6 +32,7 @@ const SHOWN_FACES = 3;
           <button
             type="button"
             class="toggle"
+            [class.named]="face.label === face.person.name"
             [attr.aria-pressed]="face.pressed"
             [attr.aria-label]="assignedTo(face)"
             (click)="toggled.emit(face.person.id)"
@@ -198,9 +199,22 @@ const SHOWN_FACES = 3;
       margin-inline-end: var(--space-2);
     }
     .toggle {
+      flex-shrink: 0;
       min-block-size: var(--space-24);
       padding-inline-end: var(--space-2);
       border-radius: var(--radius-pill);
+    }
+    /* A person's name gives way with an ellipsis, as the plain pill's values do; the faces, a word like "Me" and the chevron keep their size. */
+    .toggle.named {
+      flex-shrink: 1;
+    }
+    .toggle app-face {
+      flex-shrink: 0;
+    }
+    .word {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     /* Pressed: a ring and gap in the selection colour; not pressed: dimmed, so the state never rests on colour alone. */
     .toggle app-face {
