@@ -486,9 +486,9 @@ export class IssueWork {
   readonly ids = computed(() => (this.holder() === 'page' ? '' : this.frame));
   /** The title's heading level: the page's h1, an h2 in a frame. */
   protected readonly level = computed(() => (this.holder() === 'page' ? 1 : 2));
-  /** The missing state's sentence. On the page, where a sent link leads, it also says whom to ask, the same for a key that never existed, so it tells nothing of a private issue (flow scan 2026-12-18); a frame's issue came from a list. */
+  /** The missing state's sentence. On the page, where a sent link leads, and only when the key names no project the person reads, it also says whom to ask: the same for a private project and one that never existed, so it tells nothing the way out ("All projects") does not (flow scan and review 2026-12-18). A member of the project is not told to ask to be added; a frame's issue came from a list. The project is read before the missing state is drawn (`findProjectOf`), so the sentence never changes after it. */
   protected readonly missingSaid = computed(() =>
-    this.holder() === 'page'
+    this.holder() === 'page' && !this.store.project()
       ? $localize`There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.`
       : $localize`There is no issue with this key, or you cannot see it.`,
   );

@@ -2195,10 +2195,10 @@ describe('IssuePage, its states', () => {
     }
     expect(frames).toEqual([
       'The issue could not be loaded. | Try again',
-      'Issue not found | There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.Issues in Fleet',
+      'Issue not found | There is no issue with this key, or you cannot see it.Issues in Fleet',
     ]);
   });
-  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise, saying the same for both: whom to ask, never whether it exists', async () => {
+  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise, where it also says whom to ask: the same for a hidden project and one that does not exist', async () => {
     const gone: Reply = {
       status: 404,
       body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
@@ -2218,11 +2218,15 @@ describe('IssuePage, its states', () => {
       ]);
       vi.restoreAllMocks();
     }
-    const said =
-      'There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.';
+    const said = 'There is no issue with this key, or you cannot see it.';
+    // A member of the project is not told to ask to be added to it (review 2026-12-18).
     expect(ways).toEqual([
       [said, 'Issues in Fleet', '/projects/FLT/issues'],
-      [said, 'All projects', '/'],
+      [
+        `${said} If someone sent you this link, ask them to add you to its project.`,
+        'All projects',
+        '/',
+      ],
     ]);
   });
   it('fades the issue in only when its skeleton came into sight, so a quick load arrives with the page', async () => {
