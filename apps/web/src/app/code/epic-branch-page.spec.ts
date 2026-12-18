@@ -91,6 +91,10 @@ describe('EpicBranchPage', () => {
     expect(el.querySelector('.share')?.getAttribute('aria-label')).toBe(
       '44% in main · 22% only in the branch · 33% not in yet',
     );
+    // The words beside the bar read as the sentence does, a space each side of each dot (review I4).
+    expect(text(el.querySelector('.share > span[aria-hidden="true"]:last-child'))).toBe(
+      '44% in main · 22% only in the branch · 33% not in yet',
+    );
     expect([...el.querySelectorAll('h2')].map(text)).toEqual([
       'Needs action',
       'History, newest first',
@@ -154,6 +158,13 @@ describe('EpicBranchPage', () => {
       'dispatch-api',
       'No code in any repository',
     ]);
+    // With two repositories a commit that names no issue says its repository (review M4).
+    expect([...el.querySelectorAll('app-disclosure .row .what')].map((what) => text(what))).toEqual(
+      [
+        'only in the branch · dispatch-web · Piotr, 6 hours ago',
+        'only in the branch · dispatch-web · Jan S., Wed 16 Dec',
+      ],
+    );
     expect(all('.sum li')).toEqual([
       'feature/dsp-180-driver-app-offline',
       'dispatch-web No pull request into main yet',

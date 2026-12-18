@@ -55,26 +55,33 @@ async function shot(page: Page, name: string, colorScheme: 'light' | 'dark'): Pr
   await page.screenshot({ path: `${folder}/${name}-${width}-${colorScheme}.png`, fullPage: true });
 }
 
-/** Opens the epic with its code held until its branch is read: the room holds the row, so Activity does not move when the card comes (owner's rule: nothing jumps). */
-async function openSteady(page: Page, epic: string): Promise<void> {
+/** Opens the epic with its code held from the first paint, then let go: the Code card comes with its row in the same frame (the epic's code carries it, review I3), the epic page asks for nothing else, and nothing moves after the card has come. Answers how far the card's arrival moved Activity from the room the page held while the code was read. */
+async function openSteady(page: Page, epic: string): Promise<number> {
+  const branchReads: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/epic-branch')) branchReads.push(request.url());
+  });
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
   await page.route(`**/api/v1/issues/${epic}/code`, async (route) => {
     await held;
     await route.continue();
   });
-  const branchRead = page.waitForResponse((answer) =>
-    answer.url().endsWith(`/issues/${epic}/epic-branch`),
-  );
   await page.goto(`/issues/${epic}`);
-  await branchRead;
-  await expect(page.locator('.code-room.with-row')).toBeVisible();
+  await expect(page.locator('.code-room')).toBeVisible();
   const activity = page.locator('app-activity-section');
-  const before = (await activity.boundingBox())!.y;
+  const waiting = (await activity.boundingBox())!.y;
   release();
-  await expect(page.locator('app-code-section a.branch-row')).toBeVisible();
-  expect(Math.abs((await activity.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  await page.waitForSelector('app-code-section .head');
+  // The row is in the card's first frame.
+  expect(await page.locator('app-code-section a.branch-row').count()).toBe(1);
+  const arrived = (await activity.boundingBox())!.y;
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(500);
+  expect((await activity.boundingBox())!.y).toBe(arrived);
+  expect(branchReads).toEqual([]);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+  return arrived - waiting;
 }
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
@@ -306,7 +313,8 @@ for (const [width, height] of [
       await signIn(page);
       const s = await seed(page);
       key = s.key;
-      await openSteady(page, s.epic);
+      const moved = await openSteady(page, s.epic);
+      test.info().annotations.push({ type: 'card arrival', description: `${moved}px at ${width}` });
       const row = page.getByRole('link', { name: /^The epic’s branch/ });
       await expect(row).toBeVisible();
       await row.scrollIntoViewIfNeeded();

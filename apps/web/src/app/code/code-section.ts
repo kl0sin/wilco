@@ -12,7 +12,7 @@ import {
   linkedSignal,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { CodeBranch, CodeEpicBranch, CodeIssue } from '@wilco/contracts';
+import type { CodeBranch, CodeEpicRow, CodeIssue } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -59,8 +59,9 @@ export class CodeSection {
   readonly issueKey = input.required<string>();
   /** What "Copy branch name" copies (`branchName` of the contracts, with the project's prefix). */
   readonly branchName = input.required<string>();
-  /** An epic's branch (epic branch design, "The epic page: one row"): with a branch in a repository, one row under the head, "The epic's branch", a line per repository, a link to its page. Null on a standard issue: the card is as it was. */
-  readonly epicBranch = input<CodeEpicBranch | null>(null);
+  /** An epic's branch (epic branch design, "The epic page: one row"): with a branch in a repository, one row under the head, "The epic's branch", a line per repository, a link to its page. The issue's code carries it for an epic (`code.epicBranch`), so the row comes with the card; this input stands in for it (the styleguide's samples). Null on a standard issue: the card is as it was. */
+  readonly epicBranch = input<CodeEpicRow | null>(null);
+  protected readonly epicRow = computed(() => this.epicBranch() ?? this.code().epicBranch ?? null);
   /** Whoever may edit the epic, in a project that is not archived: the head's ⋯ offers "Set the epic's branch…" while a repository has none found, or one was set by hand. */
   readonly canSetBranch = input(false);
   private readonly clipboard = inject(Clipboard);
@@ -99,7 +100,7 @@ export class CodeSection {
   );
   /** The row's lines: the branch, the repository's name when there are two, and where it stands against main. */
   protected readonly branchLines = computed(() => {
-    const repositories = this.epicBranch()?.repositories ?? [];
+    const repositories = this.epicRow()?.repositories ?? [];
     return repositories.map((r) => ({
       branch: r.branch,
       repository: repositories.length > 1 ? shortRepository(r.repository) : null,
@@ -107,10 +108,10 @@ export class CodeSection {
     }));
   });
   protected readonly menu = computed(() => {
-    const epic = this.epicBranch();
+    const epic = this.epicRow();
     return (
       this.canSetBranch() &&
-      !!epic?.connected &&
+      !!epic &&
       (epic.unbranched.length > 0 || epic.repositories.some((r) => r.found === 'hand'))
     );
   });
@@ -159,8 +160,13 @@ export class CodeSection {
   /** Saved: focus on the row (now there); cancelled: back on ⋯. */
   protected closeSetting(saved: boolean): void {
     this.setting.set(false);
+    // Saved: focus on the row; cleared to a key no branch carries, there is no row, so on ⋯ (review M2).
     afterNextRender(
-      () => this.host.querySelector<HTMLElement>(saved ? 'a.branch-row' : 'button.more')?.focus(),
+      () =>
+        (
+          (saved && this.host.querySelector<HTMLElement>('a.branch-row')) ||
+          this.host.querySelector<HTMLElement>('button.more')
+        )?.focus(),
       { injector: this.injector },
     );
   }

@@ -179,4 +179,76 @@ describe('the epic’s branch in words', () => {
       `in main with #${158}`,
     ]);
   });
+
+  it('never says ready, nor everything in, while a counted child has neither a part nor a row (review B1)', () => {
+    // The ready state as the API answered it before the fix: DSP-227 named only by the body of the branch's pull request into main, no part.
+    const ready = readyEpicBranch();
+    repo(ready).parts = repo(ready).parts.filter((p) => p.key !== 'DSP-227');
+    ready.children = ready.children.map((c) =>
+      c.key === 'DSP-227' ? { ...c, done: false, named: true } : c,
+    );
+    const [part] = needs(ready, now);
+    expect([part!.closing, part!.readyNumber]).toEqual([null, null]);
+    expect(epicShare(ready)?.words).toContain('not in yet');
+    const merged = mergedEpicBranch();
+    repo(merged).parts = repo(merged).parts.filter((p) => p.key !== 'DSP-227');
+    merged.children = merged.children.map((c) =>
+      c.key === 'DSP-227' ? { ...c, done: false, named: true } : c,
+    );
+    expect(needs(merged, now)[0]!.closing).toBe('none');
+  });
+
+  it('a child whose code goes elsewhere is a row: code outside the epic’s branch, and where (review I1)', () => {
+    const mid = midEpicBranch();
+    const web = repo(mid);
+    const pull = (number: number, state: 'merged' | 'open') => ({
+      number,
+      state,
+      url: `https://github.com/dispatch-team/dispatch-web/pull/${number}`,
+      waitingFor: [],
+      mergedBy: null,
+    });
+    web.parts = web.parts.filter((p) => p.key !== 'DSP-229');
+    web.parts.push(
+      {
+        key: 'DSP-227',
+        standing: 'outside',
+        at: '2026-12-16T09:00:00.000Z',
+        pullRequest: pull(212, 'merged'),
+        commit: null,
+        branchName: 'develop',
+        inMain: null,
+      },
+      {
+        key: 'DSP-229',
+        standing: 'outside',
+        at: '2026-12-16T09:00:00.000Z',
+        pullRequest: null,
+        commit: {
+          sha: 'a3f9c1e'.padEnd(40, '0'),
+          url: 'https://github.com/dispatch-team/dispatch-web/commit/a3f9c1e',
+        },
+        branchName: 'main',
+        inMain: null,
+      },
+    );
+    mid.children = mid.children.map((c) => (c.key === 'DSP-227' ? { ...c, named: true } : c));
+    const rows = needs(mid, now)[0]!.rows;
+    expect(
+      rows
+        .filter((r) => r.kind === 'outside')
+        .map((r) => [r.key, r.words, r.detail, r.who?.name ?? null]),
+    ).toEqual([
+      ['DSP-227', 'Code outside the epic’s branch', `#${212} into develop`, null],
+      ['DSP-229', 'Code outside the epic’s branch', 'a3f9c1e on main, no pull request', 'Piotr'],
+    ]);
+    expect(rows.at(-1)!.kind).toBe('outside');
+    expect(epicShare(mid)?.words).toBe('11% in main · 44% only in the branch · 44% not in yet');
+  });
+
+  it('a deleted branch says “deleted after the last merge” only after a merge (review M5)', () => {
+    const mid = midEpicBranch();
+    repo(mid).deleted = true;
+    expect(stretches(repo(mid), mid, now).at(-1)!.sub).toBe('7 Dec · deleted');
+  });
 });

@@ -283,34 +283,25 @@
               @if (codeKey()) {
                 <!-- The Code section (code-and-releases design, "The issue page"): its own chunk, on a delivery project's issue whose project uses a repository; absent on a deleted issue. -->
                 @let code = this.code.issue(issue.key);
-                <!-- An epic's Code card waits for its branch too (epic branch design), so its row does not push what is under it. -->
-                @let epicBranch = epicBranchOf(issue.key);
-                @if (code?.connected && code && epicBranch !== undefined) {
+                @if (code?.connected && code) {
                   @defer (on immediate) {
+                    <!-- An epic's code carries its row (epic branch design): the row comes with the card. -->
                     <app-code-section
                       [code]="code"
                       [issueKey]="issue.key"
                       [branchName]="branchNameOf(issue) ?? code.branchName"
-                      [epicBranch]="epicBranch"
                       [canSetBranch]="canUpdate()"
                     />
                   } @placeholder {
                     <div
                       class="code-room"
-                      [class.with-row]="!!epicBranch?.repositories?.length"
-                      [style.--row-lines]="epicBranch?.repositories?.length ?? 0"
-                      [style.--row-lines-narrow]="rowLinesNarrow(epicBranch)"
+                      [class.with-row]="!!code.epicBranch?.repositories?.length"
+                      [style.--row-lines]="code.epicBranch?.repositories?.length ?? 0"
+                      [style.--row-lines-narrow]="rowLinesNarrow(code.epicBranch)"
                     ></div>
                   }
-                } @else if (
-                  (code === undefined || epicBranch === undefined) && codeRoom(issue.key)
-                ) {
-                  <div
-                    class="code-room"
-                    [class.with-row]="!!epicBranch?.repositories?.length"
-                    [style.--row-lines]="epicBranch?.repositories?.length ?? 0"
-                    [style.--row-lines-narrow]="rowLinesNarrow(epicBranch)"
-                  ></div>
+                } @else if (code === undefined && codeRoom(issue.key)) {
+                  <div class="code-room"></div>
                 }
               }
               <app-activity-section

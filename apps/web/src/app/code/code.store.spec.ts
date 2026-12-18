@@ -370,6 +370,7 @@ describe('CodeStore', () => {
     const { store, calls } = setup({
       'GET /issues/DSP-180/epic-branch': ok(mid),
       'GET /issues/DSP-180/epic-branch/choices': ok(choices),
+      'GET /issues/DSP-180/code': ok(DSP_221_CODE),
       'PUT /issues/DSP-180/epic-branch': [
         ok(set),
         {
@@ -401,6 +402,8 @@ describe('CodeStore', () => {
       code: 'project_archived',
     });
     expect(store.epicBranch('DSP-180')?.repositories[0]?.found).toBe('hand');
+    // Only the set that worked reads the epic's code again, for its Code card's row.
+    expect(calls.filter((call) => call.path === '/issues/DSP-180/code')).toHaveLength(1);
     expect(calls.filter((call) => call.method === 'PUT').map((call) => call.body)).toEqual([
       body,
       { ...body, branch: 'main' },

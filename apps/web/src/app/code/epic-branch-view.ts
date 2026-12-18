@@ -55,10 +55,12 @@ export class EpicBranchView {
       stretches: stretches(r, b, this.now(), this.locale),
     }));
   });
-  /** Commits that name no issue, every repository's, newest first. */
+  /** Commits that name no issue, every repository's, newest first, each with its repository's name (said with two: "in main with" one number may be two pull requests). */
   protected readonly loose = computed(() =>
     this.branch()
-      .repositories.flatMap((r) => r.loose)
+      .repositories.flatMap((r) =>
+        r.loose.map((c) => ({ ...c, repository: shortRepository(r.repository) })),
+      )
       .sort((a, b) => b.at.localeCompare(a.at)),
   );
   /** The branch's name once when every repository uses it. */

@@ -27,7 +27,7 @@ import {
   CODE_BRANCH_PREFIX_DEFAULT,
   branchName,
   type ActivityShow,
-  type CodeEpicBranch,
+  type CodeEpicRow,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -778,17 +778,13 @@ export class IssueWork {
     const key = this.store.issue()?.key;
     return key && this.railProject() ? this.code.environments(key) : null;
   });
-  /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
-  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them). */
-  protected rowLinesNarrow(epicBranch: CodeEpicBranch | null | undefined): number {
-    const n = epicBranch?.repositories.length ?? 0;
+  /** The lines of the epic's branch row under 640: per repository its branch and state, and its name with two or more (the code room holds them while the section's chunk comes). */
+  protected rowLinesNarrow(row: CodeEpicRow | undefined): number {
+    const n = row?.repositories.length ?? 0;
     return n * (n > 1 ? 3 : 2);
   }
 
-  /** An epic's branch for its Code card: undefined while an epic's is read, null on a standard issue (and when the read failed: no row). */
-  protected epicBranchOf(key: string): CodeEpicBranch | null | undefined {
-    return this.store.issue()?.type.level === 'epic' ? this.code.epicBranch(key) : null;
-  }
+  /** The Code section's room is held while the issue's code is read, when the project uses a repository or is not yet known to (a project whose settings cannot be read draws no section). */
   protected readonly codeRoom = (key: string): boolean => {
     const project = this.code.project(projectOf(key));
     return project === undefined || project?.repositories.some((repo) => repo.used) === true;
@@ -990,22 +986,22 @@ export class IssueWork {
       });
     });
     // The issue's code, its project's code settings once per project, and where its code has landed and which release holds it (code-and-releases design, "The issue page", "Details, the Environment row", "The issue's release without environments"), the last two read each time the page opens.
+    // Read again when the issue's level changes: an epic's code carries its Code card's row (epic branch design), so a type change that makes it an epic shows the row.
+    const codeRead = computed(
+      () => {
+        const key = this.codeKey();
+        return key ? { key, level: this.store.issue()?.type.level } : null;
+      },
+      { equal: (a, b) => a?.key === b?.key && a?.level === b?.level },
+    );
     effect(() => {
-      const key = this.codeKey();
+      const key = codeRead()?.key;
       if (key)
         untracked(() => {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
           void this.code.loadEnvironments(key);
         });
-    });
-    // An epic's branch (epic branch design): its Code card's row and "Set the epic's branch…"; never for a standard issue. Keyed on the key and the level, so an issue whose type change makes it an epic reads it then.
-    const epicKey = computed(() =>
-      this.store.issue()?.type.level === 'epic' ? this.codeKey() : null,
-    );
-    effect(() => {
-      const key = epicKey();
-      if (key) untracked(() => void this.code.loadEpicBranch(key));
     });
     // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
     const filesKey = computed(() =>

@@ -4,6 +4,7 @@ import type {
   CodeEpicBranch,
   CodeEpicPart,
   CodeEpicRepository,
+  CodeEpicRow,
   PersonRef,
 } from '@wilco/contracts';
 import { relativeTime, sentenceTime } from '../ui/format/relative-time';
@@ -109,8 +110,12 @@ export function headState(r: CodeEpicRepository, now: Date, locale = 'en-US'): s
     : $localize`Last into main: #${last.number}:number: merged ${when}:ago:`;
 }
 
-/** The epic page's row (design, "The epic page: one row"): "#N into main, open", "#N into main, draft", "Last into main: #N yesterday" ("… on 16 Dec"), "Not into main yet". */
-export function rowState(r: CodeEpicRepository, now: Date, locale = 'en-US'): string {
+/** The epic page's row (design, "The epic page: one row"): "#N into main, open", "#N into main, draft", "Last into main: #N yesterday" ("… on 16 Dec"), "Not into main yet". From the row the issue's code carries, or the page's read. */
+export function rowState(
+  r: Pick<CodeEpicRow['repositories'][number], 'intoMain' | 'merges'>,
+  now: Date,
+  locale = 'en-US',
+): string {
   const into = r.intoMain;
   if (into)
     return into.state === 'draft'
@@ -126,7 +131,8 @@ export function rowState(r: CodeEpicRepository, now: Date, locale = 'en-US'): st
 
 /* ===== Needs action ===== */
 
-export type NeedsKind = 'into-main' | 'open' | 'draft' | 'branch' | 'closed' | 'no-code';
+export type NeedsKind =
+  'into-main' | 'open' | 'draft' | 'branch' | 'closed' | 'outside' | 'no-code';
 
 /** One row of Needs action. `words` is the bold lead ("Waits for Tom R.’s review", "Draft", "No code yet:"); `detail` what follows it ("nothing names it", "last commit 21 hours ago"); `branchName` in mono for a branch; `number` the pull request's ("#N" after the words; the key column for the branch's own). `who` is the child's assignee, the person who must act, drawn with a face; null with `person` true is "nobody assigned". A reviewer is a GitHub person and is only named in `words`. */
 export interface NeedsRow {
@@ -157,8 +163,28 @@ const ORDER: Readonly<Record<NeedsKind, number>> = {
   draft: 2,
   branch: 3,
   closed: 4,
-  'no-code': 5,
+  outside: 5,
+  'no-code': 6,
 };
+
+/** Where a child's code outside the epic's branch is: "#N into develop" (", open", ", draft", ", closed without merging"), or "a3f9c1e on main, no pull request". */
+function outsideWords(part: CodeEpicPart): string {
+  const where = part.branchName ?? '';
+  const pr = part.pullRequest;
+  if (!pr)
+    return $localize`${part.commit?.sha.slice(0, 7) ?? ''}:sha: on ${where}:branch:, no pull request`;
+  const n = pr.number;
+  switch (pr.state) {
+    case 'open':
+      return $localize`#${n}:number: into ${where}:branch:, open`;
+    case 'draft':
+      return $localize`#${n}:number: into ${where}:branch:, draft`;
+    case 'closed':
+      return $localize`#${n}:number: into ${where}:branch:, closed without merging`;
+    default:
+      return $localize`#${n}:number: into ${where}:branch:`;
+  }
+}
 
 const waitsWords = (actors: readonly CodeActor[], locale: string) =>
   actors.length
@@ -216,11 +242,20 @@ function repositoryRows(
       });
     else if (part.standing === 'closed')
       rows.push({ ...row, ...who, kind: 'closed', words: $localize`Closed without merging` });
+    else if (part.standing === 'outside')
+      rows.push({
+        ...row,
+        ...who,
+        kind: 'outside',
+        number: null,
+        words: $localize`Code outside the epic’s branch`,
+        detail: outsideWords(part),
+      });
   }
   return rows.sort((a, c) => ORDER[a.kind] - ORDER[c.kind]);
 }
 
-/** Needs action (design, "Needs action"): the branch's own pull request into main first, then open, draft, has a branch, closed without merging, no code yet. A child that skipped the branch is never a row: nobody can act on it. */
+/** Needs action (design, "Needs action"): the branch's own pull request into main first, then open, draft, has a branch, closed without merging, code outside the epic's branch, no code yet. A child that skipped the branch is never a row: nobody can act on it. "Ready to go into main" and "Everything is in main" only while no counted child is left with neither a part nor a row (one whose code is only in a repository without the epic's branch): the page never says nothing holds the branch back beside a share that says something is not in yet. */
 export function needs(b: CodeEpicBranch, now: Date, locale = 'en-US'): NeedsPart[] {
   const noCode: NeedsRow[] = b.children
     .filter((child) => !child.done && !child.named)
@@ -237,13 +272,15 @@ export function needs(b: CodeEpicBranch, now: Date, locale = 'en-US'): NeedsPart
       who: child.assignee,
     }));
   const each = b.repositories.map((r) => ({ r, rows: repositoryRows(r, b, now, locale) }));
+  const parted = new Set(b.repositories.flatMap((r) => r.parts.map((p) => p.key)));
+  const unseen = b.children.some((child) => !child.done && child.named && !parted.has(child.key));
   const childRows = (rows: NeedsRow[]) => rows.filter((row) => row.kind !== 'into-main').length;
   const ready = (r: CodeEpicRepository, rows: NeedsRow[]) =>
-    r.intoMain && !childRows(rows) ? r.intoMain.number : null;
+    r.intoMain && !childRows(rows) && !unseen ? r.intoMain.number : null;
   const nothing: NeedsPart = {
     repository: null,
     rows: [],
-    closing: allInMain(b) ? 'all-in' : 'none',
+    closing: allInMain(b) && !unseen ? 'all-in' : 'none',
     readyNumber: null,
   };
   if (each.length === 1) {
@@ -381,7 +418,11 @@ export function stretches(
     });
   out.push(...dated.sort(byNewest).map((one) => one.stretch));
   const started = r.startedAt ? capital(ago(r.startedAt, now, locale)) : null;
-  const deleted = r.deleted ? $localize`deleted after the last merge` : null;
+  const deleted = !r.deleted
+    ? null
+    : r.merges.length
+      ? $localize`deleted after the last merge`
+      : $localize`deleted`;
   out.push({
     kind: 'start',
     head: $localize`Branch started from main`,

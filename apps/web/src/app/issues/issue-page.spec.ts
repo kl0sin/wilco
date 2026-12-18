@@ -21,7 +21,7 @@ import { IssueWork } from './issue-work';
 import { IssueStore } from './issue.store';
 import { By } from '@angular/platform-browser';
 import { LinksSection } from './links-section';
-import { CODE_PROJECT, DSP_221_CODE, midEpicBranch } from '../code/testing';
+import { CODE_PROJECT, DSP_221_CODE } from '../code/testing';
 import {
   CUSTOMER,
   DUE,
@@ -4782,21 +4782,29 @@ describe('IssuePage, the code that names the issue', () => {
     expect(server.calls.some((call) => call.path.endsWith('/epic-branch'))).toBe(false);
   });
 
-  it('on an epic reads its branch once and draws the row in the Code card, a link to the branch’s page', async () => {
+  it('on an epic draws the row with the Code card from the epic’s code: no other read', async () => {
     const epicType = FLEET.types.find((type) => type.level === 'epic')!;
+    const row = {
+      repositories: [
+        {
+          repository: 'dispatch-team/dispatch-web',
+          branch: 'feature/flt-449-sign-in',
+          found: 'key' as const,
+          intoMain: null,
+          merges: [],
+        },
+      ],
+      unbranched: [],
+    };
     const { el, server } = await render({
-      ...codeRoutes(),
+      ...codeRoutes({ ...ISSUE_CODE, epicBranch: row }),
       'GET /issues/FLT-449': ok({ ...issue, type: epicType }),
-      'GET /issues/FLT-449/epic-branch': ok({
-        ...midEpicBranch(),
-        epic: { ...midEpicBranch().epic, key: 'FLT-449', project: { key: 'FLT', name: 'Fleet' } },
-      }),
     });
-    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/epic-branch')).toHaveLength(
-      1,
-    );
-    expect(el.querySelector('app-code-section a.branch-row')?.getAttribute('href')).toBe(
-      '/issues/FLT-449/branch',
+    expect(server.calls.some((call) => call.path.endsWith('/epic-branch'))).toBe(false);
+    const link = el.querySelector('app-code-section a.branch-row');
+    expect(link?.getAttribute('href')).toBe('/issues/FLT-449/branch');
+    expect(link?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'The epic’s branch feature/flt-449-sign-in Not into main yet',
     );
   });
 

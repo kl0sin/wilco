@@ -250,7 +250,7 @@ export class CodeStore {
     return answer.ok ? answer.data : null;
   }
 
-  /** Sets the epic's branch in a repository, or clears it (`branch: null`); the answer is the epic's branch as it is now, else why not in the settings' words (`refused` `project_archived` in an archived project). */
+  /** Sets the epic's branch in a repository, or clears it (`branch: null`); the answer is the epic's branch as it is now, else why not in the settings' words (`refused` `project_archived` in an archived project). The epic's code is read again before it answers. */
   setEpicBranch(key: string, body: CodeEpicBranchSet): Promise<Answered<CodeEpicBranch>> {
     const personId = this.personId();
     return trackPending(this.tasks, async (): Promise<Answered<CodeEpicBranch>> => {
@@ -262,6 +262,8 @@ export class CodeStore {
       if (!answer.ok) return outcomeOf(answer);
       if (personId === this.personId())
         this.put(this.epicBranches, key, { personId, value: answer.data });
+      // The epic's Code card draws its row from the epic's code: read again, so the row is there when the form closes.
+      await this.loadIssue(key);
       return { ok: true, value: answer.data };
     });
   }

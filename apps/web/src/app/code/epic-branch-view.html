@@ -52,7 +52,7 @@
       @for (part of share.parts; track part.part; let last = $last) {
         <b>{{ part.percent }}%</b> {{ shareLabel[part.part] }}
         @if (!last) {
-          <span class="sep">·</span>
+          <span class="sep">·</span>&ngsp;
         }
       }
     </span>
@@ -78,6 +78,8 @@
                     <app-code-glyph [name]="state" [label]="prState[state]" />
                   } @else if (row.kind === 'branch') {
                     <app-icon name="branch" [size]="14" />
+                  } @else if (row.kind === 'outside') {
+                    <app-code-glyph name="commit" />
                   } @else {
                     <span class="none" aria-hidden="true"></span>
                   }
@@ -262,7 +264,11 @@
               <span class="title plain">{{ c.firstLine }}</span>
               <span class="what"
                 ><b>{{ looseWhere(c) }}</b
-                >&ngsp;<span class="dot">·</span>&ngsp;{{ looseBy(c) }}</span
+                >&ngsp;<span class="dot">·</span>&ngsp;
+                @if (two) {
+                  {{ c.repository }}&ngsp;<span class="dot">·</span>&ngsp;
+                }
+                {{ looseBy(c) }}</span
               >
             </li>
           }

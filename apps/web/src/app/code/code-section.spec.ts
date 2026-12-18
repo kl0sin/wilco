@@ -332,5 +332,21 @@ describe('CodeSection', () => {
       const set = await render(DSP_221_CODE, { ...at, epic: hand(midEpicBranch()), canSet: true });
       expect(set.el.querySelector('.head button.more')).not.toBeNull();
     });
+
+    it('takes the row from the epic’s code when nothing else is given', async () => {
+      const mid = midEpicBranch();
+      const { el } = await render({ ...DSP_221_CODE, epicBranch: mid }, at);
+      expect(el.querySelector('a.branch-row')?.getAttribute('href')).toBe('/issues/DSP-180/branch');
+    });
+
+    it('after a save with no row left (cleared to a key nothing carries), focus goes to ⋯', async () => {
+      const epic = { ...unbranched(midEpicBranch()), repositories: [] };
+      const { el, fixture } = await render(DSP_224_CODE, { ...at, epic, canSet: true });
+      (fixture.componentInstance as unknown as { closeSetting(saved: boolean): void }).closeSetting(
+        true,
+      );
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(el.querySelector('button.more'));
+    });
   });
 });
