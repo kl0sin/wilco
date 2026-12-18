@@ -6,6 +6,7 @@ import { stampNow } from '../stamp.js';
 const run = stampNow().toString(36);
 const JAN = { email: `jan.${run}@example.com`, name: `Jan S. ${run}` };
 const PIOTR = { email: `piotr.${run}@example.com`, name: `Piotr ${run}` };
+const KEY = `PE${run.slice(-6).toUpperCase()}`;
 
 async function signIn(page: Page, email: string, name: string): Promise<void> {
   await page.goto('/sign-in');
@@ -28,6 +29,25 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
 
   await signIn(page, 'anna@example.com', 'Anna K.');
   const origin = new URL(page.url()).origin;
+  // A project of this run with an issue of Piotr's, for the filter once he is disabled.
+  const created = await page.request.post('/api/v1/projects', {
+    data: {
+      key: KEY,
+      name: `Depot floor ${run}`,
+      template: 'software',
+      visibility: 'organisation',
+    },
+    headers: { origin },
+  });
+  expect(created.ok()).toBe(true);
+  const piotrId = (
+    (await (await piotr.request.get('/api/v1/me')).json()) as { user: { id: string } }
+  ).user.id;
+  const held = await page.request.post(`/api/v1/projects/${KEY}/issues`, {
+    data: { title: 'Depot handover on the tablet', assigneeId: piotrId },
+    headers: { origin },
+  });
+  expect(held.ok()).toBe(true);
   try {
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'People' })).toBeVisible();
@@ -180,6 +200,14 @@ test('people: an Owner changes a role, disables and enables; a Member reads the 
     await dialog.getByRole('button', { name: `Disable ${PIOTR.name}` }).click();
     await expect(page.getByText(`${PIOTR.name} can no longer sign in.`)).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: PIOTR.name })).toContainText('Disabled');
+    // Disabled, Piotr still holds his issue: the issue list's Assignee filter offers him with a plain word and finds it (flow fixes 2026-12-18).
+    await page.goto(`/projects/${KEY}/issues`);
+    await page.getByRole('button', { name: 'Assignee', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: `${PIOTR.name} (disabled)` }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText(`Showing issues assigned to ${PIOTR.name}.`)).toBeVisible();
+    await expect(page.locator('a[data-peek]')).toHaveText([/Depot handover on the tablet/]);
+    await page.getByRole('link', { name: 'People', exact: true }).click();
     await page.getByRole('button', { name: `More for ${PIOTR.name}` }).click();
     await page.getByRole('menuitem', { name: `Enable ${PIOTR.name}` }).click();
     await expect(

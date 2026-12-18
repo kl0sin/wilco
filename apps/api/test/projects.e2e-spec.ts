@@ -338,6 +338,51 @@ describe('projects', () => {
     await client(app, piotr).get('/projects/LAB/people').expect(404, notFound);
     await client(app, piotr).get('/projects/NOPE/people').expect(404, notFound);
   });
+  // Flow fixes 2026-12-18, item 6: a disabled person who still holds issues could not be found in the Assignee filter.
+  it('adds, when asked for holders, the disabled people who still hold live issues in the project, marked disabled, after the readers', async () => {
+    await create(anna, {
+      key: 'YRD',
+      name: 'Yard check',
+      template: 'simple',
+      visibility: 'organisation',
+    }).expect(201);
+    const ewa = await signInAs(app, 'ewa@example.com', 'Ewa N.');
+    const olek = await signInAs(app, 'olek@example.com', 'Olek B.');
+    await client(app, anna)
+      .post('/projects/YRD/issues', {
+        title: 'Gate camera misses the trailer plate',
+        assigneeId: ewa.userId,
+      })
+      .expect(201);
+    const gone = (
+      await client(app, anna)
+        .post('/projects/YRD/issues', {
+          title: 'Yard map shows an old bay',
+          assigneeId: olek.userId,
+        })
+        .expect(201)
+    ).body as { key: string };
+    await client(app, anna).delete(`/issues/${gone.key}`).expect(204);
+    await rows(
+      sql`update "user" set disabled_at = now() where id in (${ewa.userId}, ${olek.userId})`,
+    );
+    const names = async (path: string) => {
+      const body = (await client(app, piotr).get(path).expect(200)).body as object[];
+      return projectPeopleSchema
+        .parse(body)
+        .map((p) => (p.disabled ? `${p.name} (disabled)` : p.name));
+    };
+    // Plain: readers only, as every picker that assigns needs them.
+    expect(await names('/projects/YRD/people')).toEqual(['Anna K.', 'Piotr']);
+    // With holders: Ewa, who holds a live issue; never Olek, whose only issue is deleted.
+    expect(await names('/projects/YRD/people?holders=1')).toEqual([
+      'Anna K.',
+      'Piotr',
+      'Ewa N. (disabled)',
+    ]);
+    expect(await names('/projects/YRD/people?holders=1&query=ew')).toEqual(['Ewa N. (disabled)']);
+    await client(app, piotr).get('/projects/YRD/people?holders=yes').expect(400);
+  });
   it("writes the creator's binding with the project only: one per created project, none for a refused create or the losing one of two at once", async () => {
     // LAB's was removed by hand above; DSK was asked for twice at once and created once.
     expect(

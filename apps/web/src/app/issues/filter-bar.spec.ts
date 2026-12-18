@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, ProjectPerson, Sprint } from '@wilco/contracts';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { NO_FILTERS, type Filters } from './filters';
@@ -38,7 +38,7 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
 })
 class Host {
   readonly filters = signal<Filters>(NO_FILTERS);
-  readonly people = signal<readonly PersonRef[] | null>(null);
+  readonly people = signal<readonly ProjectPerson[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly withStatus = signal(true);
   readonly sprints = signal<readonly Sprint[] | null>(null);
@@ -492,6 +492,16 @@ describe('FilterBar', () => {
     host.filters.set({ ...NO_FILTERS, assignee: ['me'] });
     await settle();
     expect(seen()).toBe('Assignee Me');
+  });
+
+  // Flow fixes 2026-12-18, item 6: a disabled person who still holds issues here is offered, said with a plain word.
+  it('offers a disabled person who still holds issues as "Ewa N. (disabled)"', async () => {
+    const { host, settle, open } = await render();
+    const ewa = { id: '019aa0c0-0000-7000-8000-0000000000e7', name: 'Ewa N.', image: null };
+    host.people.set([ANNA, PIOTR, { ...ewa, disabled: true }]);
+    await settle();
+    await open(/^Assignee/);
+    expect(itemTexts()).toEqual(['Me', 'Unassigned', 'Piotr', 'Ewa N. (disabled)']);
   });
 
   it('keeps the text field’s draft when its own filter comes back, and takes a new one from the address', async () => {

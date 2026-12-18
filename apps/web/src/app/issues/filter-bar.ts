@@ -14,7 +14,7 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, ProjectPerson, Sprint } from '@wilco/contracts';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
@@ -318,7 +318,7 @@ export class FilterBar {
   readonly filters = input.required<Filters>();
   readonly project = input.required<ProjectDetail>();
   /** The people who can read the project, null until loaded. */
-  readonly people = input<readonly PersonRef[] | null>(null);
+  readonly people = input<readonly ProjectPerson[] | null>(null);
   /** The project's labels, null until loaded. */
   readonly labels = input<readonly string[] | null>(null);
   /** The viewer: "Me" in the assignee menu and the group pill. */
@@ -456,7 +456,11 @@ export class FilterBar {
         { value: 'none', label: this.unassigned },
         ...people
           .filter((person) => person.id !== me?.id || chosen.includes(person.id))
-          .map((person) => ({ value: person.id, label: person.name })),
+          .map((person) => ({
+            value: person.id,
+            // Disabled, still holding issues here (flow fixes 2026-12-18): a plain word, no mark.
+            label: person.disabled ? $localize`${person.name}:name: (disabled)` : person.name,
+          })),
         ...missing.map((value) => ({ value, label: notFound($localize`Unknown person`) })),
       ].map((option): FilterOption => ({ ...option, glyph: this.personGlyph() })),
       priority: Object.entries(PRIORITY_NAMES).map(([value, label]): FilterOption => ({

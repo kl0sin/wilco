@@ -6,6 +6,7 @@ import {
   type CreateProject,
   PROJECT_KEY,
   type PersonRef,
+  type ProjectPerson,
   type Project,
   type ProjectDetail,
   type ProjectKind,
@@ -479,14 +480,52 @@ export class ProjectService {
   }
 
   // The people who can read a readable project (decision 20), by name, for its assignee picker and filter: who the server would accept as assignee. `query` keeps those whose name contains it. No email. ponytail: unpaged, like the people list (about 2,000 people).
-  async people(access: Access, key: string, query?: string): Promise<PersonRef[]> {
+  async people(
+    access: Access,
+    key: string,
+    query?: string,
+    holders = false,
+  ): Promise<ProjectPerson[]> {
     const project = await readableProject(this.db, access, key);
     const rows = await readersOf(this.db, projectIdIs(this.db, project.id))
       .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
       .orderBy('user.name')
       .orderBy('user.id')
       .execute();
-    return rows.map((row) => ({ id: row.id, name: row.name, image: httpsImage(row.image) }));
+    const people: ProjectPerson[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      image: httpsImage(row.image),
+    }));
+    if (!holders) return people;
+    // A disabled person is no reader, but their issues stay theirs: the filters still find them by it (flow fixes 2026-12-18).
+    const held = await this.db
+      .selectFrom('user')
+      .select(['user.id', 'user.name', 'user.image'])
+      .where('user.disabled_at', 'is not', null)
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('issue')
+            .select('issue.id')
+            .whereRef('issue.assignee_id', '=', 'user.id')
+            .where('issue.project_id', '=', project.id)
+            .where('issue.deleted_at', 'is', null),
+        ),
+      )
+      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
+      .orderBy('user.name')
+      .orderBy('user.id')
+      .execute();
+    return [
+      ...people,
+      ...held.map((row) => ({
+        id: row.id,
+        name: row.name,
+        image: httpsImage(row.image),
+        disabled: true as const,
+      })),
+    ];
   }
 
   // The project's active types and statuses by position, its transitions by the position of their target and its fields, read in one snapshot (decision 5). One the caller cannot see answers like one that does not exist.

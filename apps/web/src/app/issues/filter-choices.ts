@@ -5,7 +5,7 @@ import {
   projectPeopleSchema,
   sprintListSchema,
   type EpicRef,
-  type PersonRef,
+  type ProjectPerson,
   type Sprint,
 } from '@wilco/contracts';
 import { ApiClient, type Parser } from '../api/api-client';
@@ -15,7 +15,7 @@ import { trackPending } from '../api/pending';
 export class FilterChoices {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
-  readonly people = signal<readonly PersonRef[] | null>(null);
+  readonly people = signal<readonly ProjectPerson[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly sprints = signal<readonly Sprint[] | null>(null);
   /** The ended sprints, read with the open ones: only to name one the address keeps (the Sprint pill). */
@@ -53,8 +53,9 @@ export class FilterChoices {
   loadPeople(): Promise<void> {
     if (this.asked.people) return Promise.resolve();
     this.asked.people = true;
+    // With the disabled people who still hold issues here, so their issues can still be found (flow fixes 2026-12-18).
     return this.once(
-      'people',
+      'people?holders=1',
       projectPeopleSchema,
       (data) => this.people.set(data),
       () => {

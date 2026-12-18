@@ -361,7 +361,7 @@ describe('IssueListStore with filters', () => {
     const people = [{ id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null }];
     const { store } = await setup({
       'GET /projects/FLT/issues': page([bug]),
-      'GET /projects/FLT/people': [{ status: 500 }, ok(people)],
+      'GET /projects/FLT/people?holders=1': [{ status: 500 }, ok(people)],
       'GET /projects/FLT/labels': [{ status: 500 }, ok(['sso'])],
     });
     await store.load('FLT');
@@ -424,7 +424,7 @@ describe('IssueListStore with filters', () => {
     const people = [{ id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null }];
     const { store, gets } = await setup({
       'GET /projects/FLT/issues': page([bug]),
-      'GET /projects/FLT/people': ok(people),
+      'GET /projects/FLT/people?holders=1': ok(people),
       'GET /projects/FLT/labels': ok(['auth', 'sso']),
     });
     await store.load('FLT');
@@ -433,7 +433,7 @@ describe('IssueListStore with filters', () => {
     await store.loadLabels();
     expect([store.people(), store.labels()]).toEqual([people, ['auth', 'sso']]);
     expect(gets().filter((path) => /people|labels/.test(path))).toEqual([
-      '/projects/FLT/people',
+      '/projects/FLT/people?holders=1',
       '/projects/FLT/labels',
     ]);
   });

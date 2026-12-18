@@ -24,7 +24,7 @@ import {
   type ConfigChangePage,
   type CreateProject,
   createProjectSchema,
-  type PersonRef,
+  type ProjectPerson,
   type Project,
   type ProjectDetail,
   type ProjectListItem,
@@ -58,6 +58,8 @@ import { ProjectService } from './project.service.js';
 // A NUL or a lone surrogate never reaches the database (PostgreSQL refuses them): 400, like any other refused value.
 const peopleQuery = z.strictObject({
   query: z.string().trim().min(1).max(100).check(storable()).optional(),
+  // The disabled people who still hold live issues here too, for the filters (flow fixes 2026-12-18).
+  holders: z.enum(['1']).optional(),
 });
 // The changes cursor reaches SQL only as the bigint it decodes to (decodeCursor), so it needs no storable() check.
 const changesQuery = z.strictObject({ cursor: z.string().min(1).max(100).optional() });
@@ -251,8 +253,8 @@ export class ProjectsController {
     @CurrentAccess() access: Access,
     @Param('key') key: string,
     @Query(new ZodPipe(peopleQuery)) query: z.infer<typeof peopleQuery>,
-  ): Promise<PersonRef[]> {
-    return this.projects.people(access, key, query.query);
+  ): Promise<ProjectPerson[]> {
+    return this.projects.people(access, key, query.query, query.holders === '1');
   }
 
   @Get(':key/members')

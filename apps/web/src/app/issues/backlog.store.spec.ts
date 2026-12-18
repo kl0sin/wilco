@@ -2328,7 +2328,7 @@ describe('BacklogStore', () => {
     it('holds what the filter bar’s menus choose from, read once per project, as the board’s store does', async () => {
       const person = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
       const { store, sent } = setup({
-        'GET /projects/FLT/people': ok([person]),
+        'GET /projects/FLT/people?holders=1': ok([person]),
         'GET /projects/FLT/labels': ok(['depot']),
         'GET /projects/FLT/epics?limit=100': ok(EPICS),
         'GET /projects/FLT/epics?text=hand&limit=100': ok({
@@ -2345,7 +2345,7 @@ describe('BacklogStore', () => {
       expect(store.epicChoices()?.map((epic) => epic.key)).toEqual(['FLT-180', 'FLT-212']);
       expect(store.epicsComplete()).toBe(true);
       await store.loadEpics('hand');
-      expect(sent('GET', '/projects/FLT/people')).toHaveLength(1);
+      expect(sent('GET', '/projects/FLT/people?holders=1')).toHaveLength(1);
       expect(sent('GET', '/projects/FLT/epics?text=hand&limit=100')).toHaveLength(1);
     });
   });

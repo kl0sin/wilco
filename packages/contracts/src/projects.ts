@@ -194,7 +194,12 @@ export const setProjectMemberSchema = z.strictObject({ role: projectRoleSchema }
 export type SetProjectMember = z.infer<typeof setProjectMemberSchema>;
 
 // The people who can read a project, for its assignee picker and filter (decision 20).
-export const projectPeopleSchema = z.array(personRefSchema);
+// A person of `GET /projects/:key/people`; `disabled` only with `?holders=1`, for a disabled person who still holds live issues here, so a filter finds their issues (flow fixes 2026-12-18).
+export const projectPersonSchema = z.extend(personRefSchema, {
+  disabled: z.optional(z.literal(true)),
+});
+export type ProjectPerson = z.infer<typeof projectPersonSchema>;
+export const projectPeopleSchema = z.array(projectPersonSchema);
 // The distinct labels of a project's live issues, in their most common spelling, sorted, at most LABELS_CAP (decision 46).
 export const LABELS_CAP = 200;
 export const projectLabelsSchema = z.array(z.string()).check(z.maxLength(LABELS_CAP));

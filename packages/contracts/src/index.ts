@@ -109,6 +109,8 @@ export {
   projectKindSchema,
   projectNameSchema,
   projectPeopleSchema,
+  projectPersonSchema,
+  type ProjectPerson,
   personProjectSchema,
   personProjectsSchema,
   projectRoleSchema,
