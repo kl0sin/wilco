@@ -26,7 +26,7 @@
     </button>
   </header>
   @if (data.preset; as preset) {
-    <p class="preset"><app-icon name="link" [size]="14" />{{ preset }}</p>
+    <p class="wl-hint preset"><app-icon name="link" [size]="12" />{{ preset }}</p>
   }
   <div class="main">
     <app-form-field #titleRef label="Title" i18n-label hideLabel [error]="titleError()">
