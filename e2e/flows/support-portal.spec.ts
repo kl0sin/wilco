@@ -203,10 +203,19 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(
       lena.getByText('Anna K. replied. Write here if you need anything else.'),
     ).toBeVisible();
-    await lena.getByLabel('Add a message').fill('Thanks, that is it.');
+    // Her reply waits for her when she leaves at once and comes back, and is gone once sent (customer review I1).
+    const box = lena.getByLabel('Add a message');
+    await box.click();
+    await lena.keyboard.type('Thanks, that is it.');
+    await lena.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').first().click();
+    await lena.goBack();
+    await expect(box).toHaveText('Thanks, that is it.');
     await lena.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(lena.getByText('Thanks, that is it.')).toBeVisible();
+    await expect(lena.locator('app-message-entry').getByText('Thanks, that is it.')).toBeVisible();
     await expect(lena.getByText('With the team', { exact: true })).toBeVisible();
+    await lena.reload();
+    await expect(lena.locator('app-message-entry').getByText('Thanks, that is it.')).toBeVisible();
+    await expect(box).toHaveText('');
 
     // Anna finishes it: no box, and a way to follow it up.
     await finishIssue(page, `${KEY}-1`);
@@ -217,6 +226,9 @@ test('a customer sees the company’s products and requests, and the team views 
     await expect(
       lena.getByText('Follows your earlier request 1, “Route export leaves out the last stop”.'),
     ).toBeVisible();
+    // The request she sent took its draft with it.
+    await expect(lena.getByLabel('Title')).toHaveValue('');
+    await expect(lena.getByRole('textbox', { name: 'Describe it' })).toHaveText('');
     await lena.setViewportSize({ width: 390, height: 844 });
     expect(await lena.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

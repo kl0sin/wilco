@@ -157,7 +157,7 @@ describe('CommentEntry', () => {
         via: 'portal',
         visibility: 'public',
         customer: { company: 'Northwind Logistics' },
-        body: '@Piotr see **this** [link](https://example.com)',
+        body: '@Piotr see **this** [link](https://example.com)\nAsk [@Anna K.](mention:user/019aa0c0-0000-7000-8000-000000000001)',
       }),
     );
     expect(theirs.text(theirs.row.querySelector('.first'))).toBe(
@@ -165,6 +165,9 @@ describe('CommentEntry', () => {
     );
     // Written in the same description editor as the team's text, drawn as the same Markdown.
     expect(theirs.row.querySelector('app-markdown strong')?.textContent).toBe('this');
+    // Drawn by the outsider's rules (review of the evening, I1): a hand-written mention is its words, never a chip; a single line break stays.
+    expect(theirs.row.querySelector('app-markdown .wl-mention')).toBeNull();
+    expect(theirs.row.querySelector('app-markdown br')).not.toBeNull();
   });
 
   it('says who commented and over which channel, with the client when there is one', async () => {

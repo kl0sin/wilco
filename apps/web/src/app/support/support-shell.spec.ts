@@ -56,6 +56,8 @@ describe('SupportShell', () => {
   });
   it('signs out from the person’s menu, then loads the portal’s sign-in afresh, so no session stays in the tab', async () => {
     const { harness, host, signOut, load } = await setup();
+    // What she typed and did not send goes with her session (customer review I1).
+    sessionStorage.setItem('wilco.draft:someone:portal-new-request', 'x');
     (host.querySelector('app-portal-header button') as HTMLButtonElement).click();
     await harness.fixture.whenStable();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) =>
@@ -65,6 +67,7 @@ describe('SupportShell', () => {
     await harness.fixture.whenStable();
     expect(signOut).toHaveBeenCalledOnce();
     expect(load.mock.calls).toEqual([['/support/sign-in']]);
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('wilco.draft:'))).toEqual([]);
   });
   it('in a preview: the bar, Sign out unavailable, and Back to wilco leaves the preview', async () => {
     const { harness, host, signOut } = await setup(PREVIEW_ME, `/support?preview=${NORTHWIND_ID}`);

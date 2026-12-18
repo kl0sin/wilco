@@ -35,6 +35,9 @@ describe('PortalStore', () => {
     history.replaceState(null, '', '/');
   });
   it('loads who is signed in, the products and the requests; nothing may be written before', async () => {
+    // A draft another person left in the tab is not hers to see (customer review I1); her own stays.
+    sessionStorage.setItem('wilco.draft:someone-else:portal-new-request', 'x');
+    sessionStorage.setItem(`wilco.draft:${LENA_ME.person!.id}:portal-new-request`, 'y');
     const { store } = setup({ 'GET /portal/me': { status: 200, body: LENA_ME } });
     expect([store.state(), store.mayWrite()]).toEqual(['loading', false]);
     await store.load();
@@ -45,6 +48,9 @@ describe('PortalStore', () => {
       store.requests(),
       store.mayWrite(),
     ]).toEqual(['ready', LENA_ME, PRODUCTS, ROWS, true]);
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('wilco.draft:'))).toEqual([
+      `wilco.draft:${LENA_ME.person!.id}:portal-new-request`,
+    ]);
   });
   it('sends a team member who opens /support without a preview to the portal’s sign-in', async () => {
     const refused = {

@@ -110,6 +110,20 @@ describe('DescriptionCard', () => {
     expect((await render({ canEdit: true })).el.querySelector('.locked')).toBeNull();
   });
 
+  it('draws a customer’s description by the outsider’s rules: no mention chip, single line breaks kept (review of the evening, I1)', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const mention = 'Ask [@Anna K.](mention:user/019aa0c0-0000-7000-8000-000000000001)';
+    const theirs = await render({ description: `Van 4\n${mention}`, customer: 'Northwind' });
+    expect([
+      theirs.el.querySelector('.prose .wl-mention'),
+      !!theirs.el.querySelector('.prose br'),
+    ]).toEqual([null, true]);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), AttachmentsStore] });
+    const ours = await render({ description: `Van 4\n${mention}` });
+    expect(ours.el.querySelector('.prose .wl-mention')).not.toBeNull();
+  });
+
   it('says No description. when there is none, with Edit still there', async () => {
     const { el, text, button } = await render({ description: '', canEdit: true });
     expect([

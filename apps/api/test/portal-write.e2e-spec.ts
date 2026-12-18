@@ -169,6 +169,24 @@ describe('portal writes', () => {
     ).toEqual({ number: 1 });
     // The portal names the request it follows and the kind the customer chose (customer review M2, M3).
     expect(followed).toMatchObject({ follows: 1, kind: chosen.label });
+    // Saving the project's kinds (reordered, relabelled) keeps the chosen kind on the request: a kind is changed in place, never made again.
+    const service = await d.service('DSP');
+    await client(d.app, d.anna)
+      .patch('/projects/DSP/service', {
+        version: service.version,
+        kinds: [...service.kinds].reverse().map((each) => ({
+          id: each.id,
+          label: each.id === kind ? 'It broke' : each.label,
+          description: each.description,
+          typeId: each.typeId,
+        })),
+      })
+      .expect(200);
+    expect(
+      portalRequestSchema.parse(
+        (await d.portal(d.lena).get(`/requests/${followed.number}`).expect(200)).body,
+      ).kind,
+    ).toBe('It broke');
   });
 
   it('refuses a reply on a solved request, and on another company’s', async () => {
