@@ -187,10 +187,13 @@
 .actions button {
   gap: var(--space-8);
 }
-@media (width < 640px) {
-  .top app-key-cap {
+/* No key to press on a phone or a touch screen: the key caps go. */
+@media (width < 640px), (hover: none) {
+  app-key-cap {
     display: none;
   }
+}
+@media (width < 640px) {
   .main,
   .pills,
   .under {

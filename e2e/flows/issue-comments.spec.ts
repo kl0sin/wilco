@@ -696,6 +696,12 @@ test('people write, edit and delete comments on the page, and nothing typed is l
       390,
     );
     await checkAccessibility(narrow, 'the opened composer at 390 px');
+    // No key cap where there is no keyboard (flow scan 2026-12-18: the phone showed ⌘↵).
+    await expect(
+      composer(narrow)
+        .getByRole('button', { name: /^Comment/ })
+        .locator('app-key-cap'),
+    ).toBeHidden();
     await composer(narrow)
       .getByRole('button', { name: /^Comment/ })
       .tap();
