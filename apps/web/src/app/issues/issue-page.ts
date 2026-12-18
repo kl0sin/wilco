@@ -227,7 +227,7 @@ export class IssuePage {
   /** The navigation that opened the page: from an issue list, its "Issues" crumb keeps the list's filters (flow fixes 2026-12-18). */
   private readonly openedBy = this.router.currentNavigation()?.id;
   protected listQuery(project: string): Params | null {
-    return listQueryFor(this.openedBy, project);
+    return listQueryFor(this.openedBy, project, this.key());
   }
   private readonly location = inject(Location);
   private readonly toasts = inject(ToastService);

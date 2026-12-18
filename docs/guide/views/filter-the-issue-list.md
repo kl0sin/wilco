@@ -50,7 +50,7 @@ To start again, click **Clear filters**. To take away one filter, click the × b
 
 The filters are part of the page's address. Copy the address from your browser and send it: whoever opens it sees the same list, if they can open the project. Back in your browser goes back to the filters you had before.
 
-When you open an issue from a filtered list, the **Issues** link above its title keeps the list's filters. Back from the issue brings you to the same place in the list, on the issue you opened.
+When you open an issue from a filtered list, the **Issues** link above its title keeps the list's filters. Back from the issue brings you to the same place in the list, on the issue you opened, or on the next one if your change took it out of the list.
 
 To keep a filtered list in the sidebar for everyone in the project, save it as a view. See [Save a view](save-a-view.md).
 

@@ -502,10 +502,13 @@ export class IssueListPage {
       if (path(event.url) === path(this.router.url)) return;
       const opened = /^\/issues\/([^/?#]+)/.exec(event.url)?.[1];
       const focused = document.activeElement?.closest<HTMLElement>('a[data-peek]');
+      const key = opened ? decodeURIComponent(opened) : (focused?.dataset['peek'] ?? this.peek());
+      const index = this.store.items().findIndex((item) => item.key === key);
       leaveList({
         ...address(this.router.url),
         project: this.key(),
-        key: opened ? decodeURIComponent(opened) : (focused?.dataset['peek'] ?? this.peek()),
+        key,
+        index: index < 0 ? null : index,
         scrollY: window.scrollY,
         rows: this.store.items().length,
         navigation: event.id,
@@ -540,11 +543,19 @@ export class IssueListPage {
           await new Promise<void>((resolve) =>
             afterNextRender(() => resolve(), { injector: this.injector }),
           );
+          // The opened issue's row; when the issue has left the list (assigned from "Unassigned"), the row now at its place; with no row, the heading, before the app's own move to it would scroll to the top. The scroll comes back after.
+          const items = this.store.items();
+          const key = drawn()
+            ? spot.key
+            : spot.index === null
+              ? null
+              : items[Math.min(spot.index, items.length - 1)]?.key;
+          const row = key
+            ? this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`)
+            : null;
+          if (row) row.focus({ preventScroll: true });
+          else focusHeading(this.host);
           window.scrollTo(0, spot.scrollY);
-          if (spot.key)
-            this.host
-              .querySelector<HTMLElement>(`a[data-peek="${CSS.escape(spot.key)}"]`)
-              ?.focus({ preventScroll: true });
         } finally {
           done();
         }
