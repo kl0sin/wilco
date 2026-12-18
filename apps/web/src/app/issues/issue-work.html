@@ -22,8 +22,7 @@
       heading="Issue not found"
       i18n-heading
       [level]="level()"
-      message="There is no issue with this key, or you cannot see it."
-      i18n-message
+      [message]="missingSaid()"
     >
       <!-- A frame's way out is its Close (issue preview design, "States"). -->
       @if (holder() !== 'page') {

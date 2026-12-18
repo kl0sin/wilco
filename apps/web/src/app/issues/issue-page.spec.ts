@@ -2195,10 +2195,10 @@ describe('IssuePage, its states', () => {
     }
     expect(frames).toEqual([
       'The issue could not be loaded. | Try again',
-      'Issue not found | There is no issue with this key, or you cannot see it.Issues in Fleet',
+      'Issue not found | There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.Issues in Fleet',
     ]);
   });
-  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise', async () => {
+  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise, saying the same for both: whom to ask, never whether it exists', async () => {
     const gone: Reply = {
       status: 404,
       body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
@@ -2211,12 +2211,14 @@ describe('IssuePage, its states', () => {
         'GET /projects/FLT': project,
       });
       const link = el.querySelector('app-page-state a');
-      ways.push([text(link), link?.getAttribute('href')]);
+      ways.push([text(el.querySelector('app-page-state .wl-lead')), text(link), link?.getAttribute('href')]);
       vi.restoreAllMocks();
     }
+    const said =
+      'There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.';
     expect(ways).toEqual([
-      ['Issues in Fleet', '/projects/FLT/issues'],
-      ['All projects', '/'],
+      [said, 'Issues in Fleet', '/projects/FLT/issues'],
+      [said, 'All projects', '/'],
     ]);
   });
   it('fades the issue in only when its skeleton came into sight, so a quick load arrives with the page', async () => {

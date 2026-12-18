@@ -56,7 +56,7 @@ A project's **Who sees it**, in its **Settings** under **General**, decides what
 | **Everyone in the organisation reads it; its members change it**  | Read it, as Viewers.                              | Their role.                     |
 | **Private**                                                       | Do not see it at all.                             | Their role.                     |
 
-A private project is hidden completely from people without a role in it: it appears in no list, search or menu, and its address answers "Project not found", as if it did not exist. Organisation Owners and Admins see it.
+A private project is hidden completely from people without a role in it: it appears in no list, search or menu, and its address answers "Project not found", as if it did not exist. A link to one of its issues says "Issue not found" and "If someone sent you this link, ask them to add you to its project.", the same as for a key that never existed. Organisation Owners and Admins see it.
 
 A project's own Ideas follow the project: everyone who reads the project reads them, and its Members and Admins change them.
 

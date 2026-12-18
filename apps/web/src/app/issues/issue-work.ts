@@ -486,6 +486,12 @@ export class IssueWork {
   readonly ids = computed(() => (this.holder() === 'page' ? '' : this.frame));
   /** The title's heading level: the page's h1, an h2 in a frame. */
   protected readonly level = computed(() => (this.holder() === 'page' ? 1 : 2));
+  /** The missing state's sentence. On the page, where a sent link leads, it also says whom to ask, the same for a key that never existed, so it tells nothing of a private issue (flow scan 2026-12-18); a frame's issue came from a list. */
+  protected readonly missingSaid = computed(() =>
+    this.holder() === 'page'
+      ? $localize`There is no issue with this key, or you cannot see it. If someone sent you this link, ask them to add you to its project.`
+      : $localize`There is no issue with this key, or you cannot see it.`,
+  );
   private readonly narrowWindow = narrowWindow();
   /** Details as a closed disclosure: a page under a 640 px window; never in a frame (issue preview design, call 25). */
   protected readonly narrow = computed(() => this.narrowWindow() && this.holder() === 'page');
