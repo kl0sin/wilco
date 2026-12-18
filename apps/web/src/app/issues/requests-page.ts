@@ -371,9 +371,13 @@ import { RequestsStore } from './requests.store';
         margin-inline-start: auto;
         text-align: start;
       }
+      td:has(> .label) {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-6);
+      }
       .label {
         display: inline;
-        margin-inline-end: var(--space-6);
         color: var(--text3);
       }
     }
