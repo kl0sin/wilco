@@ -4536,7 +4536,7 @@ const FROZEN_DELIVERY_PAGE = {
   keyline: 'FLT-449in',
   title: 'Sign-in loop with single sign-on',
   // Code and releases, delivery 2: "Copy branch name" beside the copy line, both said by toast (the copy button's inline "Copied" no longer here).
-  row: 'To do Send to ReopenedCopy line for assistantCopy branch nameAssigned to Piotr',
+  row: 'To do Send to In progressCopy line for assistantCopy branch nameAssigned to Piotr',
   terms: [
     'Status',
     'Assignee',

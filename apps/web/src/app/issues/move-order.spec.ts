@@ -92,6 +92,91 @@ describe('orderTargets', () => {
     expect(reversed.allowed[0]?.transition.name).toBe('Send to QA');
   });
 
+  describe('the next step from a to-do status (flow scan 2026-12-18: Send to Reopened)', () => {
+    const anyMove = (current: string) => issueIn(current, FLEET.transitions.slice());
+    const preselected = (project: ProjectDetail, issue: ReturnType<typeof issueIn>) =>
+      project.statuses.find((each) => each.id === orderTargets(project, issue).preselect)?.name ??
+      null;
+
+    it('skips a sibling to-do status: To do and Reopened go to In progress', () => {
+      expect(preselected(FLEET, anyMove('To do'))).toBe('In progress');
+      expect(preselected(FLEET, anyMove('Reopened'))).toBe('In progress');
+    });
+
+    it('keeps the nearest step from any other category: In progress goes to Code review', () => {
+      expect(preselected(FLEET, anyMove('In progress'))).toBe('Code review');
+    });
+
+    it('takes the first forward target when every one is a to-do status', () => {
+      const issue = issueIn('To do', [from(null, 'Reopened'), from(null, 'Done')]);
+      expect(preselected(FLEET, issue)).toBe('Reopened');
+    });
+
+    it('goes To do to Doing in a simple project (Depot floor)', () => {
+      const statuses = (['To do', 'Doing', 'Done'] as const).map((name, at) => ({
+        id: `depot-${at}`,
+        name,
+        category: (['todo', 'in_progress', 'done'] as const)[at]!,
+        color: 'st-todo',
+        resolutions: [],
+      }));
+      const depot: ProjectDetail = {
+        ...FLEET,
+        key: 'DPF',
+        statuses,
+        transitions: statuses.map((each) => ({
+          id: `to ${each.id}`,
+          name: each.name,
+          fromStatusId: null,
+          toStatusId: each.id,
+        })),
+      };
+      const issue = fleetIssue({
+        status: statuses[0]!,
+        transitions: depot.transitions.filter((each) => each.toStatusId !== statuses[0]!.id),
+      });
+      expect(preselected(depot, issue)).toBe('Doing');
+    });
+
+    it('still preselects nothing on a done issue', () => {
+      expect(orderTargets(FLEET, anyMove('Done')).preselect).toBeNull();
+    });
+
+    it('keeps an idea’s stages one by one: its second stage is a to-do status too', () => {
+      const stages = (
+        [
+          ['New, waiting to be looked at', 'todo'],
+          ['Being worked out', 'todo'],
+          ['Being built', 'in_progress'],
+          ['Shipped', 'done'],
+        ] as const
+      ).map(([name, category], at) => ({
+        id: `stage-${at}`,
+        name,
+        category,
+        color: 'st-todo',
+        resolutions: [],
+      }));
+      const ideas: ProjectDetail = {
+        ...FLEET,
+        key: 'IDEA',
+        kind: 'ideas',
+        statuses: stages,
+        transitions: stages.map((each) => ({
+          id: `to ${each.id}`,
+          name: each.name,
+          fromStatusId: null,
+          toStatusId: each.id,
+        })),
+      };
+      const idea = fleetIssue({
+        status: stages[0]!,
+        transitions: ideas.transitions.filter((each) => each.toStatusId !== stages[0]!.id),
+      });
+      expect(preselected(ideas, idea)).toBe('Being worked out');
+    });
+  });
+
   it('leaves out a target the project no longer has', () => {
     const project: ProjectDetail = {
       ...FLEET,

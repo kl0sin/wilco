@@ -421,13 +421,13 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   const route = 'Route sheet prints the stops twice';
   const routeKey = await addIssue(route);
   await showIssue(routeKey, route);
-  // ⌘K ↵ opens Move with the forward status selected (the nearest after To do), and ↵ moves the issue there: the pill and the history show it.
+  // ⌘K ↵ opens Move with the forward status selected (from To do the nearest that is not to-do: In progress, not Reopened beside it), and ↵ moves the issue there: the pill and the history show it.
   await openMenu();
   await expect(selected(page)).toContainText(`Move ${routeKey} to`);
   await page.keyboard.press('Enter');
   await expect(crumbs).toHaveText(`Move ${routeKey} to`);
   await expect(field(page)).toHaveAttribute('aria-label', `Move ${routeKey} to: Pick a status`);
-  await expect(selected(page)).toContainText('Reopened');
+  await expect(selected(page)).toContainText('In progress');
   await expect(menu(page).getByText('Now To do')).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -436,10 +436,10 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();
-  await expect(said).toHaveText(`Moved ${routeKey} to Reopened.`);
-  await expect(page.locator('#status-button')).toContainText('Reopened');
-  await expect(page.locator('ol[aria-label="Activity"]')).toContainText('Reopened');
-  expect((await issueNow(routeKey)).status.name).toBe('Reopened');
+  await expect(said).toHaveText(`Moved ${routeKey} to In progress.`);
+  await expect(page.locator('#status-button')).toContainText('In progress');
+  await expect(page.locator('ol[aria-label="Activity"]')).toContainText('In progress');
+  expect((await issueNow(routeKey)).status.name).toBe('In progress');
 
   // A status that asks for a resolution: its own step, nothing selected, Enter says so, then the chosen resolution moves it.
   await openMenu();

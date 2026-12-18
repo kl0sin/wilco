@@ -575,7 +575,7 @@ export class IssueWork {
   protected readonly canDelete = computed(
     () => this.canUpdate() && this.store.project()?.role === 'Admin',
   );
-  /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
+  /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, from a to-do status the first that is not to-do, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
   protected readonly next = computed(() => {
     const issue = this.store.issue();
     const project = this.store.project();
