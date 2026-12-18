@@ -218,6 +218,23 @@ test.describe('the pane on the backlog', () => {
     await expect(page).toHaveURL(new RegExp(`peek=${k['b1']}$`));
     await page.keyboard.press('k');
     await expect(page).toHaveURL(new RegExp(`peek=${k['a2']}$`));
+    // A size picked in the pane (flow fixes 2026-12-18): focus on the pane, and J walks on at once.
+    await expect(pane(page).locator('app-details-rail')).toBeVisible();
+    await pane(page)
+      .getByRole('complementary', { name: 'Details' })
+      .getByRole('button', { name: /^Size: / })
+      .click();
+    const sized = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' && response.url().includes(`/issues/${k['a2']}`),
+    );
+    await page.getByRole('option', { name: /^Small$/ }).click();
+    expect((await sized).ok()).toBe(true);
+    await expect(pane(page)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(page).toHaveURL(new RegExp(`peek=${k['b1']}$`));
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`peek=${k['a2']}$`));
     // The backlog's last row says its edge.
     const order = await page
       .locator('section[aria-labelledby="wl-backlog-pane"] a[data-peek]')

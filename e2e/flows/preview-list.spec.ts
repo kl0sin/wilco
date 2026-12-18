@@ -465,6 +465,62 @@ test.describe('the pane on the issue list', () => {
     await context.close();
   });
 
+  // Flow fixes 2026-12-18, items 1 and 2: a pick in the pane gives focus to the pane, so J and K go on at once; an issue the pick takes out of a filtered list keeps its place in the walk.
+  test('after a pick in the pane J and K walk at once, and an issue the pick takes out of the list keeps its place in the walk', async ({
+    browser,
+  }) => {
+    const { context, page } = await as(browser, PIOTR);
+    await page.goto(`/projects/${DSP}/issues?assignee=none`);
+    await expect(page.getByText('Showing issues nobody is assigned to.')).toBeVisible();
+    const order = await page
+      .locator('a[data-peek]')
+      .evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset['peek']!));
+    // The newest three, never the epic (made first), which shows no Size until it has one.
+    const [before, mid, after] = order.slice(0, 3) as [string, string, string];
+    await row(page, mid).focus();
+    await page.keyboard.press(' ');
+    await expect(page).toHaveURL(new RegExp(`peek=${mid}$`));
+    await expect(pane(page).locator('app-details-rail')).toBeVisible();
+    const details = pane(page).getByRole('complementary', { name: 'Details' });
+    const pick = async (button: RegExp, option: RegExp) => {
+      await details.getByRole('button', { name: button }).click();
+      const done = answered(page, 'PATCH', `/issues/${mid}`);
+      await page.getByRole('option', { name: option }).first().click();
+      expect((await done).ok(), String(option)).toBe(true);
+    };
+
+    // A size picked: focus on the pane, and J walks on at once; K comes back.
+    await pick(/^Size: /, /^Small$/);
+    await expect(pane(page)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(page).toHaveURL(new RegExp(`peek=${after}$`));
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`peek=${mid}$`));
+    await expect(pane(page).locator('app-details-rail')).toBeVisible();
+
+    // Assigned: the issue leaves "nobody is assigned", the pane stays on it, and J and K walk on from the place it had.
+    await pick(/^Assignee: /, new RegExp(`^${PIOTR.name}`));
+    await expect(row(page, mid)).toHaveCount(0);
+    await expect(pane(page)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(page).toHaveURL(new RegExp(`peek=${after}$`));
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`peek=${mid}$`));
+    await page.keyboard.press('k');
+    await expect(page).toHaveURL(new RegExp(`peek=${before}$`));
+
+    // The issue as it was, for the other cases of this file.
+    const { version } = (await (await page.request.get(`/api/v1/issues/${mid}`)).json()) as {
+      version: number;
+    };
+    const undone = await page.request.patch(`/api/v1/issues/${mid}`, {
+      data: { version, assigneeId: null, size: null },
+      headers: origin(page),
+    });
+    expect(undone.ok()).toBe(true);
+    await context.close();
+  });
+
   test('Enter, a double click and Cmd/Ctrl-click go to the page', async ({ browser }) => {
     const { context, page } = await as(browser, PIOTR);
     const key = keys[TITLES[0]]!;

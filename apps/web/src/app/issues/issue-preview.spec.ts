@@ -1,3 +1,4 @@
+import { InteractivityChecker } from '@angular/cdk/a11y';
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { CUSTOM_ELEMENTS_SCHEMA, Component, Injector, getDebugNode, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -1248,5 +1249,50 @@ describe('IssuePreview, the @ picker in the pane and the modal (For you plan, ta
         text.editor.state.doc.textContent,
         gesture.close.mock.calls.length,
       ]).toEqual([null, true, '@an', 0]);
+    });
+});
+
+// Flow fixes 2026-12-18, item 1: after a pick in the frame, J and K walk at once. The pickers' triggers keep their letters (`page-keys.ts`), so a pick hands focus to the frame itself; Escape and Tab leave it on the trigger.
+describe('IssuePreview, a pick in the frame (flow fixes 2026-12-18)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+
+  for (const frame of ['pane', 'modal'] as const)
+    it(`in the ${frame}, a pick gives focus to the frame, where J and K walk; Escape leaves it on the trigger`, async () => {
+      // The dialog's element keeps its tabindex as in a browser: jsdom draws nothing, so the CDK would think it unfocusable and take the tabindex away on its first blur.
+      vi.spyOn(InteractivityChecker.prototype, 'isFocusable').mockReturnValue(true);
+      const { tick, el } = await render(
+        { 'PATCH /issues/FLT-450': ok({ ...ONE, version: ONE.version + 1, priority: 'low' }) },
+        { frame },
+      );
+      await tick(200);
+      const holder =
+        frame === 'pane'
+          ? el.querySelector<HTMLElement>('.wl-issue-preview section')!
+          : document.querySelector<HTMLElement>('.wl-issue-modal section.modal')!;
+      const trigger = () =>
+        [...holder.querySelectorAll('dt')]
+          .find((each) => each.textContent?.trim() === 'Priority')!
+          .nextElementSibling!.querySelector<HTMLElement>('button[aria-haspopup="listbox"]')!;
+      trigger().click();
+      await tick(0);
+      // Highest, High, Medium, Low, Lowest: Low.
+      document.querySelectorAll<HTMLElement>('[role="option"]')[3]!.click();
+      await tick(0);
+      expect(document.activeElement).toBe(holder);
+      trigger().click();
+      await tick(0);
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          keyCode: 27,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await tick(0);
+      expect(document.activeElement).toBe(trigger());
     });
 });
