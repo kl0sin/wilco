@@ -105,6 +105,13 @@ describe('a private project leaks nowhere', () => {
     ['POST', '/issues/SEC-1/release/undo', '/issues/NOPE-1/release/undo', { previous: null }],
     ['GET', '/issues/SEC-1/code', '/issues/NOPE-1/code', undefined],
     ['GET', '/issues/SEC-1/epic-branch', '/issues/NOPE-1/epic-branch', undefined],
+    ['GET', '/issues/SEC-1/epic-branch/choices', '/issues/NOPE-1/epic-branch/choices', undefined],
+    [
+      'PUT',
+      '/issues/SEC-1/epic-branch',
+      '/issues/NOPE-1/epic-branch',
+      { repository: 'dispatch-team/dispatch-web', branch: 'release/x' },
+    ],
     ['GET', '/projects/SEC/code', '/projects/NOPE/code', undefined],
     ['PATCH', '/projects/SEC/code', '/projects/NOPE/code', { version: 1, branchPrefix: 'x/' }],
     [

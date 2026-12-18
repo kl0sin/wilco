@@ -146,6 +146,8 @@ export type AuditDetails = {
   code_release_changed: { releaseId?: string; fields?: ('name' | 'target')[] };
   code_release_issues_changed: { releaseId?: string | null; issueIds?: string[] };
   code_release_suggestion_answered: { suggestionId?: string; answer?: 'move' | 'keep' };
+  // The epic's branch set by hand (epic's branch design, "Permissions and privacy"): the epic is the target, the repository by id and the branch name (null: the setting cleared). Absent on a refusal. Not in CONFIG_ACTIONS, and no Activity line on the epic.
+  epic_branch_set: { repositoryId?: string; branch?: string | null };
   // Rules that move issues with their code (code rules design, decision 10): the rule by id, which parts changed and its switch, never a branch, a status or an environment by name. The target is the project. Unlike the other code settings these are in CONFIG_ACTIONS: a rule changes issues, so Settings › Changes shows who set it up.
   code_rule_added: { ruleId?: string };
   code_rule_changed: { ruleId?: string; fields?: string[]; enabled?: boolean };
@@ -272,6 +274,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   code_release_changed: ['releaseId', 'fields'],
   code_release_issues_changed: ['releaseId', 'issueIds'],
   code_release_suggestion_answered: ['suggestionId', 'answer'],
+  epic_branch_set: ['repositoryId', 'branch'],
   code_rule_added: ['ruleId'],
   code_rule_changed: ['ruleId', 'fields', 'enabled'],
   code_rule_removed: ['ruleId'],

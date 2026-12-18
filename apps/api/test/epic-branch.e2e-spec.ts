@@ -1,6 +1,7 @@
 import {
   type CodeEpicBranch,
   type CodeEpicPart,
+  codeEpicBranchChoicesSchema,
   codeEpicBranchSchema,
   type Issue,
   issueSchema,
@@ -8,7 +9,7 @@ import {
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
-import { rows } from './support/db.js';
+import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import {
   type CommitArg,
@@ -468,6 +469,160 @@ describe("the epic's branch", () => {
         unbranched: [],
         children: [],
       });
+    });
+  });
+
+  describe('set by hand', () => {
+    let yard: Issue;
+    let gate: Issue;
+    const put = (key: string, body: object, who: Person = tom) =>
+      as(who).put(`/issues/${key}/epic-branch`, body);
+
+    beforeAll(async () => {
+      yard = await makeEpic('Yard handover');
+      gate = await create({ title: 'Open the yard gate', parentId: yard.id });
+      await push(DISPATCH_WEB, branchOf(yard, 'yard'), [{ message: 'Start the yard' }]);
+      await pull(DISPATCH_WEB, {
+        number: 401,
+        title: `${gate.key} Open the yard gate`,
+        head: branchOf(gate, 'gate'),
+        base: 'release/yard-sync',
+        openedAt: '2026-12-19T09:00:00Z',
+        merged: { at: '2026-12-19T10:00:00Z', by: 'piotr', sha: sha('merge:401') },
+      });
+    });
+
+    it('a Member sets and clears the branch', async () => {
+      const before = (await auditRows('epic_branch_set')).length;
+      const set = codeEpicBranchSchema.parse(
+        (
+          await put(yard.key, {
+            repository: DISPATCH_WEB.fullName,
+            branch: 'release/yard-sync',
+          }).expect(200)
+        ).body,
+      );
+      expect(set.repositories).toMatchObject([
+        {
+          repository: DISPATCH_WEB.fullName,
+          branch: 'release/yard-sync',
+          found: 'hand',
+          deleted: false,
+          // No stored row for the branch: the first pull request into it.
+          startedAt: '2026-12-19T09:00:00.000Z',
+          parts: [{ key: gate.key, standing: 'in', pullRequest: { number: 401 } }],
+        },
+      ]);
+      expect(await read(yard.key)).toEqual(set);
+      // The same again is no change.
+      await put(yard.key, {
+        repository: DISPATCH_WEB.fullName,
+        branch: 'release/yard-sync',
+      }).expect(200);
+      const choices = codeEpicBranchChoicesSchema.parse(
+        (await as(tom).get(`/issues/${yard.key}/epic-branch/choices`).expect(200)).body,
+      );
+      expect(choices.repositories.map((r) => r.repository)).toEqual([
+        DISPATCH_API.fullName,
+        DISPATCH_WEB.fullName,
+      ]);
+      const web = choices.repositories[1]!;
+      expect(web.set).toBe('release/yard-sync');
+      expect(web.offered[0]).toBe('release/yard-sync');
+      expect(web.offered).toContain(BRANCH);
+      expect(web.offered).not.toContain('main');
+      expect(new Set(web.offered).size).toBe(web.offered.length);
+      expect(choices.repositories[0]!.set).toBeNull();
+
+      const cleared = codeEpicBranchSchema.parse(
+        (await put(yard.key, { repository: DISPATCH_WEB.fullName, branch: null }).expect(200)).body,
+      );
+      expect(cleared.repositories).toMatchObject([
+        { branch: branchOf(yard, 'yard'), found: 'key', parts: [] },
+      ]);
+      await put(yard.key, { repository: DISPATCH_WEB.fullName, branch: null }).expect(200);
+      const audit = (await auditRows('epic_branch_set')).slice(before);
+      expect(
+        audit.map((a) => [a.outcome, a.actor_id, a.target_type, a.target_id, a.details]),
+      ).toEqual([
+        [
+          'success',
+          tom.userId,
+          'issue',
+          yard.id,
+          { repositoryId: ids.get(DISPATCH_WEB.id), branch: 'release/yard-sync' },
+        ],
+        [
+          'success',
+          tom.userId,
+          'issue',
+          yard.id,
+          { repositoryId: ids.get(DISPATCH_WEB.id), branch: null },
+        ],
+      ]);
+    });
+
+    it('refusals', async () => {
+      const web = DISPATCH_WEB.fullName;
+      const fields = async (body: object) =>
+        (await put(yard.key, body).expect(422)).body as { code: string; fields: object };
+      expect(await fields({ repository: 'dispatch-team/harbour-api', branch: 'x' })).toMatchObject({
+        code: 'validation_failed',
+        fields: { repository: 'not_used' },
+      });
+      expect(await fields({ repository: web, branch: 'main' })).toMatchObject({
+        fields: { branch: 'default_branch' },
+      });
+      for (const branch of ['a b', 'a..b', ''])
+        expect(Object.keys((await fields({ repository: web, branch })).fields)).toEqual(['branch']);
+      await put('DSP-221', { repository: web, branch: 'release/x' }).expect(404);
+      await as(tom).get('/issues/DSP-221/epic-branch/choices').expect(404);
+
+      // Harbour (HRB) is private and uses dispatch-web; Piotr only views it.
+      await as(f.anna)
+        .post('/projects', {
+          key: 'HRB',
+          name: 'Harbour',
+          template: 'software',
+          visibility: 'private',
+        })
+        .expect(201);
+      await as(f.anna)
+        .put(`/projects/HRB/members/${f.piotr.userId}`, { role: 'Viewer' })
+        .expect(200);
+      const { version } = (await as(f.anna).get('/projects/HRB/code').expect(200)).body as {
+        version: number;
+      };
+      await as(f.anna)
+        .put('/projects/HRB/code/repositories', {
+          version,
+          repositoryIds: [ids.get(DISPATCH_WEB.id)],
+        })
+        .expect(200);
+      const type = projectDetailSchema
+        .parse((await as(f.anna).get('/projects/HRB').expect(200)).body)
+        .types.find((t) => t.level === 'epic')!.id;
+      const berths = await create({ title: 'Berths for the night shift', typeId: type }, 'HRB');
+      const before = (await auditRows('epic_branch_set')).length;
+      const denied = await put(berths.key, { repository: web, branch: 'release/berths' }, f.piotr);
+      expect(denied.status).toBe(403);
+      await as(f.piotr).get(`/issues/${berths.key}/epic-branch/choices`).expect(200);
+      expect((await auditRows('epic_branch_set')).slice(before)).toMatchObject([
+        { outcome: 'denied', actor_id: f.piotr.userId, target_id: berths.id },
+      ]);
+      const configVersion = (
+        (await as(f.anna).get('/projects/HRB/settings').expect(200)).body as {
+          project: { configVersion: number };
+        }
+      ).project.configVersion;
+      await as(f.anna).post('/projects/HRB/archive', { version: configVersion }).expect(200);
+      expect(
+        (await put(berths.key, { repository: web, branch: 'release/berths' }, f.anna).expect(409))
+          .body,
+      ).toMatchObject({ code: 'project_archived' });
+      expect(
+        await rows(sql`select * from epic_branch where issue_id = ${berths.id}::uuid`),
+      ).toEqual([]);
     });
   });
 });

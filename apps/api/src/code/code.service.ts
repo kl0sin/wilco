@@ -12,6 +12,8 @@ import {
   type CodeGithubHealth,
   type CodeDirectCommits,
   type CodeEpicBranch,
+  type CodeEpicBranchChoices,
+  type CodeEpicBranchSet,
   type CodeIssue,
   type CodeProject,
   type CodePullRequest,
@@ -33,7 +35,7 @@ import { forbidden, apiError } from '../http/api-error.js';
 import { readerIssue } from '../for-you/seen.service.js';
 import { issueNotFound } from '../issues/issue.service.js';
 import { configCommandAnswering, type RecordChange } from '../projects/config-command.js';
-import { epicBranch } from './epic-branch.js';
+import { epicBranch, epicBranchChoices, setEpicBranch } from './epic-branch.js';
 import { branchMatches } from './environments.service.js';
 import {
   appJwt,
@@ -102,6 +104,23 @@ export class CodeService {
   /** `GET /issues/:key/epic-branch`: a reader of the epic; a standard issue, a hidden, missing or deleted one, or an Ideas project's, is the missing issue's 404. */
   async epicBranch(access: Access, key: string): Promise<CodeEpicBranch> {
     const { id } = await readerIssue(this.db, access, key);
+    return epicBranch(this.db, id);
+  }
+
+  /** `GET /issues/:key/epic-branch/choices`: a reader of the epic, as the read. */
+  async epicBranchChoices(access: Access, key: string): Promise<CodeEpicBranchChoices> {
+    const { id } = await readerIssue(this.db, access, key);
+    return epicBranchChoices(this.db, id);
+  }
+
+  /** `PUT /issues/:key/epic-branch`: a reader of the epic who may edit it (`setEpicBranch`); answers the read. */
+  async setEpicBranch(
+    access: Access,
+    key: string,
+    body: CodeEpicBranchSet,
+  ): Promise<CodeEpicBranch> {
+    const { id } = await readerIssue(this.db, access, key);
+    await setEpicBranch(this.db, this.audit, access, key, id, body);
     return epicBranch(this.db, id);
   }
 

@@ -1,15 +1,27 @@
 import {
   type CodeActor,
   type CodeEpicBranch,
+  type CodeEpicBranchChoices,
+  type CodeEpicBranchSet,
   type CodeEpicPart,
   type CodeEpicRepository,
   type CodeEpicStanding,
   EPIC_COLORS,
   type EpicColor,
+  type Visibility,
 } from '@wilco/contracts';
+import { subject } from '@casl/ability';
 import { type Kysely, sql } from 'kysely';
+import { allowed } from '../access/ability.js';
+import type { Access } from '../access/access.js';
+import { stillActive } from '../access/still-active.js';
+import { lockVisibleProject } from '../access/visible-projects.js';
+import { type AuditLogService, Denied, byCaller } from '../audit/audit-log.service.js';
 import type { DB } from '../db/db.types.js';
+import { validationFailed } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
+import { parseIssueKey } from '../issues/issue-key.js';
+import { settingsError } from '../projects/config-command.js';
 import { actorNames, usedRepositories } from './code.service.js';
 
 // The epic's branch (design 2026-12-18-wilco-epic-branch, "How the page decides"): per repository the project uses, the branch the team merges the epic's children into, found by the epic's key in its name or set by hand; each child's standing there; the merges of the branch into the default branch; and the commits first pushed to it that name no issue. Only what the webhook already stores; the web builds every word.
@@ -153,8 +165,8 @@ const LOOSE = 100;
 // ponytail: a fixed window; a branch with more than 200 merges of main among its newest commits shows fewer than 100.
 const LOOSE_WINDOW = LOOSE + 200;
 
-/** `codeEpicBranchSchema` for a live epic of a delivery project (anything else is the missing issue's 404). */
-export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEpicBranch> {
+/** A live epic of a delivery project, or the missing issue's 404 (a standard issue, a deleted one, an Ideas project's). */
+async function liveEpic(db: Kysely<DB>, epicId: string) {
   const epic = await db
     .selectFrom('issue as i')
     .innerJoin('project as p', 'p.id', 'i.project_id')
@@ -174,6 +186,16 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
     .executeTakeFirstOrThrow();
   if (epic.kind !== 'delivery' || epic.level !== 'epic' || epic.deleted_at !== null)
     throw issueNotFound();
+  return epic;
+}
+
+/** The repositories a project uses now, by name. */
+const usedByName = async (db: Kysely<DB>, projectId: string) =>
+  (await usedRepositories(db, projectId)).sort((a, b) => a[1].localeCompare(b[1]));
+
+/** `codeEpicBranchSchema` for a live epic of a delivery project (anything else is the missing issue's 404). */
+export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEpicBranch> {
+  const epic = await liveEpic(db, epicId);
   const answer: CodeEpicBranch = {
     connected: false,
     epic: {
@@ -186,9 +208,7 @@ export async function epicBranch(db: Kysely<DB>, epicId: string): Promise<CodeEp
     unbranched: [],
     children: [],
   };
-  const used = (await usedRepositories(db, epic.project_id)).sort((a, b) =>
-    a[1].localeCompare(b[1]),
-  );
+  const used = await usedByName(db, epic.project_id);
   if (used.length === 0) return answer;
   answer.connected = true;
   const usedIds = used.map(([id]) => id);
@@ -552,3 +572,139 @@ const copyElsewhere = (c: ReturnType<typeof sql.ref>, seenAt: ReturnType<typeof 
       and coalesce(o.author_login, o.author_name) = coalesce(${c}.author_login, ${c}.author_name)
       and obc.first_seen_at < ${seenAt}
   )`;
+
+// The branches the form offers in one repository: the base branches of its pull requests other than its default branch, newest pull request first.
+const OFFERED = 50;
+
+/** `codeEpicBranchChoicesSchema`: per repository the project uses, the branch set by hand and the branches offered. */
+export async function epicBranchChoices(
+  db: Kysely<DB>,
+  epicId: string,
+): Promise<CodeEpicBranchChoices> {
+  const epic = await liveEpic(db, epicId);
+  const used = await usedByName(db, epic.project_id);
+  const repositories: CodeEpicBranchChoices['repositories'] = [];
+  for (const [repositoryId, repository] of used) {
+    const set = await db
+      .selectFrom('epic_branch')
+      .select('branch')
+      .where('issue_id', '=', epicId)
+      .where('repository_id', '=', repositoryId)
+      .executeTakeFirst();
+    const { rows } = await sql<{ base_branch: string }>`
+      select p.base_branch from code_pull_request p join code_repository r on r.id = p.repository_id
+      where p.repository_id = ${repositoryId}::uuid and p.base_branch <> coalesce(r.default_branch, 'main')
+      group by p.base_branch order by max(p.opened_at) desc, p.base_branch limit ${OFFERED}`.execute(
+      db,
+    );
+    repositories.push({
+      repository,
+      set: set?.branch ?? null,
+      offered: rows.map((r) => r.base_branch),
+    });
+  }
+  return { repositories };
+}
+
+/** `PUT /issues/:key/epic-branch`: whoever may edit the epic sets its branch in a repository the project uses, or clears the setting (`branch: null`). Refusals in order: not an epic 404, no `update` on it 403 (recorded), an archived project 409, a repository the project does not use or its default branch 422. One audit row per change, none when nothing changes. Under the project's key share and the epic's row lock, as an issue edit. */
+export async function setEpicBranch(
+  db: Kysely<DB>,
+  audit: AuditLogService,
+  access: Access,
+  key: string,
+  epicId: string,
+  body: CodeEpicBranchSet,
+): Promise<void> {
+  const parsed = parseIssueKey(key);
+  if (!parsed) throw issueNotFound();
+  await audit.refusals(() =>
+    db.transaction().execute(async (trx) => {
+      const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
+      if (!project || project.kind !== 'delivery') throw issueNotFound();
+      const epic = await trx
+        .selectFrom('issue as i')
+        .innerJoin('issue_type as t', 't.id', 'i.type_id')
+        .select(['i.id', 't.level'])
+        .where('i.id', '=', epicId)
+        .where('i.project_id', '=', project.id)
+        .where('i.deleted_at', 'is', null)
+        .forNoKeyUpdate('i')
+        .executeTakeFirst();
+      if (!epic || epic.level !== 'epic') throw issueNotFound();
+      await stillActive(trx, access, project.id);
+      const target = { type: 'issue' as const, id: epicId };
+      if (
+        !allowed(
+          access.ability,
+          'update',
+          subject('Issue', {
+            id: epicId,
+            projectId: project.id,
+            projectVisibility: project.visibility as Visibility,
+          }),
+        )
+      )
+        throw new Denied({
+          action: 'epic_branch_set',
+          outcome: 'denied',
+          ...byCaller(access.caller),
+          target,
+          details: {},
+        });
+      if (project.archived_at !== null) throw settingsError.archived();
+      const repository = (await usedRepositories(trx, project.id)).find(
+        ([, name]) => name === body.repository,
+      );
+      if (repository === undefined) throw validationFailed({ repository: 'not_used' });
+      const [repositoryId] = repository;
+      const { default_branch } = await trx
+        .selectFrom('code_repository')
+        .select('default_branch')
+        .where('id', '=', repositoryId)
+        .executeTakeFirstOrThrow();
+      if (body.branch === (default_branch ?? 'main'))
+        throw validationFailed({ branch: 'default_branch' });
+      const stored = await trx
+        .selectFrom('epic_branch')
+        .select('branch')
+        .where('issue_id', '=', epicId)
+        .where('repository_id', '=', repositoryId)
+        .executeTakeFirst();
+      const { branch } = body;
+      if ((stored?.branch ?? null) === branch) return;
+      if (branch === null)
+        await trx
+          .deleteFrom('epic_branch')
+          .where('issue_id', '=', epicId)
+          .where('repository_id', '=', repositoryId)
+          .execute();
+      else
+        await trx
+          .insertInto('epic_branch')
+          .values({
+            issue_id: epicId,
+            repository_id: repositoryId,
+            branch,
+            set_by: access.caller.userId,
+          })
+          .onConflict((oc) =>
+            oc.columns(['issue_id', 'repository_id']).doUpdateSet({
+              branch,
+              set_by: access.caller.userId,
+              set_at: sql<Date>`now()`,
+            }),
+          )
+          .execute();
+      await audit.record(
+        {
+          action: 'epic_branch_set',
+          outcome: 'success',
+          ...byCaller(access.caller),
+          target,
+          details: { repositoryId, branch },
+        },
+        trx,
+      );
+    }),
+  );
+}

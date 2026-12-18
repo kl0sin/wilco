@@ -124,15 +124,27 @@ describe('code leaks', () => {
           .expect(201)
       ).body,
     );
-    const answers = [];
-    for (const path of [
-      `/issues/${epic.key}/epic-branch`,
-      '/issues/HRB-9999/epic-branch',
-      '/issues/NOPE-1/epic-branch',
-    ])
-      answers.push(seen(await as(tom).get(path)));
-    expect(answers[0]?.status).toBe(404);
-    for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]);
+    const before = (await auditRows()).length;
+    const body = { repository: DISPATCH_WEB.fullName, branch: 'release/berths' };
+    for (const [method, suffix] of [
+      ['get', ''],
+      ['get', '/choices'],
+      ['put', ''],
+    ] as const) {
+      const answers = [];
+      for (const key of [epic.key, 'HRB-9999', 'NOPE-1'])
+        answers.push(
+          seen(
+            method === 'get'
+              ? await as(tom).get(`/issues/${key}/epic-branch${suffix}`)
+              : await as(tom).put(`/issues/${key}/epic-branch`, body),
+          ),
+        );
+      expect(answers[0]?.status, `${method}${suffix}`).toBe(404);
+      for (const answer of answers.slice(1))
+        expect(answer, `${method}${suffix}`).toEqual(answers[0]);
+    }
+    expect((await auditRows()).length).toBe(before);
     expect(
       codeEpicBranchSchema.parse(
         (await as(f.piotr).get(`/issues/${epic.key}/epic-branch`).expect(200)).body,

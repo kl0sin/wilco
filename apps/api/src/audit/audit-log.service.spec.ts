@@ -94,6 +94,7 @@ describe('audit details', () => {
       code_release_changed: ['releaseId', 'fields'],
       code_release_issues_changed: ['releaseId', 'issueIds'],
       code_release_suggestion_answered: ['suggestionId', 'answer'],
+      epic_branch_set: ['repositoryId', 'branch'],
       code_rule_added: ['ruleId'],
       code_rule_changed: ['ruleId', 'fields', 'enabled'],
       code_rule_removed: ['ruleId'],

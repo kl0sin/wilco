@@ -366,6 +366,32 @@ export const codeEpicBranchSchema = z.strictObject({
 });
 export type CodeEpicBranch = z.infer<typeof codeEpicBranchSchema>;
 
+/** `PUT /issues/:key/epic-branch` (whoever may edit the epic; 409 `project_archived` in an archived project): sets the epic's branch in a repository the project uses, or clears the setting (`branch: null`) so it is found by the key again. Refused 422 `validation_failed` with `repository: 'not_used'` or `branch: 'default_branch'`. Answers `codeEpicBranchSchema`. */
+export const codeEpicBranchSetSchema = z.strictObject({
+  repository: z.string().check(z.minLength(1), z.maxLength(200)),
+  branch: z.nullable(
+    z.string().check(
+      z.minLength(1),
+      z.maxLength(255),
+      z.regex(/^\S+$/),
+      z.refine((b) => !b.includes('..'), { message: 'git' }),
+    ),
+  ),
+});
+export type CodeEpicBranchSet = z.infer<typeof codeEpicBranchSetSchema>;
+
+/** `GET /issues/:key/epic-branch/choices` (every reader of the epic): per repository the project uses, the branch set by hand or null, and the branches the form offers: the base branches of its pull requests other than its default branch, newest pull request first, at most 50. */
+export const codeEpicBranchChoicesSchema = z.strictObject({
+  repositories: z.array(
+    z.strictObject({
+      repository: z.string(),
+      set: z.nullable(z.string()),
+      offered: z.array(z.string()),
+    }),
+  ),
+});
+export type CodeEpicBranchChoices = z.infer<typeof codeEpicBranchChoicesSchema>;
+
 /* ===== Where the issue is: GET /issues/:key/environments ===== */
 
 /** How wilco knew the issue's code reached the environment: the merged pull request's merge commit (also when the push came before the `pull_request` closed event), a commit of its branch, its key in a commit message, its pull request's number ("(#128)") in one, or a promotion from the environment before (a merged pull request from that environment's branch into this one's, or a branch created at a commit already seen there). */
