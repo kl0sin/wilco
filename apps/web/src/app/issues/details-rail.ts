@@ -528,10 +528,12 @@ export class DetailsRail {
     return formatDay(iso, this.locale);
   }
   protected readonly noTargetWord = $localize`no target`;
-  /** The Release picker's choice, only when it differs from the issue's. */
+  /** The Release picker's choice, only when it differs from the issue's, or when it plans the next release the issue is in by fact (release planning design: "a change too"; it then stays when reopened). */
   readonly released = output<string | null>();
   protected pickRelease(name: string | null): void {
-    if (name !== (this.where()?.release?.name ?? null)) this.released.emit(name);
+    const release = this.where()?.release ?? null;
+    if (name !== (release?.name ?? null) || (name !== null && release?.byFact))
+      this.released.emit(name);
   }
   /** "staging · since yesterday": the furthest environment reached; null says "None yet". */
   protected readonly landed = computed(() => {

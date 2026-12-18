@@ -131,14 +131,14 @@ describe('IssuePage, its commands for the command menu', () => {
   afterEach(() => vi.restoreAllMocks());
 
   describe('Add to a release (release planning design, "The command menu")', () => {
-    const where = (release: string | null) => ({
+    const where = (release: string | null, byFact = false) => ({
       'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
       'GET /issues/FLT-449/environments': ok({
         ...DSP_260_WHERE,
         release:
           release === null
             ? null
-            : { name: release, state: 'planned', next: false, target: '2026-12-18', byFact: false },
+            : { name: release, state: 'planned', next: byFact, target: '2026-12-18', byFact },
       }),
     });
 
@@ -177,6 +177,17 @@ describe('IssuePage, its commands for the command menu', () => {
         release: '2.5',
         keys: ['FLT-449'],
       });
+    });
+
+    it('offers the next release itself to an issue in it by fact, which plans it there (release planning design: a change too)', async () => {
+      const { verb, step } = await render(REVIEW, { routes: where('2.5', true) });
+      expect(verb('add-to-release')?.value).toEqual({ kind: 'text', text: '2.5' });
+      expect(shape(step('add-to-release'))[0]!.options).toEqual([
+        '2.5 | next · target Fri 11 Dec',
+        '2.6 | target Fri 18 Dec',
+        '2.7 | no target yet',
+        'No release | stays out until someone plans it',
+      ]);
     });
 
     it('says None as its value for an issue in no release, and offers no No release', async () => {

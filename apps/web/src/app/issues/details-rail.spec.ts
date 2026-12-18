@@ -1014,6 +1014,25 @@ describe('DetailsRail, on an idea', () => {
     options()[3]!.click();
     await fixture.whenStable();
     expect(released).toHaveBeenCalledWith(null);
+    // The same release is no change for a planned issue, but plans one that is in it by fact (release planning design: "a change too").
+    released.mockClear();
+    release.querySelector('button')!.click();
+    await fixture.whenStable();
+    options()[1]!.click();
+    await fixture.whenStable();
+    expect(released).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('environments', {
+      ...DSP_247_WHERE,
+      release: { ...DSP_247_WHERE.release!, byFact: true },
+    });
+    await fixture.whenStable();
+    release.querySelector('button')!.click();
+    await fixture.whenStable();
+    options()[1]!.click();
+    await fixture.whenStable();
+    expect(released).toHaveBeenCalledWith('2.6');
+    fixture.componentRef.setInput('environments', DSP_247_WHERE);
+    await fixture.whenStable();
     const from = el.querySelector('.from-code')!;
     expect(tidy(from.querySelector('h3')?.textContent ?? '')).toBe('From the code');
     expect(tidy(from.querySelector('.say')?.textContent ?? '')).toBe(
