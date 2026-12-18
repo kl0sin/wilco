@@ -65,7 +65,7 @@ describe('audit details', () => {
       status_retired: ['statusId', 'movedTo', 'issuesMoved'],
       statuses_reordered: [],
       workflow_changed: ['statusIds'],
-      project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds'],
+      project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds', 'fields'],
       custom_field_created: ['type'],
       custom_field_changed: ['fields', 'optionIds'],
       custom_field_retired: [],
