@@ -190,6 +190,38 @@ describe('IssuePage, its commands for the command menu', () => {
       ]);
     });
 
+    it('reads where the issue is again when a move takes it into Done and out, so the release that holds it by fact is named at once (flow fix review I1)', async () => {
+      const joined = {
+        ...DSP_260_WHERE,
+        release: { name: '2.5', state: 'planned', next: true, target: null, byFact: true },
+      };
+      const done = {
+        ...REVIEW,
+        version: 4,
+        status: status('Done'),
+        resolvedAt: '2026-12-19T09:00:00.000Z',
+      };
+      const { step, server, fixture, verb } = await render(REVIEW, {
+        routes: {
+          'GET /projects/FLT/code': ok({ ...CODE_PROJECT, environments: [] }),
+          'GET /issues/FLT-449/environments': [ok(DSP_260_WHERE), ok(joined), ok(DSP_260_WHERE)],
+          'POST /issues/FLT-449/transition': [
+            ok(done),
+            ok({ ...REVIEW, version: 5, status: status('To do'), resolvedAt: null }),
+          ],
+        },
+      });
+      const reads = () =>
+        server.calls.filter((call) => call.path === '/issues/FLT-449/environments').length;
+      expect([reads(), verb('add-to-release')?.value]).toEqual([1, { kind: 'text', text: 'None' }]);
+      expect(await option(step('move'), 'Done').commit?.()).toBe(true);
+      await fixture.whenStable();
+      expect([reads(), verb('add-to-release')?.value]).toEqual([2, { kind: 'text', text: '2.5' }]);
+      expect(await option(step('move'), 'To do').commit?.()).toBe(true);
+      await fixture.whenStable();
+      expect([reads(), verb('add-to-release')?.value]).toEqual([3, { kind: 'text', text: 'None' }]);
+    });
+
     it('says None as its value for an issue in no release, and offers no No release', async () => {
       const { verb, step } = await render(REVIEW, { routes: where(null) });
       expect(verb('add-to-release')?.value).toEqual({ kind: 'text', text: 'None' });

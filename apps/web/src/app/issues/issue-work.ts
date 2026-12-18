@@ -1006,8 +1006,21 @@ export class IssueWork {
         untracked(() => {
           void this.code.loadProject(projectOf(key));
           void this.code.loadIssue(key);
-          void this.code.loadEnvironments(key);
         });
+    });
+    // Where it is depends on whether it is Done too (the next release's fact set, release planning design): a move into or out of Done, here or arriving live, reads it again (flow fix review I1).
+    const whereRead = computed(
+      () => {
+        const read = codeRead();
+        return read ? { ...read, done: this.store.issue()?.resolvedAt != null } : null;
+      },
+      {
+        equal: (a, b) => a?.key === b?.key && a?.level === b?.level && a?.done === b?.done,
+      },
+    );
+    effect(() => {
+      const key = whereRead()?.key;
+      if (key) untracked(() => void this.code.loadEnvironments(key));
     });
     // The issue's files, once a live issue is ready (a deleted issue's answer 404 to everyone, so they are not asked for).
     const filesKey = computed(() =>
