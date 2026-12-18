@@ -39,7 +39,7 @@ export type Config = {
   github: { url: string; apiUrl: string };
   // Where the files of attachments are kept, how large one may be and how much free space an upload must leave there (attachments design, "Volume and backups"): the directory absolute, the sizes in bytes.
   attachments: { dir: string; maxBytes: number; minFreeBytes: number };
-  // Email for Customer Service (Customer Service design, "Email"): an SMTP address and the From of every mail, both or neither. Without it a project cannot switch Customer Service on. `log:` (development only) sends nothing and logs each mail's kind.
+  // Email for Customer Service (Customer Service design, "Email"): an SMTP address and the From of every mail, both or neither. Without it a project cannot switch Customer Service on. `log:` (development only) sends nothing and logs each mail whole: its kind, recipient, subject and text, sign-in links included, so such a log is never shared.
   mail: { smtpUrl: string; from: string } | undefined;
 };
 

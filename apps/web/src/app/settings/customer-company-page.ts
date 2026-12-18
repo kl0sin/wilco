@@ -401,7 +401,7 @@ export const outsideDomain = (email: string, domain: string | null) =>
                       </button>
                     </div>
                   } @else {
-                    <p class="quiet" i18n>Every project is given.</p>
+                    <p class="quiet" i18n>Every project with Customer Service on is given.</p>
                   }
                 }
               </div>

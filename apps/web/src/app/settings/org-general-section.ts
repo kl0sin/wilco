@@ -139,7 +139,7 @@ export class OrgGeneralSection implements HasDraft {
 
   protected readonly place = placeOf;
 
-  /** "Wednesday, November 25, 7:00 AM there now", for the read-only list. */
+  /** "Wednesday, November 25, 07:00 there now", for the read-only list. */
   protected todayThere(zone: ZoneOption): string {
     return $localize`Today in the organisation is ${this.today(zone.value)}:day:, ${zone.time}:time: there now.`;
   }

@@ -126,16 +126,22 @@ export function previewOf(request: IssueRequest): string {
     </p>
     @if (parts().length) {
       <p class="targets">
-        <app-icon name="clock" [size]="14" />
+        <!-- A chip carries its own clock: the line's goes only before plain words, never two in a row (team review minor 12). -->
+        @if (!chip(parts()[0]!)) {
+          <app-icon name="clock" [size]="14" />
+        }
         @for (part of parts(); track $index) {
-          @if (!$first) {
-            <span class="dot" aria-hidden="true">·</span>
-          }
-          @if (part.tone && part.tone !== 'plain') {
-            <app-request-time [time]="{ text: part.text, short: null, tone: part.tone }" />
-          } @else {
-            <span>{{ part.text }}</span>
-          }
+          <!-- The dot goes with the part after it, so a line that wraps never ends in one (design review minor 10). -->
+          <span class="part">
+            @if (!$first) {
+              <span class="dot" aria-hidden="true">·</span>
+            }
+            @if (chip(part)) {
+              <app-request-time [time]="{ text: part.text, short: null, tone: part.tone! }" />
+            } @else {
+              <span>{{ part.text }}</span>
+            }
+          </span>
         }
       </p>
     }
@@ -174,6 +180,12 @@ export function previewOf(request: IssueRequest): string {
     .targets app-icon {
       color: var(--text3);
     }
+    .part {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-inline-size: 0;
+    }
     .dot {
       color: var(--text3);
     }
@@ -184,4 +196,6 @@ export class RequestLine {
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   protected readonly parts = computed(() => targetParts(this.request(), this.now(), this.locale));
+  /** A part drawn as the request's time chip, with its own clock. */
+  protected readonly chip = (part: TargetPart) => !!part.tone && part.tone !== 'plain';
 }

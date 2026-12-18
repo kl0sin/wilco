@@ -260,8 +260,10 @@ export const portalAddress = (origin: string) => `${origin}/support`;
       vertical-align: middle;
       overflow-wrap: anywhere;
     }
+    /* Every row as tall as one with its second line (a domain, "A person on their own"), so the rows are even (design review minor 8); a table row's height is its least. */
     tbody tr {
       position: relative;
+      block-size: calc(var(--lh-emphasis) + var(--lh-small) + 2 * var(--space-12));
     }
     tbody tr + tr td {
       box-shadow: var(--divider);
@@ -357,7 +359,9 @@ export const portalAddress = (origin: string) => `${origin}/support`;
       td {
         display: block;
       }
-      tr {
+      tr,
+      tbody tr {
+        block-size: auto;
         padding: var(--space-14) var(--space-20);
       }
       tbody tr + tr {

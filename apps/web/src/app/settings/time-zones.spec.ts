@@ -11,8 +11,8 @@ describe('time zones', () => {
       region: 'Asia',
       offset: 'GMT+9',
       minutes: 540,
-      time: '7:00 AM',
-      label: 'Tokyo, Asia, GMT+9, 7:00 AM',
+      time: '07:00',
+      label: 'Tokyo, Asia, GMT+9, 07:00',
     });
     expect(zoneOption('America/Argentina/Buenos_Aires', LATE)).toMatchObject({
       city: 'Buenos Aires',

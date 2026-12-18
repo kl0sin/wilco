@@ -72,7 +72,8 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
         [...tr.querySelectorAll('td')].map((td) => {
           // A face's drawn initial and a time's short form are not the cell's words.
           const words = td.cloneNode(true) as HTMLElement;
-          words.querySelectorAll('svg, .short').forEach((node) => node.remove());
+          // The narrow sheet's labels ("Raised by", "Has it") are its headers' words.
+          words.querySelectorAll('svg, .short, .label').forEach((node) => node.remove());
           return text(words);
         }),
       );
@@ -93,6 +94,14 @@ describe('RequestsPage (Customer Service plan, Task 9)', () => {
     ]);
     expect(rows('requests-replied')[0]?.[5]).toMatch(/^Replied \w{3} 16 Dec$/);
     expect(el.querySelector('a.row-link')?.getAttribute('href')).toBe('/issues/FLT-234');
+    // Below 760 px the heads are gone: each name says what it is (team review minor 10).
+    expect(
+      [
+        ...el
+          .querySelectorAll('section[aria-labelledby="requests-waiting"] tbody tr')[1]!
+          .querySelectorAll('.label'),
+      ].map((label) => text(label)),
+    ).toEqual(['Raised by', 'Has it']);
     expect(el.textContent).not.toMatch(/\b[23] (requests|waiting)\b/);
   });
 

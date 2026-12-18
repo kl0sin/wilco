@@ -172,6 +172,8 @@ import { RequestsStore } from './requests.store';
                 <td class="company"><app-request-mark [mark]="row.company.mark" /></td>
                 <td>
                   @if (row.requester; as person) {
+                    <!-- Without the column heads (below 760 px) each name says what it is, so who raised it and who has it read apart (team review minor 10). -->
+                    <span class="label" i18n>Raised by</span>
                     <span class="who"
                       ><app-customer-face [name]="person.name" [size]="20" />{{ person.name }}</span
                     >
@@ -179,6 +181,7 @@ import { RequestsStore } from './requests.store';
                 </td>
                 <td>
                   @if (row.assignee; as person) {
+                    <span class="label" i18n>Has it</span>
                     <span class="who"
                       ><app-face [person]="person" [size]="20" decorative />{{ person.name }}</span
                     >
@@ -324,6 +327,9 @@ import { RequestsStore } from './requests.store';
       line-height: var(--lh-small);
       color: var(--text2);
     }
+    .label {
+      display: none;
+    }
     /* Below 760 px of sheet each request is a block: key and title, then the company, who raised it, who has it and its time on one wrapping line. */
     @container sheet (width < 760px) {
       thead,
@@ -364,6 +370,11 @@ import { RequestsStore } from './requests.store';
       td.due {
         margin-inline-start: auto;
         text-align: start;
+      }
+      .label {
+        display: inline;
+        margin-inline-end: var(--space-6);
+        color: var(--text3);
       }
     }
   `,

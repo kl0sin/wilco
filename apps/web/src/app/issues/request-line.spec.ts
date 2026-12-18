@@ -137,5 +137,24 @@ describe('RequestLine', () => {
       'Raised by Lena P., Northwind Logistics, through support',
     );
     expect(el.querySelector('.targets app-request-time')?.getAttribute('data-tone')).toBe('soon');
+    // The chip carries its own clock: the line has none before it (team review minor 12).
+    expect(el.querySelectorAll('.targets > app-icon')).toHaveLength(0);
+    fixture.componentRef.setInput('request', {
+      ...REQUEST,
+      solveDueAt: '2026-12-21T14:00:00.000Z',
+    });
+    await fixture.whenStable();
+    // Each dot goes with the part after it, so a wrapped line never ends in one (design review minor 10).
+    const parts = [...el.querySelectorAll('.targets > .part')];
+    expect(parts.map((part) => part.firstElementChild?.className ?? '')).toEqual(['', 'dot']);
+    // Plain words first: the line's clock leads.
+    fixture.componentRef.setInput('request', {
+      ...REQUEST,
+      solveDueAt: '2026-12-21T14:00:00.000Z',
+      firstRepliedAt: '2026-12-17T09:50:00.000Z',
+      firstReplyMinutes: 30,
+    });
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.targets > app-icon')).toHaveLength(1);
   });
 });
