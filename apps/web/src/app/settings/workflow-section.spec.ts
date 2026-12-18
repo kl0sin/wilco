@@ -150,14 +150,22 @@ describe('WorkflowSection', () => {
     };
     const statuses = [...ALL, waiting];
     const { el } = await render(loaded(withRows(statuses.map(any), statuses)));
-    const board = [TO_DO, REOPENED, IN_PROGRESS, CODE_REVIEW, READY_FOR_QA, IN_QA, waiting, DONE, CLOSED];
+    const board = [
+      TO_DO,
+      REOPENED,
+      IN_PROGRESS,
+      CODE_REVIEW,
+      READY_FOR_QA,
+      IN_QA,
+      waiting,
+      DONE,
+      CLOSED,
+    ];
     expect([...el.querySelectorAll('app-status-flow [role="listitem"]')].map(text)).toEqual(
       board.map((status) => status.name),
     );
     expect(
-      [...el.querySelectorAll('button')]
-        .map(text)
-        .filter((name) => name?.startsWith('Can reach')),
+      [...el.querySelectorAll('button')].map(text).filter((name) => name?.startsWith('Can reach')),
     ).toEqual(board.map((status) => `Can reach ${status.name} from`));
   });
 

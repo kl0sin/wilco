@@ -2211,7 +2211,11 @@ describe('IssuePage, its states', () => {
         'GET /projects/FLT': project,
       });
       const link = el.querySelector('app-page-state a');
-      ways.push([text(el.querySelector('app-page-state .wl-lead')), text(link), link?.getAttribute('href')]);
+      ways.push([
+        text(el.querySelector('app-page-state .wl-lead')),
+        text(link),
+        link?.getAttribute('href'),
+      ]);
       vi.restoreAllMocks();
     }
     const said =
