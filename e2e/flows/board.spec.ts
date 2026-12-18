@@ -1473,6 +1473,33 @@ test('scrolls the strip down and sideways while a card is dragged near its edges
     expect(await scrolled()).toEqual(stopped);
     await page.mouse.up();
     expect(sentBody).toBeNull();
+
+    // Pushed past the strip's edge, onto the folded Done rail and beyond it to the window's edge: the strip scrolls on (flow scan 2026-12-18). Let go past the rail, the card goes home and nothing is written; only a release on the rail itself is a drop into Done.
+    await page.getByRole('button', { name: 'Fold the Done column' }).click();
+    await expect(page.getByRole('button', { name: 'Show the Done column' })).toBeVisible();
+    expect(
+      await strip.evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBeGreaterThan(100);
+    const rail = (await page.getByRole('button', { name: 'Show the Done column' }).boundingBox())!;
+    expect(rail.width).toBeLessThan(80);
+    for (const x of [rail.x + rail.width / 2, page.viewportSize()!.width - 2]) {
+      sentBody = null;
+      await strip.evaluate((element) => element.scrollTo(0, 0));
+      await lift(`${KEY}-3`);
+      await page.mouse.move(x, box.y + box.height / 2, { steps: 15 });
+      await expect.poll(async () => (await scrolled()).left).toBeGreaterThan(50);
+      if (x > rail.x + rail.width) {
+        await page.mouse.up();
+        await expect(page.locator('.wl-lifted')).toHaveCount(0);
+        await expect(card(page, `${KEY}-3`)).toBeVisible();
+      } else {
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.wl-lifted')).toHaveCount(0);
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(300);
+      expect(sentBody).toBeNull();
+    }
   } finally {
     await archive(page, KEY);
   }

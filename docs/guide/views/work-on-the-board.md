@@ -48,7 +48,7 @@ The board follows other people's and assistants' changes without a reload. A car
 
 ## Move a card
 
-Drag the card to another column. Columns the workflow does not allow from the card's status say "The workflow does not go here from Reopened." while you drag. Drag a card up or down its column to change its place.
+Drag the card to another column. Columns the workflow does not allow from the card's status say "The workflow does not go here from Reopened." while you drag. Drag a card up or down its column to change its place. To reach a column out of sight, hold the card at the board's edge: the columns scroll, also while you hold it over the folded **Done** rail or past it. Only a card let go on the rail itself goes to Done.
 
 Or use the keyboard: Alt and an arrow (Option and an arrow on a Mac) on a card moves it up or down its column, or to the next column the workflow allows on the left or right.
 

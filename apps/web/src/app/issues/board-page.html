@@ -366,8 +366,8 @@
         </div>
       } @else {
         <div class="body board" [class.wl-fade-in]="waited()" [class.wl-arrive]="arriving()">
-          <!-- The strip is the board's one scroller: the drag scrolls it near its edges. -->
-          <div class="strip" role="region" aria-label="Board columns" i18n-aria-label>
+          <!-- The strip is the board's one scroller: the drag scrolls it near its edges, and past its end over the folded Done rail (data-reach). -->
+          <div class="strip" data-reach role="region" aria-label="Board columns" i18n-aria-label>
             <div class="columns">
               @for (column of columns(); track column.status.id) {
                 <app-board-column
