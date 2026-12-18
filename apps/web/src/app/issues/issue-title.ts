@@ -3,7 +3,7 @@ import { Component, ElementRef, inject, input, output, viewChild } from '@angula
 import { InputDirective } from '../ui/atoms/input';
 import { ID_PREFIX } from './id-prefix';
 
-/** The issue's h1 (issue-c frames 01, 06 and 08), an h2 at `level` 2 (a preview, where the view's h1 stays the document's one): the title as a button that opens a field in its place for a person who may edit it, text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. The field is a text area that wraps like the heading (frames 15 and 23) and holds one line of text. Sends nothing itself. */
+/** The issue's h1 (issue-c frames 01, 06 and 08), an h2 at `level` 2 (a preview, where the view's h1 stays the document's one): the title as a button that opens a field in its place for a person who may edit it (a click puts the caret where it was clicked; the keyboard selects the whole title), text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. The field is a text area that wraps like the heading (frames 15 and 23) and holds one line of text. Sends nothing itself. */
 @Component({
   selector: 'app-issue-title',
   imports: [InputDirective, NgTemplateOutlet],
@@ -44,7 +44,7 @@ import { ID_PREFIX } from './id-prefix';
           [id]="ids() + 'title-button'"
           type="button"
           class="title-button"
-          (click)="edit.emit()"
+          (click)="clicked($event)"
         >
           <span class="title-text">{{ title() }}</span>
         </button>
@@ -153,6 +153,8 @@ export class IssueTitle {
   readonly save = output<{ typed: string; back: boolean }>();
   readonly closeEditor = output<{ back: boolean }>();
   private readonly button = viewChild<ElementRef<HTMLButtonElement>>('button');
+  /** Where a pointer click put the caret in the title's text, for the field it opens; null when the keyboard opened it. */
+  private caret: number | null = null;
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
 
   focus(): void {
@@ -167,10 +169,29 @@ export class IssueTitle {
     field.setSelectionRange(selectionStart, selectionEnd);
   }
 
-  /** Focuses the field with the whole title selected. */
+  /** A click opens the field with the caret where the title was clicked (at the end beside the words); Enter or Space on the title, which name no point (`detail` 0), open it with the whole title selected. */
+  protected clicked(event: MouseEvent): void {
+    this.caret = null;
+    if (event.detail > 0) {
+      const text = this.button()?.nativeElement.querySelector('.title-text')?.firstChild;
+      const at = (
+        document as {
+          caretPositionFromPoint?: (x: number, y: number) => CaretPosition | null;
+        }
+      ).caretPositionFromPoint?.(event.clientX, event.clientY);
+      this.caret = at && text && at.offsetNode === text ? at.offset : this.title().length;
+    }
+    this.edit.emit();
+  }
+
+  /** Focuses the field: the caret where the title was clicked, else the whole title selected. */
   focusField(): void {
     const field = this.field()?.nativeElement;
     field?.focus();
-    field?.select();
+    if (field && this.caret !== null) {
+      const at = Math.min(this.caret, field.value.length);
+      field.setSelectionRange(at, at);
+    } else field?.select();
+    this.caret = null;
   }
 }

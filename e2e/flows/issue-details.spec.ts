@@ -134,6 +134,24 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await expect(details.getByText('auth', { exact: true })).toBeVisible();
   await expect(details.getByText('sso', { exact: true })).toBeVisible();
 
+  // One click on the title puts the caret where it was clicked and selects nothing, so the next key does not replace the title (flow scan 2026-12-18); Escape leaves it as it was.
+  const words = page.locator('app-issue-title .title-text');
+  const wordsBox = await words.boundingBox();
+  if (!wordsBox) throw new Error('the title has no box');
+  await page.mouse.click(wordsBox.x + 2, wordsBox.y + wordsBox.height / 2);
+  const titleField = page.getByRole('textbox', { name: 'Title' });
+  await expect(titleField).toBeFocused();
+  expect(
+    await titleField.evaluate((field: HTMLTextAreaElement) => [
+      field.selectionStart,
+      field.selectionEnd,
+    ]),
+  ).toEqual([0, 0]);
+  await page.keyboard.type('Z');
+  await expect(titleField).toHaveValue('ZCrew switcher in the header');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Crew switcher in the header');
+
   await page.reload();
   await expect(page.getByRole('button', { name: 'Assignee: Anna K.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Priority: Low' })).toBeVisible();
