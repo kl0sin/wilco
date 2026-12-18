@@ -13,8 +13,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the kind a request was raised as (0042)', () => {
-    expect(migrationNames().at(-1)).toBe('0042_request_kind');
+  it("ends with the epic's branch (0043)", () => {
+    expect(migrationNames().at(-1)).toBe('0043_epic_branch');
   });
 
   it('applies nothing the second time', async () => {
@@ -142,6 +142,7 @@ describe('the next release of projects made before 0029', () => {
       '0040_customer_service',
       '0041_request_text',
       '0042_request_kind',
+      '0043_epic_branch',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -214,6 +215,7 @@ describe('last seen of people made before 0033', () => {
       '0040_customer_service',
       '0041_request_text',
       '0042_request_kind',
+      '0043_epic_branch',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -307,6 +309,7 @@ describe('the code rules ledger of a database made before 0037', () => {
       '0040_customer_service',
       '0041_request_text',
       '0042_request_kind',
+      '0043_epic_branch',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -385,6 +388,7 @@ describe('a request raised before 0041', () => {
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
       '0041_request_text',
       '0042_request_kind',
+      '0043_epic_branch',
     ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
@@ -469,7 +473,10 @@ describe('requests raised before 0042', () => {
     } finally {
       await db.destroy();
     }
-    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual(['0042_request_kind']);
+    expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([
+      '0042_request_kind',
+      '0043_epic_branch',
+    ]);
     const check = connect(TEST_MIGRATION_URL);
     try {
       const { rows: requests } = await sql<{ number: number; kind_id: string | null }>`

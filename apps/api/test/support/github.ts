@@ -81,6 +81,8 @@ export type CommitArg = {
   message: string;
   at?: string;
   author?: { name: string; username?: string | null };
+  // GitHub's mark: false for a commit pushed before to any branch (a merge of `main` brings `main`'s commits again).
+  distinct?: boolean;
 };
 
 /** A `push` of commits to a branch of a repository. `after` is the last commit's SHA unless given; `pushedAt` a Unix time or an ISO string. */
@@ -101,7 +103,7 @@ export function pushEvent(
   const shaped = commits.map((c, at) => ({
     id: c.sha ?? sha(`${repo.fullName}:${branch}:${c.message}:${at}`),
     tree_id: sha(`tree:${c.message}`),
-    distinct: true,
+    distinct: c.distinct ?? true,
     message: c.message,
     timestamp: c.at ?? '2026-12-01T09:00:00+01:00',
     url: `https://github.com/${repo.fullName}/commit/${c.sha ?? sha(`${repo.fullName}:${branch}:${c.message}:${at}`)}`,

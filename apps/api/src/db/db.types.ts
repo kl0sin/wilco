@@ -129,6 +129,7 @@ export interface CodeBranch {
 export interface CodeBranchCommit {
   branch_id: string;
   commit_id: string;
+  first_push: boolean | null;
   first_seen_at: Generated<Timestamp>;
   pushed_at: Timestamp | null;
   seen: Generated<Int8>;
@@ -365,6 +366,14 @@ export interface CustomFieldProject {
   required: Generated<boolean>;
   role: string | null;
   type_ids: string[] | null;
+}
+
+export interface EpicBranch {
+  branch: string;
+  issue_id: string;
+  repository_id: string;
+  set_at: Generated<Timestamp>;
+  set_by: string;
 }
 
 export interface ForYouLook {
@@ -757,6 +766,7 @@ export interface DB {
   customer_company: CustomerCompany;
   customer_company_project: CustomerCompanyProject;
   customer_person: CustomerPerson;
+  epic_branch: EpicBranch;
   for_you_look: ForYouLook;
   invitation: Invitation;
   issue: Issue;
