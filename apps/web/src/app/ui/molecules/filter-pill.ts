@@ -23,7 +23,7 @@ const SHOWN_FACES = 3;
   template: `
     @if (faces().length) {
       <div class="pill" role="group" [class.on]="active()" [attr.aria-label]="label()">
-        <span class="label" aria-hidden="true">{{ label() }}</span>
+        <span class="label" aria-hidden="true">{{ words().length ? labelled() : label() }}</span>
         @if (words().length) {
           <!-- Chosen values no face stands for ("Unassigned"), said in the chevron's name. -->
           <span class="values words" aria-hidden="true">{{ words().join(', ') }}</span>

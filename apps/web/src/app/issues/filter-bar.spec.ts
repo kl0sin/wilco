@@ -485,10 +485,10 @@ describe('FilterBar', () => {
       [...group().querySelectorAll('button[aria-pressed]')].map((each) =>
         each.getAttribute('aria-pressed'),
       );
-    expect([seen(), pressed()]).toEqual(['Assignee Unassigned Me', ['false']]);
+    expect([seen(), pressed()]).toEqual(['Assignee: Unassigned Me', ['false']]);
     host.filters.set({ ...NO_FILTERS, assignee: ['me', 'none'] });
     await settle();
-    expect([seen(), pressed()]).toEqual(['Assignee Unassigned Me', ['true']]);
+    expect([seen(), pressed()]).toEqual(['Assignee: Unassigned Me', ['true']]);
     host.filters.set({ ...NO_FILTERS, assignee: ['me'] });
     await settle();
     expect(seen()).toBe('Assignee Me');

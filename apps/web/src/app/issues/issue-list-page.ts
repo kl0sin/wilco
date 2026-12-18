@@ -521,7 +521,9 @@ export class IssueListPage {
   }
 
   private putBack(spot: ListSpot): void {
+    // The app's move to the heading waits for it (`whenStable`); a page left before it ends lets go too.
     const done = inject(PendingTasks).add();
+    inject(DestroyRef).onDestroy(done);
     const drawn = () =>
       spot.key === null || this.store.items().some((item) => item.key === spot.key);
     const wait = effect(() => {
