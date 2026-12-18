@@ -469,7 +469,7 @@ describe('FilterBar', () => {
   });
 
   // Flow fixes 2026-12-18, item 5: "Unassigned" chosen read as "Me" (the active ring beside the viewer's face), while the list showed issues nobody is assigned to.
-  it('shows "Unassigned" in the group pill when it is chosen, beside the "Me" toggle as it is', async () => {
+  it('shows "Unassigned" or the chosen person’s name in the group pill, beside the "Me" toggle as it is', async () => {
     const { el, host, settle } = await render({ assignee: ['none'] });
     host.people.set([ANNA, PIOTR]);
     await settle();
@@ -492,6 +492,10 @@ describe('FilterBar', () => {
     host.filters.set({ ...NO_FILTERS, assignee: ['me'] });
     await settle();
     expect(seen()).toBe('Assignee Me');
+    // A chosen person is named beside their face, as "Me" is.
+    host.filters.set({ ...NO_FILTERS, assignee: [PIOTR.id] });
+    await settle();
+    expect([seen(), pressed()]).toEqual(['Assignee Me Piotr', ['false', 'true']]);
   });
 
   // Flow fixes 2026-12-18, item 6: a disabled person who still holds issues here is offered, said with a plain word.

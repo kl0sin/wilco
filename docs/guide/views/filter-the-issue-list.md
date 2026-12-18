@@ -35,7 +35,7 @@ Some values say more than a name:
 | Filter       | Value          | Shows                                              |
 | ------------ | -------------- | -------------------------------------------------- |
 | **Assignee** | **Me**         | Issues assigned to you. **Me** is also beside the filter, as one click. |
-| **Assignee** | **Unassigned** | Issues nobody is assigned to. **Unassigned** then shows beside the filter. |
+| **Assignee** | **Unassigned** | Issues nobody is assigned to. **Unassigned** then shows beside the filter, as a person you pick shows with their name. |
 | **Epic**     | **No epic**    | Issues that are in no epic.                        |
 | **Sprint**   | **Backlog**    | Issues in no open sprint.                          |
 | **Sprint**   | **Sprint 2**   | Issues in that sprint. Sprint takes one value.     |

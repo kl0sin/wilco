@@ -555,7 +555,8 @@ export class FilterBar {
         name: notFound($localize`Unknown person`),
         image: null,
       };
-      faces.push({ person, pressed: true });
+      // Named beside the face, as "Me" is, so the pill says whose issues it shows (flow fixes 2026-12-18).
+      faces.push({ person, pressed: true, label: person.name });
     }
     return faces;
   });
