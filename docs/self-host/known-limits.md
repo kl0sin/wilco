@@ -66,7 +66,7 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 
 - Keys decide what links: work whose branch, pull request or commits name no issue shows only among the commits that name no issue.
 - A merge into the default branch without a pull request is not seen, and a review shows as GitHub last said it, so it can lag until the next push.
-- Nothing from before GitHub was connected is known, and a branch set by hand has its commits only from when it was set.
+- Nothing from before GitHub was connected is known, and of a branch set by hand, the commits that name no issue are known only from when it was set.
 
 ## Search and size
 

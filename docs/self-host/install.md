@@ -60,7 +60,7 @@ The compose file is a development setup:
 7. Set your own `BETTER_AUTH_SECRET`, at least 32 characters: `openssl rand -base64 32`.
 8. Set your own `OWNER_EMAIL`, and `ALLOWED_EMAIL_DOMAINS` if your people join by their Workspace domain (leave it empty to let people in by invitation only).
 9. Set up Google sign-in (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) and leave `DEV_SIGN_IN` off. See [Set up sign-in](sign-in.md).
-10. For Customer Service, set `SMTP_URL` to your mail server and `MAIL_FROM` to the address the mail comes from, or remove both. Without them no project can switch Customer Service on, and `SMTP_URL=log:` is refused once `DEV_SIGN_IN` is off.
+10. For Customer Service, set `SMTP_URL` to your mail server, such as `smtps://user:pass@smtp.example:465`, and `MAIL_FROM` to who the mail comes from, such as `Support <support@example.com>`, or remove both. Without them no project can switch Customer Service on, and `SMTP_URL=log:` is refused once `DEV_SIGN_IN` is off.
 11. Run it behind a reverse proxy with `TRUSTED_PROXIES` set to match it. See [Run behind a proxy and on the internet](proxy-and-internet.md).
 12. Keep the `files` volume, which holds the attachments, and back it up with the database. See [Back up, restore and upgrade](backups-and-upgrades.md).
 
