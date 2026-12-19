@@ -38,6 +38,7 @@ While the issue is being created with files, closing or reloading the tab makes 
 - Pictures, PDFs and videos show as tiles under the description, newest first.
 - Other files show as rows: the name, the size, who added it and when.
 - Files of a comment show under the comment too, and in the description card with "in Jan S.'s comment".
+- On a customer's request, the files the customer sent stand below the team's, headed "From the customer". See [Answer a customer](answer-a-customer.md).
 
 A picture already in the description's text is not shown again as a tile.
 

@@ -30,7 +30,7 @@ A team member's address or an open invitation's cannot be a customer's, and a cu
 
 **Short name** on the company's page is optional. It is the small mark the team sees on a company's requests ("Northwind"), and the company's name when empty.
 
-Click **⋯** on a person for **Disable Lena P.…**, **Enable Lena P.** or **Remove from Northwind Logistics…**. A disabled or removed person cannot sign in, and what they wrote keeps their name. **Archive** takes away a whole company: its people cannot sign in and its requests stay with the team. Disabling, removing and archiving each ask first and say what the customers lose.
+Click **⋯** on a person for **Disable Lena P.…**, **Enable Lena P.** or **Remove from Northwind Logistics…**. A disabled or removed person cannot sign in, and what they wrote keeps their name. **Archive** takes away a whole company: its people cannot sign in and its requests stay with the team. Each asks first and says what the customers lose.
 
 Everyone in a company sees every request of that company, and never another company's.
 
@@ -42,6 +42,8 @@ Project Admins do this under the project's **Settings › Customer Service**. On
 2. wilco asks "Turn on Customer Service for Dispatch?" and, when the project has no kinds yet, offers three to start from: "Something is broken", "I have a question" and "I'd like something new". Click **Turn on**.
 3. Under **Companies with access**, choose a company in **Give a company access** and click **Give access**. A company's page does the same under **Projects**.
 4. Click **Save** in the bar at the foot after any change below.
+
+![Dispatch's Settings › Customer Service, on: the switch and View as customer, then the sections below in two columns.](../images/service-settings.png)
 
 Giving or taking access applies at once.
 
@@ -64,7 +66,7 @@ Under **Response targets**, both are optional and empty at first:
 - Neither clock pauses. The first reply's clock stops at the team's first reply, or when the request is solved.
 - Customers never see targets. **Support hours** tells them when to expect an answer.
 
-Above the targets, a line says how the team is doing: the middle times of the last 30 days' requests, and "Not enough requests yet to show the pace." until there are five. [Answer a customer](../issues/answer-a-customer.md) shows it.
+Above the targets, a line says how the team is doing: the middle times of the last 30 days' requests. [Answer a customer](../issues/answer-a-customer.md) shows it.
 
 ## Choose who hears about requests
 
@@ -73,17 +75,19 @@ Under **Who hears about requests**, the people listed follow every new request w
 - Project Admins add a person of the team with **Add a person of the team**, and take them off with **Remove**.
 - Anyone who can read the project turns **Notify me about requests** on for themselves, here or on the project's **Customer requests** page.
 
-Turning it off does not unfollow requests you already follow.
+Switching Customer Service on puts you on the list. While nobody is on it, this page and the queue say so. Turning **Notify me about requests** off does not unfollow requests you already follow.
 
 ## View as customer
 
-**View as customer** shows the portal as a company's people see it, from your own account. You need no second one.
+**View as customer** shows the portal as a company's people see it, from your own account.
 
-1. In **Settings › Customer Service**, click **View as customer** and choose a company. On a company's page, or on a request's issue page, it is a button as well, and on a request it opens as the person who raised it.
-2. The portal opens in a new tab with a bar: "You are seeing the support of Northwind Logistics as its people see it. Nothing can be sent from here."
+1. In **Settings › Customer Service**, click **View as customer** and choose a company. On a company's page, or on a request's issue page, it is a button as well.
+2. The portal opens in a new tab with a bar: "You are seeing the support of Northwind Logistics as Lena P. sees it. Nothing can be sent from here." It names the company's first person. From a request's issue page it opens that request, as the person who raised it.
 3. Click **Back to wilco** when you are done.
 
-Nothing can be written from the preview. Products you cannot read yourself are left out, and the bar says so.
+![The portal in View as customer: the bar names Northwind Logistics and Lena P., with Back to wilco.](../images/service-preview.png)
+
+Products you cannot read yourself are left out, and the bar says so.
 
 ## How customers sign in
 
@@ -91,7 +95,7 @@ Nothing can be written from the preview. Products you cannot read yourself are l
 2. The page answers the same whatever the address, so it never tells a stranger who is a customer.
 3. The link works once, for 15 minutes. It opens a page with a **Sign in** button, and the session starts only when they click it.
 
-A session lasts 30 days. A team member's address never gets a link: team members keep Google. A person you disable, or whose company is archived, cannot sign in.
+A session lasts 30 days. A team member's address never gets a link: team members keep Google.
 
 ## Limits
 

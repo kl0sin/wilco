@@ -34,8 +34,8 @@ The change is saved at once and shows in **Activity**.
 | **Type**     | Such as **Task**, **Bug** or **Epic**.                                                                            |
 | **Priority** | **Highest** to **Lowest**.                                                                                        |
 | **Size**     | How big the work is, such as **S**, **M** or **XL**.                                                              |
-| **Sprint**   | **Backlog**, or a sprint that is running or planned. A finished issue in no sprint shows **None**. See [Plan a sprint](../plan/plan-a-sprint.md). |
-| **Release**  | The release it goes out with. See [Plan and ship a release](../plan/plan-and-ship-a-release.md).                   |
+| **Sprint**   | **Backlog**, or a sprint that is running or planned. A done issue names the sprint it was finished in, such as "Sprint 1 · ended"; one in no sprint shows **None**. See [Plan a sprint](../plan/plan-a-sprint.md). |
+| **Release**  | The release it goes out with, also one a Done issue joined by itself. See [Plan and ship a release](../plan/plan-and-ship-a-release.md). |
 | **Parent**   | The epic it belongs to. See [Group work into epics](../plan/group-work-into-epics.md).                            |
 | **Labels**   | Words to group issues by.                                                                                         |
 | Your fields  | Fields your organisation defined and your project shows, such as Customer or Due. See below.                       |

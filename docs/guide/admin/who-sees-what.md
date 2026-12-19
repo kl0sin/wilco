@@ -2,7 +2,7 @@
 title: Who sees what
 summary: What each organisation role and project role may do, how a project's visibility changes that, and what an assistant may do.
 for: Everyone. Owners and Admins use it to decide roles and visibility.
-also: permissions, roles, access, security, private project, viewer, member, admin, owner, read-only, visibility
+also: permissions, roles, access, security, private project, viewer, member, admin, owner, read-only, visibility, customer, portal
 ---
 
 # Who sees what
@@ -23,6 +23,7 @@ Where several roles reach a project, the highest one counts.
 | Create projects and start the Ideas board                  | Yes   | Yes   |        |
 | Define custom fields                                       | Yes   | Yes   |        |
 | Connect GitHub                                             | Yes   | Yes   |        |
+| Add customer companies and their people under **Customers** | Yes  | Yes   |        |
 | See people's email addresses on **People**                 | Yes   | Yes   |        |
 | See when people were last here, their assistant, projects and the day they joined, on **People** | Yes | Yes |  |
 | Change the roles of Members and Admins, disable and enable them | Yes | Yes |      |
@@ -41,6 +42,10 @@ Where several roles reach a project, the highest one counts.
 | Plan sprints, the backlog, epics and releases                    | Yes   | Yes    |        |
 | Change settings: statuses, types, workflow, fields, code, rules  | Yes   |        |        |
 | Put back a rule's move                                           | Yes   | Yes    |        |
+| Set an epic's branch by hand                                     | Yes   | Yes    |        |
+| Write internal notes and replies to customers on requests        | Yes   | Yes    |        |
+| Switch Customer Service on, set it up, give companies access     | Yes   |        |        |
+| Choose who hears about requests; turn it on for yourself         | Yes   | Yourself | Yourself |
 | Give, change and take away roles on **Members**                  | Yes   |        |        |
 | Delete issues, and anyone's comments and files                   | Yes   |        |        |
 | See and restore deleted issues                                   | Yes   |        |        |
@@ -61,6 +66,10 @@ A private project is hidden completely from people without a role in it: it appe
 A project's own Ideas follow the project: everyone who reads the project reads them, and its Members and Admins change them.
 
 The organisation's Ideas board has one more rule: anyone on it adds people to it as Members, takes Members off, and adds fields and options to the board. See [Start the Ideas board](start-the-ideas-board.md).
+
+## Customers
+
+Customers are not people of your organisation. They sign in to the portal at `/support` and nowhere else. They see the products their company was given access to, and only their own company's requests with the replies on them: never an internal note, a project's key, or any page of the team's. See [Run Customer Service](run-customer-service.md).
 
 ## Who can be assigned
 

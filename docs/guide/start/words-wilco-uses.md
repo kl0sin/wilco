@@ -44,6 +44,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Ship           | Mark a release as gone out.                                                                         | Release a version         |
 | Environment    | A place the code runs, such as staging or production, followed from GitHub.                        | Deployment environment    |
 | Rule           | Moves an issue when its code moves, such as a merged pull request to Ready for QA.                 | Automation rule           |
+| The epic's branch | The branch an epic's work gathers in before it goes into main, found by the epic's key or set by hand. | Feature branch |
 
 ## Finding and following
 
@@ -79,6 +80,7 @@ Each word as wilco uses it on screen and in this guide. Where Jira uses another 
 | Portal            | The customer's own pages at `/support`: the products they may ask about, their company's requests, and the conversation. | Customer portal         |
 | Reply             | A comment on a request that the customer sees and gets by email. Written with **Reply to customer**.                | Public comment, reply to customer |
 | Internal note     | A comment on a request that only the team sees. It is the default.                                                  | Internal comment             |
+| Company           | The client a customer belongs to. A project gives companies access, and everyone at a company sees its requests.   | Organization                 |
 
 ## People and access
 

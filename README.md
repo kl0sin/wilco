@@ -17,7 +17,7 @@
   <a href="docs/self-host/README.md">Run it yourself</a>
 </p>
 
-Your team plans and ships work in wilco: issues, a backlog with sprints, a board, epics, releases and ideas. Your assistant works in the same place. Claude, Codex or another assistant connects over MCP, signs in as you, and finds, starts, moves and comments on issues with only the rights you gave it. Every change it makes is in the issue's history, with its name on it.
+Your team plans and ships work in wilco: issues, a backlog with sprints, a board, epics, releases, ideas, and a portal where your customers ask for help. Your assistant works in the same place. Claude, Codex or another assistant connects over MCP, signs in as you, and finds, starts, moves and comments on issues with only the rights you gave it. Every change it makes is in the issue's history, with its name on it.
 
 <p align="center">
   <picture>
@@ -84,13 +84,14 @@ An edit or a status move is refused if someone changed the issue after the assis
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/board-dark.png">
-    <img src="docs/readme/board-light.png" alt="The board of Dispatch's Sprint 2, one column per status, the cards changed since Anna's last visit marked.">
+    <img src="docs/readme/board-light.png" alt="The board of Dispatch's Sprint 2, one column per status, a customer's request among the cards, the cards changed since Anna's last visit marked.">
   </picture>
 </p>
 
 - **Issues** with their whole history, undo, links, files and mentions.
 - **Backlog, sprints and boards**, Scrum or Kanban, with your own statuses and workflow. Boards, lists and issues show other people's and assistants' changes as they happen.
-- **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed, and rules you turn on move it when its code moves; the code suggests what goes in a release, and a person decides.
+- **Epics and releases.** Connect GitHub and each issue shows its pull requests, commits and where its code is deployed, and rules you turn on move it when its code moves. An epic worked on a branch of its own shows what is in main, what is only in the branch and what is not in yet. The code suggests what goes in a release, and a person decides.
+- **Customer Service.** Customers sign in to a portal with a link by email, raise requests and follow them. The team works each request as an ordinary issue, with a queue, response targets, and replies kept apart from internal notes.
 - **Ideas**, with status updates, followed to the issues that deliver them.
 - **For you**, ⌘K to find anything, saved views, custom fields, private projects, an audit log in the database, light and dark, and a phone layout.
 

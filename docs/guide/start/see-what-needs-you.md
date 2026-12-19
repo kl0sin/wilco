@@ -7,7 +7,7 @@ also: notifications, inbox, my work, dashboard, watch, watcher, unwatch, mention
 
 # See what needs you
 
-**For you** is your own page. It lists the issues where someone needs you, and what moved on the issues you follow, since you last looked. wilco sends no email: this page is where news arrives.
+**For you** is your own page. It lists the issues where someone needs you, and what moved on the issues you follow, since you last looked. wilco sends the team no email: this page is where news arrives.
 
 Open **For you** in the sidebar, under **Search or jump to**. When something new arrives for you, an orange mark lights at the end of its row, without a reload. The page itself stays as you opened it until you open it again.
 

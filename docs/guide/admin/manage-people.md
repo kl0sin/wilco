@@ -17,6 +17,8 @@ Everyone in wilco has an organisation role:
 
 Open **People** in the sidebar, under **Workspace**.
 
+Customers of Customer Service are not people of the organisation and are not listed here. They are under **Organisation › Customers**. See [Run Customer Service](run-customer-service.md).
+
 ![People: "People from example.com join by signing in at" the sign-in address, Copy link and Invite; Find by name or email and the chips, Invited last; the table, first kasia.m@example.org marked Invited, "Invited today by Anna K.", Member, Never signed in, then everyone with their role, last seen, assistant, projects and the day they joined. Piotr's menu is open on Disable Piotr….](../images/people-list.png)
 
 ## See who is here and who has an assistant
