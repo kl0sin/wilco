@@ -37,7 +37,6 @@ import { NOW } from '../ui/format/now';
 import { relativeTime } from '../ui/format/relative-time';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Disclosure } from '../ui/molecules/disclosure';
-import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, type SelectOption, SelectOptionTemplate } from '../ui/molecules/select';
 import { refusalText } from './refusals';
@@ -83,7 +82,6 @@ type Errors = Partial<
     CdkMenuTrigger,
     CheckboxDirective,
     Disclosure,
-    EmptyState,
     FormField,
     Icon,
     InputDirective,
@@ -132,6 +130,15 @@ export class CodeRules {
     ['installed', 'suspended'].includes(this.code().connection.state),
   );
   protected readonly changing = computed(() => this.editable() && this.connected());
+  /** A ticked repository: only those link keys, so with none the suggested set is not offered, and rules that are on say they hear nothing (code settings setup design, "Fixes that hold in every state"). */
+  private readonly ticks = computed(() => this.code().repositories.some((repo) => repo.used));
+  protected readonly canSuggest = computed(() => this.changing() && this.ticks());
+  protected readonly deaf = computed(
+    () =>
+      this.connected() &&
+      !this.ticks() &&
+      (this.rules()?.rules.some((rule) => rule.enabled) ?? false),
+  );
   private readonly version = computed(() => this.code().version);
   protected readonly rules = computed(() => this.store.rules(this.project()));
   protected readonly busy = signal(false);

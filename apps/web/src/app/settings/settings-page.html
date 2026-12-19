@@ -79,70 +79,72 @@
         <!-- From 844 px of sheet the aside's words stand under the section, as under 900, and the section takes the width; General keeps its preview beside it (settings-width option 3, 2026-12-14). -->
         <app-split [class.under]="!store.preview()">
           <div main><router-outlet /></div>
-          <!-- Under 900 the aside stands under the section: it slides with a Deleted issues row that leaves or returns. -->
-          <aside aside [style.view-transition-name]="asideSliding() ? 'settings-aside' : null">
-            <!-- Beside General: the project as others would see it, following the draft (d-beacon-signal settings.html, its preview card; the mockup's panel around it is left out, so the card is the one box). -->
-            @if (store.preview(); as preview) {
-              <h2 class="wl-heading-small" i18n>How others see it</h2>
-              <div class="wl-card preview">
-                <div class="top">
-                  <app-project-tile [project]="project" />
-                  <div class="names">
-                    <b class="name">{{ preview.name }}</b>
-                    <span class="key">{{ project.key }}</span>
+          <!-- Under 900 the aside stands under the section: it slides with a Deleted issues row that leaves or returns. None while Code and environments loads or shows its first steps. -->
+          @if (!store.asideHidden()) {
+            <aside aside [style.view-transition-name]="asideSliding() ? 'settings-aside' : null">
+              <!-- Beside General: the project as others would see it, following the draft (d-beacon-signal settings.html, its preview card; the mockup's panel around it is left out, so the card is the one box). -->
+              @if (store.preview(); as preview) {
+                <h2 class="wl-heading-small" i18n>How others see it</h2>
+                <div class="wl-card preview">
+                  <div class="top">
+                    <app-project-tile [project]="project" />
+                    <div class="names">
+                      <b class="name">{{ preview.name }}</b>
+                      <span class="key">{{ project.key }}</span>
+                    </div>
                   </div>
-                </div>
-                @if (preview.description) {
-                  <p class="description">{{ preview.description }}</p>
-                }
-                <p class="meta">
-                  @if (preview.visibility === 'private') {
-                    <app-icon name="lock" [size]="14" /><span i18n>Private</span>
-                  } @else if (preview.visibility === 'organisation_read') {
-                    <app-icon name="eye" [size]="14" /><span i18n
-                      >Everyone in the organisation reads it; its members change it</span
-                    >
-                  } @else {
-                    <app-icon name="eye" [size]="14" /><span i18n
-                      >Everyone in the organisation</span
-                    >
+                  @if (preview.description) {
+                    <p class="description">{{ preview.description }}</p>
                   }
-                </p>
-              </div>
-              @if (store.editable()) {
-                <p class="foot" i18n>The preview updates as you type.</p>
-              }
-            } @else {
-              <h2 class="wl-heading-small">
-                @if (onCode()) {
-                  <ng-container i18n>What this changes</ng-container>
-                } @else {
-                  <ng-container i18n>What settings change</ng-container>
+                  <p class="meta">
+                    @if (preview.visibility === 'private') {
+                      <app-icon name="lock" [size]="14" /><span i18n>Private</span>
+                    } @else if (preview.visibility === 'organisation_read') {
+                      <app-icon name="eye" [size]="14" /><span i18n
+                        >Everyone in the organisation reads it; its members change it</span
+                      >
+                    } @else {
+                      <app-icon name="eye" [size]="14" /><span i18n
+                        >Everyone in the organisation</span
+                      >
+                    }
+                  </p>
+                </div>
+                @if (store.editable()) {
+                  <p class="foot" i18n>The preview updates as you type.</p>
                 }
-              </h2>
-              @if (onCode()) {
-                <p i18n>
-                  These apply to {{ project.name }} only. wilco reads branches, commits and pull
-                  requests that name a {{ project.name }} key. It never writes to GitHub.
-                </p>
-                <p class="next" i18n>
-                  A rule moves a {{ project.name }} issue the way a person would, through the
-                  workflow. Its move shows in the issue’s Activity, with Put back.
-                </p>
-                <p class="next" i18n>
-                  Everyone in {{ project.name }} reads these commit messages, even without access to
-                  the repository.
-                </p>
-              } @else if (onDeleted()) {
-                <p i18n>
-                  A deleted issue keeps its history, comments and links. Restored, it goes back to
-                  its place in your order.
-                </p>
               } @else {
-                <p i18n>Changes apply to this project only. Every change is kept in Changes.</p>
+                <h2 class="wl-heading-small">
+                  @if (onCode()) {
+                    <ng-container i18n>What this changes</ng-container>
+                  } @else {
+                    <ng-container i18n>What settings change</ng-container>
+                  }
+                </h2>
+                @if (onCode()) {
+                  <p i18n>
+                    These apply to {{ project.name }} only. wilco reads branches, commits and pull
+                    requests that name a {{ project.name }} key. It never writes to GitHub.
+                  </p>
+                  <p class="next" i18n>
+                    A rule moves a {{ project.name }} issue the way a person would, through the
+                    workflow. Its move shows in the issue’s Activity, with Put back.
+                  </p>
+                  <p class="next" i18n>
+                    Everyone in {{ project.name }} reads these commit messages, even without access
+                    to the repository.
+                  </p>
+                } @else if (onDeleted()) {
+                  <p i18n>
+                    A deleted issue keeps its history, comments and links. Restored, it goes back to
+                    its place in your order.
+                  </p>
+                } @else {
+                  <p i18n>Changes apply to this project only. Every change is kept in Changes.</p>
+                }
               }
-            }
-          </aside>
+            </aside>
+          }
         </app-split>
       </div>
     }

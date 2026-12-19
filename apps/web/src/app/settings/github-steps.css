@@ -1,0 +1,76 @@
+/* The steps of connecting GitHub (github-polish prototype; Organisation › GitHub, and Settings › Code and environments while a project has nothing set up, code settings setup design): a numbered marker per step joined by a hairline, the current one in ink, a done one with a check; the titles of the steps that are not current in the second ink. */
+:host {
+  /* The steps' marker and the gap after it: every text of the card starts after them. */
+  --step-mark: var(--space-24);
+  --step-gutter: calc(var(--step-mark) + var(--space-12));
+  /* The hairline that joins the steps' markers, and the marker's own ring. */
+  --step-line: 1px;
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--step-mark) minmax(0, 1fr);
+  column-gap: var(--space-12);
+}
+/* A hairline from one marker to the next: the steps read as one sequence. */
+.step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset-block: calc(var(--step-mark) + var(--space-4)) calc(var(--space-4) - var(--space-24));
+  inset-inline-start: calc(var(--step-mark) / 2 - var(--step-line) / 2);
+  inline-size: var(--step-line);
+  background: var(--hairline2);
+}
+.mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--step-mark);
+  block-size: var(--step-mark);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 var(--step-line) var(--hairline2);
+  font-size: var(--fs-caption);
+  line-height: 1;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text3);
+}
+.current .mark {
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--on-ink);
+}
+.done .mark {
+  color: var(--chip-ok);
+}
+.body {
+  min-inline-size: 0;
+}
+/* The title's line is the marker's height, so both share one centre. */
+.body > b {
+  display: block;
+  line-height: var(--step-mark);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.step:not(.current) .body > b {
+  color: var(--text2);
+}
+.words {
+  margin: 0;
+  color: var(--text2);
+}
+.body > .act {
+  margin-block-start: var(--space-16);
+}
+.words b {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}

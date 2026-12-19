@@ -45,6 +45,8 @@ export class SettingsStore {
   readonly preview = signal<{ name: string; description: string; visibility: Visibility } | null>(
     null,
   );
+  /** Set by Settings › Code and environments while its reads are on their way and while it shows its first steps (code settings setup design): the page draws no aside then. */
+  readonly asideHidden = signal(false);
 
   /** A key that cannot exist is missing without a request. Another key drops the settings shown at once; the same key again keeps them on screen while they are read. */
   load(key: string): Promise<void> {

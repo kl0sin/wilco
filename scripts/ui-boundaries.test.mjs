@@ -218,6 +218,8 @@ const FEATURE_DOORS = [
   // Settings › Code and environments, and its aside's example branch name, read and write the same store (design, "Settings › Code and environments").
   { from: 'settings/code-section.ts', to: 'code/code.store.ts' },
   { from: 'settings/settings-page.ts', to: 'code/code.store.ts' },
+  // While a project has nothing set up, its tab shows an example of what an issue then shows, drawn with the issue page's own Code glyphs and styles (code settings setup design, "The example").
+  { from: 'settings/code-example.ts', to: 'code/code-glyph.ts' },
   // Organisation › GitHub reads the organisation's connection through the same store (code rules design, "GitHub moves to the organisation").
   { from: 'settings/org-github-section.ts', to: 'code/code.store.ts' },
   // Settings' code rules read and write through the same store (code rules design, decision 7).

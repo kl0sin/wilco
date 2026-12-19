@@ -16,7 +16,7 @@ import { Enter, Leave } from '../atoms/enter-leave';
 import { reducedMotion } from '../atoms/reduced-motion';
 import { liftToast } from '../atoms/toast-clear';
 
-/** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). While it is stuck at the window's bottom it also sets `--save-bar-cover`, the root's scroll padding, so what focus brings into view stops above it (WCAG 2.2 2.4.11). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
+/** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). While it is stuck at the window's bottom it also sets `--save-bar-cover`, the root's scroll padding, so what focus brings into view stops above it (WCAG 2.2 2.4.11). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. With `savedWords` (code settings setup design, "Save that ends the steps"), a save leaves those words in the label's place instead of "Saved", and they take the focus. */
 @Component({
   selector: 'app-save-bar',
   imports: [Enter, Leave, ButtonDirective, Icon],
@@ -33,6 +33,10 @@ import { liftToast } from '../atoms/toast-clear';
         @if (dirty()) {
           <span class="label"
             ><span class="dot"></span><ng-container i18n>Unsaved changes</ng-container></span
+          >
+        } @else if (savedWords(); as words) {
+          <span #words class="label words" tabindex="-1"
+            ><app-icon name="check" [size]="12" />{{ words }}</span
           >
         }
         <div class="actions">
@@ -52,7 +56,7 @@ import { liftToast } from '../atoms/toast-clear';
             <button type="button" appButton [unavailable]="busy()" (click)="discard.emit()" i18n>
               Discard
             </button>
-          } @else {
+          } @else if (!savedWords()) {
             <span class="saved" [appEnter]="'wl-enter'"
               ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
             >
@@ -96,6 +100,24 @@ import { liftToast } from '../atoms/toast-clear';
       border-radius: var(--radius-round);
       background: var(--accent);
     }
+    /* The words after a save that changed what happens from now on: in the label's place, in the reading ink, the check on their first line. They take the focus, so they say themselves. */
+    .words {
+      /* Narrower than this, the words take their own line above Save. */
+      --saved-words: 14rem;
+      flex-basis: var(--saved-words);
+      align-items: flex-start;
+      gap: var(--space-6);
+      font-weight: var(--fw-regular);
+      color: var(--text2);
+    }
+    .words app-icon {
+      flex: none;
+      margin-block-start: calc((var(--lh-body) - var(--space-12)) / 2);
+      color: var(--chip-ok);
+    }
+    .words:focus {
+      outline: none;
+    }
     .actions {
       display: flex;
       align-items: center;
@@ -138,12 +160,15 @@ export class SaveBar {
   readonly busy = input(false);
   /** The last save worked and nothing changed since: the bar stays with "Saved". */
   readonly saved = input(false);
+  /** After a save that changes what happens from now on (Settings › Code's first repositories): these words stand in the label's place instead of "Saved" and take the focus. */
+  readonly savedWords = input<string | null>(null);
   readonly save = output<void>();
   readonly discard = output<void>();
 
   protected readonly unsavedName = $localize`Unsaved changes`;
   protected readonly savedName = $localize`Changes saved`;
   private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
+  private readonly words = viewChild<ElementRef<HTMLElement>>('words');
 
   constructor() {
     const injector = inject(Injector);
@@ -207,7 +232,10 @@ export class SaveBar {
       });
     });
     effect(() => {
-      if (this.saved() && !this.dirty())
+      // The words say themselves when they take the focus.
+      const words = this.words()?.nativeElement;
+      if (words) words.focus({ preventScroll: true });
+      else if (this.saved() && !this.dirty())
         announcePolitely(injector, $localize`Saved`, () => this.saved() && !this.dirty());
     });
   }

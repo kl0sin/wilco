@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CodeStore } from '../code/code.store';
 import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -18,6 +19,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { RadioDirective } from '../ui/atoms/radio';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
+import { CODE_NEXT, keepCreated, takeCodeBack, takeCreated } from './code-back';
 import { GithubDeliveries, GithubFacts } from './github-health';
 
 /** A GitHub organisation or user name, as `codeConnectQuery` takes it. */
@@ -35,17 +37,13 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     InputDirective,
     LinkDirective,
     RadioDirective,
+    RouterLink,
   ],
   templateUrl: './org-github-section.html',
-  styleUrl: './code-repositories.css',
+  styleUrls: ['./code-repositories.css', './github-steps.css'],
   styles: `
     :host {
-      /* The steps' marker and the gap after it: every text of the card starts after them. */
-      --step-mark: var(--space-24);
-      --step-gutter: calc(var(--step-mark) + var(--space-12));
       --field-width: 360px;
-      /* The hairline that joins the steps' markers, and the marker's own ring. */
-      --step-line: 1px;
       /* The radio's dot and the gap after it. */
       --radio-gutter: calc(16px + var(--space-10));
       display: block;
@@ -62,74 +60,6 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
       flex-direction: column;
       gap: var(--space-20);
       padding: var(--space-28);
-    }
-    .steps {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-24);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .step {
-      position: relative;
-      display: grid;
-      grid-template-columns: var(--step-mark) minmax(0, 1fr);
-      column-gap: var(--space-12);
-    }
-    /* A hairline from one marker to the next: the steps read as one sequence. */
-    .step:not(:last-child)::after {
-      content: '';
-      position: absolute;
-      inset-block: calc(var(--step-mark) + var(--space-4)) calc(var(--space-4) - var(--space-24));
-      inset-inline-start: calc(var(--step-mark) / 2 - var(--step-line) / 2);
-      inline-size: var(--step-line);
-      background: var(--hairline2);
-    }
-    .mark {
-      display: grid;
-      place-items: center;
-      inline-size: var(--step-mark);
-      block-size: var(--step-mark);
-      border-radius: 50%;
-      box-shadow: inset 0 0 0 var(--step-line) var(--hairline2);
-      font-size: var(--fs-caption);
-      line-height: 1;
-      font-weight: var(--fw-semibold);
-      font-variant-numeric: tabular-nums;
-      color: var(--text3);
-    }
-    .current .mark {
-      background: var(--ink);
-      box-shadow: none;
-      color: var(--on-ink);
-    }
-    .done .mark {
-      color: var(--chip-ok);
-    }
-    .body {
-      min-inline-size: 0;
-    }
-    /* The title's line is the marker's height, so both share one centre. */
-    .body > b {
-      display: block;
-      line-height: var(--step-mark);
-      font-weight: var(--fw-semibold);
-      color: var(--text);
-    }
-    .step:not(.current) .body > b {
-      color: var(--text2);
-    }
-    .words {
-      margin: 0;
-      color: var(--text2);
-    }
-    .body > .act {
-      margin-block-start: var(--space-16);
-    }
-    .words b {
-      font-weight: var(--fw-semibold);
-      color: var(--text);
     }
     .words.keep {
       margin-block-start: var(--space-8);
@@ -211,6 +141,10 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
     app-github-deliveries {
       margin-block-start: var(--space-32);
     }
+    /* The way back to the project that sent the person here, as the next step (code settings setup design). */
+    .next {
+      margin-block-end: var(--space-16);
+    }
     /* Connected, from 1296 px of sheet (settings-width option 3, the owner's choice of 2026-12-14): the connection's card and Recent deliveries beside it, two stacks under the heading and the lead. Not before: in a column under 600 px the deliveries leave their table for two lines a row. */
     @container sheet (width >= 1296px) {
       section:has(> app-github-deliveries) {
@@ -220,7 +154,8 @@ const ACCOUNT = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
         align-items: start;
       }
       section > h2,
-      section > .lead {
+      section > .lead,
+      section > .next {
         grid-column: 1 / -1;
       }
       app-github-deliveries {
@@ -270,6 +205,9 @@ export class OrgGithubSection {
       ? $localize`Create the app on ${account}:account:`
       : $localize`Create the app on the organisation`;
   });
+  /** Once installed, the project whose Settings › Code and environments sent the person here (`code-back.ts`), and whether it has repositories already (an installation lost and installed again). */
+  protected readonly next = signal<{ key: string; name: string; ticked: boolean } | null>(null);
+  protected readonly nextState = { [CODE_NEXT]: true };
   /** True once this visit's read answered: an older read never shows here. */
   protected readonly fresh = signal(false);
   /** The read was refused: the reader is not an organisation Owner or Admin. */
@@ -296,9 +234,23 @@ export class OrgGithubSection {
     this.healthFresh.set(false);
     const answer = await this.code.loadGithub();
     if (run !== this.loadRun) return;
+    const state = this.code.github()?.connection.state;
+    // Back from GitHub: the next step takes the focus. Created, Install it on GitHub (after this page's Create only); installed, the way back to the project that sent the person here, read first, so the page does not move under it.
+    if (state === 'created' && takeCreated()) this.focusAfterRender('.install');
+    if (state === 'installed' || state === 'suspended') {
+      const back = takeCodeBack();
+      if (back) {
+        await this.code.loadProject(back.key, true);
+        const project = this.code.project(back.key);
+        if (project) {
+          this.next.set({ ...back, ticked: project.repositories.some((repo) => repo.used) });
+          this.focusAfterRender('.next a');
+        }
+        if (run !== this.loadRun) return;
+      }
+    }
     this.refused.set(answer === 403);
     this.fresh.set(this.session.person() !== null);
-    const state = this.code.github()?.connection.state;
     const mayRead = ['Owner', 'Admin'].includes(this.session.role() ?? '');
     if (!mayRead || (state !== 'installed' && state !== 'suspended')) return;
     await this.code.loadGithubHealth();
@@ -366,7 +318,10 @@ export class OrgGithubSection {
             ? null
             : $localize`A GitHub login has letters, digits and hyphens only.`;
     this.accountError.set(error);
-    if (!error) return;
+    if (!error) {
+      keepCreated();
+      return;
+    }
     event.preventDefault();
     this.accountField()?.focus();
   }

@@ -9,6 +9,7 @@ import {
   CODE_PROJECT_NONE,
   ENVIRONMENTS,
   RELEASE_25_BY_DONE,
+  CODE_RULES,
   REPOSITORIES,
 } from '../code/testing';
 import { SessionClient } from '../session/session.client';
@@ -246,18 +247,33 @@ describe('Settings › Code and environments: the environments', () => {
     expect(member.part().querySelector('.add, button[aria-label^="More for"]')).toBeNull();
   });
 
-  it('says there are none yet in the app’s empty state, under the reason, where nothing can be added', async () => {
+  it('says there are none yet in one quiet line where nothing can be added, and offers “Add an environment” only with a ticked repository', async () => {
     const { part, text } = await render(CODE_PROJECT_NONE);
     expect(text(part().querySelector('.lead'))).toBe(
       'Connect GitHub first. Environments read their branches from it.',
     );
-    expect(text(part().querySelector('app-empty-state'))).toBe('No environments yet.');
-    expect(part().querySelector('app-reorder-list, .add')).toBeNull();
+    expect(text(part().querySelector('.none'))).toBe('None yet.');
+    expect(part().querySelector('app-empty-state, app-reorder-list, .add')).toBeNull();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
-    // Connected, an Admin: "Add an environment" under the lead in its place.
+    // Connected, an Admin, nothing ticked: an environment reads a ticked repository, so tick one first.
+    const unticked = await render(
+      {
+        ...CODE_PROJECT,
+        repositories: REPOSITORIES.map((repo) => ({ ...repo, used: false })),
+        environments: [],
+      },
+      { 'GET /projects/FLT/code/rules': ok(CODE_RULES) },
+    );
+    expect(unticked.text(unticked.part().querySelector('.none'))).toBe(
+      'None yet. Tick a repository first.',
+    );
+    expect(unticked.part().querySelector('.add')).toBeNull();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    // Connected, an Admin, a repository ticked: "Add an environment" under the lead in its place.
     const admin = await render({ ...CODE_PROJECT, environments: [] });
-    expect(admin.part().querySelector('app-empty-state')).toBeNull();
+    expect(admin.part().querySelector('.none')).toBeNull();
     expect(admin.text(admin.part().querySelector('.add h3'))).toBe('Add an environment');
   });
 });

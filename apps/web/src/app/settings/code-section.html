@@ -1,18 +1,205 @@
-<!-- Two stacks from 844 px of sheet (settings-width option 3): GitHub and Branch names, then Environments and Rules; one under the other below it. -->
-<section aria-labelledby="settings-code-heading">
-  @let project = store.project();
-  @let code = fresh() === key() ? this.code.project(key()) : undefined;
-  <div class="half">
-    <h2 id="settings-code-heading" class="wl-heading-section" i18n>GitHub</h2>
-    @if (project && code) {
-      @let connection = code.connection;
-      @if (connection.state === 'none' || connection.state === 'created') {
+<!-- Two stacks from 844 px of sheet (settings-width option 3): GitHub and Branch names, then Environments and Rules (or, while nothing is set up, the example); one under the other below it. Nothing is drawn until both reads answered (code settings setup design). -->
+@let project = store.project();
+@let code = fresh() === key() ? this.code.project(key()) : undefined;
+@if (project && code) {
+  @let connection = code.connection;
+  <section aria-labelledby="settings-code-heading">
+    <div class="half">
+      <h2 id="settings-code-heading" class="wl-heading-section" tabindex="-1" i18n>GitHub</h2>
+      @if (steps()) {
+        <!-- The steps, in Organisation › GitHub's look: who cannot act reads what is so and who acts, with no current step. -->
+        @let state = connection.state;
+        @let oneDone = state === 'installed';
+        @let oneNow = !oneDone && store.editable();
+        @let twoNow = store.editable() && state === 'installed';
+        <p class="lead" i18n>Two steps. From then on, issues show the code that names them.</p>
+        <div class="wl-card card">
+          <ol class="steps">
+            <li
+              class="step"
+              [class.done]="oneDone"
+              [class.current]="oneNow"
+              [attr.aria-current]="oneNow ? 'step' : null"
+            >
+              <span class="mark" aria-hidden="true">
+                @if (oneDone) {
+                  <app-icon name="check" [size]="14" />
+                } @else {
+                  1
+                }
+              </span>
+              <div class="body">
+                <b i18n>Connect GitHub</b>
+                @if (oneDone) {
+                  &ngsp;<span class="tw:sr-only" i18n>Done.</span>
+                }
+                <p class="words">
+                  @switch (state) {
+                    @case ('installed') {
+                      <ng-container i18n
+                        >Connected on <b>{{ connection.account }}</b>.</ng-container
+                      >
+                    }
+                    @case ('suspended') {
+                      <ng-container i18n
+                        >Connected on <b>{{ connection.account }}</b>. GitHub has suspended the app
+                        there. Nothing is heard until it is unsuspended.</ng-container
+                      >
+                      @if (!orgAdmin()) {
+                        &ngsp;<ng-container i18n>{{ Who() }} unsuspends it on GitHub.</ng-container>
+                      }
+                    }
+                    @case ('created') {
+                      @if (orgAdmin()) {
+                        <ng-container i18n
+                          >Created on <b>{{ connection.account }}</b>, not installed
+                          yet.</ng-container
+                        >
+                      } @else {
+                        <ng-container i18n
+                          >{{ Who() }} has started; it is not installed yet.</ng-container
+                        >
+                      }
+                    }
+                    @default {
+                      @if (orgAdmin()) {
+                        <ng-container i18n
+                          >Once for the whole organisation, in Organisation › GitHub. GitHub opens
+                          twice: to create wilco’s app, then to install it.</ng-container
+                        >
+                      } @else if (store.editable()) {
+                        <ng-container i18n
+                          >Only an organisation Owner or Admin connects it, once for the whole
+                          organisation. Ask {{ who() }}, then come back here to pick
+                          {{ project.name }}’s repositories.</ng-container
+                        >
+                      } @else {
+                        <ng-container i18n>Not connected. {{ Who() }} connects it.</ng-container>
+                      }
+                    }
+                  }
+                  &ngsp;<ng-container i18n>wilco never writes to GitHub.</ng-container>
+                  @if (orgAdmin() && (state === 'installed' || state === 'suspended')) {
+                    &ngsp;<a appLink routerLink="/settings/github" i18n>Organisation › GitHub</a>
+                  }
+                </p>
+                @if (orgAdmin() && state === 'none') {
+                  <div class="act">
+                    <a
+                      appButton="ink"
+                      size="xl"
+                      routerLink="/settings/github"
+                      (click)="keepForNext()"
+                      i18n
+                      >Connect GitHub</a
+                    >
+                  </div>
+                } @else if (orgAdmin() && state === 'created' && connection.app) {
+                  <div class="act">
+                    <a
+                      appButton="ink"
+                      size="xl"
+                      [href]="connection.app.installUrl"
+                      (click)="keepForNext()"
+                      i18n
+                      >Install it on GitHub</a
+                    >
+                  </div>
+                }
+              </div>
+            </li>
+            <li class="step" [class.current]="twoNow" [attr.aria-current]="twoNow ? 'step' : null">
+              <span class="mark" aria-hidden="true">2</span>
+              <div class="body">
+                <b
+                  [attr.id]="store.editable() ? 'settings-code-step-2' : null"
+                  [attr.tabindex]="store.editable() ? -1 : null"
+                  i18n
+                  >Pick {{ project.name }}’s repositories</b
+                >
+                @if (!store.editable()) {
+                  <p class="words" i18n>None yet. A {{ project.name }} Admin picks them.</p>
+                } @else if (state === 'none' || state === 'created') {
+                  <p class="words" i18n>
+                    Tick the ones {{ project.name }} works in. Everyone in {{ project.name }} reads
+                    their commit messages, even without access to the repository.
+                  </p>
+                } @else if (!code.repositories.length) {
+                  <p class="words">
+                    <ng-container i18n
+                      >The app reads no repository on <b>{{ connection.account }}</b>.</ng-container
+                    >&ngsp;
+                    @if (orgAdmin()) {
+                      <ng-container i18n
+                        ><a
+                          appLink
+                          [href]="connection.manageUrl"
+                          target="_blank"
+                          [attr.rel]="'noopener noreferrer'"
+                          >Add them to it on GitHub</a
+                        >.</ng-container
+                      >
+                    } @else {
+                      <ng-container i18n>Ask {{ who() }} to add them to it on GitHub.</ng-container>
+                    }
+                  </p>
+                } @else {
+                  <p class="words" i18n>
+                    Tick the ones {{ project.name }} works in. Everyone in {{ project.name }} reads
+                    their commit messages, even without access to the repository.
+                  </p>
+                  <ng-container [ngTemplateOutlet]="others" />
+                  <p class="words not-listed">
+                    @if (orgAdmin()) {
+                      <ng-container i18n
+                        >Not listed?
+                        <a
+                          appLink
+                          [href]="connection.manageUrl"
+                          target="_blank"
+                          [attr.rel]="'noopener noreferrer'"
+                          >Add it to the app on GitHub</a
+                        >.</ng-container
+                      >
+                    } @else {
+                      <ng-container i18n
+                        >Not listed? Ask {{ who() }} to add it to the app on GitHub.</ng-container
+                      >
+                    }
+                  </p>
+                  <app-save-bar
+                    [dirty]="dirty()"
+                    [busy]="saving()"
+                    [saved]="saved()"
+                    (save)="save()"
+                    (discard)="discard()"
+                  />
+                }
+              </div>
+            </li>
+          </ol>
+        </div>
+      } @else if (connection.state === 'none' || connection.state === 'created') {
         <p class="lead not-connected">
-          <ng-container i18n>GitHub is not connected yet.</ng-container>&ngsp;
-          @if (orgAdmin()) {
-            <a appLink routerLink="/settings/github" i18n>Connect it in Organisation › GitHub</a>
+          @if (lost()) {
+            <ng-container i18n
+              >GitHub no longer lets wilco read {{ connection.account }}. Nothing is heard until the
+              app is installed again.</ng-container
+            >
+            @if (orgAdmin()) {
+              &ngsp;<a appLink routerLink="/settings/github" (click)="keepForNext()" i18n
+                >Organisation › GitHub</a
+              >
+            }
           } @else {
-            <span i18n>An organisation admin connects GitHub.</span>
+            <ng-container i18n>GitHub is not connected yet.</ng-container>&ngsp;
+            @if (orgAdmin()) {
+              <a appLink routerLink="/settings/github" (click)="keepForNext()" i18n
+                >Connect it in Organisation › GitHub</a
+              >
+            } @else {
+              <span i18n>An organisation admin connects GitHub.</span>
+            }
           }
         </p>
       } @else {
@@ -91,51 +278,6 @@
               }
               <ng-container [ngTemplateOutlet]="others" />
             }
-            <ng-template #others>
-              <div class="others">
-                @if (repos.filters) {
-                  <app-search-field
-                    class="filter"
-                    [attr.data-key]="'filter'"
-                    label="Find a repository"
-                    i18n-label
-                    [(value)]="filter"
-                  />
-                }
-                @if (repos.matching.length) {
-                  <ul class="cells">
-                    @for (repo of repos.matching; track repo.id) {
-                      @let name = parts(repo.fullName);
-                      <li [attr.data-key]="'other ' + repo.id">
-                        <label>
-                          <input
-                            type="checkbox"
-                            appCheckbox
-                            [checked]="ticked(repo)"
-                            [unavailable]="saving()"
-                            (change)="tick(repo.id, $any($event.target).checked)"
-                          />
-                          <span class="mono">
-                            <span>{{ name[0] }}</span>
-                            @if (name[1]) {
-                              <mark>{{ name[1] }}</mark>
-                            }
-                            <span>{{ name[2] }}</span>
-                          </span>
-                        </label>
-                        @if (otherWords(repo); as words) {
-                          &ngsp;<small [class.changed]="ticked(repo)">{{ words }}</small>
-                        }
-                      </li>
-                    }
-                  </ul>
-                } @else {
-                  <p class="quiet" [attr.data-key]="'no-match'" i18n>
-                    No repository matches “{{ filter().trim() }}”.
-                  </p>
-                }
-              </div>
-            </ng-template>
           }
         </div>
         @if (store.editable()) {
@@ -143,14 +285,18 @@
             [dirty]="dirty()"
             [busy]="saving()"
             [saved]="saved()"
+            [savedWords]="savedWords()"
             (save)="save()"
             (discard)="discard()"
           />
         }
       }
       <h3 class="wl-heading-section part" [attr.data-key]="'branch-h'" i18n>Branch names</h3>
-      <p class="lead" [attr.data-key]="'branch-lead'" i18n>
-        “Copy branch name” on an issue starts with this prefix.
+      <p class="lead" [attr.data-key]="'branch-lead'">
+        <ng-container i18n>“Copy branch name” on an issue starts with this prefix.</ng-container>
+        @if (steps()) {
+          &ngsp;<ng-container i18n>It works without GitHub.</ng-container>
+        }
       </p>
       <div class="wl-card card" [attr.data-key]="'branch-card'">
         @if (store.editable()) {
@@ -189,27 +335,93 @@
           }}</span>
         </p>
       </div>
-    } @else if (code === null) {
+    </div>
+    <div class="half" [attr.data-key]="'second-half'">
+      @if (steps()) {
+        <h3 class="wl-heading-section part on-issue" i18n>On an issue</h3>
+        <p class="lead">
+          @if (store.editable()) {
+            <ng-container i18n>An example. The preview updates as you type.</ng-container>
+          } @else {
+            <ng-container i18n>An example, with {{ project.name }}’s prefix.</ng-container>
+          }
+        </p>
+        <app-code-example
+          [projectKey]="key()"
+          [projectName]="project.name"
+          [branch]="branchExample()"
+        />
+      } @else {
+        <app-code-environments
+          [project]="key()"
+          [projectName]="project.name"
+          [code]="code"
+          [editable]="store.editable()"
+        />
+        <app-code-rules
+          [project]="key()"
+          [projectName]="project.name"
+          [code]="code"
+          [editable]="store.editable()"
+        />
+      }
+    </div>
+  </section>
+  <!-- The other repositories, to tick: open while the project uses none, or behind the fold; a filter from nine. -->
+  <ng-template #others>
+    @let repos = lists();
+    <div class="others">
+      @if (repos.filters) {
+        <app-search-field
+          class="filter"
+          [attr.data-key]="'filter'"
+          label="Find a repository"
+          i18n-label
+          [(value)]="filter"
+        />
+      }
+      @if (repos.matching.length) {
+        <ul class="cells">
+          @for (repo of repos.matching; track repo.id) {
+            @let name = parts(repo.fullName);
+            <li [attr.data-key]="'other ' + repo.id">
+              <label>
+                <input
+                  type="checkbox"
+                  appCheckbox
+                  [checked]="ticked(repo)"
+                  [unavailable]="saving()"
+                  (change)="tick(repo.id, $any($event.target).checked)"
+                />
+                <span class="mono">
+                  <span>{{ name[0] }}</span>
+                  @if (name[1]) {
+                    <mark>{{ name[1] }}</mark>
+                  }
+                  <span>{{ name[2] }}</span>
+                </span>
+              </label>
+              @if (otherWords(repo); as words) {
+                &ngsp;<small [class.changed]="ticked(repo)">{{ words }}</small>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="quiet" [attr.data-key]="'no-match'" i18n>
+          No repository matches “{{ filter().trim() }}”.
+        </p>
+      }
+    </div>
+  </ng-template>
+} @else if (code === null) {
+  <section aria-labelledby="settings-code-heading">
+    <div class="half">
+      <h2 id="settings-code-heading" class="wl-heading-section" tabindex="-1" i18n>GitHub</h2>
       <p class="quiet" i18n>The code settings could not be loaded.</p>
       <button type="button" appButton="line" size="md" (click)="load()" i18n>Try again</button>
-    } @else {
-      <p class="tw:sr-only" role="status" i18n>Loading the code settings…</p>
-    }
-  </div>
-  @if (project && code) {
-    <div class="half" [attr.data-key]="'second-half'">
-      <app-code-environments
-        [project]="key()"
-        [projectName]="project.name"
-        [code]="code"
-        [editable]="store.editable()"
-      />
-      <app-code-rules
-        [project]="key()"
-        [projectName]="project.name"
-        [code]="code"
-        [editable]="store.editable()"
-      />
     </div>
-  }
-</section>
+  </section>
+} @else {
+  <p class="tw:sr-only" role="status" i18n>Loading the code settings…</p>
+}

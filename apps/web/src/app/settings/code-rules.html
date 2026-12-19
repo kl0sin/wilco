@@ -7,6 +7,9 @@
 } @else {
   <p class="lead" i18n>Rules hear GitHub; connect it first.</p>
 }
+@if (deaf()) {
+  <p class="none" i18n>They hear nothing until {{ projectName() }} has a repository.</p>
+}
 
 <ng-template #sentence let-rule>
   <!-- A rule's whole sentence, its branch in mono and its status with its glyph (decision 7: never joined from pieces). -->
@@ -122,7 +125,7 @@
 @let list = rules();
 @if (list) {
   @if (list.rules.length === 0) {
-    @if (changing() && list.suggested.length) {
+    @if (canSuggest() && list.suggested.length) {
       <div class="wl-card card suggested" [class.dimmed]="!connected()">
         <div>
           <h4 class="wl-heading-small" i18n>Suggested for {{ projectName() }}’s statuses</h4>
@@ -170,9 +173,7 @@
         </div>
       </div>
     } @else if (!forming()) {
-      <app-empty-state lead="No rules. wilco moves no issue by itself." i18n-lead>
-        <app-icon art name="branch" [size]="36" />
-      </app-empty-state>
+      <p class="none" i18n>None. wilco moves no issue by itself.</p>
     }
   } @else {
     <ul class="wl-card card rules" [class.dimmed]="!connected()" aria-label="Rules" i18n-aria-label>

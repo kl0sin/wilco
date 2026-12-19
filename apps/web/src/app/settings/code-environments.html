@@ -71,11 +71,15 @@
       }
     </ng-template>
   </app-reorder-list>
-} @else if (!changing()) {
-  <!-- Nothing to add here (not connected, or read only): the empty state as the organisation's Fields draws it. An Admin with GitHub connected has "Add an environment" right under the lead instead. -->
-  <app-empty-state lead="No environments yet." i18n-lead>
-    <app-icon art name="branch" [size]="36" />
-  </app-empty-state>
+} @else if (!canAdd()) {
+  <!-- Nothing to add here (not connected, no ticked repository, or read only): one quiet line. An Admin with a ticked repository has "Add an environment" right under the lead instead. -->
+  <p class="none">
+    @if (changing()) {
+      <ng-container i18n>None yet. Tick a repository first.</ng-container>
+    } @else {
+      <ng-container i18n>None yet.</ng-container>
+    }
+  </p>
 }
 
 <ng-template #menu let-env let-index="index">
@@ -96,7 +100,7 @@
   </div>
 </ng-template>
 
-@if (changing()) {
+@if (canAdd()) {
   <form
     class="add"
     aria-labelledby="settings-add-environment"
