@@ -9,7 +9,7 @@ also: rules, automation, move issues automatically, transition on merge, pull re
 
 A rule moves an issue when its code moves, such as "When a pull request is merged into `main`, move it to Ready for QA". A project has no rules until an Admin turns one on, so nothing moves by itself until then.
 
-1. In the project's **Settings**, **Code and environments**, under **Rules**, wilco suggests a set made from the project's statuses, such as a pushed branch to In progress and a merge into `main` to Ready for QA. Each is off. Tick the ones that match how your team works and click **Turn on the ticked rules**.
+1. In the project's **Settings**, **Code and environments**, under **Rules**, wilco suggests a set made from the project's statuses, such as a pushed branch to In progress and a merge into `main` to Ready for QA. Each is off. Tick the ones that match how your team works and click **Turn on the ticked rules**. Rules hear only the repositories the project uses, so the set shows once it uses one.
 2. Or click **Add a rule**. Choose **When** (a branch named with the key is pushed, or deleted; a pull request is opened as a draft, ready for review, asked for review, merged into a branch, or closed without merging; the code reaches an environment), **Into** for a branch or pattern such as `main` or `release/*` (empty for any branch), **Move it to**, and the **Direction**.
 3. **On recent code** shows what the rule would do now with what wilco already knows, such as "DSP-221 would move from Code review to Ready for QA". Click **Save**.
 

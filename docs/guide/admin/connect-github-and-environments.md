@@ -11,7 +11,7 @@ Once a project is connected to GitHub, every pull request, branch and commit tha
 
 wilco only reads from GitHub. It never writes to it. Code changes an issue's status only when the project turns on a rule that says so (see [Move issues with their code](move-issues-with-their-code.md)).
 
-GitHub is connected once, for the whole organisation, in **Organisation › GitHub**. Each project then picks its repositories in its own **Settings**, under **Code and environments**.
+GitHub is connected once, for the whole organisation, in **Organisation › GitHub**. Each project then picks its repositories in its own **Settings**, under **Code and environments**. With nothing set up yet, it shows two steps.
 
 ![Organisation › GitHub before GitHub is connected: Create wilco's app on GitHub with Create it on, a GitHub organisation or your own GitHub account, and the button that names where the app goes, then Install it on your repositories.](../images/github-connect.png)
 
@@ -23,7 +23,7 @@ GitHub is connected once, for the whole organisation, in **Organisation › GitH
 
 ## Connect GitHub
 
-An organisation Owner or Admin does this once, in **Organisation › GitHub**. In a project's settings, others see "GitHub is not connected yet. An organisation admin connects GitHub."
+An organisation Owner or Admin does this once, in **Organisation › GitHub**. A project's steps say who that is, and **Next** then leads back there.
 
 1. Under **Create it on**, choose **A GitHub organisation** and type its login, such as `dispatch-team`, or **My own GitHub account**.
 2. Click the button that names it, such as **Create the app on dispatch-team**. GitHub opens with the app's details filled in by wilco. Confirm it there. If it takes a while, click **Continue to GitHub**.
@@ -45,9 +45,9 @@ If GitHub does not answer, Recent deliveries says so, with **Try again**. If Git
 
 ## Pick a project's repositories
 
-Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, tick the repositories this project uses, then click **Save** at the bottom, or **Discard**.
+Open the project's **Settings**, then **Code and environments**. Under **Repositories for Dispatch**, or in step 2, tick the repositories this project uses, then **Save**, or **Discard**. The first Save says what now happens.
 
-The repositories this project uses come first, each with what wilco reads there. The others on your GitHub organisation are under **Other repositories on dispatch-team**: click it to see them, and type in **Find a repository** to find one by name. While the project uses none yet, or there are eight others or fewer, they show without the click.
+The ones it uses come first, each with what wilco reads there. The others are under **Other repositories on dispatch-team**, with **Find a repository**. While it uses none, or there are eight others or fewer, they show unfolded.
 
 A repository another project uses says so, such as "Used by Depot floor", or "Used by another project" when you cannot open that project. Two projects may use the same repository.
 
@@ -70,6 +70,8 @@ A prefix is empty or ends in `/`, with letters, digits, `.`, `_` and `-` only.
 ## Environments
 
 An environment is a place your code runs, such as staging or production, bound to a branch. An issue reaches an environment when a commit that names it, or its merged pull request, lands on that branch.
+
+Once the project uses a repository:
 
 1. Under **Environments**, in **Add an environment**, type the **Name** as people say it, such as staging.
 2. Choose the **Repository**.
