@@ -53,6 +53,21 @@ What wilco does not do yet, and where it stops. Each limit says what to do inste
 - A rule that keeps failing on an issue gives up after 5 tries; its Recent says "the rule kept failing on it".
 - A rule's "Branch deleted" takes the deletion's time as when wilco hears it. A deletion whose first delivery failed and is sent again later from GitHub's Recent deliveries is timed then, so a person's move of the issue made in between does not win over it.
 
+## Customer Service
+
+- Customers sign in only with a link by email, never with a password or Google. A link works once, for 15 minutes, and a session lasts 30 days ([Sign-in](sign-in.md)).
+- There is no public form without an account, no request by incoming email, and no reply by answering an email.
+- A customer cannot close their own request or change its status, priority or fields: the team moves it.
+- Response targets are per project, not per company or priority. Neither clock pauses, working hours know no holidays, and a request's due times are fixed when it arrives.
+- An assistant cannot reply to a customer: over MCP, a comment on a request is always an internal note. A comment cannot change from a note to a reply, or back.
+- Mail waits in the database and goes through `SMTP_URL`. A send that fails is tried again after 2, 4, 8 minutes and so on, and given up after 8 tries. A sign-in or welcome mail is given up once its link has expired.
+
+## The epic's branch
+
+- Keys decide what links: work whose branch, pull request or commits name no issue shows only among the commits that name no issue.
+- A merge into the default branch without a pull request is not seen, and a review shows as GitHub last said it, so it can lag until the next push.
+- Nothing from before GitHub was connected is known, and a branch set by hand has its commits only from when it was set.
+
 ## Search and size
 
 - `search_issues` and `GET /api/v1/issues?text=` read every live issue of the projects you can see, without a text index. Measured on 100,000 invented issues in three projects, one search took 37 to 56 ms in the database (about 5 ms at 10,000), when it matched only the title and the key; it now also reads descriptions and live comments and was not measured again. A trigram index on the title alone would not help, because the same search also matches the start of a key.
