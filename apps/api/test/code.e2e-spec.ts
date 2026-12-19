@@ -668,11 +668,20 @@ describe('code linked to issues', () => {
       expect((await code(asked.key)).pullRequests[0]!.waitingFor).toEqual([
         { login: 'ewa-n', name: 'ewa-n' },
       ]);
+      expect((await project('DPF')).hiddenTicks).toBe(false);
       await send('installation', installationEvent('deleted', [], 7700999)).expect(200);
       expect((await project()).repositories.map((r) => r.fullName)).toEqual([
         'dispatch-team/dispatch-api',
         'dispatch-team/dispatch-web',
       ]);
+      // Depot floor's tick stays, hidden: its read says so (to a Member too), never which repository.
+      const depotFloor = await project('DPF');
+      expect([depotFloor.hiddenTicks, depotFloor.repositories.some((r) => r.used)]).toEqual([
+        true,
+        false,
+      ]);
+      expect(await project('DPF', tom)).toMatchObject({ repositories: [], hiddenTicks: true });
+      expect((await project()).hiddenTicks).toBe(false);
       expect(await code(depot.key)).toMatchObject({
         connected: false,
         counts: { pullRequests: 0, commits: 0 },
@@ -733,6 +742,7 @@ describe('code linked to issues', () => {
       expect(shown.repositories.map((r) => [r.fullName, r.used])).toEqual([
         ['dispatch-team/dispatch-web', true],
       ]);
+      expect(shown.hiddenTicks).toBe(true);
       const before = (await auditRows()).length;
       const saved = codeProjectSchema.parse(
         (
@@ -753,6 +763,7 @@ describe('code linked to issues', () => {
         ['dispatch-team/dispatch-api', true],
         ['dispatch-team/dispatch-web', true],
       ]);
+      expect((await project()).hiddenTicks).toBe(false);
       expect((await code(item.key)).branches.map((b) => b.commits.map((c) => c.firstLine))).toEqual(
         [[`${item.key} Print`]],
       );

@@ -160,11 +160,12 @@ export const codeEnvironmentSchema = z.strictObject({
 });
 export type CodeEnvironment = z.infer<typeof codeEnvironmentSchema>;
 
-/** `GET /projects/:key/code` (every reader of the project). `repositories`: a project Admin gets every repository of the installation, others the used ones only. `version`: the project's configuration version, sent back by every command below. */
+/** `GET /projects/:key/code` (every reader of the project). `repositories`: a project Admin gets every repository of the installation, others the used ones only. `hiddenTicks`: the project ticks a repository GitHub no longer lets wilco read (taken from the app, or its installation removed), kept hidden and unheard until GitHub gives it back; never which one. `version`: the project's configuration version, sent back by every command below. */
 export const codeProjectSchema = z.strictObject({
   version: versionSchema,
   connection: codeConnectionSchema,
   repositories: z.array(codeRepositorySchema),
+  hiddenTicks: z.boolean(),
   branchPrefix: codeBranchPrefixSchema,
   environments: z.array(codeEnvironmentSchema),
 });

@@ -559,7 +559,7 @@ function installedOf(db: Kysely<DB>, orgId: string) {
     .execute();
 }
 
-/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones. Environments in the order code moves. */
+/** The project's code settings as the contract answers them. A project Admin gets every repository of the installation, others the used ones; whether it ticks one GitHub no longer lets wilco read, to everyone. Environments in the order code moves. */
 export async function codeProjectOf(
   db: Kysely<DB>,
   config: Config,
@@ -586,7 +586,9 @@ export async function codeProjectOf(
         .execute()
     ).map((r) => r.repository_id),
   );
-  const installed = (await installedOf(db, project.org_id)).filter((r) => admin || used.has(r.id));
+  const live = await installedOf(db, project.org_id);
+  const installed = live.filter((r) => admin || used.has(r.id));
+  const heard = new Set(live.map((r) => r.id));
   // The other live projects that tick each repository, for the project's Admin only (the one who ticks).
   const usedBy =
     admin && installed.length
@@ -608,6 +610,7 @@ export async function codeProjectOf(
     version: project.config_version,
     connection: await connectionOf(db, config, project.org_id),
     repositories,
+    hiddenTicks: [...used].some((id) => !heard.has(id)),
     branchPrefix: project.code_branch_prefix,
     environments: (
       await db
