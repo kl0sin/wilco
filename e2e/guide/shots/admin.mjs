@@ -75,14 +75,26 @@ export default async function ({ BASE, as, open, area, mark, unmark, settle }) {
   ]);
   await unmark(page);
 
-  // Rules of Yard checks: the suggested set with two ticked, not turned on. The project's code answer says GitHub is connected (routed); the suggestions are the server's own.
+  // Rules of Yard checks: the suggested set with two ticked, not turned on. The project's code answer says GitHub is connected and one repository ticked (routed: the suggested set waits for a ticked repository, and a project with none shows its two steps instead, code settings setup design); the suggestions are the server's own.
   await page.route('**/api/v1/projects/YRD/code', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const answer = await route.fetch();
     const body = await answer.json();
     await route.fulfill({
       response: answer,
-      json: { ...body, connection: { ...body.connection, state: 'installed' } },
+      json: {
+        ...body,
+        connection: { ...body.connection, state: 'installed' },
+        repositories: [
+          {
+            id: '5a1e0c0d-0000-4000-8000-0000000000a1',
+            fullName: 'dispatch-team/yard-checks',
+            url: 'https://github.com/dispatch-team/yard-checks',
+            used: true,
+            usedBy: [],
+          },
+        ],
+      },
     });
   });
   await page.goto('/projects/YRD/settings/code');
