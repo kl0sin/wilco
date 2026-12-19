@@ -62,11 +62,8 @@ async function render(
   await TestBed.inject(SessionStore).load();
   await TestBed.inject(SettingsStore).load('FLT');
   const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
-  // Arrived by Organisation › GitHub's Next: the navigation carries its state.
-  if (next)
-    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
-      extras: { state: { 'wilco.codeNext': true } },
-    } as unknown as ReturnType<Router['currentNavigation']>);
+  // Arrived by Organisation › GitHub's Next: the navigation that ended carries its state (the settings page draws its outlet after reading the settings).
+  if (next) await TestBed.inject(Router).navigateByUrl('/', { state: { 'wilco.codeNext': true } });
   const fixture = TestBed.createComponent(CodeSettingsSection);
   document.body.append(fixture.nativeElement as HTMLElement);
   await fixture.whenStable();

@@ -163,6 +163,11 @@ While the project has nothing set up (code settings setup design, option C: no t
       max-inline-size: 70ch;
       margin-block-start: var(--space-2);
     }
+    /* A link in a step's sentence is in the sentence's size (the app's link is 13 px, for links that stand alone). */
+    .steps .words:not(.not-listed) a {
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
     .steps .others {
       margin-block-start: var(--space-16);
     }
@@ -206,9 +211,12 @@ export class CodeSettingsSection implements HasDraft {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
-  /** Opened by Organisation › GitHub's Next: the focus goes to the step to take, once both reads answered. */
-  private readonly fromNext =
-    inject(Router).currentNavigation()?.extras.state?.[CODE_NEXT] === true;
+  /** Opened by Organisation › GitHub's Next: the focus goes to the step to take, once both reads answered. The settings page draws its outlet once it has read the settings, so the section may be made after the navigation ended: then the last one is the one that came here. */
+  private readonly fromNext = (() => {
+    const router = inject(Router);
+    const came = router.currentNavigation() ?? router.lastSuccessfulNavigation();
+    return came?.extras.state?.[CODE_NEXT] === true;
+  })();
   /** The project's key, from the settings shown. */
   protected readonly key = computed(() => this.store.project()?.key ?? '');
   protected readonly orgAdmin = computed(() =>
