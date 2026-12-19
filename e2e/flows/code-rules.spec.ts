@@ -10,7 +10,7 @@ import {
 } from '../github.js';
 import { stampNow } from '../stamp.js';
 
-// Rules that move issues with their code (design 2026-12-11-wilco-code-rules, "Testing", Flow), against the real API: Organisation › GitHub before and after the connection, a project's Settings › Code and environments while GitHub is not connected, then Rules: the suggested set, two ticked and turned on, the list, the form with its dry run, a "Branch deleted" rule added through it; a signed pull request merged into main moves the issue, its Activity says wilco moved it by the rule, and Put back puts it back; a branch named with another issue's key deleted with no pull request moves that one back to To do. At 1440 and 390, light and dark, axe on each screen, no sideways scroll at 390. Its own project (a key new on every run), archived at the end. WILCO_SHOTS, a folder, keeps a picture of each screen for the ui-check. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., maja-w.
+// Rules that move issues with their code (design 2026-12-11-wilco-code-rules, "Testing", Flow), against the real API: Organisation › GitHub before and after the connection, a project's Settings › Code and environments while GitHub is not connected (its two steps), then Rules: the suggested set, two ticked and turned on, the list, the form with its dry run, a "Branch deleted" rule added through it; a signed pull request merged into main moves the issue, its Activity says wilco moved it by the rule, and Put back puts it back; a branch named with another issue's key deleted with no pull request moves that one back to To do. At 1440 and 390, light and dark, axe on each screen, no sideways scroll at 390. Its own project (a key new on every run), archived at the end. WILCO_SHOTS, a folder, keeps a picture of each screen for the ui-check. Invented data: Dispatch's GitHub organisation dispatch-team, Anna K., maja-w.
 
 const SHOTS = process.env['WILCO_SHOTS'];
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -98,7 +98,7 @@ for (const viewport of [
           title: 'Signature pad draws off-centre after rotation',
         })) as { key: string };
 
-        // 1. Before GitHub is connected: Organisation › GitHub's steps, and the project's one line.
+        // 1. Before GitHub is connected: Organisation › GitHub's steps, and the project's (nothing set up yet: its two steps, code settings setup design).
         await notConnected(page);
         await page.goto('/settings/github');
         await expect(
@@ -111,7 +111,8 @@ for (const viewport of [
         );
         if (viewport.width < 640) await noSideScroll(page, viewport.width);
         await page.goto(`/projects/${key}/settings/code`);
-        await expect(page.getByText('GitHub is not connected yet.')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Connect GitHub', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'On an issue' })).toBeVisible();
         await shoot(page, 'code-not-connected', tag, colorScheme);
         await checkAccessibility(
           page,
